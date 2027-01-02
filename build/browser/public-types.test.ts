@@ -28,8 +28,8 @@ function createIsolatedLeafCheckout(scratch: string): string {
   const leafDir = path.join(scratch, "installed-leaf");
   mkdirSync(path.join(leafDir, "browser/types"), { recursive: true });
   // Copy only the shipped package config, the declarations it names and
-  // `browser/types/public/` into an isolated Leaf checkout with no `node_modules` and no
-  // `build/`.
+  // `browser/types/public/` into an isolated Leaf checkout with no `node_modules` of its
+  // own and no `build/`.
   for (const file of ["tsconfig.package.json", "package-imports.d.ts"]) {
     cpSync(
       path.join(root, "browser/types", file),
@@ -119,7 +119,7 @@ function createExternalPackageFixture() {
       "// @ts-expect-error private runtime path must not resolve",
       'import { runtimeAtoms } from "/runtime/state/context.js";',
       "// @ts-expect-error public library imports must carry the browser's .js extension",
-      'import { actionPress as missingExt } from "/runtime/lib/controls";',
+      'import { buttonView as missingExt } from "/runtime/lib/controls";',
       "",
       `export const allPublic = [${vendorRefs}, ${runtimeRefs}, computePosition, flip, offset, scrollIntoView, ThreadCards, missingExt];`,
       "",
@@ -239,7 +239,7 @@ function createExternalPackageFixture() {
   return { scratch, leafDir, pkgDir };
 }
 
-test("external TypeScript packages type-check cleanly against shipped declarations with no node_modules", () => {
+test("external TypeScript packages type-check cleanly against shipped declarations with nothing installed", () => {
   const { scratch, leafDir, pkgDir } = createExternalPackageFixture();
   try {
     // Documented zero-setup CLI check: `bun check --no-script -p <leaf>/browser/types/tsconfig.package.json widgets`
@@ -530,16 +530,17 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
       path.join(pkgDir, "widgets/lf-existing.ts"),
       [
         'import { offset } from "/vendor/floating-ui.esm.js";',
+        'import { Html } from "/vendor/effect-ui.js";',
         'import { readWork, renderHost, ThreadCards } from "/runtime/leaf.js";',
         'import { buttonAttributes } from "/runtime/lib/controls.js";',
-        "export const used = [offset, renderHost, ThreadCards, readWork, buttonAttributes];",
+        "export const used = [offset, Html, renderHost, ThreadCards, readWork, buttonAttributes];",
         "",
       ].join("\n"),
     );
     const probePath = path.join(pkgDir, "widgets/lf-autoimport-probe.ts");
     const probeSource = [
       'import { renderHost } from "/runtime/leaf.js";',
-      "export const probe = [renderHost, actionPress, readThreads, ThreadPart, computePosition];",
+      "export const probe = [renderHost, buttonView, readThreads, ThreadPart, computePosition, Mount, Feature, HttpClient, Scope];",
       "",
     ].join("\n");
     writeFileSync(probePath, probeSource);
@@ -582,10 +583,27 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
         }
       };
 
-      await checkAutoImport("actionPress", "/runtime/lib/controls.js");
+      await checkAutoImport("buttonView", "/runtime/lib/controls.js");
       await checkAutoImport("readThreads", "/runtime/leaf.js");
       await checkAutoImport("ThreadPart", "/runtime/leaf.js");
       await checkAutoImport("computePosition", "/vendor/floating-ui.esm.js");
+      await checkAutoImport("Mount", "/vendor/effect-ui.js");
+
+      // The private part of Effect, which a public declaration may mention.
+      for (const symbol of ["Feature", "HttpClient", "Scope"]) {
+        const info = await ls.getCompletionsAtPosition(
+          probePath,
+          probeSource.indexOf(symbol) + symbol.length,
+          { includeSymbol: true },
+        );
+        assert.deepEqual(
+          (info?.entries ?? [])
+            .filter((entry) => entry.name === symbol)
+            .map((entry) => entry.labelDetails?.description),
+          [],
+          `${symbol} is offered`,
+        );
+      }
     } finally {
       await api.close();
     }

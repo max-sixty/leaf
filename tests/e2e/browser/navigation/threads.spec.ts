@@ -1331,7 +1331,7 @@ test("a thread walk shows one thread at a time", async ({ page, serve }) => {
   await expect(page.locator(".lf-margin-preview")).toBeHidden();
 });
 
-test("Next thread stands during a multi-stop walk and clears while typing", async ({
+test("Next thread stands during a multi-stop walk and drops its key while typing", async ({
   page,
   serve,
 }) => {
@@ -1351,7 +1351,7 @@ test("Next thread stands during a multi-stop walk and clears while typing", asyn
   await page.keyboard.press("c");
   const box = thread.locator("leaf-text");
   await expect(box).toBeFocused();
-  await expect(pressRow).toHaveCount(0);
+  await expect(pressRow).toHaveText("Next thread");
 
   await writeField(box, "Noted.");
   await sending(page, "the reply", () => page.keyboard.press("ControlOrMeta+Enter"));
@@ -1361,7 +1361,7 @@ test("Next thread stands during a multi-stop walk and clears while typing", asyn
 
   await page.keyboard.press("c");
   await expect(box).toBeFocused();
-  await expect(pressRow).toHaveCount(0);
+  await expect(pressRow).toHaveText("Next thread");
   await page.keyboard.press("Escape");
   await expect(thread).toBeFocused();
   await expect(pressRow.locator(".lf-compose-press-word")).toHaveText("Next thread");

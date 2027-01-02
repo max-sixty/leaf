@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
-import { Atom, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -54,7 +54,7 @@ const { StateApplication } = await import("/runtime/host/state-application.js");
 const { announcementAtom, noticeReadingAtom } =
   await import("/runtime/transport/notifications.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
-const { AnchorTravel, CommandDispatch, Sending, Undo } =
+const { CommandDispatch, Sending, Undo } =
   await import("/runtime/records/app-services.js");
 const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch.js");
 const { makeUndo } = await import("/runtime/records/undo.js");
@@ -491,7 +491,7 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, keeps
 
 // ---------- 4. Accept all, optimistic state, refusal rollback, ambiguous retry, refused Undo ----------
 
-test("Accept all tracks pending suggestions and invokes accept() on each pending suggestion", (t) =>
+test("Accept all tracks pending suggestions, and answers each as one act", (t) =>
   Effect.gen(function* () {
     const ids = ["sug-refill", "sug-thistle", "sug-in-card"];
     const recorded = [];
@@ -505,10 +505,21 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
       mountSuggestionMarkup(t, markup, { layer: noopDispatchLayer(recorded) }),
     );
 
-    const anchorLayer = Layer.succeed(AnchorTravel, {
-      openPageThread: async () => null,
+    const noted = [];
+    const undoLayer = Layer.succeed(Undo, {
+      retainGesture: (made) => noted.push(made),
     });
-    yield* Layer.build(acceptAll.pipe(Layer.provide(anchorLayer)));
+    yield* Layer.build(
+      acceptAll.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            undoLayer,
+            noopDispatchLayer(recorded),
+            Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+          ),
+        ),
+      ),
+    );
 
     const acceptControl = () =>
       pageControls().find((row) => row.key === "accept-all") ?? null;
@@ -519,7 +530,7 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
     yield* Effect.promise(() => mounted.decide("sug-refill", "accept"));
     assert.equal(acceptControl()?.label, "Accept all (2)");
 
-    // Pressing Accept all invokes the real SuggestionMount `accept()` only on the 2 remaining pending suggestions.
+    // Pressing Accept all answers only the 2 suggestions still open.
     acceptControl().press();
     yield* Effect.promise(() => drawSettled());
     assert.deepEqual(
@@ -529,6 +540,7 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
         "Accepted suggested change: New sug-in-card.",
       ],
     );
+    assert.deepEqual(noted, [recorded.map(({ attempt }) => attempt)]);
 
     // Once all 3 are settled, Accept all disappears from page controls.
     yield* Effect.promise(() => mounted.decide("sug-thistle", "accept"));

@@ -21,26 +21,21 @@
  * Keys typed into a field Leaf builds stay with Leaf: the comment box and every other
  * `leaf-text` (annotations/composing/text-field.js), and Leaf's search boxes. Page
  * shortcut code skips a key typed into a text field by asking whether the focused
- * element, or the event's target, is an input, a textarea or editable. A `leaf-text`
- * hides its editor in a shadow root, so the page sees only a host that is none of
- * those, and a slide deck's own `b` blacked the deck out mid-comment.
- * A page's checks are written for its own fields in any case, not for Leaf's. So
+ * element, or the event's target, is an input, a textarea or editable, and a `leaf-text`
+ * says it is editable (text-field.js). A page may ask nothing, or only for a tag, so
  * `keepFieldKeys` stops each keydown, keypress and keyup at the field's host as it
  * bubbles out, once the field's own handling has run, and hands each keydown over
  * there. No listener outside the field, the page's or Leaf's, hears it bubble, so
- * Leaf's other readers of these keys listen in capture; a page listener in capture
- * still hears it. A field's `input` still reaches the page, as a textarea's does.
- *
- * Rejected: the host answering `isContentEditable`, which reveal.js asks of the focused
- * element but a check by tag or selector never does, and a page that checks nothing
- * hears every key regardless. */
+ * Leaf's other readers of these keys listen in capture. A page listener in capture
+ * still hears it, and only its own check keeps it from acting on the key. A field's
+ * `input` still reaches the page, as a textarea's does. */
 import {
   Component,
   Effect,
   Mount,
   type Html,
   type HtmlSubscription,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { composingKey } from "../lib/keys.js";
 import { isHTML } from "../shared/shadow-tree.js";
 
@@ -117,6 +112,20 @@ export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node: HTMLElemen
  *  editor prevents keys, such as ↑ on an empty reply, that Leaf still answers. */
 export function keepFieldKeys(host: HTMLElement) {
   const search = isHTML(host, "input");
+  // A letter still held from the press that brought the user here, as `c` opens a comment,
+  // repeats as no words of theirs.
+  let pressed = false;
+  host.addEventListener("focusin", () => (pressed = false));
+  host.addEventListener(
+    "keydown",
+    (event) => {
+      pressed ||= !event.repeat;
+      if (pressed || event.key.length > 1) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
   for (const type of ["keydown", "keypress", "keyup"] as const)
     host.addEventListener(type, (event) => {
       if (type === "keydown") {

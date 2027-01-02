@@ -586,7 +586,7 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
   } = work.activity;
   // What the page shows of the session's calls is in `activity`. One with no work in hand
   // shows no word of what its session does elsewhere.
-  const { doing: _doing, held: _held, ...presence } = input.presence;
+  const { doing: _doing, held: _held, failure: _failure, ...presence } = input.presence;
 
   return {
     now: input.now,

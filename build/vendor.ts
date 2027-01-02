@@ -138,15 +138,16 @@ export function adapt(adaptations: readonly Adaptation[]): Plugin {
 }
 
 /**
- * Takes each Effect module that Effect UI's bundle exports whole from that bundle, so the
- * inspector reads the roots the page mounted and ships only the modules the page lacks.
+ * Takes each Effect module that the page's one Effect exports whole from that bundle, so
+ * the inspector reads the roots the page mounted and ships only the modules the page
+ * lacks.
  */
 const sharedEffect: Plugin = {
   name: "leaf-shared-effect",
   setup(builder) {
     builder.onLoad({ filter: /\/effect\/dist\/.*\.js$/ }, async ({ path: at }) => {
       const module = (await import(at)) as object;
-      const shared = Object.entries(await import("./entries/effect-ui/entry.ts")).find(
+      const shared = Object.entries(await import("./entries/effect/entry.ts")).find(
         ([, each]) => each === module,
       );
       if (!shared) return undefined;
@@ -154,7 +155,7 @@ const sharedEffect: Plugin = {
       // Bound under names of their own, since Effect exports some reserved words.
       return {
         contents:
-          `import { ${shared[0]} as shared } from "/vendor/effect-ui.js";\n` +
+          `import { ${shared[0]} as shared } from "/vendor/effect.js";\n` +
           `const { ${names.map((name, i) => `${name}: _${i}`).join(", ")} } = shared;\n` +
           `export { ${names.map((name, i) => `_${i} as ${name}`).join(", ")} };`,
       };
@@ -480,9 +481,9 @@ const bundles = {
   // Works around Effect: a drag past a scroller's edge stops scrolling it.
   //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
   //   edits read a pointer past an edge as on it. Removed by Effect doing so (not filed).
-  "effect-ui": () => ({
-    out: `${assets}/vendor/effect-ui.js`,
-    entryPoints: [input("entries/effect-ui/entry.ts")],
+  effect: () => ({
+    out: `${assets}/vendor/effect.js`,
+    entryPoints: [input("entries/effect/entry.ts")],
     conditions: ["production"],
     adapt: [
       {
@@ -587,6 +588,13 @@ const bundles = {
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },
+  }),
+
+  // The names of it that pages and packages import, each passed on from that one copy.
+  "effect-ui": () => ({
+    out: `${assets}/vendor/effect-ui.js`,
+    entryPoints: [input("entries/effect-ui/entry.ts")],
+    external: ["/vendor/effect.js"],
   }),
 
   // The Markdown parser bundle, including its task-list extension.
@@ -703,7 +711,7 @@ const bundles = {
     out: `${assets}/vendor/effect-ui-devtools.js`,
     entryPoints: [input("entries/effect-ui-devtools/entry.mjs")],
     conditions: ["production"],
-    external: ["/vendor/effect-ui.js"],
+    external: ["/vendor/effect.js"],
     plugins: [sharedEffect],
     adapt: [
       {
@@ -1035,16 +1043,22 @@ const bundles = {
               "utf8",
             ).trim()})`,
           ],
-          // Temml names the maths fonts of a Mac and of Android by their PostScript
-          // names, which no browser finds on Linux. The sans one comes last, so that
-          // Chromium takes the Latin Modern of a TeX installation, its `math`, first.
-          [
-            "'STIXTwoMath-Regular', 'NotoSansMath-Regular', math;",
-            `"STIX Two Math", 'STIXTwoMath-Regular', 'NotoSansMath-Regular', math, "Noto Sans Math";`,
-          ],
         ],
       },
     ],
+  }),
+
+  // The maths font a formula falls back on where the computer has none
+  // (`runtime/shared/formulas.ts`), a file of its own so that only that computer
+  // downloads it. This is STIX Two Math 2.13 b171 as its makers publish it
+  // (`fonts/static_ttf_woff2/STIXTwoMath-Regular.woff2` at their tag `v2.13b171`), since
+  // the npm package leaves out its alternate glyphs and some of the pieces that stretch
+  // a bracket. No package ships it whole, so the committed file is its own source.
+  "stix-two-math": () => ({
+    out: `${assets}/vendor/stix-two-math.woff2`,
+    entryPoints: [`${assets}/vendor/stix-two-math.woff2`],
+    notice: input("entries/stix-two-math/LICENSE.txt"),
+    loader: { ".woff2": "copy" },
   }),
 
   // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js).
@@ -1433,7 +1447,8 @@ const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
   }),
 } satisfies Record<string, () => BundleSpec>;
 
-/** One bundle's outputs, its license notices last, keyed by repository path. */
+/** One bundle's outputs, keyed by repository path, with the license notices of any
+ * packages it carries last. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   const {
     out,
@@ -1471,11 +1486,14 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   );
   for (const [name, bytes] of outputs)
     if (name.endsWith(".js")) checkModule(bytes.toString(), name);
+  // A bundle that only passes another's names on carries nothing to credit.
+  const packages = bundledPackages(result.metafile, root, inlined);
+  if (!packages.length && !notice) return outputs;
   const title = path.posix.basename(out).split(".")[0] ?? path.posix.basename(out);
   outputs.set(
     `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
-      licenseNotices(title, bundledPackages(result.metafile, root, inlined), licenses) +
+      licenseNotices(title, packages, licenses) +
         (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );
@@ -1517,8 +1535,7 @@ async function syntaxLoaders(): Promise<Buffer> {
 }
 
 /** Effect UI adaptations shared between the browser vendor build and runtime tests. */
-export const effectUiAdaptations = (): readonly Adaptation[] =>
-  bundles["effect-ui"]().adapt;
+export const effectUiAdaptations = (): readonly Adaptation[] => bundles.effect().adapt;
 
 const isThirdPartySpecifier = (specifier: string): boolean =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
@@ -1875,6 +1892,7 @@ export function vendorTypePaths(): Record<string, string[]> {
   const paths: Record<string, string[]> = {};
   for (const create of Object.values(bundles)) {
     const { out, entryPoints } = create();
+    if (!out.endsWith(".js")) continue;
     if (Array.isArray(entryPoints)) {
       paths[`/vendor/${path.basename(out)}`] = [...entryPoints];
       continue;

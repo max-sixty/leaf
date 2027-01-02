@@ -163,20 +163,23 @@ label[data-lf-playground-sent]:where(
     mask: var(--lf-playground-ticks) center / calc(100% - 4px) no-repeat;
   }
 }
-/* While a preset is under the pointer or the keys, each setting stands as a press would
- * leave it. What a press would leave alone keeps its look, so only the difference moves as
- * the pointer goes along the presets; the maintainer chose that over fading the rest. The
- * marks stand in for `:checked`, which only the press moves. */
+/* While a preset is under the pointer or the keys, each setting says what a press would
+ * make it. What a press would leave alone keeps its look, so only the difference shows as
+ * the pointer goes along the presets; the maintainer chose that over fading the rest. In a
+ * segmented set only the words say it, since the press slides the ground from the option
+ * it leaves. The marks stand in for `:checked`, which only the press moves. */
 lf-playground label[data-lf-playground-would="on"] {
-  border-color: var(--lf-accent);
-  background-color: var(--lf-accent-tint);
   color: var(--lf-accent);
 }
 @container style(--lf-radio-group: 1) {
   lf-playground fieldset > label[data-lf-playground-would="off"] {
-    border-color: transparent;
-    background: none;
     color: var(--lf-ink);
+  }
+}
+@container not style(--lf-radio-group: 1) {
+  lf-playground label[data-lf-playground-would="on"] {
+    border-color: var(--lf-accent);
+    background-color: var(--lf-accent-tint);
   }
 }
 lf-playground input[type="radio"][data-lf-playground-would="on"] {
@@ -197,6 +200,18 @@ lf-playground :is(select, textarea, input)[data-lf-playground-would="on"] {
 }
 lf-playground form output[data-lf-playground-would] {
   color: var(--lf-accent);
+}
+/* The copy that draws a slider on its way (`slide`, lf-playground.ts) stands exactly over
+ * it, whatever the page's own rules say of its inputs. */
+input[data-lf-playground-slides] {
+  position: absolute !important;
+  inset: anchor(top) auto auto anchor(left) !important;
+  box-sizing: border-box !important;
+  inline-size: anchor-size(width) !important;
+  min-inline-size: 0 !important;
+  max-inline-size: none !important;
+  block-size: anchor-size(height) !important;
+  margin: 0 !important;
 }
 /* What a press of the form's button found missing or wrong, until it is put right
  * (`HeldBack`, lf-playground.ts): the edge of the field, of a radio's own circle, or
@@ -982,12 +997,11 @@ lf-playground[controls="rail"] {
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
         mask-image: none;
-        border: 0;
-        border-radius: var(--lf-r) var(--lf-r) 0 0;
         /* The line shows its edge over a preview of the same color. */
-        box-shadow:
-          0 0 0 1px var(--lf-rule),
-          var(--lf-raise-2);
+        border: 1px solid var(--lf-rule);
+        border-block-end: 0;
+        border-radius: var(--lf-r) var(--lf-r) 0 0;
+        box-shadow: var(--lf-raise-2);
       }
       & > form ~ form,
       & > :not(form) {
@@ -1047,6 +1061,11 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
+    :where(:scope > :not(footer)) {
+      --lf-bottom: calc(
+        var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot, 0px)
+      );
+    }
     :where(footer) {
       flex: none;
       position: sticky;
@@ -1088,6 +1107,7 @@ lf-playground[controls="rail"] {
       grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
       min-block-size: 0;
       margin-block: 0;
+      scrollbar-gutter: auto;
 
       & > form:first-of-type {
         position: static;
@@ -1192,13 +1212,11 @@ lf-playground[controls] > .lf-playground-pictures {
   grid-template-rows: minmax(0, 1fr);
   margin: var(--lf-sp-1) 0;
   padding: var(--lf-sp-2);
-  border: 0;
+  border: 1px solid var(--lf-rule);
   border-radius: calc(var(--lf-r) * 2);
   background: var(--lf-card);
   color: var(--lf-ink);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-2);
+  box-shadow: var(--lf-raise-2);
   overflow: clip;
   pointer-events: none;
 

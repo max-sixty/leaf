@@ -4,6 +4,7 @@
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, declaredElements, registry } from "./state/registry.js";
+export { setButtonAttributes } from "./shared/controls.js";
 export { readWidgetOutput } from "./state/widget-output.js";
 export { validationWidgetStates } from "./validation.js";
 export {
@@ -224,7 +225,7 @@ export const placeAgain = () => service(AnchorPlacement).placeAgain();
 export { nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
-export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
+export { fitsWhole, alreadyShown, scrollMargin } from "./readings/landing-scroll.js";
 export { scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export {
   chromeSheet,
@@ -278,7 +279,7 @@ export const navigateToDatum = (
 export const serverClient = () => service(ServerClient);
 export const leafServicesContext = () => documentCapability("diagnostics");
 import { readAtom, type AtomRead } from "./base/state-atom.js";
-import { Context } from "/vendor/effect-ui.js";
+import { Context } from "/vendor/effect.js";
 import { History } from "./records/history.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { Versions } from "./features/version.js";

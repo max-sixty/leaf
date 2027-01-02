@@ -17,6 +17,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
   a shadow tree of its own.
+- **Chrome and Edge on a Mac.** A quote in Arabic is drawn slanted, and so is one in
+  Chinese, Japanese or Korean where the page doesn't name its language.
 - **Firefox.** A paragraph can end on a single word. Comment boxes have no dictation. A
   thread card opened by a click shows no focus ring when you carry on by keyboard. In a
   scaled slide, pins and cards trail the words during a scroll and catch up as it ends.
@@ -139,6 +141,20 @@ Recheck: in a page with `body { color: red }`, give `[data-m]::highlight(a)` a b
 `color` and `[data-m]::highlight(b)`, of higher priority, a lime background, over the
 same words. The gap closes once WebKit paints the words blue.
 `test_marked_words_are_seen_and_told_apart` reads the ink off the drawn page.
+
+### A highlight over words WebKit doesn't draw
+
+Before the next frame, WebKit lays out the page again for each highlight range in words
+it doesn't draw: in a closed `<details>`, a `hidden` box, or an off-screen
+`content-visibility: auto` one. One letter typed in page search matches thousands of
+words of a large diff, whose files off screen aren't drawn, and the page froze for
+minutes. So page search marks such a match only once its words are near the
+window (`browser/runtime/annotations/composing/page-search.ts`, `searchMarksLayer`).
+
+Recheck: put 4,000 short paragraphs, 200 to each closed `<details>`, and highlight one
+range in each of 500 of them. The frame after `CSS.highlights.set` took 6 s on January
+2, 2027 in Playwright's WebKit (build 2413), and 25 ms with the disclosures open or in
+Chromium. The gap closes once the closed ones take no longer.
 
 ### Font style in syntax highlights
 
@@ -462,6 +478,15 @@ slider's focus ring is square there and rounded in Chromium and WebKit (`control
 focus an `<input type="range">` with an outline and a 6px `border-radius`; the gap closes
 once the outline's corners are round.
 
+### Slanted type in Chrome on a Mac
+
+Chrome on a Mac ignores `font-synthesis-style: none` for Arabic, and for Chinese,
+Japanese and Korean in an element with no `lang`. So a quote or a code caption in them is
+drawn slanted, though their type has no italic. Left as it is, since the words stay
+readable. Chrome on Linux draws them upright. Seen on January 2, 2027. Recheck in Chrome
+on a Mac: draw قال المدير in an italic `<p>` with `font-synthesis-style: none`, beside one
+with `font-style: normal`. The gap closes once the two look the same.
+
 ### Pretty line breaking in Firefox
 
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on
@@ -614,6 +639,15 @@ the `lf-shell` size queries as style queries may lift it in Chromium; that is un
 a Leaf page. Recheck by timing `getComputedStyle` on the last of 20,000 rows after
 toggling their parent's `display`, with and without
 `body { container-type: inline-size }`.
+
+### Words that a container query boxes anew for the sheet are missing from Firefox's paper
+
+Where laying out the sheet changes what an `@container` rule answers, and the rule gives an
+element another `display` or a `::before` or `::after`, Firefox 162 prints nothing of that
+element. So on its paper the rows of an `lf-table` always stack, whatever the sheet's width
+(`packages/table/defaults.css`). Recheck by printing
+`div { container-type: inline-size } @container (width > 1px) { p { display: flex } }`
+with a `<p>` in the `<div>`; its words print once the gap closes.
 
 ### A length mixed with a percentage counts as changed on every restyle in Chromium
 
@@ -1015,8 +1049,8 @@ lets a change of height above the window move what the user reads. It skips noti
 they are for a layout it runs inside a style update
 ([`LocalFrameView::willDoLayout`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp)),
 which such a box needs. The floating panel is one, on every page. An answer that also
-changes the panel comes in such a layout, so Leaf has a layout of its own run before it
-draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
+changes the panel comes in such a layout, so in WebKit Leaf has a layout of its own run
+before it draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
 
 Leaf leaves the other case as it is: setting or clearing `hidden` on a box above the
 reader. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is what brings it

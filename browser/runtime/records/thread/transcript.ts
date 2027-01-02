@@ -80,11 +80,12 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { counted } from "../../lib/text-format.js";
 import { focusDestination } from "../../dom/focus.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { layoutPx } from "../../lib/dom-diff.js";
+import { TitleWhereCut } from "../../lib/tooltip.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
@@ -92,7 +93,7 @@ import { MessageCopies, codeBlocks } from "../block-controls.js";
 import { dressEach } from "../../readings/code-highlighting.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
@@ -323,9 +324,9 @@ const MarkdownWords = Mount.make(
 );
 
 // A step's face keeps the room of the tallest step it has shown at its width, so a
-// shorter one that takes its place leaves the reply box under it where it stands.
-function holdStepRoom(face: HTMLElement) {
-  const words = face.querySelector<HTMLElement>(".lf-thread-working-words")!;
+// shorter one that takes its place leaves the reply box under it where it stands. What a
+// message waits for keeps its room the same way once the agent has taken the message in.
+function holdStepRoom(face: HTMLElement, words: HTMLElement) {
   let width = 0;
   let tallest = 0;
   const sizes = sizeObserver(() => {
@@ -347,7 +348,10 @@ const FaceArrival = Mount.make(
     Effect.acquireRelease(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
-        letGo: holdStepRoom(face),
+        letGo: holdStepRoom(
+          face,
+          face.querySelector<HTMLElement>(".lf-thread-working-words")!,
+        ),
         unwatch: restSheenOutOfView(face),
       })),
       ({ played, letGo, unwatch }) =>
@@ -357,6 +361,13 @@ const FaceArrival = Mount.make(
           unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+);
+
+const WaitRoom = Mount.make("ThreadMessages.wait", {}, (box: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => holdStepRoom(box, box.querySelector<HTMLElement>("span")!)),
+    (letGo) => Effect.sync(letGo),
+  ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
 // ---------------------------------------------------------------------------
@@ -411,7 +422,6 @@ const RewriteAct = Schema.Literals([
 ]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: {},
-  ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
   // send of them (`send-away` where the user has gone elsewhere since they asked for
   // it), Escape keeping it, Discard, or ↑ to the message before (message-edit.js).
@@ -462,34 +472,6 @@ export const OpenRewrite = Command.make(
     }),
 );
 
-/** Closes message `id`'s rewrite editor and returns focus to its Edit button once the
- *  closing flush commits (or falls back to `landRewrite` on Discard or unchanged Escape). */
-export const CloseAndLandRewrite = Command.make(
-  "ThreadMessage.CloseAndLandRewrite",
-  {
-    args: {
-      id: Schema.String,
-      discard: Schema.Boolean,
-      fallbackLand: Schema.Boolean,
-    },
-  },
-  ({ id, discard, fallbackLand }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      closeRewrite(id, { discard });
-      const edit = Option.getOrNull(yield* refs.lookup(EditButtonRef));
-      if (edit) {
-        focusDestination(edit, "return");
-        return Component.noop;
-      }
-      if (fallbackLand) {
-        const node = Option.getOrNull(yield* refs.lookup(MessageRef));
-        if (node) landRewrite(node);
-      }
-      return Component.noop;
-    }),
-);
-
 // Silent acts of `ThreadMessage` that reach Leaf's services: opening a task row in Tasks,
 // putting a reaction on or taking it back (and showing what the thread holds back), and
 // reporting a link to a place the shown revision lacks.
@@ -508,16 +490,16 @@ export class MessageAct extends Command.Service<MessageAct>()("ThreadMessage.act
 }) {}
 const messageActLayer = MessageAct.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
+    const { threadActions, showTask } = yield* ThreadActions;
     const errors = yield* Errors;
     return ({ act }) =>
       Effect.sync(() => {
         switch (act._tag) {
           case "ShowTask":
-            void commands.showTask(act.task);
+            void showTask(act.task);
             return;
           case "PickReaction":
-            void commands.reaction.actions.setReaction(
+            void threadActions.setReaction(
               act.thread,
               act.message,
               act.emoji,
@@ -692,12 +674,7 @@ const RewriteEditorMount = Mount.make(
     }),
 );
 
-// An act of the rewrite (`Rewrote`, message-edit.js): what closes it through the view's
-// own close (`ClosedEdit`) comes back as that message.
-const Closing = Schema.Struct({
-  discard: Schema.Boolean,
-  fallbackLand: Schema.Boolean,
-});
+// An act of the rewrite (`Rewrote`, message-edit.js).
 class Rewriting extends Command.Service<Rewriting>()("ThreadMessage.rewriting", {
   args: {
     act: RewriteAct,
@@ -710,18 +687,16 @@ class Rewriting extends Command.Service<Rewriting>()("ThreadMessage.rewriting", 
     drawing: Schema.String,
     previous: Schema.NullOr(PreviousEditSchema),
   },
-  success: Schema.NullOr(Closing),
 }) {}
 const rewritingLayer = Rewriting.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const { commands } = yield* ThreadActions;
+    const { threadActions } = yield* ThreadActions;
     const notifications = yield* Notifications;
     return ({ act, value, id, thread, said, base, walked, drawing, previous }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const node = Option.getOrNull(yield* refs.lookup(MessageRef));
-        let closing: typeof Closing.Type | null = null;
         const now = threadNamed(thread, registry.get(threadStateAtom));
         const ending = {
           id,
@@ -735,24 +710,27 @@ const rewritingLayer = Rewriting.toLayer(
             if (home) landSent(home);
           },
           back: () => node?.isConnected && openRewrite(id, drawing, thread, { walked }),
-          closed: (options: typeof Closing.Type) => {
-            closing = options;
-          },
         };
         if (act === "edit") saveRewrite(id, value, said, base);
         else holdShown(id, said, base, node);
+        let landing: (() => unknown) | null = null;
         if (act === "send" || act === "send-away")
           void sendRewrite(
             ending,
             base,
-            (text, options) => commands.reply.actions.edit(thread, id, text, options),
+            (text, options) => threadActions.edit(thread, id, text, options),
             notifications,
           );
-        else if (act === "keep") keepRewrite(ending, notifications);
-        else if (act === "discard") discardRewrite(ending, notifications);
+        else if (act === "keep") landing = keepRewrite(ending, notifications);
+        else if (act === "discard") landing = discardRewrite(ending, notifications);
         else if (act === "previous" && previous)
           openRewrite(previous.key, previous.drawing, thread, { walked: true });
-        return closing as typeof Closing.Type | null;
+        if (landing) {
+          const edit = Option.getOrNull(yield* refs.lookup(EditButtonRef));
+          if (edit) focusDestination(edit, "return");
+          else landing();
+        }
+        return Component.noop;
       });
   }),
 );
@@ -762,7 +740,7 @@ function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
   const { word, task } = leaves;
   if (!task)
     return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
-  return actionPress(
+  return buttonView(
     h,
     "inline",
     "lf-msg-leaves",
@@ -804,7 +782,7 @@ function rewriteControls(
         Pressed: () => ThreadMessageMessage.Rewrote({ act: "keep", value: "" }),
       },
     }),
-    actionPress(
+    buttonView(
       h,
       "symbol",
       "lf-msg-control lf-msg-edit-cancel",
@@ -854,7 +832,7 @@ function controlsView(
     .class("lf-msg-controls")
     .children(
       message.editable
-        ? actionPress(
+        ? buttonView(
             h,
             "symbol",
             "lf-msg-control lf-msg-edit",
@@ -871,7 +849,7 @@ function controlsView(
           )
         : null,
       message.reactions ? reactionTrigger(h, palette, reacting) : null,
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-msg-control lf-msg-link",
@@ -894,7 +872,7 @@ function controlsView(
             ),
       ),
       markdown
-        ? actionPress(
+        ? buttonView(
             h,
             "symbol",
             "lf-msg-control lf-msg-copy",
@@ -1129,14 +1107,6 @@ const ThreadMessageNoDeps = Html.component({
           )
         : $.model;
     },
-    ClosedEdit: ($, { discard, fallbackLand }) =>
-      $.run(
-        CloseAndLandRewrite.make({
-          id: $.props.message.id,
-          discard,
-          fallbackLand,
-        }),
-      ),
     Rewrote: ($, { act, value }) => {
       const { message } = $.props;
       return $.run(
@@ -1150,11 +1120,7 @@ const ThreadMessageNoDeps = Html.component({
           walked: $.reads.rewrite?.walked ?? false,
           drawing: $.props.copying?.scope ?? "",
           previous: $.props.previousEdit ?? null,
-        }).pipe(
-          Command.map((closed) =>
-            closed ? ThreadMessageMessage.ClosedEdit(closed) : Component.noop,
-          ),
-        ),
+        }),
       );
     },
     ClickedTask: ($, { task }) =>
@@ -1404,6 +1370,17 @@ const ThreadMessageNoDeps = Html.component({
         copyKeys(h, copying, message, h.reads.here),
         head,
         body,
+        message.workflow
+          ? h.div
+              .key("wait")
+              .class("lf-msg-wait")
+              .onMount(WaitRoom({}))
+              .children(
+                h.span
+                  .onMount(TitleWhereCut({}))
+                  .children(message.waitWords && voicedNodes(h, message.waitWords)),
+              )
+          : null,
         reactKeys(h, message, copying, { palette, reacting: model.reacting }),
         message.reactions
           ? reactionStrip(h, message.reactions, palette, {
@@ -1552,7 +1529,7 @@ function summaryView(
         .onMount(Exposure({ items: row.items, feedback: null }))
         .children(
           h.div.class("lf-summary-header").children(
-            actionPress(
+            buttonView(
               h,
               "inline",
               "lf-thread-disclosure lf-disclosure-marker lf-summary-expand",
@@ -1694,7 +1671,7 @@ export const ThreadMessages = Html.component({
             .key("awaited")
             .class("lf-awaited")
             .children(
-              actionPress(
+              buttonView(
                 h,
                 "inline",
                 "lf-new-reply",

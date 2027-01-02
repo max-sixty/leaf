@@ -3,13 +3,13 @@
    `actionSvg`) and plain DOM (`setSymbol`) drawings of the symbols, whose 16px strokes
    are data in `shared/svg-shapes.ts` (`SYMBOLS`). That is its one runtime import, so a
    pure model such as the margin's names a symbol without pulling in a renderer. A press
-   that shows a symbol names its action rather than a symbol (`actionPress`,
+   that shows a symbol names its action rather than a symbol (`buttonView`,
    controls.js), so each action looks the same wherever it is offered; a symbol an action
    doesn't name marks what something is or holds, such as a kind or a state, and draws no
    symbol readers know only as a press, such as Send's arrow, which would read as a press
    still owed. */
 import type { View } from "effect/ui";
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 
 import { symbolShapes, type SvgShape } from "./svg-shapes.js";
 

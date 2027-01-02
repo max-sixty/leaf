@@ -75,7 +75,7 @@
    listener. While no rail stands, a row registers nowhere, nothing is withheld, there is
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
-import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect.js";
 import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
@@ -142,7 +142,7 @@ import { overlaps } from "../../shared/rect.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { setAttrIfChanged } from "../../lib/dom-diff.js";
-import { offerActionElement } from "../../lib/controls.js";
+import { setButtonAttributes } from "../../shared/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -395,7 +395,7 @@ function restingRail(
   measureRow.inert = true;
   measureRow.setAttribute("aria-hidden", "true");
   measureRow.style.visibility = "hidden";
-  const measureEntry = offerActionElement(
+  const measureEntry = setButtonAttributes(
     document.createElement("button"),
     "entry",
     "lf-margin-entry",

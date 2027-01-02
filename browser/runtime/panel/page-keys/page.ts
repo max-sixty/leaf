@@ -29,11 +29,12 @@ import {
   Effect,
   Equal,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
+import { inPanel } from "../panel-nodes.js";
+import { leavePanel } from "../panel-nav.js";
 import { Margin } from "../../annotations/overlay.js";
-import { inSample } from "../../base/sample-port.js";
+import { inSample, sendToHost } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
-import { TellHost } from "../../host/sample-child.js";
 import { blurToReading } from "../../readings/focus-return.js";
 import { fingerLed, focusDestination, focused } from "../../dom/focus.js";
 import { typesText } from "../../dom/focus-targets.js";
@@ -188,13 +189,15 @@ const pressPage = PressPage.toLayer(
           margin.closeCard();
           return blurToReading();
         case BACK_TO_PAGE:
-          return blurToReading();
+          return inPanel(get) ? leavePanel(get) : blurToReading();
         case BACK_TO_QUESTION: {
           const question = heldQuestion(get);
           return question && focusDestination(question, "return");
         }
         case HOST_RETURN:
-          return notifyParent({ type: "leaf-embed", kind: "return" });
+          return inSample
+            ? sendToHost({ type: "return" })
+            : notifyParent({ type: "leaf-embed", kind: "return" });
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
           return nativePress(focused(get))?.();
@@ -204,13 +207,10 @@ const pressPage = PressPage.toLayer(
   }),
 );
 
-/** The page's own keys, reported while the chrome draws them. A sample's return is a
- *  message to its host, which the sample's other Commands send through the same port. */
+/** The page's own keys, reported while the chrome draws them. */
 export const PageKeys = Component.provide(
-  reportedKeys<PressPage | TellHost>("PageKeys", pageScopes, ({ command }) =>
-    command === HOST_RETURN && inSample
-      ? TellHost.make({ message: { type: "return" } })
-      : PressPage.make({ command }),
+  reportedKeys<PressPage>("PageKeys", pageScopes, ({ command }) =>
+    PressPage.make({ command }),
   ),
   [pressPage],
 );

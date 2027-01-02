@@ -17,7 +17,7 @@ import { promisify } from "node:util";
 import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
-import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.ts";
+import { EFFECT, EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.ts";
 import { documentEntries, FIRST_PAINT } from "../server/platform/document-entries.ts";
 import { runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
@@ -148,8 +148,8 @@ async function compressStartup(assets, { layerRoot, startup }) {
 }
 
 /** Whether a page's own script or module, or a vendored one, names Effect UI's public
- * address. The site serves those as written, so the bundle then keeps the whole module
- * at that address, sharing the runtime's one instance. */
+ * address. The site serves those as written, so the bundle then keeps every name that
+ * address gives, sharing the runtime's one instance. */
 async function namesEffectUi(layerRoot) {
   const documents = [`${layerRoot}.html`];
   for (const directory of ["page", "vendor"])
@@ -175,8 +175,9 @@ export async function bundleLayer(layerRoot, assetRoot, outputRoot = layerRoot) 
     if (file.endsWith(".js")) entries.push(`widgets/${file}`);
   }
   const graph = await bundleRuntime(layerRoot, entries, outputRoot, assetRoot);
-  // The committed copy would answer an address computed as a script runs with a second
+  // A committed copy would answer an address computed as a script runs with a second
   // instance.
+  await rm(join(outputRoot, EFFECT), { force: true });
   if (!whole) await rm(join(outputRoot, EFFECT_UI), { force: true });
   return graph;
 }

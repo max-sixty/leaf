@@ -14,7 +14,7 @@
    whatever opens a shadow root for the page or a widget calls `hearFrames` on it, as it
    does `hearLayers`. In a root a page's script attached, and inside a frame, Leaf hears no
    frame. */
-import { Layer } from "/vendor/effect-ui.js";
+import { Layer } from "/vendor/effect.js";
 import { handKey, pressOf } from "../../base/field-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { frameDocument, inputInFrame } from "../focus.js";

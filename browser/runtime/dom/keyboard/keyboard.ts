@@ -20,12 +20,14 @@ import {
   Stream,
   Subscription,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
-import { isHTML } from "../../shared/shadow-tree.js";
-import { MODIFIER_KEYS } from "../control-selectors.js";
+import { scrollMoves, userScrollsDown } from "../../shared/scroll-range.js";
+import { isHTML, nativeLayerKind, renderedParent } from "../../shared/shadow-tree.js";
+import { MODIFIER_KEYS, scrollsUp } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
+import { deepFocus } from "../focus-targets.js";
 import {
   QuickShortcuts,
   bindingEnabledFor,
@@ -35,15 +37,32 @@ import {
 } from "./bindings.js";
 import { hearHandedKeys, keepFieldKeys } from "../../base/field-keys.js";
 import { coarsePointer } from "../../base/pointer.js";
-import { scopesAround } from "./key-location.js";
+import { KEY_SCOPE, scopesAround } from "./key-location.js";
 import { KeyAddress, KeyBinding, KeyTyped, spokenFor } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
 import { Keyboard, keyReading } from "./shown-keys.js";
+import { leavesScroll } from "./text-entry.js";
+
+// Whether the browser, left a key that nothing took, would scroll the page behind the
+// modal of Leaf's the user is in: the control they are on leaves it the key
+// (`leavesScroll`), and no box from focus out to the modal has room to go that way. A
+// box's `overscroll-behavior` doesn't stop a key's scroll there in WebKit.
+const scrollsBehind = (press: Html.KeyPayload) => {
+  const focus = deepFocus();
+  if (!leavesScroll(focus, press)) return false;
+  const top = scrollsUp(press.key, press.shift) ? -Infinity : Infinity;
+  for (let at: Element | null = focus; at; at = renderedParent(at)) {
+    if (nativeLayerKind(at) === "modal") return at.hasAttribute(KEY_SCOPE);
+    if (userScrollsDown(at) && scrollMoves(at, { top })) return false;
+  }
+  return false;
+};
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
-  // A key held down on a command that runs once, or one whose command still waits: the
-  // press is Leaf's, so the browser doesn't answer it either, and it does nothing more.
+  // A key held down on a command that runs once, one whose command still waits, or one
+  // that would scroll the page behind a modal: the press is Leaf's, so the browser doesn't
+  // answer it either, and it does nothing more.
   HeldKey: {},
 });
 
@@ -93,8 +112,8 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    own listener around the focused element, `body` among them, hears a key aimed at the
    page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
-   page's listeners on the document and the window stand after this one, and hear only the
-   keys Leaf leaves (`hearing`). */
+   page's listeners in bubble on the document and the window stand after this one, and hear
+   only the keys Leaf leaves (`hearing`). */
 const KeyListener = Component.define({
   name: "KeyListener",
   props: Schema.Struct({
@@ -130,6 +149,8 @@ const KeyListener = Component.define({
     );
     const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
       const bound = table(press);
+      if (!bound && !press.defaultPrevented && !press.composing && scrollsBehind(press))
+        return ListenerMessage.HeldKey();
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
       // A modifier alone is half a press: the Shift that capitalizes G comes ahead of it.
       if (MODIFIER_KEYS.includes(press.key)) return undefined;

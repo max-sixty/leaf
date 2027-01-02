@@ -26,7 +26,9 @@
  *   for a message the fork didn't see. A line that fails the check is dropped.
  * - While the line shows, the waiting messages show as **On it** (`lined` in
  *   `records/activity.ts`), as the maintainer chose. The line starts no work on them,
- *   so the session is still nudged about messages it hasn't picked up.
+ *   so the session is still nudged about messages it hasn't picked up, and until it
+ *   picks one up Leaf says on the message what it waits for (`waitWords` in
+ *   `browser/runtime/records/thread/workflow.ts`).
  * - The page's diagnostics record each question asked (`fork_asked`) and what came of
  *   it (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline`
  *   shows them beside the session's transcript.
@@ -63,7 +65,7 @@
 import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";
 import { FileLock } from "../platform/file-lock";
-import { type EventRecord, type PageLog, readPageLog } from "../records/events";
+import { type EventRecord, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { unansweredUpdates, unlinedTurns } from "../records/threads";
 import { canonicalPath } from "../storage/files";
@@ -77,6 +79,7 @@ import {
   readAnswer,
   runFacts,
 } from "./instructions";
+import type { PageWorkReading } from "./page-ops";
 import { Presence } from "./presence";
 import { summaryDue, summaryPrompt } from "./summary-fork";
 import { Thread } from "./thread";
@@ -156,21 +159,13 @@ export const lineLook = Effect.fn("forks.look")(function* (
   }).pipe(Effect.orElseSucceed(() => [[], after ?? 0] as const));
 });
 
-const awaitsLine = (
-  log: PageLog,
-  basis: LineRoundBasis,
-): Effect.Effect<boolean, never, Presence> =>
-  Effect.gen(function* () {
-    const presence = yield* Presence;
-    const reading = yield* presence
-      .readWork(log.pageDir, log.events)
-      .pipe(Effect.orElseSucceed(() => undefined));
-    const thread = reading?.work.durable.threads.get(basis.thread);
-    if (thread === undefined) return false;
-    const current = unlinedTurns(thread).map((t) => t.id);
-    if (current.length !== basis.inputs.length) return false;
-    return current.every((id, idx) => id === basis.inputs[idx]);
-  });
+const awaitsLine = ({ work }: PageWorkReading, basis: LineRoundBasis): boolean => {
+  const thread = work.durable.threads.get(basis.thread);
+  if (thread === undefined) return false;
+  const current = unlinedTurns(thread).map((t) => t.id);
+  if (current.length !== basis.inputs.length) return false;
+  return current.every((id, idx) => id === basis.inputs[idx]);
+};
 
 /** Render a delivery batch as a fenced JSON block for fork prompts. */
 export const threadJson = (data: DeliveryBatch): string =>
@@ -187,7 +182,11 @@ const runningLine = (
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
   if (running.length === 0) {
-    return "The conversation above ends where the session last sent it to the model.";
+    return (
+      "The conversation above ends where the session last sent it to the model. It may " +
+      "leave out the user's latest request and a step the session has under way, such " +
+      "as writing a file."
+    );
   }
   const calls = running
     .map((call) => {
@@ -202,8 +201,8 @@ const runningLine = (
     })
     .join("; ");
   return (
-    "The session is running a tool now, which the conversation above doesn't " +
-    `show, and whose result you can't see: ${calls}.`
+    "When Leaf last looked, the session was running a tool call, which the " +
+    `conversation above doesn't show, and whose result you can't see: ${calls}.`
   );
 };
 
@@ -220,7 +219,9 @@ ${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the 
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The agent hasn't seen the message yet. It sees it once any step it is on is over, and until then the work under way goes on as it was.
+
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message once any step under way is over, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). That step may be the very work the message withdraws, changes or puts off, and will have run to its end by then. So say what the agent does next ("Will move on to the release notes"; "Will stop there"), rather than what it skips or puts first or second. Only a subagent's work can still be stopped ("Will stop the migration subagent"). Where the message points to something without naming it, such as "the second one", don't name it either, since the request it points to may be missing above. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;
@@ -244,8 +245,8 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
     if (log === undefined) return undefined;
     const holder = yield* claims.holder(log.pageDir);
     if (holder === null || holder.claim.id !== sessionId) return undefined;
-    const awaits = yield* awaitsLine(log, basis);
     const reading = yield* presence.readWork(log.pageDir, log.events);
+    const awaits = awaitsLine(reading, basis);
     if (reading.work.replyOwed(basis.thread) === null) return undefined;
     const byId = new Map(log.events.map((e) => [e.id, e]));
     const events = basis.inputs
@@ -298,9 +299,8 @@ const lineRoute = Effect.fn("forks.route")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | Presence | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Thread
 > {
-  const presence = yield* Presence;
   const threadService = yield* Thread;
 
   let failed = options.failed ?? null;
@@ -322,8 +322,7 @@ const lineRoute = Effect.fn("forks.route")(function* (
     outcome = yield* threadService
       .postLine(basis.page, basis.thread, text, {
         session: sessionId,
-        fence: (txn) =>
-          awaitsLine(txn, basis).pipe(Effect.provideService(Presence, presence)),
+        fence: (reading) => awaitsLine(reading, basis),
       })
       .pipe(
         Effect.map((record) =>

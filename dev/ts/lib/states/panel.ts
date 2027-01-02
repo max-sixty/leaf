@@ -263,7 +263,7 @@ export async function panelStatusTerminal(
   const client = ctx.requireServed().client;
   const asked = await client.post({
     kind: "comment",
-    attempt: "stills-status-terminal",
+    attempt: "stills-terminal-wait",
     text: ASKED_README,
   });
   await asAgent(ctx, "task", "status", [
@@ -970,7 +970,7 @@ const agentOnAComment = async (
   const client = await watched(ctx);
   const asked = await client.post({
     kind: "comment",
-    attempt: "stills-on-it-comment-1",
+    attempt: "stills-on-it-comment",
     text: ASKED_README,
   });
   for (const line of ["Reading the README", "Cutting the install section"]) {

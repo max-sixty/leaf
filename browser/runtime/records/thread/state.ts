@@ -1,7 +1,7 @@
 /* Thread readers select the application root, independent of panel rendering. A reader
    reads the threads through `get`, or once with `readAtom`. */
 import { applicationState, selectPart } from "../../state/semantic-state.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import type { Atom } from "/vendor/effect.js";
 import type { Immutable, SnapshotReading } from "../../base/snapshot.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { ThreadRecord } from "../../state/thread/model.js";
@@ -49,9 +49,8 @@ export const anyOpenThread = (get: AtomRead) =>
 export const NO_OPEN_THREADS = "No open threads";
 export const THREADS_OFFLINE = "Threads couldn’t be loaded";
 
-// The thread a name names in `state`: its key, its id, one of its messages' ids, or this
-// tab's attempt at one (`threadNames`), as the publisher indexed them when the threads
-// arrived.
+// The thread a name names in `state`, its id or one of its messages' (`threadNames`), as
+// the publisher indexed them when the threads arrived.
 export function threadNamed(name: string, state: ThreadState) {
   const { collection, named } = state;
   const at = named.get(name);

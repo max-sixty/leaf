@@ -20,7 +20,7 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { pageRange, userCaret } from "../dom/native-selection.js";
 import { SCROLL_SLACK, pageScroller } from "../dom/scrolling.js";
 import { scrollLimit } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross, renderedOrder } from "../shared/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import {
@@ -60,9 +60,9 @@ export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosit
 
 const stepStart = (region: ReadingRegion) => {
   const at = readingNode();
-  if (under(at, region.host)) {
+  if (isWithin(at, region.host)) {
     const containing = scrollChainOf(at).next().value;
-    if (under(containing, region.host) && readingStep(containing, new Map()))
+    if (isWithin(containing, region.host) && readingStep(containing, new Map()))
       return containing;
   }
   return effectiveScroller(region);
@@ -122,12 +122,12 @@ const currentItem = () => {
   // From the panel, the item is where they stepped in from.
   const at = heldPagePlace(readAtom) ?? focused(readAtom);
   const item = heldQuestion(readAtom, at);
-  if (item && under(at, item)) return item;
+  if (item && isWithin(at, item)) return item;
   const thread = closestAcross(at, THREAD);
   if (thread) return thread;
   const region = readingRegionFor(at) ?? userReadingRegion();
   const inReading = (node: Node | null | undefined) =>
-    !region || under(node ?? null, region.body);
+    !region || isWithin(node ?? null, region.body);
   const place = placeOf(readAtom, at);
   const focusedItem = blockAt(place) ?? place;
   if (

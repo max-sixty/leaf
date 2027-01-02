@@ -2,7 +2,7 @@
    what the window shows of the box its key would move (`pageSteps`), where that box is
    the page's own and has room for it, as a thread's own jumps stand in its box. A press
    on one does what its key does and keeps focus where it was. */
-import { Atom, Equal, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Equal, Html, Schema, UiAtom, UiSchema } from "/vendor/effect.js";
 import { pageLaidOut } from "../../readings/target-paint-geometry.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { watchScrollEnds } from "../../dom/arrivals.js";
@@ -16,7 +16,7 @@ import {
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
 import { watchLayerChanges } from "../../dom/layer-stack.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { actionName } from "../../shared/symbols.js";
 import { layoutPx } from "../../lib/dom-diff.js";
@@ -126,7 +126,7 @@ export const GoToJumps = Html.component({
         const jump = h.reads.jumps.find(({ command }) => command === edge.id);
         return (
           jump &&
-          actionPress(
+          buttonView(
             h,
             "mark",
             "lf-page-jump",

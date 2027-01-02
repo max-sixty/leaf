@@ -17,6 +17,7 @@ import { usePageInputs } from "./page-inputs.mjs";
 usePageInputs();
 
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
+import { nextRender } from "/runtime/lib/frame-pass.js";
 import { pointerAt } from "/runtime/base/pointer.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
 import {
@@ -268,7 +269,7 @@ test("a place the change left still keeps its scroller", () => {
   restOn(null);
 });
 
-test("the keep yields to a scroll or the user's own act, and typing leaves it kept", () => {
+test("the keep yields to a scroll or the user's own act, and typing leaves it kept", async () => {
   /** @param {string} type @param {Element} at */
   const key = (type, at) =>
     at.dispatchEvent(byUser(new Event(type, { bubbles: true })));
@@ -276,7 +277,11 @@ test("the keep yields to a scroll or the user's own act, and typing leaves it ke
     [
       "a scroll under way",
       false,
-      (_, /** @type {Element} */ box) => box.dispatchEvent(new Event("scroll")),
+      (_, /** @type {Element} */ box) => {
+        box.dispatchEvent(new Event("scroll"));
+        // The page hears it in the frame's pass.
+        return new Promise(nextRender);
+      },
       1100,
     ],
     ["a press", false, (/** @type {Element} */ box) => key("pointerdown", box), 1100],
@@ -308,7 +313,7 @@ test("the keep yields to a scroll or the user's own act, and typing leaves it ke
     read.focus();
     const keep = holdUserPlace();
     at.set(read, 1276);
-    act.since(read, scroller);
+    await act.since(read, scroller);
     keep();
     assert.equal(scrolled(), kept, act.name);
     scroller.remove();

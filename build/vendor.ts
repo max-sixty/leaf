@@ -723,6 +723,10 @@ const bundles = {
   // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
+  //
+  // Works around rrweb 2.4.2: it reads a box's offset while the browser sends its `scroll`
+  // event, which ends scroll anchoring there in Safari (browser-support.md, "A layout
+  // during a scroll event in WebKit"). The edit reads it in the frame's callbacks.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -742,6 +746,14 @@ const bundles = {
             'attributes.type !== "button" && (value || attributes.value)) attributes.value',
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "if (target === doc && doc.defaultView) {\n\t\t\tconst scrollLeftTop",
+            "requestAnimationFrame(callbackWrapper(() => {\n\t\tif (target === doc && doc.defaultView) {\n\t\t\tconst scrollLeftTop",
+          ],
+          [
+            "\t\t\ty: target.scrollTop\n\t\t});",
+            "\t\t\ty: target.scrollTop\n\t\t}); }));",
+          ],
           [
             "export { record };",
             "let closedRootOf = () => null;\n" +

@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { nextRender } from "/runtime/lib/frame-pass.js";
 import { finishGlides, glideTo } from "/runtime/dom/arrivals.js";
 import {
   aimScroll,
@@ -21,6 +22,12 @@ import {
   steeredSince,
   stepTo,
 } from "/runtime/dom/scrolling.js";
+
+// Sends the browser's `type` of scroll event, which the page hears in the frame's pass.
+const send = (/** @type {Element} */ box, /** @type {string} */ type) => {
+  box.dispatchEvent(new window.Event(type));
+  return new Promise(nextRender);
+};
 
 test("the browser scrolls for a wheel, and for a scroll key a control leaves it", () => {
   const button = document.createElement("button");
@@ -122,7 +129,7 @@ test("a finger scrolls as a wheel does once it travels as far as a browser needs
   assert.equal(finger("touchmove", [60, 340]), null, "what a pinch leaves down");
 });
 
-test("a scroll heads its box the furthest way any of its inputs does, until it ends", () => {
+test("a scroll heads its box the furthest way any of its inputs does, until it ends", async () => {
   const box = document.createElement("div");
   document.body.append(box);
   let top = 200;
@@ -140,7 +147,7 @@ test("a scroll heads its box the furthest way any of its inputs does, until it e
   // The scroll moves the box and ends.
   const ended = () => {
     top -= 50;
-    box.dispatchEvent(new window.Event("scrollend"));
+    return send(box, "scrollend");
   };
   aimScroll(box, wheel({ deltaY: 100 }));
   assert.deepEqual(readerScroll(box), {
@@ -159,7 +166,7 @@ test("a scroll heads its box the furthest way any of its inputs does, until it e
   );
   aimScroll(box, wheel({ deltaY: -100 }));
   assert.equal(readerScroll(box)?.heads, "up");
-  ended();
+  await ended();
   assert.equal(readerScroll(box), null, "until that scroll ends");
   for (const [input, heads] of /** @type {[Event, string][]} */ ([
     [wheel({ deltaX: 100, deltaY: -80 }), "across"],
@@ -172,14 +179,14 @@ test("a scroll heads its box the furthest way any of its inputs does, until it e
   ])) {
     aimScroll(box, input);
     assert.equal(readerScroll(box)?.heads, heads);
-    ended();
+    await ended();
   }
   // Where the browser applied the input's scroll before the input was heard, as
   // Chromium can a wheel's, the input found the box where the page last heard it.
   top = 200;
-  box.dispatchEvent(new window.Event("scroll"));
-  ended();
-  box.dispatchEvent(new window.Event("scroll"));
+  await send(box, "scroll");
+  await ended();
+  await send(box, "scroll");
   top = 100;
   aimScroll(box, wheel({ deltaY: -100 }));
   assert.deepEqual(readerScroll(box), {
@@ -240,7 +247,7 @@ test("an entry drawn during a glide keeps the reader at the end only where the g
   box.remove();
 });
 
-test("a landing takes its box from a scroll key's sequence that moved nothing", () => {
+test("a landing takes its box from a scroll key's sequence that moved nothing", async () => {
   // ArrowDown in a list starts the page's sequence though the list takes the key, and an
   // undo's landing within the quiet spell after it is Leaf's, not the reader's: counted
   // as the reader's, it let go of the control the landing focused (#12505).
@@ -258,9 +265,9 @@ test("a landing takes its box from a scroll key's sequence that moved nothing", 
   aimScroll(box, new window.KeyboardEvent("keydown", { key: "ArrowDown" }));
   stepTo(box, 400);
   const landed = scrollChoices();
-  box.dispatchEvent(new window.Event("scroll"));
+  await send(box, "scroll");
   assert.equal(readerScroll(box), null);
   assert.equal(steeredSince(landed), false, "the landing's scroll was the reader's");
-  box.dispatchEvent(new window.Event("scrollend"));
+  await send(box, "scrollend");
   box.remove();
 });

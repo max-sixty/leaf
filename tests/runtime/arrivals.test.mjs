@@ -601,10 +601,13 @@ test("a frame refuses to paint after removal even before departure delivery", as
   stop();
 });
 
-const scrolled = (/** @type {Element} */ box) => {
-  box.dispatchEvent(new window.Event("scroll"));
-  box.dispatchEvent(new window.Event("scrollend"));
+// The browser sends a scroll's events ahead of the frame's callbacks, where the page
+// hears them.
+const send = (/** @type {Element} */ box, /** @type {string[]} */ ...types) => {
+  for (const type of types) box.dispatchEvent(new window.Event(type));
+  return renderFrame();
 };
+const scrolled = (/** @type {Element} */ box) => send(box, "scroll", "scrollend");
 
 test("time spent handling input cannot settle a scroll before its first draw", async (t) => {
   let now = 0;
@@ -684,7 +687,7 @@ test("a key at the edge it heads for owes no move, so the spell ends its sequenc
   }
 });
 
-test("an instant write reaches a box only where it moves it, and a stop writes where it stands", () => {
+test("an instant write reaches a box only where it moves it, and a stop writes where it stands", async () => {
   /** @param {number} low @param {number} high @param {number} at */
   const scroller = (low, high, at) => {
     const box = document.createElement("div");
@@ -726,7 +729,7 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   // nothing, and only a stop writes where the box stands, smoothly and then at once,
   // which leaves it the script's.
   const moving = scroller(0, 300, 120);
-  moving.box.dispatchEvent(new window.Event("scroll"));
+  await send(moving.box, "scroll");
   assert.equal(browserScrolls(moving.box), true);
   assert.equal(readerScrolls(moving.box), false);
   setScroll(moving.box, { top: moving.box.scrollTop });
@@ -734,49 +737,49 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   stopWhereItStands(moving.box);
   assert.deepEqual(moving.writes, [120, 120]);
   assert.equal(browserScrolls(moving.box), false);
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  await send(moving.box, "scrollend");
   // The reader's input makes the box the browser's, and the reader's, before it moves,
   // and the end of a scroll heard while it still stands where the input found it ends
   // nothing of theirs.
   startReaderScroll(moving.box);
   assert.equal(browserScrolls(moving.box), true);
   assert.equal(readerScrolls(moving.box), true);
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  await send(moving.box, "scrollend");
   assert.equal(browserScrolls(moving.box), true);
   assert.equal(readerScrolls(moving.box), true);
   moving.box.scrollTo({ top: 60 });
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  await send(moving.box, "scrollend");
   assert.equal(browserScrolls(moving.box), false);
   assert.equal(readerScrolls(moving.box), false);
   // Where the browser may have applied a wheel's scroll before the wheel was heard, as
   // Chromium can, a wheel the box moved the way of found it where the page last heard
   // it, so the end of that scroll ends the reader's sequence.
-  scrolled(moving.box);
+  await scrolled(moving.box);
   moving.box.scrollTo({ top: 200 });
   startReaderScroll(moving.box, { deltaY: 100, deltaX: 0 });
   assert.equal(browserScrolls(moving.box), true);
-  moving.box.dispatchEvent(new window.Event("scrollend"));
+  await send(moving.box, "scrollend");
   assert.equal(browserScrolls(moving.box), false);
   // A wheel up can't have carried the box down, so a move down the page has yet to hear
   // of was a script's, and the wheel found the box where it stands: that move's
   // `scrollend` ends nothing of the reader's.
-  scrolled(moving.box);
+  await scrolled(moving.box);
   moving.box.scrollTo({ top: 260 });
   startReaderScroll(moving.box, { deltaY: -100, deltaX: 0 });
-  scrolled(moving.box);
+  await scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), true);
   moving.box.scrollTo({ top: 160 });
-  scrolled(moving.box);
+  await scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), false);
   // A key's scroll comes after the key, so the key found the box where it stands, even
   // where a script's write put it there unheard: that write's own `scroll` and
   // `scrollend` end nothing of the reader's, and the end of the key's scroll does.
   moving.box.scrollTo({ top: 100 });
   startReaderScroll(moving.box);
-  scrolled(moving.box);
+  await scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), true);
   moving.box.scrollTo({ top: 40 });
-  scrolled(moving.box);
+  await scrolled(moving.box);
   assert.equal(readerScrolls(moving.box), false);
   moving.box.remove();
   // A script's pan across, unheard, then Chromium's move up before a wheel up: the box
@@ -785,16 +788,16 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   const wide = document.createElement("div");
   document.body.append(wide);
   wide.scrollTop = 300;
-  scrolled(wide);
+  await scrolled(wide);
   wide.scrollLeft = 200;
   wide.scrollTop = 240;
   startReaderScroll(wide, { deltaY: -60, deltaX: 0 });
-  scrolled(wide);
+  await scrolled(wide);
   assert.equal(readerScrolls(wide), false);
   wide.remove();
 });
 
-test("a wheel starts from the heard offset only where the box moved its way", () => {
+test("a wheel starts from the heard offset only where the box moved its way", async () => {
   /** @param {number} height */
   const scroller = (height) => {
     const box = document.createElement("div");
@@ -811,11 +814,11 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
   // wheel's own scroll, which takes the box to its new end, ends at its `scrollend`.
   const grown = scroller(400);
   grown.box.scrollTop = 300;
-  scrolled(grown.box);
+  await scrolled(grown.box);
   grown.extent.height = 450;
   startReaderScroll(grown.box, { deltaY: 100, deltaX: 0 });
   grown.box.scrollTop = 350;
-  scrolled(grown.box);
+  await scrolled(grown.box);
   assert.equal(readerScrolls(grown.box), false);
   grown.box.remove();
   // A script's jump down and across, unheard, then a wheel up with a little drift across:
@@ -824,14 +827,14 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
   const diagonal = document.createElement("div");
   document.body.append(diagonal);
   diagonal.scrollTop = 300;
-  scrolled(diagonal);
+  await scrolled(diagonal);
   diagonal.scrollTop = 400;
   diagonal.scrollLeft = 100;
   startReaderScroll(diagonal, { deltaY: -100, deltaX: 5 });
-  scrolled(diagonal);
+  await scrolled(diagonal);
   assert.equal(readerScrolls(diagonal), true);
   diagonal.scrollTop = 200;
-  scrolled(diagonal);
+  await scrolled(diagonal);
   assert.equal(readerScrolls(diagonal), false);
   diagonal.remove();
   // A reader panned across a rolling log, then a wheel straight up as the log drops its
@@ -843,15 +846,15 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
   const pruned = scroller(600);
   pruned.box.scrollTop = 300;
   pruned.box.scrollLeft = 50;
-  scrolled(pruned.box);
+  await scrolled(pruned.box);
   pruned.extent.height = 560;
   pruned.box.scrollTop = 260;
   pruned.box.scrollLeft = 30;
   startReaderScroll(pruned.box, { deltaY: -100, deltaX: 0 });
-  scrolled(pruned.box);
+  await scrolled(pruned.box);
   assert.equal(readerScrolls(pruned.box), true);
   pruned.box.scrollTop = 160;
-  scrolled(pruned.box);
+  await scrolled(pruned.box);
   assert.equal(readerScrolls(pruned.box), false);
   pruned.box.remove();
 });
@@ -888,11 +891,11 @@ test("a glide holds its scroll open until it lands, and lands past what moves th
   assert.ok(passing > 100 && passing < 400, String(passing));
   // Content above draws 40px taller, and scroll anchoring carries the box along.
   box.scrollTop += 40;
-  scrolled(box);
+  await scrolled(box);
   assert.equal(ends, 0);
   for (let drawn = 0; drawn < 4; drawn++) await frame(500);
   assert.equal(box.scrollTop, 440);
-  scrolled(box);
+  await scrolled(box);
   assert.equal(ends, 1);
   stop();
   box.remove();
@@ -920,19 +923,19 @@ test("a glide lands at its destination when a scroll moves the box meanwhile", a
   glideTo(box, 400, () => standsAt - box.scrollTop);
   // Firefox puts the page back where a stop found it, frames after the stop.
   box.scrollTop = 100;
-  scrolled(box);
+  await scrolled(box);
   await frame();
   await frame();
   // Content above draws 40px taller, and scroll anchoring carries the box along.
   standsAt += 40;
   box.scrollTop += 40;
-  scrolled(box);
+  await scrolled(box);
   for (let drawn = 0; drawn < 5; drawn++) await frame();
   assert.equal(box.scrollTop, 440);
   box.remove();
 });
 
-test("the runtime's own write is heard as it is made, and another script's by its events", () => {
+test("the runtime's own write is heard as it is made, and another script's by its events", async () => {
   const box = document.createElement("div");
   document.body.append(box);
   Object.defineProperties(box, {
@@ -947,8 +950,8 @@ test("the runtime's own write is heard as it is made, and another script's by it
     watchScrolls((at) => told.push(at)),
     watchScrollEnds((at) => ended.push(at)),
   ];
-  const scroll = () => box.dispatchEvent(new window.Event("scroll"));
-  const end = () => box.dispatchEvent(new window.Event("scrollend"));
+  const scroll = () => send(box, "scroll");
+  const end = () => send(box, "scrollend");
   try {
     // Another script's write is told by the `scroll` event the browser sends for it,
     // from which the box is the browser's, and its `scrollend` ends the scroll. Nothing
@@ -956,11 +959,11 @@ test("the runtime's own write is heard as it is made, and another script's by it
     const drawn = scrollDrawn();
     box.scrollTop = 40;
     assert.deepEqual(told, []);
-    scroll();
+    await scroll();
     assert.deepEqual(told, [box]);
     assert.equal(browserScrolls(box), true);
     assert.equal(scrollDrawn(), drawn);
-    end();
+    await end();
     assert.deepEqual(ended, [box]);
     // The runtime's own write is told as it is made, the box stays the runtime's at the
     // write's own events, and readers of the whole scene wait for it to be drawn.
@@ -969,9 +972,9 @@ test("the runtime's own write is heard as it is made, and another script's by it
     setScroll(box, { top: 90 });
     assert.deepEqual(told, [box]);
     assert.notEqual(scrollDrawn(), null);
-    scroll();
+    await scroll();
     assert.equal(browserScrolls(box), false);
-    end();
+    await end();
     assert.deepEqual(ended, [box]);
   } finally {
     for (const stop of stops) stop();

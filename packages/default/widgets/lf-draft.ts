@@ -141,10 +141,9 @@ const hasEditModifier = (event: {
   !event.altKey &&
   !event.shiftKey;
 const isBlank = (words: string) => !words.trim();
-const canTouchTap = (event: MouseEvent) =>
-  (matchMedia("(hover: none)").matches ||
-    (event instanceof PointerEvent && event.pointerType === "touch")) &&
-  plainPress(event);
+const byTouch = (event: MouseEvent) =>
+  matchMedia("(hover: none)").matches ||
+  (event instanceof PointerEvent && event.pointerType === "touch");
 
 const DraftSnapshot = Schema.Struct({
   attempt: Schema.String,
@@ -461,9 +460,9 @@ const HostDraft = Mount.makeStream(
           (event) => {
             if (
               event.detail === 0 ||
-              event.button !== 0 ||
               args.editing ||
-              !(canTouchTap(event) || (isBlank(args.fresh.over) && plainPress(event)))
+              !plainPress(event) ||
+              !(byTouch(event) || isBlank(args.fresh.over))
             )
               return;
             if (event.target === host) {
@@ -1005,8 +1004,8 @@ const KeepStill = Command.make(
 
 type DraftStep = Component.Step<typeof DraftModel.Type, DraftMsg, never>;
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
-// returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
-// the toolbar over line 1.
+// returns to the draft itself, where Enter copies its words, or writes in an empty one,
+// and Tab reaches Edit without pinning the toolbar over line 1.
 function closeEditor(
   $: DraftStep,
   focused: boolean,
@@ -1233,7 +1232,6 @@ export const Draft = Html.component({
     const { editing, opened, submitted, failed, confirming, typing, armed, fold } =
       model;
     const id = h.props.id ?? "";
-    // A closed draft with no words, which a plain press or Enter opens.
     const writes = isBlank(saved) && available && !editing;
     // The author's words, or Leaf's in Leaf's voice.
     const asked = h.props.attrs.placeholder;

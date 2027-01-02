@@ -133,6 +133,9 @@ lf-draft > pre {
   .lf-draft-prompt {
     color: var(--lf-muted);
     pointer-events: none;
+    /* None of the page's words, so a passage copied across it leaves it out. */
+    user-select: none;
+    -webkit-user-select: none;
   }
   lf-draft:has(.lf-draft-edit) {
     border-color: var(--lf-muted);

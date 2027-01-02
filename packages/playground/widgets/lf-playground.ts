@@ -53,10 +53,10 @@ import {
   drawnFrom,
   heldSecret,
   onPress,
-  says as wordsOf,
+  passageText as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
-import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
+import { buttonView, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
@@ -2249,7 +2249,7 @@ export const Playground = Html.component({
     const drawNotes = () => [
       laidOut &&
         model.fields.some(({ sent }) => sent) &&
-        actionPress(
+        buttonView(
           h,
           "symbol",
           undefined,

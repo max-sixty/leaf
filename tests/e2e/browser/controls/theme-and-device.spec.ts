@@ -955,6 +955,30 @@ test("shadow tree elements keep widget faces while markdown bodies and slots tak
   ).toBe("anywhere");
 });
 
+test("the panel keeps its edge over a page whose theme has no shadows", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Flat", "<h1>Flat</h1>", {
+      head: `<style>
+        :root, [part~="panel"] { --lf-paper: #fff; --lf-raise-1: none; --lf-raise-2: none; }
+        body { background: #fff; }
+      </style>`,
+    }),
+  );
+  await openPage(page, served.url);
+  const card = await boxOf(page.locator(".lf-fp-card"));
+  const beside = card.x + card.width / 2;
+  const { pixels } = await samplePng(page, await page.screenshot(), [
+    [beside, card.y - 8],
+    [beside, card.y - 1],
+  ]);
+  const [ground, edge] = pixels;
+  expect(ground).toEqual([255, 255, 255]);
+  expect(Math.max(...edge!)).toBeLessThan(220);
+});
+
 test("custom --lf-paper and --lf-ink recolor canvas and Leaf controls with and without reading theme", async ({
   page,
   serve,

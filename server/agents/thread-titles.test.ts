@@ -69,7 +69,7 @@ const UNAVAILABLE = {
   codexErrorInfo: "other",
 };
 const HTML =
-  "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section></body></html>";
+  "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section><ul><li id='energy'>Energy demand failed</li></ul></body></html>";
 
 const makeLayer = (env: TestEnv) =>
   WakeNotifier.liveLayer.pipe(
@@ -531,6 +531,26 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       }),
   );
 
+  it.effect("a comment on a row or a drawn item is titled by what that holds", () =>
+    Effect.gen(function* () {
+      const { at } = yield* Workspace;
+      const titles = yield* ThreadTitles;
+      const page = yield* setupPage(at("page"), "s1", "claude-code", "Claude");
+      yield* cmdStamp(page, "v1");
+      const asked = Effect.fnUntraced(function* (anchor: Obj) {
+        const { id } = yield* appendComment(page, "Why did this one fail?", { anchor });
+        return (yield* titles.titleRequest(page, id))![1];
+      });
+      const row = yield* asked({ element: "energy" });
+      assert.include(row, "<passage>\nEnergy demand failed\n</passage>");
+      assert.notInclude(row, "<page>");
+
+      const shown = { label: "sales 9, day 13" };
+      const drawn = yield* asked({ element: "daily", item: "day-13", shown });
+      assert.include(drawn, "<passage>\nsales 9, day 13\n</passage>");
+    }),
+  );
+
   it.effect(
     "cross-harness prompt parity, <page> scoping, and strict Codex config",
     () =>
@@ -544,9 +564,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
         const page = yield* setupPage(at("page"), "s1", "claude-code", "Claude");
         yield* cmdStamp(page, "v1");
 
-        const unquoted = yield* appendComment(page, "Why is the 13th the worst day?", {
-          anchor: { element: "daily" },
-        });
+        const unquoted = yield* appendComment(page, "Why is the 13th the worst day?");
         const quoted = yield* appendComment(
           page,
           "Why does the export take a minute?",

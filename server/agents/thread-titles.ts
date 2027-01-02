@@ -21,6 +21,7 @@ import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { providing } from "../platform/util";
 import { type EventRecord, readEvents, readPageLog } from "../records/events";
+import { threadElement } from "../records/facts";
 import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
 import {
@@ -87,6 +88,18 @@ const firstWords = (thread: FoldedThread): string | null =>
     .map((message) => message["text"])
     .find((text): text is string => typeof text === "string" && text !== "") ?? null;
 
+/**
+ * The words a thread is about: those it quotes, or else those the log keeps of the item,
+ * part or element it stands on, as a row's or a card's. Null where it is about the whole
+ * page, or stands on something without words, as a picture.
+ */
+const passageWords = (thread: FoldedThread): string | null => {
+  const { quote, shown } = thread.anchor ?? {};
+  if (quote) return quote;
+  const drawn = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
+  return drawn || threadElement(thread)?.excerpt || null;
+};
+
 /** Deterministic fallback title from the first words said or the anchored quote. */
 export const fallbackTitle = (thread: FoldedThread): string | null => {
   const anchorQuote =
@@ -105,12 +118,11 @@ export const fallbackTitle = (thread: FoldedThread): string | null => {
 
 /**
  * What a harness is asked for a thread's title: the `passage` the thread is about, or
- * the `page`'s title where it quotes none, and its first spoken `message`, each between
+ * the `page`'s title where it has no words, and its first spoken `message`, each between
  * its own tags, then `TITLE_ASK`. Empty when the thread has neither passage nor message.
  *
- * A comment on a chart's bar, a picture or the whole page quotes no words, and its
- * message alone can mislead: one on a bar asking “Why is the 13th the worst day?” reads
- * as one about superstition.
+ * The message alone can mislead: “Why is the 13th the worst day?”, asked of a page of
+ * sales, reads as one about superstition.
  */
 export const titleText = (
   passage: string | null,
@@ -269,12 +281,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           if (threadId === undefined) return null;
           const thread = work.durable.threads.get(threadId);
           if (thread === undefined || thread.title !== null) return null;
-          const quote =
-            thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-              ? thread.anchor["quote"]
-              : null;
-          const page = quote ? "" : (active?.reading.document.title ?? "");
-          return [threadId, titleText(quote, firstWords(thread), page)] as const;
+          const passage = passageWords(thread);
+          const page = passage ? "" : (active?.reading.document.title ?? "");
+          return [threadId, titleText(passage, firstWords(thread), page)] as const;
         },
         Effect.orElseSucceed(() => null),
         withFsPathLock,

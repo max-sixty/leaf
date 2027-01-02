@@ -176,8 +176,8 @@
    * On screen, a page Layout column centers its `--lf-wide` band rather than the prose
    * box alone, with a 56px start-margin floor (once the shell exceeds `--lf-col`) so the
    * reading map (`lf-toc`) keeps its gutter at mid-widths and wide blocks stay balanced
-   * in the shell. On paper and for nested `.layout-column` boxes, `margin-inline: auto`
-   * stays in force with zero breakout room.
+   * in the shell. For nested `.layout-column` boxes, `margin-inline: auto` stays in
+   * force with zero breakout room, and on paper the column is as wide as the sheet.
    *
    * Rejected: the column as a grid of named lines (`prose`, `wide`,
    * `full`), each flow in it a subgrid, which placed every breakout where this does
@@ -275,12 +275,10 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
-  /* A browser shrinks the page of an export's copy to fit a wide box, which no script
-   * there shrinks by itself (dom/printing.js). The column stands at the sheet's start, so
-   * the box has the rest. */
+  /* A sheet is the column, so a wide block takes all of one turned on its side. */
   @media print {
-    :root:not([data-lf-interactive]) .layout-column {
-      margin-inline-start: 0;
+    .layout-column {
+      max-inline-size: none;
     }
   }
   @media screen {
@@ -365,7 +363,7 @@
    * block then spills past the window, which the render check reports. A box wider
    * than its holder stands at the holder's start edge whatever its own direction, so
    * the margin is on the holder's start side. A sheet has no window margin to borrow,
-   * so on paper every block keeps the prose's measure.
+   * so on paper every block keeps the column's width.
    *
    * Each rule below is about a block standing in the column or in a flow. */
   .layout-column,

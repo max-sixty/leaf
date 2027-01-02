@@ -341,13 +341,12 @@
     display: grid;
     inline-size: var(--lf-icon-size);
     block-size: var(--lf-icon-size);
-    color: var(--lf-accent);
     pointer-events: none;
     > svg {
       grid-area: 1 / 1;
       inline-size: 100%;
       block-size: 100%;
-      fill: currentColor;
+      fill: var(--lf-accent);
       scale: 0 1;
       animation: lf-write-line-1 var(--lf-motion-icon-write) infinite;
     }
@@ -2132,6 +2131,8 @@
   .lf-fp-summary {
     grid-column: 2;
     align-self: baseline;
+    /* As wide as its words, which the sheen crosses. */
+    justify-self: start;
     color: var(--lf-ink);
     font: var(--lf-font-name);
   }

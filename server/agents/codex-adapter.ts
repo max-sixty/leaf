@@ -310,7 +310,6 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
   | Harnesses
   | ChildProcessSpawner.ChildProcessSpawner
 > {
-  const fs = yield* FileSystem.FileSystem;
   const leases = yield* Leases;
   const home = yield* StateHome;
   const harnesses = yield* Harnesses;
@@ -340,7 +339,6 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
         reason: "cannot find the `codex` executable on PATH",
       });
     }
-    yield* fs.makeDirectory(home.root, { recursive: true });
     // The adapter checks it too, but only once the claim is taken.
     if (options?.publishClaim !== undefined) {
       yield* checkQueueCommand(executable, home.root);

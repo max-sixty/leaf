@@ -331,9 +331,9 @@ sequenceDiagram
               <figcaption id="browser-and-server-caption">
                 <strong>One pick, from the widget to the log and back.</strong>
                 The runtime
-                <a href="#browser-updates">draws the pick before the request leaves</a>,
-                and a refusal returns the widget to the server's state. Other tabs hear
-                of the change through their
+                <a href="#browser-updates">draws the pick in the next frame</a>, without
+                waiting for the server, and a refusal returns the widget to the server's
+                state. Other tabs hear of the change through their
                 <a href="#browser-freshness">freshness stream</a> and read
                 <code>GET /api/state</code>.
               </figcaption>
@@ -596,7 +596,7 @@ leaf page publish ./review --text "Queue policy ready for review"</code></pre>
 leaf page state ./review
 leaf page state ./review &lt;thread-id&gt;
 # Revise ./review/index.html.
-leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updated."
+leaf thread reply &lt;answer.ref&gt; --done --quote "&lt;the passage's new words&gt;" --text "The importer policy is updated."
 leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
@@ -815,7 +815,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <details id="turn-end-details">
                   <summary>Background work and durable tasks</summary>
                   <p id="long-work">
-                    Work longer than a few minutes runs in background workers, whose
+                    Work longer than about a minute runs in the background, and its
                     results start another agent turn.
                   </p>
                   <p id="widget-completion">
@@ -847,9 +847,10 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                     a watch follows the turn. The turn ends on the agent’s answer, and
                     the watch opens another for a new update or for one left unanswered.
                     A plain <code>--print</code> run of Claude Code has no watch, and
-                    ends there. In Codex and Antigravity, where no watch follows either,
-                    the Stop hook hands any new update that needs an answer to the
-                    current turn, and reminds the agent of the work it leaves.
+                    ends there. In Codex and Antigravity the Stop hook keeps the turn
+                    going to remind the agent of the work it leaves. In Antigravity it
+                    also hands over any new update that needs an answer; in Codex the
+                    adapter starts another turn for that.
                   </p>
                   <figure id="turn-end-check" class="diagram-figure">
                     <lf-diagram id="turn-end-decision">
@@ -890,11 +891,11 @@ flowchart TD
                         >Between turns, something has to carry a page's updates:</strong
                       >
                       Claude Code's or Pi's watch, a <code>leaf wait</code>, Codex's
-                      adapter, or in Antigravity the page's server, which messages the
-                      idle conversation. Where Claude Code's watch isn't running, the
-                      server messages its session too. Otherwise the user's next update
-                      waits in the event log until the agent's next turn. A closed page
-                      or a developer's preview needs no watcher.
+                      adapter, or in Antigravity and T3 Code the page's server, which
+                      messages the idle conversation. Where Claude Code's watch isn't
+                      running, the server messages its session too. Otherwise the user's
+                      next update waits in the event log until the agent's next turn. A
+                      closed page or a developer's preview needs no watcher.
                     </li>
                     <li id="turn-end-renewal">
                       <strong>A new version of Leaf can break a page.</strong> When Leaf
@@ -1298,7 +1299,7 @@ flowchart TD
                   <tr>
                     <th scope="row">T3 Code</th>
                     <td><code>t3 thread send</code></td>
-                    <td>Wake points at <code>leaf delivery read</code></td>
+                    <td>The agent runs <code>leaf delivery read</code></td>
                   </tr>
                   <tr>
                     <th scope="row">Hosted Codex (<code>leaf.page</code>)</th>
@@ -1312,25 +1313,18 @@ flowchart TD
                   </tr>
                 </tbody>
               </table>
-              <p id="route-instructions">
-                Reading a pointer with
-                <code>leaf delivery read</code> confirms the delivery.
-                <code>leaf wait</code> puts <code>leaf delivery ack</code> in the
-                <code>acknowledge</code> field instead. On every route the agent answers
-                a comment with <code>leaf thread reply &lt;answer.ref&gt;</code>.
-              </p>
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
                 <p id="claude-hooks">
                   Leaf's hooks module runs <code>leaf hook</code> as a prompt is
                   submitted, after a tool call when something waits for the agent,
                   before each <code>leaf</code> command and as a turn ends, and
-                  <code>leaf session-end</code> releases the session's pages. A command
-                  hook runs it after a compaction, a resume or <code>/clear</code>. Each
-                  prompt and each Stop also starts a background hook, which runs
-                  <code>leaf hook --watch</code> and wakes the session when an update
-                  arrives. A failing launcher pauses the module's hooks until a prompt's
-                  hook succeeds, a <code>leaf</code>
+                  <code>leaf session-end</code> as the session ends. A command hook runs
+                  <code>leaf hook</code> after a compaction, a resume or
+                  <code>/clear</code>. A resume, each prompt and each Stop also start a
+                  background hook, which runs <code>leaf hook --watch</code> and wakes
+                  the session when an update arrives. A failing launcher pauses the
+                  module's hooks until a prompt's hook succeeds, a <code>leaf</code>
                   command runs on a page or the user types
                   <code>/reload-plugins</code>.
                 </p>
@@ -2215,35 +2209,7 @@ flowchart TD
                   >, and
                   <a href="https://github.com/max-sixty/leaf/tree/main/sidecars/leaf"
                     ><code>sidecars/leaf/</code></a
-                  >. Agent-facing handoff contracts live in
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/SKILL.md"
-                    ><code>SKILL.md</code></a
-                  >, and delivery and sandbox contracts live in
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"
-                    ><code>harnesses.md</code></a
-                  >
-                  (<a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#claude-code"
-                    >Claude Code</a
-                  >,
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#codex"
-                    >Codex</a
-                  >,
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#antigravity"
-                    >Antigravity</a
-                  >,
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#t3-code"
-                    >T3 Code</a
-                  >, and
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#pi"
-                    >Pi</a
-                  >).
+                  >.
                 </p>
               </details>
             </section></lf-dial
@@ -3185,14 +3151,10 @@ flowchart TD
                   marked option and keeps the rest, the user's own words included; any
                   other decision resting on a marked element stops applying; and the
                   widget asks its question again. The attribute counts only in the
-                  revision that adds it, or in the next one for a draft edit the agent
-                  hadn't yet been told of.
+                  revision that adds it or, for a draft edit the agent didn't yet know
+                  of, in the first revision after Leaf tells it.
                 </li>
               </ul>
-              <p id="taking-back-markup">
-                User answers, drafts, and card moves stay in the event log across later
-                revisions without being echoed into markup.
-              </p>
             </section>
             <section id="follow">
               <h2>Following new events</h2>
@@ -3466,14 +3428,13 @@ flowchart TD
               Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) withdraws
               the user's latest action at once, and the page goes to it if it was out of
               view. For about a second a tint marks what changed. A notice names the
-              action and its age, and stands until the user's next key, press or scroll,
-              or for four seconds while Leaf is folded to its icon. Undoing a resolve
-              reopens the thread and, in the tab that resolved it, shows it again.
-              Undoing a message or a rewrite puts its words back in the box they were
-              written in, as a draft to edit or send again. If the user's newest gesture
-              in the tab discarded a draft, <kbd>⌘Z</kbd> brings the draft back. Each
-              undo appends an event naming its target, so the recomputed result survives
-              reloads.
+              action and its age. It stays at least four seconds, until the user's next
+              key, press or scroll. While Leaf is folded to its icon, it goes after four
+              seconds. Undoing a resolve reopens the thread and, in the tab that
+              resolved it, shows it again. Undoing a message or a rewrite puts its words
+              back in the box they were written in, as a draft to edit or send again. If
+              the user's newest gesture in the tab discarded a draft,
+              <kbd>⌘Z</kbd> brings the draft back.
             </p>
           </section></lf-tab
         ><lf-tab id="progress" label="Progress"
@@ -3678,33 +3639,27 @@ flowchart TD
                   <tr id="stages-terminal">
                     <th scope="row"><em>Waiting for you in Claude</em></th>
                     <td>
-                      Claude Code or Codex has paused the turn on an approval or
-                      question in its own window.
+                      The harness has paused the turn on an approval or question in its
+                      own window.
                     </td>
                   </tr>
                   <tr id="stages-failed">
                     <th scope="row"><em>Not answered</em></th>
                     <td>
                       On leaf.page, the agent could not start or its turn ended without
-                      an answer, so Questions asks the user to send it again.
+                      an answer; in Claude Code, its request failed and then its session
+                      closed. Questions asks the user to send the update again.
                     </td>
                   </tr>
                 </tbody>
               </table>
-              <p id="stages-owed">
-                A comment needs a thread reply; a press on a page widget needs
-                <code>leaf task status … done</code>.
-              </p>
               <details id="stages-owed-details">
                 <summary>Draft edits, card moves, resolves, and Done buttons</summary>
                 <p>
                   Editing a draft, moving a card, or resolving a thread requires no
-                  answer (though any unanswered comment inside a resolved thread stays
-                  owed its reply). A draft edit or card move’s label clears when the
-                  agent publishes a later revision or removes the widget—or, inside a
-                  thread message, when the agent next writes there or the thread
-                  resolves. A multi-select choice with a Done button gets no label until
-                  Done submits it.
+                  answer and gets no label (though any unanswered comment inside a
+                  resolved thread stays owed its reply). A multi-select choice with a
+                  Done button gets no label until Done submits it.
                 </p>
               </details>
             </section>
@@ -3742,26 +3697,27 @@ flowchart TD
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> An open turn counts as running until 15
                     minutes pass without a prompt, a start, a handoff of the page or, in
-                    Codex, a tool call. Claude Code, Codex and Antigravity also report
-                    whether the session is busy and a dialog open in their window, and
-                    Claude Code and Antigravity when an interruption ended its turn.
+                    Codex, a tool call. Claude Code, Codex, Antigravity and T3 Code also
+                    report whether the session is busy and a dialog open in their
+                    window, and all but Codex when an interruption ended its turn.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
                     between turns on Claude Code and Pi, <code>leaf wait</code>, or
                     Codex’s adapter marks the agent available for updates. Without a
                     watcher, the agent still counts as available where Leaf can open a
-                    turn itself: by messaging an Antigravity conversation, resuming a
-                    retired Claude Code background job or closed terminal session, or
-                    messaging a Claude Code session, unless its
+                    turn itself: by messaging an Antigravity conversation or a T3 Code
+                    thread, resuming a retired Claude Code background job or closed
+                    terminal session, or messaging a Claude Code session, unless its
                     <code>crossSessionInbound</code> setting holds or refuses messages.
                   </li>
                   <li id="updates-fact-status">
                     <strong>The start.</strong> The agent’s word that it has an item in
                     hand. It stands across turns until the agent answers or settles the
                     item, hands the page over by starting <code>leaf wait</code>, or
-                    ends its session. Another session’s start ends after 15 minutes, or
-                    as soon as a session takes the page. So that a forgotten start
+                    ends its session, or until the user’s interrupt or a failed request
+                    cuts its turn short. Another session’s start ends after 15 minutes,
+                    or as soon as a session takes the page. So that a forgotten start
                     doesn’t stand for ever, each prompt lists the items marked running.
                   </li>
                 </ul>
@@ -3784,7 +3740,8 @@ flowchart TD
                   <tr id="updates-reading-held">
                     <th scope="row">The agent’s line</th>
                     <td>
-                      The agent has started an item; the status is the newest such line.
+                      The agent has started an item; the status is the line it wrote
+                      with its newest start, or a newer Claude Code call’s description.
                     </td>
                   </tr>
                   <tr id="updates-reading-working">
@@ -3819,7 +3776,8 @@ flowchart TD
                     <td>
                       The user interrupted the turn, a request of the agent’s failed or
                       its process ended, before it answered an update or finished what
-                      it had started.
+                      it had started. After a failed request, the status gives Claude
+                      Code’s own error in place of <em>ask Claude to go on</em>.
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">
@@ -3936,7 +3894,8 @@ flowchart TD
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread, which leaves no record of the question in Done.
-                Done also records failed and dropped tasks.
+                Done also records dropped tasks; a failed one stays in Tasks with its
+                reason.
               </p>
 
               <p id="progress-lists-held">
@@ -4208,8 +4167,8 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                       <kbd>s</kbd> and choose one
                     </td>
                     <td>
-                      <code>element</code>, plus <code>name</code> for a named one
-                      without an id
+                      <code>element</code>, plus <code>name</code> for an SVG shape
+                      without an id, or the place pressed on an image
                     </td>
                   </tr>
                   <tr id="anchor-visual">
@@ -4225,10 +4184,11 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                     <td>
                       <code>element</code>, <code>quote</code> and <code>item</code>,
                       the value's key. A value from an external source adds
-                      <code>source</code> and a digest of the value, or the source's
-                      revision where the widget gives the item a lasting identity. A
-                      selection across several values adds <code>from</code>, the first
-                      one's key
+                      <code>source</code>. It also adds the source's revision where the
+                      widget gives the item a lasting identity. Otherwise it adds a
+                      digest of the value, unless the key already holds the value, as a
+                      diff line's does. A selection across several values adds
+                      <code>from</code>, the first one's key
                     </td>
                   </tr>
                   <tr id="anchor-drawing">
@@ -4923,8 +4883,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
               answer; the repair fork has the session's tools and rewrites the page's
               source itself. The fork subagent is the main thread's own: it has the
               session's tools, and the main thread spawns it where a message's work can
-              run beside its own. This tab follows a thread message, then the
-              <a href="#turn-end-fork">turn-end check</a>.
+              run beside its own.
             </p>
             <figure id="forks-map" class="diagram-figure gist">
               <lf-diagram id="forks-map-diagram">
@@ -5683,13 +5642,14 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                 with Leaf's rule for what goes in Questions, as the agent reads it, and
                 each page's state: the questions waiting on the user, those that wait on
                 the agent first, those that have ended, the items it shows under way,
-                and its text. The text holds everything visible, up to 300,000
-                characters. Each closed <code>&lt;details&gt;</code> body is added while
-                collapsed text stays within 15,000 characters, and a note stands in for
-                each one left out. The fork names <dfn>asks</dfn>, the decisions,
-                answers, permissions and steps the agent left to the user that no item
-                in Questions holds, such as which of two designs to keep or trying a
-                build, and <dfn>findings</dfn> for the agent:
+                the agent's other open tasks, the open threads, and its text. The text
+                holds everything visible, up to 300,000 characters. Each closed
+                <code>&lt;details&gt;</code> body is added while collapsed text stays
+                within 15,000 characters, and a note stands in for each one left out.
+                The fork names <dfn>asks</dfn>, the decisions, answers, permissions and
+                steps the agent left to the user that no item in Questions holds, such
+                as which of two designs to keep or trying a build, and
+                <dfn>findings</dfn> for the agent:
               </p>
               <ul id="fork-checks">
                 <li>
@@ -5790,17 +5750,16 @@ sequenceDiagram
                 notes, working title and passage, and neither the conversation nor the
                 page. A fork made late in a long session writes as that session's
                 replies do, and the agent's guidance in its prompt didn't change that.
-                The writer reads no conversation, so only the guidance it is given
-                shapes how it writes. Leaf gives it the agent's own paragraphs on how a
-                question and a thread read, quoted from the references the agent reads,
-                so a rule for how an ask reads has one statement, which the agent and
-                the writer both read. Where the agent left answers the user picks among,
-                or the go-ahead for an action it takes once the user agrees, such as
-                merging a pull request, the message usually asks with a choice the user
-                presses. A step only the user can take, such as trying a build, says
-                what to do, and asks for the user's answer only for what they alone can
-                report or the agent's next step waits on, usually as a choice where its
-                answers can be listed, such as installed or failed.
+                Leaf gives it the agent's own paragraphs on how a question and a thread
+                read, quoted from the references the agent reads, so a rule for how an
+                ask reads has one statement, which the agent and the writer both read.
+                Where the agent left answers the user picks among, or the go-ahead for
+                an action it takes once the user agrees, such as merging a pull request,
+                the message usually asks with a choice the user presses. A step only the
+                user can take, such as trying a build, says what to do, and asks for the
+                user's answer only for what they alone can report or the agent's next
+                step waits on, usually as a choice where its answers can be listed, such
+                as installed or failed.
               </p>
               <details id="turn-end-writer-prompt">
                 <summary>The writer's prompt</summary>
@@ -5828,11 +5787,12 @@ sequenceDiagram
                 <code>leaf thread</code> command would. The user's pick answers a
                 choice, and any other ask carries a question, which their reply answers.
                 A question asked again goes in its thread, and reopens the thread if it
-                was closed. Any other opens a thread of its own, on that passage, or on
-                the page as a whole where the fork named none. Where the page doesn't
-                show the passage's words once, the thread stands on the element around
-                the one copy the page's files hold, or else in Threads. Nothing on the
-                page marks where an ask came from.
+                was closed; where the agent owes a reply there, Leaf asks nothing and
+                tells the agent. Any other opens a thread of its own, on that passage,
+                or on the page as a whole where the fork named none. Where the page
+                doesn't show the passage's words once, the thread stands on the element
+                around the one copy the page's files hold, or else in Threads. Nothing
+                on the page marks where an ask came from.
               </p>
               <p id="fork-fixes">
                 Where a few of a page's words have gone stale, the fork can give the
@@ -6196,8 +6156,7 @@ sequenceDiagram
                 in: the page, a pane, or the panel’s view. Until the user chooses one,
                 the page takes each step it can. A step down it can’t take scrolls its
                 largest pane, and so does a step up while the window shows the page’s
-                main content from top to bottom. The Go-to map also covers first unread
-                message and item alignment.
+                main content from top to bottom.
               </p>
             </details>
             <details id="navigation-search-cases">
@@ -6334,29 +6293,30 @@ sequenceDiagram
                 questions”.
               </p>
               <p id="navigation-tab-rule">
-                Page walks through open threads and unsent comments (<kbd>t</kbd>),
-                Questions (<kbd>q</kbd>), changes (<kbd>h</kbd>) and accepted page-text
-                matches (<kbd>n</kbd>) wrap at either end. After Escape leaves you
-                beside a question or thread, press its walk key to return to it. Another
-                press moves on. With nothing to walk, a press says so in the panel, such
-                as “No open threads”. Tab-strip arrows also wrap, and Tab leaves the
-                strip. Arrow-key navigation through roving panel lists (Questions, the
-                agent’s list, Threads outside search, Versions, and menu subviews) stops
-                at the ends, and Home / End reach the first and last row. In Menu and
-                Threads search, <kbd>↑</kbd> / <kbd>↓</kbd> wrap through the matching
-                options while focus stays in the search input, and Home / End move the
-                caret.
+                The walks through open threads and unsent comments (<kbd>t</kbd>),
+                Questions (<kbd>q</kbd>), compared changes (<kbd>h</kbd>) and accepted
+                page-text matches (<kbd>n</kbd>) wrap at either end. After Escape leaves
+                you beside a question or thread, press its walk key to return to it.
+                Another press moves on. With nothing to walk, a press says so in the
+                panel, such as “No open threads”. Tab-strip arrows also wrap, and Tab
+                leaves the strip. Arrow-key navigation through roving panel lists
+                (Questions, the agent’s list, Threads outside search, Versions, and menu
+                subviews) stops at the ends, and Home / End reach the first and last
+                row. In Menu and Threads search, <kbd>↑</kbd> / <kbd>↓</kbd> wrap
+                through the matching options while focus stays in the search input, and
+                Home / End move the caret.
               </p>
             </details>
           </section>
           <section id="navigation-resolution">
             <h2>Resolving and replying</h2>
             <p id="navigation-resolve-rule">
-              <kbd>r</kbd> resolves the focused open thread. If you came to it by
-              <kbd>t</kbd>, <kbd>q</kbd> or a row of a list, it goes on to the next one
-              there. Otherwise a margin card moves on to the next thread at its passage,
-              or the one before, and closes with none left there, and a thread in the
-              panel goes back as its ‹ does. An embedded thread folds in place.
+              <kbd>r</kbd> resolves the focused open thread. Once <kbd>t</kbd>,
+              <kbd>q</kbd> or a row of a list has started a walk, <kbd>r</kbd> also goes
+              on to the walk’s next stop. Otherwise, a margin card shows the next thread
+              at its passage, or the one before, and closes if none is left. A thread in
+              the panel goes back, as its ‹ button does. An embedded thread folds in
+              place.
             </p>
             <details id="navigation-resolution-cases">
               <summary>Search, replies, and undo</summary>
@@ -6416,7 +6376,7 @@ sequenceDiagram
             <h2>Panels and Escape</h2>
             <p id="navigation-escape-summary">
               Escape unwinds one layer at a time from wherever focus stands—comment box
-              to its target, search to its list, then covering panels—leaving unfinished
+              to its target, search to its list, then the panel—leaving unfinished
               drafts intact.
             </p>
             <details id="navigation-escape-cases">
@@ -6425,8 +6385,7 @@ sequenceDiagram
                 A new comment's box returns to its element; a reply box returns to its
                 thread. In Threads, Escape clears a search before leaving it. Page-side
                 selections, targets and margin cards can unwind while a desktop panel
-                stays open. A covering panel must close before the page behind it is
-                accessible.
+                stays open.
               </p>
               <p id="navigation-comment-return">
                 <kbd>q</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the question
@@ -6437,8 +6396,7 @@ sequenceDiagram
               </p>
               <p id="navigation-panel-exchange">
                 Opening Questions or Threads replaces the panel’s current view. Escape
-                closes the new view rather than restoring the old one. Pointer and
-                keyboard entry give the view the same Escape parent.
+                closes the new view rather than restoring the old one.
               </p>
             </details>
           </section>
@@ -6449,9 +6407,9 @@ sequenceDiagram
               weren’t on, adds a return stop where they stood, even if the item was
               already in view. So Back returns to the item they were on: after t then q,
               Back returns to the thread, and Back again to where they were reading
-              before t. An open thread is named in the page’s address
-              (<code>?thread=</code>), so Back, a reload or a copied link opens it
-              again.
+              before t. A thread open in a card or the panel is named in the page’s
+              address (<code>?thread=</code>), so Back, a reload or a copied link opens
+              it again.
             </p>
             <details id="navigation-history-cases">
               <summary>Which actions create a history entry?</summary>
@@ -6738,13 +6696,6 @@ flowchart TD
                     >
                   </td>
                 </tr>
-                <tr id="browser-updates-answer">
-                  <th scope="row">Accepted</th>
-                  <td>
-                    Replaces the local result with the server’s record in the update
-                    that takes in the server’s state.
-                  </td>
-                </tr>
                 <tr id="browser-updates-refused">
                   <th scope="row">Refused</th>
                   <td>
@@ -6798,7 +6749,7 @@ flowchart TD
                   <th scope="row">Visible tab</th>
                   <td>
                     Holds one request open, which the server writes to when the page
-                    changes; hidden tabs close it and catch up when shown
+                    changes; hidden tabs close it and read the state every 30 s
                     <lf-gloss class="note-cue"
                       >Tokens<span popover
                         >Page freshness covers file stamps plus session and watcher
@@ -7096,10 +7047,10 @@ flowchart LR
               tab and card, one after another. Leaf draws it in the host's browser. With
               <code>--runtime</code> the file carries Leaf's runtime instead, so reading
               controls and page-owned code work offline; new Leaf choices, comments and
-              Undo need the served page. An agent need not be running to record a choice
-              on a live server. Either way the file holds none of the conversation with
-              the agent, on screen or in its source: no threads or their attachments,
-              tasks, plan or version notes. Pages containing live samples cannot export.
+              Undo need the served page. Either way the file holds none of the
+              conversation with the agent, on screen or in its source: no threads or
+              their attachments, tasks, plan or version notes. Pages containing live
+              samples cannot export.
             </p>
           </section></lf-tab
         ><lf-tab id="package-interface" label="Package interface"
@@ -7578,7 +7529,7 @@ export default Verdict;
                     <code>value</code>, which Leaf then sets as
                     <code>decide.value</code>. <code>summary</code> names the press in
                     the widget’s words. A screen reader says them as Leaf acknowledges
-                    the press, and Undo names the press with them in this tab.</lf-note
+                    the press, and Undo names the press with them.</lf-note
                   >
                   <lf-note at="30"
                     >Leaf has set the new <code>state</code> before the Command ends, so
@@ -7893,11 +7844,9 @@ export default Verdict;
                 invariants every change keeps (<a
                   href="https://github.com/max-sixty/leaf/blob/main/AGENTS.md#keep-the-package-interface-small"
                   ><code>AGENTS.md</code></a
-                >, “Keep the package interface small”). Regular maintenance also looks
-                for names the interface can lose, such as a function that only one
-                bundled widget calls. The author of a package outside Leaf asks the
-                first question the same way, and reports a need that only a new name
-                would meet as an
+                >, “Keep the package interface small”). The author of a package outside
+                Leaf asks the first question the same way, and reports a need that only
+                a new name would meet as an
                 <a href="https://github.com/max-sixty/leaf/issues">issue</a>.
               </p>
             </section></lf-dial

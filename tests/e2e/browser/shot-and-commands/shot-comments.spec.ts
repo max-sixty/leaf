@@ -96,7 +96,10 @@ test("each picture of a shot takes its own comment, and going to one shows it", 
     await view(shot, "Pixels").click();
     await pressAt(shot.locator(".lf-shotpixels"), 0.6, 0.4);
     const { anchor } = await send("All of it changed?");
-    expect(pressedAt(anchor, 0.6, 0.4)).toEqual({ element: "rail", shown: {} });
+    expect(pressedAt(anchor, 0.6, 0.4)).toEqual({
+      element: "rail",
+      shown: { label: "a pair" },
+    });
     await openPanelThread(page, pale.id);
     await expect(shot).toHaveAttribute("data-lf-shot-mode", "pair");
     await rendered(page);

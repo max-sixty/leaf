@@ -70,7 +70,7 @@
  * start, so overlapping extents never share a row and the row count is the smallest
  * that greedy order allows.
  */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 
 /** How far inside the drawing the axis's span starts and ends, in pixels. */
 export const AXIS_EDGE = 12;

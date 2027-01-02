@@ -8,7 +8,7 @@
    are in the panel misses it, wherever on the page it is taken for. A surface that claims
    every key, as Go-to does, ends as they step in, so its reading is passed over. Whether
    focus showed on the held place is read the same way, from before they stepped in. */
-import { Atom, Option } from "/vendor/effect-ui.js";
+import { Atom, Option } from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { SavedPosition } from "../base/saved-position.js";
 import { readAtom } from "../base/state-atom.js";

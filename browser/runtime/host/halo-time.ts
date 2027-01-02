@@ -2,7 +2,7 @@
    each step of a pulse is a frame the browser composites, so marks that started apart
    would each cost frames of their own. So each halo's time is counted from the epoch
    instead, which the pages in frames beside this one share. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect.js";
 
 // Its keyframes in styles/components/controls.css.
 const HALO = "lf-runtime-4f3c2a8d-halo";

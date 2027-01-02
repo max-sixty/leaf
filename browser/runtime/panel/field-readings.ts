@@ -106,12 +106,13 @@ import { noticeWords } from "../transport/notifications.js";
  *  its word, the keys that make it now, what it does (`run`), or that it is the open
  *  thread's Reopen, which the panel's view presses itself as its head line's
  *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
- *  and an optional tone. */
+ *  an optional tone, and whether a passing notice offers it (`notice`). */
 export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
   tone?: "user" | "thread";
+  notice?: boolean;
 } & ({ run: () => unknown } | { reopens: true });
 
 type End = "key" | "comment" | "moment" | "none";

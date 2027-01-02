@@ -17,7 +17,7 @@ import {
   HttpClientResponse,
   Option,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { pageUrl, runtimeAtoms } from "../../state/context.js";
 import type { ServerClientService } from "../../transport/server-client.js";
 import { pageServerAtom } from "./dialog.js";

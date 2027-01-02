@@ -1,7 +1,7 @@
 /* This module owns how a binding is drawn: which leading steps of a sequence match
  * presses the active interaction has accepted, and the steps
  * every keyboard surface draws its keys from, with `KeySequence`. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { spell, spokenBinding } from "./bindings.js";
 
 /** One complete step, kept together through every presentation: the keys that take it,

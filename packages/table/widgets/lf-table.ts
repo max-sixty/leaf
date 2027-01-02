@@ -61,6 +61,7 @@ import {
   type RenderedKeys,
   renderHost,
   renderSource,
+  Leaf,
   type SourceElement,
   type SourceNode,
   sourceText,
@@ -243,6 +244,8 @@ const TableMessage = UiSchema.TaggedEnum({
   Agreed: {},
   Walked: { binding: Schema.String },
   PressedDone: {},
+  /** Another widget asks for a row's answer, as form data: `gym=Cancel`. */
+  Asked: { query: Schema.String, label: Schema.String },
 });
 type TableMessage = typeof TableMessage.Type;
 
@@ -325,7 +328,7 @@ const takeBack = () =>
   });
 
 // Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
-const rule = (props: TableProps, row: Row, answer: string | null) =>
+const rule = (props: TableProps, row: Row, answer: string | null, says = "") =>
   live(props)
     ? [
         ...(read(props).sent ? [takeBack()] : []),
@@ -336,7 +339,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
             answer,
             ...(answer && row.recommended && { recommended: row.recommended }),
           },
-          summary: `${answer ?? "Cleared"}: ${row.name}`,
+          summary: says || `${answer ?? "Cleared"}: ${row.name}`,
         }),
       ]
     : [];
@@ -373,6 +376,23 @@ export const Table = Html.component({
     hidden: Schema.Array(Schema.String),
   }),
   message: TableMessage,
+  reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? TableMessage.Asked({ query: ask.value, label: ask.label })
+          : undefined,
+      report: (_model, props) => ({
+        outputs: {
+          values: Object.fromEntries(
+            read(props).list.map(({ id, ruling }) => [id, ruling || null]),
+          ),
+        },
+      }),
+    },
+  },
 }).make({
   init: () => ({ at: null, hidden: [] }),
   update: {
@@ -382,6 +402,14 @@ export const Table = Html.component({
       const row = read($.props).list.find((each) => each.id === (id ?? $.model.at));
       if (!row) return $.model;
       return $.run(...rule($.props, row, answer === row.ruling ? null : answer));
+    },
+    Asked: ($, { query, label }) => {
+      const { list, answers } = read($.props);
+      const [[id, answer] = []] = new URLSearchParams(query);
+      const row = list.find((each) => each.id === id);
+      if (!row || answer === row.ruling) return $.model;
+      if (answer && !answers.includes(answer)) return $.model;
+      return $.run(...rule($.props, row, answer || null, label));
     },
     Agreed: ($) => {
       const { at } = $.model;

@@ -148,6 +148,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "stalled";
@@ -165,6 +166,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "waiting";
@@ -182,6 +184,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "idle";
@@ -199,6 +202,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 };
 export type ServedActivity = {
     "presence": "here" | "away";
@@ -217,6 +221,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -239,6 +244,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -261,6 +267,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -283,6 +290,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;

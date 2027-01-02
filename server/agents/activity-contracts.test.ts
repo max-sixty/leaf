@@ -334,6 +334,29 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     assert.strictEqual(yield* state, "stalled");
   }
 
+  // A prompt queued behind a cut turn makes the session busy again before the turn's hook
+  // is read, which is no subagent working on.
+  for (const [event, cut] of [
+    ["Interrupt", {}],
+    ["Stop", { turn_cut: true }],
+  ] as const) {
+    const sid = `s-queued-${event}`;
+    const page = yield* initPage(path.join(dir, sid));
+    yield* claimSession(page, { id: sid });
+    yield* setReg(sid, "busy");
+    yield* TestClock.adjust("1 second");
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t1" });
+    yield* declareWork(page, "Checking results", { session: sid });
+    yield* TestClock.adjust("1 second");
+    const ended_at = (yield* DateTime.now).epochMilliseconds / 1000;
+    yield* TestClock.adjust("20 millis");
+    yield* setReg(sid, "busy");
+    yield* TestClock.adjust("300 millis");
+    yield* hook("claude-code", event, sid, { prompt_id: "t1", ended_at, ...cut });
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t2" });
+    assert.strictEqual((yield* actOf(page)).own_tasks[0]!.state, "stalled", event);
+  }
+
   // A session still listening after a failed request goes on with nothing until the user
   // says so, whether or not the agent had started what it took in. One whose turn the agent
   // ended is reminded of what it left.
@@ -358,6 +381,48 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     }
     yield* lease.release;
   }
+
+  // At a usage limit the page says what Claude Code says of it, and goes on saying it once
+  // Claude Code has dropped a prompt: that one's turn no hook closes.
+  const limited = "s-limited";
+  const limitPage = yield* initPage(path.join(dir, limited));
+  yield* claimSession(limitPage, { id: limited });
+  const transcript = path.join(dir, `${limited}.jsonl`);
+  const limitLease = yield* holdLease(home.sessionLeasePath(limited, "wait"));
+  const prompt = { transcript_path: transcript };
+  yield* appendComment(limitPage, "Tighten the lede.");
+  yield* hook("claude-code", "UserPromptSubmit", limited, prompt);
+  const limit = {
+    type: "assistant",
+    timestamp: DateTime.formatIso(yield* DateTime.now),
+    isApiErrorMessage: true,
+    error: "rate_limit",
+    message: {
+      model: "<synthetic>",
+      content: [{ type: "text", text: "You've hit your limit · resets 2pm" }],
+    },
+  };
+  yield* writeJsonFile(transcript, limit);
+  yield* hook("claude-code", "Stop", limited, { turn_cut: true });
+  const stopped = {
+    presence: "here",
+    state: "stalled",
+    reason: "stopped",
+    failure: "You've hit your limit · resets 2pm",
+  } as const;
+  expectFields(yield* actOf(limitPage), stopped);
+  yield* appendComment(limitPage, "And the headline.");
+  yield* hook("claude-code", "UserPromptSubmit", limited, prompt);
+  yield* setReg(limited, "idle");
+  expectFields(yield* actOf(limitPage), stopped);
+  // The user's interrupt of a later turn isn't put down to the limit.
+  yield* setReg(limited, "busy");
+  yield* TestClock.adjust("1 minute");
+  yield* hook("claude-code", "UserPromptSubmit", limited, prompt);
+  yield* hook("claude-code", "Interrupt", limited);
+  yield* setReg(limited, "idle");
+  expectFields(yield* actOf(limitPage), { ...stopped, failure: null });
+  yield* limitLease.release;
 
   // A dialog names its call, even a subagent's once the turn that started it has ended. A
   // refusal stands on what its turn left, until that is answered or withdrawn.

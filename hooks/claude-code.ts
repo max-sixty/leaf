@@ -1164,12 +1164,14 @@ export const register: Register = (on, options) => {
       undefined,
       [],
       during,
-      // When, since a prompt queued behind the turn makes the session busy again at once.
-      e.reason === "aborted"
-        ? { ended_at: Date.now() / 1000 }
-        : answered
-          ? {}
-          : { turn_cut: true },
+      // A turn cut short says when, since a prompt queued behind it makes the session
+      // busy again at once.
+      answered
+        ? {}
+        : {
+            ended_at: Date.now() / 1000,
+            ...(e.reason === "aborted" ? {} : { turn_cut: true }),
+          },
     );
     const completed = await next(e);
     rename($);

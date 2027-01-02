@@ -123,6 +123,7 @@ export interface PresenceReading {
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
   readonly cut_turns?: ReadonlyArray<string>;
+  readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
     readonly refused_turn?: string | null;
@@ -851,6 +852,7 @@ export const canonicalActivity = (
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     refused: unanswered.length > 0 ? present.held!.call : null,
+    failure: reason === "stopped" ? (present.failure ?? null) : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

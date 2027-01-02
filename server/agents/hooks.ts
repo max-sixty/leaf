@@ -463,11 +463,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
         }
 
+        const endedAt =
+          payload.ended_at != null
+            ? DateTime.makeUnsafe(payload.ended_at * 1000)
+            : undefined;
         if (event === "Interrupt") {
-          const endedAt =
-            payload.ended_at != null
-              ? DateTime.makeUnsafe(payload.ended_at * 1000)
-              : undefined;
           yield* sessions.closeTurn(sid, {
             turnId,
             expected,
@@ -498,6 +498,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
+              endedAt,
               cut: payload.turn_cut,
             });
           }

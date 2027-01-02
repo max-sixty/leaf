@@ -16,6 +16,10 @@
       "stdin": {
         "type": "string",
         "description": "Text to pipe to the command, as a heredoc would."
+      },
+      "stdin_file": {
+        "type": "string",
+        "description": "Instead of stdin: a file to give the command, as `< PATH` would."
       }
     },
     "required": ["args", "cwd"],

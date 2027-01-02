@@ -14,6 +14,7 @@ import {
   Duration,
   Effect,
   Fiber,
+  FileSystem,
   Layer,
   Option,
   Path,
@@ -56,6 +57,7 @@ const RunArgumentsSchema = Schema.Struct({
   args: Schema.Array(Schema.String),
   cwd: Schema.String,
   stdin: Schema.optionalKey(Schema.String),
+  stdin_file: Schema.optionalKey(Schema.String),
 });
 
 const decodeRunArguments = Schema.decodeUnknownResult(RunArgumentsSchema);
@@ -123,12 +125,17 @@ const collectStream = (
 export const mcpRegistrationLayer: Layer.Layer<
   never,
   never,
-  McpServer.McpServer | McpConfig | ChildProcessSpawner.ChildProcessSpawner | Path.Path
+  | McpServer.McpServer
+  | McpConfig
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
 > = Layer.effectDiscard(
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const config = yield* McpConfig;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
 
     const run = Effect.fn("mcp.run")(
@@ -137,31 +144,37 @@ export const mcpRegistrationLayer: Layer.Layer<
         if (Result.isFailure(decoded)) {
           return textResult([decoded.failure.message], 2);
         }
-        const { args, cwd, stdin } = decoded.success;
+        const { args, cwd, stdin, stdin_file } = decoded.success;
         if (!pathService.isAbsolute(cwd)) {
           return textResult(
             [`cwd must be an absolute directory, not ${JSON.stringify(cwd)}`],
             2,
           );
         }
+        const input =
+          stdin_file !== undefined
+            ? yield* fs.readFile(pathService.resolve(cwd, stdin_file))
+            : stdin === undefined
+              ? undefined
+              : new TextEncoder().encode(stdin);
         const handle = yield* spawner.spawn(
           ChildProcess.make(config.launcher, args, {
             cwd,
             env: {
               ...STRIPPED_SANDBOX_ENV,
               [STDERR_APART_ENV]: "0",
-              [STDIN_PIPED_ENV]: stdin !== undefined ? "1" : undefined,
+              [STDIN_PIPED_ENV]: input !== undefined ? "1" : undefined,
               ...(typeof threadId === "string" && threadId.length > 0
                 ? { CODEX_THREAD_ID: threadId }
                 : {}),
             },
             extendEnv: true,
             stdin:
-              stdin === undefined
+              input === undefined
                 ? "ignore"
-                : stdin.length === 0
+                : input.length === 0
                   ? Stream.empty
-                  : Stream.make(new TextEncoder().encode(stdin)),
+                  : Stream.make(input),
             forceKillAfter: config.grace,
           }),
         );

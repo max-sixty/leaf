@@ -52,7 +52,7 @@ import {
 import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
+import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
@@ -278,14 +278,16 @@ function passingFacts(
   };
 }
 
-// Only the folded icon needs words for a walk. The open field has the strip.
+// Only the folded icon needs words for a walk, and only while the walk has a stop left.
+// The open field has the strip.
 export function passing(
   get: AtomRead = readAtom,
   threadWalk?: Omit<Walk<Stop>, "arrive">,
 ) {
+  const walk = get(answeringStepAtom) ? activeWalk(get) : null;
   return (
     passingWords(passingFacts(SHOWN_FOLDED, get, { pressless: true, threadWalk })) ??
-    (get(answeringStepAtom) ? (activeWalk(get)?.text ?? null) : null)
+    (walk?.total ? walk.text : null)
   );
 }
 
@@ -502,7 +504,7 @@ export const createField = Effect.fnUntraced(function* (
         : false;
     return {
       word: actionName("close"),
-      keys: ends ? [spell("Escape")] : [],
+      keys: ends ? ["Escape"] : [],
       run: () => exit.press?.(null),
       hint: true,
     };

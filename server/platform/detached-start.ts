@@ -1,8 +1,6 @@
 /**
- * What a detached process and whoever starts it agree on, for Leaf's own commands
- * (`detached.ts`) and for the hooks' small client (`hooks/scripts/session-client.ts`).
- *
- * Kept free of `bun:*` and `effect` imports, as `env.ts` is, so that the client stays
+ * How a detached process is started and answers, for `detached.ts` and the hooks' thin
+ * client (`hooks/scripts/session-client.ts`). Free of imports, so that the client stays
  * small.
  */
 

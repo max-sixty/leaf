@@ -161,7 +161,7 @@ test(
     await undo(page);
     await expect(accepted).toHaveCount(0);
     await expect(page.locator(".lf-live")).toContainText(
-      "Undone: Accepted all suggested changes",
+      `Undone: Accepted ${count} suggested changes`,
     );
     await expect.poll(async () => (await logged("undo")).length).toBe(count);
 
@@ -179,6 +179,9 @@ test(
     await expect(page.locator('[data-lf-state="reject"]')).toHaveCount(0);
     await undo(page);
     await expect(accepted).toHaveCount(0);
+    await expect(page.locator(".lf-live")).toContainText(
+      `Undone: Accepted ${count - 1} suggested changes`,
+    );
   },
 );
 

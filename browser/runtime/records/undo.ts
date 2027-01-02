@@ -100,7 +100,7 @@
 
    One act of the user's can record many gestures, as Accept all does, one for each
    change. ⌘Z takes back those of them that still stand in one press, by the act's own
-   words, and goes to the first where none is in view; an exact control still takes back
+   words and how many it takes, and goes to the first where none is in view; an exact control still takes back
    the one it names. The tab that made the act knows which they are (`act`), and another
    takes them back one at a time.
 
@@ -682,8 +682,11 @@ const GestureFacts = Schema.Struct({
       payload: Schema.optional(Schema.Unknown),
     }),
   ),
-  // The act of the user's that made this gesture with others, and its words.
-  act: Schema.optional(Schema.Struct({ id: Schema.String, says: Schema.String })),
+  // The act of the user's that made this gesture with others, in the words either side of
+  // how many it made, as in "Accepted 4 suggested changes".
+  act: Schema.optional(
+    Schema.Struct({ id: Schema.String, did: Schema.String, what: Schema.String }),
+  ),
 });
 type GestureFacts = typeof GestureFacts.Type;
 const gestures = tabEntry({
@@ -792,11 +795,14 @@ const wholeAct = (get: AtomRead, event: UndoEvent): readonly UndoEvent[] => {
     ...get(runtimeAtoms.undo).map((candidate) => candidate.event),
   ].filter((one) => !undone.has(one.id) && gestureOf(get, one)?.act?.id === act.id);
 };
-// `event` by the words of its whole act, where the act still holds others.
+// `event` by the words of its whole act, where the act still holds others. They count the
+// gestures the press takes, since the agent may have written some of the act's into the
+// page since, where they stay.
 const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {
   const act = gestureOf(get, event)?.act;
-  return act && wholeAct(get, event).length > 1
-    ? ({ ...event, summary: act.says } as UndoEvent)
+  const held = wholeAct(get, event).length;
+  return act && held > 1
+    ? ({ ...event, summary: `${act.did} ${held} ${act.what}` } as UndoEvent)
     : event;
 };
 // The gesture the next press takes: the newest discard, unless a gesture has been made

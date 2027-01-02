@@ -38,9 +38,12 @@
  * or open comment whose complete authored anchor scope it changes
  * (annotations/composing/engagement.js, `midComposition`). What it would replace is
  * read from the plan its install draws (records/leaf-root.js, `planRevision`). A fresh
- * document also waits while the user types, or has only just stopped using the page
- * (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
- * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * document also waits until the user has rested from the page for a moment
+ * (dom/user-inputs.js, `handsBusy`), and while they are in a text field it wouldn't give
+ * back as they left it (records/form-preservation.js, `reloadReturns`). In one it would,
+ * it waits for that rest alone: a field of the page has no Send to end the writing, and a
+ * press on the page's tool from there would otherwise run the version replaced. Runtime
+ * chrome stands through a revision and follows its own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
  * document failed to load waits for the clock's next tick (state/clock.js). Open latest,
@@ -80,7 +83,7 @@ import {
 } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focused, midUse } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
@@ -112,6 +115,7 @@ import {
   captureCarry,
   keepFocusAcross,
   pageState,
+  reloadReturns,
   restoreCarry,
 } from "../records/form-preservation.js";
 import { History } from "../records/history.js";
@@ -1163,19 +1167,30 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 applicationState.overtaken(state)
               )
                 return null;
-              const hold = Atom.make(
-                (get) =>
+              const hold = Atom.make((get) => {
+                // Read whatever else holds, since a key can change what `engaged` says
+                // of the field it was typed in.
+                const inUse = hands(get) && "hands";
+                return (
                   get(runtimeAtoms.unresolved).length > 0 ||
-                  (!get(latestAsked.atom) && (engaged(get) || (hands(get) && "hands"))),
-              );
+                  (!get(latestAsked.atom) && (engaged(get) || inUse))
+                );
+              });
               const holds = registry.get(hold);
               registry.set(heldBy, holds ? hold : null);
               return holds ? null : { revision: target.revision, install };
             };
           if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
             return admitted(
-              (get) => host.midComposition(get) || typesText(focused(get)),
-              midUse,
+              (get) => {
+                const at = focused(get);
+                const returns = reloadReturns(at);
+                return (
+                  host.midComposition(get, (node) => returns && node === at) ||
+                  (typesText(at) && !returns)
+                );
+              },
+              (get) => pressHeld(get) || handsBusy(get),
               reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;

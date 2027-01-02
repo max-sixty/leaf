@@ -388,7 +388,8 @@ export const documentHoldsKeysAtom = Atom.make((get) => {
   return documentHoldsKeys();
 });
 
-/** Whether the user is in the middle of something a reload would cut short: typing,
+/** Whether the user is in the middle of something a reload onto an updated Leaf would cut
+ *  short, which, unlike a new version of the page, changes nothing they press: typing,
  *  pressing, holding something in a widget, or only just done with a move the next press
  *  or key often follows (user-inputs.ts, `handsBusy`). An input method composes only in
  *  the editor holding focus, so typing covers it. */

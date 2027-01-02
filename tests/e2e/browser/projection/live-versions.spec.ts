@@ -451,6 +451,125 @@ test("executable revision reload defers while typing and reloads on blur", async
   await expect(general).toHaveJSProperty("value", "Keep these words");
 });
 
+for (const [tool, field, holder] of [
+  [
+    "number box",
+    "#hours",
+    '<p><label>Hours <input id="hours" type="number" value="1"></label></p>',
+  ],
+  [
+    "playground field",
+    "#quote input[name=hours]",
+    '<lf-group id="ask" label="How many hours?"><lf-playground id="quote"><form>' +
+      '<label>Hours <input name="hours" type="number" value="1"></label>' +
+      "<button>Use this</button></form></lf-playground></lf-group>",
+  ],
+] as const) {
+  test(
+    `a press uses the new version of a tool whose ${tool} holds the caret`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const version = (rate: number) =>
+        leafPage(
+          "Quote",
+          `<h1>Quote</h1>${holder}
+<p><button id="copy" type="button">Copy email</button> <output id="copied"></output></p>
+<script type="module">
+document.querySelector("#copy").addEventListener("click", () => {
+  document.querySelector("#copied").textContent =
+    "$" + document.querySelector("${field}").value * ${rate};
+});
+</script>`,
+        );
+      const served = await serve(version(50));
+      await openPage(page, served.baseUrl);
+      const hours = page.locator(field);
+      const arrives = async (rate: number) => {
+        const before = await page.evaluate(() => performance.timeOrigin);
+        await saveSource(served, page, version(rate));
+        await expect
+          .poll(() => page.evaluate(() => performance.timeOrigin).catch(() => before))
+          .not.toBe(before);
+        await waitUntilReady(page);
+        await expect(hours).toBeFocused();
+      };
+      await hours.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type("2");
+
+      await arrives(70);
+      await expect(hours).toHaveValue("12");
+      await page.keyboard.type("5");
+      await expect(hours).toHaveValue("125");
+      await page.locator("#copy").click();
+      await expect(page.locator("#copied")).toHaveText("$8750");
+
+      // A number selected to be replaced is still selected.
+      await hours.click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await arrives(90);
+      await page.keyboard.type("3");
+      await expect(hours).toHaveValue("3");
+    },
+  );
+}
+
+test("a user who types on as a new version arrives types in the field they were in", async ({
+  page,
+  serve,
+}) => {
+  const version = (mark: string) =>
+    executableRevision(
+      leafPage(
+        "Notes",
+        '<h1>Notes</h1><p><label>Note <input id="note"></label></p>' +
+          '<lf-filter id="rows"><ul><li>Alpha</li></ul></lf-filter>',
+      ),
+      mark,
+    );
+  const served = await serve(version("one"));
+  await openPage(page, served.baseUrl);
+  const note = page.locator("#note");
+  await note.click();
+  await page.keyboard.type("Ring");
+
+  // The page can't present until its widget's module has come.
+  const widget = await holdMatching(page, () => true, "**/lf-filter.js*");
+  await saveSource(served, page, version("two"));
+  const held = await widget.next();
+  await expect(note).toBeFocused();
+  await page.keyboard.type(" Ann");
+  await held.continue();
+  await waitUntilReady(page);
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue("Ring Ann");
+});
+
+test("an editable box a fresh page would empty holds a new version until the user leaves it", async ({
+  page,
+  serve,
+}) => {
+  const version = (mark: string) =>
+    executableRevision(
+      leafPage(
+        "Notes",
+        '<h1 id="top">Notes</h1><div id="note" contenteditable="true">Ring</div>',
+      ),
+      mark,
+    );
+  const served = await serve(version("one"));
+  await openPage(page, served.baseUrl);
+  const note = page.locator("#note");
+  await note.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Ann");
+  await saveSource(served, page, version("two"));
+  // Said only where more than the user's hands holds the version.
+  await expectPanelSays(page, "A newer page is ready");
+  await expect(note).toBeFocused();
+  await expect(note).toHaveText("Ring Ann");
+});
+
 for (const where of ["page", "reply", "passage"] as const) {
   test(
     `version ready while writing in panel waits beside Open latest (${where})`,

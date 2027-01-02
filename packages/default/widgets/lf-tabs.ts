@@ -44,6 +44,7 @@ import {
   renderSource,
   Focus,
   ReadingRegions,
+  scrollerFor,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -289,12 +290,11 @@ export const OpenPanel = Command.make(
       const [panel, left] = [panelOf(id), panelOf(from)];
       const switched = panel !== left;
       const bar = yield* drawn(BarRef);
-      const pinned =
-        switched &&
-        !flow &&
-        (how === "press" || how === "step") &&
-        host.getBoundingClientRect().top <
-          (bar?.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
+      const top = (box: Element) => box.getBoundingClientRect().top;
+      const headTop =
+        switched && !flow && (how === "press" || how === "step")
+          ? top(bar?.checkVisibility() ? bar : strip)
+          : null;
       if (switched && how !== "reveal") yield* views.show(panel);
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
@@ -310,7 +310,10 @@ export const OpenPanel = Command.make(
         if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
-      if (pinned) scrollIntoView(host, { block: "start" });
+      // Under a stuck head the new panel opens at its start, and the head stays where it
+      // was pressed. A landing would keep room above the set and carry the head down.
+      const past = headTop === null ? 0 : headTop - top(host) - host.clientTop;
+      if (past >= 1) scrollerFor(host).scrollBy({ top: -past, behavior: "instant" });
       if (switched) layoutChanged(host);
       return Component.noop;
     }),

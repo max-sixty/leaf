@@ -350,6 +350,53 @@ test(
   },
 );
 
+for (const [head, list, width] of [
+  ["row", "", 1280],
+  ["side list", ' list="side"', 1280],
+  ["bar", ' list="side"', 500],
+] as const) {
+  test(`a press on a stuck ${head} keeps it there and opens the panel at its start`, async ({
+    page,
+    serve,
+  }) => {
+    const filler = rep(60, (n) => `<p>Filler paragraph ${n}.</p>`);
+    const served = await serve(
+      leafPage(
+        "A stuck head",
+        `<h1>A stuck head</h1>${filler}<section><lf-tabs id="views"${list}>` +
+          `<lf-tab id="one" label="One"><p id="first">One starts.</p>${filler}</lf-tab>` +
+          `<lf-tab id="two" label="Two">${filler}</lf-tab></lf-tabs></section>`,
+      ),
+    );
+    await openPage(page, `${served.url}#two`);
+    await resized(page, width, 720);
+    const views = page.locator("#views");
+    await page.evaluate(() =>
+      scrollBy({
+        top: document.getElementById("views")!.getBoundingClientRect().top + 400,
+        behavior: "instant",
+      }),
+    );
+    await scrollSettled(page);
+    const pressed =
+      head === "bar"
+        ? views.getByRole("button", { name: "Previous tab" })
+        : views.getByRole("tab", { name: "One", exact: true });
+    const before = await boxOf(pressed);
+    await clickCenter(page, pressed);
+    const first = page.locator("#first");
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await scrollSettled(page);
+    expectNear((await boxOf(pressed)).y, before.y, 1);
+    const strip = await boxOf(
+      views.locator(head === "bar" ? ":scope > .lf-tabbar" : ":scope > .lf-tabstrip"),
+    );
+    const start = (await boxOf(first)).y;
+    if (head === "side list") expect(start).toBeGreaterThanOrEqual(strip.y);
+    else expect(start).toBeGreaterThanOrEqual(strip.y + strip.height);
+  });
+}
+
 test("embedded tab selection preserves the document reading position", async ({
   page,
   serve,

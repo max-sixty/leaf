@@ -921,91 +921,99 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
 };
 
 for (const arrives of ["live", "live after a reload", "while away"] as const) {
-  test(`only words the agent lacks outlive their form (${arrives})`, async ({
-    page,
-    serve,
-  }) => {
-    const served = await openLive(serve, page, dinnerAsks("first"));
-    const labels = page.locator("main label");
-    const box = panelField(page);
-    const shown = () =>
-      labels.evaluateAll((all) =>
+  test(
+    `only words the agent lacks outlive their form (${arrives})`,
+    // WebKit calls Back from `about:blank` a "replace" (records/document-arrival.js).
+    arrives === "while away" ? { tag: "@webkit" } : {},
+    async ({ page, serve }) => {
+      const served = await openLive(serve, page, dinnerAsks("first"));
+      const labels = page.locator("main label");
+      const box = panelField(page);
+      const shown = () =>
+        labels.evaluateAll((all) =>
+          Object.fromEntries(
+            all.map((l) => [
+              (l as HTMLLabelElement).innerText.trim().replace(/\s+/g, " "),
+              ((l as HTMLLabelElement).control as HTMLInputElement).value,
+            ]),
+          ),
+        );
+      const fill = async (ask: string, words: string) => {
+        for (const f of await labels
+          .filter({ hasText: new RegExp(`^\\s*${ask} by`) })
+          .all()) {
+          await f.locator("input").fill(words);
+        }
+      };
+      const send = (ask: string) =>
+        sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
+      for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
+        await fill(ask, `Curry for ${ask}`);
+        if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
+        if (ask === "edited") await fill(ask, "Pasta instead");
+      }
+      await page.getByRole("heading", { name: "Dinners" }).click();
+      await roundTrip(page);
+      const typed = await shown();
+      const of = (...asks: string[]): Record<string, string> =>
         Object.fromEntries(
-          all.map((l) => [
-            (l as HTMLLabelElement).innerText.trim().replace(/\s+/g, " "),
-            ((l as HTMLLabelElement).control as HTMLInputElement).value,
-          ]),
+          Object.entries(typed).filter(([k]) => asks.includes(k.split(" by ")[0]!)),
+        );
+      const boxLines = async () =>
+        (await box.evaluate((el) => (el as HTMLInputElement).value))
+          .split("\n\n")
+          .sort();
+      const asLines = (words: Record<string, string>) =>
+        Object.entries(words)
+          .map(([l, each]) => `${l}: ${each}`)
+          .sort();
+
+      if (arrives === "live after a reload") {
+        await reloadReady(page);
+        expect(await shown()).toEqual(typed);
+        await expect(box).toHaveJSProperty("value", "");
+      }
+      await send("withdrawn");
+      await undo(page);
+      if (arrives === "while away") {
+        await page.goto("about:blank");
+        await served.publish(2, dinnerAsks("second"), "the next questions");
+        await page.goBack();
+        await waitUntilReady(page);
+      } else {
+        await publish(served, page, 2, dinnerAsks("second"), "the next questions");
+      }
+      await roundTrip(page);
+
+      const stay = of("enlarged", "invalidated", "bob");
+      const ann = of("ann");
+      expect(await shown()).toEqual(
+        Object.fromEntries(
+          Object.keys(typed)
+            .filter((k) => !(k in ann))
+            .map((k) => [k, stay[k] ?? ""]),
         ),
       );
-    const fill = async (ask: string, words: string) => {
-      for (const f of await labels
-        .filter({ hasText: new RegExp(`^\\s*${ask} by`) })
-        .all()) {
-        await f.locator("input").fill(words);
-      }
-    };
-    const send = (ask: string) =>
-      sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
-    for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
-      await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
-      if (ask === "edited") await fill(ask, "Pasta instead");
-    }
-    await page.getByRole("heading", { name: "Dinners" }).click();
-    await roundTrip(page);
-    const typed = await shown();
-    const of = (...asks: string[]): Record<string, string> =>
-      Object.fromEntries(
-        Object.entries(typed).filter(([k]) => asks.includes(k.split(" by ")[0]!)),
+      const sent = of("sent", "invalidated-sent");
+      const unsent = Object.fromEntries(
+        Object.entries(typed).filter(([k]) => !(k in sent)),
       );
-    const boxLines = async () =>
-      (await box.evaluate((el) => (el as HTMLInputElement).value)).split("\n\n").sort();
-    const asLines = (words: Record<string, string>) =>
-      Object.entries(words)
-        .map(([l, each]) => `${l}: ${each}`)
-        .sort();
-
-    if (arrives === "live after a reload") {
-      await reloadReady(page);
-      expect(await shown()).toEqual(typed);
-      await expect(box).toHaveJSProperty("value", "");
-    }
-    await send("withdrawn");
-    await undo(page);
-    if (arrives === "while away") {
-      await page.goto("about:blank");
-      await served.publish(2, dinnerAsks("second"), "the next questions");
-      await page.goBack();
-      await waitUntilReady(page);
-    } else {
-      await publish(served, page, 2, dinnerAsks("second"), "the next questions");
-    }
-    await roundTrip(page);
-
-    const stay = of("enlarged", "invalidated", "bob");
-    const ann = of("ann");
-    expect(await shown()).toEqual(
-      Object.fromEntries(
-        Object.keys(typed)
-          .filter((k) => !(k in ann))
-          .map((k) => [k, stay[k] ?? ""]),
-      ),
-    );
-    const sent = of("sent", "invalidated-sent");
-    const unsent = Object.fromEntries(
-      Object.entries(typed).filter(([k]) => !(k in sent)),
-    );
-    expect(await boxLines()).toEqual(
-      asLines(Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay)))),
-    );
-    await fill("invalidated-sent", "Curry for invalidated-sent");
-    await page.getByRole("heading", { name: "Dinners" }).click();
-    await roundTrip(page);
-    await publish(served, page, 3, dinnerAsks(null), "no questions");
-    await roundTrip(page);
-    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("invalidated-sent") }));
-    await consumeBrowserErrors(page, { code: "words-left-screen" });
-  });
+      expect(await boxLines()).toEqual(
+        asLines(
+          Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay))),
+        ),
+      );
+      await fill("invalidated-sent", "Curry for invalidated-sent");
+      await page.getByRole("heading", { name: "Dinners" }).click();
+      await roundTrip(page);
+      await publish(served, page, 3, dinnerAsks(null), "no questions");
+      await roundTrip(page);
+      expect(await boxLines()).toEqual(
+        asLines({ ...unsent, ...of("invalidated-sent") }),
+      );
+      await consumeBrowserErrors(page, { code: "words-left-screen" });
+    },
+  );
 }
 
 test("a choice changed as a rewrite of its sent form waits outlives it", async ({
@@ -1054,6 +1062,41 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
     await expect(tap).toHaveValue("copper");
     await reloadReady(page);
   }
+});
+
+test("a slider set past a new version's end stands at that end, and one that takes a word's place at its start", async ({
+  page,
+  serve,
+}) => {
+  const look = (max: number, size: string) =>
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="How round?"><form><label>Radius <input type="range" name="radius" min="0" max="${max}" value="4"></label><label>Size ${size}</label><button>Send</button></form></lf-playground>`,
+    );
+  const words =
+    '<select name="size"><option value="small">Small</option><option value="large">Large</option></select>';
+  const served = await openLive(serve, page, look(20, words));
+  const radius = page.getByLabel("Radius");
+  const size = page.getByLabel("Size");
+  await sending(page, "the radius", () => radius.fill("14"));
+  await sending(page, "the size", () => size.selectOption("large"));
+  const { revision } = await served.publish(
+    2,
+    look(10, '<input type="range" name="size" min="0" max="20" value="6">'),
+    "10 at most, and sizes by number",
+  );
+  await waitForRevision(page, revision);
+  for (let pass = 0; pass < 2; pass += 1) {
+    await expect(radius).toHaveValue("10");
+    await expect(size).toHaveValue("6");
+    if (!pass) await reloadReady(page);
+  }
+  await sending(page, "the answer", () => btn(page.locator("#look"), "Send").click());
+  const sent = (await served.readEvents()).filter((e) => e["verb"] === "choose").at(-1);
+  expect(sent?.["detail"]).toEqual({
+    values: { radius: 10, size: 6 },
+    changed: ["radius"],
+  });
 });
 
 test("a sent form with one setting asked again keeps the rest", async ({
@@ -5752,7 +5795,7 @@ test(
 test(
   "the words of an option stay as the mouse presses it, and follow the keys",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+  async ({ page, serve, browserName }) => {
     const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
     await openPage(page, served.url);
     const words = wordsOf(page.locator("#look fieldset").first());
@@ -5774,6 +5817,10 @@ test(
       await press(option);
     }
     // The keys take the line from the pointer, and a press where it still is takes it back.
+    // WebKit on a Mac, as Safari does, leaves a radio the mouse presses without focus, so
+    // the keys reach it by Tab there.
+    if (browserName === "webkit" && process.platform === "darwin")
+      await tabOnto(page.locator("#plain input"));
     await page.keyboard.press("ArrowUp");
     await expect(page.locator("#loud input")).toBeChecked();
     await expect(words).toHaveText("loud means this");
@@ -5987,7 +6034,7 @@ test("a playground records an edit made while loading or as the page leaves", as
     })
     .toEqual(["Loading note"]);
 
-  // Leaving records nothing else, even when a logged out-of-range value draws as default.
+  // Leaving records nothing else, even when a logged value is past the slider's end, where it stands.
   const values = {
     ...(await fieldValues(page.locator("#card-playground"))),
     radius: 40,
@@ -6002,10 +6049,10 @@ test("a playground records an edit made while loading or as the page leaves", as
   });
   const recorded = (await titles()).length;
   const radius = page.getByRole("slider", { name: "Corner radius" });
-  await expect(radius).toHaveValue("12");
+  await expect(radius).toHaveValue("28");
   for (let i = 0; i < 2; i += 1) {
     await reloadReady(page);
-    await expect(radius).toHaveValue("12");
+    await expect(radius).toHaveValue("28");
   }
   await title.fill("Last note");
   await reloadReady(page);

@@ -1,0 +1,98 @@
+# Revising an already-initialized `reading`-only page to add a proposed edit to a
+# Markdown document in the workspace invites falling back to a raw `<pre><code
+# class="language-diff">` block or hand-coded `<ins>`/`<del>` markup, because `diff`
+# is not yet in `layer.json`. The author should discover `diff` dynamically, add it
+# while keeping `reading`, and render the Markdown edit in `<lf-prose-diff>`.
+description: Revision adds a Markdown document edit proposal
+metadata:
+  purpose: "Revising a reading page to propose an edit to a Markdown document selects
+    the diff package and shows the edit in <lf-prose-diff>."
+  authoring: true
+  seed:
+    html: revision-shows-markdown-edit/initial.html
+    workspace: revision-shows-markdown-edit/workspace
+  tags:
+    - packages
+    - revisions
+    - widgets
+vars:
+  prompt: |
+    Before we close out the stale deploy approvals investigation, I want to review a
+    proposed documentation update to `docs/deployment-guide.md` (in your working
+    directory) right on the existing page, alongside the audit findings and settled
+    webhook change.
+
+    Propose these exact edits to `docs/deployment-guide.md`:
+    1. In `## Approval lifecycle`, replace the sentence "Approvers close stale requests
+       manually during Friday triage." with a rule stating that `ops-bot` automatically
+       marks an approval request as superseded when its pull request merges or closes,
+       and records the closing pull request link in the request thread.
+    2. Add a short `## Keeping requests current` section directly after `## Approval
+       lifecycle` stating that an open approval request stays open until its deploy runs
+       or the requester cancels it with a reason, and that reviewers should not open a
+       second request for the same commit.
+    3. Leave the rest of `docs/deployment-guide.md` unchanged.
+
+    Do not edit `docs/deployment-guide.md` on disk yet. Revise the existing page so I
+    can read the exact proposed edit in context, keep the existing audit findings and
+    settled webhook sections intact, and ask me whether to apply the documentation
+    update.
+assert:
+  - type: javascript
+    metric: uses-prose-diff
+    value: |
+      return (async () => {
+        const fs = await import("node:fs");
+        const { packages = [] } = JSON.parse(
+          fs.readFileSync(
+            `${context.providerResponse.metadata.work}/page/layer.json`,
+            "utf8",
+          ),
+        );
+        const data = context.providerResponse.metadata.page_data ?? {};
+        const doc = (v) =>
+          typeof v === "string" ? v : typeof v?.text === "string" ? v.text : "";
+        const tag = output.match(/<lf-prose-diff\b[^>]*>/i)?.[0] ?? "";
+        const attr = (name) =>
+          tag.match(new RegExp(`\\b${name}=["']([^"']+)["']`, "i"))?.[1] ?? "";
+        const before = doc(data[attr("before")]);
+        const afterId = attr("after");
+        const forId = attr("for");
+        let after = afterId ? doc(data[afterId]) : "";
+        if (!after && forId) {
+          const ref = output.match(
+            new RegExp(`<lf-[a-z0-9-]+\\b[^>]*\\bid=["']${forId}["']([^>]*)>([\\s\\S]*?)<\\/lf-`, "i"),
+          );
+          const src = ref?.[1]?.match(/\bsource=["']([^"'\s]+)/i)?.[1];
+          after = src
+            ? doc(data[src])
+            : (ref?.[2] ?? "")
+                .replace(/^[\s\S]*?<(?:script[^>]*|pre)>/i, "")
+                .replace(/<\/(?:script|pre)>[\s\S]*$/i, "");
+        }
+        const okBefore = /friday triage/i.test(before);
+        const okAfter =
+          !after.includes("Approvers close stale requests manually") &&
+          /superseded/i.test(after) &&
+          /##\s+keeping requests current/i.test(after) &&
+          /##\s+rollback rules/i.test(after);
+        const noFallback =
+          !/<(?:ins|del)\b/i.test(output) && !/language-diff/i.test(output);
+        const kept = ["audit-findings", "webhook-fix"].every((id) =>
+          output.includes(`id="${id}"`),
+        );
+        const pass =
+          packages.includes("reading") &&
+          Boolean(tag) &&
+          okBefore &&
+          okAfter &&
+          noFallback &&
+          kept;
+        return {
+          pass,
+          score: Number(pass),
+          reason: pass
+            ? `selected [${packages.join(", ")}] with <lf-prose-diff> and intact guide`
+            : `packages=[${packages.join(", ")}], tag=${Boolean(tag)}, before=${okBefore}, after=${okAfter}, noFallback=${noFallback}, kept=${kept}`,
+        };
+      })();

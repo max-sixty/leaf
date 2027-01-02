@@ -84,6 +84,7 @@ function place(command: string, returnPlace: HistoryService["returnPlace"]) {
     label: (get) => touchRow(get, command)?.words ?? "",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,
+    stays: (get) => Boolean(touchRow(get, command)?.stays),
     // A command that acts on where the reader stood gets that place back before it runs,
     // and is asked for with the key that pressed the row, if any.
     press: (

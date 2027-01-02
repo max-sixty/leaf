@@ -2,7 +2,8 @@
  * Puts `server/main.ts` in one file, with its bytecode beside it. Bun otherwise reads and
  * compiles Leaf's source again for every command and hook, which is over half the time a
  * short one takes. It also joins the browser runtime's modules (`join-runtime.ts`), so a
- * page served to a phone opens sooner.
+ * page served to a phone opens sooner, and strips the types from the scripts Leaf ships,
+ * so a page server needn't load the stripper, which would hold about 30 MB.
  *
  * An installed copy's first command runs `build.ts cached`, which writes to a folder of
  * the user's cache (`compiled.ts`), since bytecode serves only the Bun that made it
@@ -17,7 +18,8 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { compiledFolder } from "./compiled";
+import type * as Amaro from "amaro";
+import { compiledFolder, strippedFile } from "./compiled";
 import { joinRuntime } from "./join-runtime";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -40,6 +42,18 @@ const kernel = path.join(to, "dist/kernel");
 if (!fs.existsSync(kernel)) {
   process.chdir(path.join(root, "browser"));
   await joinRuntime(kernel);
+}
+
+if (cached !== undefined) {
+  const { transformSync } = (await import("../vendor/amaro.js")) as typeof Amaro;
+  fs.mkdirSync(path.join(cached, "stripped"));
+  const scripts = "{browser,packages,server/render/render-probes}/**/*.ts";
+  for (const file of fs.globSync(scripts, { cwd: root })) {
+    if (file.endsWith(".d.ts")) continue;
+    const source = fs.readFileSync(path.join(root, file), "utf8");
+    const { code } = transformSync(source, { mode: "strip-only" });
+    fs.writeFileSync(strippedFile(cached, source), code);
+  }
 }
 
 const platform = path.join(to, "server/platform");

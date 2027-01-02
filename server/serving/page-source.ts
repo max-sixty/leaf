@@ -82,6 +82,7 @@ import {
 } from "./listing-publisher";
 import { browserWords } from "./context";
 import {
+  IDLE_LOOK_INTERVAL,
   joinFingerprint,
   openWatchFeed,
   unleasedPageFingerprintMeta,
@@ -354,6 +355,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageFeed = yield* openWatchFeed({
     pageDirs: [canonicalDir],
     onDrafts: PubSub.publish(draftsBus, undefined).pipe(Effect.asVoid),
+    lookEvery: IDLE_LOOK_INTERVAL,
   });
   yield* pageFeed
     .awaitChange()
@@ -458,6 +460,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         ),
         Stream.tick(PRESENCE_CACHE_TTL).pipe(
           Stream.drop(1),
+          // A tab is open, so an event the watch missed is looked for as often.
+          Stream.tap(() => pageFeed.look),
           Stream.as("heartbeat" as const),
         ),
       ).pipe(Stream.runForEach(handleTrigger), Effect.forkScoped);

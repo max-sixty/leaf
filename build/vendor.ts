@@ -770,14 +770,8 @@ const bundles = {
             '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
             "false",
           ],
-          [
-            'target.hasAttribute("src") && target.contentDocument)',
-            "false)",
-          ],
-          [
-            "if (!n.contentDocument) attributes.rr_src",
-            "attributes.rr_src",
-          ],
+          ['target.hasAttribute("src") && target.contentDocument)', "false)"],
+          ["if (!n.contentDocument) attributes.rr_src", "attributes.rr_src"],
           [
             'if (!target.contentDocument) attributeName = "rr_src"',
             'if (true) attributeName = "rr_src"',

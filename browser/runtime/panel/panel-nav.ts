@@ -315,7 +315,7 @@ const makePanelNav = Effect.gen(function* () {
     });
     return transition(before);
   }
-  // A press that puts the view away, the icon's or a door's, takes a user standing in
+  // A press that puts the view away, its ✕'s, the icon's or a door's, takes a user standing in
   // it back to the page, as Escape does (the `floating panel` rung), rather than
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putPanelAway() {

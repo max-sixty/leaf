@@ -121,12 +121,12 @@ test(
     const served = await serve(branches(...FOUR), { packages: ["table"] });
     await openPage(page, served.baseUrl);
     const view = page.locator(".lf-fp-view");
-    const comment = async () => {
+    const comment = async (close = () => page.keyboard.press("Escape")) => {
       await page.keyboard.press("c");
       await page.keyboard.type("only if cheap");
       await sending(page, "the comment", () => page.keyboard.press("Enter"));
       await expect(view).toBeFocused();
-      await page.keyboard.press("Escape");
+      await close();
       await expect(view).toBeHidden();
     };
 
@@ -147,6 +147,13 @@ test(
       await expect(page.locator("#tax")).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(page.locator("#pdf")).toBeFocused();
+    });
+
+    await test.step("by the thread's ✕", async () => {
+      await comment(() => page.locator(".lf-fp-close").click());
+      await expect(page.locator("#pdf")).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#tax")).toBeFocused();
     });
   },
 );

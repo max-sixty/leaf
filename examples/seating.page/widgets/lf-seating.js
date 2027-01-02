@@ -35,7 +35,7 @@ import {
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import {
   ROOM,
   SHOWS,
@@ -618,7 +618,7 @@ const Hand = Mount.makeStream("lf-seating/Hand", {}, (svg) =>
         if (!press.guest && !press.table) return;
         press.moved = true;
         svg.setPointerCapture(event.pointerId);
-        press.release = hold(svg);
+        press.release = holdRevisions(svg);
         if (press.guest) {
           follow(event);
           send(Msg.Lifted({ guest: press.guest, alone: event.shiftKey, hand: true }));

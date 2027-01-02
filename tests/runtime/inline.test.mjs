@@ -21,7 +21,7 @@ import {
 import {
   excerptInlineOf,
   inlineOfSegments,
-  named,
+  labelFrom,
   saysInline,
   sourceInline,
   textNodesUnder,
@@ -198,8 +198,8 @@ test("named and sourceInline unify Source and DOM spacing, edge rules, and tag-c
     const host = document.createElement("div");
     host.innerHTML = markup;
     const [source] = walkSource(host, { declarations });
-    const fromSource = named(readAtom, source);
-    const fromDom = named(readAtom, host.firstElementChild);
+    const fromSource = labelFrom(readAtom, source);
+    const fromDom = labelFrom(readAtom, host.firstElementChild);
     assert.deepEqual(fromSource, expected, `Source named for ${markup}`);
     assert.deepEqual(fromDom, expected, `DOM named for ${markup}`);
   }

@@ -76,7 +76,7 @@ import {
   sizeObserver,
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
@@ -709,7 +709,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const ranks =
         !found || entry.at > found.at || (entry.at === found.at && id === own);
       if ((carried || id === own || before?.has(id)) && ranks)
-        found = { ...entry, lands: carried || (node && under(box, node)) };
+        found = { ...entry, lands: carried || (node && isWithin(box, node)) };
     }
     return found?.lands ? found : null;
   }
@@ -880,7 +880,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         (region) =>
           regionScrollBehavior(region) === "bounded" &&
           region.body !== owner &&
-          under(region.body, owner) &&
+          isWithin(region.body, owner) &&
           shownRegionBounds(region),
       )
       .map((region) => region.body);
@@ -956,7 +956,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (
       (transition.phase === "after" && transition.cancelled) ||
       [...compositionChanges.keys()].some(
-        (ancestor) => ancestor !== owner && under(owner, ancestor),
+        (ancestor) => ancestor !== owner && isWithin(owner, ancestor),
       )
     ) {
       compositionChanges.delete(owner);
@@ -1153,7 +1153,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       savedViewRevision: savedView?.revision,
       newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
+      hasFragmentTarget: Boolean(fragment && !(passage && isWithin(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser

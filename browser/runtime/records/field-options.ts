@@ -15,7 +15,7 @@
 import { Html, Popover, Schema, type View } from "/vendor/effect-ui.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { actionPress, buttonAttributes } from "../lib/controls.js";
+import { buttonView, buttonAttributes } from "../lib/controls.js";
 import { contents, keepsFocus } from "../lib/effect-helpers.js";
 
 /** How the user opened the row, which decides whether what takes focus in it wears its
@@ -66,7 +66,7 @@ export const optionsPress = <Msg>(
     readonly onPress: (method: OpenMethod) => Msg;
   },
 ) =>
-  actionPress(
+  buttonView(
     h,
     "symbol",
     "lf-response-trigger",

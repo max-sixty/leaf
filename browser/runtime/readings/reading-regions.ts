@@ -78,7 +78,7 @@ import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import {
   closestAcross,
   isElement,
@@ -463,7 +463,7 @@ const compositionTransitions = new Map<Element, CompositionTransition>();
 export async function preserveReadingRegions(owner: Element, change: () => unknown) {
   const transition = {
     owner,
-    regions: readingRegions().filter((region) => under(region.host, owner)),
+    regions: readingRegions().filter((region) => isWithin(region.host, owner)),
   };
   // A second choice can supersede an unfinished layout. Its intermediate geometry
   // must not overwrite the reading captured before the first choice.

@@ -19,7 +19,7 @@
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
    `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
 
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   isElement,
@@ -96,7 +96,7 @@ export function holdReach(owner: Element) {
   changing.add(owner);
   return () => {
     changing.delete(owner);
-    owePaint([...surfaces.keys()].filter((el) => under(el, owner)));
+    owePaint([...surfaces.keys()].filter((el) => isWithin(el, owner)));
   };
 }
 
@@ -250,7 +250,7 @@ function cuesOf(el: Element, surface: Surface | undefined): Cue[] {
     cue(PAGE_PAINT_ATTRIBUTE.moreBefore, cut && position > SCROLL_SLACK),
     cue(PAGE_PAINT_ATTRIBUTE.moreAfter, cut && position < maximum - SCROLL_SLACK),
   ];
-  if (surface && [...changing].some((owner) => under(el, owner))) return cues;
+  if (surface && [...changing].some((owner) => isWithin(el, owner))) return cues;
   const down =
     surface?.region === true && userScrollport(getComputedStyle(el).overflowY);
   cues.push(

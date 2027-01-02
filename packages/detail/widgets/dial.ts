@@ -53,14 +53,14 @@ import {
   drawnFrom,
   holdPlace,
   motion,
-  named,
+  labelFrom,
   phrasing,
   type readAtom,
   readWork,
   shownWindow,
   sourceById,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 import { renderInline, type Inline } from "/runtime/lib/inline.js";
 import { plainClick } from "/runtime/lib/keys.js";
@@ -275,7 +275,7 @@ const outermostSourceHeadingNames = (
     const r = Number(node.tag[1]);
     if (r <= top) {
       top = r;
-      const inline = named(get, node);
+      const inline = labelFrom(get, node);
       if (inline) names.push(inline);
     }
   }
@@ -812,11 +812,11 @@ const drawGapMarker = (
   const rest = run.previewItems.length - listed.length;
   return h.div
     .key(`gap:${run.token}`)
-    .attrs(offerAttributes("div", "lf-dial-more"))
+    .attrs(controlAttributes("div", "lf-dial-more"))
     .attr(FOLDED, run.token)
     .attr(GHOST, ghost)
     .children(
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-dial-unfold",
@@ -1076,7 +1076,7 @@ const Dial = Html.component({
                   ),
             }),
             h.div
-              .attrs(offerAttributes("div", "lf-dial-hang-panel"))
+              .attrs(controlAttributes("div", "lf-dial-hang-panel"))
               .attr("aria-hidden", "true")
               .attr("data-lf-dial-open", preview ? "" : undefined)
               .on("mousedown", () => undefined, keepsFocus)

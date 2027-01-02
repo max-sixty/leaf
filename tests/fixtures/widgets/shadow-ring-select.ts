@@ -9,7 +9,7 @@ import {
   widgetProps,
   mountShadowRoot,
 } from "/runtime/leaf.js";
-import { offerActionElement } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 class RingSelect extends HTMLElement {
   value: string | null = "first";
@@ -111,7 +111,9 @@ const StageShadow = Mount.make("StageShadow", {}, (node: HTMLElement) =>
       select.append(option);
     }
     // A widget's own control in its shadow tree, built by role as a widget builds one.
-    const button = offerActionElement(document.createElement("button"), "word");
+    const button = document.createElement("button");
+    for (const [name, value] of Object.entries(buttonAttributes("word")))
+      button.setAttribute(name, value);
     button.textContent = "Shadow button";
     mountShadowRoot(node, [style, button, select]);
     return Component.noop;

@@ -66,7 +66,7 @@ import {
   spokenContext,
   type ThreadChoice,
 } from "../features/margin-model.js";
-import { actionPress } from "../lib/controls.js";
+import { buttonView } from "../lib/controls.js";
 import { contributionEntry } from "../base/contribution-model.js";
 import { entryFace } from "../features/contribution-controls.js";
 import { contents, registered } from "../lib/effect-helpers.js";
@@ -402,7 +402,7 @@ const ThreadMarkControl = Html.component({
       count,
     });
     return contents(h, [
-      actionPress(
+      buttonView(
         h,
         "entry",
         h.props.class,

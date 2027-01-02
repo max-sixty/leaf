@@ -83,7 +83,7 @@ import {
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentText, inlineWords, leafText } from "../base/voice.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
@@ -595,7 +595,7 @@ export function createAnnotationInventory({
     // undefined for any other thread.
     const partRank = ({ anchor }: ThreadRecord, element: Element) => {
       if (!anchor?.part || element === target) return undefined;
-      if (under(place, element)) return 3;
+      if (isWithin(place, element)) return 3;
       if (place !== target) return null;
       if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
       return standsOn === anchor.part ? 3 : null;
@@ -609,7 +609,7 @@ export function createAnnotationInventory({
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
       const point = livePoint(target, placement.point);
-      const rank = part ?? (!point ? 1 : under(place, point) ? 2 : 0);
+      const rank = part ?? (!point ? 1 : isWithin(place, point) ? 2 : 0);
       if (best && point === best.point && rank === best.rank) {
         best.ids.push(thread.id);
         continue;

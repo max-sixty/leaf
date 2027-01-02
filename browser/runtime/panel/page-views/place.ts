@@ -24,7 +24,7 @@ import {
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { actionPress, buttonAttributes } from "../../lib/controls.js";
+import { buttonView, buttonAttributes } from "../../lib/controls.js";
 import { noop } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../shared/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
@@ -307,7 +307,7 @@ const storyView = (h: H, part: PlacePart) => {
             rewrites > 0 ? `Rewritten ${times(rewrites)}` : "Never rewritten",
             returns ? `, ${times(returns)} back to earlier words` : null,
           ),
-        actionPress(h, "word", "lf-page-view-show", undefined, {}, (press) =>
+        buttonView(h, "word", "lf-page-view-show", undefined, {}, (press) =>
           press.on("click", Message.Went({ to: part.live })).children("Show on page"),
         ),
         h.ol.children(

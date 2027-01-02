@@ -31,7 +31,7 @@ import {
 } from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import * as H from "../hunt.js";
 import * as L from "../letters.js";
@@ -392,7 +392,7 @@ const Round = Mount.makeStream("lf-flat-hunt/Round", {}, (list) =>
     on("pointerdown", (event) => {
       const row = event.target.closest(".num")?.closest("li");
       if (!row || event.button) return;
-      drag = { id: row.dataset.stop, release: hold(list) };
+      drag = { id: row.dataset.stop, release: holdRevisions(list) };
       list.setPointerCapture(event.pointerId);
     });
     on("pointermove", ({ clientY }) => {

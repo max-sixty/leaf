@@ -67,7 +67,7 @@ import type { LfBoard } from "../registry.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
-import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
+import { holdRevisions, layoutChanged } from "/runtime/lib/widget-events.js";
 import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
@@ -152,7 +152,7 @@ type Message = typeof BoardMessage.Type;
 
 // The user's hand on the board while it holds a card (`lf-hold`).
 const Holding = Subscription.make("BoardHold", null, () =>
-  listenEvents<Message>(() => hold(document)),
+  listenEvents<Message>(() => holdRevisions(document)),
 );
 
 // Focus leaving the grip of a card grabbed by keyboard, where it stands while the grab

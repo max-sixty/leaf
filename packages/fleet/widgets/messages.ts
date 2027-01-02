@@ -58,7 +58,7 @@ import {
   scrollIntoView,
   WidgetField,
 } from "/runtime/leaf.js";
-import { actionPress, buttonAttributes } from "/runtime/lib/controls.js";
+import { buttonView, buttonAttributes } from "/runtime/lib/controls.js";
 import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
@@ -568,7 +568,7 @@ export const Messages = Html.component({
             .key("bar")
             .class("lf-fleet-chat-bar")
             .children(
-              actionPress(
+              buttonView(
                 h,
                 "word",
                 "lf-fleet-back",
@@ -588,7 +588,7 @@ export const Messages = Html.component({
                     ),
               ),
               h.h2.children(open.name),
-              actionPress(
+              buttonView(
                 h,
                 "symbol",
                 undefined,
@@ -677,7 +677,7 @@ export const Messages = Html.component({
                   )
               : null,
             open
-              ? actionPress(
+              ? buttonView(
                   h,
                   "mark",
                   "lf-fleet-latest",

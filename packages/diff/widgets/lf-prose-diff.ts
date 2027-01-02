@@ -30,7 +30,7 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/leaf.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { contents, objectRef, strictRef } from "/runtime/lib/effect-helpers.js";
 import { markdownFileFragment } from "/widgets/markdown-file.js";
@@ -156,7 +156,7 @@ export const FoldedProse = Html.component({
                 ),
             ),
           folds.length > 0
-            ? actionPress(
+            ? buttonView(
                 h,
                 "symbol",
                 "lf-prose-diff-toggle",

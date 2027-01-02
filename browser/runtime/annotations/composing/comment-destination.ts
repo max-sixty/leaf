@@ -41,7 +41,7 @@ import { focused, shownFocus } from "../../dom/focus.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
@@ -167,7 +167,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   const continues =
     threadId &&
     (!here ||
-      (target && under(target, heldQuestion(get) ?? here.element)) ||
+      (target && isWithin(target, heldQuestion(get) ?? here.element)) ||
       sameAnchor(threadNamed(threadId, get(threadStateAtom))?.anchor, here.anchor));
   // A captured passage outranks the focus it preceded, but a kept draft is not a current
   // target: once the user lands elsewhere, Comment names that new place. The element

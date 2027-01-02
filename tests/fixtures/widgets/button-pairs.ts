@@ -1,9 +1,9 @@
 /* Two symbols, two worded buttons and a two-mode toggle, each built by Leaf's own
- * `actionPress`: `#quiet-back` and `#quiet-next` (symbols), `#plain-back` and
+ * `buttonView`: `#quiet-back` and `#quiet-next` (symbols), `#plain-back` and
  * `#plain-next` (words), and `#mode-on` (pressed) beside `#mode-off`. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 
 const BUTTONS = [
   ["quiet-back", "symbol", "previous"],
@@ -26,7 +26,7 @@ const ButtonPairs = Html.component({
     renderHost(h, (root) =>
       root.children(
         BUTTONS.map(([id, role, action]) =>
-          actionPress(h, role, "", id, { action }, (press) => {
+          buttonView(h, role, "", id, { action }, (press) => {
             const button = press.key(id).attr("id", id);
             const pair = id.startsWith("mode-")
               ? button.attr("aria-pressed", id === "mode-on" ? "true" : "false")

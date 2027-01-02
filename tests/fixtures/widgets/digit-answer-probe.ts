@@ -8,7 +8,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Ran: { what: Schema.String } });
 
@@ -47,9 +47,11 @@ const DigitProbe = Html.component({
               .style({ display: "contents" })
               .children(
                 keys
-                  .scope(h.button.attrs(offerAttributes("button", "")))
+                  .scope(h.button.attrs(controlAttributes("button", "")))
                   .children("Inspect"),
-                h.output.attrs(offerAttributes("output", "")).children(ran.join(", ")),
+                h.output
+                  .attrs(controlAttributes("output", ""))
+                  .children(ran.join(", ")),
               ),
         ),
       ),

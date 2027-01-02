@@ -15,7 +15,7 @@ import {
   renderHost,
   widgetProps,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
 type Row = typeof Row.Type;
@@ -61,7 +61,7 @@ const Derived = Html.component({
               itemMarks(h.p, key, null).children(
                 value,
                 h.button
-                  .attrs(offerAttributes("button", "inspect"))
+                  .attrs(controlAttributes("button", "inspect"))
                   .children("Inspect"),
               ),
             ),

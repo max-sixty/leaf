@@ -10,7 +10,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({
   Applied: {},
@@ -70,7 +70,7 @@ const KeyboardProbe = Html.component({
           (keys) =>
             keys.scope(h.div.style({ display: "contents" })).children(
               h.span
-                .attrs(offerAttributes("span", ""))
+                .attrs(controlAttributes("span", ""))
                 .style({
                   display: "inline-block",
                   position: "relative",
@@ -84,7 +84,7 @@ const KeyboardProbe = Html.component({
                   keys
                     .control(
                       h.button
-                        .attrs(offerAttributes("button", "apply-btn"))
+                        .attrs(controlAttributes("button", "apply-btn"))
                         .attr("disabled", model.disabled ? "" : undefined)
                         .on("click", Message.Applied()),
                       "probe.apply",
@@ -92,23 +92,23 @@ const KeyboardProbe = Html.component({
                     .children("Apply"),
                 ),
               h.input
-                .attrs(offerAttributes("input", ""))
+                .attrs(controlAttributes("input", ""))
                 .attr("aria-label", "Practice note"),
               h.output
-                .attrs(offerAttributes("output", ""))
+                .attrs(controlAttributes("output", ""))
                 .children(String(model.count)),
               h.button
-                .attrs(offerAttributes("button", ""))
+                .attrs(controlAttributes("button", ""))
                 .on("click", Message.ToggledDisabled())
                 .children("Toggle disabled"),
               h.button
-                .attrs(offerAttributes("button", ""))
+                .attrs(controlAttributes("button", ""))
                 .on("click", Message.ToggledAllowed())
                 .children("Toggle availability"),
               keys
                 .control(
                   h.button
-                    .attrs(offerAttributes("button", "quiet-btn"))
+                    .attrs(controlAttributes("button", "quiet-btn"))
                     .on("click", Message.QuietApplied()),
                   "probe.quiet",
                 )

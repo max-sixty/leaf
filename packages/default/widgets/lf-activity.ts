@@ -52,7 +52,7 @@ import {
 } from "/runtime/lib/inline.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/text-format.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { clockTime } from "/runtime/lib/clock-time.js";
@@ -377,7 +377,7 @@ export const Activity = Html.component({
       const when = clockTime(row.ts);
       const { thread } = row;
       if (thread)
-        return actionPress(
+        return buttonView(
           h,
           "inline",
           "lf-activity-target",
@@ -428,7 +428,7 @@ export const Activity = Html.component({
     return renderHost(h, (root) =>
       (hold ? root.onMount(hold) : root).children(
         h.div.class("lf-activity-head").children(
-          actionPress(
+          buttonView(
             h,
             "fold",
             "lf-activity-toggle",
@@ -443,7 +443,7 @@ export const Activity = Html.component({
                 .children("Activity"),
           ),
           held
-            ? actionPress(
+            ? buttonView(
                 h,
                 "inline",
                 "lf-activity-news",

@@ -149,8 +149,8 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   buttonAttributes,
   searchFieldMarks,
   searchFieldView,
@@ -2113,7 +2113,7 @@ function gutter(
         ];
   if (!opener)
     return h.span
-      .attrs(offerAttributes("span", "lf-diff-line-number"))
+      .attrs(controlAttributes("span", "lf-diff-line-number"))
       .attr("data-lf-echo", "")
       .children(cells);
   return h.button
@@ -2228,7 +2228,7 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
     text: string,
     arrow?: string,
   ) =>
-    actionPress(
+    buttonView(
       h,
       "inline",
       "lf-diff-expand",
@@ -2523,10 +2523,10 @@ function fileEntry(h: H, props: FileProps) {
       .children(
         h.div
           .key("actions")
-          .attrs(offerAttributes("div", "lf-diff-file-actions"))
+          .attrs(controlAttributes("div", "lf-diff-file-actions"))
           .children(
             opener
-              ? actionPress(
+              ? buttonView(
                   h,
                   "symbol",
                   "lf-diff-comment lf-diff-file-comment",
@@ -2616,7 +2616,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
           .children(h.span.children(shown === total ? all : `${shown} of ${total}`)),
         // No number: the count beside it also counts files that have nothing to open.
         // With nothing to open it keeps its room, so the count beside it stays put.
-        actionPress(
+        buttonView(
           h,
           "symbol",
           "lf-diff-fold-all",
@@ -2995,7 +2995,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
             body.children(
               h.p
                 .key("unset")
-                .attrs(offerAttributes("p", "lf-rows-empty"))
+                .attrs(controlAttributes("p", "lf-rows-empty"))
                 .children("No data yet."),
             )
           : derived.entries.length === 0
@@ -3004,7 +3004,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
               body.children(
                 h.p
                   .key("empty")
-                  .attrs(offerAttributes("p", "lf-rows-empty"))
+                  .attrs(controlAttributes("p", "lf-rows-empty"))
                   .children("No changes."),
                 files(h, props, model, derived, places),
               )
@@ -3013,7 +3013,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 derived.tools && derived.shown.length === 0
                   ? h.p
                       .key("unmatched")
-                      .attrs(offerAttributes("p", "lf-rows-empty"))
+                      .attrs(controlAttributes("p", "lf-rows-empty"))
                       .children("Nothing matches.")
                   : null,
                 files(h, props, model, derived, places),

@@ -10,7 +10,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({
   Applied: { action: Schema.String },
@@ -58,13 +58,13 @@ const ContextCommandProbe = Html.component({
             keys.scope(h.div.style({ display: "contents" })).children(
               ACTIONS.map((index) =>
                 h.button
-                  .attrs(offerAttributes("button", ""))
+                  .attrs(controlAttributes("button", ""))
                   .on("click", Message.Applied({ action: `Action ${index}` }))
                   .children(`Action ${index}`),
               ),
-              h.output.attrs(offerAttributes("output", "")).children(model.output),
+              h.output.attrs(controlAttributes("output", "")).children(model.output),
               h.button
-                .attrs(offerAttributes("button", ""))
+                .attrs(controlAttributes("button", ""))
                 .on("click", Message.Replaced())
                 .children("Replace answers"),
             ),

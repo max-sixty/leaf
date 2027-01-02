@@ -7,7 +7,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({
   Removed: { id: Schema.String },
@@ -54,7 +54,7 @@ const RowKeysProbe = Html.component({
                 },
                 (keys) =>
                   keys
-                    .scope(h.button.attrs(offerAttributes("button", "")))
+                    .scope(h.button.attrs(controlAttributes("button", "")))
                     .on("click", Message.Removed({ id }))
                     .children(`${id} at ${at}`),
               ),

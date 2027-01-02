@@ -51,7 +51,7 @@ import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js"
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { counted } from "/runtime/lib/text-format.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import {
   barWords,
   better,
@@ -607,7 +607,7 @@ const Hands = Mount.makeStream("lf-rehearsal/Hands", {}, (host) =>
           return;
         }
         drag.moved = true;
-        drag.release = hold(host);
+        drag.release = holdRevisions(host);
         host.toggleAttribute("data-dragging", true);
         host.setPointerCapture(event.pointerId);
       }

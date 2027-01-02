@@ -95,7 +95,7 @@ import { MessageCopies, codeBlocks } from "../block-controls.js";
 import { dressEach } from "../../readings/code-highlighting.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
@@ -827,7 +827,7 @@ function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
   const { word, task } = leaves;
   if (!task)
     return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
-  return actionPress(
+  return buttonView(
     h,
     "inline",
     "lf-msg-leaves",
@@ -869,7 +869,7 @@ function rewriteControls(
         Pressed: () => ThreadMessageMessage.Rewrote({ act: "keep", value: "" }),
       },
     }),
-    actionPress(
+    buttonView(
       h,
       "symbol",
       "lf-msg-control lf-msg-edit-cancel",
@@ -919,7 +919,7 @@ function controlsView(
     .class("lf-msg-controls")
     .children(
       message.editable
-        ? actionPress(
+        ? buttonView(
             h,
             "symbol",
             "lf-msg-control lf-msg-edit",
@@ -936,7 +936,7 @@ function controlsView(
           )
         : null,
       message.reactions ? reactionTrigger(h, palette, reacting) : null,
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-msg-control lf-msg-link",
@@ -959,7 +959,7 @@ function controlsView(
             ),
       ),
       markdown
-        ? actionPress(
+        ? buttonView(
             h,
             "symbol",
             "lf-msg-control lf-msg-copy",
@@ -1619,7 +1619,7 @@ function summaryView(
         .onMount(Exposure({ items: row.items, feedback: null }))
         .children(
           h.div.class("lf-summary-header").children(
-            actionPress(
+            buttonView(
               h,
               "inline",
               "lf-thread-disclosure lf-disclosure-marker lf-summary-expand",
@@ -1761,7 +1761,7 @@ export const ThreadMessages = Html.component({
             .key("awaited")
             .class("lf-awaited")
             .children(
-              actionPress(
+              buttonView(
                 h,
                 "inline",
                 "lf-new-reply",

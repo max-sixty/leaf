@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { sceneTest } from "./effect-test.mjs";
 
-/** The button a view draws of `actionPress`, by its arguments after `h`. */
+/** The button a view draws of `buttonView`, by its arguments after `h`. */
 function press(...args) {
   let refused;
   const Press = Html.component({
@@ -20,7 +20,7 @@ function press(...args) {
     update: {},
     view: (h) => {
       try {
-        return actionPress(h, ...args);
+        return buttonView(h, ...args);
       } catch (error) {
         refused = error;
         return h.span;

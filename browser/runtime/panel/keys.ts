@@ -36,7 +36,7 @@ import {
   versionsOffered,
 } from "../features/version-picker.js";
 import { overlaps } from "../shared/rect.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -291,7 +291,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     const thread = panel.thread();
     const place = thread ? placedThread(read, thread.id)?.place : null;
     const holder = placeHolder(where);
-    return Boolean(place && holder && (holder === place || under(holder, place)));
+    return Boolean(place && holder && (holder === place || isWithin(holder, place)));
   };
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,

@@ -130,7 +130,7 @@ import {
   aimedAt,
   boundFile,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
@@ -1627,17 +1627,17 @@ export const TextDocument = Html.component({
                   .children(runs),
               ),
             h.div
-              .attrs(offerAttributes("div", "lf-text-document-bar lf-mark-bar"))
+              .attrs(controlAttributes("div", "lf-text-document-bar lf-mark-bar"))
               .attr("data-lf-joined", "")
               .children(copyMark(h, { noun: "code", value: source })),
           ),
     );
     // The press under the readings, which shows the whole document in each and goes.
     const more = h.div
-      .attrs(offerAttributes("div", "lf-text-document-foot"))
+      .attrs(controlAttributes("div", "lf-text-document-foot"))
       .attr("hidden", all || !overflows ? "" : undefined)
       .children(
-        actionPress(
+        buttonView(
           h,
           "inline",
           "lf-text-document-more",

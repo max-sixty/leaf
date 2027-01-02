@@ -78,7 +78,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
-import { actionPress, selectableAttributes } from "../lib/controls.js";
+import { buttonView, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../shared/tooltip.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
@@ -1044,7 +1044,7 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
     .key("drawing")
     .class("lf-compose-media-item lf-compose-drawing")
     .children(
-      actionPress(
+      buttonView(
         h,
         "picture",
         "lf-media-open lf-compose-media-open",
@@ -1083,7 +1083,7 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
                 .children("Page preview unavailable"),
             ),
       ),
-      actionPress(
+      buttonView(
         h,
         "mark",
         "lf-compose-drawing-undo",
@@ -1095,7 +1095,7 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
             .on("mousedown", () => undefined, keepsFocus)
             .on("click", FieldMessage.UndidStroke()),
       ),
-      actionPress(
+      buttonView(
         h,
         "mark",
         "",
@@ -1123,7 +1123,7 @@ const mediaItem = (
   arriving: boolean,
 ) => {
   const numbered = total > 1;
-  const open = actionPress(
+  const open = buttonView(
     h,
     "picture",
     sent ? "lf-media-open lf-message-media" : "lf-media-open lf-compose-media-open",
@@ -1140,7 +1140,7 @@ const mediaItem = (
         )
         .children(h.img.attr("src", url).attr("alt", "")),
   );
-  const remove = actionPress(
+  const remove = buttonView(
     h,
     "mark",
     "lf-compose-media-remove",
@@ -1577,7 +1577,7 @@ const SeatedSendNoDeps = Html.component({
     const props = h.props;
     const label = capitalized(props.sends);
     const bindings = sendBindingsOf(props);
-    return actionPress(
+    return buttonView(
       h,
       "symbol",
       `${props.sendClass ?? ""} lf-compose-submit`.trim(),

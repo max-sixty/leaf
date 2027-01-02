@@ -237,7 +237,7 @@ function joinedWords(parts, visitorKeys, seen) {
 // --- 1. architecture/press-role ---
 
 const ROLE_BUILDERS = new Set([
-  "offerActionElement",
+  "setButtonAttributes",
   "offerContentElement",
   "buttonAttributes",
   "buttonFace",
@@ -261,7 +261,7 @@ const EFFECT_UI_METHODS = new Set([
 const SELECTABLE_FACE = new Map([["selectableAttributes", 2]]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with buttonAttributes, buttonFace, actionPress, offerActionElement, or a selectable offer's face (shared/control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with buttonAttributes, buttonFace, buttonView, or a selectable offer's face (shared/control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },
@@ -420,7 +420,7 @@ export const pressRoleRule = {
           let isDressed = false;
           walkAst(fn.body, visitorKeys, (n) => {
             if (
-              ["offerActionElement", "offerContentElement"].includes(calleeOf(n)) &&
+              ["setButtonAttributes", "offerContentElement"].includes(calleeOf(n)) &&
               unwrap(n.arguments[0])?.type === "Identifier" &&
               unwrap(n.arguments[0]).name === param
             ) {

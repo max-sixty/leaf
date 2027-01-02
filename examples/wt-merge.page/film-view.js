@@ -1,7 +1,7 @@
 // The desktop composition of one merge frame. SVG groups and terminal controls use
 // the simulation's stable IDs, so a new frame keeps a part's node or a focused line.
 import { Html } from "/vendor/effect-ui.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { GRAPH_X } from "./film.js";
 
 const W = 1280;
@@ -101,7 +101,7 @@ export function terminalButton(h, line, className, layout, actions) {
   return h.button
     .key(String(line.at))
     .ref(terminalLineRef(layout, line.at))
-    .attrs(offerAttributes("button", className))
+    .attrs(controlAttributes("button", className))
     .attr("data-line", String(line.at))
     .attr("data-at", String(line.seekAt))
     .attr("aria-label", lineWords(line))

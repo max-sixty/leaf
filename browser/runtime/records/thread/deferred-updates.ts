@@ -163,7 +163,7 @@ import {
   showsContents,
   whenNone,
 } from "../../dom/geometry.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { contents } from "../../lib/effect-helpers.js";
 import {
   Atom,
@@ -536,7 +536,7 @@ export const heldNoticeView = <Msg>(
   h: Html.H<Msg>,
   { news, pressed, primary, reflows, key = "news", lands = true }: HeldNoticeProps<Msg>,
 ) =>
-  actionPress(
+  buttonView(
     h,
     "inline",
     primary ? "lf-thread-news lf-primary-news" : "lf-thread-news",

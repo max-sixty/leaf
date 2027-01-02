@@ -100,7 +100,7 @@ import {
 } from "/runtime/leaf.js";
 import type { LfDraft } from "../registry.js";
 import { listenEvents, registered } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
@@ -1278,7 +1278,7 @@ export const Draft = Html.component({
               editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
-                    .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
+                    .attrs(controlAttributes("leaf-text", "lf-draft-edit"))
                     .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
                     .attr("body", "")
@@ -1301,23 +1301,23 @@ export const Draft = Html.component({
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
               h.div
-                .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
+                .attrs(controlAttributes("div", "lf-draft-tools lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-joined", "")
                 .attr("data-lf-typing", typing ? "" : undefined)
                 .children(
                   confirming
                     ? h.span
-                        .attrs(offerAttributes("span", "lf-draft-saved"))
+                        .attrs(controlAttributes("span", "lf-draft-saved"))
                         .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
-                    .attrs(offerAttributes("span", "lf-draft-status"))
+                    .attrs(controlAttributes("span", "lf-draft-status"))
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
                     .children(failed ? "Not saved; edit kept" : ""),
                   TOOLS.map(([key, action]) =>
-                    actionPress(
+                    buttonView(
                       h,
                       "mark",
                       "",
@@ -1365,7 +1365,7 @@ export const Draft = Html.component({
                 ),
               // Its own element, so its fade-out never shows Edit and Copy.
               h.span
-                .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
+                .attrs(controlAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-draft-shown", confirming ? "" : undefined)
                 .children(symbolSvg(h, "save", "lf-action-symbol")),

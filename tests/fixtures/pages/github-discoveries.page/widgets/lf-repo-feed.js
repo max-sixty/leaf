@@ -43,7 +43,7 @@ import {
   ThreadAction,
   readThreads,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 
 import { GitHubFeed, Scan, hasMore, initialScan } from "../github-feed.js";
@@ -623,7 +623,7 @@ function sidebar(h, distance) {
           Array.from(DISTANCES, ([key, label]) =>
             h.button
               .key(key)
-              .attrs(offerAttributes("button"))
+              .attrs(controlAttributes("button"))
               .attr("aria-pressed", String(distance === key))
               .on("click", M.ChoseFilter({ field: "distance", value: key }))
               .children(
@@ -677,7 +677,7 @@ function toolbar(h, model, filters, freshCount) {
     h.div.class("feed-status").children(
       h.h2.children(DISTANCES.get(filters.distance) ?? "For you"),
       h.button
-        .attrs(offerAttributes("button", pending ? "feed-news" : "feed-refresh"))
+        .attrs(controlAttributes("button", pending ? "feed-news" : "feed-refresh"))
         .attr("disabled", !pending && model.loading ? "" : undefined)
         .attr("aria-label", pending ? undefined : "Refresh the feed")
         .on("click", pending ? M.ClickedNews() : M.ClickedRefresh())
@@ -706,7 +706,7 @@ function toolbar(h, model, filters, freshCount) {
           Array.from(TOPICS, ([key, label]) =>
             h.button
               .key(key)
-              .attrs(offerAttributes("button"))
+              .attrs(controlAttributes("button"))
               .attr("aria-pressed", String(filters.topic === key))
               .on("click", M.ChoseFilter({ field: "topic", value: key }))
               .children(label),
@@ -726,7 +726,7 @@ function toolbar(h, model, filters, freshCount) {
 function footer(h, model, count) {
   const more = (/** @type {string} */ label) =>
     h.button
-      .attrs(offerAttributes("button", "feed-more"))
+      .attrs(controlAttributes("button", "feed-more"))
       .on("click", M.ClickedMore())
       .onMount(
         ObserveMore({
@@ -739,7 +739,7 @@ function footer(h, model, count) {
   if (model.reading.pending) {
     contents = [
       h.button
-        .attrs(offerAttributes("button", "button"))
+        .attrs(controlAttributes("button", "button"))
         .on("click", M.ClickedNews())
         .children("Show new stories and keep going"),
       h.p.children("A few more finds are waiting to join the stream."),
@@ -766,7 +766,7 @@ function footer(h, model, count) {
     contents = [
       h.p.children(model.error),
       h.button
-        .attrs(offerAttributes("button", "button"))
+        .attrs(controlAttributes("button", "button"))
         .on("click", M.ClickedMore())
         .children("Try again"),
     ];
@@ -883,7 +883,7 @@ function card(h, item, opened, age, exhibit, origin) {
           exhibit
             ? null
             : h.button
-                .attrs(offerAttributes("button", "feed-ask"))
+                .attrs(controlAttributes("button", "feed-ask"))
                 .attr("title", "Ask the agent how this connects to your work")
                 .on("click", M.ClickedDiscuss({ id: item.id }))
                 .children("Talk about this"),

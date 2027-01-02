@@ -41,7 +41,7 @@ import {
 import {
   aimedAt,
   comparisonChanges,
-  named,
+  labelFrom,
   nameOf,
   phrasing,
   readWork,
@@ -65,7 +65,7 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import type { LfOptions } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
@@ -236,7 +236,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
+        if (id && !option.attrs.label?.trim()) labels[id] = labelFrom(get, option);
       }
     }
     return { asking, changes, refs, labels };
@@ -906,7 +906,7 @@ export const Options = Html.component({
               ? h.div
                   .key("write")
                   .ref(WriteCell)
-                  .attrs(offerAttributes("div", "lf-options-write"))
+                  .attrs(controlAttributes("div", "lf-options-write"))
                   .attr("part", "cell write")
                   .attr("data-lf-focus-face", "")
                   .attr("hidden", collapsed ? "until-found" : undefined)
@@ -941,11 +941,11 @@ export const Options = Html.component({
             choosable && multiple
               ? h
                   .el("lf-options-done")
-                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attrs(controlAttributes("lf-options-done", "lf-options-done"))
                   .attr("part", "cell done")
                   .attr("hidden", collapsed ? "" : undefined)
                   .children(
-                    actionPress(
+                    buttonView(
                       h,
                       "commit",
                       "lf-done",

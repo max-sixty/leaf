@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
 import { Notifications } from "/runtime/transport/notifications.js";
@@ -38,7 +38,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
     init: () => ({}),
     update: {},
     view: (h) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-msg-control lf-msg-link",
@@ -124,7 +124,7 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
       },
     },
     view: (h) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-copy-race",

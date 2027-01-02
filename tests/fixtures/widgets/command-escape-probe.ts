@@ -7,7 +7,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Applied: {} });
 
@@ -44,13 +44,13 @@ const EscapeProbe = Html.component({
                 keys
                   .control(
                     h.button
-                      .attrs(offerAttributes("button", "apply-btn"))
+                      .attrs(controlAttributes("button", "apply-btn"))
                       .on("click", Message.Applied()),
                     "probe.escape",
                   )
                   .children("Apply operation"),
                 h.output
-                  .attrs(offerAttributes("output", ""))
+                  .attrs(controlAttributes("output", ""))
                   .children(model.count ? `Applied ${model.count}` : "No action"),
               ),
         ),

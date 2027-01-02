@@ -119,7 +119,7 @@ function createExternalPackageFixture() {
       "// @ts-expect-error private runtime path must not resolve",
       'import { runtimeAtoms } from "/runtime/state/context.js";',
       "// @ts-expect-error public library imports must carry the browser's .js extension",
-      'import { actionPress as missingExt } from "/runtime/lib/controls";',
+      'import { buttonView as missingExt } from "/runtime/lib/controls";',
       "",
       `export const allPublic = [${vendorRefs}, ${runtimeRefs}, computePosition, flip, offset, scrollIntoView, ThreadCards, missingExt];`,
       "",
@@ -540,7 +540,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
     const probePath = path.join(pkgDir, "widgets/lf-autoimport-probe.ts");
     const probeSource = [
       'import { renderHost } from "/runtime/leaf.js";',
-      "export const probe = [renderHost, actionPress, readThreads, ThreadPart, computePosition];",
+      "export const probe = [renderHost, buttonView, readThreads, ThreadPart, computePosition];",
       "",
     ].join("\n");
     writeFileSync(probePath, probeSource);
@@ -583,7 +583,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
         }
       };
 
-      await checkAutoImport("actionPress", "/runtime/lib/controls.js");
+      await checkAutoImport("buttonView", "/runtime/lib/controls.js");
       await checkAutoImport("readThreads", "/runtime/leaf.js");
       await checkAutoImport("ThreadPart", "/runtime/leaf.js");
       await checkAutoImport("computePosition", "/vendor/floating-ui.esm.js");

@@ -141,7 +141,7 @@ import { readingRegionFor } from "../../readings/reading-regions.js";
 import { KEY_SCOPE, keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import {
   nativeLayerHolding,
   skipped,
@@ -473,7 +473,7 @@ export class MarginOverlay extends Context.Service<
       // focus when the surface closes.
       const inRetainedContext = (node: EventTarget | null) =>
         node instanceof Element &&
-        (Boolean(nativeLayerHolding(node)) || under(node, preview()));
+        (Boolean(nativeLayerHolding(node)) || isWithin(node, preview()));
       const openerControlNow = (entry: Entry, accompanies: boolean) =>
         openerControlFor(readAtom, entry, accompanies);
       // The control `entry`'s threads open from.
@@ -1109,7 +1109,7 @@ export class MarginOverlay extends Context.Service<
         }
         void openPageThread(id, { travel: false, reader: "card" }).then((target) => {
           const thread = target && card.thread();
-          if (thread && under(target, thread)) scrollThreadIntoView(thread, thread);
+          if (thread && isWithin(target, thread)) scrollThreadIntoView(thread, thread);
         });
       }
 
@@ -1464,7 +1464,7 @@ export class MarginOverlay extends Context.Service<
       // row, follows it.
       // The thread a margin entry stands for, the one its card shows first, or null.
       const entryThread = (node: Element | null) => {
-        if (under(node, preview()) && previewOpen()) {
+        if (isWithin(node, preview()) && previewOpen()) {
           const selected = card.selection(readAtom);
           if (selected) return selected.threadKey;
         }
@@ -1509,7 +1509,7 @@ export class MarginOverlay extends Context.Service<
       // row is what keeps returning to the target from switching which passage it shows.
       // Subject identity comes from the inventory even where a widget owns its seat.
       const arrivedEntry = (get: AtomRead, node: Element) =>
-        arrivalOf(get, node) && !under(node, primaryOwner(get))
+        arrivalOf(get, node) && !isWithin(node, primaryOwner(get))
           ? pickThreadEntryForTarget(
               pageInventory(),
               threadIdsAt(get, node),
@@ -1542,7 +1542,7 @@ export class MarginOverlay extends Context.Service<
               (candidate) =>
                 readAtom(foldedAt(candidate.key)) &&
                 canFold(candidate, state) &&
-                under(place, targetFor(candidate)),
+                isWithin(place, targetFor(candidate)),
             )
           : null;
         if (entry?.key === currentLocationUnfolded) return;
@@ -1634,7 +1634,7 @@ export class MarginOverlay extends Context.Service<
           return;
         }
         if (previewOpen() && selected?.entry.key === entry.key) return;
-        const within = left && under(left, targetFor(entry));
+        const within = left && isWithin(left, targetFor(entry));
         const arrives = cause !== "return" && (owed || !within);
         if (byKeyboard() && (previewOpen() || arrives)) accompany(active, entry);
         else if (previewOpen()) closePreview();
@@ -1995,7 +1995,7 @@ export class MarginOverlay extends Context.Service<
             declareSide((get, node) => {
               const projected = marginTargetAt(node);
               if (projected) return projected;
-              if (under(node, preview())) return card.subject(get)?.target ?? null;
+              if (isWithin(node, preview())) return card.subject(get)?.target ?? null;
               return null;
             }),
           ),

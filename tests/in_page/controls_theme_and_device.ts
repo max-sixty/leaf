@@ -1,15 +1,10 @@
 /* What tests/e2e/browser/controls/theme-and-device.spec.ts does inside the page. */
-import { offerActionElement, offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { backgroundFlash, highlightCode } from "/runtime/leaf.js";
-
-function leafButton(role: "word" | "commit", words: string): HTMLButtonElement {
-  const button = offerActionElement(document.createElement("button"), role);
-  button.textContent = words;
-  return button;
-}
+import { leafButton } from "./leaf_button.js";
 
 /** Add a word press and a field Leaf builds by role, as a widget builds them
- *  (`offerActionElement`, `offerAttributes`), to the page's `#controls`: Leaf's own controls,
+ *  (`leafButton`, `controlAttributes`), to the page's `#controls`: Leaf's own controls,
  *  which wear their faces with a theme or without one. */
 export function addLeafControls(): void {
   const holder = document.getElementById("controls");
@@ -19,7 +14,7 @@ export function addLeafControls(): void {
   const field = document.createElement("input");
   field.type = "text";
   for (const [name, value] of Object.entries(
-    offerAttributes("input", "", { type: "text" }),
+    controlAttributes("input", "", { type: "text" }),
   ))
     field.setAttribute(name, value);
   field.id = "field";

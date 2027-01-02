@@ -81,7 +81,7 @@ import {
   ScopeKeys,
   type ScopeKeysParts,
 } from "../dom/keyboard/shown-keys.js";
-import { actionPress, buttonAttributes } from "../lib/controls.js";
+import { buttonView, buttonAttributes } from "../lib/controls.js";
 import {
   contents,
   keepsFocus,
@@ -464,7 +464,7 @@ const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
       .on("click", pressed)
       .children(peek.words),
     action
-      ? actionPress(
+      ? buttonView(
           h,
           "inline",
           "lf-compose-press",
@@ -794,7 +794,7 @@ const searchScope = (
     : null;
 
 const viewCloseButton = (h: H, unoffered: boolean) =>
-  actionPress(
+  buttonView(
     h,
     "symbol",
     "lf-fp-exit lf-fp-close",
@@ -831,7 +831,7 @@ const headView = (
       .class("lf-fp-name")
       .children(
         head.backLabel !== null
-          ? actionPress(
+          ? buttonView(
               h,
               "symbol",
               "lf-fp-back",
@@ -878,7 +878,7 @@ const headView = (
                 )
               : null,
             onPage
-              ? actionPress(
+              ? buttonView(
                   h,
                   "symbol",
                   onPage.inMessage
@@ -896,7 +896,7 @@ const headView = (
                 )
               : null,
             thread
-              ? actionPress(
+              ? buttonView(
                   h,
                   "symbol",
                   "lf-fp-head-expand",
@@ -1009,7 +1009,7 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
           .attr("aria-label", "Show")
           .children(
             controls.tabs.map((tab) =>
-              actionPress(
+              buttonView(
                 h,
                 "word",
                 "lf-fp-tab",
@@ -1054,7 +1054,7 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
       .children(
         finding === null
           ? null
-          : actionPress(
+          : buttonView(
               h,
               "symbol",
               "",
@@ -1071,7 +1071,7 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
             ),
         shareRoot === null
           ? null
-          : actionPress(
+          : buttonView(
               h,
               "symbol",
               "",
@@ -1160,7 +1160,7 @@ export const PageMatchSteps = Html.component({
     return contents(
       h,
       STEPS.map(({ action, command }) =>
-        actionPress(
+        buttonView(
           h,
           "symbol",
           `lf-page-search-step lf-fp-${action}`,
@@ -1455,7 +1455,7 @@ export function panelIconView<Msg>(
     key: "icon-keys",
     props: { scope: "page" },
     view: (keys: ScopeKeysParts) =>
-      actionPress<Msg, ReadTracking | Scope.Scope>(
+      buttonView<Msg, ReadTracking | Scope.Scope>(
         h,
         "symbol",
         "lf-fp-icon",
@@ -2102,7 +2102,7 @@ export const FloatingPanelView = (
                             : null,
                         ),
                       exit
-                        ? actionPress(
+                        ? buttonView(
                             h,
                             "symbol",
                             "lf-fp-exit",
@@ -2136,7 +2136,7 @@ export const FloatingPanelView = (
             .attr("data-lf-shown", peek !== null ? "" : undefined)
             .attr("data-lf-kind", peek?.kind ?? undefined)
             .children(peekContent(h, peek)),
-          actionPress(
+          buttonView(
             h,
             "mark",
             "lf-fp-minimize",
@@ -2151,7 +2151,7 @@ export const FloatingPanelView = (
                 .attr("tabindex", "-1")
                 .on("click", FloatingPanelMessage.PressedMinimize()),
           ),
-          actionPress(
+          buttonView(
             h,
             "mark",
             "lf-fp-expand",

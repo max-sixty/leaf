@@ -1,1 +1,1 @@
-export { hold, layoutChanged, tellSet } from "../shared/widget-events.js";
+export { holdRevisions, layoutChanged, tellSet } from "../shared/widget-events.js";

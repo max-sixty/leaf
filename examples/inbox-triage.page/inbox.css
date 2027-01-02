@@ -306,7 +306,6 @@ lf-triage :is(.nothing, .done) .line {
   display: block;
   flex: 1;
   color: var(--soft);
-  
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -322,13 +321,15 @@ lf-triage .ask-all {
   margin: 10px 8px;
   padding: 0;
   color: var(--pen);
-  
   text-align: start;
 }
 
 /* What they asked the agent, while it works and until they have read what it said. */
 #mail .asked-of {
-  margin-top: 8px;
+  flex: none;
+  max-height: 124px;
+  padding: 2px 8px 0;
+  overflow: auto;
 }
 lf-triage .asked-of li {
   display: flex;
@@ -341,7 +342,6 @@ lf-triage .asked-of button {
   overflow: hidden;
   padding: 0;
   color: var(--pen);
-  
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -367,7 +367,12 @@ lf-triage .hour {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-lf-triage .events a {
+/* One that is about an email here opens it, and is darker for it. */
+#mail .events li {
+  color: var(--soft);
+}
+#mail .events a:not(:hover) {
+  color: var(--lf-ink);
   text-decoration: none;
 }
 lf-triage .events [aria-current] a {
@@ -737,6 +742,16 @@ lf-triage .todo lf-options {
   margin: 0;
   background: var(--sheet);
 }
+/* It says so in the room the choice leaves under it, which moves nothing. */
+#mail .out > .with {
+  height: 0;
+  margin-top: 0;
+  padding-inline: 28px;
+  translate: 0 -22px;
+  color: var(--pen);
+  font-size: 13px;
+  line-height: 20px;
+}
 #mail .todo :is(p, ul) + * {
   margin-top: 8px;
 }
@@ -759,10 +774,10 @@ lf-triage lf-gloss:has(> [popover]) {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-lf-triage :is(.head, .names) lf-gloss:has(> [popover]) {
+lf-triage :is(.head, .names, .old) lf-gloss:has(> [popover]) {
   text-decoration-color: transparent;
 }
-lf-triage lf-gloss:is(:hover, :has(> :popover-open)) {
+lf-triage :not(.old > .line) > lf-gloss:is(:hover, :has(> :popover-open)) {
   text-decoration-color: currentcolor;
 }
 lf-triage .background lf-gloss:has(> :popover-open) {
@@ -863,6 +878,16 @@ lf-triage .mail-card .head {
 
 /* ---- Asking, and what came of it: the agent's ink, on no sheet --------------------------- */
 
+lf-triage .list .say {
+  flex: none;
+  max-width: none;
+  padding: 8px 16px 0;
+}
+lf-triage .list .say .lf-compose-field {
+  --lf-compose-pad-inline-start: 12px;
+  font-size: max(var(--lf-input-text-min), 13px);
+  line-height: 20px;
+}
 lf-triage .say {
   box-sizing: border-box;
   max-width: calc(38rem + 68px);

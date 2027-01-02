@@ -30,6 +30,9 @@ export const line = (node) => {
 /** The Markdown an `lf-draft` was written with, or null for an empty one. */
 const markdown = (draft) =>
   elementChildren(draft?.children)[0]?.attrs["data-lf-source-words"]?.trim() || null;
+/** What a draft leaves for the person to fill in: a few words in square brackets that are
+ *  no link's. */
+export const BLANK = /\[[^\][\n]+\](?!\()/;
 const dated = (day, why) => (day ? [day, why].filter(Boolean).join(" ") : null);
 
 // ---------- Addresses ----------
@@ -167,7 +170,7 @@ const by = (key) => (a, b) => (a[key] ?? "9999").localeCompare(b[key] ?? "9999")
 
 // ---------- With what the person did ----------
 
-export function read({ attrs, children, state }, seen, questions) {
+export function read({ attrs, children, state }, seen, work) {
   const today = attrs?.["data-today"] ?? "";
   const me = attrs?.["data-me"] ?? "";
   const myself = new Set(people(me).map(addressOf));
@@ -211,6 +214,11 @@ export function read({ attrs, children, state }, seen, questions) {
     };
     const sent = went("send");
     const archived = went("archive");
+    // It is on its way until the agent says that it went, by ending the task.
+    const { event } = state?.send?.units?.[id] ?? {};
+    const sending =
+      sent &&
+      (!event || work?.work.tasks.some(({ record }) => record.source.id === event));
     // Sending settles neither a to-do nor a day they chose.
     const put = when.day === "later" || (when.day > today && when.day < "a");
     const waits = sent && chase.day;
@@ -218,7 +226,7 @@ export function read({ attrs, children, state }, seen, questions) {
     const answered =
       asks.length > 0 &&
       asks.every(({ attrs }) =>
-        questions.some(
+        work?.all.some(
           (each) => each.id === `widget:${attrs.id}` && each.state === "ended",
         ),
       );
@@ -231,10 +239,17 @@ export function read({ attrs, children, state }, seen, questions) {
           : answered
             ? "asked"
             : when.day === "never"
-              ? "nothing"
+              ? // One they have answered is done, and one that only told them something
+                // is theirs to archive.
+                mine(newest.from ?? "")
+                ? "done"
+                : "nothing"
               : mail.attrs["data-due"]?.slice(0, 10) <= today
                 ? "due"
-                : !todo && writing && reply?.head.kind
+                : !todo &&
+                    writing &&
+                    reply?.head.kind &&
+                    !BLANK.test(facts[`${id}.draft`] ?? "")
                   ? "ready"
                   : "needs";
     return {
@@ -271,6 +286,7 @@ export function read({ attrs, children, state }, seen, questions) {
       drafted,
       writing,
       sent,
+      sending,
       archived,
       group,
       put,
@@ -345,8 +361,9 @@ export function read({ attrs, children, state }, seen, questions) {
       people(list)
         .map((one) => (knownBy(nameOf(one)) === one ? nameOf(one) : one))
         .join(", "),
-    /** The emails that say every word of `words`, each with the line that says the most
-     *  of them, from a little before the first, and those with it in their subject first. */
+    /** The emails, the earlier ones and the events that say every word of `words`. An email
+     *  comes with the line that says the most of them, from a little before the first, and
+     *  those with them in their subject come first. */
     find: (words) => {
       // Each word from its start, so “lease” doesn’t find “please”.
       const wanted = words.match(/[\p{L}\d]+/gu) ?? [];
@@ -354,33 +371,37 @@ export function read({ attrs, children, state }, seen, questions) {
       const any = RegExp(`\\b(${wanted.join("|")})`, "i");
       const says = (text) => wanted.filter((each) => word(each).test(text)).length;
       const most = (best, text) => (says(text) > says(best) ? text : best);
-      return every
-        .map((mail) => ({
-          mail,
-          said: [
-            line(mail.gist),
-            ...all(mail.node, ({ tag }) => /^(p|td|pre)$/.test(tag)).map(line),
-            ...mail.messages.flatMap(({ from, to, cc }) =>
-              [from, to, cc].map((list) => people(list).map(nameOf).join(", ")),
-            ),
-          ],
-        }))
-        .filter(
-          ({ mail, said }) =>
-            wanted.length && says([mail.subject, ...said].join(" ")) === wanted.length,
-        )
-        .map(({ mail, said }) => {
-          const best = said.reduce(most);
-          const from = Math.max(0, best.search(any));
-          const start = from < 60 ? 0 : best.lastIndexOf(" ", from - 30) + 1;
-          return {
+      const fits = (text) => wanted.length > 0 && says(text) === wanted.length;
+      const among = (each, messages) =>
+        each
+          .map((mail) => ({
             mail,
-            why: `${start ? "… " : ""}${best.slice(start, start + 160)}`.split(
-              RegExp(`(\\b(?:${wanted.join("|")})\\p{L}*)`, "giu"),
-            ),
-          };
-        })
-        .sort((a, b) => says(b.mail.subject) - says(a.mail.subject));
+            said: [
+              line(mail.gist),
+              ...all(mail.node, ({ tag }) => /^(p|td|pre)$/.test(tag)).map(line),
+              ...messages(mail).flatMap(({ from, to, cc }) =>
+                [from, to, cc].map((list) => people(list).map(nameOf).join(", ")),
+              ),
+            ],
+          }))
+          .filter(({ mail, said }) => fits([mail.subject, ...said].join(" ")))
+          .map(({ mail, said }) => {
+            const best = said.reduce(most);
+            const from = Math.max(0, best.search(any));
+            const start = from < 60 ? 0 : best.lastIndexOf(" ", from - 30) + 1;
+            return {
+              mail,
+              why: `${start ? "… " : ""}${best.slice(start, start + 160)}`.split(
+                RegExp(`(\\b(?:${wanted.join("|")})\\p{L}*)`, "giu"),
+              ),
+            };
+          })
+          .sort((a, b) => says(b.mail.subject ?? "") - says(a.mail.subject ?? ""));
+      return {
+        mails: among(every, ({ messages }) => messages),
+        earlier: among(earlier, (mail) => [mail]),
+        events: events.filter(({ what }) => fits(what)),
+      };
     },
   };
 }

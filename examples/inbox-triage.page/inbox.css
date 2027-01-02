@@ -593,9 +593,6 @@ lf-triage .words {
 #mail .words :is(p, ul, ol, pre, table, details, blockquote) + * {
   margin-top: 0.8em;
 }
-#mail .words p {
-  white-space: pre-line;
-}
 #mail .words :is(ul, ol) {
   padding-inline-start: 1.3em;
   list-style: revert;

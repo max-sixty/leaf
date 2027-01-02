@@ -163,9 +163,10 @@ server start`, thread replies, and ending a task as `done` all check saved sourc
 `leaf page state <page>` reports `source.error`). Re-check after adding browser-drawn
 content such as charts or scripts.
 
-Test interactive controls on a throwaway copy with `leaf page try`
-(`references/page-checkpoints.md`, "Trying the page"); once the user has the page, save a
-revision before trying it.
+Try controls you wrote yourself on a copy with `leaf page try`
+(`references/page-checkpoints.md`, "Trying the page"). Leaf's own widgets, such as a draft
+or a set of options, need no trial. Once the user has the page, save a revision before
+trying it.
 
 Run a full pre-handoff review (`references/page-checkpoints.md`, "Pre-handoff review")
 for a page the user will rely on for long, that holds much, or whose layout is mostly
@@ -199,9 +200,9 @@ Put follow-on questions (such as whether to commit) on the page. Include the exa
 under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
 Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
 Include a one-file exported copy with the first link when someone else or a phone will
-read it (`references/copies.md`), and say it won't follow the page. End
-Claude Code background sessions (`$CLAUDE_JOB_DIR`) with their status line
-(`references/harnesses.md`, "Background sessions").
+read it (`references/copies.md`), and say it won't follow the page. End Claude Code
+background sessions (`$CLAUDE_JOB_DIR`) with their status line (`references/harnesses.md`,
+"Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes
 you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Run
@@ -292,8 +293,8 @@ while its full text is still in context—memories and compaction summaries drop
 
 - `references/codex-cloud.md`: before serving a page in Codex Cloud.
 - `references/copies.md`: before exporting a page to one file.
-- `references/serving-pages.md`: for phone or remote links, unreachable URLs, persistent pages, URL stability, Leaf updates, or taking over another session's
-  page.
+- `references/serving-pages.md`: for phone or remote links, unreachable URLs, persistent
+  pages, URL stability, Leaf updates, or taking over another session's page.
 - `references/extending-leaf.md`: when building a custom widget, page script helper, or
   package.
 - `references/extending-verbs.md`: when a widget records a verb, takes typed words, or

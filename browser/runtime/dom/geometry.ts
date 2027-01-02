@@ -691,6 +691,7 @@ export function pastKept(
   const page = holder.ownerDocument.scrollingElement;
   const inward = edge === "top" ? 1 : -1;
   const { bottom: foot } = layoutWindow();
+  const words = placeBox(where);
   // How far inward from the edge a box kept there reaches, or null where `el` is none.
   const reach = (el: Element, from: number) => {
     const style = getComputedStyle(el);
@@ -699,6 +700,17 @@ export function pastKept(
     if (inChrome(el) || (!fixed && (!lines || (box && lines.scroller !== box))))
       return null;
     const { top, bottom, height } = el.getBoundingClientRect();
+    // A sticky box never leaves the block holding it, a table for its cells, so it goes
+    // with that block before a `where` past the block's end arrives, as a side list does
+    // before a question under it.
+    const holds = /^table-/.test(style.display)
+      ? el.closest("table")
+      : blockHolding(el, lines?.scroller);
+    if (lines && holds && holds !== lines.scroller) {
+      const held = holds.getBoundingClientRect();
+      if (edge === "top" ? held.bottom <= words.top : held.top >= words.bottom)
+        return null;
+    }
     const near = edge === "top" ? (lines?.top ?? top) : (lines?.foot ?? bottom);
     const far = near + inward * height;
     const standsOff = (near - from) * inward > height;

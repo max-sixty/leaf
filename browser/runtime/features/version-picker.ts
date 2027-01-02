@@ -28,11 +28,10 @@ import { agentAtom } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import {
   Versions,
-  comparisonSelectionAtom,
   lastSeenAtom,
   revisionWaits,
+  selectedBaseAtom,
   versionToken,
-  type ComparisonSelection,
 } from "./version.js";
 import type { BaseRevision, ComparisonBase } from "./version-comparison.js";
 import type { ServedState } from "../../types/contract.js";
@@ -155,7 +154,7 @@ type PickerInputs = {
   versions: Atom.Type<typeof runtimeAtoms.versions>;
   revisionLabels: Readonly<Record<number, string>> | undefined;
   lastSeen: BaseRevision | null;
-  comparison: ComparisonSelection;
+  base: ComparisonBase | null;
 };
 
 function menuRows(
@@ -260,6 +259,7 @@ function pickerModel(inputs: PickerInputs) {
     currentLabel,
     versions,
     revisionLabels,
+    base,
   } = inputs;
   const shown = shownActive(active, revision);
   const drafts = draftRevisionsFor(currentStamp, revision, active);
@@ -272,7 +272,6 @@ function pickerModel(inputs: PickerInputs) {
     shown === null &&
     (inputs.waits || !LIVE_ROOT);
   const sourceFailed = LIVE_ROOT && Boolean(state?.source_error);
-  const { base, on } = inputs.comparison;
   const seen = seenBaseFor(inputs.lastSeen, revision);
   const offeredRev = offeredRevision(base, inputs.lastSeen, versions, revision);
   return Object.freeze({
@@ -316,7 +315,6 @@ function pickerModel(inputs: PickerInputs) {
     selection: Object.freeze({
       // The base's revision, which each row of the menu names it by.
       base: base?.revision ?? null,
-      on,
       offered: offeredRev,
     }),
   });
@@ -368,7 +366,7 @@ export const versionsAtom: Atom.Atom<VersionsReading> = Atom.make((get) => {
     versions: get(runtimeAtoms.versions),
     revisionLabels: get(runtimeAtoms.revisionLabels),
     lastSeen: get(lastSeenAtom),
-    comparison: get(comparisonSelectionAtom),
+    base: get(selectedBaseAtom),
   });
 });
 

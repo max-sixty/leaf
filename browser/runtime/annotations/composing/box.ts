@@ -44,6 +44,7 @@ import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { clearSelection } from "../../dom/native-selection.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import {
@@ -123,7 +124,7 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
-import { pageSelection, type Quoted, selectedWords } from "./capture.js";
+import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -488,7 +489,7 @@ export const passedOver = Atom.make((get): PassedOver => {
   const { on } = get(box.atom);
   const words = on && selectedWords(get);
   const last = Option.getOrNull(get.self<PassedOver>());
-  const stays = on !== last?.on || sameAnchor(words, last.words);
+  const stays = on !== last?.on || sameWords(words, last.words);
   return { on, words: stays ? words : null };
 });
 // Whether the draft `ctx` has gone, sent or discarded wherever that was, since the box
@@ -530,8 +531,8 @@ const make = Effect.gen(function* () {
       const words = selectedWords(get);
       const kept =
         !words ||
-        sameAnchor(words, get(passedOver).words) ||
-        sameAnchor(words, boxAnchor(get));
+        sameWords(words, get(passedOver).words) ||
+        sameWords(words, boxAnchor(get));
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
@@ -680,8 +681,7 @@ const make = Effect.gen(function* () {
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
-    const selection = getSelection();
-    if (selection?.rangeCount) selection.removeAllRanges();
+    clearSelection(getSelection());
     open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */

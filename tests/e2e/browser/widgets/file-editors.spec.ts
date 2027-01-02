@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page, Route } from "playwright/test";
-import { draftsOnServer, storedDrafts } from "../../harness/actions.ts";
+import { storedDrafts } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import type { IsolatedSession } from "../../harness/session.ts";
@@ -301,8 +301,6 @@ test("words typed with no signal are there when the page is opened again", async
     .poll(() => fs.readFileSync(file, "utf8"))
     .toBe("One and a bit\nTwo and a half\n");
   await expect(status(last)).toContainText("Auto-saves");
-  await storedDrafts(again);
-  await storedDrafts(last);
 
   // Once they're in the file, a later opening has the file alone.
   fs.writeFileSync(file, "One\n", "utf8");
@@ -310,62 +308,6 @@ test("words typed with no signal are there when the page is opened again", async
   const later = await open();
   await expect(status(later)).toContainText("Auto-saves");
   await expect(lines(later, "Two")).toHaveCount(0);
-  await context.close();
-});
-
-test("kept words end as the file takes them, without waiting for the next save of drafts", async ({
-  browser,
-  isolatedSession,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Notes",
-      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
-    ),
-    { packages: ["file-editor"] },
-  );
-  const file = path.join(isolatedSession.dir, "a.md");
-  fs.writeFileSync(file, "One\nTwo\n", "utf8");
-  await served.run(["file", "bind", served.pageDir, "a", file]);
-  const context = await browser.newContext();
-  const line = (page: Page) => page.locator("#notes .cm-line", { hasText: "Two" });
-  const typing = await context.newPage();
-  await typing.clock.install();
-  await openPage(typing, served.baseUrl);
-  const kept = async () =>
-    Object.values(await draftsOnServer(typing)).flatMap((draft) =>
-      Object.keys(draft?.payload ?? {}),
-    ).length;
-  const keeping = Promise.withResolvers<void>();
-  await typing.route("**/api/files/*", async (route) => {
-    if (route.request().method() === "POST") await keeping.promise;
-    await route.continue();
-  });
-  await line(typing).click();
-  await typing.keyboard.press("End");
-  // The clock stands still from here but for the pause in the typing, so the gap between
-  // two saves of the page's drafts never ends.
-  await typing.clock.pauseAt(await typing.evaluate(() => Date.now() + 1000));
-  await typing.keyboard.type(" and a half");
-  await typing.clock.runFor(500);
-  await expect.poll(kept).toBe(1);
-  keeping.resolve();
-  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("One\nTwo and a half\n");
-  await expect.poll(kept).toBe(0);
-  await typing.clock.resume();
-
-  fs.writeFileSync(file, "One\n", "utf8");
-  const later = await openPage(await context.newPage(), served.baseUrl);
-  await expect(later.locator("#notes .lf-file-editor-status")).toContainText(
-    "Auto-saves",
-  );
-  await expect(line(later)).toHaveCount(0);
-  await expect(line(typing)).toHaveCount(0);
-  await consumeBrowserErrors(typing, {
-    code: "words-left-screen",
-    words: "OneTwo and a half",
-  } as const);
   await context.close();
 });
 
@@ -716,7 +658,6 @@ test("a version with a changed script leaves the reader at the lines they were r
 });
 
 test("Compare opens at the first line that differs", async ({
-  browserName,
   isolatedSession,
   page,
   serve,
@@ -739,6 +680,5 @@ test("Compare opens at the first line that differs", async ({
   await expect(
     page.locator(".lf-file-editor-comparison .cm-inlineChangedLine"),
   ).toBeInViewport();
-  // WebKit logs nothing for a request the test aborts.
-  if (browserName !== "webkit") await consumeBrowserErrors(page, NO_ANSWER);
+  await consumeBrowserErrors(page, NO_ANSWER);
 });

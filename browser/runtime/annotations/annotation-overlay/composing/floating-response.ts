@@ -224,7 +224,10 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // field, those corners are the shelf's far edge. So a box over its passage hangs its
   // pictures over the field only where the room there holds the whole shelf, and under
   // the field otherwise, as when the window's top edge holds the box on its passage.
-  // Over the field, the shelf reaches its own height past it, or a few pixels less
+  // A box beside its passage covers it on neither side, so it hangs them under the field
+  // unless only the room over it holds the shelf, as where the floating panel's row
+  // stands under the box.
+  // Either way the shelf reaches its own height past the field, or a few pixels less
   // where its offset takes back more of its padding. `mediaSide` reads the shelf
   // before the placement writes, and the function it returns chooses the side for the
   // box where the placement stands it.
@@ -232,20 +235,25 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     placement: Placement,
     boundary: ReturnType<typeof commentBoundary>,
   ) {
-    if (!placement.startsWith("top")) return () => "bottom";
+    if (placement.startsWith("bottom")) return () => "bottom";
     const shelf = input()
       ?.closest(".lf-compose-seat")
       ?.querySelector(":scope > leaf-composition-field > .lf-compose-media");
     const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
+    const { paddingTop, paddingBottom } = getComputedStyle(boxElement);
     const frame = {
       height: boxElement.offsetHeight,
-      top: parseFloat(getComputedStyle(boxElement).paddingTop),
+      top: parseFloat(paddingTop),
+      bottom: parseFloat(paddingBottom),
     };
+    const over = placement.startsWith("top");
     return (box: DOMRectReadOnly) => {
-      if (!height || !frame.height) return "top";
+      if (!height || !frame.height) return over ? "top" : "bottom";
       const scale = box.height / frame.height;
       const room = boundary.across({ left: box.left, right: box.right });
-      return box.top + frame.top * scale - room.top >= height * scale
+      const above = box.top + frame.top * scale - room.top;
+      const below = room.bottom - box.bottom + frame.bottom * scale;
+      return above >= height * scale && (over || below < height * scale)
         ? "top"
         : "bottom";
     };

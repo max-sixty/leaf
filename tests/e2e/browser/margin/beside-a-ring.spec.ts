@@ -1,5 +1,6 @@
 /** A comment the user drew stands by the drawing: its box, and the card Send opens,
- *  level with the ink on a picture taller than the window. */
+ *  level with the ink on a picture taller than the window, and the drawing's picture in
+ *  the box's shelf clear of Leaf's own row. */
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -117,3 +118,26 @@ test("taking a stroke back leaves the box where it stands", async ({ page, serve
   await rendered(page);
   expect(await page.locator(BOX).boundingBox()).toEqual(stood);
 });
+
+test(
+  "the box of a drawing low in the window shows its picture clear of Leaf's row",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openPage(page, (await serve(PAGE(390))).url);
+    await ring(page, page.locator("#screen-0"), 720);
+    const covered = await page
+      .locator(".lf-anchored-comment-box .lf-compose-drawing canvas")
+      .evaluate((canvas) => {
+        const { left, top, right, bottom } = canvas.getBoundingClientRect();
+        const item = canvas.closest(".lf-compose-drawing")!;
+        return [
+          [left + 4, top + 4],
+          [right - 4, top + 4],
+          [left + 4, bottom - 4],
+          [right - 4, bottom - 4],
+        ].filter(([x, y]) => !item.contains(document.elementFromPoint(x!, y!)));
+      });
+    expect(covered).toEqual([]);
+  },
+);

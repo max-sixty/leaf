@@ -1535,7 +1535,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
   PressedPreset: { query: Schema.String },
-  AimedPreset: { query: Schema.String },
+  AimedPreset: { query: Schema.String, option: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
   LeftPreset: { query: Schema.String },
   /** The form is being sent while a preset is aimed at. */
@@ -1975,7 +1975,8 @@ export const Playground = Html.component({
         over(props, model, settingsWith(sets)),
       );
     },
-    AimedPreset: ($, { query }) => $.evolve({ aimed: query, shown: true }),
+    AimedPreset: ($, { query, option }) =>
+      $.evolve({ aimed: query, shown: true, near: option }),
     LeftPreset: ($, { query }) =>
       $.model.aimed === query ? $.evolve({ aimed: null, shown: false }) : $,
     StoppedAiming: ($) => $.evolve({ shown: false }),
@@ -2225,6 +2226,7 @@ export const Playground = Html.component({
     };
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
+      const aims = Message.AimedPreset({ query, option: node.key });
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
       const button = asButton(
@@ -2243,14 +2245,10 @@ export const Playground = Html.component({
       // at rest. WebKit sends a move then too, so there the scroll still aims.
       return button
         .on("pointermove", ({ pointerType }) =>
-          pointerType === "touch" || model.aimed === query
-            ? undefined
-            : Message.AimedPreset({ query }),
+          pointerType === "touch" || model.aimed === query ? undefined : aims,
         )
         .on("pointerleave", Message.LeftPreset({ query }))
-        .on("focus", ({ focusVisible }) =>
-          focusVisible ? Message.AimedPreset({ query }) : undefined,
-        )
+        .on("focus", ({ focusVisible }) => (focusVisible ? aims : undefined))
         .on("blur", Message.LeftPreset({ query }));
     };
 
@@ -2323,8 +2321,9 @@ export const Playground = Html.component({
       const here = Message.AimedOption({ option: node.key });
       const points = ({ pointerType }: { pointerType: string }) =>
         pointerType === "touch" || model.near === node.key ? undefined : here;
-      return asButton(draw(node))
-        .on("pointermove", points)
+      const button = asButton(draw(node));
+      // A preset's own move says this too, and a second handler would replace it.
+      return (isPreset(node, props.id) ? button : button.on("pointermove", points))
         .on("pointerdown", points)
         .on("focusin", here)
         .on("focusout", () => (model.near === node.key ? AWAY : undefined));

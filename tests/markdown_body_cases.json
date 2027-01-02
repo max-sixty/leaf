@@ -329,5 +329,12 @@
     "words": "A draft's context words",
     "blocks": ["p"],
     "links": []
+  },
+  {
+    "source": "設定は**「必須」**です。**『甲』**と~~「乙」~~は別です。",
+    "words": "設定は「必須」です。『甲』と「乙」は別です。",
+    "blocks": ["p"],
+    "links": [],
+    "gaps": "p:0"
   }
 ]

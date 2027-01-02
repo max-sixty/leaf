@@ -33,12 +33,6 @@
         color: var(--lf-ink);
       }
 
-      @media (hover: none) {
-        #intro span {
-          display: none;
-        }
-      }
-
       #look {
         margin-block-end: 0;
       }
@@ -376,7 +370,7 @@
         margin: 0;
       }
       #look[data-lf-playground-field-window="phone"] #course {
-        inline-size: 24.5rem;
+        inline-size: min(100%, 24.5rem);
         margin-inline: auto;
       }
 
@@ -427,6 +421,14 @@
           border: 0;
         }
         & p {
+          display: none;
+        }
+      }
+
+      /* On a phone the page is already drawn at a phone's width, so there is no window to
+         choose. */
+      @media (width < 40rem) {
+        #look form:has(#look-window) {
           display: none;
         }
       }
@@ -494,11 +496,8 @@
     <main>
       <h1 id="question">How should a course look on the studio’s new site?</h1>
       <p id="intro">
-        Every course gets this page.
-        <span
-          >Point at an ⓘ to see what its option changes, and press the ones you
-          want.</span
-        >
+        Every course gets this page. Start from a preset, or press the options you want
+        and watch the page change.
       </p>
       <lf-playground
         id="look"
@@ -720,7 +719,7 @@
               width="1200"
               height="800"
               role="img"
-              aria-label="A two-color screenprint of lemons, two of them cut, among leaves"
+              aria-label="A two-colour screenprint of lemons, two of them cut, among leaves"
             ></canvas>
             <div class="said">
               <h2 id="course-name">
@@ -728,7 +727,7 @@
               </h2>
               <p id="course-lede">
                 Five Tuesday evenings at the press. You cut, expose and print, and go
-                home with an edition of ten in two colors.
+                home with an edition of ten in two colours.
               </p>
               <div class="facts" id="course-facts">
                 <dl>
@@ -748,7 +747,7 @@
           <ol class="evenings">
             <li id="evening-1">
               <time datetime="2027-01-12">12 January</time><b>Cut paper</b>
-              <p>Print two flat colors through a stencil you cut yourself.</p>
+              <p>Print two flat colours through a stencil you cut yourself.</p>
             </li>
             <li id="evening-2">
               <time datetime="2027-01-19">19 January</time><b>Drawing fluid</b>
@@ -760,11 +759,11 @@
             </li>
             <li id="evening-4">
               <time datetime="2027-02-02">2 February</time><b>Registration</b>
-              <p>Line up a second color so that its edges meet the first.</p>
+              <p>Line up a second colour so that its edges meet the first.</p>
             </li>
             <li id="evening-5">
               <time datetime="2027-02-09">9 February</time><b>The edition</b>
-              <p>Print ten alike, sign them, and swap one with each neighbor.</p>
+              <p>Print ten alike, sign them, and swap one with each neighbour.</p>
             </li>
           </ol>
         </article>

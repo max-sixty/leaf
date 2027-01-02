@@ -35,6 +35,7 @@ const { useBoot } = await import("./boot.mjs");
 const boot = useBoot();
 const { mountTree } = boot;
 const { RecordAction, UndoAction } = await import("/runtime/leaf.js");
+const { WatchAnswers } = await import("/runtime/host/answer-digits.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { pageControls } = await import("/runtime/base/page-controls.js");
@@ -199,8 +200,14 @@ const noopDispatchLayer = (recorded = [], undos = []) =>
     },
   });
 
+/** The seat's sight of the answers, which all show in a test host. */
+const answersShown = WatchAnswers.toLayer(() =>
+  Effect.succeed({ hides: () => false, show: () => {} }),
+);
+
 const noopActionsLayer = () =>
   Layer.mergeAll(
+    answersShown,
     RecordAction.toLayer(() => Effect.succeed("admitted")),
     UndoAction.toLayer(() => Effect.succeed("admitted")),
   );

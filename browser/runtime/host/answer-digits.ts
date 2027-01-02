@@ -11,14 +11,7 @@
    front of them, gives it. What shows the answer is the element that names its command
    (`data-lf-command`), or the widget where none does. An answer that takes the user
    somewhere (`travels`), as to a field, shows itself. */
-import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Schema,
-  UiSchema,
-} from "/vendor/effect.js";
+import { Command, Component, Effect, Html, Schema, UiSchema } from "/vendor/effect.js";
 import { focusDestination } from "../dom/focus.js";
 import { placeBox } from "../dom/geometry.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";

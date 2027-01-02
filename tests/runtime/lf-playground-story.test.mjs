@@ -20,6 +20,7 @@ import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
+import { WatchAnswers } from "/runtime/host/answer-digits.js";
 import { RecordAction } from "/runtime/leaf.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -47,6 +48,11 @@ const parseChildren = (html) => {
 
 const children = parseChildren(
   `<form><input name="title" value="Field note"><button name="act" value="build">Build it</button><button name="act" value="hold">Hold</button></form>`,
+);
+
+/** The seat's sight of the answers, which all show in a test host. */
+const answersShown = WatchAnswers.toLayer(() =>
+  Effect.succeed({ hides: () => false, show: () => {} }),
 );
 
 const verbs = ({
@@ -1145,7 +1151,7 @@ test("HtmlPlay drives 1000ms pause debounce, timer restart, and visibilitychange
         assert.equal(recorded.length, 2);
         assert.deepEqual(recorded[1].detail, { values: { title: "Hidden" } });
       }),
-    { layer },
+    { layer: Layer.merge(layer, answersShown) },
   );
 });
 
@@ -1174,7 +1180,7 @@ test("HtmlPlay ignores a touch moving on a preset so touch never aims controls",
         yield* play.fire(preset, "pointermove", { pointerType: "mouse" });
         yield* changed.toHaveAttribute("data-lf-playground-would", "on");
       }),
-    { layer },
+    { layer: Layer.merge(layer, answersShown) },
   );
 });
 

@@ -807,6 +807,17 @@ one at the words before it, on the page as in what Leaf quotes. A drag past the 
 takes it whole, as in every browser. Left as it is. Recheck: drag from a word into the
 middle of a formula and read what is highlighted.
 
+### `:nth-child(1 of …)` inside `:has()` in WebKit
+
+A nested rule that asks `:has(> :nth-child(1 of S))` can make each `innerHTML` WebKit sets
+read the whole page again, even on a page the rule matches nothing in. One such rule took
+5ms to 35ms for each changed line of an open diff, which froze the page for 40 seconds
+when the user opened every file of a 46-file patch. To ask for one child, pair
+`:has(> S)` with `:not(:has(> S ~ S))` (`packages/default/styles/tabs.css`). Seen in
+Playwright's WebKit 2413 on January 2, 2027. Recheck on a plain page with 8,000 rows: time
+`innerHTML` on one of them with and without
+`x-tabs[flow="page"] { & > x-tab:has(> :nth-child(1 of :not(b))) { &:not([hidden]) { display: flex } } }`.
+
 ### A focused field inside `:has()` in WebKit
 
 When focus moves into a shadow tree, WebKit doesn't look again at a rule that finds the

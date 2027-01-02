@@ -3238,7 +3238,8 @@ test("a long draft's tools stay in reach of a finger until its bottom border is 
       (window as Window & { __cover?: (by: number) => void }).__cover?.(336),
     );
     const edge = (await page.evaluate(() => innerHeight)) - 336;
-    await expect.poll(foot).toBeLessThanOrEqual(edge);
+    // Safari on an iPhone takes the taps that land just over the keyboard.
+    await expect.poll(foot).toBeLessThanOrEqual(edge - 14);
     expect(await foot()).toBeGreaterThan(edge - 20);
     await page.keyboard.type("Now. ");
     await sending(page, "the save", () => draftControl(page, "save", "note").tap());

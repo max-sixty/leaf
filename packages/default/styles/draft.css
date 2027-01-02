@@ -280,9 +280,17 @@ lf-draft > pre {
     .lf-draft-tools {
       align-self: end;
       --lf-head-inset: initial;
-      inset-block: auto calc(var(--lf-keyboard, var(--lf-foot-room)) + 4px);
-      margin-block: 0
-        calc(-0.5px - var(--lf-draft-foot) - var(--lf-draft-bar) / 2);
+      /* As far over the keyboard as Leaf's own row stands. Safari on an iPhone takes a
+         tap some 15px over it for its folded address bar, and the page hears nothing. */
+      inset-block: auto
+        calc(
+          var(--lf-floating-gap) +
+            var(
+              --lf-keyboard,
+              var(--lf-floating-row) + var(--lf-floating-gap) + var(--lf-safe-bottom)
+            )
+        );
+      margin-block: 0 calc(-0.5px - var(--lf-draft-foot) - var(--lf-draft-bar) / 2);
       opacity: 1;
     }
   }

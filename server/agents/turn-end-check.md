@@ -33,8 +33,8 @@ conversation or page, to post the thread in the agent's voice. For each ask, ret
 - `passage`: an exact, unique snippet from the page text below if the ask attaches to one
   passage; otherwise `""` for the whole page.
 - `again`: the existing question's id from page state if re-asking a prior question such
-  as a failed user step or an unanswered follow-up, so Leaf re-asks in its thread;
-  otherwise `""`.
+  as a failed user step or an unanswered follow-up, so Leaf re-asks in its thread and
+  reopens it if closed; otherwise `""`.
 - `quote`: the agent's words that left this to the user.
 
 ## Findings for the agent
@@ -50,9 +50,9 @@ anything an earlier turn-end check message in the conversation already reported.
   page until the user finishes or moves on, unless the work it asks for is already done,
   and leave out omissions the page never mentioned. Quote the exact page words. If a small
   local word swap fixes it cleanly, set `edit` to `{words, replacement}` using an exact,
-  unique snippet from the page text below; otherwise leave `edit` null so Leaf runs a
-  repair fork.
-- `task`: an open task or status line in page state that no longer matches the work—
+  unique snippet from the page text below, with `replacement` written as the page writes;
+  otherwise leave `edit` null so Leaf runs a repair fork.
+- `task`: a started item or open task listed below that no longer matches the work—
   finished, dropped, or with an out-of-date line or hold reason.
 - `settled`: a question already answered elsewhere, such as in chat, or made moot by the
   work.

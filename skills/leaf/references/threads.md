@@ -27,8 +27,8 @@ threads.
 leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"
 ```
 
-Link to a thread from the page or a message with `#thread=<message-id>`, or add
-`thread=<message-id>` to an external page URL.
+Link to a thread from the page or a message with `#thread=<message-id>`, or elsewhere add
+`thread=<message-id>` to the page's URL, keeping its existing parameters.
 
 ## Write a message
 
@@ -40,8 +40,9 @@ fence or a `<pre>` starting on its own line. Inline HTML stays in its paragraph 
 Markdown active; escape literal `<` as `&lt;` or in backticks. Use fresh element `id`s not
 used in any revision or earlier message. Leaf validates message HTML, refuses document
 shells, `<style>`, and `<link rel=stylesheet>`, strips scripts, inline handlers, inline
-`style`, iframes, and SVG `<use>`/`<foreignObject>`, and pre-renders data widgets before
-posting. Use `<lf-sample>` for live interactive demos (`live-samples.md`).
+`style`, iframes, and SVG `<use>`/`<foreignObject>` without saying so, and pre-renders
+data widgets before posting (without a browser, draw failures arrive as `error` events
+when opened). Use `<lf-sample>` for live interactive demos (`live-samples.md`).
 
 ```bash
 leaf thread reply <answer.ref> --done <<'EOF'
@@ -111,13 +112,14 @@ anchor would hide it from the user, and it keeps the old anchor if they reopen i
 
 ## Keeping a thread current
 
-Keep every thread accurate from top to bottom so returning readers never have to reconcile
-contradictory replies. Edit a message in place (`leaf thread edit`) when it was wrong when
-written, such as a miscount or misquoted result, or when facts or your advice change on a
-message that still asks the user to pick. Leaf labels it `edited` and marks it unread
-while keeping history in the log. Reply instead for genuine progress after a message that
-was true at the time, or for a correction that changes something the user has already
-answered.
+Keep every thread accurate from top to bottom so returning readers see where its subject
+stands—leave each of yours ending there, with no answer standing that you have since found
+wrong. Edit a message in place (`leaf thread edit`) when it was wrong when written, such
+as a miscount or misquoted result, or when facts or your advice change on a message that
+still asks the user to pick. Leaf labels it `edited` and marks it unread while keeping
+history in the log. Reply instead for genuine progress after a message that was true at
+the time, or for a correction that changes something the user has already answered. Fold
+settled exchanges under a summary ("Summarize a long discussion").
 
 ```bash
 leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
@@ -150,8 +152,9 @@ an answer.
 ## Summarize a long discussion
 
 When a thread's topic moves on or settled detail buries the active exchange, fold earlier
-messages while answering new input. Read the thread with `leaf page state <page>
-<message>` and pick a contiguous range such as the delivery's `summary_hint`.
+messages while answering new input, without being asked. Read the thread with
+`leaf page state <page> <message>` and pick a contiguous range such as the delivery's
+`summary_hint`.
 
 Fold settled detail and finished exchanges whose outcome fits in a few sentences. Keep in
 full any message whose exact wording the current exchange still turns on, such as a

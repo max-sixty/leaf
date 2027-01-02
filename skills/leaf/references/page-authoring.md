@@ -30,9 +30,10 @@ Pick the form that fits the material:
 - **Exact lookup values** → a table.
 - **Networks or flows** → a diagram package, or inline `svg.lf-drawing` when spatial
   layout carries the meaning.
-- **File changes** → a diff package widget (`leaf package list`), using its prose diff for
-  Markdown instead of `<pre>` or hand-written `<ins>`/`<del>`. Edits to user-owned words
-  go up as suggestions (`authoring-revisions.md`, "Revisions and user-owned words").
+- **File changes** → a diff package widget (`leaf package list`), including its prose
+  diff for Markdown, rather than `<pre>` or hand-written `<ins>`/`<del>`. Edits to
+  user-owned words go up as suggestions (`authoring-revisions.md`, "Revisions and
+  user-owned words").
 - **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
   when one side wraps (`leaf page reference`).
 
@@ -70,8 +71,9 @@ destination in every section, decision, and reply that names it, since the reade
 reach that one first and click through to verify. Links to page `#id`s preview on hover or
 focus. For a saved local file you cite, copy it with `leaf page media <page> <file>` and
 link the returned path with a percent-encoded `#:~:text=` fragment, or `#page=N:~:text=`
-for a PDF. Note the page or section beside the link for browsers that download or open at
-the start, and for saved HTML pick fragment words without tags or entities.
+for a PDF. The command copies the whole file, so whoever opens the page can read all of
+it. Note the page or section beside the link for browsers that download or open at the
+start, and for saved HTML pick fragment words without tags or entities.
 
 ## Read the page reference
 
@@ -148,10 +150,11 @@ Otherwise delegate fault-finding to a fresh background subagent without this ses
 history in the same turn, deciding from reading the change without running tests first so
 neither review nor page stalls.
 
-Give the subagent only the user's request and where the change is, leaving out anything
-about Leaf. Ask it to message you each verified fault as it finds it, then send its full
-review at the end. Meanwhile put the change on the page: what its author says it does,
-presented as their claim, and the diff with the parts that matter first. You have tested
+Give the subagent only the user's request in their own words and where the change is,
+leaving out anything about showing it on a Leaf page. Have it message you each fault as
+soon as it has shown it, with what shows it, before looking for the next, and send its
+full review at the end. Meanwhile put the change on the page: what its author says it
+does, presented as their claim, and the diff with the parts that matter first. You have tested
 none of it, so state that there is no verdict yet and add nothing of your own about how it
 works. Reserve places for the verdict and findings from the start so they fill in without
 moving the reader. Check, serve, hand over the URL in one short line, and open a review

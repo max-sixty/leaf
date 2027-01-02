@@ -26,8 +26,9 @@ use container queries.
   across options identical columns in the same order (`authoring-evidence.md`, "Source
   files and media").
 - **Sizing**: put `data-width` on the wide block itself (`lf-options`, figure, or
-  playground) so prose keeps its column (`page-layout.md`, "Bounds and widths"). Crop
-  captures to what differs and scale them so options fit the window together.
+  playground with `controls`) so prose keeps its column (`page-layout.md`, "Bounds and
+  widths"). Crop captures to what differs and scale them so options fit the window
+  together.
 
 ## Options the user tries
 

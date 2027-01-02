@@ -12,9 +12,9 @@ live sample.
 
 - **Default export**: carries no script, locks interactive controls, and expands every tab
   and deck card sequentially so everything reads in one scroll.
-- **`--runtime`** (~5 MB): keeps client-side interactivity working, such as plain HTML
-  controls and playgrounds, when opened in a real browser while Leaf's own choices stay
-  locked.
+- **`--runtime`** (~5 MB): when the reader should operate client-side controls (such as
+  plain HTML controls or playgrounds) in a real browser, add `--runtime` rather than
+  writing a separate file; Leaf's own choices stay locked.
 - **iPhone preview caveat**: iOS file previews block scripts without triggering
   `<noscript>` or `@media (scripting: none)`, drop widgets and images, and prompt on
   in-page links. Use plain checkboxes for checklists and keep script-driven elements such
@@ -33,9 +33,9 @@ the bare URL or host and port reopens the page. If the user sees “Key required
 full keyed URL from `leaf page list`. Leaf opens no public tunnel.
 
 A new page binds to `host` in `~/.config/leaf/config.toml`, else the SSH connection's
-address on that network only, else loopback. A hostname or `--host` listens on all
-interfaces except `localhost` and loopback. Pages retain their host and port across
-restarts so URLs stay stable.
+address on that network only, else loopback. A hostname set there or with `--host` listens
+on every interface, except that `localhost` or a loopback address opens it to no network.
+Pages retain their host and port across restarts so URLs stay stable.
 
 Behind a loopback reverse proxy, Leaf honors `X-Forwarded-Proto`, `X-Forwarded-Host`, and
 `X-Forwarded-Prefix`. Path-mounting proxies must strip the prefix and send
@@ -45,8 +45,8 @@ does.
 
 ## Unreachable URLs and `--host`
 
-A `127.0.0.1` URL opens only on this machine; other addresses open only on reachable
-networks.
+A `127.0.0.1` URL opens only on this machine (a user sitting at it needn't be told); other
+addresses open only on reachable networks.
 
 - **SSH forward**: for an unreachable SSH address, give the user
   `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST` and have them open the URL with
@@ -71,9 +71,11 @@ Tailscale. One-time environment setup:
    create an OAuth credential with write access to auth keys tagged `tag:leaf`.
 3. In [claude.ai/code](https://claude.ai/code) environment settings, keep limited network
    access with package managers allowed, allow `*.tailscale.com`, set `TS_AUTHKEY` to the
-   OAuth client secret, and set the setup script below. Note that **Done** in the
-   variables box does not save until **Save changes**. Anyone reading `TS_AUTHKEY` can add
-   machines to the network only as `tag:leaf`, which cannot reach the user's devices.
+   OAuth client secret, and set the setup script below. Note that Claude may ask the user
+   to sign in again before saving, **Done** in the variables box does not save until
+   **Save changes**, and its warning against secrets refers to others who share the
+   environment. Anyone reading `TS_AUTHKEY` can add machines to the network only as
+   `tag:leaf`, which cannot reach the user's devices.
 
    ```bash
    set -o pipefail
@@ -85,26 +87,30 @@ and a new message wakes it so the agent can serve its pages at the same links.
 
 ## Leaf updates
 
-Running servers keep their starting Leaf version until restarted—on the holding session's
-next prompt when the page is not on screen, or via `leaf server start <page>`. Run
-`leaf server start <page>` directly to pick up new features or restart a persistent page;
-Codex waits until updated hooks are trusted.
+Running servers keep their starting Leaf version, and go on taking the user's input, until
+restarted—on the holding session's next prompt when the page is not on screen, or via
+`leaf server start <page>`. Run `leaf server start <page>` directly to pick up new
+features or restart a persistent page; Codex waits until updated hooks are trusted.
 
 When a Leaf update raises the page protocol, the next turn or write command upgrades the
-page in place, and older Leaf versions can no longer open it. Refusals explain conflicts.
-Run `leaf page check`, with `--render` for widgets, after an update to catch breaking
-changes.
+page in place, and older Leaf versions can no longer open it. Where Leaf refuses
+instead—as for a page whose log it can't read, that another live session holds, or that a
+later Leaf saved—the refusal says what to do. Run `leaf page check`, with `--render` for
+widgets, after an update to catch breaking changes.
 
 ## Page lifetime
 
-Pages started inside an agent session default to `session` lifetime and stop when no live
-session holds them. Running `leaf server start <page>` in a later session restores all
-recorded state, so no warning is needed. Outside a session, new pages default to
-`persistent` and run until `leaf server stop <page>`. Pass
-`--lifetime session|persistent` to change lifetime without restarting. Because
-`persistent` claims nothing, tell the user when handing one over that input reaches an
-agent only if a session holds or claims the page. While a session's watcher runs, it
-restarts crashed servers at the same URL.
+In an agent session, a new page starts with `session` lifetime and later starts keep its
+current lifetime; it stops when no live session holds it, and running
+`leaf server start <page>` later restores all recorded state, so no warning is needed.
+Outside a session, a start leaves a running server's lifetime alone and otherwise serves
+as `persistent`, running until `leaf server stop <page>`. Pass
+`--lifetime session|persistent` to change lifetime without restarting: `session` claims
+the page and needs an agent session, whereas `persistent` claims nothing, so tell the user
+when handing one over that input reaches an agent only if a session holds or claims the
+page. While the holding session's watcher runs, it restarts a dead enabled server at the
+same URL; a server that dies with no watcher running stays down until the watcher runs
+again or `leaf server start <page>` restarts it.
 
 Logs and revisions are never compacted. If history noticeably slows loads on a long-lived
 page, act on pending user choices, carry open work and standing outcomes into a fresh

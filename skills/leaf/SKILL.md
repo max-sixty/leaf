@@ -96,10 +96,10 @@ Give the user's questions and changes of direction priority, and keep the page c
 Read [SOUL.md](SOUL.md) before authoring or responding—it states the guarantees the user
 counts on.
 
-The user relies on their **Questions** list for everything waiting on them. Put every open
-decision, answer, or permission there—via an asking widget or `--question`—before
-mentioning it in headings, chat, or status lines (`references/conversation-loop.md`,
-"Questions and Tasks").
+The user relies on their **Questions** list for everything waiting on them, whether or not
+your next step depends on it. Put every open decision, answer, or permission there—via an
+asking widget or `--question`—before mentioning it in headings, chat, or status lines
+(`references/conversation-loop.md`, "Questions and Tasks").
 
 ## Author the page
 
@@ -134,7 +134,7 @@ revision; an invalid save leaves the previous revision live and reports the erro
 state and the browser. Only Leaf writes revisions and version mappings.
 
 For work that outlasts this turn, open a task and update its line whenever your phase
-changes (in the same command as the work), then mark it `done`:
+changes (in the same command as the work), and end the task when its work ends:
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "Drafting glossary entries"
@@ -178,7 +178,8 @@ checkpoints" there).
 
 Run `leaf server start <page>` to activate saved source, wire up delivery, and print the
 keyed `url`, `source_error`, and Questions/Tasks counts. Fix any `source_error` first,
-and inspect `leaf page state <page>` if counts look wrong.
+and inspect `leaf page state <page>` if counts look wrong or the page asks for something
+no widget records.
 
 From the first handoff on, let the page carry the options, findings, and results—do not
 duplicate them in chat. Keep your chat reply to two or three sentences: what is ready or
@@ -194,9 +195,9 @@ Put follow-on questions (such as whether to commit) on the page. Include the exa
 under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
 Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
 Include a one-file exported copy with the first link when someone else or a phone will
-read it (`references/serving-pages.md`, "Copies"), and end Claude Code background
-sessions (`$CLAUDE_JOB_DIR`) with their status line (`references/harnesses.md`,
-"Background sessions").
+read it (`references/serving-pages.md`, "Copies"), and say it won't follow the page. End
+Claude Code background sessions (`$CLAUDE_JOB_DIR`) with their status line
+(`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes
 you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Run
@@ -213,10 +214,10 @@ over.
 Settle an answer the user gave in chat or another thread before starting the work it
 triggers (`references/authoring-revisions.md`, "Honor user state").
 
-Keep the page and its threads current as work moves on. Rewrite the whole page for where
-the work stands now rather than patching old sentences: open work and open questions fill
-the column, and finished work they have read shrinks to its outcome
-(`references/authoring-revisions.md`, "Keep the current page current"). Work the user
+Keep the page and its threads current as work moves on. Reread the whole page and bring
+all of it up to date for where the work stands now rather than patching old sentences:
+open work and open questions fill the column, and finished work they have read shrinks to
+its outcome (`references/authoring-revisions.md`, "Keep the current page current"). Work the user
 agreed to opens on that agreement: each decision in a line, theirs and any of yours they
 might have made differently, with their reason where they went against your advice. When
 something turns out different from it, say there what was agreed, what is true instead,

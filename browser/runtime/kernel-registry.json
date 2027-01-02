@@ -447,7 +447,7 @@
       "edit": [
         {
           "when": { "properties": { "text": { "minLength": 1 } } },
-          "text": "The user edited message `message` in place (`text` is new, `was` is old). If it opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
+          "text": "The user rewrote message `message` (`text` is new, `was` is old). If it opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
         },
         {
           "when": { "properties": { "text": { "maxLength": 0 } } },
@@ -632,7 +632,7 @@
       ],
       "render": [
         {
-          "text": "Leaf's render check inspected your handed-over revision in a browser. Fix every failure and save; weigh warnings and change the page only when it helps the user. Reply only if the user asked about it."
+          "text": "Leaf's render check inspected your handed-over revision in a browser. Fix each failure and save. Weigh each warning and change the page only when it helps the user. Reply only if the user asked about it."
         }
       ]
     },
@@ -649,7 +649,7 @@
         },
         {
           "when": { "required": ["questions"] },
-          "text": "The batch's `questions` lists what the page currently asks the user. On a `--task` reply, pass `--blocks <id>` for each question whose answer must wait for that task (the task redraws, settles, or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends), hiding it from Questions until the task ends. Leave others open (a question the task only touches in part or gathers evidence on, or one whose pick you would act on now)."
+          "text": "The batch's `questions` lists what the page currently asks the user. On a `--task` reply, pass `--blocks <id>` for each question whose answer must wait for that task (the task redraws, settles, or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it), hiding it from Questions until the task ends. Leave others open (a question the task only touches in part or gathers evidence on, or one whose pick you would act on now)."
         },
         {
           "when": {

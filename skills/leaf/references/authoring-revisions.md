@@ -7,16 +7,16 @@ HTML named by `active.file`. The HTML holds what you authored; `state` holds use
 in force, which override the HTML on screen.
 
 - When `source.live` is false, `source.error` explains why `index.html` did not activate.
-  Reconcile the two by id and content before editing, running `leaf page init` first if
-  the error asks for it.
+  Reconcile the two by id and content before editing, running `leaf page init` first and
+  reading the state again if the error asks for it.
 - Check `data_bindings` (`leaf data set`) and `files` (`leaf file bind`) for live sources,
   and check a widget's registry entry for how it stores and settles answers.
 
 ## Publish several authored files together
 
 When `index.html` and files under `page/` must change together, read `source.digest` from
-`leaf page state <page>`, stage the full replacement in a separate directory, and swap
-them in one step:
+`leaf page state <page>` before you copy or edit, stage the full replacement in a separate
+directory, and swap them in one step:
 
 ```sh
 leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page'
@@ -80,8 +80,9 @@ stands:
   intact, and keep enough context on deferred items to resume them.
 - **Summaries and status**: rewrite any lede or summary in one or two sentences from
   current state rather than appending a changelog. Present decided-but-unstarted work as
-  decided, not under way, and pose genuinely new questions under new `id`s.
+  decided, not under way, keep a decision's result and its evidence in the reading flow
+  while the reader still needs them, and pose genuinely new questions under new `id`s.
 - **Open threads and consistency**: when a revision finishes work promised in an open
-  thread, reply there with the outcome and where to find it, because ending a task posts
-  nothing in the thread. Before handoff, check that page status, open tasks, and what you
-  tell the user agree.
+  thread, reply there with the outcome and where to find it, unless a reply there already
+  stated it, because ending a task posts nothing in the thread. Before handoff, check that
+  page status, open tasks, and what you tell the user agree.

@@ -36,10 +36,10 @@ When no delivery is at hand, such as after compaction, `activity.answers` in
 ## When to write
 
 The user sees nothing of your work until you write a line. Follow an update's `handling`
-for its progress message, and use `leaf task` (`SKILL.md`, "Author the page") for work
-that outlasts a turn. Outside Claude Code, refresh a task's status line when resuming
-after an interruption. Skip tasks for single-turn work or routine housekeeping such as
-packages, restarts, or merges.
+for its progress message; for work that outlasts a turn, including a task the user opened
+by pressing a page widget, use `leaf task` (`SKILL.md`, "Author the page"). Outside
+Claude Code, refresh a task's status line when resuming after an interruption. Skip tasks
+for single-turn work or routine housekeeping such as packages, restarts, or merges.
 
 For multi-step work that spans turns, especially when steps wait on the user, open a
 parent goal task before starting and attach each step, subtask, or question at creation
@@ -75,8 +75,10 @@ Before ending a turn, mark every item you or your workers are still carrying as 
 Status lines stay visible with their age until answered, ended, or `leaf wait` runs. If
 an update's work outlasts the turn, leave it unanswered and `running` until you have an
 answer. When you can answer now and owe more, reply with `--task` plus `--running` when
-you, workers, or CI carry the work, or `--on-hold` when waiting on another session,
-review, or person; add `--blocks <id>` for any question that must wait for that task.
+you or something of yours carries the work (such as a worker, a build, or a watch on CI),
+or `--on-hold` when waiting on another session, review, or person; the task persists under
+the reply's id even if the user resolves the thread or the session ends. Add
+`--blocks <id>` for any question that must wait for that task.
 
 When waiting on another session's page, `leaf page list` gives its `claim_session`. Ask
 that agent through your harness to notify you when done. Another agent's request never
@@ -138,8 +140,8 @@ beside it hold all open records, and `--all` adds the ended ones too. Fix any
 `source.error` so lists reflect your latest HTML. When Questions is empty, proceed with
 authorized work without asking again. Leave other sessions' questions to those sessions.
 
-When a thread question is answered elsewhere, becomes moot, or you observe the user
-completed the step, resolve its thread:
+When a thread question is answered elsewhere (or in words where you offered a choice),
+becomes moot, or you observe the user completed the step, resolve its thread:
 
 ```bash
 leaf thread reply <page> <message> --resolve --text "<how it ended>"

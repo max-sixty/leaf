@@ -22,10 +22,11 @@ result on the page and ask again unless they already told you to build it.
 
 Title each option by the result of choosing it—even when it changes nothing (“Keep
 handwritten types”, not “Not now”)—writing in your own voice (“I” is you, “you” is the
-user). Put shared costs once above the options, concise attributes in `.lf-tag` chips
-(“2 days”), and only remaining consequences in prose. Mark your advice with
-`lf-recommended` on the option's name, order options naturally along the subject (e.g.
-smallest to largest change), and refer to options by title rather than position or letter.
+user). Where options differ only in a value, state its cost once above them; put concise
+attributes in `.lf-tag` chips (“2 days”), and only remaining consequences in prose. Mark
+your advice with `lf-recommended` on the option's name, which draws the chip, order
+options naturally along the subject (e.g. smallest to largest change) with a recommended
+one in its natural place, and refer to options by title rather than position or letter.
 
 Let the user judge options by their actual results rather than descriptions: for a
 take-or-keep change, lead the group with one aligned comparison named for its sources
@@ -41,7 +42,7 @@ a choice, and a thread message with `--question` for words.
 
 Time questions to minimize user effort: pair a quick follow-on with the decision it
 depends on, hold questions that depend on an open answer, give independent proposals their
-own choices beside their cases (batch only clearly uniform ones and say why), and allow
+own choices beside their cases (batch only clear-cut ones and say why), and allow
 multiple picks only when picks interact.
 
 Keep a question open until the user answers or withdraws it, or until it becomes moot

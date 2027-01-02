@@ -145,7 +145,7 @@ const KEEPS_PLACED =
 
 /** The questions a task holds out of Questions, and those it leaves there. */
 export const HOLDS =
-  "the task redraws, settles, or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends";
+  "the task redraws, settles, or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it";
 export const STANDS =
   "a question the task only touches in part or gathers evidence on, or one whose pick you would act on now";
 

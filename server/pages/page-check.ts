@@ -9,7 +9,6 @@ import {
   FileSystem,
   Path,
   type PlatformError,
-  Predicate,
   Result,
   Schema,
 } from "effect";
@@ -19,8 +18,10 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
+  elementAt,
   errorMessage,
   findingToJson,
+  localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
 import { readEnv } from "../platform/util";
@@ -29,6 +30,7 @@ import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
+import { makeCheckFinding } from "../records/findings";
 import { checkSource } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
@@ -44,10 +46,19 @@ import { type RenderPass, readAndTell } from "../serving/handoff";
 import { startPageServer } from "../serving/page-server";
 import {
   type ComposedRegistry,
+  elementDeclaration,
   isElementName,
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
+import {
+  dataBindings,
+  type DataSourceEntry,
+  dataVersion,
+  resourceUrls,
+  valueRevision,
+} from "../source/data";
+import { dataContractsOf } from "../source/registry-types";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import {
   orLayerUnavailable,
@@ -419,6 +430,20 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
+  const read =
+    result.registry === null
+      ? []
+      : dataBindings(result.reading.document.lfElements, result.registry);
+  const unsupplied = [...Map.groupBy(read, ({ source }) => source)].flatMap(
+    ([source, [first]]) =>
+      result.supplied.has(source)
+        ? []
+        : makeCheckFinding(
+            "no-data",
+            elementAt(first!.record.tag, first!.record.attrs.id ?? ""),
+            { line: first!.record.line, source },
+          ),
+  );
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -430,6 +455,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const staticFindings: Array<SourceFinding> = [
     ...result.errors.map(toSourceFinding),
     ...advice.map(toSourceFinding),
+    ...unsupplied.map(toSourceFinding),
     ...stoppedActions(
       pageReading(
         result.reading,
@@ -693,11 +719,7 @@ const buildExamplePages = (
   const groups: Array<Array<string>> = [];
   let usedIds = new Set<string>();
   for (const tag of tags) {
-    const entry = registry[tag];
-    const example =
-      Predicate.isObject(entry) && Predicate.isString(entry["example"])
-        ? entry["example"]
-        : undefined;
+    const example = elementDeclaration(registry, tag)?.example;
     if (example === undefined) continue;
     const ownIds = parseSourceDocument(example, { fragment: true }).ids;
     let collides = false;
@@ -779,6 +801,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           readonly registry: ComposedRegistry;
         }> = [];
 
+        const undrawn: Array<RenderFinding> = [];
         const serveResult = yield* Effect.gen(function* () {
           if (pages.length === 0) return;
           const tmpPage = yield* fs.makeTempDirectoryScoped({
@@ -796,8 +819,34 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           yield* fs.makeDirectory(pathService.join(tmpPage, MEDIA_DIR), {
             recursive: true,
           });
+          const { contracts } = candidate.registry.$data;
+          const declared = dataContractsOf(candidate.registry);
           for (const [layout, doc] of pages) {
-            for (const ref of [...doc.authoring.mediaRefs].sort()) {
+            const sources: Record<string, DataSourceEntry> = {};
+            const media = new Set(doc.authoring.mediaRefs);
+            for (const binding of dataBindings(doc.lfElements, candidate.registry)) {
+              const { contract } = binding.spec;
+              const { tag } = binding.record;
+              const [value] = declared[contract]?.schema.examples ?? [];
+              if (value === undefined) {
+                if (ownTags.includes(tag))
+                  undrawn.push(
+                    makeFinding("example-without-data", {
+                      at: elementAt(tag),
+                      values: { tag, contract },
+                    }),
+                  );
+                continue;
+              }
+              const revision = valueRevision(value);
+              const updated = yield* localNowIso;
+              sources[binding.source] = { contract, revision, run: "", updated, value };
+              for (const url of yield* Effect.fromResult(
+                resourceUrls(value, contracts[contract]!),
+              ))
+                if (url.startsWith(`/${MEDIA_DIR}/`)) media.add(url);
+            }
+            for (const ref of [...media].sort()) {
               if (!SERVED_MEDIA_RE.test(ref)) {
                 return yield* new RefusedError({
                   reason: `${ref} isn't a media name a page serves; write a path \`leaf page media\` prints, such as /media/0f2c91a4b7de3105.png`,
@@ -816,6 +865,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",
               artifact,
+              data: { version: dataVersion(sources), sources },
             });
             const preview = yield* startPageServer({
               snapshot: snapshot.source,
@@ -884,7 +934,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [...quality.findings];
+        const allRaw: Array<RenderFinding> = [...quality.findings, ...undrawn];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

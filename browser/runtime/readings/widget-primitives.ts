@@ -279,9 +279,6 @@ export const renderHost = <Msg, B extends Html.Element<Msg, any, any, any, any>>
   });
 };
 
-const isStringRecord = (value: unknown): value is Readonly<Record<string, string>> =>
-  value !== null && typeof value === "object";
-
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
@@ -289,7 +286,7 @@ const isWidgetState = (value: unknown): value is WidgetState =>
  *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
-  attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
+  attrs: objectRef<Readonly<Record<string, string>>>(),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
   readonly: Schema.optional(Schema.Boolean),

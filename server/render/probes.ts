@@ -190,7 +190,7 @@ export const observeOutputs = (page: Playwright.Page) =>
           id: typeof rawValue["id"] === "string" ? rawValue["id"] : "",
           output: typeof rawValue["output"] === "string" ? rawValue["output"] : "",
           contract:
-            typeof rawValue["contract"] === "string" ? rawValue["contract"] : "",
+            typeof rawValue["contract"] === "string" ? rawValue["contract"] : null,
           value: rawValue["value"],
           ...(source.frame !== page.mainFrame()
             ? { document: source.frame.url() }

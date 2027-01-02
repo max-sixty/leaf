@@ -123,6 +123,14 @@ export interface HooksService {
   ) => Effect.Effect<void, ExitStatusError | DeliveryWriteError>;
 }
 
+// The terminal's copy of the conversation ends with the run's wake and never gets its
+// answer, so without this Claude often answers it again.
+const ANSWERED_ELSEWHERE =
+  "the Leaf wake this conversation ended with when it was opened here is being " +
+  "answered by another process: its answer goes on the page and isn't in this " +
+  "conversation, so leave that one wake alone. Everything since, starting with " +
+  "the message this note comes with, is yours to answer";
+
 export class Hooks extends Context.Service<Hooks, HooksService>()(
   "leaf/server/agents/Hooks",
 ) {
@@ -782,6 +790,23 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (answered !== null) {
             const emit = options.emitStdout ?? defaultEmitStdout;
             yield* emit(JSON.stringify(answered));
+          }
+          return;
+        }
+
+        const hooked = yield* harnesses.fromHook(harnessName, sid);
+        if (yield* harnesses.standsAside(hooked)) {
+          const resumed = normalized.source === "resume";
+          if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
+            yield* (options?.emitStdout ?? defaultEmitStdout)(
+              JSON.stringify(
+                harnesses.formatHookContext(
+                  hooked.name,
+                  "SessionStart",
+                  ANSWERED_ELSEWHERE,
+                ),
+              ),
+            );
           }
           return;
         }

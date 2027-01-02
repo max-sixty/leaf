@@ -23,10 +23,11 @@
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
  * and on live samples), fills `<output for>`, and records, so that Undo takes back a reset
- * too. A radio button's label and a preset hold the properties of what they set, so that a
- * style query, which takes the nearest value, draws what is in them as it would stand once
- * picked. While the user aims at a preset, all of these but the form hold what it would
- * set, so the preview and the settings show the press before it is made. */
+ * too. A radio button's label and a preset hold the properties of what they set, and of
+ * what the page starts on for every other field, so that a style query, which takes the
+ * nearest value, draws in each the change it makes. Only the preview follows what is
+ * picked: a drawing that did would change size, and move the options beside it. While the
+ * user aims at a preset, the preview and the settings show what it would set. */
 import {
   AtomRegistry,
   Command,
@@ -1670,7 +1671,7 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
 });
 
 /** What an undo calls the playground. */
-const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
+const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
 
 /** The log's settings as they stand now, with what this tab changed from the ones it had
  *  read (`logged`) over them. */
@@ -1748,7 +1749,7 @@ function submissionState(props: Props, model: Model) {
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
-const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
+const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
 
@@ -2067,7 +2068,7 @@ export const Playground = Html.component({
     const interactive = !props.readonly;
     const { submits, sent: sending, said, picks, drawn, plain } = partsOf(props);
     const children = props.children ?? [];
-    const controls = Object.hasOwn(props.attrs ?? {}, "controls");
+    const controls = Object.hasOwn(props.attrs, "controls");
     const named = controls
       ? headed(children, sending)
       : new Map<SourceElement, string>();
@@ -2192,7 +2193,11 @@ export const Playground = Html.component({
             ),
         );
     };
-    // The style of an option or a preset: what it sets, under the author's own.
+    // The style of an option or a preset: what it sets, over what the page starts on, and
+    // under the author's own.
+    const { properties: starts } = appearanceOf(
+      model.fields.map((field) => ({ ...field, value: field.start })),
+    );
     const asPicked = (node: SourceElement, settings: Values) => {
       const { properties } = appearanceOf(
         model.fields.flatMap((field) =>
@@ -2201,7 +2206,7 @@ export const Playground = Html.component({
             : [],
         ),
       );
-      const own = Object.entries(properties).map(
+      const own = Object.entries({ ...starts, ...properties }).map(
         ([name, value]) => `${name}: ${value}; `,
       );
       return own.join("") + (node.attrs.style ?? "") || undefined;

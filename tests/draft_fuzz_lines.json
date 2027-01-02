@@ -37,6 +37,8 @@
   "Tail &amp; entity",
   "Setext",
   "===",
+  "-",
+  "__init__ here.",
   "*em* and _em_",
   "~~struck~~",
   "![alt](/p.png)",

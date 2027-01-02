@@ -7,10 +7,10 @@
 
 import {
   builtIn,
-  closestAcross,
   closingStyle,
   closings,
   drawn,
+  isHTML,
   renderedParent,
   skipper,
   viewHolder,
@@ -88,21 +88,20 @@ function foldReading(reading: PageReading) {
 // display: contents has no box of its own yet still speaks through its children, and
 // visibility may be restored by a descendant, so neither is an ancestor veto.
 //
-// A style read inside content the browser skips makes Chromium style everything the
-// skipping box holds to answer it. So a word in a `content-visibility: auto` box that
-// is skipping what it holds, off screen, is asked of that box where the box is
-// `visibility: visible`, after the `hidden` attributes over the word. A long text
-// document's rows stand in such runs (lf-text-document.js, `run`), and each run's
-// forced style also recounted the line numbers of every run styled before it: over the
-// 616 runs of an 80,000-line document, from 6 ms a run to 32, 11.6 s in all. CSS inside
-// an off-screen `auto` box goes unread until the box draws, in either direction: a word
-// it hides counts, and a word it shows under a `hidden` element doesn't. Leaf's own
-// `auto` boxes are those runs, whose rows hold only text. A word in a fold (a closed
-// tab's `hidden` panel, a `hidden="until-found"` fold, a shut details, a closed
-// popover) is still asked of its own element, though the browser styles what the fold
-// holds to answer, since widgets hide words there by CSS: asking the fold instead added
-// 56 matches to a search for "the" on the corpus (2,651 against 2,595), from widgets
-// such as lf-playground and lf-chart.
+// A style read inside content the browser skips makes it style everything the skipping
+// box holds to answer. So a word that a box skips is asked of that box (`skipper`): a shut
+// details, a `hidden="until-found"` fold, or a `content-visibility: auto` box off screen,
+// where the box is `visibility: visible` and no `hidden` inside it stays shut. Asked of
+// its own element, a word in each of thirty closed worktrees had the browser style all
+// 145,000 elements they held within the search's first letter. The CSS inside such a box
+// goes unread until the box draws, in either direction: a word it hides counts, and a word
+// it shows under a `hidden` element doesn't. A word in a `display: none` box, such as a
+// closed tab's panel, is asked of its own element, since the browser then styles only
+// that element and those around it.
+//
+// Whether travel shows `el`, a member of a widget's views it doesn't show.
+const liftsView = (el: Element) =>
+  el.hasAttribute("data-lf-view") && !viewHolder(el)?.hasAttribute("data-lf-gen");
 function searchableWords() {
   const styles = new Map();
   const reachable = new Map();
@@ -116,9 +115,7 @@ function searchableWords() {
     const kept = reachable.get(el);
     if (kept !== undefined) return kept;
     const lifts = closings(el, el)
-      .filter(
-        (closing) => closing !== "view" || !viewHolder(el)?.hasAttribute("data-lf-gen"),
-      )
+      .filter((closing) => closing !== "view" || liftsView(el))
       .map((closing) => closingStyle[closing]);
     const css = style(el);
     const result =
@@ -128,22 +125,33 @@ function searchableWords() {
     reachable.set(el, result);
     return result;
   };
-  // Whether an `auto` box is skipping what it holds: none of its children is drawn.
+  // Whether `box`, which `skipper` names, skips all it holds but a details' summary. An
+  // `auto` box on screen is named too for what stands undrawn in it for another reason.
   const skipping = new Map<Element, boolean>();
   const skips = (box: Element) => {
     let value = skipping.get(box);
-    if (value === undefined)
+    if (value === undefined) {
+      const { contentVisibility } = style(box);
       skipping.set(
         box,
         (value =
-          style(box).contentVisibility === "auto" &&
-          ![...builtIn(box, "children")].some(drawn)),
+          isHTML(box, "details") ||
+          contentVisibility === "hidden" ||
+          (contentVisibility === "auto" && ![...builtIn(box, "children")].some(drawn))),
       );
+    }
     return value;
   };
-  // The element a word under `parent` is asked of: the off-screen `auto` box that skips
-  // it (`skipper`), where that box is `visibility: visible` and no `hidden` element
-  // stands over the word, which leaves nothing to ask (null); else `parent` itself.
+  // Whether a plain `hidden` that travel doesn't lift stands between `el` and `box`.
+  const hiddenWithin = (el: Element | null, box: Element): boolean => {
+    if (!el || el === box) return false;
+    const hidden = el.getAttribute("hidden");
+    const shut =
+      hidden !== null && hidden.toLowerCase() !== "until-found" && !liftsView(el);
+    return shut || hiddenWithin(renderedParent(el), box);
+  };
+  // The element a word under `parent` is asked of: the box that skips it, or null where
+  // `hidden` leaves nothing to ask; else `parent` itself.
   const askedFor = new Map<Element, Element | null>();
   const asking = (parent: Element) => {
     let asked = askedFor.get(parent);
@@ -151,7 +159,7 @@ function searchableWords() {
       const box = skipper(parent);
       asked =
         box && skips(box) && style(box).visibility === "visible"
-          ? closestAcross(parent, '[hidden]:not([hidden="until-found"])')
+          ? hiddenWithin(parent, box)
             ? null
             : box
           : parent;

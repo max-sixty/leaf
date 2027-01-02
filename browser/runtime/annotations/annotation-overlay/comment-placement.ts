@@ -241,6 +241,8 @@ import { inputCount } from "../../dom/user-inputs.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { pointBand } from "../../readings/anchor-line.js";
+import { inkBox } from "../composing/drawing-geometry.js";
+import type { DrawingInk } from "../composing/drawing-record.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingUi as ui, positioningScale } from "./floating.js";
 import type {
@@ -335,6 +337,7 @@ type Attachment = {
 type AttachmentRequest = {
   target: Element;
   point?: Element | null | undefined;
+  ink?: DrawingInk | null | undefined;
   passage?:
     | {
         range?: Range | undefined;
@@ -365,11 +368,13 @@ export const drawingOf = (about: Element) =>
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
 // `column` is the part's left edge. What stands in a table's cell is cleared as its
-// whole row (`side-table`). A surface making its room reads this alone
+// whole row (`side-table`). Ink the comment was drawn with (`ink`) is a row of the
+// target too (`side-ink`). A surface making its room reads this alone
 // (`makeRoom`).
 export function attachmentClearance(
   target: Element,
   point: Element | null = null,
+  ink: DrawingInk | null = null,
 ): (Clearance & { column: number | null }) | null {
   if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
@@ -391,23 +396,35 @@ export function attachmentClearance(
   );
   const own = shownExtent(subject) ?? subject.getBoundingClientRect();
   const whole = union([own, ...reaching.map((part) => part.getBoundingClientRect())]);
-  const extent = row ? pointBand(whole, row) : whole;
+  const inked = ink && inkBox(ink, target);
+  const extent = inked
+    ? new DOMRect(
+        Math.min(whole.left, inked.left),
+        inked.top,
+        Math.max(whole.right, inked.right) - Math.min(whole.left, inked.left),
+        inked.height,
+      )
+    : row
+      ? pointBand(whole, row)
+      : whole;
   return {
     element: row ?? subject,
-    clear: row ? extent : (shown ?? whole),
+    clear: inked || row ? extent : (shown ?? whole),
     extent,
     room: markRoom(subject, own, COMMENT_GAP, commentMarkSpan()),
-    column: drawing === about ? null : about.getBoundingClientRect().left,
+    column:
+      inked?.left ?? (drawing === about ? null : about.getBoundingClientRect().left),
   };
 }
 export function commentAttachment({
   target,
   point = null,
+  ink = null,
   passage = null,
 }: AttachmentRequest): Attachment | null {
   // A target that is not drawn has none. A drawn target may have a zero-area box, as an
   // SVG line does, and still supplies the geometry fallback below.
-  const near = attachmentClearance(target, point);
+  const near = attachmentClearance(target, point, ink);
   if (!near) return null;
   const { extent } = near;
   const first = passage?.attachment;

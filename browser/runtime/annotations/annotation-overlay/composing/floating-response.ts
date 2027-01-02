@@ -10,7 +10,7 @@
    subject a decision took off the page stands beside what held it, and one on words a
    version took out beside their gap. One whose subject the page doesn't draw stands at
    the window's top-left corner until it is drawn again. */
-import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
 import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
@@ -68,6 +68,7 @@ import type { Box } from "../../../base/box.js";
 import {
   box as commentBox,
   boxAnchor,
+  boxDraftAtom,
   boxField as inputField,
   commentOfferAtom,
   type Placed,
@@ -77,9 +78,21 @@ import {
   standsBy,
   targetAt,
 } from "../../composing/box.js";
+import type { DrawingInk } from "../../composing/drawing-record.js";
 import type { SendFrame } from "../../../records/thread/destination.js";
 
 const pointed = Atom.make((get) => get(commentBox.atom).on?.point ?? null);
+// The ink the box stands by, as each stroke adds to it. A stroke taken away leaves the box
+// where it stands, since the user is at work there.
+type Ink = { draft: string | null; strokes: number; ink: DrawingInk | null };
+const inkAtom = Atom.make((get): Ink => {
+  const draft = standsBy(get);
+  const ink = get(boxDraftAtom)?.drawing ?? null;
+  const strokes = ink?.strokes.length ?? 0;
+  const last = Option.getOrNull(get.self<Ink>());
+  const fewer = last?.draft === draft && strokes < last.strokes;
+  return { draft, strokes, ink: fewer ? last.ink : ink };
+});
 
 /** Places the floating box `boxElement` for as long as the caller's scope stands, and
  *  gives back what its view tells each subject the box draws (box.js, `standsBy`). */
@@ -419,6 +432,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       commentAttachment({
         target: owner,
         point: pointIn(get, owner),
+        ink: get(inkAtom).ink,
         passage: geometry && {
           ...geometry,
           whole: anchor.quote
@@ -593,6 +607,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   );
   // The gesture that opened the box again can point at another row of its target.
   yield* registered(() => registry.subscribe(pointed, place));
+  yield* registered(() => registry.subscribe(inkAtom, place));
   // A changed room places the box at once, so it never overhangs the shell; a scroll, a
   // layout or a move a widget declares inside its own box, in the next frame's pass.
   yield* registered(() => registry.subscribe(roomChanged, place));

@@ -2137,6 +2137,60 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
   });
 });
 
+test(
+  "a ring's comment stands level with the ring, and its card where the box stood",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openServed(
+      page,
+      serve,
+      leafPage(
+        "a tall picture",
+        '<h1 id="t">The jobs screen</h1><figure id="shot"><svg viewBox="0 0 600 1400" ' +
+          'width="600" height="1400" role="img" aria-label="jobs">' +
+          '<rect width="600" height="1400" fill="none" stroke="currentColor"/></svg></figure>',
+      ),
+    );
+    const picture = await boxOf(page.locator("#shot svg"));
+    const ring = async (y: number) => {
+      await page.keyboard.down("Alt");
+      await trace(page, [
+        [picture.x + 300, y],
+        [picture.x + 340, y + 30],
+        [picture.x + 300, y + 60],
+      ]);
+      await page.keyboard.up("Alt");
+    };
+    const field = page.locator(FIELD);
+    const level = async (y: number) =>
+      expect.poll(async () => Math.abs((await boxOf(field)).y - y)).toBeLessThan(30);
+    await ring(500);
+    await level(500);
+    // Another over it joins it, and the box stays clear of both.
+    await ring(350);
+    await level(350);
+    // Taking a ring back leaves the box where it is being read.
+    await field.focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator(`${PENDING} path`)).toHaveAttribute("d", /^M[^M]*$/);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator(PENDING)).toHaveCount(0);
+    await rendered(page);
+    await level(350);
+    await page.keyboard.press("ControlOrMeta+Shift+Z");
+    await level(500);
+    await page.keyboard.type("Too red");
+    const { y } = await boxOf(
+      page.locator(".lf-anchored-comment-box .lf-compose-field"),
+    );
+    await sendDrawing(page, "the ring's comment");
+    const words = page.locator(".lf-margin-thread").getByText("Too red");
+    await expect
+      .poll(async () => Math.abs((await boxOf(words)).y - y))
+      .toBeLessThan(40);
+  },
+);
+
 test("a draw press uses the exact target under its start", async ({ page, serve }) => {
   const served = await openServed(page, serve, MAP_CHOICE_PAGE);
   const trail = page.locator("#map-trail");

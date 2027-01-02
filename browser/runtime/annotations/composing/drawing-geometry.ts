@@ -75,3 +75,14 @@ export function drawingGeometry(drawing: DrawingInk, target: Element) {
   );
   return { box, strokes };
 }
+
+/** Where `drawing`'s ink stands on `target`, or null where its frame has gone. */
+export function inkBox(drawing: DrawingInk, target: Element) {
+  const geometry = drawingGeometry(drawing, target);
+  if (!geometry) return null;
+  const points = geometry.strokes.flat();
+  const xs = points.map(([x]) => geometry.box.left + x);
+  const ys = points.map(([, y]) => geometry.box.top + y);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+}

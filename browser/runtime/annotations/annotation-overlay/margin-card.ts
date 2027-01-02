@@ -284,6 +284,8 @@ import {
   ThreadCard,
   ThreadCardEvents,
 } from "../../records/thread/card.js";
+import { inkStands } from "../composing/drawing-ink.js";
+import type { DrawingInk } from "../composing/drawing-record.js";
 import type { HeadLine } from "../../records/thread/thread-view.js";
 import { dismissReply } from "../../records/thread/replies.js";
 import { inHandAtom } from "../../records/editor-sessions.js";
@@ -356,6 +358,7 @@ type Subject = {
   readonly entry: Entry;
   readonly target: Element | null;
   readonly point: Element | null;
+  readonly ink: DrawingInk | null;
   readonly placement: ReturnType<typeof placedThread>;
 };
 
@@ -716,7 +719,8 @@ export function createMarginCard({
     const shown = get(shownCardAtom);
     if (!shown) return null;
     const { intent, entry, threadKey } = shown;
-    const { id, anchor } = shown.item.thread;
+    const { thread } = shown.item;
+    const { id, anchor } = thread;
     const by = get(placedBy.atom);
     const last = by?.threadKey === threadKey && by.route === intent.route ? by : null;
     if (last?.target?.isConnected && !alike(last.anchor, anchor)) return last;
@@ -727,6 +731,7 @@ export function createMarginCard({
       entry,
       target: targetFor(entry),
       point: entryPoint(entry),
+      ink: (inkStands(get, thread) && thread.root.drawing) || null,
       placement: placedThread(get, id),
     };
   }
@@ -740,7 +745,7 @@ export function createMarginCard({
       : null;
 
   function threadCardPlace(subject: Subject) {
-    const { entry, target, point } = subject;
+    const { entry, target, point, ink } = subject;
     if (!target) {
       const near = clusterClearance(threadCardCluster(entry));
       const { element: cluster, extent } = near;
@@ -764,14 +769,15 @@ export function createMarginCard({
     const place = commentAttachment({
       target,
       point,
+      ink,
       passage: words && { ...words, whole: Boolean(passageBlock(passage)) },
     });
     return { element: place?.element ?? target, place };
   }
 
-  function threadCardClearance({ entry, target, point }: Subject) {
+  function threadCardClearance({ entry, target, point, ink }: Subject) {
     return target
-      ? attachmentClearance(target, point)
+      ? attachmentClearance(target, point, ink)
       : clusterClearance(threadCardCluster(entry));
   }
   function clusterClearance(cluster: Element) {

@@ -51,6 +51,10 @@
           "says": "A part of a drawing, such as a chart's point or a diagram's box, is a row of the drawing: right or left of it is right or left of the whole drawing, level with the part, so what the part is compared with stays in view. Under or over it is under or over the part, from the part's left edge."
         },
         {
+          "id": "side-ink",
+          "says": "What a comment drew, a ring or several, is a row of what it was drawn on: right or left of it is right or left of the whole element, level with the top of the ink, so a picture stays in view and free for another ring. Under or over it is under or over the ink, from the ink's left edge."
+        },
+        {
           "id": "side-table",
           "says": "What stands in a table's cell is cleared as its whole row, and the whole cell where that spans rows: right or left of it is right or left of the table, and under or over it is under or over the row, so the cells it is read with stay in view."
         },

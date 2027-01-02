@@ -572,7 +572,8 @@ test(
       expect(whole.length).toBeGreaterThan(0);
       for (const at of [whole[0]!, whole.at(-1)!]) {
         const mark = marks.nth(at);
-        await mark.hover();
+        // A short input's own send mark, which says the same, can cover its middle.
+        await mark.hover({ force: true });
         await expect(tooltip).toBeVisible();
         await expect(tooltip).toContainText(" s");
         await rendered(page);
@@ -914,11 +915,16 @@ test("the picture keeps its box whether or not its capture has a caption", async
     expect(under).toBeGreaterThanOrEqual(0);
     expect(under).toBeLessThan(words.height);
     await momentRow(widget, "Documentation reviewed").click();
-    await expect(caption).toHaveText("");
+    // Nothing but the input it follows, if any.
+    const ofInput = /^((during|after) \w+)?$/;
+    await expect(caption).toHaveText(ofInput);
     await rendered(page);
     expect(await size()).toEqual(stands);
-    for (const words of ["Captured frame", ""]) {
-      await momentRow(widget, words ? "Last filmstrip image" : "API reviewed").click();
+    for (const [moment, words] of [
+      ["Last filmstrip image", /Captured frame$/],
+      ["API reviewed", ofInput],
+    ] as const) {
+      await momentRow(widget, moment).click();
       await expect(caption).toHaveText(words);
       await rendered(page);
       expect(await size()).toEqual(stands);

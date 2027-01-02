@@ -684,10 +684,10 @@ test("each candidate of the code comparison follows its own settings", async ({
   );
   await expect(playground.getByRole("radio", { name: "A", exact: true })).toBeChecked();
 
-  // Reset returns the settings and leaves the width, which only sets the scene.
+  // Reset returns every control, the width's own form included.
   await playground.getByRole("button", { name: "Reset", exact: true }).click();
   await expect.poll(spacing).toEqual([1.25, 1.65]);
-  await expect(candidate("A")).toHaveCSS("width", "320px");
+  await expect(candidate("A")).toHaveCSS("width", "420px");
 
   const guide = await commentGuide(page);
   await expect(guide.mouse).toBeVisible();

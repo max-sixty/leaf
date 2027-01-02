@@ -123,15 +123,13 @@ const viewOf = (model: InboxModel, layout: Layout): ViewMode =>
 const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
 const SearchRef = Html.ref("Inbox.search", "input");
 
-/** Puts focus on the selected queue row, or the inbox shell, so `j`/`k`/`Enter` answer. */
+/** Puts focus on the queue's Tab stop, or the inbox shell, so `j`/`k`/`Enter` answer. */
 const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
   Effect.gen(function* () {
     const shell = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Shell));
     if (shell)
       Focus.to(
-        shell.querySelector<HTMLElement>('.lf-inbox-row[aria-current="true"]') ??
-          shell.querySelector<HTMLElement>(".lf-inbox-row") ??
-          shell,
+        shell.querySelector<HTMLElement>('.lf-inbox-row[tabindex="0"]') ?? shell,
         "move",
       );
     return Component.noop;
@@ -372,14 +370,11 @@ export const Inbox = Html.component({
     const active = live ?? model.shown;
     const activeOffQueue = active !== null && !live;
 
-    // Highlight the active/selected row only when it is actually in the list; once an
-    // answered decision leaves the queue while its pane stays open, highlight nothing
-    // until the user moves so the list doesn't mislabel a different row as open.
-    const listed = [...open, ...parkedItems];
-    const highlighted =
-      listed.find((d) => d.key === model.selectedKey) ??
-      (activeOffQueue ? undefined : listed[0]);
-    const stop = walk.find((d) => d.key === highlighted?.key) ?? walk[0];
+    // The queue's Tab stop is the row the user is at. Split marks the row whose question
+    // the pane shows, which a search or an answer can take off the list, and Queue marks
+    // the row that Enter opens.
+    const stop = walk.find((d) => d.key === model.selectedKey) ?? walk[0];
+    const markedKey = layout === "split" ? active?.key : stop?.key;
 
     const iconNodes = (props.children ?? []).filter(
       (node) => typeof node !== "string" && node.tag === "lf-icon",
@@ -431,13 +426,12 @@ export const Inbox = Html.component({
     };
 
     const drawDecisionRow = (decision: InboxDecision, muted: boolean) => {
-      const selected = decision.key === highlighted?.key;
       return h.button
         .key(decision.key)
         .attrs(buttonAttributes("row", "lf-inbox-row"))
         .attr("data-lf-echo", "")
         .attr("data-lf-pill", "")
-        .attr("aria-current", selected ? "true" : undefined)
+        .attr("aria-current", decision.key === markedKey ? "true" : undefined)
         .attr("tabindex", decision === stop ? "0" : "-1")
         .attr("data-lf-muted", muted ? "1" : undefined)
         .on("focus", InboxMessage.Reached({ decision }))

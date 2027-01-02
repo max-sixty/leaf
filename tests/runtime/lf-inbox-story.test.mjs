@@ -316,6 +316,8 @@ test("the badge counts what waits regardless of search and drops on park", () =>
     // Search narrows rows to 1, then 0, while badge keeps total unparked count (3).
     s.type(search, "timeout");
     s.expect(rows).toHaveCount(1);
+    // The pane goes on showing the first question, so no match is marked as open.
+    s.expect(Locator.attr("aria-current", "true")).toHaveCount(0);
     s.expect(badge).toHaveText("3");
 
     s.type(search, "nothing like it");

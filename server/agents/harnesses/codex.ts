@@ -142,11 +142,14 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
     ): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
         const root = pathService.join(yield* codexHomeDir, "sessions");
-        const rollouts = new Bun.Glob(`*/*/*/rollout*-${sessionId}.jsonl`);
+        const rollouts = new Bun.Glob("*/*/*/rollout*.jsonl");
         const found = yield* Effect.tryPromise(() =>
           Array.fromAsync(rollouts.scan({ cwd: root, followSymlinks: true })),
         );
-        const newest = found.sort().at(-1);
+        const newest = found
+          .filter((file) => file.endsWith(`-${sessionId}.jsonl`))
+          .sort()
+          .at(-1);
         return newest === undefined ? undefined : pathService.join(root, newest);
       }).pipe(Effect.orElseSucceed(() => undefined));
 

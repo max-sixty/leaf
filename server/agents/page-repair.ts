@@ -104,14 +104,14 @@ interface Changed {
 
 /** The runs in which `b` differs from `a`, joining those fewer than `gap` items apart. */
 const changedRuns = (
-  a: ReadonlyArray<string>,
-  b: ReadonlyArray<string>,
+  a: Array<string>,
+  b: Array<string>,
   gap = 1,
 ): ReadonlyArray<Changed> => {
   const runs: Array<Changed> = [];
   let at = 0;
   let bt = 0;
-  for (const { added, removed, value } of diffArrays([...a], [...b])) {
+  for (const { added, removed, value } of diffArrays(a, b)) {
     const a1 = at;
     const b1 = bt;
     if (!added) at += value.length;

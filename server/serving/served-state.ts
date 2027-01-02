@@ -677,7 +677,7 @@ export const ServedLlmResponse = named(
 );
 export type ServedLlmResponse = typeof ServedLlmResponse.Type;
 
-export const ServedPageListing = named(
+const ServedPageListing = named(
   "PageListing",
   Schema.Struct({
     title: Schema.String,

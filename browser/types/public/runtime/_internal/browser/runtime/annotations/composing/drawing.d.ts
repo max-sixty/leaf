@@ -3,10 +3,14 @@ import { PageModes } from "../../dom/page-modes.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 import { CommentBox } from "./box.js";
-import { AtomRegistry, Command, Context, Layer, Schema } from "../../../../../../vendor/_effect.js";
+import * as Context from "../../../../../../node_modules/effect/dist/Context.js";
+import * as Layer from "../../../../../../node_modules/effect/dist/Layer.js";
+import * as Schema from "../../../../../../node_modules/effect/dist/Schema.js";
+import { AtomRegistry } from "../../../../../../node_modules/effect/dist/reactivity/index.js";
+import { Command } from "../../../../../../node_modules/effect/dist/ui/index.js";
 declare const PressDraw_base: Command.Service<PressDraw, "leaf/PressDraw", {
     readonly command: string;
-}, import("../../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;
+}, import("../../../../../../node_modules/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;
 declare class PressDraw extends PressDraw_base {
 }
 declare const Draw_base: Context.ServiceClass<Draw, "leaf/Draw", import("../../../../../_internal-service.js").LeafInternalService>;

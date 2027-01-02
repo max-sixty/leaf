@@ -335,7 +335,7 @@ test("publisher refuses untrusted paths, foreign builds and non-dependency sourc
 test("publisher paginates PR files past 100 entries when checking dependency outputs", async () => {
   const extra = Array.from(
     { length: 120 },
-    (_, i) => `browser/types/public/deps/effect/dist/mod-${i}.d.ts`,
+    (_, i) => `browser/types/public/node_modules/effect/dist/mod-${i}.d.ts`,
   );
   const { api, calls } = endpoint({ extra });
   assert.equal(await publish(api, repo, run, artifact), "generated-commit");

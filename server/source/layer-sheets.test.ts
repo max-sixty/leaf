@@ -208,6 +208,51 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           const outcome = yield* importing(name, specifier);
           assert.strictEqual(outcome._tag, stands ? "Success" : "Failure", name);
         }
+
+        // 6. An import of a file of Leaf's that no public module names is refused, whatever
+        //    the module's language and however it writes the address, unless the package
+        //    ships a file of that name itself.
+        for (const [name, files, stands] of [
+          ["effect", { "widgets/a.ts": "/vendor/effect.js" }, false],
+          ["relative", { "widgets/a.js": "../vendor/effect.js" }, false],
+          ["library", { "widgets/a.js": "/vendor/codemirror.esm.js" }, false],
+          ["vendored", { "vendor/a.js": "/vendor/codemirror.esm.js" }, false],
+          ["runtime", { "widgets/a.js": "/runtime/shared/controls.js" }, false],
+          ["public", { "widgets/a.ts": "/vendor/effect-ui.js" }, true],
+          [
+            "replaced",
+            { "widgets/a.js": "../vendor/purify.esm.js", "vendor/purify.esm.js": null },
+            true,
+          ],
+        ] as const) {
+          const dir = pathService.join(tmp, `private-${name}`);
+          yield* writeFiles(dir, {
+            "registry.json": "{}",
+            "widgets/entry.js": 'import "./a.js";\nimport "./entry.js";\n',
+            "widgets/a.js": "export {};\n",
+            ...Object.fromEntries(
+              Object.entries(files).map(([rel, specifier]) => [
+                rel,
+                specifier === null
+                  ? "export {};\n"
+                  : `import ${JSON.stringify(specifier)};\n`,
+              ]),
+            ),
+          });
+          if (Object.hasOwn(files, "widgets/a.ts"))
+            yield* fs.remove(pathService.join(dir, "widgets/a.js"));
+          const outcome = yield* readPackageBytes(dir).pipe(
+            Effect.flatMap(checkPackageLayer),
+            Effect.result,
+          );
+          assert.strictEqual(outcome._tag, stands ? "Success" : "Failure", name);
+          if (outcome._tag === "Failure" && outcome.failure._tag === "RefusedError")
+            assert.deepStrictEqual(
+              outcome.failure.findings?.map((finding) => finding.code),
+              ["module-private"],
+              name,
+            );
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

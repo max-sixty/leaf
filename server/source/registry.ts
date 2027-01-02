@@ -495,6 +495,7 @@ export const GUARANTEES = {
   readAsWritten: "the user's recorded decisions are read as they were written",
   captured: "each revision draws every file it names, the same wherever it is shown",
   confined: "no file from outside the page enters a revision or its export",
+  lasting: "a package keeps working as Leaf updates",
 } as const;
 
 const MOVE_UNDER_PAGE =
@@ -581,6 +582,11 @@ const CAPTURE_FINDING_TEMPLATES = {
   "module-missing": capture(
     () =>
       "neither the package nor Leaf's public modules have this file. To import another package's module, name it from the root, as in `/widgets/<tag>.js`",
+  ),
+  "module-private": capture(
+    () =>
+      "this file is private to Leaf. Of Leaf's files, a package imports only those that `$public-modules` in browser/runtime/kernel-registry.json lists",
+    GUARANTEES.lasting,
   ),
   "module-type": capture((v: { readonly specifier?: string }) =>
     v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)

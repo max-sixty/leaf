@@ -485,8 +485,9 @@ const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
 
 /**
- * Refuse a module of `pkg` that doesn't parse or imports by a relative path a
- * file that isn't served, and one named as a widget's that nothing loads.
+ * Refuse a module of `pkg` that doesn't parse, or imports by a relative path a file that
+ * isn't served or by any path a file of Leaf's that `$public-modules` leaves out, and one
+ * named as a widget's that nothing loads.
  */
 const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(function* (
   pkg: PackageBytes,
@@ -513,10 +514,16 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     }
   }
   const own = new Set(browserModules(pkg));
-  const served = new Set([
-    ...(yield* layerServedPaths(layer)),
-    ...(yield* readPublicModules()),
-  ]);
+  const publicModules = yield* readPublicModules();
+  const served = new Set([...(yield* layerServedPaths(layer)), ...publicModules]);
+  const leafVendor = new Set(
+    yield* readPackageFiles(layer[0]!.root, [], PACKAGE_ASSET_DIRS),
+  );
+  // A package that ships a vendored file under a name of Leaf's replaces Leaf's.
+  const isLeafPrivate = (target: string): boolean =>
+    !publicModules.has(target) &&
+    (target.startsWith("/runtime/") ||
+      (leafVendor.has(target.slice(1)) && !imported.has(target) && !own.has(target)));
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
@@ -547,6 +554,10 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
+      if (isLeafPrivate(target))
+        return yield* refuseFinding(
+          captureFinding("module-private", { file: modulePath, specifier }),
+        );
       // An absolute address can name a module of another package the page selects, and a
       // vendored library may import a file it can do without.
       if (specifier.startsWith(".") && !isVendorPath(rel) && !served.has(target))

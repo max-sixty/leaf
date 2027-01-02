@@ -15,7 +15,10 @@ guide holds what neither the starting widget nor a check tells you. The rest is 
   exports `says`, `itemLabel`, `standIn`, `select`).
 - **Effect UI** (`/vendor/effect-ui.js`): the modules that
   `browser/types/public/vendor/effect-ui.d.ts` names, each with its types under
-  `browser/types/public/deps/effect/dist/`.
+  `browser/types/public/node_modules/effect/dist/`. Effect's `Schedule` and its ready-made
+  popover aren't among them, so a widget waits between tries with `Effect.sleep` before
+  `Effect.retry({ times })`, and places a popover itself, as a `[popover]` element with
+  CSS `position-area`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
   as `controls.ts` and `digest.ts`.
@@ -42,9 +45,9 @@ guide holds what neither the starting widget nor a check tells you. The rest is 
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists, and the names a bundled package's
-instructions tell you to import, such as `motion`'s `MotionClock`. Anything else, such as
-another name in a bundled package's widget module, can change or go in any Leaf update,
-and a check may not report the import.
+instructions tell you to import, such as `motion`'s `MotionClock`. `leaf package check`
+refuses Leaf's other files. Another name in a bundled package's widget module can change
+or go in any Leaf update, and a check may not report the import.
 
 ## Interface goals
 

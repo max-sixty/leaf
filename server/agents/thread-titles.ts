@@ -89,26 +89,27 @@ const firstWords = (thread: FoldedThread): string | null =>
     .find((text): text is string => typeof text === "string" && text !== "") ?? null;
 
 /**
- * The words a thread is about: those it quotes, or else those the log keeps of the item,
- * part or element it stands on, as a row's or a card's. Null where it is about the whole
- * page, or stands on something without words, as a picture.
+ * The narrowest words the log keeps of what a thread is about: those the user's drawing
+ * marks, those it quotes, what a widget's item shows, a picture's name, or those of the
+ * element it stands on, as a row. Null where it is about the whole page.
  */
 const passageWords = (thread: FoldedThread): string | null => {
-  const { quote, shown } = thread.anchor ?? {};
-  if (quote) return quote;
-  const drawn = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
-  return drawn || threadElement(thread)?.excerpt || null;
+  const { quote, shown, name } = thread.anchor ?? {};
+  const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
+  return (
+    thread.root.drawing?.excerpt ||
+    quote ||
+    item ||
+    name ||
+    threadElement(thread)?.excerpt ||
+    null
+  );
 };
 
 /** Deterministic fallback title from the first words said or the anchored quote. */
 export const fallbackTitle = (thread: FoldedThread): string | null => {
-  const anchorQuote =
-    thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-      ? thread.anchor["quote"]
-      : null;
-
-  for (const raw of [firstWords(thread), anchorQuote]) {
-    if (raw !== null) {
+  for (const raw of [firstWords(thread), thread.anchor?.quote]) {
+    if (raw) {
       const title = excerptWords(raw, FALLBACK_TITLE_CHARS);
       if (title.length > 0) return title;
     }

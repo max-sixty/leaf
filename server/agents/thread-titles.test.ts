@@ -537,8 +537,11 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const titles = yield* ThreadTitles;
       const page = yield* setupPage(at("page"), "s1", "claude-code", "Claude");
       yield* cmdStamp(page, "v1");
-      const asked = Effect.fnUntraced(function* (anchor: Obj) {
-        const { id } = yield* appendComment(page, "Why did this one fail?", { anchor });
+      const asked = Effect.fnUntraced(function* (anchor: Obj, drawing?: Obj) {
+        const { id } = yield* appendComment(page, "Why did this one fail?", {
+          anchor,
+          ...(drawing && { drawing }),
+        });
         return (yield* titles.titleRequest(page, id))![1];
       });
       const row = yield* asked({ element: "energy" });
@@ -548,6 +551,23 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const shown = { label: "sales 9, day 13" };
       const drawn = yield* asked({ element: "daily", item: "day-13", shown });
       assert.include(drawn, "<passage>\nsales 9, day 13\n</passage>");
+
+      const named = yield* asked({ element: "daily", name: "Cost chart" });
+      assert.include(named, "<passage>\nCost chart\n</passage>");
+
+      const circled = yield* asked({ element: "daily" }, {
+        strokes: [
+          [
+            [0, 0],
+            [10, 10],
+          ],
+        ],
+        box: [640, 120],
+        viewport: [1200, 900],
+        scheme: "light",
+        excerpt: "nightly",
+      });
+      assert.include(circled, "<passage>\nnightly\n</passage>");
     }),
   );
 

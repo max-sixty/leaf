@@ -82,9 +82,8 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
               return stdout.trim();
             }),
           );
-        const since = (id: string) =>
-          script("--snapshot").pipe(
-            Effect.flatMap((now) => script(id, now)),
+        const between = (from: string, to: string) =>
+          script(from, to).pipe(
             Effect.map((out) =>
               (JSON.parse(out) as PatchManifest).files.map((file) => [
                 file.path,
@@ -106,17 +105,16 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
         yield* write("src/app.py", "two\n");
         yield* write("added.py", "new\n");
         yield* write("run.log", "ignored\n");
-        const first = [
+        const changed = yield* script("--snapshot");
+        assert.deepStrictEqual(yield* between(clean, changed), [
           ["added.py", ["+new"]],
           ["src/app.py", ["-one", "+two"]],
-        ];
-        assert.deepStrictEqual(yield* since(clean), first);
+        ]);
 
-        const changed = yield* script("--snapshot");
         yield* write("added.py", "newer\n");
         yield* git(repo, "add", "src/app.py");
         const status = yield* git(repo, "status", "--porcelain");
-        assert.deepStrictEqual(yield* since(changed), [
+        assert.deepStrictEqual(yield* between(changed, yield* script("--snapshot")), [
           ["added.py", ["-new", "+newer"]],
         ]);
         assert.strictEqual(yield* git(repo, "status", "--porcelain"), status);

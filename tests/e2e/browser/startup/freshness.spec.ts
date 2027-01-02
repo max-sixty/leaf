@@ -342,7 +342,7 @@ test("an unfinished widget paint does not block recovery once /api/state answers
     route.fulfill({ status: 503, body: "" }),
   );
   served.nudge();
-  await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
+  await expect(page.locator(".lf-live")).toHaveText(OFFLINE);
   await startupFreshness.waitFor("paintedTimes", page, [2], {
     polling: PROBE_POLL_MS,
   });
@@ -353,6 +353,7 @@ test("an unfinished widget paint does not block recovery once /api/state answers
   ]);
   await told(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
+  await expect(page.locator(".lf-fp-peek[data-lf-shown]")).toHaveCount(0);
   await consumeBrowserErrors(page, httpErrorConsole(503));
 });
 

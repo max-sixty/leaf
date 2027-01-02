@@ -864,6 +864,7 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
         '<lf-option id="finish-wax">Wax</lf-option></lf-options></lf-group></main>',
     ),
   );
+  await served.claimForCodex();
   await appendComment(served, "Is the rail wide enough?");
   const page = await openPage(
     await watchedBrowser.newPage({ nativeFrames: true }),

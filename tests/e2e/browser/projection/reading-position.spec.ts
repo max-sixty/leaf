@@ -6,6 +6,7 @@ import type { Page, Route } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
 import {
+  anchoredComment,
   dispatchTouch,
   openDevtools,
   panelField,
@@ -16,6 +17,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -1918,59 +1920,89 @@ test(
   },
 );
 
-for (const tag of ["lf-options", "lf-playground"] as const) {
-  test(
-    `a version that settles the answer the user waits at folds it, with what came of it in view (${tag})`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const names = ["Groups", "Sections", "Rows"];
-      const tall = (name: string) =>
-        `<strong>${name}</strong>` +
-        Array.from(
-          { length: 9 },
-          (_, n) => `<p>${name}, setting ${n + 1} of 9.</p>`,
-        ).join("");
-      const widget = (settled: string) =>
-        tag === "lf-options"
-          ? `<lf-options id="ask"${settled}>${names.map((name) => `<lf-option id="o-${name.toLowerCase()}" label="${name}">${tall(name)}</lf-option>`).join("")}</lf-options>`
-          : `<lf-playground id="ask"${settled}><form>${names.map((name) => `<label style="display: block"><input type="radio" name="design" value="${name}">${tall(name)}</label>`).join("")}<button id="build">Build this design</button></form></lf-playground>`;
-      const version = (settled = "", result = "") =>
-        leafPage(
-          "Designs",
-          `<h1>Designs</h1><lf-group id="ask-q"><h2>Which design?</h2>${widget(settled)}${result}</lf-group><div style="height: 2500px"></div>`,
-        );
-      const served = await serve(version());
-      await openPage(page, served.baseUrl);
-      if (tag === "lf-playground") await page.getByLabel("Rows").check();
-      // The first design's words stand at the window's top, and the pointer on the press.
-      await page
-        .locator("#ask p")
-        .first()
-        .evaluate((words) => {
-          scrollTo({ top: scrollY + words.getBoundingClientRect().top - 4 });
-        });
-      await scrollSettled(page);
-      const press = page.locator(
-        tag === "lf-options" ? "#o-sections strong" : "#build",
-      );
-      await sending(page, "the answer", () => press.click());
-
-      await served.publish(
-        2,
-        version(" settled", '<p id="result">Built, with its tests.</p>'),
-        "Built it",
-      );
-      await waitForRevision(page, 2);
-      await rendered(page);
-      await expect(page.locator("#ask > .lf-settled")).toHaveAttribute(
-        "aria-expanded",
-        "false",
-      );
-      await expect(page.locator("#ask > .lf-settled")).toBeInViewport();
-      await expect(page.locator("#result")).toBeInViewport();
-    },
+const DESIGNS = ["groups", "sections", "rows"];
+const settling = (tag: "lf-options" | "lf-playground", settled = "") => {
+  const tall = (name: string) =>
+    `<strong>${name}</strong>` +
+    Array.from({ length: 9 }, (_, n) => `<p>${name}, setting ${n + 1} of 9.</p>`).join(
+      "",
+    );
+  const widget =
+    tag === "lf-options"
+      ? `<lf-options id="ask"${settled}>${DESIGNS.map((name) => `<lf-option id="o-${name}" label="${name}">${tall(name)}</lf-option>`).join("")}</lf-options>`
+      : `<lf-playground id="ask"${settled}><form>${DESIGNS.map((name) => `<label id="o-${name}" style="display: block"><input type="radio" name="design" value="${name}">${tall(name)}</label>`).join("")}<button id="build">Build this design</button></form></lf-playground>`;
+  const result = settled && '<p id="result">Built, with its tests.</p>';
+  return leafPage(
+    "Designs",
+    `<h1>Designs</h1><lf-group id="ask-q"><h2>Which design?</h2>${widget}${result}</lf-group><div style="height: 2500px"></div>`,
   );
-}
+};
+
+for (const tag of ["lf-options", "lf-playground"] as const)
+  for (const at of ["the press", "another option", "an open card"] as const) {
+    const stays =
+      at === "the press" ? "folds it, with its result in view" : "leaves it open";
+    test(
+      `a version that settles the answer of a user at ${at} ${stays} (${tag})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await serve(settling(tag));
+        const words = "groups, setting 2 of 9.";
+        if (at === "an open card")
+          await served.appendEvent(anchoredComment("o-groups", words));
+        await openPage(page, served.baseUrl);
+        if (tag === "lf-playground") await page.getByLabel("rows").check();
+        // The first design's words stand at the window's top.
+        const atTop = async () => {
+          await page
+            .locator("#ask p")
+            .first()
+            .evaluate((line) => {
+              scrollTo({ top: scrollY + line.getBoundingClientRect().top - 4 });
+            });
+          await scrollSettled(page);
+        };
+        await atTop();
+        const press = page.locator(
+          tag === "lf-options" ? "#o-sections strong" : "#build",
+        );
+        await sending(page, "the answer", () => press.click());
+
+        const read = page.getByText(words, { exact: true }).first();
+        const card = page.locator(".lf-margin-preview");
+        if (at !== "the press") await atTop();
+        if (at === "another option") await read.hover();
+        if (at === "an open card") {
+          await page.locator(".lf-margin-marker").last().click();
+          await expect(card).toBeVisible();
+          await page.mouse.move(4, 500);
+        }
+        await scrollSettled(page);
+        const before = at === "the press" ? 0 : (await read.boundingBox())!.y;
+
+        await served.publish(2, settling(tag, " settled"), "Built it");
+        await waitForRevision(page, 2);
+        await rendered(page);
+        const line = page.locator("#ask > .lf-settled");
+        if (at === "the press") {
+          await expect(line).toHaveAttribute("aria-expanded", "false");
+          await expect(line).toBeInViewport();
+          await expect(page.locator("#result")).toBeInViewport();
+          return;
+        }
+        await expect(line).toHaveAttribute("aria-expanded", "true");
+        await expect
+          .poll(async () => Math.abs((await read.boundingBox())!.y - before))
+          .toBeLessThanOrEqual(2);
+        if (at === "an open card") {
+          await expect(card).toBeVisible();
+          // The fold draws before it opens, all in one task, so the thread passes through
+          // the panel and back unpainted.
+          await consumeBrowserErrors(page, { code: "unchanged-write" });
+        }
+      },
+    );
+  }
 
 test.describe("watched shifts", () => {
   test.use({ watchShifts: true });

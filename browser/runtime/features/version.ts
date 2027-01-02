@@ -970,11 +970,9 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
           const captured = continuity.captureView();
-          const view = {
-            ...captured,
-            pointed: pointedPassage(captured.page),
-            answered: continuity.answeredAtTop(),
-          };
+          const answering = continuity.captureAnswering();
+          const pointed = pointedPassage(captured.page, answering.card);
+          const view = { ...captured, pointed, answering };
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1065,6 +1063,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 yield* firstReading((get) =>
                   get(pageSourceDrawn.atom) === plan.nodes ? true : null,
                 );
+                continuity.openCarded(view.answering, currentIntent);
                 placement.placeAgain();
               }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();

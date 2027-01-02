@@ -927,15 +927,18 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-/** The passage the user points at, or that the surface they are on is about, as a place
- *  read where `page`, the place the page is at, was. Null where neither names words. */
-export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
+/** The passage the user points at, or that the surface they are on is about, or the one
+ *  `subject` names, as a place read where `page`, the place the page is at, was. Null where neither names words. */
+export function pointedPassage(
+  page: ReadingPlace | null,
+  subject: Range | Element | null = null,
+): ReadingPlace | null {
   const band = landingBand(pageScroller);
   const body = pageDocument();
   const column = band && columnIn(null, body);
   if (!page || !band || !column) return null;
   const held = recentPlaceInput() === "focus" ? focusInSight() : null;
-  const about = held && subjectOf(held);
+  const about = subject ?? (held && subjectOf(held));
   const point = about ? null : pointsInPage();
   const at = about
     ? placeHolder(about)

@@ -52,7 +52,12 @@ import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  keysStartAt,
+  onLocationChange,
+} from "../dom/focus.js";
 import { elementsAt, landingBand, seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -77,7 +82,7 @@ import {
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
 import { under } from "../lib/composed-tree.js";
-import { builtIn } from "../shared/shadow-tree.js";
+import { builtIn, closedOver, renderedParent } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -94,7 +99,7 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
-import { bringBackSurfaceOf } from "../readings/off-flow.js";
+import { bringBackSurfaceOf, openSubjects } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
@@ -130,7 +135,7 @@ import type {
   RegionShift,
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
-import { focusPlace } from "../readings/user-place.js";
+import { focusPlace, underPointer } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
@@ -400,58 +405,85 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
-  // The widget at the window's top whose question the user has answered, which a revision
-  // may settle under them, by its id.
-  function answeredAtTop() {
+  // What the user is at as a revision arrives, which may settle a question they answered:
+  // that question's widget where it stands at the window's top, by its id; whether their
+  // pointer rests where they last pressed, as on Send; and what in such a question an open
+  // card is about.
+  function captureAnswering() {
+    const answered = (at: Node | null | undefined) => {
+      const question = questionAt(get, at);
+      const widget = question?.answered ? questionSource(question) : null;
+      const held = at && widget && !widget.hasAttribute("settled") && under(at, widget);
+      return held ? widget : null;
+    };
     const band = landingBand(pageScroller);
-    if (!band) return null;
     const { left, right } = pageDocument().getBoundingClientRect();
-    const [at] = elementsAt((left + right) / 2, band.top + 1);
-    const question = questionAt(get, at);
-    const widget = question?.answered ? questionSource(question) : null;
-    return at && widget && !widget.hasAttribute("settled") && under(at, widget)
-      ? widget.id
-      : null;
+    const [at] = band ? elementsAt((left + right) / 2, band.top + 1) : [];
+    const pressed = get(keysStartAt);
+    const control = underPointer();
+    return {
+      top: answered(at)?.id ?? null,
+      resting: Boolean(
+        control && pressed && (under(pressed, control) || under(control, pressed)),
+      ),
+      card: openSubjects().find((about) => answered(holderOf(about))) ?? null,
+    };
   }
+  type Answering = ReturnType<typeof captureAnswering>;
 
-  // Whether the fold holding `words` is that of a question settled once the user answered
-  // it. What came of the answer stands right under it, where opening it would push that
-  // out of sight.
-  const foldsAnswer = (words: Element | null | undefined) =>
+  const holderOf = (about: Range | Element | null) =>
+    about instanceof Range ? renderedParent(about.startContainer) : about;
+
+  // Whether `words` are in a question settled once the user answered it. What came of the
+  // answer stands right under its fold, where opening it would push that out of sight.
+  const inSettledAnswer = (words: Element | null | undefined) =>
     Boolean(words?.closest("[settled]") && questionIn(get, words)?.answered);
 
+  // Opens an answer that a revision has just settled, for what an open card is about,
+  // before the card is placed again.
+  function openCarded({ card }: Answering, currentIntent: UserIntent) {
+    const words = holderOf(card);
+    if (words && closedOver(words) && inSettledAnswer(words))
+      reveal(words, currentIntent);
+  }
+
   // A revision can fold the passage the user points at, as a review's next round folds the
-  // one before it, or the line at the window's top. One of them opens where they are, unless
-  // it is an answer of theirs that settled, and what they weren't reading stays folded.
+  // one before it, or the line at the window's top. One of them opens where they are, and
+  // what they weren't reading stays folded. An answer of theirs that settles opens only for
+  // what they are plainly at: the words under a pointer that has left what they pressed, or
+  // those an open card is about (`openCarded`).
   async function restoreThroughRevision(
     {
       pointed,
-      answered,
+      answering,
       ...view
-    }: CapturedView & {
-      pointed: ReadingPlace | null;
-      answered: ReturnType<typeof answeredAtTop>;
-    },
+    }: CapturedView & { pointed: ReadingPlace | null; answering: Answering },
     currentIntent: UserIntent,
   ) {
-    // The line an answer folds to takes the window's top where the answer stood there.
-    const top = view.page;
-    if (
-      top &&
-      answered &&
-      elementById(answered, pageDocument())?.hasAttribute("settled") &&
-      (passageUndrawn(top) || !hasLandmark(top))
-    ) {
-      const { y, scroller, width, revision } = top;
-      const at = { y, scroller, width, revision };
-      const page = { ...at, element: answered, elementTop: 0 };
-      return restoreView({ ...view, page }, currentIntent);
-    }
-    const [read] = [pointed, view.page].flatMap((page) => {
+    if (pointed && inSettledAnswer(holderOf(answering.card)))
+      return restoreOnceDrawn({ ...view, page: pointed }, currentIntent);
+    const foldedAt = (page: ReadingPlace | null, opensAnswer: boolean) => {
       const folded = page && foldedPassage(page);
-      return folded && !foldsAnswer(folded.words) ? [{ page, folded }] : [];
-    });
-    if (!read) return restoreView(view, currentIntent);
+      return folded && (opensAnswer || !inSettledAnswer(folded.words))
+        ? { page, folded }
+        : null;
+    };
+    // The line an answer folds to takes the window's top where the answer stood there.
+    const settled =
+      answering.top &&
+      elementById(answering.top, pageDocument())?.hasAttribute("settled");
+    const read =
+      foldedAt(pointed, !answering.resting) ??
+      (settled ? null : foldedAt(view.page, false));
+    if (!read) {
+      const { page } = view;
+      if (!settled || !page || (!passageUndrawn(page) && hasLandmark(page)))
+        return restoreView(view, currentIntent);
+      const { y, scroller, width, revision } = page;
+      const at = { y, scroller, width, revision };
+      const line = { ...at, element: answering.top!, elementTop: 0 };
+      return restoreView({ ...view, page: line }, currentIntent);
+    }
     const { page, folded } = read;
     const reading = { ...view, page };
     const shown = folded.words && reveal(folded.words, currentIntent);
@@ -1388,7 +1420,8 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    answeredAtTop,
+    captureAnswering,
+    openCarded,
     restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,

@@ -18,7 +18,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
+import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -1394,7 +1394,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a working session wears a halo, and its counts look like any other", async ({
+test("a working session wears a halo no larger than a finished one's mark, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1413,6 +1413,7 @@ test("a working session wears a halo, and its counts look like any other", async
       state: "running",
       ...prose,
     }),
+    listed("f".repeat(32), "Count the nests", { questions: ["q1"] }),
   ]);
   await openPage(page, served.url);
 
@@ -1425,7 +1426,38 @@ test("a working session wears a halo, and its counts look like any other", async
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  await expect(mark.locator("svg")).toBeVisible();
+  // Halfway through a pulse, where it is brightest, the halo looks no larger than the
+  // mark of a session that waits on the user. Its light fades out past the mark, so each
+  // is measured where it is at least half as strong as at its strongest. At the size the
+  // maintainer set by eye, that reaches a pixel more than the mark.
+  await mark.locator("svg").evaluate((halo) => {
+    const [pulse] = halo.getAnimations();
+    pulse!.pause();
+    pulse!.currentTime = Number(pulse!.effect!.getComputedTiming().duration) / 2;
+  });
+  const drawnSize = async (shape: Locator) => {
+    const box = (await shape.boundingBox())!;
+    const side = Math.round(box.width) + 12;
+    const clip = { x: box.x - 6, y: box.y - 6, width: side, height: side };
+    const shot = await page.screenshot({ clip, scale: "css" });
+    const { width, pixels } = await sampleRect(page, shot, [0, 0, side, side]);
+    const strength = pixels.map((pixel) =>
+      Math.max(...pixel.map((channel, n) => Math.abs(channel - pixels[0]![n]!))),
+    );
+    const half = Math.max(...strength) / 2;
+    const drawn = strength.flatMap((strong, at) => (strong >= half ? [at] : []));
+    const span = (along: number[]) => Math.max(...along) - Math.min(...along) + 1;
+    return Math.max(
+      span(drawn.map((at) => at % width)),
+      span(drawn.map((at) => Math.floor(at / width))),
+    );
+  };
+  const waiting = page
+    .locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]')
+    .first();
+  const halo = await drawnSize(mark);
+  expect(halo).toBeGreaterThan(4);
+  expect(halo).toBeLessThanOrEqual((await drawnSize(waiting)) + 1);
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");
@@ -1814,9 +1846,9 @@ test.describe("the summary", () => {
       const foot = async () => {
         const { x, width } = (await said("Day 1.").boundingBox())!;
         const { y, height } = (await box.boundingBox())!;
-        // Leaf's icon stands over its corner, still turning as the messages arrive.
-        const clip = { x, y, width, height };
-        return page.screenshot({ clip, animations: "disabled" });
+        // Leaf's icon stands over its corner, and its words come and go meanwhile.
+        const style = ".lf-floating-panel { opacity: 0 !important }";
+        return page.screenshot({ clip: { x, y, width, height }, style });
       };
       await log.evaluate((node) => void (node.scrollTop = node.scrollHeight));
       await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);

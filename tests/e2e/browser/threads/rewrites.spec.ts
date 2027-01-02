@@ -35,7 +35,7 @@ import {
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   expectPanelSays,
@@ -62,7 +62,6 @@ import { readCaret } from "../drafts/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   byEvent,
-  exampleMediaBytes,
   LANDING_WORDS,
   marginCard,
   markerFor,

@@ -60,7 +60,6 @@ import {
   sourceInline,
   sourceText,
   Tell,
-  UndoAction,
   widgetContract,
   type WidgetKeys,
   withKeys,
@@ -254,14 +253,8 @@ export const OptionsKept = Kept.atom({
   defaultValue: () => false,
 });
 
-const OptionsModel = Schema.Struct({
-  // Whether the last pick took back the answer Done sent.
-  reopened: Schema.Boolean,
-});
-
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
-  ReachedForWords: {},
   Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
@@ -551,7 +544,7 @@ const pick = (
 ) => {
   if (groupConfig(props).multiple)
     return [
-      ...(answeredIn(props, facts) ? [takeBack()] : []),
+      ...(answeredIn(props, facts) ? takeBack(props, facts, options) : []),
       record("mark", picks, says, attempt),
     ];
   return [
@@ -560,8 +553,21 @@ const pick = (
       : clearAnswer(says),
   ];
 };
-/** Takes the group's answer back, and leaves its marks. */
-const takeBack = () => clearAnswer("Took back the answer");
+/** Takes the group's answer back, and leaves its marks. Words the user answered in while the
+ *  question took one answer are in no mark yet, so they are marked first, or they would go
+ *  back to the field. */
+const takeBack = (
+  props: OptionsProps,
+  facts: GroupFacts,
+  options: readonly OptionEntry[],
+) => {
+  const picks = pickedWith(props, facts);
+  const unmarked = picks.words.length > 0 && !picksAt(props.state, "mark");
+  return [
+    ...(unmarked ? [record("mark", picks, namesOf(options, picks))] : []),
+    clearAnswer("Took back the answer"),
+  ];
+};
 
 /** What the user has picked, with `text` joining it as an answer in their own words. */
 const pickedWith = (props: OptionsProps, facts: GroupFacts, text?: string): Picks => {
@@ -626,7 +632,7 @@ const renderGroupChildren = (
 export const Options = Html.component({
   name: "Options",
   props: OptionsProps,
-  model: OptionsModel,
+  model: Schema.Null,
   message: OptionsMessage,
   reads: {
     settledOpen: {
@@ -656,7 +662,7 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: () => ({ reopened: false }),
+  init: () => null,
   update: {
     ReachedField: ($) => (available($.props.state) ? $.run(...reachField()) : $.model),
     Sent: ($) => {
@@ -719,21 +725,12 @@ export const Options = Html.component({
       const own = ownWords($.props);
       const gone = removedFrom($.props, answeredIn($.props, $.reads.facts));
       if (config.multiple || !(own.length || gone.length))
-        return $.evolve({ reopened: answeredIn($.props, $.reads.facts) }).run(
+        return $.run(
           ...pick($.props, $.reads.facts, options, { value: next, words: own }, says),
         );
       return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
         ...pick($.props, $.reads.facts, options, { value: next, words: [] }, says),
       );
-    },
-    // The second click of a double-click selected a word, so the first was on its way to
-    // the word too, and the pick it made goes back, with the answer it took back.
-    ReachedForWords: ($) => {
-      const { multiple } = groupConfig($.props);
-      const verbs = multiple
-        ? ["mark", ...($.model.reopened ? ["choose"] : [])]
-        : ["choose"];
-      return $.run(...verbs.map((verb) => UndoAction.make({ verb })));
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
@@ -1032,9 +1029,9 @@ const ShowChoice = Mount.makeStream(
             return;
           }
           // A double-click's second click is for the word it selects, and so are the
-          // clicks that follow it at once, as a triple-click's third.
+          // clicks that follow it at once, as a triple-click's third. Leaf takes back what
+          // the first did (records/pending/first-click.ts).
           words = event.detail > 1 && (words || !aimed);
-          if (words && first === option) say(OptionsMessage.ReachedForWords());
           if (words || (aimed !== option && aimed !== mark)) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();

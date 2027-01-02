@@ -489,9 +489,10 @@ const PaintAtom = Schema.declare((u): u is Atom.Atom<SetPaint> => Atom.isAtom(u)
  *  declared over its target (dom/geometry.js, `headerCuts`), as every box following
  *  scrolled content does. `cut: "block"` is for a box standing off its target's side, as a
  *  margin bar does: the frames cut it above and below alone, so a table that scrolls
- *  sideways leaves the bar beside it. `overhangs` says that what the box draws reaches
- *  past its `rect`, as the legend's name does, so it never stands in the document, which
- *  it could lengthen. A box with no target stands where the window holds it. An
+ *  sideways leaves the bar beside it. `overhangs` keeps the box out of the document,
+ *  which a box reaching past its target could lengthen, and on its anchor, which carries
+ *  it where a style moves the target with no mutation a pass could hear, as the legend's
+ *  boxes need. A box with no target stands where the window holds it. An
  *  item's `style` is the rest of what the pass read for its box, written with where it
  *  stands, as a mark's turn or the corners it rounds. It reads every box's geometry and
  *  anchor before it writes any, and the names those anchors need before it gives any,

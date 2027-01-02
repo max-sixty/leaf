@@ -1848,7 +1848,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     flex: none;
   }
   /* The legend is drawn after the chrome's other paint (document-root.js), and stands
-     under it, the aim's name over the tag it repeats. */
+     under it. */
   .lf-legend > .lf-paint-stand {
     z-index: calc(var(--lf-z-page-paint) - 1);
   }
@@ -1857,26 +1857,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     pointer-events: none;
     box-sizing: border-box;
     border: 1px dashed color-mix(in srgb, var(--lf-accent) 55%, transparent);
-  }
-  .lf-legend-tag {
-    position: absolute;
-    left: -1px;
-    bottom: 100%;
-    max-width: 40vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: 0 5px;
-    font: var(--lf-font-small);
-    background: color-mix(in srgb, var(--lf-accent) 12%, var(--lf-card));
-    color: var(--lf-accent);
-    border: 1px solid color-mix(in srgb, var(--lf-accent) 55%, transparent);
-    border-bottom: 0;
-  }
-  /* Select mode's keys name the legend's corners while it stands
-     (annotations/design.js, `picking`). */
-  .lf-legend.lf-picking .lf-legend-tag {
-    visibility: hidden;
   }
   /* Standing in the planes of the box it names (annotations/design.js, `AimLabel`), so
      a scroll carries the two together, in the user's ink the aim's brackets wear. */

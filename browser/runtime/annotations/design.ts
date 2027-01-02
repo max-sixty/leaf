@@ -1,24 +1,19 @@
 /* What Design mode (design-mode.js) draws: its keys, its legend and the aim's label, with
  * the geometry of both. */
 import { invalidate } from "../base/state-atom.js";
-import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { drawnMarkBox, inkedBox, watchCovers } from "../dom/geometry.js";
-import { layoutPx } from "../lib/dom-diff.js";
 import {
   drawStands,
   pageLaidOut,
   paintHomes,
-  placement,
   type SetPaint,
 } from "../readings/target-paint-geometry.js";
 import { Aim } from "./composing/aim.js";
-import { choosingTarget } from "./composing/select-mode.js";
 import { enterDesignMode, isDesignModeActive } from "./design-mode.js";
 import { pageMoved, pageShifted } from "./page-geometry.js";
 import { ADDRESSABLE, isAddressable } from "../readings/anchor-resolution.js";
 import { movesOnlyLeaf } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { tagsDeclaring } from "../state/registry.js";
 import { designName } from "../base/design-readings.js";
 import { reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
@@ -40,9 +35,6 @@ import {
 } from "/vendor/effect.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents, objectSchema } from "../lib/effect-helpers.js";
-import { shifted } from "../lib/rect.js";
-import { overlaps } from "../shared/rect.js";
-import type { Box } from "../base/box.js";
 import { inChrome } from "../base/ui-marks.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
@@ -134,15 +126,11 @@ export const DesignKeys = reportedKeys("DesignKeys", designScopes, ({ command })
 );
 
 // The legend: what is on the page, shown while the mode stands rather than found by
-// hovering. One box per addressable element in the chrome's layer (the stylesheet's
-// .lf-legend-box says what it looks like and why), and on every addressable but a
-// widget's parts the element's name — the words a design comment on it will carry
-// (designName). The parts keep the hairline alone: a board's cards each have an id and
-// each is a target, but a tag on every card names nothing a user can't see and hides
-// what they can. A widget's part is what its declaration says it is — a tag declaring
-// `owners` has a compound owner, and is what the owner is made of — rather than what
-// stands inside a widget: a tab holds a whole page, and every heading and paragraph of
-// that page is the author's, and named.
+// pointing: one box per addressable element in the chrome's layer (the stylesheet's
+// .lf-legend-box says what it looks like and why). The name of what the user is on, the
+// words a design comment on it will carry, stands at the aim (`AimLabel`). Rejected: each
+// element's name at its own box, which on a page of short blocks covered the words the
+// user had come to point at.
 //
 // The legend is a reading of the page, read whole again on every ask that can move it,
 // because a box kept from a previous reading is a claim about a page that has since
@@ -159,22 +147,17 @@ export const DesignKeys = reportedKeys("DesignKeys", designScopes, ({ command })
 // included, and through a sticky offset, a transform or layout that moves its element
 // as well. Only a box whose element is within a screen of where it would show stands,
 // so a legend of a few hundred boxes holds a screenful of anchors, not one for each, the
-// layout cost that took the margin's rows off anchors of their own. A scroll changes
-// only which tags stand inside their box (`pageMoved`).
+// layout cost that took the margin's rows off anchors of their own.
 
 const legendIds = objectIds();
-// What an addressable's box says of it: its key, its id, and its name unless it is a
-// widget's part, read once for each element.
+// What an addressable's box says of it: its key and its id.
 const legendFace = Atom.family((target: Element) =>
   Atom.make(() => ({
     key: `@${legendIds(target)}`,
     for: builtIn(target, "id"),
-    name: tagsDeclaring((e) => e.owners).includes(target.tagName.toLowerCase())
-      ? null
-      : designName(target),
   })),
 );
-// The addressables the legend names while the mode stands, in document order so a
+// The addressables the legend boxes while the mode stands, in document order so a
 // part's box paints over its widget's, each with its face.
 const legendAtom = Atom.make((get) => {
   if (!isDesignModeActive(get)) return [];
@@ -186,7 +169,6 @@ const legendAtom = Atom.make((get) => {
 const LegendFace = Schema.Struct({
   key: Schema.String,
   for: Schema.String,
-  name: Schema.NullOr(Schema.String),
 });
 const LegendFaces = UiAtom.share(
   Atom.make((get) => get(legendAtom).map(({ face }) => face)).pipe(
@@ -212,7 +194,6 @@ const legendPaint = Atom.make((get): SetPaint => {
         .map(({ target, face }) => ({
           node: face.key,
           target,
-          // Its tag hangs off its corner.
           overhangs: true,
           rect: ({ rect }) => ({
             left: rect.left - 1,
@@ -226,7 +207,7 @@ const legendPaint = Atom.make((get): SetPaint => {
   };
 });
 
-// Whether a mutation can move what the legend names. The legend's own writes are
+// Whether a mutation can move what the legend boxes. The legend's own writes are
 // mutations too, inside the chrome, and so is the runtime's paint on page elements: a
 // mark rewrites its classes, in the runtime's namespace, on every repaint, which a shift
 // starts, and the aim, the trace, the rings and the cursor's paint stand in attributes of
@@ -269,114 +250,41 @@ const movesPage = (r: MutationRecord) =>
     authoredClasses(r.oldValue) === authoredClasses(r.target.getAttribute("class"))
   );
 
-// Names that would land on one spot step apart: a suggestion and the block it wraps
-// share a top-left corner, and two tags written there garble both — the longer peeking
-// out past the shorter as fragments of a word nobody wrote. The later tag (document
-// order, so the part's over its widget's) steps away from the corner by tag heights
-// until it stands clear. A tag stands above its box, or inside its corner, unbordered,
-// where the window or a frame cutting the box leaves no room above. Read where the
-// elements and the cuts stand now, on every scroll, since a sticky or fixed element's
-// tag and the tags the page carries past it move apart. Every tag is measured before any
-// is written, since an element's rect read after a write is a layout forced per element.
-// A tag above its box is `tagH` tall.
-function placeTags(
-  named: readonly { target: Element; face: { key: string } }[],
-  tagH: number,
-) {
-  const clips = new Map();
-  const standing = named.flatMap(({ target, face }) => {
-    const tag = legend
-      .node(face.key)
-      ?.querySelector<HTMLElement>(":scope > .lf-legend-tag");
-    if (!tag) return [];
-    const { rect, levels } = placement(target, false, clips);
-    const room = Math.max(
-      0,
-      ...levels.filter(({ axes }) => axes.y).map(({ band }) => band.top),
-    );
-    return [{ tag, rect, room, width: tag.offsetWidth }];
-  });
-  const said: Box[] = [];
-  for (const { tag, rect, room, width } of standing) {
-    const inward = rect.top - 1 - tagH < room;
-    const left = rect.left - 1;
-    const step = inward ? tagH : -tagH;
-    const top = inward ? rect.top - 1 : rect.top - 1 - tagH;
-    let shift = 0;
-    let box: Box = { left, top, right: left + width, bottom: top + tagH };
-    while (said.some((other) => overlaps(box, other))) {
-      box = shifted(box, 0, step);
-      shift += step;
-    }
-    Object.assign(tag.style, {
-      transform: shift ? `translateY(${layoutPx(shift)})` : "",
-      top: inward ? "0" : "",
-      bottom: inward ? "auto" : "",
-      borderWidth: inward ? "0" : "",
-    });
-    said.push(box);
-  }
-}
-
-// What stands beside the boxes while the mode does. It hears the page's mutations, and
-// places the tags in a rendering pass as the page moves and as a draw brings one, its
-// args being the boxes and names the view drew. The aim reads what the pointer is over as
-// the legend comes and as it goes, once the draw that brings or takes it has committed,
-// so the name it shows is read from the page that draw left, not from a view the same act
-// is putting away, as a menu row that turns the mode on is. Under full motion the panel's
-// card that held the row still covers the point as that draw commits, so the aim reads it
-// again each time the chrome's cover moves (dom/geometry.js, `watchCovers`, which the
-// panel's motion announces as it starts and ends), and a pointer left where the row was
-// names what it stands over once the card has gone. The aim and the tags also follow the
-// legend's boxes, since an element changing size can move others without a word.
+// What stands beside the boxes while the mode does. It hears the page's mutations. The aim
+// reads what the pointer is over as the legend comes and as it goes, once the draw that
+// brings or takes it has committed, so the name it shows is read from the page that draw
+// left, not from a view the same act is putting away, as a menu row that turns the mode on
+// is. Under full motion the panel's card that held the row still covers the point as that
+// draw commits, so the aim reads it again each time the chrome's cover moves
+// (dom/geometry.js, `watchCovers`, which the panel's motion announces as it starts and
+// ends), and a pointer left where the row was names what it stands over once the card has
+// gone. The aim also follows the legend's boxes, since an element changing size can move
+// others without a word.
 const readAim = () => invalidate(pageMoved);
-const NameLegend = Mount.make(
-  "Design.names",
-  { args: { homes: Schema.Any, faces: Schema.Array(LegendFace) } },
-  (root: HTMLElement, _first, drawn) =>
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      let frame = 0;
-      // Measured before any tag stands inside its box, which takes its border off.
-      let tagH = 0;
-      const queueTags = () => {
-        frame ||= nextRender(() => {
-          frame = 0;
-          tagH ||=
-            root.querySelector(".lf-legend-tag")?.getBoundingClientRect().height ?? 0;
-          placeTags(registry.get(legendAtom), tagH);
-        });
-      };
-      const mutations = new MutationObserver((records) => {
-        if (records.some(movesPage)) pageShifted();
-      });
-      mutations.observe(document.body, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeOldValue: true,
-        characterData: true,
-      });
-      const stop = [
-        registry.subscribe(pageMoved, queueTags),
-        registry.subscribe(legendPaint, readAim),
-        watchCovers(readAim),
-      ];
-      readAim();
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const end of stop) end();
-          mutations.disconnect();
-          cancelRender(frame);
-          readAim();
-        }),
-      );
-      yield* drawn.pipe(
-        Stream.runForEach(() => Effect.sync(queueTags)),
-        Effect.forkScoped,
-      );
-      return Component.noop;
-    }),
+const WatchPage = Mount.make("Design.page", {}, (root: HTMLElement) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const mutations = new MutationObserver((records) => {
+      if (records.some(movesPage)) pageShifted();
+    });
+    mutations.observe(root.ownerDocument.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeOldValue: true,
+      characterData: true,
+    });
+    const stop = [registry.subscribe(legendPaint, readAim), watchCovers(readAim)];
+    readAim();
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const end of stop) end();
+        mutations.disconnect();
+        readAim();
+      }),
+    );
+    return Component.noop;
+  }),
 );
 // The design name under the pointer, at the aim's top-left corner, in a paint set of its
 // own (readings/target-paint-geometry.js, `paintHomes`), which `AimLabel` draws while
@@ -509,15 +417,10 @@ const AimLabel = Html.component({
       );
   },
 });
-const Choosing = UiAtom.share(
-  Atom.make((get) => choosingTarget(get)),
-  { name: "ChoosingTarget" },
-);
-// The legend's layer: each stand the last pass placed, its boxes in it, each with its
-// element's name where it has one.
+// The legend's layer: each stand the last pass placed, its boxes in it.
 const LegendLayer = Html.component({
   name: "Design.legendLayer",
-  props: Schema.Struct({ faces: Schema.Array(LegendFace), picking: Schema.Boolean }),
+  props: Schema.Struct({ faces: Schema.Array(LegendFace) }),
   model: Schema.Null,
   message: Schema.Never,
   reads: { homes: LegendHomes },
@@ -534,21 +437,15 @@ const LegendLayer = Html.component({
           .key(key)
           .attrs({ class: "lf-legend-box lf-page-paint", "data-lf-for": face.for })
           .onMount(legend.Stand({ key }))
-          .children(
-            face.name === null
-              ? null
-              : h.span.class("lf-legend-tag").children(face.name),
-          )
       );
     };
     return h.div
       .class("lf-ui")
       .attr("aria-hidden", "true")
-      .onMount(NameLegend({ homes: h.reads.homes, faces: h.props.faces }))
+      .onMount(WatchPage())
       .children(
         h.div
           .class("lf-ui lf-legend")
-          .class(h.props.picking && "lf-picking")
           .onMount(legend.Place({ paint: legendPaint }))
           .children(
             drawStands(h, h.reads.homes, (key) => box(key) ?? null, legend.Stand),
@@ -559,15 +456,13 @@ const LegendLayer = Html.component({
 /** Design mode's legend: a box for every addressable element near the window while the
  *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a
  *  screen reader; the mode's announcement and the names under the pointer are the
- *  spoken copy. While Select mode stands, its keys name the boxes' corners, so the
- *  tags step aside (chrome.css, `.lf-picking`). */
+ *  spoken copy. */
 export const DesignLegend = Html.component({
   name: "DesignLegend",
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     on: DesignMode,
-    picking: Choosing,
     faces: LegendFaces,
   },
 }).make({
@@ -580,7 +475,7 @@ export const DesignLegend = Html.component({
         ? [
             LegendLayer(h, {
               key: "legend",
-              props: { faces: h.reads.faces, picking: h.reads.picking },
+              props: { faces: h.reads.faces },
             }),
             AimLabel(h, { key: "aim" }),
           ]

@@ -10,7 +10,6 @@ import {
   chooseByKeyboard,
   COMMENT_FIELD,
   lastComment,
-  legendFor,
   openSource,
   SELECT_HINT,
   walkTargets,
@@ -41,12 +40,9 @@ for (const [mode, route] of [
     if (mode === "draw")
       await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
     if (mode === "design") {
-      const tag = legendFor(page, "subject").locator(".lf-legend-tag");
-      await expect(tag).toBeHidden();
       await page.keyboard.press("Escape");
       await expect(hints).toHaveCount(0);
       await expectDesignMode(page);
-      await expect(tag).toBeVisible();
       await page.keyboard.press("s");
       await expect(hints.first()).toBeVisible();
     }
@@ -91,14 +87,10 @@ test("Escape from Select mode inside Design mode leaves Design mode", async ({
   const hints = page.locator(SELECT_HINT);
   await expect(hints.first()).toBeVisible();
   await expect(mode).not.toHaveText("Design");
-  // The legend stands under the hints, its tags stepping aside for them.
-  const legend = page.locator(".lf-legend");
-  await expect(legend).toHaveClass(/lf-picking/);
   await page.keyboard.press("Escape");
   await expect(hints).toHaveCount(0);
   await expectDesignMode(page);
   await expect(mode).toHaveText("Design");
-  await expect(legend).not.toHaveClass(/lf-picking/);
 });
 
 /** Give each element `hosts` names an open shadow root whose box scrolls what is slotted

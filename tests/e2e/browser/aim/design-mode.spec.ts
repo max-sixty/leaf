@@ -70,18 +70,14 @@ test("Design mode comments on what a press lands on and nothing else", async ({
   await page.keyboard.press("Escape");
   await expectDesignMode(page);
 
-  // The legend names every item but a widget's parts, which wear the hairline alone and
-  // are named under the pointer.
+  // The legend boxes every item, and names only the one under the pointer.
   await expect(legendFor(page, "t")).toBeVisible();
   expect(new Set(await legendIds(page))).toEqual(
     new Set(
       await page.locator("main [id]").evaluateAll((nodes) => nodes.map(({ id }) => id)),
     ),
   );
-  const tagOf = (id: string) => legendFor(page, id).locator(".lf-legend-tag");
-  await expect(tagOf("approach")).toHaveText("lf-options · approach");
-  await expect(tagOf("t")).toHaveText("heading · t");
-  await expect(tagOf("opt-shim")).toHaveCount(0);
+  await expect(legendFor(page, "t")).toHaveText("");
   await page.waitForFunction(legendStands);
 
   await option.hover();

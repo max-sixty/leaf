@@ -40,7 +40,6 @@ test.use({ watchShifts: false });
 const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 
 const INSPECT = ".lf-inspect-tag";
-const tagOf = (page: Page, id: string) => legendFor(page, id).locator(".lf-legend-tag");
 
 test("the legend tracks a height-only page reflow", async ({ page, serve }) => {
   // A block with no id growing above a target moves the target without changing its size
@@ -158,49 +157,9 @@ test("the legend reads no style in a closed tab", async ({ page, serve }) => {
   await expect(legendFor(page, "closed-words")).toHaveCSS("border-radius", "6px");
 });
 
-/** The pairs of the legend's drawn tags that stand over each other by more than `slack`. */
-const overlappingTags = (page: Page, slack: number) =>
-  page.evaluate((by) => {
-    const tags = [...document.querySelectorAll(".lf-legend-tag")]
-      .filter((tag) => tag.checkVisibility())
-      .map((tag) => ({
-        words: tag.textContent,
-        at: tag.getBoundingClientRect(),
-      }));
-    return tags.flatMap((one, i) =>
-      tags
-        .slice(i + 1)
-        .filter(
-          ({ at }) =>
-            one.at.left < at.right - by &&
-            at.left < one.at.right - by &&
-            one.at.top < at.bottom - by &&
-            at.top < one.at.bottom - by,
-        )
-        .map((other) => [one.words, other.words]),
-    );
-  }, slack);
-
-test("two names at one corner step apart", async ({ page, serve }) => {
-  // The paragraph's margin collapses out of the section, so both share a corner.
-  await openSource(
-    page,
-    serve,
-    leafPage(
-      "corner",
-      '<h1 id="t">Corner</h1><section id="wrap">' +
-        `<p id="inner">The section's first block starts at its corner.</p></section>`,
-    ),
-  );
-  await page.keyboard.press("l");
-  await expect(tagOf(page, "wrap")).toBeVisible();
-  await expect(tagOf(page, "inner")).toBeVisible();
-  expect(await overlappingTags(page, 1)).toEqual([]);
-});
-
 test("the legend follows a size nothing else reports", async ({ page, serve }) => {
   // The rule changes no markup, and the pane keeps the body's size, so only the block's
-  // own size says that the paragraph under it has moved up beneath its name.
+  // own size says that the paragraph under it has moved up.
   await openSource(
     page,
     serve,
@@ -212,8 +171,7 @@ test("the legend follows a size nothing else reports", async ({ page, serve }) =
     ).replace("</head>", "<style>#block { height: 100px; }</style></head>"),
   );
   await enterDesignMode(page);
-  await expect(tagOf(page, "block")).toBeVisible();
-  await expect(tagOf(page, "under")).toBeVisible();
+  await expect(legendFor(page, "block")).toHaveCSS("height", "102px");
   await page.evaluate(() => {
     for (const sheet of document.styleSheets)
       for (const rule of sheet.cssRules)
@@ -222,7 +180,6 @@ test("the legend follows a size nothing else reports", async ({ page, serve }) =
   });
   await expect(page.locator("#block")).toHaveCSS("height", "4px");
   await expect(legendFor(page, "block")).toHaveCSS("height", "6px");
-  await expect.poll(() => overlappingTags(page, 1)).toEqual([]);
 });
 
 // A sticky bar, a fixed bar, and a popover's content: three boxes that do not move with
@@ -238,22 +195,6 @@ const OFF_FLOW_PAGE = leafPage(
     "<p id='inpop'>Inside the popover.</p></div>" +
     rep(40, (i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`),
 );
-
-test("legend tags step apart as the page slides under a sticky bar", async ({
-  page,
-  serve,
-}) => {
-  await openSource(page, serve, OFF_FLOW_PAGE, 1280, 720);
-  await enterDesignMode(page);
-  await expect(tagOf(page, "nav")).toBeVisible();
-  const met: unknown[] = [];
-  for (let step = 0; step < 60; step += 1) {
-    await page.evaluate(() => document.scrollingElement!.scrollBy(0, 4));
-    await rendered(page);
-    met.push(...(await overlappingTags(page, 0.5)));
-  }
-  expect(met).toEqual([]);
-});
 
 test("each legend box stays on what it names without a pass", async ({
   page,
@@ -537,8 +478,7 @@ for (const [mode, scroller] of [
         frames.get(key)!.add(write.step);
       }
     }
-    // A state the scroll changes is written only where the scroll crosses it, as a tag
-    // steps clear of a neighbor crossing beside it, so paint may take a share of frames.
+    // A state the scroll changes is written only where the scroll crosses it, so paint may take a share of frames.
     expect(
       [...frames].flatMap(([key, on]) =>
         on.size > Math.max(2, GESTURE_FRAMES / 3)
@@ -624,7 +564,7 @@ for (const paint of ["inspect", "legend"]) {
         // The aim's fill would tint the color the frames are read for.
         `<style>#pane-target { background:${SUBJECT_MARK};` +
           ` --lf-mark:transparent; } ${follower}` +
-          ".lf-legend-tag { display: none; }</style></head>",
+          "</style></head>",
       ),
       1280,
       720,

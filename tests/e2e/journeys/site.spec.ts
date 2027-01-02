@@ -41,7 +41,11 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
-import { consumeBrowserErrors, takeBrowserErrors } from "../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  drainBrowserErrors,
+  takeBrowserErrors,
+} from "../harness/watches.ts";
 import { expect, failedLoad, siteTest as test } from "./site-helpers.ts";
 import { pressSampleControl } from "../browser/sample-reading-helpers.ts";
 
@@ -1052,13 +1056,17 @@ test("a document on a dead release asks for one replacement", async ({
   expect(documents[1]).toContain("_leaf-recovered");
   expect(await page.evaluate(() => location.href)).not.toContain("_leaf-recovered");
   await expect(banner).toBeVisible();
-  await page.close();
-  await consumeBrowserErrors(page, (problem) => {
+  const refused: Parameters<typeof consumeBrowserErrors>[1] = (problem) => {
     const failed = failedLoad(problem);
     if (!failed) return false;
     const pathname = new URL(failed).pathname;
     return /\/(leaf\.js|first-paint\.js|registry\.json)$/.test(pathname);
-  });
+  };
+  // Firefox can report a refused file after the page has said so, and a closed page
+  // reports nothing more.
+  await consumeBrowserErrors(page, refused);
+  await page.close();
+  drainBrowserErrors(page, refused);
 });
 
 test("a page that starts after a fault takes its notice back and stops probing", async ({

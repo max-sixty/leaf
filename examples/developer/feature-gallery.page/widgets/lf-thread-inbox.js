@@ -36,7 +36,7 @@ import {
   ThreadAction,
   readThreads,
 } from "/runtime/leaf.js";
-import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 
 const ReactionChoice = Schema.Struct({
@@ -106,11 +106,11 @@ export const StartBox = Html.component({
   },
   view: (h, model) =>
     h.form
-      .attrs(offerAttributes("form", "start-form"))
+      .attrs(controlAttributes("form", "start-form"))
       .on("submit", StartBoxMessage.Submitted(), { preventDefault: true })
       .children(
         h.input
-          .attrs(offerAttributes("input"))
+          .attrs(controlAttributes("input"))
           .attr("type", "text")
           .attr("aria-label", "New inbox thread")
           .attr("placeholder", "Start a new thread…")
@@ -176,13 +176,13 @@ export const ReplyBox = Html.component({
     const { thread, commentable } = h.props;
     const draft = model.drafts[thread] ?? "";
     return h.form
-      .attrs(offerAttributes("form", "reply-form"))
+      .attrs(controlAttributes("form", "reply-form"))
       .on("submit", ReplyBoxMessage.Submitted({ thread }), {
         preventDefault: true,
       })
       .children(
         h.input
-          .attrs(offerAttributes("input"))
+          .attrs(controlAttributes("input"))
           .attr("type", "text")
           .attr("aria-label", "Reply to thread")
           .attr("placeholder", "Write a reply…")
@@ -319,7 +319,7 @@ export const TurnRow = Html.component({
       turn.contentVersion !== null &&
       turn.contentVersion !== conflict.base;
     return h.div.style({ display: "contents" }).children(
-      h.div.attrs(offerAttributes("div", "turn-head")).children(
+      h.div.attrs(controlAttributes("div", "turn-head")).children(
         h.span.class("turn-author").children(turn.label),
         conflict !== null
           ? h.span
@@ -335,12 +335,12 @@ export const TurnRow = Html.component({
       ),
       editing !== null
         ? h.form
-            .attrs(offerAttributes("form", "edit-form"))
+            .attrs(controlAttributes("form", "edit-form"))
             .on("submit", TurnRowMessage.SavedEdit(), { preventDefault: true })
             .children(
               h.textarea
                 .ref(EditFieldRef)
-                .attrs(offerAttributes("textarea"))
+                .attrs(controlAttributes("textarea"))
                 .attr("aria-label", "Edit message")
                 .prop("value", editing.text)
                 .on("input", ({ value }) => TurnRowMessage.TypedEdit({ text: value })),
@@ -357,7 +357,7 @@ export const TurnRow = Html.component({
               ),
             )
         : h.p.class("turn-body").children(turn.text),
-      h.div.attrs(offerAttributes("div", "turn-foot")).children(
+      h.div.attrs(controlAttributes("div", "turn-foot")).children(
         turn.author === "user" &&
           turn.contentVersion !== null &&
           commentable &&
@@ -498,11 +498,11 @@ export const ThreadInbox = Html.component({
           ),
         )
         .children(
-          h.div.attrs(offerAttributes("div", "head")).children(
-            h.div.attrs(offerAttributes("div", "head-meta")).children(
-              h.h4.attrs(offerAttributes("h4")).children("Headless inbox"),
+          h.div.attrs(controlAttributes("div", "head")).children(
+            h.div.attrs(controlAttributes("div", "head-meta")).children(
+              h.h4.attrs(controlAttributes("h4")).children("Headless inbox"),
               h.span
-                .attrs(offerAttributes("span", "counts"))
+                .attrs(controlAttributes("span", "counts"))
                 .children(`${openCount} open · ${resolvedCount} resolved`),
               holding
                 ? h.button
@@ -517,16 +517,16 @@ export const ThreadInbox = Html.component({
               onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
             }),
           ),
-          h.div.attrs(offerAttributes("div", "panes")).children(
+          h.div.attrs(controlAttributes("div", "panes")).children(
             h.ul
-              .attrs(offerAttributes("ul", "list"))
+              .attrs(controlAttributes("ul", "list"))
               .attr("aria-label", "Inbox threads")
               .children(
                 threads.length
                   ? threads.map((thread) =>
                       h.li
                         .key(thread.key)
-                        .attrs(offerAttributes("li"))
+                        .attrs(controlAttributes("li"))
                         .children(
                           h.button
                             .attrs(buttonAttributes("word", "", thread.title))
@@ -551,18 +551,18 @@ export const ThreadInbox = Html.component({
                   : [
                       h.li
                         .key("empty")
-                        .attrs(offerAttributes("li"))
+                        .attrs(controlAttributes("li"))
                         .children(h.p.class("empty").children("No conversations yet.")),
                     ],
               ),
             selected
               ? h.div
                   .key("detail")
-                  .attrs(offerAttributes("div", "detail"))
+                  .attrs(controlAttributes("div", "detail"))
                   .children(
-                    h.div.attrs(offerAttributes("div", "detail-head")).children(
+                    h.div.attrs(controlAttributes("div", "detail-head")).children(
                       h.strong.children(selected.title),
-                      h.div.attrs(offerAttributes("div", "detail-actions")).children(
+                      h.div.attrs(controlAttributes("div", "detail-actions")).children(
                         h.button
                           .attrs(buttonAttributes("word", "", "Open in Leaf"))
                           .on(
@@ -590,13 +590,13 @@ export const ThreadInbox = Html.component({
                       ),
                     ),
                     h.ol
-                      .attrs(offerAttributes("ol", "turns"))
+                      .attrs(controlAttributes("ol", "turns"))
                       .attr("aria-label", "Messages")
                       .children(
                         selected.turns.map((turn) =>
                           h.li
                             .key(turnKey(selected.key, turn.key))
-                            .attrs(offerAttributes("li", "turn"))
+                            .attrs(controlAttributes("li", "turn"))
                             .attr("data-turn", turn.key)
                             .children(h.children.rows(turnKey(selected.key, turn.key))),
                         ),
@@ -608,7 +608,7 @@ export const ThreadInbox = Html.component({
                   )
               : h.div
                   .key("detail-empty")
-                  .attrs(offerAttributes("div", "detail"))
+                  .attrs(controlAttributes("div", "detail"))
                   .children(
                     h.p
                       .class("empty")

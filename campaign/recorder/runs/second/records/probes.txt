@@ -1,0 +1,179 @@
+firefox  board-none 0 held | col-defer, 1 recorded
+firefox  board-none 1 held | col-defer, 1 recorded
+firefox  board-none 2 held | col-defer, 1 recorded
+firefox  board-none 3 held | col-defer, 1 recorded
+firefox  board-before 0 held | col-defer, 1 recorded
+firefox  board-before 1 held | col-defer, 1 recorded
+firefox  board-before 2 held | col-defer, 1 recorded
+firefox  board-before 3 held | col-defer, 1 recorded
+firefox  board-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"25b03c37213107c1093f177e5f3bed9266dac9d61c08553125fe02b4e38e3255","state":{"since":{"key":
+firefox  board-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"14484bdedacda9a7b20e38291d928b9ffe05c9dc394cf63dec46362e6768acb4","state":{"since":{"key":
+firefox  board-mid-same-column 2 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"0151cb54b8451f6354dddc59973ea5b6087125ffee76bc8aba79f25a9adf405d","state":{"since":{"key":
+firefox  board-mid-same-column 3 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"941b77c276bcba1b94a5b4f6fa5f7dcb076fce9f7c8b53ad6d57d6184c915308","state":{"since":{"key":
+firefox  board-mid-other-column 0 held | col-defer, 1 recorded
+firefox  board-mid-other-column 1 held | col-defer, 1 recorded
+firefox  board-mid-other-column 2 held | col-defer, 1 recorded
+firefox  board-mid-other-column 3 held | col-defer, 1 recorded
+firefox  board-mid-card-taken-out 0 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"6bb53a7dcc68230c97fae68e5a0b291ddaeb141d178073466ec967c5e642b106","stat
+firefox  board-mid-card-taken-out 1 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"fd3b6bc0a27516dfe7e71a8751c6f45051ac7c862dc9abad60ed5cd543c29179","stat
+firefox  board-mid-card-taken-out 2 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"9cc216bab3ee57c23db6372fbb45afbb41abef146cc88ce6d562d3541b0623fb","stat
+firefox  board-mid-card-taken-out 3 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"142d119b70902af3f7aa1ec711993bcb2fa0336194eb7f3d48c6654e191b1235","stat
+firefox  board-mid-words-only 0 held | col-defer, 1 recorded, Leaf says «»
+firefox  board-mid-words-only 1 held | col-defer, 1 recorded, Leaf says «»
+firefox  board-mid-words-only 2 held | col-defer, 1 recorded, Leaf says «»
+firefox  board-mid-words-only 3 held | col-defer, 1 recorded, Leaf says «»
+firefox  board-keys-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"793fba4669f80a1e2e34d98811d04a9a89754cfa86381fc3d08c9b45b58cc313","state":{"since":{"
+firefox  board-keys-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"69e095f7e6a24a1bcc711432d901a5dc42122a91b531afc2a996825620159936","state":{"since":{"
+firefox  board-keys-mid-same-column 2 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"810401483a3c2fe78e659718c343dfc3e3a95a4852d8918a357b0ae214204207","state":{"since":{"
+firefox  board-keys-mid-same-column 3 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"3766fe84725a36361ed56efb8d411f39954a6ef958e43b72ed6859f78ece28a1","state":{"since":{"
+firefox  board-keys-none 0 held | col-defer, 1 recorded
+firefox  board-keys-none 1 held | col-defer, 1 recorded
+firefox  board-keys-none 2 held | col-defer, 1 recorded
+firefox  board-keys-none 3 held | col-defer, 1 recorded
+firefox  board-as-dropped 0 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"c3aed889f616b8f3fb9051cc46f5ce7226e757884a1c9c22f7b1be17e3c0a3ce","state":{"sin
+firefox  board-as-dropped 1 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"b55c46bd723df612fc173ccfd923f71a03d05320ac286f49ec32e4e5fcb39d08","state":{"sin
+firefox  board-as-dropped 2 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"d3440c7129c2f20b636a849a8f2aff6b5132d6462f572723e1ea779bf5487d28","state":{"sin
+firefox  board-as-dropped 3 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"378be63bb1498fb7381128195092a6355383a9b3956b8264b000f42016b5bfce","state":{"sin
+chromium  board-none 0 held | col-defer, 1 recorded
+chromium  board-none 1 held | col-defer, 1 recorded
+chromium  board-none 2 held | col-defer, 1 recorded
+chromium  board-none 3 held | col-defer, 1 recorded
+chromium  board-before 0 held | col-defer, 1 recorded
+chromium  board-before 1 held | col-defer, 1 recorded
+chromium  board-before 2 held | col-defer, 1 recorded
+chromium  board-before 3 held | col-defer, 1 recorded
+chromium  board-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"82bb91827e22b68e9c5f7aa5dc0dfa1acaea3a6af65bc24b4513d7ef52346fc5","state":{"since":{"key"
+chromium  board-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"543f263fc7b9aacdad1cf266d555b2f2b7a4315f7be9183bc3989dbfdf3130ac","state":{"since":{"key"
+chromium  board-mid-same-column 2 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"efd2c3b8da6c42f23ed137e4a44a6c25c43aa4865725ec976067062b8454c342","state":{"since":{"key"
+chromium  board-mid-same-column 3 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"2af7518a1e3701c7f1257a23d15eba20395193bdfeda39ff15548b82cc2f5274","state":{"since":{"key"
+chromium  board-mid-other-column 0 held | col-defer, 1 recorded
+chromium  board-mid-other-column 1 held | col-defer, 1 recorded
+chromium  board-mid-other-column 2 held | col-defer, 1 recorded
+chromium  board-mid-other-column 3 held | col-defer, 1 recorded
+chromium  board-mid-card-taken-out 0 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"6d8abdb1ec9de12da436d337ff73e17888d56ce797225eba819751782d8d8559","sta
+chromium  board-mid-card-taken-out 1 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"dd72a78671f459368d61f32c35368e237281f8198ac958f695c8cb1e4fabfafa","sta
+chromium  board-mid-card-taken-out 2 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"e595ff5ba55b095e30501f74ee6db45dd3eda5307b695d661fba50a9ca7d3ab5","sta
+chromium  board-mid-card-taken-out 3 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"b168924bdf934349bf68d31023c7752aa81759c22420da8e40bcf0d6fefd6e56","sta
+chromium  board-mid-words-only 0 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-mid-words-only 1 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-mid-words-only 2 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-mid-words-only 3 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-keys-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"27817c687c69d3ddf92f7cff89e753115bf28772798b01eab7fa570b9583b8df","state":{"since":{
+chromium  board-keys-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"7c84eac4636fe86cad3892443e4ecf982c4480ac677044d236e75cbb4269c718","state":{"since":{
+chromium  board-keys-mid-same-column 2 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"43e35ef7bcd707b2102cedebe48270d80df079241844ddea9f3ce94504136497","state":{"since":{
+chromium  board-keys-mid-same-column 3 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"817e989fb8d459aafc7a3813ea520e7328202b258ded0ba6cbfb7fe579e96186","state":{"since":{
+chromium  board-keys-none 0 held | col-defer, 1 recorded
+chromium  board-keys-none 1 held | col-defer, 1 recorded
+chromium  board-keys-none 2 held | col-defer, 1 recorded
+chromium  board-keys-none 3 held | col-defer, 1 recorded
+chromium  board-as-dropped 0 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-as-dropped 1 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-as-dropped 2 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-as-dropped 3 held | col-defer, 1 recorded, Leaf says «»
+webkit  board-none 0 held | col-defer, 1 recorded
+webkit  board-none 1 held | col-defer, 1 recorded
+webkit  board-none 2 held | col-defer, 1 recorded
+webkit  board-none 3 held | col-defer, 1 recorded
+webkit  board-before 0 held | col-defer, 1 recorded
+webkit  board-before 1 held | col-defer, 1 recorded
+webkit  board-before 2 held | col-defer, 1 recorded
+webkit  board-before 3 held | col-defer, 1 recorded
+webkit  board-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"a3b0a6066730db50fd1da81f88ff3c84460403c41d123113ba8f0b8cb70b3f0d","state":{"since":{"key":"
+webkit  board-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"882b1ea0522abb3128994b34108d4069c67320ac1215ef21dbf83ed3260b6fc3","state":{"since":{"key":"
+webkit  board-mid-same-column 2 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"3f9b76ac87c869992653cdf1e9a21f6c9c46bf1fd51285416a3090e6ff9dca5f","state":{"since":{"key":"
+webkit  board-mid-same-column 3 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"1d57882ab35880ff2929595f7a461cc7a6e4b44da1c85171c0c9922485cc9ec6","state":{"since":{"key":"
+webkit  board-mid-other-column 0 held | col-defer, 1 recorded
+webkit  board-mid-other-column 1 held | col-defer, 1 recorded
+webkit  board-mid-other-column 2 held | col-defer, 1 recorded
+webkit  board-mid-other-column 3 held | col-defer, 1 recorded
+webkit  board-mid-card-taken-out 0 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"91ad433eee2074b7997ce051da0714b11ef10ba329b74a486f3c47c20c52b7fa","state
+webkit  board-mid-card-taken-out 1 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"a069e89052ee67a7eae22d39fe34d9cc8a3c126f15004e7004d3dc9fca5916af","state
+webkit  board-mid-card-taken-out 2 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"88264761ff72b658ae096be946e37d649ee217405545447684c0cc22b7a5484f","state
+webkit  board-mid-card-taken-out 3 BAD | col-repro, 0 recorded, Leaf says «» 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"595ab46f16a5413affaa81645bb10b40c997da9635d6b91d4d443d58ca1fb572","state
+webkit  board-mid-words-only 0 held | col-defer, 1 recorded, Leaf says «»
+webkit  board-mid-words-only 1 held | col-defer, 1 recorded, Leaf says «»
+firefox  a-draft-rewritten-beside-the-one-in-hand 0 held | [[11063,"shown"]]
+firefox  a-draft-rewritten-beside-the-one-in-hand 1 held | [[10428,"shown"]]
+firefox  a-draft-rewritten-beside-the-one-in-hand 2 held | [[9278,"shown"]]
+firefox  board-mid-other-column 0 held | col-defer, 1 recorded
+firefox  board-mid-card-taken-out 0 LOST the revision changed nothing | 
+firefox  board-mid-words-only 0 held | col-defer, 1 recorded, Leaf says «»
+firefox  board-keys-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"5772df22387ea603212171a8b8ebc0d145c8a8965dd369ea723093333dc56ac1","state":{"since":{"
+firefox  board-keys-none 0 held | col-defer, 1 recorded
+firefox  board-as-dropped 0 held | col-defer, 1 recorded, Leaf says «»
+chromium  board-none 0 held | col-defer, 1 recorded
+chromium  board-none 1 held | col-defer, 1 recorded
+chromium  board-before 0 held | col-defer, 1 recorded
+chromium  board-before 1 held | col-defer, 1 recorded
+chromium  board-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"667990ed60d6960eba0831cbbbaaf910d668e84e5bc381969489606c08ca30d5","state":{"since":{"key"
+chromium  board-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"59d66e9b1cb2a5ea3f35eab7a0043c98d26a509e50da267c1a286443526d6c3a","state":{"since":{"key"
+chromium  board-mid-other-column 0 held | col-defer, 1 recorded
+chromium  board-mid-other-column 1 held | col-defer, 1 recorded
+firefox  board-none 0 held | col-defer, 1 recorded
+firefox  board-none 1 held | col-defer, 1 recorded
+firefox  board-before 0 held | col-defer, 1 recorded
+firefox  board-before 1 held | col-defer, 1 recorded
+firefox  board-mid-same-column 0 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"6f7ff1384eeda64982268326162ce21afb4d4d4cd2ba12b49de30882eab8fb48","state":{"since":{"key":
+firefox  board-mid-same-column 1 BAD | col-repro, 0 recorded 400 {"ok":false,"error":"The page changed while I moved this; move it again","findings":[{"code":"stale-move","severity":"error","values":{"kind":"action","verb":"move","widget":"release-board","revision":1,"newest":2,"container":"col-defer"}}],"final":true,"attempt":"d51d9d4b1d5687138ca567e60e67c1dc14cd088558545837fd30634237223a32","state":{"since":{"key":
+firefox  board-mid-other-column 0 held | col-defer, 1 recorded
+firefox  board-mid-other-column 1 held | col-defer, 1 recorded
+firefox  comment-sent-with-the-network-gone 0 held | 1 recorded; while away: lf-ui «Thread for “9-metre limit.”»
+firefox  answer-given-with-the-network-gone 0 held | scan-2,tapes-1
+firefox  loaded-again-with-a-reply-begun 0 BAD | «Then two it isgi», card leaf-text «Reply», lf-ui «Thread for “9-metre limit.”»; bar «Codex awaits 1»
+firefox  loaded-again-with-a-draft-begun 0 BAD | ,So far We have £16,200 in the bank from  → «So far giWe have £16,200 in th»
+firefox  loaded-again-with-something-else-begun 0 held | Anyone who asks ; «Anyone who asksgi», chrome leaf-text «Something else», 
+firefox  ticks-as-options-change-then-done 0 held | [["mark",["s-one"]],["mark",["s-one","s-two"]],["choose",["s-one","s-two"]]]
+firefox  a-suggestion-rewritten-as-accept-is-held 0 held | {"outcome":"accept"}; the page reads «ange
+Rain came through in twelve places last winter.»
+firefox  undo-after-the-agent-has-acted 0 held | undo
+firefox  c-after-an-answer 0 BAD | 0ms: page lf-option#scan-1 «Scan th → panel leaf-text «Comment on the page» ; 250ms: page lf-option#tapes-1 «Copy a → panel leaf-text «Comment on the page» ; 1200ms: page lf-option#names-1 «Show f → panel leaf-text «Comment on the page»
+chromium  near-keys-rolled-over 0 held | «okmmmmm»
+chromium  near-keys-rolled-over 1 held | «okmmmmm»
+chromium  near-press-let-go-outside 0 held | 3 digits, then 3; «Codex awaits Next question q 1» → «Codex awaits Next question q 1»
+chromium  near-press-let-go-outside 1 held | 3 digits, then 3; «Codex awaits Next question q 1» → «Codex awaits Next question q 1»
+chromium  near-link-pressed-twice-slowly 0 held | scrolled to 1855 both times
+chromium  near-link-pressed-twice-slowly 1 held | scrolled to 1855 both times
+chromium  near-toggle-twice-slowly 0 BAD | 7 recorded
+chromium  near-toggle-twice-slowly 1 BAD | 7 recorded
+chromium  near-a-word-doubled-clicked 0 BAD | «» 
+chromium  near-a-word-doubled-clicked 1 BAD | «» 
+firefox  near-keys-rolled-over 0 held | «okmmmmm»
+firefox  near-keys-rolled-over 1 held | «okmmmmm»
+firefox  near-press-let-go-outside 0 held | 3 digits, then 3; «Codex awaits Next question q 1» → «“Ten questions about the choir»
+firefox  near-press-let-go-outside 1 held | 3 digits, then 3; «Codex awaits Next question q 1» → «“Ten questions about the choir»
+firefox  near-link-pressed-twice-slowly 0 held | scrolled to 1857 both times
+firefox  near-link-pressed-twice-slowly 1 held | scrolled to 1857 both times
+firefox  near-toggle-twice-slowly 0 BAD | 7 recorded
+firefox  near-toggle-twice-slowly 1 BAD | 7 recorded
+firefox  near-a-word-doubled-clicked 0 BAD | «» 
+firefox  near-a-word-doubled-clicked 1 BAD | «» 
+chromium touch option-added-above-the-one-aimed-at 0 BAD | the option moved 65 px; recorded where-0
+chromium touch option-added-above-the-one-aimed-at 1 BAD | the option moved 65 px; recorded where-0
+chromium touch option-added-above-the-one-aimed-at 2 BAD | the option moved 65 px; recorded where-0
+chromium  option-added-above-the-one-aimed-at 0 held | the option moved 0 px; recorded where-2
+chromium  option-added-above-the-one-aimed-at 1 held | the option moved 0 px; recorded where-2
+chromium  option-added-above-the-one-aimed-at 2 held | the option moved 0 px; recorded where-2
+firefox  option-added-above-the-one-aimed-at 0 held | the option moved 0 px; recorded where-2
+firefox  option-added-above-the-one-aimed-at 1 held | the option moved 0 px; recorded where-2
+firefox  option-added-above-the-one-aimed-at 2 held | the option moved 0 px; recorded where-2
+webkit touch option-added-above-the-one-aimed-at 0 BAD | the option moved 65 px; recorded where-0
+webkit touch option-added-above-the-one-aimed-at 1 BAD | the option moved 65 px; recorded where-0
+firefox  reply-as-agent-resolves 0 held | «Then two it is, and we come back by the top road.», card leaf-text «Reply», lf-ui «Thread for “9-metre limit.”»
+firefox  reply-as-thread-moves 0 held | «Then two it is, and we come back by the top road.», card leaf-text «Reply», lf-ui «Thread for “9-metre limit.”»
+firefox  reply-as-passage-goes 0 held | «Then two it is, and we come back by the top road.», panel leaf-text «Reply to The lane’s length limit»,  | panel thread
+firefox  reply-as-retitled-and-question 0 held | «Then two it is, and we come back by the top road.», card leaf-text «Reply», lf-ui «Thread for “9-metre limit.”»
+firefox  editing-as-reply-lands 0 held | «Is the lane really that tight? The bin lorry gets down it too.», card leaf-text «Edit message: Is the lane really t, lf-ui «Thread for “9-metre limit.”»
+firefox  picker-open-as-reply-lands 0 held | moved 0; recorded reply 👍
+firefox  words-of-a-message-selected-as-reply-lands 0 held | «t is. The sign says 9 metre» → «t is. The sign says 9 metre»
+firefox  scrolled-up-in-a-thread-as-reply-lands 0 held | Me
+just now
+
+Is the lane reall,43 → Me
+just now
+
+Is the lane reall,43
+firefox  something-else-as-options-change 0 held | «Anyone, once the person in it has said yes.», chrome leaf-text «Something else», ; {"value":[],"words":["Anyone, once the person in it has said yes."]}
+firefox  comment-as-its-paragraph-folds 0 held | «Could we weigh both sides?», box leaf-text#lf-comment-field «Comment on “where , lf-ui «Respond to “where the honey is.”»
+firefox  answer-then-comment-at-once 0 held | «And the» panel leaf-text «Comment on the page»; 1 recorded
+firefox  two-sent-in-a-breath 0 held | «Second, and more.», card leaf-text «Reply», lf-ui «Thread for “9-metre limit.”»
+chromium touch row-commented-on-by-touch 0 BAD | 12.15: Lunch on the@373 ; Parents: Lunch on the@276 ; First two groups: clear ; Class teachers: clear

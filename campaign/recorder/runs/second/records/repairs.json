@@ -1,0 +1,1129 @@
+{
+"before chromium": [
+{
+"name": "double click on Resolve, words unsent",
+"bad": true,
+"says": "resolve,reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": true,
+"says": "reopen,resolve"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "answers by 1 links: 0"
+},
+{
+"name": "double click on a page's toggle",
+"bad": true,
+"says": "action:renewed,action:renewed"
+},
+{
+"name": "undo right after Reopen",
+"bad": true,
+"says": "nothing"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": true,
+"says": "out of sight"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": true,
+"says": "nothing; menu false"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": true,
+"says": "body; 1 → nothing"
+},
+{
+"name": "double click on a deck's option",
+"bad": true,
+"says": "body"
+},
+{
+"name": "the circle beside Something else",
+"bad": true,
+"says": "chrome leaf-text «Someth → body → body"
+},
+{
+"name": "Done counted early",
+"bad": true,
+"says": "3 4 3"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": true,
+"says": "contrast 1.2"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": true,
+"says": "84 → -809"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": true,
+"says": "0|Codex awaits Next question q 1 / 3|Codex awaits Comment… c 1 / 0|Codex awaits 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "c held",
+"bad": true,
+"says": "«cccccccc» then «cccccccccocoon»"
+},
+{
+"name": "/ held",
+"bad": true,
+"says": "«////////»"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 25,25,3 px of its row"
+}
+],
+"before webkit": [
+{
+"name": "double click on Resolve, words unsent",
+"bad": true,
+"says": "resolve,reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": true,
+"says": "reopen,resolve"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "answers by 1 links: 0"
+},
+{
+"name": "double click on a page's toggle",
+"bad": true,
+"says": "action:renewed,action:renewed"
+},
+{
+"name": "undo right after Reopen",
+"bad": true,
+"says": "nothing"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": true,
+"says": "out of sight"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": true,
+"says": "nothing; menu false"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": true,
+"says": "body; 1 → nothing"
+},
+{
+"name": "double click on a deck's option",
+"bad": true,
+"says": "body"
+},
+{
+"name": "the circle beside Something else",
+"bad": true,
+"says": "chrome leaf-text «Someth → body → body"
+},
+{
+"name": "Done counted early",
+"bad": true,
+"says": "3 4 3"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": true,
+"says": "contrast 1.2"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": true,
+"says": "84 → -1999"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": true,
+"says": "0|Codex awaits Next question q 1 / 3|Codex awaits Comment… c 1 / 0|Codex awaits 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "c held",
+"bad": true,
+"says": "«cccccccc» then «cccccccccocoon»"
+},
+{
+"name": "/ held",
+"bad": true,
+"says": "«////////»"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 24,24,3 px of its row"
+}
+],
+"before firefox": [
+{
+"name": "double click on Resolve, words unsent",
+"bad": true,
+"says": "resolve,reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": true,
+"says": "reopen,resolve"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "answers by 1 links: 0"
+},
+{
+"name": "double click on a page's toggle",
+"bad": true,
+"says": "action:renewed,action:renewed"
+},
+{
+"name": "undo right after Reopen",
+"bad": true,
+"says": "nothing"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": true,
+"says": "out of sight"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": true,
+"says": "nothing; menu false"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": true,
+"says": "body; 1 → nothing"
+},
+{
+"name": "double click on a deck's option",
+"bad": true,
+"says": "body"
+},
+{
+"name": "the circle beside Something else",
+"bad": true,
+"says": "chrome leaf-text «Someth → body → body"
+},
+{
+"name": "Done counted early",
+"bad": true,
+"says": "3 4 3"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": true,
+"says": "contrast 1.2"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": true,
+"says": "84 → -359"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": true,
+"says": "0|Codex awaits Next question q 1 / 3|Codex awaits Comment… c 1 / 0|Codex awaits 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "c held",
+"bad": true,
+"says": "«cccccccc» then «cccccccccocoon»"
+},
+{
+"name": "/ held",
+"bad": true,
+"says": "«////////»"
+}
+],
+"before, a page's link chromium": [
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-alert-on: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-alert-on: nothing recorded"
+}
+],
+"before, a page's link firefox": [
+{
+"name": "double click on a page's link",
+"bad": true,
+"says": "over oi-5m: action:choose"
+}
+],
+"before, 8 left firefox": [
+{
+"name": "hints as “left” is held on a table",
+"bad": true,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment… c 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"bad": true,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment… c 1"
+}
+],
+"now chromium": [
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 25,3,4 px of its row"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 25,25,4 px of its row"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 3,25,3 px of its row"
+}
+],
+"now webkit": [
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Bounding box: Timeout 9000ms exceeded."
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Bounding box: Timeout 9000ms exceeded."
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Bounding box: Timeout 9000ms exceeded."
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 24,24,3 px of its row"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 24,24,3 px of its row"
+},
+{
+"name": "a row as it is commented on, on a phone",
+"bad": true,
+"says": "covers 24,24,3 px of its row"
+}
+],
+"now firefox": [
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Resolve, words unsent",
+"bad": false,
+"says": "resolve"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on Reopen",
+"bad": false,
+"says": "reopen"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's link",
+"bad": false,
+"says": "over oi-5m: nothing recorded"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "double click on a page's toggle",
+"bad": false,
+"says": "action:renewed"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "undo right after Reopen",
+"bad": false,
+"says": "undo"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "unsent words as their passage goes",
+"bad": false,
+"says": "in view"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a reply as a chat's button is held",
+"bad": false,
+"says": "chrome button#lf-reactions-lf-msg-s-7-trigger «Add reaction»; menu false"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "a deck's suggestion accepted",
+"bad": false,
+"says": "page lf-group#deck-beta-ask «Which platforms get t; 1 → action:mark"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "double click on a deck's option",
+"bad": false,
+"says": "page lf-suggestion#deck-notes-suggestion «proposed"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "the circle beside Something else",
+"bad": false,
+"says": "chrome leaf-text «Someth → chrome leaf-text «Someth → chrome leaf-text «Someth"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "Done counted early",
+"bad": false,
+"says": "3"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "a pressed answer read under the pointer",
+"bad": false,
+"says": "contrast 8.1"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "code that scrolls its opening away",
+"bad": false,
+"says": "84 → 84"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "digits as a question's Comment is held",
+"bad": false,
+"says": "0|Codex awaits Next question q 1 / 0|Codex awaits Next question q 1 / 0|Codex awaits 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "hints as “left” is held on a table",
+"lost": "Scroll into view: Timeout 9000ms exceeded."
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "c held",
+"bad": false,
+"says": "«» then «cocoon»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+},
+{
+"name": "/ held",
+"bad": false,
+"says": "«»"
+}
+],
+"now, 8 left chromium": [
+{
+"name": "hints as “left” is held on a table",
+"bad": false,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment on group… c 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"bad": false,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment on group… c 1"
+}
+],
+"now, 8 left webkit": [
+{
+"name": "hints as “left” is held on a table",
+"bad": false,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment on group… c 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"bad": false,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment on group… c 1"
+}
+],
+"now, 8 left firefox": [
+{
+"name": "hints as “left” is held on a table",
+"bad": false,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment on group… c 1"
+},
+{
+"name": "hints as “left” is held on a table",
+"bad": false,
+"says": "1|Codex awaits Comment on group… c 1 / 1|Codex awaits Comment on group… c 1"
+}
+]
+}

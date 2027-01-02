@@ -23,7 +23,7 @@ export async function house(engine) {
   return { engine, browser, host, templates, close: async () => { await browser.close(); host.dispose(); s.cleanup(); } };
 }
 
-export async function sit(h, { page: name, touch = false, out, title, before, pace = 1, size }) {
+export async function sit(h, { page: name, touch = false, out, title, before, pace = 1, size, init }) {
   const own = createIsolatedSession(), serve = createServeFixture(own.dir, own.env, h.templates, h.host);
   const mine = /^(school-trip|ten-questions|lost-hives|hall-grant)$/.test(name);
   const s = await serve.authored(mine ? `${PAGES}${name}.html` : name);
@@ -58,6 +58,7 @@ export async function sit(h, { page: name, touch = false, out, title, before, pa
     ctx = await h.browser.newContext({ viewport: view, ...(touch && { hasTouch: true, isMobile: h.engine !== "firefox", deviceScaleFactor: 2 }) });
     if (h.engine === "chromium") await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
     p = await ctx.newPage(); p.setDefaultTimeout(9000);
+    if (init) await p.addInitScript(init);
     await p.addInitScript(install);
     await p.goto(s.baseUrl, { timeout: 60000 });
     await p.waitForFunction(() => document.querySelector("main")?.checkVisibility()); await nap(1600);

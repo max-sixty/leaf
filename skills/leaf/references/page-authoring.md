@@ -13,7 +13,9 @@ spacing, and tone that fit the subject.
 Where the original itself is what the user wants to look over, such as a report to
 comment on, show it as it is: its look, words, order and every part of it, with its
 controls working. Put what you notice about it in your message or in a thread on its
-words, and add nothing around it.
+words, and add nothing around it. A document they asked you to change, such as an essay
+to cut, is different: its page also says what the changes that matter cost, and why you
+would make them.
 
 - **HTML** becomes `index.html` with its own styles and scripts, changed only where Leaf
   needs it, such as an `id` or a path.
@@ -45,7 +47,8 @@ Pick the form that fits the material:
   follows at once, and you hear of it with their next message. A comment would have them
   wait for you each time.
 - **Quantities compared by length, position, or slope** → a chart widget, which draws
-  scales, value tooltips, and commentable points rather than hand-sized CSS bars.
+  scales and commentable points, rather than hand-sized CSS bars. Where the reader wants
+  the amounts too, as with money, print each beside its mark.
 - **Exact lookup values** → a table.
 - **Networks or flows** → a diagram package, or inline `svg.lf-drawing` for a handful of
   boxes whose places carry the meaning. Say on each line what it means, put each fact on
@@ -59,6 +62,10 @@ Pick the form that fits the material:
   user-owned words").
 - **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
   when one side wraps (`leaf page reference`).
+
+Where a widget the user can change already shows a fact, such as the order of cards on a
+board, leave the fact out of the words beside it, since the user's next change makes them
+false.
 
 When page controls change a verdict or calculation, update every place that states it,
 including the heading and opening, and make clear which control sends you an answer
@@ -192,8 +199,8 @@ full review at the end. Meanwhile put the change on the page: what its author sa
 does, presented as their claim, and the diff with the parts that matter first. You have
 tested none of it, so state that there is no verdict yet, and where only a review was
 asked for, add nothing of your own about how it works. Reserve places for the verdict and
-findings from the start so they fill in without moving the reader. Check, serve, hand over
-the URL in one short line, and open a review task. Add each fault as it arrives in your
-own voice without widening the subagent's claims or redoing the review. Once the whole
-review is in, add the verdict, minor faults in a collapsed list, what went unchecked, and
-any user decisions. Route follow-up questions to the same subagent.
+findings from the start so they fill in without moving the reader. Hand over the page and
+open a review task. Add each fault as it arrives in your own voice without widening the
+subagent's claims or redoing the review. Once the whole review is in, add the verdict,
+minor faults in a collapsed list, what went unchecked, and any user decisions. Route
+follow-up questions to the same subagent.

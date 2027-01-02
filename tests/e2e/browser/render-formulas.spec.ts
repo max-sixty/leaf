@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Anchors from "../../in_page/anchors.ts";
 import {
+  boxOf,
   exportBundle,
   openPanelThread,
   openQuestions,
@@ -14,7 +15,14 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { openPage, select, told, wordBox } from "../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  select,
+  sending,
+  told,
+  wordBox,
+} from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -32,7 +40,7 @@ const FORMULAS = leafPage(
   '<h1>Cost</h1><p id="cost">Each request costs <code class="language-math">' +
     "c(x) = h x + c_0</code> cached reads, over the run.</p>" +
     '<pre id="objective"><code class="language-math">' +
-    "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K}</code></pre>" +
+    "J(X) =\n\\frac{\\int_K^X c(x)\\,dx}{X - K}</code></pre>" +
     `<p id="series">The series runs <code class="language-math">${LONG}</code>.</p>`,
 );
 
@@ -189,6 +197,11 @@ test(
       await highlight(name);
       await page.keyboard.press("c");
       await expect(field(name)).toBeFocused();
+      // The selection has gone, so the formula says what the comment is about.
+      await expect(page.locator("#cost [data-lf-marked-drawing]")).toHaveAttribute(
+        "data-lf-marked-drawing",
+        "strong",
+      );
       await page.keyboard.type(words);
       await page.keyboard.press("Escape");
     };
@@ -221,6 +234,46 @@ test(
       await expect.poll(async () => (await sent()).at(-1)).toEqual(said(name, words));
     }
     expect(await sent()).toHaveLength(2);
+    await expect(page.locator("#cost [data-lf-marked-drawing]")).toHaveAttribute(
+      "data-lf-marked-drawing",
+      "strong",
+    );
+
+    // A press on the marked formula opens its thread, as one on marked words does.
+    const card = page.locator(".lf-margin-preview .lf-page-thread");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await page.locator("#cost code").click();
+    await expect(card).toBeVisible();
+    // Both threads light the one formula, so each card says which term it is about.
+    const term = card.locator(".lf-thread-quote");
+    await expect(term).toBeVisible();
+    await expect(term).toHaveText(/^[ch]$/);
+
+    const box = await wordBox(page.locator("#objective math"), "J");
+    const y = box.y + box.height / 2;
+    await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
+    await expect(field("J")).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(field("J")).toBeFocused();
+    await expect(page.locator("#objective [data-lf-marked-drawing]")).toHaveAttribute(
+      "data-lf-marked-drawing",
+      "strong",
+    );
+
+    // The room beside a display formula is no part of its mark.
+    await page.keyboard.type("Of what?");
+    await sending(page, "the display formula", () => page.keyboard.press("Enter"));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    const block = await boxOf(page.locator("#objective"));
+    await page.mouse.move(block.x + 20, y);
+    await rendered(page);
+    await expect(page.locator("[data-lf-over-mark]")).toHaveCount(0);
+    await page.mouse.move(box.x + box.width / 2, y);
+    await expect(page.locator("[data-lf-over-mark]")).toHaveCount(1);
   },
 );
 

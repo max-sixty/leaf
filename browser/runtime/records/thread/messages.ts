@@ -14,17 +14,9 @@
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-attributes.js";
-import {
-  Atom,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  UiAtom,
-} from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../shared/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";

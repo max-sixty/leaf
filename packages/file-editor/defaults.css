@@ -206,8 +206,6 @@ lf-file-editor {
       align-items: start;
       padding-inline: 0.7rem;
     }
-    /* Its first line is centered by hand on the status's slot: Safari makes the header
-     * 11px too tall where the two share a baseline. */
     :scope .lf-file-editor-name {
       grid-area: 1 / 1;
       padding-block-start: calc(

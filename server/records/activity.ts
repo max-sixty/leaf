@@ -309,13 +309,14 @@ export const claimantTurn = (
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
-  const cut = present.turn_cut === true && said !== "busy";
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
   const isNewest = (moment: DateTime.DateTime | null) =>
     moment !== null &&
     newest !== null &&
     DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
+  // Busy since before the end, a subagent works past it. Busy since, a later turn begins.
+  const cut = present.turn_cut === true && (said !== "busy" || !isNewest(closed));
   const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
     kind,
     since: from !== null ? DateTime.formatIsoOffset(from) : null,

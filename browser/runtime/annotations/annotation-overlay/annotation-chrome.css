@@ -502,8 +502,7 @@
   /* The card's symbols, its own controls and the controls at the end of each message's
      head, end their glyphs over the reply box's last control: the thread text inset
      inside the messages' edge, each control's box reaching past its glyph by
-     `--lf-symbol-inset` (controls.css). Under a mouse the card's words end there too
-     (`--lf-comment-text-end`, response.css). */
+     `--lf-symbol-inset` (controls.css). The card's words end there too (response.css). */
   .lf-margin-thread {
     --lf-margin-symbol-end: calc(var(--lf-thread-text-inset) - var(--lf-symbol-inset));
   }

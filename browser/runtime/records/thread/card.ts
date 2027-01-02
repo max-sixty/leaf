@@ -85,6 +85,7 @@ import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { marks } from "../../state/kernel-facts.js";
+import { agentAtom } from "../../state/semantic-state.js";
 import { ThreadActions } from "./actions.js";
 import { OpenFirstUnread, ReadTracking } from "./read.js";
 import { LISTED_NAME } from "./messages.js";
@@ -96,7 +97,7 @@ import {
   type ThreadReading,
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
-import { answerIn, threadAnswers } from "./answers.js";
+import { answerIn, lastMessage, threadAnswers } from "./answers.js";
 import { atScrollEnd, followEnd } from "../../dom/scrolling.js";
 import { keepThreadLanding } from "./reply-landing.js";
 import {
@@ -110,11 +111,13 @@ import {
   ShowHeld,
   showHeld,
   shownIn,
+  answerApart,
   threadChange,
   ThreadPlaces,
   transcriptFoot,
   transcriptMessage,
   transcriptChangeMoves,
+  waits,
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
@@ -321,8 +324,8 @@ function floatingMoves(
   drawn: ShownThread,
   floating: Floating,
 ) {
-  const { news, changed, folds, appendedAtEnd, footFold } = change;
-  const last = drawn.messages.at(-1)?.id;
+  const { news, changed, appendedAtEnd } = change;
+  const last = lastMessage(drawn);
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
     list && list.scrollHeight > list.clientHeight + 0.5 && floating.standsAtEnd(),
@@ -330,10 +333,7 @@ function floatingMoves(
   const atEnd =
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
-    [...changed].every((key) => key === last && follows) &&
-    // An answer ending the step at the thread's end changes only the thread's foot, as
-    // the answer's arrival does.
-    (footFold || (!folds.messages.length && !folds.summaries.length));
+    [...changed].every((key) => key === last && follows);
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 
@@ -521,11 +521,36 @@ const CardWork = Mount.makeStream(
               return Boolean(place && node.contains(place));
             };
             // Tells the thread's places what the card measures of `next.reading` against
-            // what it draws, `next.shown`.
+            // what it draws, `next.shown`, with any answer that would show by itself.
             const report = (next: typeof args) => {
               decided = next.reading;
               const drawn = next.shown;
-              const change = drawn ? threadChange(drawn, next.reading) : null;
+              const moves = (from: ShownThread, change: ThreadChange) =>
+                floating
+                  ? floatingMoves(node, change, from, floating)
+                  : transcriptMoves(node, replyRow(), change);
+              const stands = {
+                inside: isLocationWithin(readAtom, node),
+                pressed: registry.get(inHandAtom) === "press",
+                folded: next.folded,
+              };
+              let from = drawn;
+              let change = drawn && threadChange(drawn, next.reading);
+              // An answer something else came with.
+              if (drawn && change?.news.replies && !change.answers) {
+                const apart = answerApart(drawn, next.reading, registry.get(agentAtom));
+                if (
+                  apart &&
+                  !waits(next.surface, apart.change, {
+                    ...stands,
+                    moves: moves(drawn, apart.change),
+                    resolution: false,
+                  })
+                ) {
+                  from = apart.shown;
+                  change = apart.rest;
+                }
+              }
               const resolution = node.querySelector(THREAD_SAY_ROW);
               registry.set(placesAtom(key), {
                 _tag: "Measured",
@@ -533,21 +558,15 @@ const CardWork = Mount.makeStream(
                 by,
                 reading: next.reading,
                 against: drawn,
+                ...(from && { from }),
                 change,
                 measure: {
-                  moves: Boolean(
-                    drawn &&
-                    change &&
-                    (floating
-                      ? floatingMoves(node, change, drawn, floating)
-                      : transcriptMoves(node, replyRow(), change)),
-                  ),
+                  ...stands,
+                  moves: Boolean(from && change && moves(from, change)),
                   resolution: Boolean(
                     change?.news.settled && resolution && growthIsSeen(resolution),
                   ),
-                  inside: isLocationWithin(readAtom, node),
                   seen: seen(),
-                  folded: next.folded,
                   kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
                 },
               });
@@ -687,14 +706,14 @@ const CardWork = Mount.makeStream(
                   if (placed) settle();
                 }),
               );
-              // What waited while the user had something in hand shows once they let
-              // go.
+            }
+            // What waited while the user had something in hand shows once they let go.
+            if (floating || panel)
               yield* registered(() =>
                 registry.subscribe(inHandAtom, () =>
                   afterPress(() => node.isConnected && remeasure()),
                 ),
               );
-            }
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they

@@ -286,8 +286,17 @@
     font-size: 18px;
     line-height: 1.5;
   }
+  /* The drawing shrinks to a third of its size, so its dates and picks are drawn larger. */
+  #playback-dots {
+    overflow: visible;
+    margin-block-end: 8px;
+  }
   #playback-time .day {
-    font-size: 26px;
+    font-size: 38px;
+    translate: 0 14px;
+  }
+  #playback-time .pick {
+    r: 9px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

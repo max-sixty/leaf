@@ -25,7 +25,7 @@ const STEPS = [
     day: "Tue 8 Dec",
     time: "12:13",
     tells:
-      "One comment, asking for fewer asides everywhere. Four minutes later the essay was about 320 words shorter.",
+      "One comment, asking for fewer asides everywhere. Five minutes later the essay was about 320 words shorter.",
     reply:
       "Done — ran a thinning pass across the whole essay, cutting ~25 parenthetical asides and secondary qualifiers (~320 words trimmed from the visible body) …",
     replyAt: "12:18",

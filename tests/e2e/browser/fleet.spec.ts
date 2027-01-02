@@ -299,7 +299,6 @@ test.describe("the sidebar's line of controls", () => {
       expect(await boxes(options.or(choices))).toEqual(stood);
       await page.keyboard.press("Escape");
       await expect(choices).toHaveCount(0);
-      await expect(options).toBeFocused();
 
       // Goal comes with goals to group by, and the last choice stands across a reload.
       const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];

@@ -60,7 +60,6 @@ import {
   sourceInline,
   sourceText,
   Tell,
-  UndoAction,
   widgetContract,
   type WidgetKeys,
   withKeys,
@@ -254,14 +253,8 @@ export const OptionsKept = Kept.atom({
   defaultValue: () => false,
 });
 
-const OptionsModel = Schema.Struct({
-  // Whether the last pick took back the answer Done sent.
-  reopened: Schema.Boolean,
-});
-
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
-  ReachedForWords: {},
   Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
@@ -639,7 +632,7 @@ const renderGroupChildren = (
 export const Options = Html.component({
   name: "Options",
   props: OptionsProps,
-  model: OptionsModel,
+  model: Schema.Null,
   message: OptionsMessage,
   reads: {
     settledOpen: {
@@ -669,7 +662,7 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: () => ({ reopened: false }),
+  init: () => null,
   update: {
     ReachedField: ($) => (available($.props.state) ? $.run(...reachField()) : $.model),
     Sent: ($) => {
@@ -732,21 +725,12 @@ export const Options = Html.component({
       const own = ownWords($.props);
       const gone = removedFrom($.props, answeredIn($.props, $.reads.facts));
       if (config.multiple || !(own.length || gone.length))
-        return $.evolve({ reopened: answeredIn($.props, $.reads.facts) }).run(
+        return $.run(
           ...pick($.props, $.reads.facts, options, { value: next, words: own }, says),
         );
       return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
         ...pick($.props, $.reads.facts, options, { value: next, words: [] }, says),
       );
-    },
-    // The second click of a double-click selected a word, so the first was on its way to
-    // the word too, and the pick it made goes back, with the answer it took back.
-    ReachedForWords: ($) => {
-      const { multiple } = groupConfig($.props);
-      const verbs = multiple
-        ? ["mark", ...($.model.reopened ? ["choose"] : [])]
-        : ["choose"];
-      return $.run(...verbs.map((verb) => UndoAction.make({ verb })));
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
@@ -1045,9 +1029,9 @@ const ShowChoice = Mount.makeStream(
             return;
           }
           // A double-click's second click is for the word it selects, and so are the
-          // clicks that follow it at once, as a triple-click's third.
+          // clicks that follow it at once, as a triple-click's third. Leaf takes back what
+          // the first did (records/pending/first-click.ts).
           words = event.detail > 1 && (words || !aimed);
-          if (words && first === option) say(OptionsMessage.ReachedForWords());
           if (words || (aimed !== option && aimed !== mark)) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();

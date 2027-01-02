@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { embedParentOrigin, notifyParent } from "/runtime/base/embed-host.js";
 import { frameVisibility } from "/runtime/base/frame-visibility.js";
-import { Layer } from "/vendor/effect-ui.js";
 import { PageKeys } from "/runtime/panel/page-keys/page.js";
-import { PanelNav } from "/runtime/panel/panel-nav.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 
@@ -162,11 +160,7 @@ test("PageKeys binds floor Escape to navigation.return only after parent hello",
     ancestorOrigins: ["http://127.0.0.1:4002"],
   });
 
-  const reading = await hostKeyboard(
-    t,
-    PageKeys,
-    Layer.succeed(PanelNav, /** @type {any} */ ({})),
-  );
+  const reading = await hostKeyboard(t, PageKeys);
   const escapeBinding = () =>
     reading()?.bindings.find(({ binding }) => binding === "Escape")?.to.command ?? null;
 

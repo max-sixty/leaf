@@ -5,7 +5,13 @@ import type { Locator, Page } from "playwright/test";
 import { appendComment } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { openPage, rendered, scrollSettled, sending } from "../../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  resized,
+  scrollSettled,
+  sending,
+} from "../../harness/waits.ts";
 
 test.use({
   watchShifts: false,
@@ -242,5 +248,35 @@ test(
           await expect(card).toBeHidden();
           await expect(control).toBeFocused();
         });
+  },
+);
+
+// A question `q` reached holds its answer keys only for as long as the user stays on it.
+test(
+  "a digit answers nothing once Escape has left the thread of a question q reached",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Question",
+        '<lf-group id="ask"><h1>Which?</h1><p>Intro.</p><lf-options id="opts">' +
+          '<lf-option id="o0" label="One"><p>First.</p></lf-option>' +
+          '<lf-option id="o1" label="Two"><p>Second.</p></lf-option></lf-options></lf-group>',
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    await resized(page, 600, 800);
+    await page.keyboard.press("q");
+    await expect(page.locator("#ask")).toBeFocused();
+    await page.keyboard.press("c");
+    await page.keyboard.type("why these");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    await expect(page.locator(".lf-fp-view")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-fp-view")).toBeHidden();
+    await expect(page.locator("body")).toBeFocused();
+    await page.keyboard.press("1");
+    await rendered(page);
+    expect((await served.readEvents()).map(({ kind }) => kind)).not.toContain("action");
   },
 );

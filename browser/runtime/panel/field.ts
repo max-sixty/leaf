@@ -15,7 +15,7 @@ import {
   onLocationChange,
   pressLed,
 } from "../dom/focus.js";
-import { PanelNav } from "./panel-nav.js";
+import { leavePanel, PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
 import {
   Atom,
@@ -883,7 +883,7 @@ export const createField = Effect.fnUntraced(function* (
       const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
       if (!parked) return;
       noticeDraftKept(parked, notifications);
-      nav.leavePanel();
+      leavePanel(read);
       return;
     }
     const saved = latestSavedPageDraft();

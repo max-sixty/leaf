@@ -49,6 +49,12 @@ export const focusIcon = () => {
   const button = drawnPanelIcon();
   if (button) focusDestination(button, "return");
 };
+/** Takes a user in the panel back to the widget they left for it (readings/keys-left.ts),
+ *  so its keys go on, else to where they read. */
+export const leavePanel = (get: AtomRead) => {
+  const back = keysLeft(get);
+  if (!back || !focusDestination(back, "return")) blurToReading();
+};
 // The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
 // excluding Versions' horizontal Compare column).
 const listRows = (): HTMLElement[] => {
@@ -166,13 +172,6 @@ const makePanelNav = Effect.gen(function* () {
     registry,
   });
   const keepPlace = (list: PanelRoute, at: ListPlace) => place.set({ list, at });
-  /** Takes a user in the panel back to the widget they left for it (readings/keys-left.ts),
-   *  so its keys go on, else to where they read. */
-  function leavePanel() {
-    const back = keysLeft(read);
-    if (!back || !focusDestination(back, "return")) blurToReading();
-  }
-
   // A list the panel opens, resolving with whether it stands once its arrival
   // completes (`transition`); a thread's view opens as the reading puts the thread here
   // (`arrive`).
@@ -280,7 +279,7 @@ const makePanelNav = Effect.gen(function* () {
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putPanelAway() {
     const opened = panelNodes()?.opened;
-    if (opened && isLocationWithin(read, opened)) leavePanel();
+    if (opened && isLocationWithin(read, opened)) leavePanel(read);
     closePanel();
   }
   function closePanel() {
@@ -416,7 +415,6 @@ const makePanelNav = Effect.gen(function* () {
     listBehind,
     goBack,
     putPanelAway,
-    leavePanel,
     closePanel,
     putAwayThen,
     setPanelRest,

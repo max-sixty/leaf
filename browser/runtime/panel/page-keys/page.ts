@@ -31,7 +31,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { inPanel } from "../panel-nodes.js";
-import { PanelNav } from "../panel-nav.js";
+import { leavePanel } from "../panel-nav.js";
 import { Margin } from "../../annotations/overlay.js";
 import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
@@ -181,7 +181,6 @@ const pressPage = PressPage.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const margin = yield* Margin;
-    const nav = yield* PanelNav;
     const get: AtomRead = (atom) => registry.get(atom);
     const press = (command: string) => {
       switch (command) {
@@ -191,7 +190,7 @@ const pressPage = PressPage.toLayer(
           margin.closeCard();
           return blurToReading();
         case BACK_TO_PAGE:
-          return inPanel(get) ? nav.leavePanel() : blurToReading();
+          return inPanel(get) ? leavePanel(get) : blurToReading();
         case BACK_TO_QUESTION: {
           const question = heldQuestion(get);
           return question && focusDestination(question, "return");

@@ -13,7 +13,7 @@
      open view or row. */
 import { PanelStore } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
-import { focusIcon, PanelNav } from "./panel-nav.js";
+import { focusIcon, leavePanel, PanelNav } from "./panel-nav.js";
 import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
@@ -80,18 +80,14 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       run: () => unknown,
       keyOnly = false,
     ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
-    const leaving = (leave: () => void, run: () => unknown) => () => {
-      if (inPanel(read)) leave();
+    const leaving = (run: () => unknown) => () => {
+      if (inPanel(read)) leavePanel(read);
       run();
     };
     const top = panel.top(get);
     if (!top)
       return panel.row(get).overFold
-        ? step(
-            "panel.popover.close",
-            "close comment field",
-            leaving(nav.leavePanel, panel.collapseRow),
-          )
+        ? step("panel.popover.close", "close comment field", leaving(panel.collapseRow))
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
@@ -122,7 +118,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     return step(
       "panel.view.close",
       `close ${nav.viewTitle(top, get)}`,
-      leaving(nav.leavePanel, nav.closePanel),
+      leaving(nav.closePanel),
       backToList,
     );
   }

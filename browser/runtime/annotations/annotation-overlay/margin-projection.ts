@@ -463,7 +463,8 @@ export class MarginOverlay extends Context.Service<
         openInPanel,
         onClose: closedPreview,
         dismiss: () => {
-          const left = leftInTarget();
+          const from = besideTarget();
+          const left = from ? keysLeft(read, from) : null;
           closePreview(left && !unfoldedUnder() ? "page" : "entry", { onto: [left] });
         },
       });
@@ -1129,7 +1130,7 @@ export class MarginOverlay extends Context.Service<
 
       // Closing the card hands a user who was in it on once the draw that closes it has
       // committed. A close aimed at the card itself, its Close or its Escape, hands them back
-      // to the control their keys were on in its target (`leftInTarget`), else its Close
+      // to the control their keys were on in its target (readings/keys-left.ts), else its Close
       // to the margin control it hangs from as the rail draws it, or to More where that draw
       // folds the control behind it (`"entry"`; margin-rail.js, `landing`); any other, a mode
       // or a rerender, lets them go onto the page beside `from`, or puts them on `onto`
@@ -1225,11 +1226,6 @@ export class MarginOverlay extends Context.Service<
           ? target
           : undefined;
       };
-      // The control in that target the user's keys were on (readings/keys-left.ts).
-      const leftInTarget = () => {
-        const target = besideTarget();
-        return target ? keysLeft(read, target) : null;
-      };
       // Whether the user is in the element carrying the key scope `name`, as the keyboard
       // reads where they are (dom/keyboard/key-location.ts).
       const userIn = (get: AtomRead, name: string) => locatedIn(get(keyLocation), name);
@@ -1285,7 +1281,7 @@ export class MarginOverlay extends Context.Service<
               from,
               onto: [
                 keyed && part ? addressedFocus(keyed, part) : null,
-                leftInTarget(),
+                from ? keysLeft(read, from) : null,
                 keyed,
               ],
             });

@@ -942,7 +942,9 @@ export function foldedPassage(view: ReadingPlace) {
   const [words] = targetSegments(resolveAnchor(anchor));
   if (words) return { words: renderedParent(words.node) };
   const widget = view.item ? elementOf(view) : null;
-  return widget && { widget, anchor: { ...anchor, element: view.element ?? null } };
+  // A widget on show that is still drawing has folded nothing.
+  if (!widget || (widget.ariaBusy === "true" && widget.checkVisibility())) return null;
+  return { widget, anchor: { ...anchor, element: view.element ?? null } };
 }
 
 // The quote's words where the page shows every one of them, else none. Words that a

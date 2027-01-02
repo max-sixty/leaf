@@ -405,9 +405,12 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
     currentIntent: UserIntent,
   ) {
-    const page = [pointed, view.page].find((place) => place && foldedPassage(place));
-    const folded = page && foldedPassage(page);
-    if (!folded) return restoreView(view, currentIntent);
+    const [read] = [pointed, view.page].flatMap((page) => {
+      const folded = page && foldedPassage(page);
+      return folded ? [{ page, folded }] : [];
+    });
+    if (!read) return restoreView(view, currentIntent);
+    const { page, folded } = read;
     const reading = { ...view, page };
     if (folded.words) reveal(folded.words, currentIntent);
     restoreView(reading, currentIntent);

@@ -1164,33 +1164,36 @@ for (const { name, x, pointed } of [
     },
   );
 
-test(
-  "a revision that only pushes the pointed line away keeps what stands above it",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const intro = Array.from(
-      { length: 12 },
-      (_, i) => `<p id="intro-${i}">Introduction ${i}, which stays as it was.</p>`,
-    ).join("");
-    const served = await serve(review(`${intro}${reviewedDiff()}`));
-    await openPage(page, served.baseUrl);
-    await resized(page, 1000, 800);
-    await page.mouse.wheel(0, 200);
-    await page.waitForFunction(() => scrollY > 0);
-    await scrollSettled(page);
-    await page.mouse.move(300, 700);
-    const read = page.locator("#intro-6");
-    const before = (await read.boundingBox())!.y;
-    await served.publish(
-      2,
-      review(`${intro}${TALL}${reviewedDiff()}`),
-      "add a section",
-    );
-    await waitForRevision(page, 2);
-    await rendered(page);
-    expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThanOrEqual(4);
+for (const { name, now } of [
+  { name: "below a new section", now: `${TALL}${reviewedDiff()}` },
+  {
+    name: "under a heading of its own",
+    now: `${between}<section id="code"><h2>The code</h2>${reviewedDiff()}</section>`,
   },
-);
+])
+  test(
+    `a revision that only pushes the pointed line away keeps what stands above it (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const intro = Array.from(
+        { length: 12 },
+        (_, i) => `<p id="intro-${i}">Introduction ${i}, which stays as it was.</p>`,
+      ).join("");
+      const served = await serve(review(`${intro}${reviewedDiff()}`));
+      await openPage(page, served.baseUrl);
+      await resized(page, 1000, 800);
+      await page.mouse.wheel(0, 200);
+      await page.waitForFunction(() => scrollY > 0);
+      await scrollSettled(page);
+      await page.mouse.move(300, 700);
+      const read = page.locator("#intro-6");
+      const before = (await read.boundingBox())!.y;
+      await served.publish(2, review(`${intro}${now}`), "add a section");
+      await waitForRevision(page, 2);
+      await rendered(page);
+      expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThanOrEqual(4);
+    },
+  );
 
 test("question repaints keep the scrolled Questions view reading across resize", async ({
   page,

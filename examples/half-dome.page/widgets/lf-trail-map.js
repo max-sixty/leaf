@@ -1,8 +1,8 @@
 // The ground a walk crosses, with a dot at the place another drawing of it holds.
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { InputReading, Invoke, renderHost, widgetProps } from "/runtime/leaf.js";
-import { at, whereabouts, At, Pointing } from "../walk.js";
+import { InputReading, renderHost, widgetProps } from "/runtime/leaf.js";
+import { at, whereabouts, At, Pointing, Place } from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({ At });
 
@@ -10,7 +10,6 @@ const Msg = UiSchema.TaggedEnum({ At });
 const REACH = 90;
 
 const walkOf = (props) => props.walk?.value ?? null;
-const placeOf = (props) => props.place?.value ?? null;
 
 // The trail's point under the pointer. Where the way back runs beside the way up, the one
 // nearer the place already held, so that a pointer following the trail stays on its leg.
@@ -29,10 +28,10 @@ export default Html.component({
   props: Schema.Struct({
     ...widgetProps,
     walk: Schema.optional(InputReading()),
-    place: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Msg,
+  reads: { place: Place },
 }).make({
   init: () => ({}),
   update: {
@@ -40,19 +39,16 @@ export default Html.component({
       const walk = walkOf($.props);
       if (!walk) return $;
       const { width, height } = walk.map;
-      const found = under(walk, x * width, y * height, placeOf($.props) ?? 0);
-      const to = $.props.attrs?.for;
-      return found && to
-        ? $.run(Invoke.make({ to, command: "--set", value: String(found.mi) }))
-        : $;
+      const found = under(walk, x * width, y * height, $.reads.place);
+      return found ? $.run(Place.set(found.mi)) : $;
     },
   },
   view: (h) => {
     const walk = walkOf(h.props);
     if (!walk) return renderHost(h, (root) => root);
     const { width, height, contours, bands, water, marks, mile } = walk.map;
-    const place = placeOf(h.props);
-    const here = place === null ? null : at(walk, place);
+    const { place } = h.reads;
+    const here = at(walk, place);
     const put = ({ x, y }) => ({
       left: `${(100 * x) / width}%`,
       top: `${(100 * y) / height}%`,

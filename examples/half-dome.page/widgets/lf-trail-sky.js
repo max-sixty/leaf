@@ -10,7 +10,17 @@ import {
   widgetProps,
 } from "/runtime/leaf.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { at, clock, hourOf, lasts, milesAt, onRock, At, Pointing } from "../walk.js";
+import {
+  at,
+  clock,
+  hourOf,
+  lasts,
+  milesAt,
+  onRock,
+  At,
+  Pointing,
+  Place,
+} from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({
   At,
@@ -65,11 +75,11 @@ export default Html.component({
     ...widgetProps,
     walk: Schema.optional(InputReading()),
     sky: Schema.optional(InputReading()),
-    place: Schema.optional(InputReading()),
     starts: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Msg,
+  reads: { place: Place },
 }).make({
   init: () => ({}),
   update: {
@@ -77,14 +87,12 @@ export default Html.component({
     At: ($, { on, x }) => {
       const walk = $.props.walk?.value;
       const sky = $.props.sky?.value;
-      const to = $.props.attrs?.for;
-      if (!walk || !sky || !to) return $;
+      if (!walk || !sky) return $;
       const start = on || followed($.props, walk, sky);
       if (!start) return $;
       const [first, last] = spanOf(sky);
       const minutes = 60 * (first + x * (last - first) - hourOf(start));
-      const value = String(milesAt(walk, clamp(minutes, 0, lasts(walk))));
-      return $.run(Invoke.make({ to, command: "--set", value }));
+      return $.run(Place.set(milesAt(walk, clamp(minutes, 0, lasts(walk)))));
     },
     Picked: ($, { start }) =>
       $.run(
@@ -101,7 +109,7 @@ export default Html.component({
     const sky = h.props.sky?.value ?? null;
     if (!walk || !sky) return renderHost(h, (root) => root);
     const { value: picked = "", disabled = true } = h.props.starts?.value ?? {};
-    const place = h.props.place?.value ?? null;
+    const place = h.reads.place;
     const starts = startsOf(h.props);
     const [first, last] = spanOf(sky);
     const across = (hour) => `${(100 * (hour - first)) / (last - first)}%`;

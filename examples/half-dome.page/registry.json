@@ -53,16 +53,6 @@
           "additionalProperties": false
         }
       },
-      "trail-place": {
-        "description": "The place on a walk that the reader is looking at, as the miles walked to reach it, which tells the way up from the way down.",
-        "instructions": {
-          "producer": "Take the invoker command `--go`, whose `value` is the miles walked, and hold that place."
-        },
-        "schema": {
-          "type": "number",
-          "minimum": 0
-        }
-      },
       "hourly-forecast": {
         "description": "The sky over one place on one day, an hour at a time: the hour (`at`, on a 24-hour clock), and the chance of cloud and of thunder in it, as percentages. `sunrise` and `sunset` are hours too, with a fraction.",
         "schema": {
@@ -118,11 +108,6 @@
         "contract": "trail",
         "source": "source",
         "property": "walk"
-      },
-      "place": {
-        "contract": "trail-place",
-        "reference": "for",
-        "property": "place"
       }
     },
     "example": "<lf-trail-climb id=\"climb\" source=\"walk\"></lf-trail-climb>"
@@ -138,11 +123,6 @@
         "contract": "trail",
         "source": "source",
         "property": "walk"
-      },
-      "place": {
-        "contract": "trail-place",
-        "reference": "for",
-        "property": "place"
       }
     },
     "example": "<lf-trail-map id=\"map\" source=\"walk\"></lf-trail-map>"
@@ -158,11 +138,6 @@
         "contract": "trail",
         "source": "source",
         "property": "walk"
-      },
-      "place": {
-        "contract": "trail-place",
-        "reference": "for",
-        "property": "place"
       },
       "starts": {
         "contract": "choice",
@@ -189,11 +164,6 @@
         "source": "forecast",
         "property": "sky"
       },
-      "place": {
-        "contract": "trail-place",
-        "reference": "for",
-        "property": "place"
-      },
       "starts": {
         "contract": "choice",
         "reference": "starts",
@@ -201,23 +171,5 @@
       }
     },
     "example": "<lf-group id=\"when\" label=\"When?\"><lf-options id=\"start\"><lf-option id=\"at-5\" value=\"0500\">5:00</lf-option></lf-options></lf-group><lf-trail-sky id=\"sky\" source=\"walk\" forecast=\"forecast\" starts=\"start\"></lf-trail-sky>"
-  },
-  "lf-trail-place": {
-    "description": "The place on the walk that every drawing of it shows, in miles from the start. It draws nothing. `value` is where it opens, and it takes the command `--set`.",
-    "attributes": {
-      "properties": {
-        "value": {
-          "type": "string"
-        }
-      },
-      "required": ["id", "value"]
-    },
-    "content": "empty",
-    "outputs": {
-      "value": {
-        "contract": "trail-place"
-      }
-    },
-    "example": "<lf-trail-place id=\"place\" value=\"6.9\"></lf-trail-place>"
   }
 }

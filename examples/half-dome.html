@@ -19,7 +19,6 @@
         </p>
       </header>
 
-      <lf-trail-place id="place" value="6.93"></lf-trail-place>
       <section id="sky-over-it">
         <h2>Thunder on the rock</h2>
         <lf-trail-sky
@@ -27,27 +26,21 @@
           source="walk"
           forecast="forecast"
           starts="start"
-          for="place"
         ></lf-trail-sky>
       </section>
 
       <div id="ground">
         <lf-tabs id="ground-views">
           <lf-tab id="ground-map" label="Map">
-            <lf-trail-map id="map" source="walk" for="place"></lf-trail-map>
+            <lf-trail-map id="map" source="walk"></lf-trail-map>
           </lf-tab>
           <lf-tab id="ground-stops" label="Places and times">
-            <lf-trail-stops
-              id="stops"
-              source="walk"
-              starts="start"
-              for="place"
-            ></lf-trail-stops>
+            <lf-trail-stops id="stops" source="walk" starts="start"></lf-trail-stops>
           </lf-tab>
         </lf-tabs>
         <section id="the-climb">
           <h2>The climb</h2>
-          <lf-trail-climb id="climb" source="walk" for="place"></lf-trail-climb>
+          <lf-trail-climb id="climb" source="walk"></lf-trail-climb>
         </section>
       </div>
 

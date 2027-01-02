@@ -1,8 +1,23 @@
 // The arithmetic of a walk (`trail`, registry.json), and the pointer on a drawing of it.
 
-import { Effect, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Effect,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { capitalized } from "/runtime/lib/text-format.js";
+
+/** The place on the walk that every drawing of it shows, in miles from the start. It opens
+ *  at the foot of the cables. Each drawing reads it and sets it, and none owns it. */
+export const Place = UiAtom.share(Atom.make(6.93).pipe(Atom.keepAlive), {
+  name: "half-dome/Place",
+});
 
 const [MI, FEET, ARRIVES, LEAVES] = [0, 3, 4, 5];
 

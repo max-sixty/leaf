@@ -2,15 +2,9 @@
 // looking at.
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  InputReading,
-  Invoke,
-  renderHost,
-  widgetProps,
-  withKeys,
-} from "/runtime/leaf.js";
+import { InputReading, renderHost, widgetProps, withKeys } from "/runtime/leaf.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { at, length, whereabouts, At, Pointing } from "../walk.js";
+import { at, length, whereabouts, At, Pointing, Place } from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({
   At,
@@ -40,18 +34,9 @@ const milesOf = (total) => {
 };
 const STEP = 0.1;
 
-const placeOf = (props) => props.place?.value ?? 0;
 const go = ($, mi) => {
   const walk = walkOf($.props);
-  return walk
-    ? $.run(
-        Invoke.make({
-          to: $.props.attrs.for,
-          command: "--set",
-          value: String(clamp(mi, 0, length(walk))),
-        }),
-      )
-    : $;
+  return walk ? $.run(Place.set(clamp(mi, 0, length(walk)))) : $;
 };
 
 export default Html.component({
@@ -59,10 +44,10 @@ export default Html.component({
   props: Schema.Struct({
     ...widgetProps,
     walk: Schema.optional(InputReading()),
-    place: Schema.optional(InputReading()),
   }),
   model: Schema.Null,
   message: Msg,
+  reads: { place: Place },
 }).make({
   init: () => null,
   update: {
@@ -72,14 +57,14 @@ export default Html.component({
     },
     // A step that would pass a stop lands on it, so the keys reach each one.
     Stepped: ($, { by }) => {
-      const from = placeOf($.props);
+      const from = $.reads.place;
       const between = ({ mi }) => (mi - from) * (mi - from - by) < -1e-6;
       return go($, walkOf($.props)?.stops.find(between)?.mi ?? from + by);
     },
     Went: ($, { mi }) => go($, mi),
   },
   view: (h) => {
-    const mi = placeOf(h.props);
+    const mi = h.reads.place;
     const walk = walkOf(h.props);
     if (!walk) return renderHost(h, (root) => root);
     const total = length(walk);

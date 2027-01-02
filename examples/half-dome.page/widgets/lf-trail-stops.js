@@ -2,14 +2,8 @@
 // takes the map's place on the page where names and times say more than the ground does.
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  InputReading,
-  Invoke,
-  itemMarks,
-  renderHost,
-  widgetProps,
-} from "/runtime/leaf.js";
-import { at, clock, hourOf, named, nearest } from "../walk.js";
+import { InputReading, itemMarks, renderHost, widgetProps } from "/runtime/leaf.js";
+import { at, clock, hourOf, named, nearest, Place } from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({ Went: { mi: Schema.Number } });
 
@@ -18,25 +12,22 @@ export default Html.component({
   props: Schema.Struct({
     ...widgetProps,
     walk: Schema.optional(InputReading()),
-    place: Schema.optional(InputReading()),
     starts: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Msg,
+  reads: { place: Place },
 }).make({
   init: () => ({}),
   update: {
-    Went: ($, { mi }) => {
-      const to = $.props.attrs?.for;
-      return to ? $.run(Invoke.make({ to, command: "--set", value: String(mi) })) : $;
-    },
+    Went: ($, { mi }) => $.run(Place.set(mi)),
   },
   view: (h) => {
     const { value: walk = null, origin = null } = h.props.walk ?? {};
     if (!walk) return renderHost(h, (root) => root);
-    const place = h.props.place?.value ?? null;
+    const { place } = h.reads;
     const { value: picked, options: starts } = h.props.starts?.value ?? { options: [] };
-    const here = place === null ? null : nearest(walk, place);
+    const here = nearest(walk, place);
     const mark = (start) => (start.value === picked ? "picked" : false);
     return renderHost(h, (root) =>
       root.children(

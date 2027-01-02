@@ -375,14 +375,30 @@ export const shownFocus = (get: AtomRead) => get(shownFocusAtom);
 export const ShownFocus = UiAtom.share(shownFocusAtom, { name: "leaf/ShownFocus" });
 export const visibleFocus = () => shownFocus(readAtom);
 
+/** The document in `node`, a frame Leaf hears keys in (panel/page-keys/controller.ts), or
+ *  null. The browser keeps the document of another site's frame, or of a sandboxed one,
+ *  to itself, and the keys pressed there with it. */
+export const frameDocument = (node: Element | null) =>
+  isHTML(node, "iframe") ? node.contentDocument : null;
+/** The control that answers the user's keys: the one focused, inside such a frame too. */
+export const keyControl = (get: AtomRead) => {
+  get(focusMoved);
+  const at = focused(get);
+  const within = frameDocument(at);
+  return within ? deepFocus(within.activeElement) : at;
+};
+
 /** Whether focus has gone into a frame here. The window's `blur` tells it, as an iPhone's
  *  browser leaves `activeElement` on what had focus here before the tap. */
 const inFrame = createStateAtom(false);
 export const inFrameAtom = inFrame.atom;
 
-/** Whether keys reach this document: it holds focus, and no frame inside it does. */
-export const documentHoldsKeys = () =>
-  document.hasFocus() && deepFocus()?.localName !== "iframe";
+/** Whether Leaf hears the user's keys: this document holds focus, and so does no frame
+ *  inside it but one whose keys reach Leaf (`frameDocument`). */
+export const documentHoldsKeys = () => {
+  const at = deepFocus();
+  return document.hasFocus() && (!isHTML(at, "iframe") || frameDocument(at) !== null);
+};
 export const documentHoldsKeysAtom = Atom.make((get) => {
   get(focusMoved);
   return documentHoldsKeys();
@@ -490,13 +506,14 @@ function look(read: AtomRead, how?: PlacementCause | null) {
     );
 }
 
-/** A live sample's owner reports each input in its frame, which reaches this document as
- *  no event. */
+/** Takes an input in a frame, which reaches this document as no event, from a live
+ *  sample's owner or the listener in a frame Leaf hears. */
 export function inputInFrame(frame: HTMLIFrameElement, type: string) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") latestInput.set("key");
   else if (type === "pointerdown" || type === "touchstart")
     latestInput.set(pressOn([frame]));
+  else if (type === "focusin") invalidate(focusMoved);
   look(readAtom);
 }
 

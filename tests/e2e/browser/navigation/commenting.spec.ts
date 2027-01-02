@@ -1054,6 +1054,69 @@ test("a live sample holding the keys names its own target and leaves the outer p
   await expect(page.locator(".lf-fp-field .lf-compose-press-word")).toHaveCount(0);
 });
 
+test(
+  "Leaf's keys work in a frame of the page's own, and leave the frame the keys it uses",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const mockup = (id: string, script = "") =>
+      `<iframe id="${id}" title="${id}" srcdoc="<h1>Welcome</h1><input><button>Sign in</button>${script}"></iframe>`;
+    const html = leafPage(
+      "Two sign-in screens",
+      "<h1>Two sign-in screens</h1>" +
+        mockup("plain") +
+        mockup(
+          "own-keys",
+          "<script>addEventListener('keydown', (e) => e.key === 'c' && e.preventDefault())</script>",
+        ) +
+        '<p style="height: 300vh">Notes</p>',
+    );
+    const served = await serve(html);
+    await openPage(page, served.url);
+    const plain = page.frameLocator("#plain");
+    const box = page.locator("#lf-comment-field");
+
+    await test.step("a field and a button in the frame keep their keys", async () => {
+      await plain.locator("input").click();
+      await page.keyboard.type("c");
+      await expect(plain.locator("input")).toHaveValue("c");
+      await plain.locator("button").evaluate((button) => {
+        button.addEventListener("click", () => button.append("!"));
+      });
+      await plain.locator("button").focus();
+      await page.keyboard.press("Enter");
+      await expect(plain.locator("button")).toHaveText("Sign in!");
+    });
+
+    await test.step("a key the frame prevents is the frame's", async () => {
+      await page.frameLocator("#own-keys").locator("h1").click();
+      await page.keyboard.press("c");
+      await expect(page.locator("#own-keys")).toBeFocused();
+    });
+
+    await test.step("a key once the frame is out of sight acts on what is in view", async () => {
+      await plain.locator("h1").click();
+      await page.evaluate(() => scrollTo({ top: innerHeight, behavior: "instant" }));
+      await rendered(page);
+      const from = await page.evaluate(() => scrollY);
+      await page.keyboard.press("d");
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
+      await scrollSettled(page);
+    });
+
+    await test.step("words typed after c go into a comment on the frame", async () => {
+      await plain.locator("button").click();
+      await page.keyboard.press("c");
+      await expect(box).toBeFocused();
+      await page.keyboard.type("Make this blue");
+      await expect(box).toHaveJSProperty("value", "Make this blue");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      expect(
+        (await served.readEvents()).filter(({ kind }) => kind === "comment"),
+      ).toMatchObject([{ text: "Make this blue", anchor: { element: "plain" } }]);
+    });
+  },
+);
+
 test("the ring holds on a seat the agent has still to answer", async ({
   page,
   serve,

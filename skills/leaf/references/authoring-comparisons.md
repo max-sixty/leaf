@@ -13,7 +13,9 @@ they never read as part of what is shown.
 
 Build screen mockups in page HTML scoped with `@scope (#its-id)` so the user can select
 words and comment on any part. Words inside an `<iframe>` or custom shadow root take no
-comment in place, so frame only previews that genuinely need an isolated document. For a
+comment in place, so frame only previews that genuinely need an isolated document. `c`
+pressed in a frame comments on the whole of it, but only where the frame shows a file
+under `page/` or a `srcdoc`, without `sandbox`: Leaf hears no key in any other. For a
 phone's width, put the mockup in a phone-width box with `container-type: inline-size` and
 use container queries.
 

@@ -83,7 +83,9 @@ Leaf asks this of page code:
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes.
+  boxes. In a frame that shows one of the page's own files, Leaf listens after every
+  listener of the file's, so there a listener anywhere can keep a key with
+  `preventDefault()`.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as

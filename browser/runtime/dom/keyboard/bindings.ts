@@ -87,8 +87,8 @@ const softKeyboard = () => coarsePointer.matches;
 export const submitBindings = () =>
   softKeyboard() ? ["Mod+Enter"] : ["Enter", "Mod+Enter"];
 // Whether a surface advertises keys: a key drawn where the user has no keyboard, or
-// while keyboard focus is outside this document (another window, another pane, or an
-// embedded frame), names a press they cannot make, and on a touch screen costs room on
+// while Leaf hears no keys (focus is in another window, another pane, or a frame of
+// another origin), names a press they cannot make, and on a touch screen costs room on
 // the smallest window there is. Every runtime surface that paints a key it was not asked
 // for — a field's send key, the contextual key that enters it, a control's binding
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map

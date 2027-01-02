@@ -36,8 +36,16 @@
    lands so, since WebKit drops the selection as the browser's focus moves.
    A control pressed there stays theirs (dom/focus.js, `pressedAt`), so a widget's
    keys go on working after a click on its button, as they do where the browser gave the
-   button no focus outside a panel, until a key finds it scrolled out of sight. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+   button no focus outside a panel, until a key finds it scrolled out of sight.
+
+   A key pressed in a frame reaches the frame's own document alone. While the user is in
+   one of the page's own origin, such as a mock-up under `page/`, Leaf hears its keys
+   there as it does the page's: after the frame's own listeners, which keep a key by
+   preventing it, and with the control focused inside it keeping its own keys
+   (dom/focus.js, `keyControl`). So `c` comments on the frame, where the words typed after
+   it would otherwise go nowhere. The browser lets Leaf hear no key in any other frame
+   (`frameDocument`), and Leaf shows no key of its own while the user is in one. */
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { handKey } from "../../base/field-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -45,7 +53,15 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
-import { leavePressed, pressedUnfocused } from "../../dom/focus.js";
+import {
+  focused,
+  frameDocument,
+  inputInFrame,
+  leavePressed,
+  pressedUnfocused,
+} from "../../dom/focus.js";
+import { registered } from "../../lib/effect-helpers.js";
+import { isElement, isHTML } from "../../shared/shadow-tree.js";
 import { landAtReading, blurToReading } from "../../readings/focus-return.js";
 import { landArrival } from "../../readings/landing-scroll.js";
 import { composingKey } from "../../lib/keys.js";
@@ -60,6 +76,7 @@ const claimedOver = () =>
 /** The listeners, for as long as the document's root stands. */
 export const capturedKeys = Layer.effectDiscard(
   Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
     // Whether `ev` lets go of focus the user can't see (see the header). The key's own
     // target is where focus stands.
@@ -68,7 +85,7 @@ export const capturedKeys = Layer.effectDiscard(
     const letsGo = (ev: KeyboardEvent) => {
       if (stays(ev)) return false;
       const at = ev.composedPath()[0];
-      if (!(at instanceof Element) || at === document.body) return false;
+      if (!isElement(at) || at === document.body) return false;
       if (typesText(at) && ev.key !== "Tab") return false;
       if (focusPlace()) return false;
       if (controlNavigationKeys(at).includes(ev.key)) ev.preventDefault();
@@ -81,39 +98,71 @@ export const capturedKeys = Layer.effectDiscard(
     // key a script dispatches runs no microtasks between listeners, so it is heard before
     // the views where the let-go left the user have drawn what they offer there.
     let wentFrom: KeyboardEvent | null = null;
-    window.addEventListener(
-      "keydown",
-      (ev) => {
-        // A Tab's arrival that still waits for its render lands first, so the let-go
-        // reads the page as it stands after the frame (readings/landing-scroll.js).
-        landArrival();
-        const pressed = pressedUnfocused();
-        wentFrom = !pressed && letsGo(ev) ? ev : null;
-        if (wentFrom) blurToReading();
-        if (!pressed || composingKey(ev)) return;
-        const seen = stays(ev) || Boolean(focusInSight(pressed) ?? pageSelection());
-        const onPanel = ev.composedPath()[0] !== document.body;
-        if (ev.key === "Tab" ? onPanel || !seen : onPanel && !pageSelection())
-          landAtReading(pressed, seen);
-        else if (!seen) leavePressed();
-      },
-      { capture: true, signal },
-    );
-    document.addEventListener(
-      "keydown",
-      (ev) => {
-        if (wentFrom === ev) {
-          ev.stopPropagation();
-          handKey(ev);
-        } else if (
-          !ev.defaultPrevented &&
-          claimedOver() &&
-          !inChrome(ev.composedPath()[0] as Node) &&
-          handKey(ev)
-        )
-          ev.stopPropagation();
-      },
-      { capture: true, signal },
+    const hear = (view: Window) => {
+      view.addEventListener(
+        "keydown",
+        (ev) => {
+          // A Tab's arrival that still waits for its render lands first, so the let-go
+          // reads the page as it stands after the frame (readings/landing-scroll.js).
+          landArrival();
+          const pressed = pressedUnfocused();
+          wentFrom = !pressed && letsGo(ev) ? ev : null;
+          if (wentFrom) blurToReading();
+          if (!pressed || composingKey(ev)) return;
+          const seen = stays(ev) || Boolean(focusInSight(pressed) ?? pageSelection());
+          const onPanel = ev.composedPath()[0] !== document.body;
+          if (ev.key === "Tab" ? onPanel || !seen : onPanel && !pageSelection())
+            landAtReading(pressed, seen);
+          else if (!seen) leavePressed();
+        },
+        { capture: true, signal },
+      );
+      view.document.addEventListener(
+        "keydown",
+        (ev) => {
+          if (wentFrom === ev) {
+            ev.stopPropagation();
+            handKey(ev);
+          } else if (
+            !ev.defaultPrevented &&
+            claimedOver() &&
+            !inChrome(ev.composedPath()[0] as Node) &&
+            handKey(ev)
+          )
+            ev.stopPropagation();
+        },
+        { capture: true, signal },
+      );
+    };
+    hear(window);
+
+    // The frame the user is in (see the header).
+    const frameAround = Atom.make((get) => {
+      const at = focused(get);
+      return isHTML(at, "iframe") ? at : null;
+    });
+    // A document goes on being heard once the user leaves it, since a key that lets go of
+    // its frame is still on its way there.
+    const heard = new WeakSet<Document>();
+    const hearFrame = (frame: HTMLIFrameElement | null) => {
+      const within = frameDocument(frame);
+      const view = within?.defaultView;
+      if (!frame || !within || !view || heard.has(within)) return;
+      heard.add(within);
+      for (const type of ["keydown", "pointerdown", "focusin"])
+        view.addEventListener(type, () => inputInFrame(frame, type), {
+          capture: true,
+          signal,
+        });
+      hear(view);
+      view.addEventListener("keydown", (ev) => !ev.defaultPrevented && handKey(ev), {
+        signal,
+      });
+      // A link followed in the frame brings another document.
+      frame.addEventListener("load", () => hearFrame(frame), { once: true, signal });
+    };
+    yield* registered(() =>
+      registry.subscribe(frameAround, hearFrame, { immediate: true }),
     );
   }),
 );

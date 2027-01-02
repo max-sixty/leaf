@@ -745,7 +745,8 @@ const reading = (
               ),
             );
           const { attributes, properties } = appearanceOf(
-            kinds.map((field) => ({ ...field, value: read(fields.get(field.name)!) })),
+            kinds,
+            Object.fromEntries([...fields].map(([name, all]) => [name, read(all)])),
           );
           for (const [name, value] of Object.entries(attributes))
             copy.setAttribute(name, value);
@@ -1798,14 +1799,16 @@ const SampleHost = Html.component({
   parts: () => ({}),
 });
 
-/** Where CSS reads each field on the tag. */
+/** Where CSS reads each field that `values` has, on the tag. */
 function appearanceOf(
-  fields: readonly Pick<Field, "name" | "kind" | "value">[],
+  fields: readonly Pick<Field, "name" | "kind">[],
+  values: Values,
 ): Appearance {
   const attributes: Record<string, string> = {};
   const properties: Record<string, string> = {};
-  for (const { name, kind, value } of fields) {
-    if (!/^[\w-]+$/.test(name)) continue;
+  for (const { name, kind } of fields) {
+    const value = values[name];
+    if (value === undefined || !/^[\w-]+$/.test(name)) continue;
     attributes[`data-lf-playground-field-${name}`] = words(value);
     const property = `--lf-playground-field-${name}`;
     const declared =
@@ -2214,16 +2217,11 @@ export const Playground = Html.component({
     // The style of an option or a preset: what it sets, over what the page starts on, and
     // under the author's own.
     const { properties: starts } = appearanceOf(
-      model.fields.map((field) => ({ ...field, value: field.start })),
+      model.fields,
+      Object.fromEntries(model.fields.map(({ name, start }) => [name, start])),
     );
     const asPicked = (node: SourceElement, settings: Values) => {
-      const { properties } = appearanceOf(
-        model.fields.flatMap((field) =>
-          Object.hasOwn(settings, field.name)
-            ? [{ ...field, value: settings[field.name]! }]
-            : [],
-        ),
-      );
+      const { properties } = appearanceOf(model.fields, settings);
       const own = Object.entries({ ...starts, ...properties }).map(
         ([name, value]) => `${name}: ${value}; `,
       );
@@ -2424,9 +2422,7 @@ export const Playground = Html.component({
         .on("focusout", ({ within }) => (within ? undefined : Message.LeftSetting()));
     };
 
-    const { attributes, properties } = appearanceOf(
-      model.fields.map((field) => ({ ...field, value: then[field.name]! })),
-    );
+    const { attributes, properties } = appearanceOf(model.fields, then);
 
     // Each submit button answers the playground's question by its digit in the form's
     // order. The digit works round the playground too where the user would send nothing

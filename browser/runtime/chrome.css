@@ -1280,10 +1280,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   :is(.lf-time-first, .lf-time-moments) {
-    /* The times start on one edge, each as wide as a day's name, which can stand over
-       one, so every row's words start on one too. */
+    /* The story's first moment stands in a list of its own, over the rest, so the times
+       take one width for the words after them to start on one edge in both. */
     .lf-row-lead {
-      inline-size: 64px;
+      inline-size: 72px;
       justify-items: start;
     }
     .lf-row {

@@ -258,17 +258,23 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
       background: inherit;
     }
   }
-  lf-table > table:has(> [data-lf-sticks]) {
-    /* What the bar draws under itself ends with the table. */
-    clip-path: inset(-100vmax -100vmax 0);
-    & > tbody > tr {
-      --lf-bottom: calc(var(--lf-table-under) + var(--lf-table-bar));
-      /* A row and a link in it alike. In a box that scrolls, the bar stands above the
-       * box's own padding, which the 2rem here and under the bar allow for. */
-      &,
-      & * {
-        scroll-margin-block-end: calc(var(--lf-bottom) + 2rem);
+  lf-table:has(> table > [data-lf-sticks]) {
+    /* In a box that scrolls, the bar stands above the box's own padding, which the 2rem
+     * here and under the bar allow for. */
+    --lf-table-clear: calc(var(--lf-table-under) + var(--lf-table-bar) + 2rem);
+    & > table {
+      /* What the bar draws under itself ends with the table. */
+      clip-path: inset(-100vmax -100vmax 0);
+      & > tbody > tr {
+        --lf-bottom: calc(var(--lf-table-under) + var(--lf-table-bar));
       }
+    }
+  }
+  /* A row and a link in it alike stand clear of the bar, where there is one. */
+  lf-table > table > tbody > tr {
+    &,
+    & * {
+      scroll-margin-block-end: var(--lf-table-clear, revert-layer);
     }
   }
 }

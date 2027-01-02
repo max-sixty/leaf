@@ -182,12 +182,10 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
 }
 /* A row the user answered in words, by the agent's account, in the agent's blue. It comes
  * in a revision, as the user may be about to press another row, so it takes a line of its
- * own and gives its column no width, which would move the marks sideways. */
+ * own, where beside the name it would widen the column and move the marks sideways. */
 tr[data-lf-table-row="settled"] > :first-child::after {
   content: "settled";
   display: block;
-  contain: inline-size;
-  white-space: nowrap;
   color: var(--lf-accent);
   font: var(--lf-font-small);
 }

@@ -622,6 +622,12 @@ const GROWTH: readonly GrowthCase[] = [
   { name: "a comment by an earlier thread", size: [1440, 900], also: "again" },
   { name: "a finger's comment", size: [1440, 900], also: "touch" },
   {
+    name: "a finger's comment over its subject",
+    size: [1024, 600],
+    at: 0.75,
+    also: "touch",
+  },
+  {
     name: "two paragraphs",
     size: [1440, 900],
     text: "First paragraph.\n\nSecond paragraph.",
@@ -695,11 +701,12 @@ for (const {
         expect(grew, "the card showed without growing").toBe(true);
         expect(sent.length).toBeGreaterThan(0);
         // The card keeps the box's reserved width and rows, and the sent words opaque and
-        // still where they were typed, on every frame. The options' row goes with the box.
+        // still where they were typed, on every frame. The options' row goes with the box,
+        // as does the row Send stands on under a finger's full last line.
         const near = (a: readonly number[], b: readonly number[]) =>
           a.length === b.length && a.every((at, i) => Math.abs(at - b[i]!) <= 0.75);
         const sides = ({ left, right, top, bottom }: Edges) =>
-          also === "options" ? [left, right, top] : [left, right, top, bottom];
+          also === "options" || touch ? [left, right, top] : [left, right, top, bottom];
         const strayed = sent.filter(
           ({ words, opacity, scroll, frame }) =>
             !near(words, typed.words) ||

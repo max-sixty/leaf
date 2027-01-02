@@ -1,7 +1,9 @@
 /** Send's corner under a mouse: a comment box's words run the whole line, and Send stands
  *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
- *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). Also what
- *  every box does alike: where its actions stand, and how a long draft scrolls. */
+ *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). Under a
+ *  finger, Send takes a row of its own once they reach it (`:state(actions-reached)`).
+ *  Also what every box does alike: where its actions stand, and how a long draft
+ *  scrolls. */
 import type { Locator, Page } from "playwright/test";
 import {
   EDITOR_ROOTS,
@@ -378,3 +380,78 @@ for (const marker of ["", "- "] as const) {
     expect(!joined.shown && !joined.presses, JSON.stringify(joined)).toBe(true);
   });
 }
+
+test(
+  "under a finger the words run the whole line, and Send stands clear of them",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+    const page = await browser.newPage({
+      hasTouch: true,
+      viewport: { width: 402, height: 626 },
+    });
+    await page.addInitScript(EDITOR_ROOTS);
+    await openPage(page, served.url);
+    await page.locator(".lf-fp-field leaf-text").tap();
+    const field = page.locator(".lf-fp-field .lf-compose-field");
+    const words = field.locator(":scope > leaf-text");
+    // The field's height, whether Send has a row of its own, and how far the foot of what
+    // shows of the words stands over Send's middle.
+    const read = async () => ({
+      ...(await readCorner(field)),
+      ...(await words.evaluate((el) => {
+        const { borderBottomWidth } = getComputedStyle(el);
+        const { bottom, height } = el.getBoundingClientRect();
+        const send = el.parentElement!.querySelector(".lf-compose-submit")!;
+        const at = send.getBoundingClientRect();
+        return {
+          own: el.matches(":state(actions-reached)"),
+          height,
+          over:
+            (at.top + at.bottom) / 2 - (bottom - Number.parseFloat(borderBottomWidth)),
+        };
+      })),
+    });
+
+    await page.keyboard.type("Short");
+    await rendered(page);
+    const beside = await read();
+    expect(beside.own).toBe(false);
+    expectNear(beside.middle[1], beside.rowMiddle, 1, beside);
+
+    // The last row reaches Send, which moves to a row of its own, and the words go on past
+    // where it stood. The line they wrap onto takes that row's place.
+    await typeToTheCorner(page, field);
+    const reached = await read();
+    expect(reached.own, JSON.stringify(reached)).toBe(true);
+    expect(reached.presses).toBe(true);
+    expectNear(reached.height, beside.height + beside.line, 1, { beside, reached });
+    expectNear(reached.middle[1], reached.rowMiddle + reached.line, 1, reached);
+    let widest = reached.rowEnd;
+    for (const character of SENTENCE) {
+      await page.keyboard.type(character);
+      await rendered(page);
+      const now = await read();
+      expectNear(now.height, reached.height, 1, { now, reached });
+      widest = Math.max(widest, now.rowEnd);
+      if (!now.own) break;
+    }
+    const wrapped = await read();
+    expect(wrapped.own, JSON.stringify(wrapped)).toBe(false);
+    expect(widest).toBeGreaterThan(reached.middle[0]);
+    expectNear(wrapped.middle[1], wrapped.rowMiddle, 1, wrapped);
+
+    // A draft longer than its box scrolls over Send's row, never under Send.
+    await page.keyboard.insertText("\nOne more line.".repeat(80));
+    for (const part of [0, 0.5, 1]) {
+      await words.evaluate(
+        (el, at) => el.scrollTo(0, (el.scrollHeight - el.clientHeight) * at),
+        part,
+      );
+      await rendered(page);
+      const long = await read();
+      expect(long.own && long.presses, JSON.stringify(long)).toBe(true);
+      expectNear(long.over, long.line / 2, 1, long);
+    }
+  },
+);

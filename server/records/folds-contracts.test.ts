@@ -225,7 +225,6 @@ const foldResult = (
           html: enc.encode(docMap[n]!),
           resources: new Map(),
           packages: [],
-          hasLayerPackages: true,
           manifestBytes: new Uint8Array(),
           digest: `sha256:${"0".repeat(64)}`,
         },

@@ -118,15 +118,18 @@ th.lf-table-answer {
 }
 /* A mark's disc stands level with its row's first line, and its press covers the cell,
  * however many lines the row runs to. A positioned cell would paint over the ring of the row
- * under it, so the rows are positioned too, and each paints over the one before it. */
-lf-table > table > tbody > tr,
-.lf-table-answer[data-lf-answer] {
-  position: relative;
-}
-.lf-table-mark::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+ * under it, so the rows are positioned too, and each paints over the one before it. Paper
+ * takes no press, and Firefox leaves a sheet blank between positioned rows. */
+@media screen {
+  lf-table > table > tbody > tr,
+  .lf-table-answer[data-lf-answer] {
+    position: relative;
+  }
+  .lf-table-mark::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 .lf-table-mark {
   --lf-table-mark: round(1.25em, 1px);
@@ -158,8 +161,10 @@ lf-table > table > tbody > tr,
   grid-area: 1 / 1;
   justify-self: center;
 }
-.lf-table-mark:has(> .lf-key-badge:not([hidden]))::before {
-  opacity: 0;
+@media screen {
+  .lf-table-mark:has(> .lf-key-badge:not([hidden]))::before {
+    opacity: 0;
+  }
 }
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {
@@ -182,8 +187,10 @@ lf-table > table > tbody > tr,
 }
 /* A ground, since WebKit paints no inset hover shadow on a table row. The row the user is
  * on keeps it, so a press on Next shows where it went. */
-lf-table > table > tbody > tr[data-lf-table-row]:focus {
-  background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
+@media screen {
+  lf-table > table > tbody > tr[data-lf-table-row]:focus {
+    background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
+  }
 }
 @media (hover: hover) {
   lf-table > table > tbody > tr[data-lf-table-row]:hover {
@@ -354,109 +361,125 @@ tr[data-lf-table-row="settled"] > :first-child::after {
 
 /* ---------- Narrow: each row stacks ---------- */
 
-@container not style(--lf-table-short: 0px) {
-  lf-table > table > :is(tbody, tfoot),
-  lf-table > table > tfoot > tr,
-  lf-table > table > tfoot > tr > td {
-    display: block;
-  }
-  lf-table > table > tbody > tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: calc(var(--lf-sp-2) + var(--lf-sp-1));
-    /* A line's leading adds to the room above and below, so the sides take a step more. */
-    padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
-    border-block-end: 1px solid var(--lf-rule);
-    &:not([data-lf-table-row]) {
-      padding-block-start: var(--lf-sp-3);
+@media screen {
+  @container not style(--lf-table-short: 0px) {
+    lf-table > table > :is(tbody, tfoot),
+    lf-table > table > tfoot > tr,
+    lf-table > table > tfoot > tr > td {
+      display: block;
     }
-  }
-  lf-table > table > tbody > tr > :is(td, th) {
-    min-inline-size: 0;
-    padding: 0;
-    border: 0;
-    text-align: start;
-  }
-  lf-table > table > tbody > tr > :first-child {
-    flex-basis: 100%;
-    font-weight: 600;
-  }
-  lf-table > table > thead,
-  .lf-table-key {
-    display: none;
-  }
-  lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
-    white-space: normal;
-    &::before {
-      content: attr(data-lf-column) "\00a0";
-      color: var(--lf-muted);
-      font: var(--lf-font-small);
+    lf-table > table > tbody > tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: calc(var(--lf-sp-2) + var(--lf-sp-1));
+      /* A line's leading adds to the room above and below, so the sides take a step more. */
+      padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
+      border-block-end: 1px solid var(--lf-rule);
+      &:not([data-lf-table-row]) {
+        padding-block-start: var(--lf-sp-3);
+      }
     }
-    &:empty {
+    lf-table > table > tbody > tr > :is(td, th) {
+      min-inline-size: 0;
+      padding: 0;
+      border: 0;
+      text-align: start;
+    }
+    lf-table > table > tbody > tr > :first-child {
+      flex-basis: 100%;
+      font-weight: 600;
+    }
+    lf-table > table > thead,
+    .lf-table-key {
       display: none;
     }
-  }
-  lf-table > table > tbody > tr::after {
-    content: "";
-    flex-basis: 100%;
-  }
-  lf-table > table > tbody > tr > .lf-table-answer {
-    order: 1;
-    margin-block-start: var(--lf-sp-1);
-    border: 0;
-  }
-  /* A row with no marks, as a group's heading, needs no room for them. */
-  lf-table > table > tbody > tr > .lf-table-answer:empty {
-    display: none;
-  }
-  .lf-table-mark {
-    grid-template-columns: var(--lf-table-mark) auto;
-    column-gap: var(--lf-sp-1);
-    block-size: auto;
-    min-block-size: var(--lf-target-min);
-  }
-  .lf-table-word {
-    display: inline;
-  }
-  .lf-table-read {
-    padding-block: 0;
-    & > .lf-picked {
-      margin-inline-end: var(--lf-sp-1);
+    lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
+      white-space: normal;
+      &::before {
+        content: attr(data-lf-column) "\00a0";
+        color: var(--lf-muted);
+        font: var(--lf-font-small);
+      }
+      &:empty {
+        display: none;
+      }
     }
-    &.lf-recommended::after {
-      margin-inline-start: 0.85em;
+    lf-table > table > tbody > tr::after {
+      content: "";
+      flex-basis: 100%;
+    }
+    lf-table > table > tbody > tr > .lf-table-answer {
+      order: 1;
+      margin-block-start: var(--lf-sp-1);
+      border: 0;
+    }
+    /* A row with no marks, as a group's heading, needs no room for them. */
+    lf-table > table > tbody > tr > .lf-table-answer:empty {
+      display: none;
+    }
+    .lf-table-mark {
+      grid-template-columns: var(--lf-table-mark) auto;
+      column-gap: var(--lf-sp-1);
+      block-size: auto;
+      min-block-size: var(--lf-target-min);
+    }
+    .lf-table-word {
+      display: inline;
+    }
+    .lf-table-read {
+      padding-block: 0;
+      & > .lf-picked {
+        margin-inline-end: var(--lf-sp-1);
+      }
+      &.lf-recommended::after {
+        margin-inline-start: 0.85em;
+      }
     }
   }
 }
 
 /* ---------- On paper ---------- */
 
-/* Printing drops the presses, so each row's answer stands in their place. */
+/* A sheet keeps the columns at any width, since a row on it holds nothing to press: each
+ * page names them again, and a mark is a ring to tick by hand, or the answer given. */
 @media print {
-  .lf-table-key,
+  /* The table's width counts, so what holds it makes room or the browser shrinks the page. */
+  lf-table {
+    container-type: normal;
+    contain: none !important;
+  }
+  .lf-table-bar {
+    min-inline-size: 0;
+  }
+  /* A box that Leaf can shrink to the sheet (dom/printing.js), as a theme's table is,
+   * where one drawn as a table grows past it. Set close and a little small, a register
+   * with a paragraph of notes in each row prints several rows to a sheet. */
+  lf-table > table {
+    display: block;
+    zoom: 0.85;
+    & :is(td, th) {
+      padding-inline: var(--lf-sp-1);
+    }
+  }
+  .lf-table-answer .lf-key-badge,
   .lf-table-next,
   .lf-table-press,
-  .lf-table-read,
   .lf-table-track {
     display: none;
-  }
-  /* Firefox loses the rows that stack only as it lays out the sheet
-   * (browser-support.md), so on its paper they always stack. */
-  @supports (-moz-appearance: none) {
-    lf-table > table {
-      --lf-table-short: 1px;
-    }
   }
   /* A group's heading stays with its rows. */
   lf-table > table > tbody > tr:not([data-lf-table-row]) {
     break-after: avoid;
   }
-  .lf-table-answer:has(.lf-picked)::after {
-    content: "✓ " attr(data-lf-answer);
+  .lf-table-mark {
+    display: inline-grid !important;
+    opacity: 1 !important;
+    print-color-adjust: exact;
   }
-  tr[data-lf-table-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
-    content: "Recommended: " attr(data-lf-answer);
-    font: var(--lf-font-small);
+  /* Ink of one color tells the recommended answer by its weight. */
+  .lf-table-key::before,
+  .lf-table-mark:has(> .lf-recommended)::before {
+    border-width: 3px;
   }
 }

@@ -117,6 +117,7 @@ import type {
 } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
+import { aboutPassage, cardStandsBy } from "../records/thread/destination.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
@@ -689,11 +690,11 @@ export function createAnnotationInventory({
       | { thread: ThreadRecord; draft?: never }
       | { draft: ListedDraft; thread?: never };
     type Standing = StandingSubject & {
-      placement: Placement;
       target: Element;
-      point: Element | null;
-      passage: readonly [Segment, ...Segment[]] | null;
-      anchor: Anchor;
+      placement?: Placement;
+      point?: Element | null;
+      passage?: readonly [Segment, ...Segment[]] | null;
+      anchor?: Anchor;
     };
     const standing: Standing[] = [];
     const quotedIn = new Map<Element, (readonly [Segment, ...Segment[]])[]>();
@@ -711,15 +712,23 @@ export function createAnnotationInventory({
       if (passage) quotedIn.set(target, [...(quotedIn.get(target) ?? []), passage]);
       standing.push({ ...subject, placement, target, point, passage, anchor });
     };
-    // Where placement puts each, as it stands now, which the collection follows.
+    // Where placement puts each, as it stands now, which the collection follows. A thread
+    // whose words a revision cut has no place until a reply's words are placed, so while
+    // its card is open it keeps its row at the element the card stands by. That says where
+    // the card is, not what the thread is about, so nothing marks the element
+    // (margin-projection.js, `trace`).
     for (const thread of reading.threads.collection.threads) {
       if (
-        !thread.anchor ||
+        !aboutPassage(thread) ||
         reading.seated.has(thread.id) ||
         !standsOnPage(thread, reading.replies, drafted)
       )
         continue;
-      stand({ thread }, placedAt(get, thread.id), thread.anchor);
+      const { anchor } = thread;
+      const placement = anchor && placedAt(get, thread.id);
+      const held = placement?.place ? null : cardStandsBy(get, thread.id);
+      if (held) standing.push({ thread, target: held });
+      else if (anchor) stand({ thread }, placement, anchor);
     }
     for (const draft of reading.putAway) {
       const anchor = draftAnchor(draft);
@@ -732,19 +741,19 @@ export function createAnnotationInventory({
       const { placement, target, point, passage, anchor } = item;
       const pointed: Pointed | null = point
         ? {
-            key: placement.pointRow,
+            key: placement!.pointRow,
             element: point,
-            name: pointName(placement.pointWords),
+            name: pointName(placement!.pointWords),
           }
-        : anchor.part
-          ? partRow(target, placement, anchor.part)
+        : anchor?.part
+          ? partRow(target, placement!, anchor.part)
           : passage
             ? {
                 key: rows.get(target)?.shift() as string,
-                passage: placement,
+                passage: placement!,
                 name:
                   pointName(inlineOfSegments(passage, target)) ??
-                  pointName(anchor.quote),
+                  pointName(anchor?.quote),
               }
             : null;
       if (item.thread) {

@@ -1,5 +1,5 @@
-/** A change moves whole or not at all (`browser/AGENTS.md`, "Motion is brief and keeps the
- *  user oriented"). This presses every key a worked example answers from rest, goes through
+/** Where one part of a change travels, no part beside it jumps (`browser/AGENTS.md`,
+ *  "Motion is brief and keeps the user oriented"). This presses every key a worked example answers from rest, goes through
  *  its threads and questions finishing each, and enters one of each kind of control, and
  *  lists each part that jumped to its place beside one that moved there
  *  (`dev/scripts/jumps.js`). Nobody has to have looked at a motion, or to have thought of

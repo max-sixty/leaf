@@ -2104,12 +2104,15 @@ export const Playground = Html.component({
           verb: "choose",
           detail: {
             values: { ...values, ...(name && { [name]: value }) },
-            changed: model.fields.flatMap(({ name, start }) =>
-              name in values &&
-              !same(values[name], sent && name in sent ? sent[name] : start)
-                ? [name]
-                : [],
-            ),
+            changed: model.fields.flatMap(({ name, start }) => {
+              if (!(name in values)) return [];
+              const value = values[name];
+              // A start the page has moved since is no change of theirs.
+              const theirs =
+                !same(value, start) || model.mine[name]?.scripted === false;
+              const last = sent && name in sent ? sent[name] : start;
+              return theirs && !same(value, last) ? [name] : [];
+            }),
             ...(Object.keys(says).length && { says }),
           },
           summary:

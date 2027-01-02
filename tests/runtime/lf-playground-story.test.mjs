@@ -920,8 +920,9 @@ test("a choice names the fields that differ from the last one sent, or from the 
       assert.deepEqual(onlyTart.changed, ["soup"]);
       log(s, { tune: { tart: true }, choose: onlyTart.values });
 
-      // Revision adopts tart=true as page start -> only newly picked cheese is changed.
-      const revisedStart = { ...menuStart, tart: true };
+      // A revision starts on tart=true and on a number of covers they never set, so only
+      // the newly picked cheese is changed.
+      const revisedStart = { ...menuStart, tart: true, covers: "Twelve" };
       s.send(menuRead({ tart: true, cheese: "keep" }, revisedStart));
       s.send(press(0));
       record(s);

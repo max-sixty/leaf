@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>leaf · a living page between you and your agent</title>
+    <title>leaf · get on the same page as your agent</title>
     <meta
       name="description"
-      content="Explorable plans, reviews and designs, composed by your agent and revised live as you think them through. For Claude Code, Codex and Antigravity."
+      content="An interface for every piece of work. Ask your coding agent for a plan, a review or a design, and it builds a live web page around it. For Claude Code, Codex and Antigravity."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -23,102 +23,59 @@
       .hero-actions a {
         font-weight: 600;
       }
-      .twice {
+      .steps {
         display: grid;
-        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 20px;
-        align-items: start;
-        margin: 18px 0;
-      }
-      .twice figure {
         margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: step;
       }
-      .twice figcaption {
+      .steps li {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        margin: 0;
+        counter-increment: step;
+      }
+      .steps h2 {
         margin: 0 0 8px;
         font: 600 var(--lf-text-sm) / 1.4 var(--lf-sans);
       }
-      .twice .terminal,
-      .twice .sheet {
+      .steps h2::before {
+        content: counter(step) " ";
+        color: var(--lf-accent);
+      }
+      .steps .sheet {
         padding: 16px 18px;
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
-      }
-      .twice .terminal {
-        background: #1c1d1f;
-        color: #e4e4e0;
-      }
-      .twice .terminal p {
-        margin: 0;
-        padding-left: 2ch;
-        font: 13px/1.6 var(--lf-mono);
-        text-indent: -2ch;
-      }
-      .twice .terminal span {
-        color: #8fc7ff;
-      }
-      .twice .sheet {
         background-color: light-dark(#fff, #1d1d1b);
-      }
-      .twice .sheet p {
-        margin: 0;
         font: var(--lf-text-sm) / 1.45 var(--lf-sans);
       }
-      .twice svg {
-        display: block;
-        width: 100%;
-        height: auto;
-        margin: 6px 0 14px;
-        overflow: visible;
+      .steps .sheet p {
+        margin: 6px 0 0;
+        font: inherit;
       }
-      .twice .line {
-        fill: none;
-        stroke: var(--lf-accent);
-        stroke-width: 2;
-        stroke-linejoin: round;
+      .steps mark {
+        background: var(--lf-mark);
+        color: inherit;
       }
-      .twice .axis {
-        stroke: var(--lf-rule);
+      .steps ins {
+        background: light-dark(#dff3e2, #1f3d27);
+        text-decoration: none;
       }
-      .twice text {
-        fill: var(--lf-muted);
-        font: 12px var(--lf-sans);
-      }
-      .twice circle {
-        fill: var(--lf-mark);
-        stroke: var(--lf-mark-ink);
-        stroke-width: 2;
-      }
-      /* The arrow stands under the drop, 67.3% along the chart. */
-      .twice .sheet .comment {
-        position: relative;
-        box-sizing: border-box;
-        width: fit-content;
-        max-width: 100%;
-        margin-left: calc(67.3% - 90px);
-        white-space: nowrap; /* Safari wraps the line in a box of its own width. */
-        padding: 9px 13px;
+      .steps .comment {
+        padding: 8px 12px;
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
-        background-color: inherit;
         box-shadow: var(--lf-raise-1);
       }
-      .twice .comment::before {
-        content: "";
-        position: absolute;
-        top: -7px;
-        left: 84px;
-        box-sizing: border-box;
-        width: 12px;
-        height: 12px;
-        border: solid var(--lf-rule);
-        border-width: 1px 0 0 1px;
-        background-color: inherit;
-        rotate: 45deg;
+      .steps b {
+        display: block;
       }
-      #asked-twice {
-        margin-top: 0;
-      }
-      #asked-twice h2 {
+      #steps,
+      #start {
         margin-top: 0;
       }
       #try-intro {
@@ -188,8 +145,9 @@
         .hero .lf-lede {
           font-size: 18px;
         }
-        .twice {
+        .steps {
           grid-template-columns: minmax(0, 1fr);
+          gap: 14px;
         }
         .home-examples {
           grid-template-columns: minmax(0, 1fr);
@@ -202,55 +160,58 @@
     <main class="layout-column">
       <nav class="sitenav" aria-label="Site"></nav>
 
+      <!-- The README has the same headline and line under it. They have to be concrete,
+           saying what someone does on a page, and visionary, saying what that opens up. -->
       <header class="hero" id="top">
-        <h1 id="living-page">A living page between you and your agent</h1>
-        <p class="lf-lede" id="lede">
-          Explorable plans, reviews and designs, composed by your agent and revised live
-          as you think them through.
-        </p>
-        <p class="hero-actions">
-          <a href="#install">Install Leaf for Claude Code, Codex or Antigravity</a>
-          <a href="/examples/essay-playback/">See how one essay was written</a>
+        <h1 id="living-page">Get on the same page as your agent</h1>
+        <p class="lf-lede" id="hero-lede">
+          An interface for every piece of work. Ask your coding agent for a plan, a
+          review or a design, and it builds a live web page around it. Point at
+          anything, try things out, and the page changes with you.
         </p>
       </header>
       <lf-toc id="home-contents"></lf-toc>
 
-      <section id="asked-twice">
-        <h2>The same question, asked twice</h2>
-        <div class="twice">
-          <figure id="asked-in-terminal">
-            <figcaption>In a terminal</figcaption>
-            <div class="terminal">
-              <p><span>&gt;</span> Why did sign-ups drop in early October?</p>
-            </div>
-          </figure>
-          <figure id="asked-on-page">
-            <figcaption>On a Leaf page</figcaption>
+      <section id="steps">
+        <ol class="steps">
+          <li id="step-write">
+            <h2>It writes</h2>
             <div class="sheet">
-              <p><strong>Sign-ups a day</strong></p>
-              <svg
-                viewBox="0 0 320 148"
-                role="img"
-                aria-label="Sign-ups a day from September to late October, rising, with one deep drop in early October"
-              >
-                <path class="axis" d="M0 128H320" />
-                <path
-                  class="line"
-                  d="M0.0 60.1L5.8 56.2L11.6 62.2L17.5 55.1L23.3 55.6L29.1 79.8L34.9 71.7L40.7 55.4L46.5 54.7L52.4 48.3L58.2 70.3L64.0 65.4L69.8 67.6L75.6 73.2L81.5 44.9L87.3 46.5L93.1 49.0L98.9 41.1L104.7 46.2L110.5 65.0L116.4 59.5L122.2 45.1L128.0 39.3L133.8 37.8L139.6 42.6L145.5 34.7L151.3 58.1L157.1 59.4L162.9 31.3L168.7 37.0L174.5 33.9L180.4 29.4L186.2 35.5L192.0 49.6L197.8 49.3L203.6 32.7L209.5 84.6L215.3 108.1L221.1 78.2L226.9 21.6L232.7 48.4L238.5 44.2L244.4 20.0L250.2 25.9L256.0 18.6L261.8 19.5L267.6 22.6L273.5 35.3L279.3 39.9L285.1 18.2L290.9 12.0L296.7 18.3L302.5 13.1L308.4 10.8L314.2 36.8L320.0 29.1"
-                />
-                <circle cx="215.3" cy="108.1" r="8" />
-                <text x="0" y="144">Sep</text>
-                <text x="175" y="144">Oct</text>
-              </svg>
-              <p class="comment"><strong>You</strong><br />what happened here?</p>
+              <strong>Failed payments</strong>
+              <p>Retry five times, then cancel.</p>
             </div>
-          </figure>
-        </div>
+          </li>
+          <li id="step-comment">
+            <h2>You point</h2>
+            <div class="sheet">
+              <strong>Failed payments</strong>
+              <p>Retry five times, <mark>then cancel.</mark></p>
+              <p class="comment"><b>You</b> Pause instead.</p>
+            </div>
+          </li>
+          <li id="step-revise">
+            <h2>It changes</h2>
+            <div class="sheet">
+              <strong>Failed payments</strong>
+              <p>Retry five times, <ins>then pause.</ins></p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section id="start">
+        <pre
+          id="start-claude"
+        ><code class="language-bash">/plugin install leaf --marketplace max-sixty/leaf</code></pre>
+        <p id="start-takes">
+          Claude Code on macOS, Linux or WSL 2.
+          <a href="#install">Codex, Antigravity</a>. A first page takes minutes.
+        </p>
       </section>
 
       <section id="try">
         <!-- Page task for the agent: Respond to comments by editing this private
-             copy. Keep the hero, the question asked twice, the invitation, gallery,
+             copy. Keep the hero, the three steps, the invitation, gallery,
              and installation. -->
         <div id="first-task">
           <h2 id="edit-this-page">Ask the agent to edit this page</h2>
@@ -325,7 +286,8 @@
         </ul>
         <p id="range-grow">
           When a task needs a new widget, your agent can build it and reuse it in later
-          pages. Explore the <a href="/examples/">full gallery</a> or see how to
+          pages. Explore the <a href="/examples/">full gallery</a> see
+          <a href="/examples/essay-playback/">how one essay was written</a>, or
           <a href="/extending/">extend Leaf</a>.
         </p>
       </section>
@@ -356,6 +318,10 @@
             <pre
               id="claude-install"
             ><code class="language-bash">/plugin install leaf --marketplace max-sixty/leaf</code></pre>
+            <p id="claude-trust">
+              Claude Code asks you to trust it. Leaf’s commands run outside the agent’s
+              sandbox, with your permissions. No account or telemetry.
+            </p>
             <p id="claude-vscode">
               For the VS Code extension,
               <a

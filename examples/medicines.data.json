@@ -819,7 +819,7 @@
             "mark": "300 MG"
           }
         ],
-        "script": "The hospital’s discharge sheet says gabapentin 100 mg at bedtime. It’s listed under Continue, and nothing is listed as changed. Dr. Lindqvist’s list and your label both say 300 mg. {count} His creatinine was 1.5 when he left, and he weighs 58.4 kg. Which should he take, and if it’s 100, can you fill it today?",
+        "script": "The hospital’s discharge sheet says gabapentin 100 mg at bedtime. It’s listed under Continue, and nothing is listed as changed. Dr. Lindqvist’s list and your label both say 300 mg. {count} His creatinine was 1.5 when he left, and he weighed 58.4 kg then. Which should he take, and if it’s 100, can you fill it today?",
         "says": [],
         "hears": [
           {

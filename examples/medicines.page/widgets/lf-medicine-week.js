@@ -672,7 +672,7 @@ function top({ h, page }) {
         .children(
           h.b.children(
             left.length
-              ? `${spelled(left.length)} ${left.length < going.length ? "more " : ""}${left.length === 1 ? "medicine goes" : "medicines go"} in the box tonight${dark ? ", even where a compartment is dark" : ""}.`
+              ? `${spelled(left.length)} ${left.length < going.length ? "more " : ""}${left.length === 1 ? "medicine" : "medicines"} can go in the box tonight.${dark ? " Dark compartments also wait on an answer." : ""}`
               : !going.length
                 ? "Nothing more goes in yet."
                 : `All ${spelled(going.length).toLowerCase()} that can go in are in.`,
@@ -2484,7 +2484,7 @@ function fridge(ui) {
               .class("allergy")
               .children(
                 patient.allergies.length
-                  ? `Allergic to ${patient.allergies.join(", ")}`
+                  ? `Allergic to ${patient.allergies.map(lowered).join(", ")}`
                   : "No allergy on any of the papers",
               ),
             medicines

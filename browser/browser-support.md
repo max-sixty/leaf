@@ -1077,13 +1077,25 @@ keeps the place.
 
 ### A layout during a scroll event in WebKit
 
-Once a layout runs while WebKit sends a box's `scroll` event, as one does where a listener
-reads `scrollTop`, WebKit holds nothing in that box still again: whatever grows above the
-reader moves the page under them. A comment in WebKit's own source says so
+Once a layout runs while WebKit sends a box's `scroll` event, WebKit holds nothing in that
+box still again: whatever grows above the reader moves the page under them. A comment in
+WebKit's own source says so
 ([`adjustScrollPositionForAnchoring`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/scrolling/ScrollAnchoringController.cpp)).
-Leaf's own listeners read layout so on every page, and a page's script can. Recheck on a
-plain page: add `addEventListener("scroll", () => scrollY)`, scroll with the wheel past a
-box, make the box taller, and read whether the text moved.
+Where a wheel or a key scrolled, a listener that only reads `scrollTop` is enough. Where a
+link or a script did, the listener must also have changed the layout before it reads.
+
+So a wheel or a key ends the hold on most Leaf pages, since the runtime's own listeners
+and the recorder's read `scrollTop`. Left as it is, because putting those reads off adds
+work to each wheel step in every engine. A table of contents, which changes the layout at
+each scroll, reads in the frame's pass instead (`packages/default/widgets/lf-toc.ts`,
+`scrolled`), so a passage that a link or Leaf opened stays in place. A page whose own
+script changes the layout and then reads it in a `scroll` listener still loses it there.
+
+Recheck on a plain page of 80 paragraphs under an empty `div`. Scroll, make the `div`
+300px tall, and read whether the text moved. It moves with
+`addEventListener("scroll", () => scrollY)` after a wheel or Page Down, and not after
+`scrollTo(0, 600)`. It moves after that too where the listener first changes a fixed
+box's text and then reads the box's `offsetHeight`.
 
 ### Scroll anchoring to a moving block in WebKit
 

@@ -587,6 +587,38 @@ for (const hidden of ["", "until-found"] as const) {
   );
 }
 
+// A wheel or a key that scrolls still loses the place in WebKit (browser-support.md, "A
+// layout during a scroll event in WebKit").
+test(
+  "a box growing above a passage a link opened leaves it in place",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const paragraphs = Array.from(
+      { length: 60 },
+      (_, i) => `<p id="p${i}">Paragraph ${i}.</p>`,
+    ).join("");
+    const served = await serve(
+      leafPage(
+        "Grown above",
+        '<h1>Report</h1><p><a id="link" href="#p30">See paragraph 30</a></p>' +
+          '<div id="box"></div><lf-toc id="contents"></lf-toc>' +
+          `<h2 id="results">Results</h2>${paragraphs}`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#link").click();
+    const reading = page.locator("#p30");
+    await expect.poll(async () => (await reading.boundingBox())!.y).toBeLessThan(200);
+    await scrollSettled(page);
+    const read = await reading.boundingBox();
+    await page.locator("#box").evaluate((el) => {
+      el.style.blockSize = "400px";
+    });
+    await rendered(page);
+    expect(await reading.boundingBox()).toEqual(read);
+  },
+);
+
 test(
   "overflow a page sets on its body goes to the window",
   ALL_ENGINES,

@@ -27,19 +27,19 @@ Exceptions:
 
 Test: the "Record" rule in `tests/runtime/field-editor.test.mjs`.
 
-## 2. What you see is what will be sent
+## 2. What you see is what readers will see
 
-While you write, each word is in the same place, and looks the same, as in the sent
-message. Only the Markdown at the caret differs (principle 3), and each line you type keeps
-a row of its own. So code in a sentence that runs over a line break stays on two rows, where
-the sent message joins them.
+While you write, each word is in the same place, and looks the same, as it will for someone
+reading the finished text. Only the Markdown at the caret differs (principle 3), and each
+line you type keeps a row of its own. So code in a sentence that runs over a line break
+stays on two rows, where the finished text joins them.
 
 Exceptions:
 
 - **A line you have only begun**, such as a `-` or a `- *`, looks like the line it is
   becoming while the caret is on it. Markdown gives those first keys other meanings: a `-`
   under a line of words makes that line a heading. Move the caret to another line and it
-  looks as it will be sent.
+  looks as readers will see it.
 
 Tests: "a draft edits where it reads" and "a table too wide for its draft stands in the
 field as it does in the body" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quieter copy output</title>
+<meta name="description" content="Try a bar, a spinner or a line per file for the command-line copy, and choose what to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/terminal.js"></script>
+</head>
+<body>
+<main>
+<lf-group id="copy-output">
+  <h1>What should the copy command print?</h1>
+  <p id="intro">Too much scrolls past today. Try the settings on a sample copy of 214 files, then press <strong>Build this output</strong>: I’ll change the tool, with tests, uncommitted.</p>
+
+  <lf-playground id="output" controls="rail">
+    <form id="choices">
+      <fieldset>
+        <button id="preset-quiet" type="button" commandfor="output" command="--set" value="progress=spinner&amp;times=off&amp;color=none&amp;end=nothing"><span>Quiet</span></button>
+        <button id="preset-bar" type="button" commandfor="output" command="--set" value="progress=bar&amp;times=on&amp;color=some&amp;end=line"><span class="lf-recommended">Steady bar</span></button>
+        <button id="preset-log" type="button" commandfor="output" command="--set" value="progress=lines&amp;times=on&amp;color=full&amp;end=totals"><span>Full log</span></button>
+      </fieldset>
+      <fieldset>
+        <fieldset id="progress">
+          <legend>While it copies</legend>
+          <label id="progress-bar"><input type="radio" name="progress" value="bar" checked> <span>Bar</span> <small>One line, redrawn; no file names</small></label>
+          <label id="progress-spinner"><input type="radio" name="progress" value="spinner"> <span>Spinner</span> <small>One line, redrawn; names the file</small></label>
+          <label id="progress-lines"><input type="radio" name="progress" value="lines"> <span>Line per file</span> <small>Every file stays listed; scrolls a lot</small></label>
+        </fieldset>
+        <fieldset id="times">
+          <legend>Times</legend>
+          <label id="times-off"><input type="radio" name="times" value="off"> <span>Hide</span> <small>No times anywhere</small></label>
+          <label id="times-on"><input type="radio" name="times" value="on" checked> <span>Show</span> <small>Time so far and left, or per file</small></label>
+        </fieldset>
+        <fieldset id="color">
+          <legend>Color</legend>
+          <label id="color-none"><input type="radio" name="color" value="none"> <span>None</span> <small>Your terminal’s text color only</small></label>
+          <label id="color-some"><input type="radio" name="color" value="some" checked> <span>Some</span> <small>Green for progress, red for failures</small></label>
+          <label id="color-full"><input type="radio" name="color" value="full"> <span>Full</span> <small>Folders, sizes and times as well</small></label>
+        </fieldset>
+        <fieldset id="end">
+          <legend>At the end</legend>
+          <label id="end-nothing"><input type="radio" name="end" value="nothing"> <span>Nothing</span> <small>Straight back to the prompt</small></label>
+          <label id="end-line"><input type="radio" name="end" value="line" checked> <span>One line</span> <small>How many files, and how much</small></label>
+          <label id="end-totals"><input type="radio" name="end" value="totals"> <span>Totals</span> <small>Copied, failed and size, a line each</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this output</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+
+    <form id="view">
+      <fieldset>
+        <button id="run" type="button">Run the copy</button>
+        <label id="moment-label" for="moment">Point in the copy
+          <input type="range" id="moment" form="" min="0" max="1000" value="380">
+        </label>
+        <fieldset id="scene">
+          <legend>What happens</legend>
+          <label id="scene-ok"><input type="radio" name="scene" value="ok" checked> All copy</label>
+          <label id="scene-fail"><input type="radio" name="scene" value="fail"> Two fail</label>
+        </fieldset>
+        <fieldset id="ground">
+          <legend>Terminal</legend>
+          <label id="ground-dark"><input type="radio" name="ground" value="dark" checked> Dark</label>
+          <label id="ground-light"><input type="radio" name="ground" value="light"> Light</label>
+        </fieldset>
+      </fieldset>
+    </form>
+
+    <div id="terminals">
+      <figure id="live">
+        <figcaption><strong>During the copy</strong></figcaption>
+        <div class="term" id="live-term"></div>
+      </figure>
+      <figure id="after">
+        <figcaption><strong>Once it has finished</strong> <span id="left"></span></figcaption>
+        <div class="term" id="after-term"></div>
+      </figure>
+    </div>
+  </lf-playground>
+</lf-group>
+
+<section id="always">
+  <h2>What I’ll build whichever you pick</h2>
+  <ul>
+    <li id="always-failures">A file that fails always gets its own line with the reason, and that line stays. Choose <strong>Two fail</strong> to see it.</li>
+    <li id="always-piped">When the output goes to a file or another program, there is no bar, spinner or color. Only failures and the ending are written, plus the file lines if you choose those.</li>
+  </ul>
+  <p id="sample-note">The command name, files, sizes and speed here are invented. I haven’t seen your tool’s code or its current output.</p>
+</section>
+</main>
+</body>
+</html>

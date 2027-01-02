@@ -138,6 +138,8 @@ const Model = Schema.Struct({
   // A paper opened from the picture, ahead of its pile's own order.
   open: Schema.NullOr(Schema.String),
   trips: Schema.Number,
+  // The pile a sheet (Change, Record or Find) was opened over, for the press that closes it.
+  under: Schema.String,
   aimed: Schema.NullOr(Schema.String),
   aimedRule: Schema.NullOr(Schema.String),
   // What a paper's decision still asks: `why` it is out (on a phone), or which paper it is
@@ -473,12 +475,8 @@ const CHECKED = {
   in: "Should have been in",
 };
 
-const DESKS = [
-  ...[...LEFT, ...RIGHT].map(([lane]) => lane),
-  "criteria",
-  "record",
-  "find",
-];
+const SHEETS = ["criteria", "record", "find"];
+const DESKS = [...[...LEFT, ...RIGHT].map(([lane]) => lane), ...SHEETS];
 const deskOf = (desk) =>
   desk && (DESKS.includes(desk) || desk.startsWith("rule:")) ? desk : START;
 
@@ -639,6 +637,7 @@ const Screening = Html.component({
     },
     open: null,
     trips: 0,
+    under: START,
     aimed: null,
     aimedRule: null,
     asking: "",
@@ -653,13 +652,24 @@ const Screening = Html.component({
         size: { width: size.width, height: size.height, narrow: size.narrow },
       }),
     Barred: ($, { height }) => $.evolve({ bar: height }),
-    Went: ($, { to }) =>
-      $.evolve({
+    // A sheet's button pressed again puts the sheet away.
+    Went: ($, { to }) => {
+      const lies = deskOf($.reads.desk);
+      const under = SHEETS.includes(lies) ? $.model.under : lies;
+      return $.evolve({
         open: null,
         asking: "",
         aimedRule: null,
         trips: $.model.trips + 1,
-      }).run(keep($, "desk", to)),
+        under,
+      }).run(
+        keep(
+          $,
+          "desk",
+          to === lies && SHEETS.includes(to) && !$.model.open ? under : to,
+        ),
+      );
+    },
     // What lay on the desk waits under the paper, and comes back when it is settled.
     Opened: ($, { id }) => $.evolve({ open: id, aimed: null, asking: "" }),
     Closed: ($) => $.evolve({ open: null, asking: "" }),

@@ -210,17 +210,21 @@ describe("agents/codex-observer & agents/app-server", () => {
         assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 2);
 
-        // A connection lost as Codex restarts doesn't say that the thread is unloaded.
-        const lost = yield* Effect.forkChild(
-          observer.unloaded.pipe(Effect.provide(envLayer)),
-        );
-        yield* Effect.yieldNow;
+        // A connection lost as Codex restarts doesn't say that the thread is unloaded,
+        // even once another client is connected again.
+        const other = yield* makeCodexObserver("codex-thread-42");
+        assert.isTrue(yield* other.dialogShown.pipe(Effect.provide(envLayer)));
         server.closeAllConnections();
-        yield* Effect.sleep(Duration.millis(100));
-        assert.isUndefined(lost.pollUnsafe());
-        yield* Fiber.interrupt(lost);
+        const first = yield* Effect.raceFirst(
+          observer.unloaded.pipe(Effect.as("unloaded")),
+          other.dialogShown.pipe(
+            Effect.repeat({ until: () => initCount === 4 }),
+            Effect.as("reconnected"),
+          ),
+        ).pipe(Effect.provide(envLayer));
+        assert.strictEqual(first, "reconnected");
         assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
-        assert.strictEqual(initCount, 3);
+        assert.strictEqual(initCount, 5);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -251,7 +251,6 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
  *  words, those the user may be typing, and what a widget inside draws, which can be a
  *  draft the user hasn't sent. An anchor that has them keeps them. */
 export function withShown(get: AtomRead, anchor: Anchor): Anchor {
-  if (anchor.shown) return anchor;
   const { item: datum, part, quote } = anchor;
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
@@ -267,7 +266,11 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
     SHOWN_WORDS,
   );
   const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
-  const shown = { ...(label && { label }), ...(says && { excerpt: says }) };
+  const shown = {
+    ...(label && { label }),
+    ...(says && { excerpt: says }),
+    ...anchor.shown,
+  };
   return label || says ? { ...anchor, shown } : anchor;
 }
 

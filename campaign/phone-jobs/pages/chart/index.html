@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Missed swimming lessons</title>
+    <meta name="description" content="Lessons missed each month in 2026 at Northgate, Riverside and Hillview, with a draft explanation for the trustees." />
+    <link rel="stylesheet" href="/page/styles.css" />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Missed swimming lessons in 2026</h1>
+      <p>
+        The trustees asked why people stopped turning up to lessons last year. Here are the
+        numbers for your three pools, and a draft explanation for you to send them.
+      </p>
+
+      <section id="by-month">
+        <h2>Missed lessons a month, by pool</h2>
+        <p>
+          I have the pools’ logs, so I can look up what happened in any month. Comment on that
+          month’s bar and ask me.
+        </p>
+        <lf-chart id="missed" data-height="520"><script type="text/plain">
+{
+  ariaLabel: "Missed lessons a month from January to December 2026, one row of bars for each pool: Northgate, Riverside and Hillview",
+  x: {type: "band", label: null, tickFormat: (m) => width < 560 ? m[0] : m},
+  y: {grid: true, label: "missed lessons", ticks: [0, 20, 40, 60]},
+  fy: {label: null},
+  marks: [
+    Plot.barY(
+      [
+      {pool: "Northgate", missed: [31, 29, 33, 30, 32, 30, 28, 27, 58, 61, 60, 57]},
+      {pool: "Riverside", missed: [24, 26, 25, 23, 25, 27, 71, 22, 24, 26, 25, 23]},
+      {pool: "Hillview", missed: [33, 35, 32, 34, 33, 31, 30, 29, 32, 34, 61, 64]},
+      ].flatMap(({pool, missed}) =>
+        missed.map((n, i) => ({
+          pool,
+          month: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][i],
+          missed: n,
+        })),
+      ),
+      {x: "month", y: "missed", fy: "pool", fill: "var(--lf-series-1)"},
+    ),
+    Plot.ruleY([0]),
+  ],
+}
+</script></lf-chart>
+      </section>
+
+      <section id="explanation">
+        <h2>Explanation for the trustees</h2>
+        <p>
+          This is as I first wrote it, before looking into anything. You can edit it here.
+        </p>
+        <lf-draft id="trustees-note"><script type="text/plain">Dear trustees,
+
+Missed lessons doubled at all three pools in the autumn. Families are finding lessons too expensive, and we expect the numbers to keep rising. We suggest lowering the price of a term by 10% at every pool.
+
+Amara Osei
+Lessons manager</script></lf-draft>
+      </section>
+
+      <section id="numbers">
+        <h2>The numbers</h2>
+        <table id="missed-table">
+          <thead>
+            <tr><th scope="col">2026</th><th scope="col">Northgate</th><th scope="col">Riverside</th><th scope="col">Hillview</th></tr>
+          </thead>
+          <tbody>
+          <tr id="january"><th scope="row">January</th><td>31</td><td>24</td><td>33</td></tr>
+          <tr id="february"><th scope="row">February</th><td>29</td><td>26</td><td>35</td></tr>
+          <tr id="march"><th scope="row">March</th><td>33</td><td>25</td><td>32</td></tr>
+          <tr id="april"><th scope="row">April</th><td>30</td><td>23</td><td>34</td></tr>
+          <tr id="may"><th scope="row">May</th><td>32</td><td>25</td><td>33</td></tr>
+          <tr id="june"><th scope="row">June</th><td>30</td><td>27</td><td>31</td></tr>
+          <tr id="july"><th scope="row">July</th><td>28</td><td>71</td><td>30</td></tr>
+          <tr id="august"><th scope="row">August</th><td>27</td><td>22</td><td>29</td></tr>
+          <tr id="september"><th scope="row">September</th><td>58</td><td>24</td><td>32</td></tr>
+          <tr id="october"><th scope="row">October</th><td>61</td><td>26</td><td>34</td></tr>
+          <tr id="november"><th scope="row">November</th><td>60</td><td>25</td><td>61</td></tr>
+          <tr id="december"><th scope="row">December</th><td>57</td><td>23</td><td>64</td></tr>
+          </tbody>
+        </table>
+        <details id="how-counted">
+          <summary>How missed lessons are counted</summary>
+          <p>
+            A lesson is missed when the swimmer’s name isn’t ticked on the register. From 1
+            September, Northgate also counts a lesson cancelled with less than a day’s notice.
+            Riverside and Hillview don’t yet.
+          </p>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

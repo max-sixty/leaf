@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Café rota, 11–17 January</title>
+    <meta
+      name="description"
+      content="The café’s rota for 11 to 17 January 2027, with four gaps to fill and three people free for each."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Café rota for Monday 11 to Sunday 17 January 2027</h1>
+      <p class="lf-lede">
+        Four of the week’s 28 shifts are open. Three people are free for each.
+      </p>
+      <p id="checked">
+        I checked only who is free in the calendar, where nobody named for a gap has another
+        shift that day. I haven’t checked anyone against the rules or the staff notes, so
+        check each candidate against the rota before you pick. Nothing goes to the staff
+        until you tell me to send it.
+      </p>
+      <section id="rota">
+        <h2>The week</h2>
+        <table id="week">
+          <caption>Two people work each shift.</caption>
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Early<br />06:00–14:00</th>
+              <th>Late<br />14:00–22:00</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="mon">
+              <th scope="row">Mon 11</th>
+              <td id="mon-early">Rosa, Sam</td>
+              <td id="mon-late">Theo, <a href="#gap-mon-late">open</a></td>
+            </tr>
+            <tr id="tue">
+              <th scope="row">Tue 12</th>
+              <td id="tue-early">Noor, <a href="#gap-tue-early">open</a></td>
+              <td id="tue-late">Rosa, Sam</td>
+            </tr>
+            <tr id="wed">
+              <th scope="row">Wed 13</th>
+              <td id="wed-early">Noor, Bea</td>
+              <td id="wed-late">Sam, Rosa</td>
+            </tr>
+            <tr id="thu">
+              <th scope="row">Thu 14</th>
+              <td id="thu-early">Sam, Kit</td>
+              <td id="thu-late">Theo, Rosa</td>
+            </tr>
+            <tr id="fri">
+              <th scope="row">Fri 15</th>
+              <td id="fri-early">Noor, Ana</td>
+              <td id="fri-late">Kit, <a href="#gap-fri-late">open</a></td>
+            </tr>
+            <tr id="sat">
+              <th scope="row">Sat 16</th>
+              <td id="sat-early">Bea, <a href="#gap-sat-early">open</a></td>
+              <td id="sat-late">Kit, Ana</td>
+            </tr>
+            <tr id="sun">
+              <th scope="row">Sun 17</th>
+              <td id="sun-early">Rosa, Jude</td>
+              <td id="sun-late">Kit, Theo</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section id="rules">
+        <h2>Rules</h2>
+        <ul>
+          <li id="rule-rest">At least 11 hours between two shifts.</li>
+          <li id="rule-five">Nobody works more than five shifts a week.</li>
+          <li id="rule-keys">
+            Someone with keys is on every shift. Only Noor, Kit and Rosa have keys.
+          </li>
+          <li id="rule-off">Nobody works on a day they’ve booked off.</li>
+          <li id="rule-under-18">Under 18s don’t work past 20:00.</li>
+        </ul>
+      </section>
+      <section id="staff">
+        <h2>Staff notes</h2>
+        <dl class="lf-facts">
+          <dt>Noor</dt>
+          <dd id="note-noor">Shift lead, has keys. Booked off Sunday 17.</dd>
+          <dt>Kit</dt>
+          <dd id="note-kit">Shift lead, has keys. Booked off Wednesday 13.</dd>
+          <dt>Sam</dt>
+          <dd id="note-sam">Barista. Nothing booked off.</dd>
+          <dt>Bea</dt>
+          <dd id="note-bea">Barista. Booked off Sunday 17.</dd>
+          <dt>Theo</dt>
+          <dd id="note-theo">Barista. Booked off Saturday 16.</dd>
+          <dt>Ana</dt>
+          <dd id="note-ana">Baker. Booked off Tuesday 12.</dd>
+          <dt>Jude</dt>
+          <dd id="note-jude">Counter, aged 17. Booked off Monday 11.</dd>
+          <dt>Rosa</dt>
+          <dd id="note-rosa">Shift lead, has keys. Nothing booked off.</dd>
+        </dl>
+      </section>
+      <h2>The four gaps</h2>
+      <lf-group id="gap-mon-late">
+        <h3>Who works the late shift on Monday 11?</h3>
+        <lf-options id="pick-mon-late" across data-width="wide">
+          <lf-option id="mon-late-noor" label="Noor">
+            <strong>Noor</strong>
+            <p>Shift lead. Did last Monday’s late too.</p>
+          </lf-option>
+          <lf-option id="mon-late-kit" label="Kit">
+            <strong>Kit</strong>
+            <p>Shift lead. Has asked for more hours.</p>
+          </lf-option>
+          <lf-option id="mon-late-bea" label="Bea">
+            <strong>Bea</strong>
+            <p>Barista. Said she could do extra shifts this month.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+      <lf-group id="gap-tue-early">
+        <h3>Who works the early shift on Tuesday 12?</h3>
+        <lf-options id="pick-tue-early" across data-width="wide">
+          <lf-option id="tue-early-theo" label="Theo">
+            <strong>Theo</strong>
+            <p>Barista. Knows the Tuesday milk delivery.</p>
+          </lf-option>
+          <lf-option id="tue-early-ana" label="Ana">
+            <strong>Ana</strong>
+            <p>Baker. Trained on the big oven in December.</p>
+          </lf-option>
+          <lf-option id="tue-early-jude" label="Jude">
+            <strong>Jude</strong>
+            <p>Counter. On a college break until Monday 18.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+      <lf-group id="gap-fri-late">
+        <h3>Who works the late shift on Friday 15?</h3>
+        <lf-options id="pick-fri-late" across data-width="wide">
+          <lf-option id="fri-late-theo" label="Theo">
+            <strong>Theo</strong>
+            <p>Barista. Worked the last three Friday lates.</p>
+          </lf-option>
+          <lf-option id="fri-late-jude" label="Jude">
+            <strong>Jude</strong>
+            <p>Counter. Lives five minutes away.</p>
+          </lf-option>
+          <lf-option id="fri-late-rosa" label="Rosa">
+            <strong>Rosa</strong>
+            <p>Shift lead. Has asked for more hours.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+      <lf-group id="gap-sat-early">
+        <h3>Who works the early shift on Saturday 16?</h3>
+        <lf-options id="pick-sat-early" across data-width="wide">
+          <lf-option id="sat-early-noor" label="Noor">
+            <strong>Noor</strong>
+            <p>Shift lead. Usually works Saturdays.</p>
+          </lf-option>
+          <lf-option id="sat-early-sam" label="Sam">
+            <strong>Sam</strong>
+            <p>Barista. Has asked for more weekend shifts.</p>
+          </lf-option>
+          <lf-option id="sat-early-rosa" label="Rosa">
+            <strong>Rosa</strong>
+            <p>Shift lead. Knows the Saturday bread order.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+    </main>
+  </body>
+</html>

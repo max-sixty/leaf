@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>Appointment redesign</title>
+    <meta
+      name="description"
+      content="Three appointment screens of the clinic booking app, live and redesigned, and whether the redesign ships."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Three appointment screens, live and redesigned</h1>
+      <p id="aim">
+        The redesign of the booking app's appointment screens set out to give them a
+        calmer look with fewer boxes. Nothing a patient is told should have changed. Each
+        pair below shows the same appointment, with what patients see now as Live and the
+        designer's version as Redesign. Comment on any spot in a picture that needs
+        fixing, then say at the end
+        <a href="#ship-question">whether the redesign ships</a>.
+      </p>
+
+      <section id="appointment">
+        <h2>Your appointment</h2>
+        <p>
+          A patient opens this screen to check when and where they are going. The redesign
+          set out to take the details out of their boxes and give the doctor's name and the
+          date the most weight.
+        </p>
+        <lf-shot
+          id="appointment-shot"
+          alt="the Your appointment screen, for a visit to Dr Shah"
+          before="/media/1f5765237c8253ac.780x1688.png"
+          after="/media/e674499bdf993d78.780x1688.png"
+          before-label="Live"
+          after-label="Redesign"
+          density="2"
+        ></lf-shot>
+      </section>
+
+      <section id="time">
+        <h2>Pick a time</h2>
+        <p>
+          A patient chooses a day and a time here, then books it. The redesign set out to
+          make the grid of times quieter, so that the chosen time is the only one that
+          stands out.
+        </p>
+        <lf-shot
+          id="time-shot"
+          alt="the Pick a time screen, with a day and a time chosen"
+          before="/media/ad113dc86e681be6.780x1688.png"
+          after="/media/03885b8fd32e3970.780x1688.png"
+          before-label="Live"
+          after-label="Redesign"
+          density="2"
+        ></lf-shot>
+      </section>
+
+      <section id="cancel">
+        <h2>Cancel this appointment?</h2>
+        <p>
+          A patient sees this screen after pressing Cancel appointment. The redesign set
+          out to make it read as one short question, with the buttons side by side.
+        </p>
+        <lf-shot
+          id="cancel-shot"
+          alt="the Cancel this appointment? screen, with the appointment and two buttons"
+          before="/media/107d4b17a6888cb5.780x1688.png"
+          after="/media/6cc531ab3d691657.780x1688.png"
+          before-label="Live"
+          after-label="Redesign"
+          density="2"
+        ></lf-shot>
+      </section>
+
+      <lf-group id="ship-question">
+        <h2>Does the redesign ship?</h2>
+        <p>
+          This covers all three screens together. Once you pick, I'll pass your answer and
+          the comments on this page to the designer. Patients keep seeing the live screens
+          until a redesign ships.
+        </p>
+        <lf-options id="ship">
+          <lf-option id="ship-as-is" label="Ship it as it is">
+            <strong>Ship it as it is</strong>
+            <p>All three screens go out exactly as pictured here.</p>
+          </lf-option>
+          <lf-option id="ship-fixed" label="Fix what we've marked here, then ship">
+            <strong>Fix what we've marked here, then ship</strong>
+            <p>The designer makes the fixes agreed in the comments, and then it goes out.</p>
+          </lf-option>
+          <lf-option id="ship-keep-live" label="Keep what's live">
+            <strong>Keep what's live</strong>
+            <p>The redesign is dropped, and patients see no change.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+    </main>
+  </body>
+</html>

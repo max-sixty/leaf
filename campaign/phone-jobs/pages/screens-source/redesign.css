@@ -1,0 +1,24 @@
+body { background: #fff; color: #23312d; }
+.status, nav { background: #fff; }
+nav svg { color: #2b6e5b; }
+main { padding: 12px 24px 18px; }
+h1 { font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+h2 { font-size: 15px; font-weight: 600; color: #56665f; }
+.sub { color: #56665f; font-size: 16px; }
+main svg { color: #2b6e5b; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; background: #e4f0eb; display: grid; place-items: center; }
+.list { display: grid; gap: 22px; }
+.btn { height: 54px; border-radius: 27px; color: #2b6e5b; background: #e9f3ef; }
+.btn.main { background: #2b6e5b; color: #fff; }
+.btn.danger { background: none; color: #a2382b; }
+.foot { margin-top: auto; display: grid; gap: 6px; }
+.tabs { color: #56665f; }
+.tabs .on { color: #2b6e5b; font-weight: 600; }
+.days div { padding: 8px 0; border-radius: 16px; }
+.days small { color: #56665f; }
+.days .on { background: #e4f0eb; color: #1f5646; }
+.days .on small { color: inherit; }
+.times { grid-template-columns: repeat(4, 1fr); row-gap: 10px; margin: 0 -6px; }
+.times div { padding: 11px 0; border-radius: 23px; font-size: 18px; }
+.times .on { background: #2b6e5b; color: #fff; font-weight: 600; }
+.pale { color: #ccc; }

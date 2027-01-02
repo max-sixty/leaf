@@ -1,0 +1,24 @@
+* { box-sizing: border-box; margin: 0; }
+body { width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column;
+  font: 400 17px/1.4 Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+.status { height: 47px; padding: 15px 28px 0; display: flex; justify-content: space-between;
+  font-weight: 600; font-size: 15px; flex: none; }
+.status span:last-child { display: flex; gap: 6px; }
+.status svg { width: 18px; height: 18px; }
+nav { flex: none; height: 52px; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 0 8px; }
+nav svg { margin: auto; }
+nav b { text-align: center; font-size: 17px; font-weight: 600; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tabs { flex: none; height: 78px; padding: 9px 6px 0; display: grid; grid-template-columns: repeat(4, 1fr);
+  font-size: 11.5px; font-weight: 500; text-align: center; }
+.tabs svg { margin: 0 auto 3px; }
+.row { display: flex; gap: 14px; align-items: center; }
+.row.top { align-items: flex-start; }
+.grow { flex: 1; }
+.btn { display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 17px; }
+.days { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; }
+.days small { display: block; font-size: 13px; }
+.days b { font-size: 18px; font-weight: 600; }
+.times { display: grid; text-align: center; }

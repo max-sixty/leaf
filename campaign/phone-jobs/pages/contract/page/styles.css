@@ -1,0 +1,16 @@
+/* Sub-clauses hang from their numbers, as in the printed contract. */
+#contract .sub {
+  padding-inline-start: 2.75rem;
+}
+#contract .num {
+  display: inline-block;
+  inline-size: 2.5rem; /* the space after the number fills the rest */
+  margin-inline-start: -2.75rem;
+  font-variant-numeric: tabular-nums;
+}
+#contract h2 {
+  font-size: 1.25rem;
+}
+#send-q {
+  margin-block-start: 3rem;
+}

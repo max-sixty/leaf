@@ -1,0 +1,131 @@
+The basics
+To
+Do this
+Comment on some words
+Select them, then click the box that opens or press c. Type,
+and press Enter.
+Comment on a chart or table
+Hold ⌥ (Alt), click the table or a part of the
+chart, and type.
+Mark a place in a picture
+Hold ⌥ (Alt), draw a ring or an arrow on it, and
+type.
+Comment on the whole page
+Press g then C, and type.
+Answer a question
+Click an option. That sends it. Click it again to clear it.
+See what is waiting for you
+Press q, or click the icon at the bottom of the window and
+then Questions.
+Take back what you just did
+Press ⌘Z, or Ctrl+Z off a Mac, outside a text box.
+Whether the agent has your comment
+Each comment starts a thread beside the words you selected, and the agent
+replies in it. Until then, a label on your comment says how far it has got.
+Your page names your own agent, not always Claude.
+Label
+Meaning
+Queued for Claude
+Leaf has saved it, and the agent hasn’t picked it up yet.
+Delivered
+The agent has it.
+On it
+The agent has said that it is working on it.
+A busy agent gets your comment between two steps of its work, and your comment
+wakes an idle one. Comment as many times as you like while it works: there is
+nothing to send at the end. The comment field shows what the agent says it is
+doing. If the field says Claude awaits, the agent is idle and ready
+for your next comment.
+On leaf.page this guide is a Leaf page too, so comment on this sentence to see
+the labels change. A demo agent replies in about 15 seconds, on your own copy
+of the page (what leaf.page keeps).
+If nothing happens
+The label or the comment field says why:
+Saved — ask in Claude: Leaf saved your comment, and the agent is
+away so the comment won’t wake it. Ask the agent in its own window to read
+your comments.
+Still queued for Claude: two minutes on, the agent hasn’t picked up
+your comment. Send it any message in its own window.
+Waiting for you in Claude: the agent has a question or a permission
+prompt open in its own window. Answer it there.
+Refused in Claude: Claude Code refused something the agent tried
+for you. Ask for it in the agent’s own window.
+Away or Won't wake Claude — ask in Claude: the agent is
+idle and new comments won’t wake it. Ask the agent in its own window to read
+your comments.
+Stopped or Stopped — ask Claude to go on: the agent’s turn
+ended before it answered, as when you interrupt it or its connection drops.
+Its own window may say why. Ask it to go on.
+Claude went quiet: nothing has been heard from it for 15 minutes.
+Look in its own window. A long step in Claude Code goes on saying
+On it.
+Not answered: Leaf couldn’t get an answer. Send the comment again.
+No agent: no agent is on the page. Your answers and comments are
+saved on your machine. Go back to the session, or start a new one, and ask
+it to take over the page.
+Page offline — ask Claude to bring it back or
+Waiting to send: Leaf hasn’t been able to send what you did, and
+goes on trying while this browser tab is open. If the agent has quit, start
+it and ask it to bring the page back. If you close the tab first, the words
+of your comments, replies and edits come back as unsent drafts when you next
+open the page in the same browser, for you to send again. Leaf also tells
+you if anything else, such as a choice, wasn’t sent.
+You’re offline: the phone or computer you’re reading on has no
+network. Keep the tab open, and the page catches up once you’re back online.
+What is waiting for you
+The icon counts what is waiting for you: each choice the page asks you to
+make, each question the agent asks you in a thread, and each update you need
+to send again. A thread’s question about a choice still open on the page
+counts together with that choice. Click the icon, or press o, to
+open Threads, the page’s conversations, and then Questions,
+the list of what is waiting. Next question, or q,
+takes you through them one at a time.
+You can answer an item in the list, or press Show, the
+crosshair, to answer it on the page. Where you can pick several options,
+Done sends them. A comment can answer many questions at once,
+such as “yes to all but the last two”. The next tab, Tasks,
+lists what the agent still owes you, with a label for each comment and pick.
+Threads
+A marker beside the text shows where each thread is, with a dot while it holds
+a reply you haven’t read. Click the marker to open the thread and reply.
+Resolve, the checkmark on a thread, puts away one you have
+finished with.
+The Threads tab, in the same row, has every thread, the
+resolved ones included. It also keeps, under Drafts, the words in any comment
+box you closed without sending.
+Changes to the page
+While you have the page open, the agent’s edits appear as it saves them. An
+edit to words you are commenting on waits until you finish. You keep your
+place, your picks and any half-written comment. To see what changed since an
+earlier visit or a saved version, click the icon, open the
+Menu tab and then Versions, and press
+Compare beside it.
+Main keys
+Key
+What it does
+c
+Comment on the selected words, or write in the comment field
+q
+Go to the next thing waiting for you
+t
+Open the next thread
+r
+Resolve the open thread, and go on to the next if you came by
+q or t
+/
+Search the page
+g
+Draw a letter on each link, button and option. Type one to press it
+s
+Draw a letter on each thing you can comment on. Type one to choose it
+Esc
+Close what is open, keeping any words you typed
+?
+List every key that works where you are
+On a phone
+Select some words, press Comment on “…” in the bar at the bottom,
+type, and press the arrow to send. For a picture, a chart or one of its bars,
+hold it until Leaf marks it, and press the bar at the bottom in the same way.
+For a table or a whole paragraph, press the icon, then
+Menu and Select, and then press it.
+Undo is in the menu too.

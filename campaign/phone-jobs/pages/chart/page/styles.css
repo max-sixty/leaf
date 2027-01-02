@@ -1,0 +1,7 @@
+#missed-table :is(td, th:not(:first-child)) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#how-counted {
+  margin-block-start: 1.5rem;
+}

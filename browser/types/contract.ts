@@ -28,7 +28,6 @@ export type ServedHistoryRevision = { "revision": number; "activation": string; 
 export type ServedMessageEdited = { "id": string; "seq": number; "ts": string; "was": string; };
 export type ServedMessageWithdrawn = { "id": string; "ts": string; "was": string; };
 export type ServedMessage = EventMap["comment"] & { "agent"?: string; "html"?: true; "content_version": string; "completed_by"?: string | null; "edited"?: ServedMessageEdited; "withdrawn"?: ServedMessageWithdrawn; } | EventMap["reply"] & { "agent"?: string; "html"?: true; "content_version": string; "completed_by"?: string | null; "edited"?: ServedMessageEdited; "withdrawn"?: ServedMessageWithdrawn; };
-export type ServedContentVersion = { "message": string; "version": string; };
 export type ServedAnswer = { "value": unknown; "words"?: ReadonlyArray<string>; "removed"?: { [key: string]: string; }; "summary"?: string; "event": ServedEventReference | null; };
 export type ServedPrompt = { "text": string | null; "target": string | null; };
 export type ServedWidgetQuestionSource = { "kind": "widget"; "id": string; "tag": string; };

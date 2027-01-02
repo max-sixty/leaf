@@ -4,8 +4,8 @@
  * connection subscribes to no thread, so it keeps none loaded and holds up no restart.
  */
 import { Duration, Effect, Exit, FileSystem, Option, Path, Scope } from "effect";
-import type { WebSocketConnection } from "../platform/websocket";
 import {
+  type AppServerConnection,
   appServerHandshake,
   appServerRequest,
   connectAppServer,
@@ -48,7 +48,7 @@ export const makeCodexObserver = Effect.fn("codexObserver.make")(function* (
   const pathService = yield* Path.Path;
 
   let connScope: Scope.Closeable | undefined;
-  let connection: WebSocketConnection | undefined;
+  let connection: AppServerConnection | undefined;
   let nextId = 0;
   let saidUnloaded = false;
 

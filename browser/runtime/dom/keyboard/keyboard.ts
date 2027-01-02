@@ -26,7 +26,7 @@ import { composingKey } from "../../lib/keys.js";
 import { scrollMoves, userScrollsDown } from "../../shared/scroll-range.js";
 import { isHTML, nativeLayerKind, renderedParent } from "../../shared/shadow-tree.js";
 import { MODIFIER_KEYS, scrollsUp } from "../control-selectors.js";
-import { onLocationChange } from "../focus.js";
+import { focusDestination, onLocationChange } from "../focus.js";
 import { deepFocus } from "../focus-targets.js";
 import {
   QuickShortcuts,
@@ -395,7 +395,11 @@ export const Keys = Html.component({
 /** Makes each `.lf-search-input` (lib/controls.js, `searchFieldMarks`) keep its keys with
  *  Leaf once focus lands on it, after the listeners its own view gave it, across open
  *  shadow trees too. On a phone, a Return neither answers puts the keyboard away, which
- *  can cover all the search found: the browser reports the words as changed at that Return. */
+ *  can cover all the search found: the browser reports the words as changed at that Return.
+ *
+ *  A press on the field's Clear empties it as the user's own keys would, so its view hears
+ *  `input` and nothing else. It puts the user in the field wherever they were, since the
+ *  words they type next are for the search, not for a shortcut or a reply box. */
 export const searchFieldsLayer = Layer.effectDiscard(
   registered(() => {
     const kept = new WeakSet<HTMLElement>();
@@ -408,6 +412,21 @@ export const searchFieldsLayer = Layer.effectDiscard(
         if (coarsePointer.matches) node.blur();
       });
     };
-    return onLocationChange(keep);
+    const clear = (event: MouseEvent) => {
+      const at = event.composedPath()[0];
+      const pressed = at instanceof Element && at.closest(".lf-search-clear");
+      const field = pressed && pressed.parentElement?.querySelector("input");
+      if (!field) return;
+      field.value = "";
+      field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      focusDestination(field, "press");
+    };
+    // As it goes down, so a page's box that stops clicks from rising leaves × working.
+    document.addEventListener("click", clear, true);
+    const stop = onLocationChange(keep);
+    return () => {
+      stop();
+      document.removeEventListener("click", clear, true);
+    };
   }),
 );

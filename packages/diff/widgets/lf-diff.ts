@@ -2600,11 +2600,9 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   return withKeys(h, filterKeys, (keys) =>
     keys
       .scope(
-        searchFieldView(h, SEARCH, {
-          value: query,
-          input: (input) => keys.scope(input).ref(SearchRef).prop("value", query),
-          onClear: DiffMessage.PressedClearFilter(),
-        }),
+        searchFieldView(h, SEARCH, (input) =>
+          keys.scope(input).ref(SearchRef).prop("value", query),
+        ),
       )
       .key("search")
       .onMount(Search())

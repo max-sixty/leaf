@@ -1090,46 +1090,43 @@ export const CommandReference = Html.component({
                 .attr("id", "lf-quick-keyboard-label")
                 .children("Quick keyboard shortcuts"),
             ),
-            searchFieldView(h, SEARCH, {
-              value: model.query,
-              input: (field) =>
-                field
-                  .ref(SearchRef)
-                  .attrs({
-                    role: "combobox",
-                    "aria-autocomplete": "list",
-                    "aria-expanded": "true",
-                    "aria-haspopup": "listbox",
-                  })
-                  .value(model.query)
-                  .on("input", ({ value: query }) =>
-                    CommandReferenceMessage.Searched({ query }),
-                  )
-                  // ↑, ↓ and Enter choose and press a command while the words show one;
-                  // otherwise they move the caret, as in any field. Enter presses only
-                  // as it goes down, so an Enter held from the control that opened the
-                  // reference runs nothing as it repeats; the arrows repeat.
-                  .on(
-                    "keydown",
-                    (key) => {
-                      if (!anyShown) return undefined;
-                      const step = stepOf(key);
-                      if (step) return CommandReferenceMessage.Stepped({ step });
-                      return key.key === "Enter" && plainKey(key) && !key.repeat
-                        ? CommandReferenceMessage.PressedCommand({ id: null })
-                        : undefined;
-                    },
-                    { preventDefault: true },
-                  )
-                  .onMount(
-                    WireSearch({
-                      selected: shown.selectedCommandId,
-                      shown: shown.ids,
-                      caret: h.props.opening.caret,
-                    }),
-                  ),
-              onClear: CommandReferenceMessage.ClearedSearch(),
-            }),
+            searchFieldView(h, SEARCH, (field) =>
+              field
+                .ref(SearchRef)
+                .attrs({
+                  role: "combobox",
+                  "aria-autocomplete": "list",
+                  "aria-expanded": "true",
+                  "aria-haspopup": "listbox",
+                })
+                .value(model.query)
+                .on("input", ({ value: query }) =>
+                  CommandReferenceMessage.Searched({ query }),
+                )
+                // ↑, ↓ and Enter choose and press a command while the words show one;
+                // otherwise they move the caret, as in any field. Enter presses only
+                // as it goes down, so an Enter held from the control that opened the
+                // reference runs nothing as it repeats; the arrows repeat.
+                .on(
+                  "keydown",
+                  (key) => {
+                    if (!anyShown) return undefined;
+                    const step = stepOf(key);
+                    if (step) return CommandReferenceMessage.Stepped({ step });
+                    return key.key === "Enter" && plainKey(key) && !key.repeat
+                      ? CommandReferenceMessage.PressedCommand({ id: null })
+                      : undefined;
+                  },
+                  { preventDefault: true },
+                )
+                .onMount(
+                  WireSearch({
+                    selected: shown.selectedCommandId,
+                    shown: shown.ids,
+                    caret: h.props.opening.caret,
+                  }),
+                ),
+            ),
             h.div
               .class("lf-command-reference-meta")
               .attr("aria-hidden", "true")

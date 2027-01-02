@@ -105,7 +105,6 @@ const InboxMessage = UiSchema.TaggedEnum({
   BackToQueue: {},
   ToggleExpanded: {},
   SetSearch: { value: Schema.String },
-  ClearedSearch: {},
   ToggledFind: {},
   DismissSearch: {},
   ToggleParkedBand: {},
@@ -288,8 +287,6 @@ export const Inbox = Html.component({
     ToggleExpanded: ($) => $.evolve({ expanded: !$.model.expanded }),
 
     SetSearch: ($, { value }) => $.evolve({ search: value }),
-    ClearedSearch: ($) =>
-      $.evolve({ search: "" }).run(HtmlCommand.focus(SearchRef, () => Component.noop)),
 
     ToggledFind: ($) =>
       $.model.search === null
@@ -513,18 +510,15 @@ export const Inbox = Html.component({
                   ),
                 h.div.class("lf-inbox-controls").children(
                   finding
-                    ? searchFieldView(h, SEARCH_MARKS, {
-                        value: model.search ?? "",
-                        input: (field) =>
-                          field
-                            .ref(SearchRef)
-                            .class("lf-inbox-search")
-                            .value(model.search ?? "")
-                            .on("input", ({ value }) =>
-                              InboxMessage.SetSearch({ value }),
-                            ),
-                        onClear: InboxMessage.ClearedSearch(),
-                      }).key("search")
+                    ? searchFieldView(h, SEARCH_MARKS, (field) =>
+                        field
+                          .ref(SearchRef)
+                          .class("lf-inbox-search")
+                          .value(model.search ?? "")
+                          .on("input", ({ value }) =>
+                            InboxMessage.SetSearch({ value }),
+                          ),
+                      ).key("search")
                     : null,
                   buttonView(
                     h,

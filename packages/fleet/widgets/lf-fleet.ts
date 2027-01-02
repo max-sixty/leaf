@@ -438,7 +438,6 @@ const FleetMessage = UiSchema.TaggedEnum({
   SummaryStood: { at: Schema.Number },
   SummaryThread: { shown: Schema.NullOr(Schema.String) },
   SetSearch: { query: Schema.String },
-  ClearedSearch: {},
   ClearFilter: {},
   Settle: {},
   LookedAway: { away: Schema.Boolean },
@@ -1980,8 +1979,6 @@ export const Fleet = Html.component({
     SummaryThread: ($, { shown }) =>
       $.run(FleetKept.set($.props, { ...$.reads.kept, summaryThread: shown })),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
-    ClearedSearch: ($) =>
-      $.evolve({ search: "", popover: null }).run(HtmlCommand.focus(SearchRef, noop)),
     // The rows held under the reader catch up, and hold again from where they now stand.
     Settle: ($) =>
       heldFor($.model) === null
@@ -2552,19 +2549,16 @@ export const Fleet = Html.component({
                     .key("search")
                     .class("lf-fleet-search-wrap")
                     .children(
-                      searchFieldView(h, SEARCH_MARKS, {
-                        value: model.search ?? "",
-                        input: (input) =>
-                          keys
-                            .control(filtering.scope(input), "fleet.filter")
-                            .ref(SearchRef)
-                            .value(model.search ?? "")
-                            .attr("disabled", readonly ? "" : undefined)
-                            .on("input", ({ value }) =>
-                              FleetMessage.SetSearch({ query: value }),
-                            ),
-                        onClear: FleetMessage.ClearedSearch(),
-                      }),
+                      searchFieldView(h, SEARCH_MARKS, (input) =>
+                        keys
+                          .control(filtering.scope(input), "fleet.filter")
+                          .ref(SearchRef)
+                          .value(model.search ?? "")
+                          .attr("disabled", readonly ? "" : undefined)
+                          .on("input", ({ value }) =>
+                            FleetMessage.SetSearch({ query: value }),
+                          ),
+                      ),
                     ),
                 )
               : h.div

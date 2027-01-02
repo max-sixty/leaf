@@ -407,11 +407,13 @@ test(
       leafPage(
         "Names",
         `<p id="note">A note beside the names.</p>
-        <lf-filter id="names"><ul><li>Oak</li><li>Cedar</li></ul></lf-filter>`,
+        <div onclick="event.stopPropagation()">
+        <lf-filter id="names"><ul><li>Oak</li><li>Cedar</li></ul></lf-filter></div>`,
       ),
     );
     await openPage(page, served.url);
     const search = page.getByRole("searchbox", { name: "Find", exact: true });
+    await expect(page.getByRole("button", { name: "Clear entry" })).toBeHidden();
     await search.fill("oak");
     await page.locator("#note").click();
     await expect(search).not.toBeFocused();

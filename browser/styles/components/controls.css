@@ -2350,6 +2350,9 @@ img[data-lf-media-zoom] {
 .lf-search-clear {
   flex: none;
 }
+.lf-search-input:placeholder-shown + .lf-search-clear {
+  display: none;
+}
 
 /* A choice among a few views, such as a recording's scope, an image pair's view or a
    dial's depth, is a radio group of buttons that a widget offers in the word role:

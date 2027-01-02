@@ -98,9 +98,9 @@ export function setButtonAttributes(
 }
 // Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its
 // native `<input type="search">`. The runtime keeps keys typed into `.lf-search-input`
-// with Leaf and lowers a phone's keyboard on Return (dom/keyboard/keyboard.js,
-// `searchFieldsLayer`). Its prompt is Leaf's words, as an empty comment box's are, so
-// the input wears Leaf's face (`data-lf-voice`, base/voice.js).
+// with Leaf, lowers a phone's keyboard on Return and answers a press on Clear
+// (dom/keyboard/keyboard.js, `searchFieldsLayer`). Its prompt is Leaf's words, as an empty
+// comment box's are, so the input wears Leaf's face (`data-lf-voice`, base/voice.js).
 export const searchFieldMarks = (
   cls: string,
   { name, label }: { name: string; label: string },
@@ -125,23 +125,14 @@ export const searchFieldMarks = (
 });
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
-// `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
-// (that keeps focus in the field on mousedown). `onClear` also focuses the field, for a
-// user whose focus was elsewhere: the words they type next go there, not to a shortcut.
-// It returns the wrapper's builder, so a caller appends any trailing readings or controls
-// with its own `.children` call.
+// `<input type="search">` pre-marked from `marks`, and a Clear mark that the sheet hides
+// while the field is empty. `input` gives the field its value and hears it, a press on
+// Clear included. The wrapper's builder comes back, so a caller appends any trailing
+// readings or controls with its own `.children` call.
 export function searchFieldView<Msg, R = never>(
   h: Html.H<Msg>,
   marks: SearchFieldMarks,
-  {
-    value,
-    input,
-    onClear,
-  }: {
-    value: string;
-    input: (field: ReturnType<Html.H<Msg>["input"]["attrs"]>) => View.Input<Msg, R>;
-    onClear: Msg;
-  },
+  input: (field: ReturnType<Html.H<Msg>["input"]["attrs"]>) => View.Input<Msg, R>,
 ) {
   return h.div.attrs(marks.wrapper).children(
     input(h.input.attrs(marks.input)),
@@ -155,9 +146,7 @@ export function searchFieldView<Msg, R = never>(
         press
           .attr("tabindex", "-1")
           .attr("data-lf-focus-face", "control")
-          .attr("hidden", value ? undefined : "")
-          .on("mousedown", () => undefined, keepsFocus)
-          .on("click", onClear),
+          .on("mousedown", () => undefined, keepsFocus),
     ),
   );
 }

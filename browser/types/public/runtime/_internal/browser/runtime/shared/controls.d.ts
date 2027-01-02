@@ -30,11 +30,7 @@ export declare const searchFieldMarks: (cls: string, { name, label }: {
     };
 };
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
-export declare function searchFieldView<Msg, R = never>(h: Html.H<Msg>, marks: SearchFieldMarks, { value, input, onClear, }: {
-    value: string;
-    input: (field: ReturnType<Html.H<Msg>["input"]["attrs"]>) => View.Input<Msg, R>;
-    onClear: Msg;
-}): Html.Element<Msg, R, Html.Events, HTMLDivElement, "div">;
+export declare function searchFieldView<Msg, R = never>(h: Html.H<Msg>, marks: SearchFieldMarks, input: (field: ReturnType<Html.H<Msg>["input"]["attrs"]>) => View.Input<Msg, R>): Html.Element<Msg, R, Html.Events, HTMLDivElement, "div">;
 export declare function radioGroup<Msg, T, R = never>(h: Html.H<Msg>, { key, className, label, items, optionClass, value, checked, disabled, onPick, root, render, }: {
     key?: string | undefined;
     className?: string | undefined;

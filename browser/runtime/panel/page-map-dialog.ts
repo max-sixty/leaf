@@ -766,19 +766,16 @@ const searchView = (h: H, value: string, caret: Caret | null) =>
     key: "search-keyed",
     props: { scope: SEARCH_KEYS },
     view: (keys) =>
-      searchFieldView(h, SEARCH, {
-        value,
-        input: (field) =>
-          keys.control(
-            field
-              .ref(SearchRef)
-              .value(value)
-              .attr(KEY_SCOPE, SEARCH_KEYS)
-              .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
-              .onMount(SearchField({ caret })),
-          ),
-        onClear: PageMapMessage.ClearedSearch(),
-      }),
+      searchFieldView(h, SEARCH, (field) =>
+        keys.control(
+          field
+            .ref(SearchRef)
+            .value(value)
+            .attr(KEY_SCOPE, SEARCH_KEYS)
+            .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
+            .onMount(SearchField({ caret })),
+        ),
+      ),
   });
 
 const intoView = ({ key }: Action) =>
@@ -825,7 +822,7 @@ export const PageMap = Html.component({
     Searched: ($, { query }) => {
       const [first] = stopsOf($.reads.sheet.groups, needle(query));
       const searched = $.evolve({ query });
-      return first ? searched.run(intoView(first)) : searched;
+      return query && first ? searched.run(intoView(first)) : searched;
     },
     ClearedSearch: ($) =>
       $.evolve({ query: "" }).run(HtmlCommand.focus(SearchRef, noop)),

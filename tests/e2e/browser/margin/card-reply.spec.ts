@@ -2828,6 +2828,80 @@ test("an agent reply leaves the reply being typed where it stands", async ({
   await expect(editor).toHaveJSProperty("value", "words");
 });
 
+// The answer puts the thread on the suggestion itself, whose own controls fold the
+// thread's (margin-place.ts, `decideCardTransition`).
+for (const [name, before, after, words] of [
+  [
+    "rewords the suggestion it is about",
+    '<lf-suggestion id="sug"><lf-old>some people</lf-old><lf-new>quite a few of them</lf-new></lf-suggestion> are ninety.',
+    '<lf-suggestion id="sug"><lf-old>some people</lf-old><lf-new>others</lf-new></lf-suggestion> are ninety.',
+    "quite a few",
+  ],
+  [
+    "puts up a suggestion on the user's own words",
+    "some people are ninety.",
+    '<lf-suggestion id="sug"><lf-old>some people</lf-old><lf-new>others</lf-new></lf-suggestion> are ninety.',
+    "some people",
+  ],
+] as const)
+  test(
+    `a reply keeps every letter and its card as an answer ${name}`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const post = (rest: string) =>
+        leafPage(
+          "Post",
+          `<h1>Post</h1><p id="p">Some can't hold a screwdriver, ${rest}</p>`,
+        );
+      const served = await serve(post(before));
+      await openPage(page, served.baseUrl);
+      const thread = await appendComment(served, "Say it differently.", {
+        anchor: { element: "p", quote: words },
+      });
+      await told(page);
+      await markerFor(page, "p").click();
+      const card = page.locator(".lf-page-thread");
+      const reply = card.locator("leaf-text");
+      await expect(card).toBeVisible();
+
+      await test.step("the card stands with nothing typed", async () => {
+        await served.publish(2, post(after), "Reworded");
+        await appendAgentReply(served, thread, "It now says others.", {
+          revision: 2,
+          anchor: { element: "sug" },
+        });
+        await told(page);
+        await rendered(page);
+        await expect(card).toContainText("It now says others.");
+      });
+
+      await test.step("the reply takes every letter", async () => {
+        await served.publish(3, post(before), "Put back");
+        await appendAgentReply(served, thread, "It's back.", {
+          revision: 3,
+          anchor: { element: "p", quote: words },
+        });
+        await told(page);
+        await reply.click();
+        await page.keyboard.type("and keep it ");
+        await served.publish(4, post(after), "Reworded");
+        await told(page);
+        await page.keyboard.type("friendly, ");
+        await appendAgentReply(served, thread, "Others again.", {
+          revision: 4,
+          anchor: { element: "sug" },
+        });
+        await told(page);
+        await page.keyboard.type("to the end");
+        await expect(reply).toBeFocused();
+        await expect(reply).toHaveJSProperty(
+          "value",
+          "and keep it friendly, to the end",
+        );
+      });
+    },
+  );
+
 test("an agent reply into an open card cues only its own words", async ({
   page,
   serve,

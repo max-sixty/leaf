@@ -7,13 +7,10 @@ import { buttonAttributes } from "../lib/controls.js";
 export const menuRow = <Msg, R = never>(
   h: Html.H<Msg>,
   label: View.Input<Msg, R>,
-  end?: View.Input<Msg, R>,
+  end?: View.Input<Msg, R> | null,
 ) =>
-  h.button
-    .attrs(buttonAttributes("row", "lf-fp-item"))
-    .children(
-      h.span.class("lf-fp-label lf-row-main").children(label),
-      end !== undefined
-        ? h.span.class("lf-fp-end lf-row-end").children(end)
-        : h.span.class("lf-fp-end lf-row-end"),
-    );
+  h.button.attrs(buttonAttributes("row", "lf-fp-item")).children(
+    h.span.class("lf-fp-label lf-row-main").children(label),
+    // No end keeps the end's room, and null gives it to the name.
+    end === null ? null : h.span.class("lf-fp-end lf-row-end").children(end ?? null),
+  );

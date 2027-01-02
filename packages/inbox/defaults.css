@@ -222,38 +222,22 @@ lf-inbox {
   }
 
   .lf-inbox-rows {
-    display: flex;
-    flex-direction: column;
-    gap: var(--lf-sp-2);
+    row-gap: var(--lf-sp-2);
   }
 
   .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-rows {
-    gap: var(--lf-sp-1);
+    row-gap: var(--lf-sp-1);
   }
 
   .lf-inbox-row {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--lf-sp-1);
-    inline-size: 100%;
-    padding: var(--lf-sp-2) var(--lf-sp-3);
-    text-align: start;
+    font: var(--lf-font-small);
   }
 
   .lf-inbox-row[data-lf-muted="1"] {
     opacity: 0.72;
   }
 
-  .lf-inbox-row-top {
-    display: flex;
-    align-items: center;
-    gap: var(--lf-sp-2);
-    min-inline-size: 0;
-  }
-
   .lf-inbox-dot {
-    flex: none;
     inline-size: 0.5rem;
     block-size: 0.5rem;
     border-radius: 50%;
@@ -266,11 +250,7 @@ lf-inbox {
   }
 
   .lf-inbox-row-title {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    font: var(--lf-font-small);
     font-weight: 600;
-    color: var(--lf-ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -281,7 +261,6 @@ lf-inbox {
     align-items: center;
     flex-wrap: wrap;
     gap: var(--lf-sp-1);
-    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 

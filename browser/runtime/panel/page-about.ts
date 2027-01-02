@@ -2,10 +2,11 @@
  * diagnostics a user pastes where they tell of a fault. The diagnostics
  * (`pageDiagnostics`) say which Leaf, browser and page the user has, the errors they
  * were shown and how far the page runs past the window. They stand folded unless the
- * page has raised an error, and the dialog's foot copies them, a line each
- * (`diagnosticsText`), or fills an issue with them. They may be posted in public, so
- * they never say what the page is or where: its link and session are rows of their own,
- * and `redacted` takes those, its title and any path out of an error's words. */
+ * page has raised an error. The presses at the fold's end turn the inspector on and copy
+ * the diagnostics, a line each (`diagnosticsText`), and the one at the dialog's foot
+ * fills an issue with them. They may be posted in public, so they never say what the
+ * page is or where: its link and session are rows of their own, and `redacted` takes
+ * those, its title and any path out of an error's words. */
 import {
   Atom,
   Command,
@@ -398,40 +399,40 @@ export const AboutPage = Html.component({
       dialogHead(h, "About this page", (press) =>
         press.ref(CloseRef).on("click", Dismissed),
       ),
-      h.div
-        .class("lf-about-body")
-        .children(
-          rows.length || VIEWS_STAND
-            ? factsView(h, rows, VIEWS_STAND ? viewsRow(h) : null)
-            : null,
-          (failed ? h.details.attr("open", "") : h.details).children(
-            h.summary
-              .attrs(offerAttributes("summary", "lf-disclosure-marker"))
-              .children("Diagnostics"),
-            factsView(h, diagnostics),
+      h.div.class("lf-about-body").children(
+        rows.length || VIEWS_STAND
+          ? factsView(h, rows, VIEWS_STAND ? viewsRow(h) : null)
+          : null,
+        (failed ? h.details.attr("open", "") : h.details).children(
+          h.summary
+            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+            .children("Diagnostics"),
+          factsView(h, diagnostics),
+          h.div.class("lf-about-actions").children(
+            inspector === null
+              ? null
+              : actionPress(
+                  h,
+                  "word",
+                  "",
+                  undefined,
+                  {
+                    key: "inspector",
+                    detail: [inspector ? null : "Lists what the page does from now on"],
+                  },
+                  (press) =>
+                    press
+                      .on("click", AboutMessage.PressedInspector())
+                      .children(inspector ? "Turn off inspector" : "Turn on inspector"),
+                ),
+            h.button
+              .attrs(buttonAttributes("word"))
+              .onMount(PresentCopy({ value: copied, noun: "diagnostics" }))
+              .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy diagnostics"),
           ),
         ),
+      ),
       h.div.class("lf-dialog-foot").children(
-        inspector === null
-          ? null
-          : actionPress(
-              h,
-              "word",
-              "",
-              undefined,
-              {
-                key: "inspector",
-                detail: [inspector ? null : "Lists what the page does from now on"],
-              },
-              (press) =>
-                press
-                  .on("click", AboutMessage.PressedInspector())
-                  .children(inspector ? "Turn off inspector" : "Turn on inspector"),
-            ),
-        h.button
-          .attrs(buttonAttributes("word"))
-          .onMount(PresentCopy({ value: copied, noun: "diagnostics" }))
-          .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy diagnostics"),
         h.a
           .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
           .attr("href", issueAddress(copied))

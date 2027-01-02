@@ -928,6 +928,90 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   );
 });
 
+test("a thread wears a halo while the agent works, and a reply's dot on it while more is left to do", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1440, 900);
+  const asked = await appendComment(served, "Can these share one visit?", {
+    anchor: { element: "bracket" },
+  });
+  await claimPage(served, isolatedSession.env);
+  await served.pickUp([asked]);
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    asked,
+    "running",
+    "--text",
+    "Checking the visit windows",
+  ]);
+  await told(page);
+  await openThreads(page);
+
+  const places = [
+    rowFor(page, "bracket").locator(":scope > .lf-margin-marker"),
+    page.locator(`.lf-fp-thread[data-lf-key="${asked}"]`),
+  ];
+  for (const place of places) {
+    await expect(place.locator(".lf-halo")).toBeVisible();
+    await expect(place.locator(".lf-unread-dot:visible")).toHaveCount(0);
+  }
+  // It rests, since an animation redraws the page for as long as it runs, and breathes
+  // three times as the user comes back to the page.
+  const breaths = (returning: boolean) =>
+    page.evaluate((returning) => {
+      for (const state of returning ? ["hidden", "visible"] : []) {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => state,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      const halos = document
+        .getAnimations()
+        .filter((played) => (played as CSSAnimation).animationName?.endsWith("-halo"))
+        .map((played) =>
+          [
+            played.playState,
+            played.effect!.getComputedTiming().iterations,
+            played.playState === "finished" ? "" : played.currentTime,
+          ].join(" "),
+        );
+      return [...new Set(halos)];
+    }, returning);
+  await expect.poll(() => breaths(false)).toEqual([expect.stringMatching(/^finished/)]);
+  expect(await breaths(true)).toEqual(["running 3 0"]);
+
+  // An answer that leaves more to do is still a reply, so it lights the dot.
+  const { id: answer } = await served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent: asked,
+    responds: asked,
+    revision: 1,
+    text: "They can, on Tuesday. I'll ask the fitter.",
+    task: { title: "Ask the fitter", state: "running" },
+  });
+  await told(page);
+  for (const place of places) {
+    await expect(place.locator(".lf-halo .lf-unread-dot")).toBeVisible();
+    await expect(place.locator(".lf-halo")).toBeVisible();
+  }
+
+  await served.run(["task", "status", served.pageDir, answer, "done"]);
+  await told(page);
+  for (const place of places) {
+    await expect(place.locator(".lf-unread-dot")).toBeVisible();
+    await expect(place.locator(".lf-halo")).toHaveCount(0);
+  }
+});
+
 test("unit claim arrivals share one window with the open Page Map", async ({
   isolatedSession,
   page,

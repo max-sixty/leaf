@@ -77,7 +77,7 @@ import {
   awaitingUser,
   clusterProjection,
   focusedOfferOf,
-  hasDrafts,
+  dotOf,
   markerFace,
   primaryReading,
   railChoices,
@@ -87,8 +87,6 @@ import {
   readingLabel,
   readingState,
   spokenContext,
-  unreadIn,
-  unreadUserTurn,
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import {
@@ -698,11 +696,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         return {
           relation: relation(choice, reading.opener === id),
           selected: choice && reading.selected.includes(choice.kind) ? "" : undefined,
-          face: {
-            unread: unreadIn(items) > 0,
-            unreadUserTurn: unreadUserTurn(items),
-            draft: hasDrafts(items),
-          },
+          face: dotOf(items),
           receipt: (choice ? receipts.get(choice.key) : null) ?? null,
           awaitsUser: awaitingUser(items),
         };

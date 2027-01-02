@@ -613,8 +613,8 @@
             a message, or until the agent serves it again.
           </p>
           <p id="machine-short">
-            The headless browser is the one you have installed, with a new, empty profile.
-            Leaf also runs your agent’s own commands, such as
+            The headless browser is the one you have installed, with a new, empty
+            profile. Leaf also runs your agent’s own commands, such as
             <code>codex app-server</code> to name a comment thread and
             <code>claude --resume</code> to wake an idle session.
           </p>
@@ -739,10 +739,10 @@
         <details id="hooks-more">
           <summary>Limits, Pi and a setting Leaf changes</summary>
           <p id="hooks-time">
-            The agent waits at most 20 seconds for a hook, and less at the session’s end. Part of
-            Claude Code’s comment watcher is a background hook, which can run for a
-            week. In a Codex session with no page, Leaf keeps a small record of the
-            session and deletes it when the session ends.
+            The agent waits at most 20 seconds for a hook, and less at the session’s
+            end. Part of Claude Code’s comment watcher is a background hook, which can
+            run for a week. In a Codex session with no page, Leaf keeps a small record
+            of the session and deletes it when the session ends.
           </p>
           <p id="hooks-pi">
             Pi’s extension
@@ -828,11 +828,12 @@
           </li>
           <li id="machine-trace">
             <code>observations.jsonl</code> and <code>observations/</code>, in a page’s
-            folder, record which controls you used and when, and how long each passage was on your screen. In Claude Code they can also hold words from your comments and chat, and
-            commands the agent ran. When Leaf
-            next serves a page, it deletes records older than 14 days, but keeps when
-            you had the page open, what was on your screen, when the agent worked,
-            waited and stopped, and the Git commit and branch behind each revision.
+            folder, record which controls you used and when, and how long each passage
+            was on your screen. In Claude Code they can also hold words from your
+            comments and chat, and commands the agent ran. When Leaf next serves a page,
+            it deletes records older than 14 days, but keeps when you had the page open,
+            what was on your screen, when the agent worked, waited and stopped, and the
+            Git commit and branch behind each revision.
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/records/observations.ts"
@@ -889,12 +890,13 @@
           </p>
           <p id="trace-kept">
             With <code>full_trace = true</code> in <code>config.toml</code> the record
-            also keeps the words you type, paste and select, except in password and card fields,
-            and Leaf deletes nothing.
+            also keeps the words you type, paste and select, except in password and card
+            fields, and Leaf deletes nothing.
           </p>
           <p id="page-recording">
             An open page also keeps at least the last half minute of what it drew and of
-            the keys you pressed, so that Playback, which About this page leads to, can show it again
+            the keys you pressed, so that Playback, which About this page leads to, can
+            show it again
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/recorder.ts"

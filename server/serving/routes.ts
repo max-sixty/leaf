@@ -65,6 +65,7 @@ import {
   requestedViewRevision,
   requireLivePage,
   requireViewRevision,
+  requestOpensTab,
   requireWritable,
 } from "./context";
 import { deliveredResource, deliveryAddress } from "./delivery";
@@ -76,6 +77,7 @@ import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
 import {
   MAX_LOCAL_IMAGE_BYTES,
   MAX_POSTED_BYTES,
+  NOT_READY_HTML,
   READ_ONLY_MESSAGE,
   readBoundedBody,
   readUploadedImage,
@@ -222,6 +224,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         if (revision === null) {
+          if (requestOpensTab(request))
+            return HttpServerResponse.text(NOT_READY_HTML, {
+              status: 404,
+              contentType: "text/html; charset=utf-8",
+            });
           return yield* httpError(
             "this page has no live revision yet: its index.html is missing or has an error",
             404,
@@ -698,6 +705,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         );
         if (ctx.source.writable) {
           yield* observeReader(ctx.source.pageDir, body);
+          // No watch hears this record, and the page's listing says whether it was opened.
+          yield* ctx.source.notifyChanged;
         }
         return emptyPlain204;
       }),

@@ -2165,20 +2165,14 @@ function sheet(h, model, reading, piece) {
                     .attrs({ viewBox: `0 0 ${wide} ${high}` })
                     .children(
                       places.bars.map(([bar, system, left, right], i) =>
-                        h.rect
+                        (places.bars.findIndex(([other]) => other === bar) === i
+                          ? itemMarks(h.rect, `bar:${piece.id}-${bar}`, null, {
+                              label: `${piece.short}, ${bar ? `bar ${bar}` : "the upbeat"}`,
+                            }).attr("id", barId(piece.id, bar))
+                          : h.rect
+                        )
                           .key(`bar${i}`)
                           .class("bar")
-                          .attrs(
-                            places.bars.findIndex(([other]) => other === bar) === i
-                              ? {
-                                  id: barId(piece.id, bar),
-                                  ...itemMarks(`bar:${piece.id}-${bar}`, null, {
-                                    identity: `bar:${piece.id}-${bar}`,
-                                    label: `${piece.short}, ${bar ? `bar ${bar}` : "the upbeat"}`,
-                                  }),
-                                }
-                              : {},
-                          )
                           .attrs({
                             "data-bar": String(bar),
                             "data-piece": piece.id,
@@ -2375,7 +2369,13 @@ function writing(h, words, { model, piece, reading }) {
         .style(style)
         .on("click", Msg.ChoseItem({ id: item.id, show: false }))
         .children(said);
-    return h.button
+    return (
+      other
+        ? h.button
+        : itemMarks(h.button, `mark:${mark.id}`, null, {
+            label: `“${mark.words}”, ${piece.short}, ${barWords(reading.book[piece.id], mark.from, mark.to)}`,
+          })
+    )
       .key(key)
       .attr("type", "button")
       .class(
@@ -2386,12 +2386,6 @@ function writing(h, words, { model, piece, reading }) {
         "data-piece": piece.id,
         "data-from": String(mark.from),
         "aria-pressed": String(model.mark === mark.id),
-        ...(other
-          ? {}
-          : itemMarks(`mark:${mark.id}`, null, {
-              identity: `mark:${mark.id}`,
-              label: `“${mark.words}”, ${piece.short}, ${barWords(reading.book[piece.id], mark.from, mark.to)}`,
-            })),
       })
       .style(style)
       .on("click", Msg.OpenedMark({ id: mark.id, show: false, other }))
@@ -2531,19 +2525,14 @@ function people(h, model, reading) {
                 : lent && activePiece === lent.piece
                   ? `(${VOICE[lent.to].slice(0, -1)})`
                   : null;
-          return h.button
-            .key(singer.id)
+          return itemMarks(h.button, `singer:${singer.id}`, null, {
+            label: singer.full,
+          })
             .attr("type", "button")
             .class(
               `singer${singer.leads ? " leads" : ""}${sings(singer, now) ? "" : " missing"}${talked(h, `singer:${singer.id}`)}`,
             )
             .attr("aria-expanded", String(model.singer === singer.id))
-            .attrs(
-              itemMarks(`singer:${singer.id}`, null, {
-                identity: `singer:${singer.id}`,
-                label: singer.full,
-              }),
-            )
             .on("click", Msg.Asked({ singer: singer.id }))
             .children(singer.name, detail ? h.small.children(` ${detail}`) : null);
         };
@@ -2755,32 +2744,23 @@ function memoView(h, model, reading) {
           memo.lines.flatMap((line) => {
             const made = marks.find(({ id }) => id === line.to);
             const plan = items.find(({ id }) => id === line.item);
-            const marked = itemMarks(`line:${line.id}`, null, {
-              identity: `line:${line.id}`,
-              label: `Memo, ${shortDay(memo.date)}`,
-            });
+            const marked = (element) =>
+              itemMarks(element, `line:${line.id}`, null, {
+                label: `Memo, ${shortDay(memo.date)}`,
+              });
             const at = made ?? plan;
-            if (!at)
-              return [
-                h.span
-                  .key(line.id)
-                  .class("said idle")
-                  .attrs(marked)
-                  .children(line.text),
-              ];
+            if (!at) return [marked(h.span).class("said idle").children(line.text)];
             const score = book[at.piece];
             const where = !score
               ? ""
               : made?.unsure
                 ? `${barWords(score, made.from, made.to)}, or ${made.unsure.other.join("–")}?`
                 : barWords(score, at.from, at.to);
-            const said = h.button
-              .key(line.id)
+            const said = marked(h.button)
               .attr("type", "button")
               .class(
                 `said${plan ? " tonight" : ""}${made?.good || made?.rubbed ? " good" : ""}${made && model.mark === made.id ? " on" : ""}`,
               )
-              .attrs(marked)
               .on(
                 "click",
                 plan
@@ -3518,7 +3498,9 @@ function block(h, item, { model, reading, wide, at }) {
     .key(item.id)
     .style({ left: at(item.start), width: at(item.minutes) })
     .children(
-      h.button
+      itemMarks(h.button, `item:${item.id}`, null, {
+        label: `${clock(start, item.start)}, ${piece ? `${piece.short}, ${where}` : item.label}`,
+      })
         .ref(BlockRef.at(item.id))
         .attr("type", "button")
         .class(
@@ -3530,10 +3512,6 @@ function block(h, item, { model, reading, wide, at }) {
           "data-start": String(item.start),
           "data-close": String(item.end),
           "aria-pressed": String(item.id === model.item),
-          ...itemMarks(`item:${item.id}`, null, {
-            identity: `item:${item.id}`,
-            label: `${clock(start, item.start)}, ${piece ? `${piece.short}, ${where}` : item.label}`,
-          }),
         })
         .on("focus", ({ focusVisible }) =>
           focusVisible ? Msg.ChoseItem({ id: item.id, show: false }) : undefined,

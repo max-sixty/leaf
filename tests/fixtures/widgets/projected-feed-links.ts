@@ -29,24 +29,21 @@ const FeedLinks = Html.component({
       root.children(
         h.div.style({ display: "contents" }).children(
           list.map(({ key, value }) =>
-            h.p
-              .key(key)
-              .attrs(itemMarks(key, h.props.value?.origin ?? null, { label: key }))
-              .children(
-                h.a
-                  .attr(
-                    "href",
-                    value === "Ready" ? "https://example.com/status" : "#title",
-                  )
-                  .attr("target", "_self")
-                  .attr("rel", "author")
-                  .children(value),
-                h.button
-                  .attr("type", "button")
-                  .attr("data-lf-offer", "")
-                  .attr("data-lf-part", "inspect")
-                  .children("Inspect"),
-              ),
+            itemMarks(h.p, key, h.props.value?.origin ?? null, { label: key }).children(
+              h.a
+                .attr(
+                  "href",
+                  value === "Ready" ? "https://example.com/status" : "#title",
+                )
+                .attr("target", "_self")
+                .attr("rel", "author")
+                .children(value),
+              h.button
+                .attr("type", "button")
+                .attr("data-lf-offer", "")
+                .attr("data-lf-part", "inspect")
+                .children("Inspect"),
+            ),
           ),
         ),
       ),

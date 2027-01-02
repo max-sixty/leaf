@@ -210,7 +210,14 @@ export async function pageImage(
       },
     ],
   });
-  const blob = await image.toBlob({ format: "png" });
+  // One canvas, which SnapDOM scales down to what the engine can hold. Its own PNG export
+  // joins strips past that, and in WebKit each strip shows the top of the page.
+  const canvas = await image.toCanvas();
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((made) =>
+      made ? resolve(made) : reject(new Error("The browser drew no image")),
+    ),
+  );
   if (image.warnings.some(({ code }) => code === "image-fallback"))
     warnings.add("An image near this area could not be drawn and may be missing.");
   return { blob, warnings: [...warnings] };

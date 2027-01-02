@@ -9,7 +9,7 @@
  * state, as a compartment names a slot in a state's configuration rather than holding
  * one.
  *
- * `npm/markdown-editor/PRINCIPLES.md` states what a user can count on in the editor, with
+ * `libraries/markdown-editor/PRINCIPLES.md` states what a user can count on in the editor, with
  * the exceptions. Read it before changing what the field draws, what stays still or what a
  * key does. The code that keeps a principle is open to a simpler design.
  */

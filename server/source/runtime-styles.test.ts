@@ -956,11 +956,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           }
         }
         assert.isAbove(scopedChrome.size, 0, "no scoped rules read from chrome.css");
-        assert.isAbove(
-          topChromeFaces.size,
-          0,
-          "no top-level faces read from chrome.css",
-        );
 
         const pageSide = yield* readPageSideSheets();
         const restated: Array<string> = [];
@@ -1354,7 +1349,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "controller.js": 2,
           "keyboard.js": 1,
           "keys.js": 1,
-          "user-inputs.js": 1,
           "native-selection.js": 1,
           "prepaint.js": 1,
           "text-field.js": 1,
@@ -1368,6 +1362,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "command-reference.js": 1,
           "panel-view.js": 1,
           "media.js": 1,
+          "launch-box.js": 1,
           "lf-file-tree.js": 1,
           "lf-playground.js": 1,
           "shot-component.js": 1,

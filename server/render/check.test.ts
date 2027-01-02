@@ -164,13 +164,13 @@ describe("render/check end-to-end (real browsers)", () => {
       ).pipe(Effect.provide(BunServices.layer)),
   );
 
-  // `page check` drives a Firefox reader's page over WebDriver BiDi, which hands a route no
-  // post's body and refuses `emulateMedia` on a page holding an iframe.
-  it.live("checks a page and saves both schemes' screens in Firefox over BiDi", () =>
+  it.live("checks a page and saves both schemes' screens in Firefox", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-render-bidi-" });
+      const tmp = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-render-firefox-",
+      });
       const pageDir = pathService.join(tmp, "page");
       const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
       const run = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
@@ -192,11 +192,7 @@ describe("render/check end-to-end (real browsers)", () => {
         run("server", "start", pageDir),
         () => run("server", "stop", pageDir).pipe(Effect.ignore),
       );
-      const { firefox } = yield* Effect.promise(() => import("playwright-core"));
-      const { browser, name } = yield* launchBrowser({
-        engine: "firefox",
-        launchOptions: { executablePath: firefox.executablePath() },
-      });
+      const { browser, name } = yield* launchBrowser({ engine: "firefox" });
       assert.strictEqual(name, "Firefox");
       const check = (render: boolean) =>
         runBrowserPageCheck(
@@ -1045,10 +1041,11 @@ describe("render/check end-to-end (real browsers)", () => {
                   },
                 },
               };
+              reg["lf-output-proof"].content = "markup";
               reg["lf-output-proof"].outputs = { count: { contract: "count" } };
               reg["lf-output-proof"].attributes.properties.output = { type: "string" };
               reg["lf-output-proof"].example =
-                `<lf-output-proof id="proof" output='${JSON.stringify(value)}'>Output example.</lf-output-proof>`;
+                `<lf-group id="ask" label="Is it so?"><lf-output-proof id="proof" output='${JSON.stringify(value)}'>Output example.</lf-output-proof></lf-group>`;
               yield* fs.writeFileString(regPath, JSON.stringify(reg, null, 2));
             });
 

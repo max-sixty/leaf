@@ -43,6 +43,7 @@ import {
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
+import { queuedAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
@@ -121,6 +122,14 @@ export interface HooksService {
     options?: DispatchHookOptions,
   ) => Effect.Effect<void, ExitStatusError | DeliveryWriteError>;
 }
+
+// The terminal's copy of the conversation ends with the run's wake and never gets its
+// answer, so without this Claude often answers it again.
+const ANSWERED_ELSEWHERE =
+  "the Leaf wake this conversation ended with when it was opened here is being " +
+  "answered by another process: its answer goes on the page and isn't in this " +
+  "conversation, so leave that one wake alone. Everything since, starting with " +
+  "the message this note comes with, is yours to answer";
 
 export class Hooks extends Context.Service<Hooks, HooksService>()(
   "leaf/server/agents/Hooks",
@@ -370,7 +379,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const held = yield* claims.held(sid);
         const closes = event === "Stop" && !spec.stopContinues;
-        if (closes || (unserved.length === 0 && held.length === 0)) {
+        const idle =
+          unserved.length === 0 &&
+          held.length === 0 &&
+          !(event === "UserPromptSubmit" && (yield* queuedAgentLines(sid)).length > 0);
+        if (closes || idle) {
           if (event === "Stop") {
             yield* sessions.closeTurn(sid, {
               turnId,
@@ -716,10 +729,16 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         );
         const sid = normalized.session_id ?? "";
         const held = sid.length > 0 ? yield* claims.list(sid) : [];
-        const own =
-          normalized.source === "resume" ? yield* sessions.readState(sid) : null;
-        const unclaimed =
-          options?.ifClaimed === true && held.length === 0 && !own?.movedPages?.length;
+        const state =
+          options?.ifClaimed === true && held.length === 0 && sid.length > 0
+            ? yield* sessions.readState(sid)
+            : null;
+        // A session can owe itself a page it lost, or its agent a line about one.
+        const owed =
+          (normalized.source === "resume" && state?.movedPages?.length) ||
+          (normalized.hook_event_name === "UserPromptSubmit" &&
+            state?.queuedLines?.length);
+        const unclaimed = options?.ifClaimed === true && held.length === 0 && !owed;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
           return;
@@ -771,6 +790,23 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (answered !== null) {
             const emit = options.emitStdout ?? defaultEmitStdout;
             yield* emit(JSON.stringify(answered));
+          }
+          return;
+        }
+
+        const hooked = yield* harnesses.fromHook(harnessName, sid);
+        if (yield* harnesses.standsAside(hooked)) {
+          const resumed = normalized.source === "resume";
+          if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
+            yield* (options?.emitStdout ?? defaultEmitStdout)(
+              JSON.stringify(
+                harnesses.formatHookContext(
+                  hooked.name,
+                  "SessionStart",
+                  ANSWERED_ELSEWHERE,
+                ),
+              ),
+            );
           }
           return;
         }

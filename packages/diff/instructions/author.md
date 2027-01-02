@@ -9,8 +9,7 @@ only those hunks, with an `lf-diff-note` on the line that matters. Put the whole
 last, `collapsed`.
 
 Select `file-tree` too when directory hierarchy helps the reader navigate; its author
-instructions describe the pair. For Markdown whose line diff is noisy from hard-wrapping
-or table re-padding, use `lf-prose-diff` with `before` and `after` or `for` instead.
+instructions describe the pair.
 
 ## Supplying a patch
 

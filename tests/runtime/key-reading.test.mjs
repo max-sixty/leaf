@@ -402,12 +402,14 @@ test("the page's controls list the rows a finger reaches, the nearer first, once
       at: { scope: "near", command: "a.draw" },
       words: "Draw on the page",
       retains: false,
+      stays: false,
       runs: true,
     },
     {
       at: { scope: "near", command: "a.undo" },
       words: "Undo",
       retains: true,
+      stays: false,
       runs: false,
     },
   ]);

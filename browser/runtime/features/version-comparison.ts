@@ -327,7 +327,7 @@ function inOrder(before: readonly string[], after: readonly string[]) {
 // A painted source holds the same accepted body projection as its revision would
 // show: the event's exact source, never a collapsed comparison value.
 function paintBodies(
-  doc: Document,
+  tree: DocumentFragment,
   widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
 ) {
   for (const [id, { state, specs }] of widgets)
@@ -335,7 +335,7 @@ function paintBodies(
       const spec = specs.get(verb);
       if (spec?.record?.kind !== "body" || !("action" in value) || !value.action)
         continue;
-      const body: HTMLElement | null | undefined = doc
+      const body: HTMLElement | null | undefined = tree
         .getElementById(id)
         ?.querySelector(":scope > .lf-markdown-body");
       if (body) {
@@ -365,19 +365,37 @@ function paintBody(body: Element, words: string) {
   body.innerHTML = renderMarkdown(words, pageLinks);
 }
 
-// A revision's source as that revision shows with `widgets`' state: a copy in a
-// document of its own, its body records painted. `sourceOf` maps each copied element to
-// the source element it copies; what the painting made has none.
+// WebKit empties a document that script holds only through nodes outside its tree, so a
+// body taken out holds its own document (browser/browser-support.md, "A document held
+// only by a node outside its tree in WebKit").
+const documentOf = new WeakMap<HTMLElement, Document>();
+
+/** `doc`'s body, taken out of `doc`'s tree into a fragment, which finds its ids. Every
+ *  copy of a page is read as one: Chromium never collects an `<audio>` or `<video>` that
+ *  stands in the tree of a document with no window, nor then that document. The body's
+ *  `ownerDocument` keeps its `<html>` and head while the body is held. */
+export function bodyApart(doc: Document) {
+  const tree = doc.createDocumentFragment();
+  const { body } = doc;
+  tree.append(body);
+  documentOf.set(body, doc);
+  return { tree, body };
+}
+
+// A revision's source as that revision shows with `widgets`' state: a copy that belongs
+// to a document of its own, its body records painted, in `tree`. `sourceOf` maps each
+// copied element to the source element it copies; what the painting made has none.
 export function paintedSource(
   source: readonly SourceNode[],
   widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
 ) {
-  const doc = document.implementation.createHTMLDocument("");
+  const { tree, body: root } = bodyApart(
+    document.implementation.createHTMLDocument(""),
+  );
   const sourceOf = new WeakMap<Element, SourceElement>();
-  const root = doc.body;
   sourceElements(source, root, { made: (el, node) => sourceOf.set(el, node) });
-  paintBodies(doc, widgets);
-  return { doc, root, sourceOf };
+  paintBodies(tree, widgets);
+  return { tree, root, sourceOf };
 }
 
 function standingFor(
@@ -480,7 +498,7 @@ export function changedSince(
     for (let at = taken.parentElement; at; at = at.parentElement) {
       if (beside.some(({ was }) => was && at.contains(was))) return null;
       const id = builtIn(at, "id");
-      const same = id ? current.doc.getElementById(id) : null;
+      const same = id ? current.tree.getElementById(id) : null;
       const live = same && standingFor(same, current, liveBySource);
       if (live && !beside.some((each) => live.contains(each.live))) return live;
     }
@@ -774,7 +792,7 @@ function pairByWords(
 // readings its cards show, and its changes. A count of the changes reads the same
 // answer and marks nothing (`changesSince`).
 export function diffWith(
-  doc: Document,
+  source: HTMLElement,
   baseAuthored: Parameters<typeof foldWidgetStates>[0],
   baseDocument: ServedViewResponse["document"],
   currentVersion: VersionSource,
@@ -799,7 +817,7 @@ export function diffWith(
   });
   const marked = new Set<Element>();
   const mark = (target: Element) => marked.add(target);
-  const base = paintedSource(buildPageSource(pageDocument(doc)), baseWidgets);
+  const base = paintedSource(buildPageSource(source), baseWidgets);
   const current = paintedSource(currentVersion, widgets);
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
@@ -871,10 +889,10 @@ export function diffWith(
   const words: Map<Element, ComparisonWords> = new Map();
   for (const block of marked) {
     const id = builtIn(block, "id");
-    const pair = id ? base.doc.getElementById(id) : null;
+    const pair = id ? base.tree.getElementById(id) : null;
     if (pair) paired.set(block, order.get(pair) ?? null);
     if (!block.matches(ADDRESSABLE)) continue;
-    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(id));
+    const [was, is] = [base, current].map(({ tree }) => tree.getElementById(id));
     if (block.closest(opaque)) {
       const source = was && is && !block.matches(own) ? sourceEdit(was, is) : [];
       if (source.length) words.set(block, { source });
@@ -917,14 +935,18 @@ export function loadBase(
   base: ComparisonBase,
   fetchDocument: (
     url: string,
-  ) => Effect.Effect<Document, VersionLoadError, ServerClient>,
+  ) => Effect.Effect<HTMLElement, VersionLoadError, ServerClient>,
 ) {
   return Effect.gen(function* () {
-    const [doc, { document }] = yield* Effect.all(
+    const [source, { document }] = yield* Effect.all(
       [fetchDocument(base.url), baseReading(base)],
       { concurrency: 2 },
     );
-    return { doc, baseDocument: document, baseAuthored: stageAuthoredStates(doc) };
+    return {
+      source,
+      baseDocument: document,
+      baseAuthored: stageAuthoredStates(source),
+    };
   });
 }
 

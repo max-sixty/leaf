@@ -65,7 +65,8 @@ export interface ClaimsService {
   ) => Effect.Effect<ResolvedClaim | null, PlatformError.PlatformError>;
   /**
    * Every claim on a page still here, or those that name `sessionId`, including one its
-   * session no longer holds by.
+   * session no longer holds by. Drops the claim on a page that is gone, and queues a line
+   * telling the session that held it.
    */
   readonly list: (
     sessionId?: string,
@@ -77,6 +78,9 @@ export interface ClaimsService {
   readonly isActive: (
     resolved: ResolvedClaim | null | undefined,
   ) => Effect.Effect<boolean>;
+  /** Whether a process has the claiming session open now. A harness this Leaf doesn't know
+   *  reads as open. */
+  readonly sessionOpen: (resolved: ResolvedClaim) => Effect.Effect<boolean>;
   readonly namesSession: (
     claim: PageClaim | null | undefined,
     sessionId: string,
@@ -197,6 +201,11 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         return yield* harnesses.ownerLives(session.owner, session, claim.id);
       });
 
+      const sessionOpen: ClaimsService["sessionOpen"] = ({ claim, session }) => {
+        const holder = harnesses.fromClaim(claim, session);
+        return holder === null ? Effect.succeed(true) : harnesses.sessionOpen(holder);
+      };
+
       const publish: ClaimsService["publish"] = Effect.fn("Claims.publish")(function* (
         pageDir,
         claim,
@@ -258,7 +267,15 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         const lifecycles = new Map<string, ResolvedClaim["session"]>();
         for (const { claim, payloadPath } of yield* readClaims(home, sessionId)) {
           if (!(yield* pageExists(claim.page))) {
-            yield* retireClaim(payloadPath, claim);
+            if (
+              (yield* retireClaim(payloadPath, claim)) &&
+              (yield* sessions.readLifecycle(claim.id)) !== null
+            )
+              yield* sessions.queueLines(claim.id, [
+                `${claim.page} was moved or deleted, so this session no longer holds it ` +
+                  "and nothing the user writes there reaches you. If it was moved, " +
+                  "`leaf server start <its new path>` serves it there and holds it",
+              ]);
             continue;
           }
           // Skip unreadable held page folders per claim so one PermissionDenied page
@@ -333,6 +350,8 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       ): Effect.fn.Return<void, RefusedError | PlatformError.PlatformError> {
         const current = yield* holder(pageDir);
         if (current === null || claimantMatches(current.claim, harness)) return;
+        // Nobody is at work in a session whose terminal the user closed.
+        if (!(yield* sessionOpen(current))) return;
         return yield* new RefusedError({
           reason:
             `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +
@@ -349,6 +368,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         list,
         held,
         isActive,
+        sessionOpen,
         namesSession,
         holder,
         mayReceive,

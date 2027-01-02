@@ -115,6 +115,7 @@ const read = (
     })),
     seen,
     by,
+    acting: false,
     over,
     hand,
     needs,
@@ -415,22 +416,29 @@ test("a preset or a reset after a choice was sent is one change", () => {
   story(reading, (s) => {
     s.send(Message.PressedPreset({ query: "tone=quiet&title=Two" }));
     s.send(read({ title: "Two" }));
-    assert.equal(s.model.unsent, false);
+    pause(s);
+    record(s);
+    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   });
   story(reading, (s) => {
     s.send(read({ tone: "loud", title: "Two" }));
     s.send(Message.WasReset({ form: 0 }));
     s.send(read());
-    assert.equal(s.model.unsent, false);
+    pause(s);
+    record(s);
+    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   });
 });
 
 test("a second click of a reset leaves Undo nothing more to take back", () =>
   story(verbs({ tune: { tone: "loud" } }), (s) => {
     s.send(Message.WasReset({ form: 0 }));
-    assert.deepEqual(record(s).detail, { values: {} });
     s.send(read());
+    pause(s);
+    assert.deepEqual(record(s).detail, { values: {} });
+    log(s, {});
     s.send(Message.WasReset({ form: 0 }));
+    pause(s);
     assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   }));
 
@@ -698,6 +706,7 @@ test("a preset undone before the server has it stays undone across reload after 
   story(verbs(), (s) => {
     s.send(Message.PressedPreset({ query: "title=Side+door" }));
     assert.deepEqual(s.mine, { title: "Side door" });
+    pause(s);
     // Local undo takes back the preset (`unrecorded`) and clears Kept.
     log(s, {});
     record(s, "unrecorded");
@@ -847,11 +856,13 @@ test("label-less explorer says and preset flushing", () => {
     { attrs: { id: "card", settled: "" } },
   );
 
-  // Unsent typed edit is flushed as its own action before a preset, so Undo restores it;
+  // The press of a preset first ends the typing before it, so Undo restores that;
   // pressing the standing preset again records nothing.
   story(verbs(), (s) => {
     s.send(read({ title: "Typed five" }));
+    pause(s);
     s.send(Message.PressedPreset({ query: "title=Late" }));
+    pause(s);
     assert.deepEqual(record(s).detail, { values: { title: "Typed five" } });
     assert.deepEqual(record(s).detail, { values: { title: "Late" } });
     s.send(read({ title: "Late" }));
@@ -900,8 +911,9 @@ test("a choice names the fields that differ from the page and handles retired, a
 
       // Preset restores soup=true (back to start), leaving only tart in changed.
       s.send(Message.PressedPreset({ query: "soup=true" }));
-      record(s);
       s.send(menuRead({ tart: true }));
+      pause(s);
+      record(s);
       s.send(press(0));
       const onlyTart = record(s).detail;
       assert.deepEqual(onlyTart.changed, ["tart"]);
@@ -1150,12 +1162,12 @@ test("HtmlPlay ignores touch pointerenter on a preset so touch never aims contro
         play.root.send(read({}, { by: "page", seen: 1 }));
         yield* TestHost.settle;
         const preset = Locator.attr("id", "preset-loud");
-        const leftOut = play.expect(Locator.attr("name", "size"));
+        const changed = play.expect(Locator.attr("name", "title"));
         yield* play.fire(preset, "pointerenter", { pointerType: "touch" });
         yield* play.expectIgnored();
-        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", false);
+        yield* changed.toHaveAttribute("data-lf-playground-would", false);
         yield* play.fire(preset, "pointerenter", { pointerType: "mouse" });
-        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", "");
+        yield* changed.toHaveAttribute("data-lf-playground-would", "on");
       }),
     { layer },
   );
@@ -1347,11 +1359,14 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
     el.dispatchEvent(byUser(new Event(event, { bubbles: true })));
     await drawSettled();
   };
+  // A press ends the act before it as it begins, and is itself over as its frame passes.
   const pressPreset = async (id, button) => {
+    await flush();
     hostOf(id).dispatchEvent(
       Object.assign(new Event("command"), { command: "--set", source: button }),
     );
     await drawSettled();
+    await flush();
   };
   const submit = async (form, button = form.querySelector(SUBMIT)) => {
     form.dispatchEvent(
@@ -1362,8 +1377,10 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
     await drawSettled();
   };
   const reset = async (form) => {
+    await flush();
     form.dispatchEvent(new Event("reset", { bubbles: true, cancelable: true }));
     await drawSettled();
+    await flush();
   };
   const undoLast = async () => {
     const last = [...events].reverse().find((e) => !withdrawn.has(e.id));

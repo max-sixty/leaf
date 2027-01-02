@@ -69,6 +69,7 @@ import {
   showsContents,
   stuckBox,
   drawsText,
+  drawsTextInView,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { holds, intersect, overlaps } from "../shared/rect.js";
@@ -210,7 +211,7 @@ const LINE_BLOCKS = Symbol("live blocks of the line");
 const REGION_BAND = Symbol("band of the region in the window");
 const drawnPlace = (place: LiveCut | null | undefined) => {
   const node = place?.node.deref();
-  if (!place || !node?.isConnected || !drawsText(node)) return null;
+  if (!place || !node?.isConnected || !drawsTextInView(node)) return null;
   const top = () => {
     const rect = shownBox(node);
     return rect.top + place.through * rect.height + place.below;
@@ -881,12 +882,15 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-// The quote's words where the page draws every one of them, else none.
+// The quote's words where the page draws every one of them, now or once scrolled to, else
+// none.
 const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
+  return segments.every(({ node }) => drawsTextInView(renderedParent(node)))
+    ? segments
+    : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
 // drawing the edge cut, the passage's drawn words, or what stands for the line's block.
@@ -916,7 +920,7 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
 function sectionOf(view: ReadingPlace) {
   const section =
     view.element && targetElement(resolveAnchor({ element: view.element }));
-  return section && drawsText(section)
+  return section && drawsTextInView(section)
     ? {
         node: section,
         top: () => shownBox(section).top,

@@ -1537,6 +1537,45 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       },
     );
 
+  // The browser skips far lines until a scroll brings them near, and a version that draws
+  // them anew puts the reader back before it has.
+  for (const kind of ["diff", "text document"] as const)
+    test(
+      `a far line of a ${kind} holds as a version draws it anew`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const lines = (sign: string) => times(600, (n) => `${sign}value ${n + 1}\n`);
+        const evidence =
+          kind === "diff"
+            ? '<lf-diff id="evidence"><pre>diff --git a/a.py b/a.py\nnew file mode 100644\n' +
+              `--- /dev/null\n+++ b/a.py\n@@ -0,0 +1,600 @@\n${lines("+")}</pre></lf-diff>`
+            : `<lf-text-document id="evidence" label="a.log"><pre>\n${lines("")}</pre></lf-text-document>`;
+        const plan = (joined: number, body: string) =>
+          leafPage(
+            "Plan",
+            `<h1 id="top">Plan</h1><p><a href="#top">Top</a></p>` +
+              `${times(joined, (n) => `<p>New ${n}.</p>`)}` +
+              `${times(40, (n) => `<p>Before ${n}.</p>`)}${body}`,
+          );
+        const served = await serve(plan(0, evidence), {
+          packages: ["default", "diff"],
+        });
+        await openPage(page, served.baseUrl);
+        const line = page.locator("#evidence").getByText("value 500", { exact: true });
+        // The first scroll goes by the sizes of lines not yet drawn.
+        await expect(async () => {
+          await line.evaluate((at) => at.scrollIntoView({ block: "center" }));
+          await scrollSettled(page);
+          await expect(line).toBeInViewport({ timeout: PROBE_POLL_MS });
+        }).toPass();
+        await served.publish(2, plan(30, `<section>${evidence}</section>`), "moved");
+        await waitForRevision(page, 2);
+        await waitUntilReady(page);
+        await scrollSettled(page);
+        await expect(line).toBeInViewport();
+      },
+    );
+
   for (const hidden of [true, false])
     test(
       `back goes to the place where the block read is gone (hidden since=${hidden})`,

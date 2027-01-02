@@ -2135,7 +2135,7 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
       const comment = selectionField(page);
       await expect(comment).toHaveAttribute(
         "placeholder",
-        "Comment on “Paragraph one”",
+        "Comment on “Paragraph one” · Whole paragraph",
       );
       await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /.+/);
       await expect(page.locator(".lf-fp-icon")).toBeVisible();

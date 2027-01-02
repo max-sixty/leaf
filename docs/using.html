@@ -213,9 +213,8 @@
           </li>
           <li>
             <em>Stopped</em> or <em>Stopped — ask Claude to go on</em>: the agent’s turn
-            ended before it answered, as when you interrupt it, its connection drops or
-            its window closes. Ask it to go on, in a comment or in its own window, which
-            may say why it stopped.
+            ended before it answered, as when you interrupt it or its connection drops.
+            Its own window may say why. Ask it to go on.
           </li>
           <li>
             <em>Claude went quiet</em>: nothing has been heard from it for 15 minutes.
@@ -231,21 +230,13 @@
             it to take over the page.
           </li>
           <li>
-            <em>Page offline — Claude or your connection stopped</em> or
+            <em>Page offline — ask Claude to bring it back</em> or
             <em>Waiting to send</em>: Leaf hasn’t been able to send what you did, and
-            goes on trying while this browser tab is open. If you opened the page with
-            an <code>ssh</code> command, run that again first, since a laptop that
-            sleeps ends its connection. If the agent has quit, start it and ask it to
-            bring the page back. If you close the tab first, the words of your comments,
-            replies and edits come back as unsent drafts when you next open the page in
-            the same browser, for you to send again. Leaf also tells you if anything
-            else, such as a choice, wasn’t sent.
-          </li>
-          <li>
-            <em>Page offline — check your connection</em>: the page comes from another
-            machine, and this computer can’t reach it. Once this computer is back on
-            that machine’s network or VPN, the page catches up by itself. If it doesn’t,
-            ask Claude to bring it back.
+            goes on trying while this browser tab is open. If the agent has quit, start
+            it and ask it to bring the page back. If you close the tab first, the words
+            of your comments, replies and edits come back as unsent drafts when you next
+            open the page in the same browser, for you to send again. Leaf also tells
+            you if anything else, such as a choice, wasn’t sent.
           </li>
           <li>
             <em>You’re offline</em>: the phone or computer you’re reading on has no
@@ -357,12 +348,12 @@
         <h2>On a phone</h2>
         <p id="phone-what">
           Select some words, press <em>Comment on “…”</em> in the bar at the bottom,
-          type, and press the arrow to send. The bar then says what you sent, and later
-          that it’s answered, with <strong>Open</strong> to see the thread. For a
-          picture, a chart or one of its bars, hold it until Leaf marks it, and press
-          the bar at the bottom in the same way. For a table or a whole paragraph, press
-          the icon, then <strong>Menu</strong> and <strong>Select</strong>, and then
-          press it. <strong>Undo</strong> is in the menu too.
+          type, and press the arrow to send. For a picture, a chart or one of its bars,
+          hold it until Leaf marks it, and press the bar at the bottom in the same way,
+          or press <strong>Draw</strong> beside it to circle a spot. For a whole
+          paragraph, a table’s row or an option, select a word in it and press
+          <strong>Whole paragraph</strong>, which names what it covers.
+          <strong>Undo</strong> is in the menu that the icon opens.
         </p>
       </section>
       <section id="opening">
@@ -390,8 +381,7 @@
           hour after, and in Claude Code a comment there still wakes the session, in the
           background. The page stays on your machine with your comments and picks, and
           the link works again once you resume the session. In Codex, Pi and
-          Antigravity, send it a message too. If you had the agent close the page, ask
-          it to open the page again.
+          Antigravity, send it a message too.
         </p>
         <p id="sending">
           A page has one user, so every comment made on it counts as yours and none

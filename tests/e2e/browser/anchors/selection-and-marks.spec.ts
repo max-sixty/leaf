@@ -1488,7 +1488,10 @@ test("a finger held on a page's button takes its words, and a tap or a drag stil
   await expect.poll(selected).toBe("Hampshire");
   finger.lift(at);
   const field = selectionField(page);
-  await expect(field).toHaveAttribute("placeholder", "Comment on “Hampshire”");
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    "Comment on “Hampshire” · Whole control",
+  );
   await expect(flat).not.toHaveAttribute("data-presses");
 
   finger.press(at);

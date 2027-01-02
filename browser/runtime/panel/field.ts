@@ -34,10 +34,11 @@ import {
   longPressTarget,
   clearLongPressTarget,
 } from "../annotations/composing/long-press.js";
+import type { Quoted } from "../annotations/composing/capture.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import { readPageControls, registerPageControl } from "../base/page-controls.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { coarsePointer, pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -65,7 +66,15 @@ import {
 import { actionName } from "../shared/symbols.js";
 import { quotedWords } from "../shared/thread-readings.js";
 import { counted, excerptWords } from "../lib/text-format.js";
+import { kindWord } from "../readings/addressable-names.js";
+import {
+  type AimTarget,
+  aimTargetAt,
+  captured,
+  resolveAnchor,
+} from "../readings/anchor-resolution.js";
 import { sectionsInView } from "../readings/reading-place.js";
+import { targetRange } from "../readings/resolved-target.js";
 import type { Hint, HintView } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
 import {
@@ -601,6 +610,35 @@ export const createField = Effect.fnUntraced(function* (
     };
   };
 
+  // What a finger can do with the words it selected or the picture it held besides
+  // commenting on them (panel/field-readings.ts, "selection"). The words are found again
+  // from their anchor, since a tap on iOS drops the page's selection.
+  const targetPress = (
+    words: Quoted | null,
+    held: AimTarget | null,
+  ): BoxPress | null => {
+    if (!coarsePointer.matches) return null;
+    const press = { keys: [], anywhere: true };
+    if (held)
+      return {
+        ...press,
+        word: actionName("draw"),
+        run: () => {
+          clearLongPressTarget();
+          pressCommand("draw.mode.enter");
+        },
+      };
+    const range = words && targetRange(resolveAnchor(words));
+    const whole = range && aimTargetAt(range.commonAncestorContainer);
+    return (
+      whole && {
+        ...press,
+        word: `Whole ${kindWord(whole.element)}`,
+        run: () => comment.commentOn(captured(whole)),
+      }
+    );
+  };
+
   // Reopen (`R`) at a resolved thread's field end: carries its key only while focus
   // stands in the panel, keeping a resolved margin card elsewhere from claiming `R` and
   // gating the control on panel focus (panel/field-readings.ts). The panel's view presses
@@ -664,6 +702,7 @@ export const createField = Effect.fnUntraced(function* (
       selected: picked
         ? `“${excerptWords(quotedWords(picked), 60)}”`
         : (held?.label ?? null),
+      targetPress: () => targetPress(picked, held),
       notice: notice && {
         message: notice.message,
         press:

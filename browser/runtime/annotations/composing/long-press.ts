@@ -5,7 +5,8 @@
  * finger, whatever elements a widget draws its parts as. Anywhere else, and on a picture's
  * words, a hold is the phone's, which selects words or opens a link's menu. The next press
  * on the page lets it go. Its box is the one a held Alt draws under a mouse (aim.ts), whose
- * way stands wherever a mouse is the main pointer.
+ * way stands wherever a mouse is the main pointer. The field's end offers Draw, for one
+ * spot in the picture (panel/field.ts, `targetPress`).
  *
  * The user chose this over opening the comment box straight from the hold, which needs its
  * own way to raise a phone's keyboard, and over a button in the panel that starts Select

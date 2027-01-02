@@ -18,7 +18,9 @@
      would pass that start stays where it is, and moves only to clear the message above
      of New reply. So does a box in which the mouse rests on a control, such as Copy on
      the last message, which the user may be about to press. While the user rewrites one of
-     the messages the box stays where it is. The answer to the user's own send then comes
+     the messages, or has words selected in them (`selectsIn`), the box stays where it is,
+     and the surface holds the height it stands at (panel/box-motion.ts, `followCaret`;
+     margin-card.ts, `measureThreadCard`). The answer to the user's own send then comes
      into the panel's view, past those starts (reply-landing.js, `landAnswer`). The thread
      places what arrives once the box stands at its size (`settled`). Later growth, as
      when a picture in the last reply loads, is the box's to follow, and it asks first
@@ -39,6 +41,7 @@ import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
 import { scrollLimit } from "../../shared/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
+import { selectsIn } from "../../dom/native-selection.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
@@ -69,15 +72,15 @@ export function answerIn(
   return said[last + 1]?.id ?? null;
 }
 
-// The last message of a thread, by its id, work under way aside.
-const lastMessage = (model: ChangeReading) =>
+/** The last message of a thread, by its id, work under way aside. */
+export const lastMessage = (model: Pick<ChangeReading, "messages">) =>
   model.messages.findLast((message) => !message.progress)?.id;
 // The messages whose start a box at its end keeps as the last thing drawn grows, by
 // their keys: the one above a reply, then the reply, or the one above work under way.
 // None where the last is the user's turn.
 function startsKept(model: ChangeReading) {
   const said = model.messages.filter(({ progress }) => !progress);
-  if (model.working || model.messages.at(-1)?.progress) return said.slice(-1);
+  if (model.working) return said.slice(-1);
   return said.at(-1)?.author === "user" ? [] : said.slice(-2);
 }
 
@@ -100,11 +103,10 @@ export function threadAnswers({
 }) {
   let drawn: ChangeReading | null = null;
   let priorRows: readonly TranscriptRow[] = [];
-  let pendingUnfold: {
-    kind: "message" | "face";
-    key: string;
-    priorSize: number | null;
-  } | null = null;
+  let pendingUnfold:
+    | { kind: "message"; key: string; priorSize: number | null }
+    | { kind: "face"; priorSize: null }
+    | null = null;
   // What draws the latest arrival on its way: its unfold, or its words' move from the
   // reply box (`settleSent`).
   let arriving: readonly (Animation | null)[] = [];
@@ -260,6 +262,7 @@ export function threadAnswers({
     const places =
       !stands &&
       !rewritten() &&
+      !selectsIn(transcript()) &&
       !readerScrolls(scroller) &&
       !aimedIn(scroller) &&
       stood.limit - top <= SCROLL_SLACK;
@@ -307,7 +310,7 @@ export function threadAnswers({
             priorSize: facePriorSize,
           };
         else if (tail.kind === "face")
-          pendingUnfold = { kind: "face", key: tail.id, priorSize: null };
+          pendingUnfold = { kind: "face", priorSize: null };
         else pendingUnfold = null;
       } else pendingUnfold = null;
     }
@@ -380,9 +383,7 @@ export function threadAnswers({
     const arrived =
       pending.kind === "message"
         ? transcriptMessage(list, pending.key)
-        : list.querySelector<HTMLElement>(
-            `:scope > [data-lf-face="${CSS.escape(pending.key)}"]`,
-          );
+        : list.querySelector<HTMLElement>(":scope > .lf-thread-working");
     if (!arrived || !showsContents(arrived)) return;
     const { priorSize } = pending;
     arriving =
@@ -484,6 +485,7 @@ export function threadAnswers({
       const scroller = box();
       if (!drawn || !scroller || scroller.scrollHeight <= before.extent + 0.5)
         return false;
+      if (selectsIn(transcript())) return true;
       const from = startsKept(drawn)
         .map(({ id }) => transcriptMessage(transcript(), id))
         .find((message) => message && headInSight(message, scroller));

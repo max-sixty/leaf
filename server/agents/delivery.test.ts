@@ -21,6 +21,7 @@ import {
   presented,
   quotedInput,
   readJsonBlock,
+  wakeInputs,
 } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
@@ -710,6 +711,13 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
     comment: post({ kind: "comment", revision: 1, text: "Thanks, send it." }),
     undo: (undoes: string) => post({ kind: "undo", undoes }),
     deliverable,
+    /** The ids that wake an idle agent. */
+    waking: withPageTransaction(pageDir, {}, (txn) =>
+      Effect.gen(function* () {
+        const { work } = yield* (yield* Presence).readWork(pageDir, txn.events);
+        return wakeInputs(yield* delivery.deliverable(txn), work).map(({ id }) => id);
+      }),
+    ),
     frozen,
     heard: Effect.gen(function* () {
       const { id, batches } = yield* frozen;
@@ -868,6 +876,34 @@ describe("what the user changed beside an open question", () => {
         assert.include(finished, "rewrote `note`");
         assert.notInclude(finished, "Export");
         assert.deepStrictEqual(yield* p.deliverable, []);
+      }),
+    ),
+  );
+
+  it.live("wakes the agent once for a change made after it finished", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.stamp(choice(), beside);
+        const move = (rank: string) =>
+          onPlan(p, "plan", "move", { unit: "export", value: "order", rank });
+        yield* move("01");
+        assert.deepStrictEqual(yield* p.deliverable, []);
+        const answer = yield* p.done;
+        yield* p.heard;
+        yield* cmdTaskStatus(p.pageDir, answer, "done");
+        assert.deepStrictEqual(yield* p.deliverable, []);
+
+        const moved = yield* move("z");
+        assert.deepStrictEqual(yield* p.waking, [moved]);
+        yield* move("01");
+        assert.deepStrictEqual(yield* p.waking, []);
+        const last = yield* move("z");
+        assert.deepStrictEqual(yield* p.heard, [last]);
+        assert.deepStrictEqual(yield* p.waking, []);
+
+        // A tick waits for the Done that sends it.
+        yield* p.tick;
+        assert.deepStrictEqual(yield* p.waking, []);
       }),
     ),
   );

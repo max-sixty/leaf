@@ -36,6 +36,7 @@ import {
   type EventRecord,
   acknowledged,
   knownInput,
+  withdrawnIds,
 } from "../records/events";
 import { actionSummary } from "../records/facts";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
@@ -1385,6 +1386,39 @@ export const changedMeanwhile = (
       clauses({ sent: false }).filter((text) => !always.has(text)),
     ),
   ];
+};
+
+/**
+ * The quiet changes that wake the agent: those made once it has finished every press of
+ * the user's, since no later step of that work would tell it. A widget that asks sends what
+ * is set in it by its own press, so a change there waits for that.
+ */
+export const changedAfterFinishing = (work: WorkState): ReadonlyArray<EventRecord> => {
+  const { events } = work.durable;
+  if (work.answers.length > 0 || runningWorkItems(work).length > 0) return [];
+  const withdrawn = withdrawnIds(events);
+  const pressed = new Set(
+    events.flatMap((event) =>
+      event.kind === "action" && !unsent(event) && !withdrawn.has(event.id)
+        ? [event.id]
+        : [],
+    ),
+  );
+  const finished = events.some(
+    (event) =>
+      wasTold(event) &&
+      (event.kind === "task_status"
+        ? event.state === "done" && pressed.has(event.item)
+        : event.kind === "reply" && pressed.has(event.responds ?? "")),
+  );
+  if (!finished) return [];
+  const registry = work.durable.page?.registry;
+  return changesUnheard(work).flatMap(([change, { meaning }]) =>
+    registry !== undefined &&
+    elementDeclaration(registry, meaning.state?.origin ?? "")?.question === undefined
+      ? [change]
+      : [],
+  );
 };
 
 /** The actions a delivery may tell of: each the projection classifies, less exhibits. */

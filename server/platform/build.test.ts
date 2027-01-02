@@ -140,7 +140,9 @@ describe("an installed copy", () => {
     "compiles an update put in its place, and drops what the old version compiled",
     { tags: ["integration"] },
     async () => {
-      const { built, compiled, folder, home, leaf, root } = install();
+      const { built, compiled, folder, home, leaf, root } = install(
+        ".gemini/config/plugins/leaf",
+      );
       const leafCli = path.join(root, "server/commands/leaf.ts");
       const words = "Build and run interactive pages";
       fs.writeFileSync(

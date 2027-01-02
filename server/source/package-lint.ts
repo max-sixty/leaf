@@ -37,7 +37,6 @@ export interface PackageLintInput {
 
 export interface BrowserLintDefaults {
   readonly shippedMotionVars: ReadonlySet<string>;
-  readonly layoutClasses: ReadonlyArray<string>;
 }
 
 export interface PackageLintContext {
@@ -45,7 +44,6 @@ export interface PackageLintContext {
   readonly shadowSheets: ReadonlySet<string>;
   readonly chromeSheets: ReadonlySet<string>;
   readonly motionVars: ReadonlySet<string>;
-  readonly layoutClasses: ReadonlyArray<string>;
   readonly boundEnd: ReadonlySet<string>;
 }
 
@@ -123,7 +121,6 @@ export const packageLintContext = (
       cssTexts.length > 0
         ? motionVarsFromCss(cssTexts, defaults?.shippedMotionVars ?? new Set())
         : new Set(),
-    layoutClasses: defaults?.layoutClasses ?? [],
     boundEnd,
   };
 };
@@ -136,7 +133,6 @@ export const packageCssOptions = (
   checkSelectorSubjectKey: ctx.pageSide.has(rel),
   checkWidgetShadowScoped: ctx.shadowSheets.has(rel),
   motionVars: ctx.motionVars,
-  layoutClasses: ctx.layoutClasses,
 });
 
 export const packageJsOptions = (

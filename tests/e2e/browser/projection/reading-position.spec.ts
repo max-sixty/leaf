@@ -1147,21 +1147,23 @@ for (const answered of [true, false])
     },
   );
 
+const roundOf = (at: number) =>
+  `<h2>Round ${at}</h2>` +
+  Array.from(
+    { length: 20 },
+    (_, i) =>
+      `<p id="r${at}-${i}">Round ${at}, point ${i}: what ` +
+      `<a id="r${at}-${i}-source" href="#t">each side</a> asks.</p>`,
+  ).join("");
+const roundFold = (at: number, open = "") =>
+  `<details id="round-${at}"${open}><summary>Round ${at}</summary>${roundOf(at)}</details>`;
+const roundsEnd = '<div style="height: 900px"></div>';
+
 test(
-  "a round of work folded once it is over stays folded for someone scrolled into it",
+  "a round of work folded once it is over stays folded, and the page lands at its fold",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const round = (at: number) =>
-      `<h2>Round ${at}</h2>` +
-      Array.from(
-        { length: 20 },
-        (_, i) =>
-          `<p id="r${at}-${i}">Round ${at}, point ${i}: what each side asks.</p>`,
-      ).join("");
-    const over = (at: number) =>
-      `<details id="round-${at}"><summary>Round ${at}</summary>${round(at)}</details>`;
-    const end = '<div style="height: 900px"></div>';
-    const served = await serve(review(`${round(1)}${end}`));
+    const served = await serve(review(`${roundOf(1)}${roundsEnd}`));
     await openPage(page, served.baseUrl);
     await resized(page, 1000, 800);
     for (const at of [1, 2]) {
@@ -1169,24 +1171,56 @@ test(
       await page.mouse.move(4, 400);
       const top = (await page.locator(`#r${at}-8`).boundingBox())!.y;
       await page.mouse.wheel(0, top + 10);
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      await expect
+        .poll(async () => (await page.locator(`#r${at}-8`).boundingBox())!.y)
+        .toBeLessThan(0);
       await scrollSettled(page);
       await served.publish(
         at + 1,
         review(
-          `${round(at + 1)}${Array.from({ length: at }, (_, i) => over(at - i)).join("")}${end}`,
+          `${roundOf(at + 1)}${Array.from({ length: at }, (_, i) => roundFold(at - i)).join("")}${roundsEnd}`,
         ),
         `open round ${at + 1}`,
       );
       await waitForRevision(page, at + 1);
       await rendered(page);
-      await expect(page.locator("details[open]")).toHaveCount(0);
       await expect(page.locator("details")).toHaveCount(at);
+      await expect(page.locator("details[open]")).toHaveCount(0);
+      // The fold stands at the window's top, within a line of where the words stood.
+      const landed = (await page.locator(`#round-${at}`).boundingBox())!.y;
+      expect(Math.abs(landed)).toBeLessThanOrEqual(40);
     }
     await page.reload();
     await waitUntilReady(page);
     await expect(page.locator("details")).toHaveCount(2);
     await expect(page.locator("details[open]")).toHaveCount(0);
+  },
+);
+
+test(
+  "a diff folded away from someone scrolled into it leaves the page at its fold",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(review(`${reviewedDiff()}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    await page.mouse.move(4, 400);
+    const line = page.getByText("line_30 = 30").first();
+    await page.mouse.wheel(0, (await line.boundingBox())!.y + 5);
+    await expect.poll(async () => (await line.boundingBox())!.y).toBeLessThan(0);
+    await scrollSettled(page);
+    await served.publish(
+      2,
+      review(`${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>${roundsEnd}`),
+      "open on the second round",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    const fold = page.locator("#first");
+    await expect(fold).not.toHaveAttribute("open");
+    await expect
+      .poll(async () => Math.abs((await fold.boundingBox())!.y))
+      .toBeLessThanOrEqual(40);
   },
 );
 

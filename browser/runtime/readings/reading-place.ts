@@ -49,11 +49,11 @@
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
  *   that replaces one of its boxes takes the offset back too.
  *
- * A revision can fold what the user points at, which the line at the edge says nothing of.
- * So a revision also takes the passage under the pointer, or the one a surface they are on
- * is about (`pointedPassage`), and where it folds that, opens it and keeps it as their
- * place, unless it is in a question that has ended (features/version-continuity.js,
- * `restoreThroughRevision`). Otherwise the place above stands, and opens nothing.
+ * A revision can fold what the user points at, which the line at the edge
+ * says nothing of. So a revision also takes that passage (`pointedPassage`), and where it
+ * folds it, opens it and keeps it as their place, unless it is in a question that has ended
+ * (features/version-continuity.js, `restoreThroughRevision`). Otherwise the place above
+ * stands and opens nothing: where its line is folded away, the fold stands for it.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
@@ -994,7 +994,10 @@ const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  return segments.every(({ node }) => drawsTextInView(renderedParent(node)))
+  // WebKit counts a widget's own words in a closed disclosure as drawn.
+  return segments.every(
+    ({ node }) => drawsTextInView(renderedParent(node)) && !closedOver(node),
+  )
     ? segments
     : [];
 };
@@ -1023,6 +1026,15 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
       }
     : live(closedUp ? next : own);
 }
+// The closed box now over a passage's words, which stands where their line stood, as a
+// fold made on the page does (user-place.js, `holdPlace`).
+function foldOf(view: ReadingPlace, body: Element = pageDocument()) {
+  const folded = foldedPassage(view);
+  const fold = folded && closedOver(folded.widget ?? folded.words!);
+  return fold && under(fold, body) && drawn(fold)
+    ? { node: fold, top: () => placeBox(fold).top, was: Number(view.quoteTop) }
+    : null;
+}
 function sectionOf(view: ReadingPlace) {
   const section =
     view.element && targetElement(resolveAnchor({ element: view.element }));
@@ -1037,7 +1049,7 @@ function sectionOf(view: ReadingPlace) {
 // What a place stands on now: the live focused destination, or else what a restore finds.
 // Null where the page draws none of it, so only its own scroller's offset can take it.
 function landmarkOf(view: ReadingPlace) {
-  return focusedPlace(view) ?? passageOf(view) ?? sectionOf(view);
+  return focusedPlace(view) ?? passageOf(view) ?? foldOf(view) ?? sectionOf(view);
 }
 // Whether the page has yet to draw the passage a place names, which only its section
 // stands for meanwhile.
@@ -1124,7 +1136,7 @@ export function restorePlace(
   } else {
     if (!band) return;
     const passage = passageOf(view, body);
-    const mark = passage ?? sectionOf(view);
+    const mark = passage ?? foldOf(view, body) ?? sectionOf(view);
     const fits = rawOffsetFits(view, box);
     const holder = mark && (isText(mark.node) ? renderedParent(mark.node) : mark.node);
     if (holder && !drawn(holder)) drawForLanding(holder);

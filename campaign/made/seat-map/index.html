@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cinema seat map</title>
+  <meta name="description" content="Try seat shapes, taken seats, dearer rows and the key on a ninety-seat map, then send the one to build.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/seats.js"></script>
+</head>
+<body>
+  <main class="layout-workspace">
+    <header>
+    <h1>Online seat map for the cinema</h1>
+    <p>Change the settings and pick seats as a customer would. Press <strong>Build this one</strong> and I’ll make the finished map from it.</p>
+    </header>
+    <lf-playground id="seatmap" label="Which seat map should I build?" controls="rail">
+      <form>
+        <fieldset>
+          <fieldset id="set-shape">
+            <legend>Seat shape</legend>
+            <label id="shape-square"><input type="radio" name="shape" value="square" checked><span class="sw " aria-hidden="true"><span class="seat"></span></span> Square <small>Plain and compact, and the easiest to tap</small></label>
+            <label id="shape-round"><input type="radio" name="shape" value="round"><span class="sw " aria-hidden="true"><span class="seat"></span></span> Round <small>Softer, with more space showing between seats</small></label>
+            <label id="shape-chair"><input type="radio" name="shape" value="chair"><span class="sw " aria-hidden="true"><span class="seat"></span></span> Armchair <small>Back and arms, so it shows which way people face</small></label>
+          </fieldset>
+          <fieldset id="set-taken">
+            <legend>Taken seats</legend>
+            <label id="taken-grey"><input type="radio" name="taken" value="grey" checked><span class="sw " aria-hidden="true"><span class="seat taken"></span></span> Greyed <small>The full block stays, so a busy night looks busy</small></label>
+            <label id="taken-cross"><input type="radio" name="taken" value="cross"><span class="sw " aria-hidden="true"><span class="seat taken"></span></span> Crossed <small>Clear without relying on colour</small></label>
+            <label id="taken-person"><input type="radio" name="taken" value="person"><span class="sw " aria-hidden="true"><span class="seat taken"></span></span> Person <small>Shows company, but is the busiest to look at</small></label>
+            <label id="taken-dot"><input type="radio" name="taken" value="dot"><span class="sw " aria-hidden="true"><span class="seat taken"></span></span> Dot <small>Free seats stand out most, and the room looks emptier</small></label>
+          </fieldset>
+          <fieldset id="set-dear">
+            <legend>Dearer rows</legend>
+            <label id="dear-colour"><input type="radio" name="dear" value="colour" checked><span class="sw sw-dear" aria-hidden="true"><span class="r"><span class="seat"></span><span class="seat"></span></span><span class="ln"></span><span class="r dearer"><span class="seat"></span><span class="seat"></span></span></span> Own colour <small>Every seat shows its price band, once you know the key</small></label>
+            <label id="dear-band"><input type="radio" name="dear" value="band"><span class="sw sw-dear" aria-hidden="true"><span class="r"><span class="seat"></span><span class="seat"></span></span><span class="ln"></span><span class="r dearer"><span class="seat"></span><span class="seat"></span></span></span> Band <small>One seat colour, with a panel behind the dearer rows</small></label>
+            <label id="dear-line"><input type="radio" name="dear" value="line"><span class="sw sw-dear" aria-hidden="true"><span class="r"><span class="seat"></span><span class="seat"></span></span><span class="ln"></span><span class="r dearer"><span class="seat"></span><span class="seat"></span></span></span> Price line <small>The price is written above its rows, so the key needs no entry</small></label>
+          </fieldset>
+          <fieldset id="set-key">
+            <legend>Key</legend>
+            <label id="key-above"><input type="radio" name="key" value="above" checked><span class="sw sw-key" aria-hidden="true"><span class="k-seats"></span><span class="k-key"></span></span> Above <small>Read before the seats</small></label>
+            <label id="key-below"><input type="radio" name="key" value="below"><span class="sw sw-key" aria-hidden="true"><span class="k-seats"></span><span class="k-key"></span></span> Below <small>The seats come first, and the key follows the back row</small></label>
+            <label id="key-beside"><input type="radio" name="key" value="beside"><span class="sw sw-key" aria-hidden="true"><span class="k-seats"></span><span class="k-key"></span></span> Beside <small>Level with the seats on a computer. A phone has no room, so there it goes below</small></label>
+          </fieldset>
+          <label id="set-room" for="room">Your real rows and prices
+            <textarea id="room" name="room" rows="2" placeholder="Only if the example is wrong"></textarea>
+          </label>
+        </fieldset>
+        <footer>
+          <button>Build this one</button>
+          <button type="reset">Reset</button>
+        </footer>
+      </form>
+      <form id="view">
+        <fieldset>
+          <fieldset id="set-screen">
+            <legend>Screen</legend>
+            <label id="screen-computer"><input type="radio" name="screen" value="computer" checked> Computer</label>
+            <label id="screen-phone"><input type="radio" name="screen" value="phone"> Phone</label>
+          </fieldset>
+          <fieldset id="set-night">
+            <legend>Night</legend>
+            <label id="night-quiet"><input type="radio" name="night" value="quiet"> Quiet</label>
+            <label id="night-busy"><input type="radio" name="night" value="busy" checked> Busy</label>
+            <label id="night-full"><input type="radio" name="night" value="full"> Almost full</label>
+          </fieldset>
+        </fieldset>
+        <input type="hidden" id="picked" name="picked" value="">
+      </form>
+      <figure id="proposal">
+        <div class="frame" id="frame">
+          <div class="booking">
+            <p class="screen" id="cinema-screen"><span>Screen</span></p>
+            <ul class="key" id="seat-key" aria-label="Key">
+              <li id="key-free"><span class="seat"></span><span>Free <b>£9</b></span></li>
+              <li id="key-dearer" class="dearer"><span class="seat"></span><span>Free <b>£12</b></span></li>
+              <li id="key-yours"><span class="seat mine"></span><span>Yours</span></li>
+              <li id="key-taken"><span class="seat taken"></span><span>Taken</span></li>
+            </ul>
+            <div class="room" id="room-plan" role="group" aria-label="Seats. Arrow keys move, Space picks."></div>
+            <div class="order" id="order">
+              <p id="order-line" aria-live="polite"></p>
+              <button type="button" id="clear">Clear</button>
+            </div>
+          </div>
+        </div>
+        <figcaption id="guesses">The layout is my guess: nine rows of ten, an aisle down the middle, and the back three rows dearer. The prices and taken seats are made up.</figcaption>
+      </figure>
+    </lf-playground>
+  </main>
+</body>
+</html>

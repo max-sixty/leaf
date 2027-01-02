@@ -1,0 +1,235 @@
+/* The page */
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f7f6fa, #14121d);
+  --lf-ink: light-dark(#211d30, #ece9f5);
+  --lf-accent: light-dark(#3b5fb0, #86aef2);
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1rem/1.5 var(--lf-sans);
+}
+body { margin: 0; }
+h1 { margin: 0; font-size: 1.375rem; line-height: 1.25; text-wrap: balance; }
+
+main > header p { margin: 0.25rem 0 0; }
+/* Each drawing stands over its name, so a setting's options share one line. */
+#seatmap label:has(.sw) { flex-direction: column; gap: 2px; padding: 5px 4px 3px; }
+.booking, .booking button { font-family: var(--lf-sans); }
+
+/* One seat. The preview, the key and every option are drawn by these rules. */
+#seatmap {
+  --free: #86aef2;
+  --dearer: #f2945c;
+  --mine: #fff4d6;
+  --gone: #615d78;
+  --house: #1e1b2c;
+  --band: #4a3040;
+}
+.seat {
+  --c: var(--free);
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  inline-size: var(--seat, 22px);
+  block-size: var(--seat, 22px);
+  flex: none;
+  background: var(--c);
+  border-radius: 22%;
+}
+.seat::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--mark, transparent);
+}
+@container style(--lf-playground-field-shape: round) {
+  .seat { border-radius: 50%; }
+}
+@container style(--lf-playground-field-shape: chair) {
+  .seat {
+    --arm: color-mix(in srgb, var(--c) 62%, #1e1b2c);
+    border: solid var(--arm);
+    border-width: 0 calc(var(--seat, 22px) * 0.17) calc(var(--seat, 22px) * 0.26);
+    border-radius: 18% 18% 34% 34%;
+  }
+  .seat::after { inset: 0 calc(var(--seat, 22px) * -0.1) calc(var(--seat, 22px) * -0.12); }
+}
+@container style(--lf-playground-field-dear: colour) {
+  .dearer .seat { --c: var(--dearer); }
+}
+
+#seatmap .seat.mine { --c: var(--mine); --mark: var(--house); }
+.seat.mine::after {
+  clip-path: polygon(22% 52%, 32% 41%, 44% 53%, 69% 26%, 79% 37%, 44% 74%);
+}
+#seatmap .seat.taken { --c: var(--gone); }
+@container style(--lf-playground-field-taken: cross) {
+  .seat.taken { background: none; box-shadow: inset 0 0 0 1.5px var(--gone); --mark: #aaa5c2; }
+  .seat.taken::after {
+    clip-path: polygon(27% 20%, 50% 43%, 73% 20%, 80% 27%, 57% 50%, 80% 73%, 73% 80%, 50% 57%, 27% 80%, 20% 73%, 43% 50%, 20% 27%);
+  }
+}
+@container style(--lf-playground-field-taken: person) {
+  #seatmap .seat.taken { --c: #413d57; }
+  .seat.taken::after {
+    background:
+      radial-gradient(circle at 50% 34%, #b5b0cb 0 19%, transparent 21%),
+      radial-gradient(ellipse 36% 30% at 50% 86%, #b5b0cb 0 97%, transparent 100%);
+    clip-path: inset(0 0 14% 0);
+  }
+}
+@container style(--lf-playground-field-taken: dot) {
+  .seat.taken { background: none; border-color: transparent; }
+  .seat.taken::after {
+    inset: 0;
+    margin: auto;
+    inline-size: 24%;
+    block-size: 24%;
+    border-radius: 50%;
+    background: #8d88a6;
+  }
+}
+
+/* Small drawings in the settings */
+.sw {
+  display: grid;
+  margin: 0;
+  place-content: center;
+  inline-size: 30px;
+  block-size: 30px;
+  vertical-align: middle;
+  background: var(--house);
+  border-radius: 6px;
+}
+.sw-dear { --seat: 9px; gap: 2px; }
+.sw-dear .r { display: flex; gap: 3px; padding: 2px 4px; border-radius: 3px; }
+.sw-dear .ln { display: none; block-size: 2px; background: #fff; }
+@container style(--lf-playground-field-dear: band) {
+  .sw-dear .dearer { background: #7d4a55; }
+}
+@container style(--lf-playground-field-dear: line) {
+  .sw-dear .ln { display: block; }
+  .sw-dear { gap: 1px; }
+}
+.sw-key { gap: 3px; }
+.k-seats {
+  inline-size: 18px;
+  block-size: 14px;
+  background: radial-gradient(circle, var(--free) 0 1.6px, transparent 2px) 0 0 / 4.5px 4.66px;
+}
+.k-key { inline-size: 18px; block-size: 4px; border-radius: 1px; background: #fff; }
+@container style(--lf-playground-field-key: above) {
+  .sw .k-key { order: -1; }
+}
+@container style(--lf-playground-field-key: beside) {
+  .sw-key { grid-auto-flow: column; }
+  .sw .k-key { inline-size: 4px; block-size: 14px; }
+}
+
+/* The booking page */
+#proposal { margin: 0; }
+#proposal figcaption { margin-block-start: 0.5rem; font-size: 0.875rem; max-inline-size: none; }
+.frame {
+  container: booking / inline-size;
+  margin-inline: auto;
+  color-scheme: dark;
+  color: #f3f0fa;
+  background: var(--house);
+  border-radius: 12px;
+}
+@container style(--lf-playground-field-screen: phone) {
+  .frame { max-inline-size: 375px; }
+}
+.booking {
+  --seat: 25px;
+  --pitch: 30px;
+  box-sizing: border-box;
+  min-block-size: 30.5rem;
+  padding: 1rem 12px 0.5rem;
+  display: grid;
+  grid-template: "screen" auto "key" auto "room" auto "order" 1fr / 1fr;
+  justify-items: center;
+  row-gap: 0.75rem;
+}
+.booking > .screen {
+  grid-area: screen;
+  margin: 0;
+  inline-size: min(100%, 24rem);
+  border-block-start: 4px solid #f3f0fa;
+  border-radius: 50% 50% 0 0 / 14px 14px 0 0;
+  padding-block-start: 6px;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: #c9c4dc;
+}
+.booking > .key {
+  grid-area: key;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 0.5rem 1.5rem;
+  font-size: 0.875rem;
+}
+.key li { --seat: 22px; display: flex; align-items: center; gap: 0.5rem; margin: 0; white-space: nowrap; }
+.room { grid-area: room; }
+.row { display: grid; grid-template-columns: 20px repeat(5, var(--pitch)) 22px repeat(5, var(--pitch)) 20px; align-items: center; }
+.letter { text-align: center; font-size: 0.75rem; color: #c9c4dc; }
+#room-plan .spot {
+  all: unset;
+  display: grid;
+  place-items: center;
+  block-size: var(--pitch);
+  border-radius: 8px;
+  cursor: pointer;
+}
+#room-plan .spot:nth-of-type(6) { grid-column: 8; }
+#room-plan .spot[aria-disabled="true"] { cursor: not-allowed; }
+#room-plan .spot:not([aria-disabled="true"]):hover { background: #ffffff2e; }
+#room-plan .spot:focus-visible { outline: 2px solid #fff; outline-offset: -1px; }
+.block { border-radius: 8px; }
+.price-line { display: none; margin: 0; padding: 4px 20px; align-items: center; gap: 0.6rem; font-size: 0.8125rem; font-weight: 600; }
+.price-line::after { content: ""; flex: 1; border-block-start: 1px solid #8d88a6; }
+@container style(--lf-playground-field-dear: band) {
+  .block.dearer { background: var(--band); }
+  .key .dearer { background: var(--band); border-radius: 6px; box-shadow: 0 0 0 4px var(--band); }
+}
+@container style(--lf-playground-field-dear: line) {
+  .price-line { display: flex; }
+  .key .dearer, .key b { display: none; }
+}
+.order {
+  grid-area: order;
+  align-self: end;
+  box-sizing: border-box;
+  inline-size: min(100%, 26rem);
+  min-block-size: 3.7rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid #4b4762;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+.order p { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#clear { all: unset; cursor: pointer; padding: 0.4rem 0.6rem; text-decoration: underline; text-underline-offset: 3px; }
+#clear:focus-visible { outline: 2px solid #fff; border-radius: 4px; }
+#clear[aria-disabled="true"] { visibility: hidden; }
+
+@container style(--lf-playground-field-key: below) {
+  .booking { grid-template: "screen" auto "room" auto "key" auto "order" 1fr / 1fr; }
+}
+@container style(--lf-playground-field-key: beside) {
+  .booking { grid-template: "screen" auto "room" auto "key" auto "order" 1fr / 1fr; }
+}
+@container booking (min-width: 560px) and style(--lf-playground-field-key: beside) {
+  .booking { grid-template: "screen ." auto "room key" auto "order ." 1fr / auto auto; justify-content: center; column-gap: 2rem; }
+  .booking > .key { flex-direction: column; align-self: center; gap: 0.9rem; }
+}
+@container booking (max-width: 440px) {
+  .booking { --pitch: calc((100cqi - 24px - 52px) / 10); --seat: calc(var(--pitch) - 4px); }
+  .row { grid-template-columns: 17px repeat(5, var(--pitch)) 18px repeat(5, var(--pitch)) 17px; }
+  #room-plan .spot { block-size: 34px; }
+  .booking > .key { gap: 0.5rem 0.8rem; font-size: 0.8125rem; }
+  .key li { --seat: 18px; gap: 0.35rem; }
+}

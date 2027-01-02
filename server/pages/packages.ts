@@ -116,6 +116,9 @@ const PackageListEntrySchema = Schema.Struct({
   always: Schema.Boolean.annotateKey({
     description: "true for the default package composed into every page",
   }),
+  path: Schema.String.annotateKey({
+    description: "directory of the copy a page selects by this name",
+  }),
 }).annotate({ identifier: "PackageListEntry" });
 
 export const PackageListResultSchema = Schema.Struct({
@@ -487,6 +490,7 @@ export const cmdPackageList = Effect.fn("packages.cmdPackageList")(
       Effect.map(summarizePackage(each), (summary) => ({
         ...summary,
         always: each.name === "default",
+        path: each.root,
       })),
     );
     return { packages };

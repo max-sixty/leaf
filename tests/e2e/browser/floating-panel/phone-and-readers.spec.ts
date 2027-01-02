@@ -486,6 +486,10 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
     const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
     await expect(hidden).toHaveCount(1);
+    await expect(
+      page.locator(".lf-fp-item", { hasText: "Show annotations" }),
+    ).toBeVisible();
+    await leafBtn(page).tap();
     const endPress = inField(page, ".lf-compose-press");
     await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
       "Show annotations",

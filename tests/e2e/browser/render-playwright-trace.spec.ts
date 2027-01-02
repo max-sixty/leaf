@@ -1179,3 +1179,26 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   expect(shown.every((f) => f.split(",").length - 1 === 1)).toBe(true);
   expect(new Set(shown.map((f) => f.split(",")[0])).size).toBe(1);
 });
+
+test("playing a recording never marks it busy", async ({ page, serve }) => {
+  const served = await serveGallery(serve);
+  await openPage(page, served.url);
+  const widget = page.locator("lf-trace");
+  await press(widget, "First capture");
+  await waitUntilReady(page);
+  await widget.evaluate((host) => {
+    const seen: string[] = ((window as Window & { lfBusy?: string[] }).lfBusy = []);
+    new MutationObserver(() => seen.push(host.getAttribute("aria-busy") ?? "")).observe(
+      host,
+      { attributeFilter: ["aria-busy"] },
+    );
+  });
+  const picture = loc(widget, "picture");
+  const first = (await picture.getAttribute("data-lf-item"))!;
+  await press(widget, "Play");
+  await expect(picture).not.toHaveAttribute("data-lf-item", first);
+  await press(widget, "Pause");
+  expect(
+    await page.evaluate(() => (window as Window & { lfBusy?: string[] }).lfBusy),
+  ).toEqual([]);
+});

@@ -102,8 +102,8 @@ export const FAILURE_ANSWERS = {
   rate_limited:
     "This public demo is busy right now. Wait a minute, then send it again.",
   spend_limit:
-    "This public demo has used its budget for the month, so its agent can't answer. " +
-    `[Get Leaf for your own agent](${SITE_ORIGIN}/#install).`,
+    "More people are trying this demo than it can answer right now. You don't have to " +
+    `wait for it: [get Leaf for your own agent](${SITE_ORIGIN}/#install).`,
   turn_failed: "The agent's turn ended without an answer. Send it again to retry.",
 } as const;
 

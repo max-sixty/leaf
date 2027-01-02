@@ -218,6 +218,12 @@ const withPlace = (model: Model, place: Partial<Place>): Model => ({
 const paused = (model: Model): Model =>
   model.playing ? { ...model, playing: false, failed: null } : model;
 
+// Whether the reader waits on the `pending` picture. While a recording plays, the last
+// picture stands until the next has decoded, and `aria-busy` coming and going with each
+// would lay out every mark of the timeline again.
+const waits = (model: Model, pending: Picture | null | undefined) =>
+  Boolean(pending) && !model.playing && model.width !== 0;
+
 function standOf(reading: Reading, model: Model) {
   const scope = reading.scopeOf(model.scope);
   const place = placeOf(model);
@@ -1022,7 +1028,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
           ? `calc(min(100cqw, ${size.width}px) * ${size.height / size.width})`
           : undefined,
       })
-      .attr("aria-busy", pending && model.width !== 0 ? "true" : undefined)
+      .attr("aria-busy", waits(model, pending) ? "true" : undefined)
       .children(
         withKeys(h, { title: "In a captured image", rows }, (keys) =>
           keys.scope(viewport).children(
@@ -1444,8 +1450,7 @@ export const Trace = Html.component({
               at: "host",
             },
             () => [
-              stand?.pending &&
-                model.width !== 0 &&
+              waits(model, stand?.pending) &&
                 Tell(h, { key: "busy", props: { busy: true } }),
               body,
             ],

@@ -45,7 +45,7 @@
    (dom/focus.js, `keyControl`). So `c` comments on the frame, where the words typed after
    it would otherwise go nowhere. The browser lets Leaf hear no key in any other frame
    (`frameDocument`), and Leaf shows no key of its own while the user is in one. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { handKey } from "../../base/field-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -54,10 +54,10 @@ import { pageSelection } from "../../annotations/composing/capture.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import {
-  focused,
   frameDocument,
   inputInFrame,
   leavePressed,
+  onLocationChange,
   pressedUnfocused,
 } from "../../dom/focus.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -76,7 +76,6 @@ const claimedOver = () =>
 /** The listeners, for as long as the document's root stands. */
 export const capturedKeys = Layer.effectDiscard(
   Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
     // Whether `ev` lets go of focus the user can't see (see the header). The key's own
     // target is where focus stands.
@@ -136,18 +135,13 @@ export const capturedKeys = Layer.effectDiscard(
     };
     hear(window);
 
-    // The frame the user is in (see the header).
-    const frameAround = Atom.make((get) => {
-      const at = focused(get);
-      return isHTML(at, "iframe") ? at : null;
-    });
-    // A document goes on being heard once the user leaves it, since a key that lets go of
-    // its frame is still on its way there.
+    // Hears the frame the user is in (see the header). A document goes on being heard once
+    // the user leaves it, since a key that lets go of its frame is still on its way there.
     const heard = new WeakSet<Document>();
-    const hearFrame = (frame: HTMLIFrameElement | null) => {
+    const hearFrame = (frame: Element | null) => {
       const within = frameDocument(frame);
       const view = within?.defaultView;
-      if (!frame || !within || !view || heard.has(within)) return;
+      if (!isHTML(frame, "iframe") || !within || !view || heard.has(within)) return;
       heard.add(within);
       for (const type of ["keydown", "pointerdown", "focusin"])
         view.addEventListener(type, () => inputInFrame(frame, type), {
@@ -161,8 +155,6 @@ export const capturedKeys = Layer.effectDiscard(
       // A link followed in the frame brings another document.
       frame.addEventListener("load", () => hearFrame(frame), { once: true, signal });
     };
-    yield* registered(() =>
-      registry.subscribe(frameAround, hearFrame, { immediate: true }),
-    );
+    yield* registered(() => onLocationChange(hearFrame));
   }),
 );

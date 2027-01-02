@@ -113,9 +113,11 @@ anchor would hide it from the user, and it keeps the old anchor if they reopen i
 ## Keeping a thread current
 
 Keep every thread accurate from top to bottom so returning readers see where its subject
-stands—leave each of yours ending there, with no answer standing that you have since found
-wrong. Edit a message in place (`leaf thread edit`) when it was wrong when written, such
-as a miscount or misquoted result, or when facts or your advice change on a message that
+stands—leave each of yours ending there, with no answer standing that you have since
+found wrong. When you ask something new in one, retitle it too (`leaf thread edit <page>
+<message> --title "…"`), since lists show the new question under the thread's title.
+Edit a message in place (`leaf thread edit`) when it was wrong when written, such as a
+miscount or misquoted result, or when facts or your advice change on a message that
 still asks the user to pick. Leaf labels it `edited` and marks it unread while keeping
 history in the log. Reply instead for genuine progress after a message that was true at
 the time, or for a correction that changes something the user has already answered. Fold

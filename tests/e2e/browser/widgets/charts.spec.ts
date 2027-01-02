@@ -2121,6 +2121,13 @@ test(
       await page.keyboard.press("Escape");
       await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
     }
+
+    // A click on the amount chooses the bar, as one on the bar does, and `c` takes it.
+    const amount = page.locator("#p-amounts [data-lf-plot=text] text").first();
+    await amount.scrollIntoViewIfNeeded();
+    await amount.click();
+    await page.keyboard.press("c");
+    await expect(quote).toHaveText("\u00a7 chart \u00b7 gbp 900, job drain");
   },
 );
 

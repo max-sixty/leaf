@@ -257,8 +257,7 @@ export function readPoints(
   const boxes = [Plot.BarX, Plot.BarY, Plot.Cell, Plot.Rect];
   const rendered: Map<number | undefined, Rendered>[] = tipped.map(() => new Map());
   const printed: Printed[] = [];
-  const texts: Drawable[] = all.filter((mark) => mark instanceof Plot.Text);
-  for (const mark of texts) {
+  for (const mark of all.filter((mark) => mark instanceof Plot.Text) as Drawable[]) {
     const { render } = mark;
     mark.render = function (index, ...rest) {
       const node = render.call(this, index, ...rest);

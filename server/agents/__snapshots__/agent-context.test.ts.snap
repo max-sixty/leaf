@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 15618,
+    "delivery_clauses_distinct_total_chars": 15660,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 4014,
+        "handling_bytes": 4056,
         "threads_bytes": 454,
-        "total_bytes": 5406,
+        "total_bytes": 5448,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 4151,
+        "handling_bytes": 4193,
         "threads_bytes": 1033,
-        "total_bytes": 6172,
+        "total_bytes": 6214,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 4120,
+      "action_in_thread": 4162,
       "action_page_question": 1772,
-      "comment_untitled": 3961,
-      "edit_rewrite": 4193,
-      "reaction_on_reply": 4690,
-      "reply_titled": 4087,
+      "comment_untitled": 4003,
+      "edit_rewrite": 4235,
+      "reaction_on_reply": 4732,
+      "reply_titled": 4129,
       "resolve": 317,
     },
     "wakes_chars": {
@@ -626,7 +626,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 3432,
+      "chars": 3474,
       "opening": "If the event asks for work, post one line in its thread",
       "when": [
         "always",
@@ -837,7 +837,7 @@ The backfill moves to Tuesdays.",
       },
       "total_static_chars": 8140,
       "turn_end_check_md": 6152,
-      "writer_system": 6826,
+      "writer_system": 7092,
     },
   },
   "lifecycle_notices": {

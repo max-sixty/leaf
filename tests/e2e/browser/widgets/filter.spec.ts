@@ -830,3 +830,59 @@ test(
       .toEqual(["Oak of Oak stool", "Oak of Oak", "Oak desk of Oak desk"]);
   },
 );
+
+test(
+  "a comment across a filter's rows keeps their cells beside a hidden column",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const stock = (rows: readonly (readonly string[])[]) =>
+      leafPage(
+        "Stock",
+        `<lf-filter id="stock"><table><tbody>${rows
+          .map(
+            ([wood, what, sku, price]) =>
+              `<tr><td>${wood}</td><td>${what}</td><td hidden>${sku}</td><td>${price}</td></tr>`,
+          )
+          .join("")}</tbody></table></lf-filter>`,
+      );
+    const rows = [
+      ["Oak", "Desk", "A1", "$5"],
+      ["Pine", "Shelf", "A2", "$5"],
+      ["Oak", "Stool", "A3", "$5"],
+      ["Oak", "Chair", "A4", "$9"],
+    ] as const;
+    const marked = () =>
+      page.evaluate(() =>
+        [...(CSS.highlights.get("lf-mark") ?? [])].map(
+          (range) =>
+            `${range} of ${range.startContainer.parentElement!.closest("tr")!.cells[1]!.textContent}`,
+        ),
+      );
+    const served = await serve(stock(rows));
+    await openPage(page, served.baseUrl);
+    await page.getByRole("searchbox").fill("oak");
+    await expect(page.getByText("Pine")).toBeHidden();
+    const from = await wordBox(page.locator("tr", { hasText: "Desk" }).first(), "Oak");
+    const to = await wordBox(page.getByText("$9"), "$9");
+    await select(
+      page,
+      [from.x + 1, from.y + from.height / 2],
+      [to.right + 1, to.y + to.height / 2],
+    );
+    await page.keyboard.press("c");
+    await page.keyboard.type("Sell these");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await served.readEvents()).at(-1)?.text).toBe(
+      "Sell these",
+    );
+    const cells = ["Desk", "Stool", "Chair"].flatMap((what) => [
+      `Oak of ${what}`,
+      `${what} of ${what}`,
+      `${what === "Chair" ? "$9" : "$5"} of ${what}`,
+    ]);
+    await page.goto("about:blank");
+    await served.publish(2, stock([...rows].reverse()), "Sort the other way");
+    await openPage(page, served.baseUrl);
+    await expect.poll(async () => (await marked()).sort()).toEqual(cells.sort());
+  },
+);

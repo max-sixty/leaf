@@ -175,3 +175,22 @@ test("Undo quotes no comment in the menu, command reference, or notice while ann
   await withdraw(comment, null);
   assert.equal(readAtom(noticeReadingAtom).message, "Undone");
 });
+
+test("Undo's notice goes at once when the user does something newer", async () => {
+  await undone(event, 20);
+  const says = () => String(readAtom(noticeReadingAtom).message);
+  const serve = async (taken, events, undo) => {
+    const basis = { through_seq: events.length };
+    const views = { 1: { basis, undo } };
+    applicationState.adopt(servedState({ taken, events, browser: { basis, views } }));
+    await settled();
+  };
+  const picked = { ...event, author: "user" };
+  const withdrawn = { kind: "undo", undoes: "e1", id: "e2", seq: 2, author: "user" };
+  await serve(21, [picked, withdrawn], []);
+  assert.match(says(), /^Undone: /);
+
+  const again = { ...picked, id: "e3", seq: 3, attempt: "set-again" };
+  await serve(22, [picked, withdrawn, again], [{ event: again, newest: true }]);
+  assert.equal(says(), "");
+});

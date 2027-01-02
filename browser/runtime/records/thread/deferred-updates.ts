@@ -45,7 +45,7 @@
    their place. The margin's floating card grows at the edge it does not hold, so news
    at the thread's end shows at once where that edge keeps still what the user is on,
    and waits otherwise (margin-card.js, `endNewsMoves`);
-   everything else waits, but a resolution, which keeps the editor it interrupts
+   everything else waits, but a resolution alone, which keeps the editor it interrupts
    (`waits`). An answer is such an appended message, and takes the place of the work it
    ended, at the thread's foot. News that waits never keeps an
    answer waiting: an answer shows wherever it would if it had come alone, and the
@@ -831,9 +831,10 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
 /** Whether the news `change` waits at `place`, by what it measured alone (`holds`). */
 export function waits(place: string, change: ThreadChange, measure: Measure) {
   if (measure.folded) return false;
-  const { settled } = change.news;
+  const { settled, replies, messages, edits, reactions, summaries } = change.news;
   if (place === PANEL && change.answers) return false;
-  if (place === FLOATING && settled) return false;
+  const alone = !(replies || messages || edits || reactions || summaries);
+  if (place === FLOATING && settled && alone) return false;
   if (place === SEAT && !settled && measure.inside) return false;
   return measure.moves || Boolean(settled && measure.resolution);
 }

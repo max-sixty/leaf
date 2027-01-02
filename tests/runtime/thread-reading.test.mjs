@@ -1520,12 +1520,13 @@ test("each surface's rule for what it holds", async () => {
   assert.equal(held("panel", owed, answered), false);
   assert.equal(held("outlet", owed, answered), true);
   assert.equal(held("panel", asked, answered), true);
-  // A resolution: the margin shows it at once, a seat holds it from a reader in it
+  // A resolution: the margin shows one alone at once, a seat holds it from a reader in it
   // where its resolution control is in sight.
   const resolved = reading("Ready, and much longer now.", [], {
     resolved: { id: "close", author: "agent", seq: 5, ts: "2026-03-01T12:01:00Z" },
   });
   assert.equal(held("margin", edited, resolved), false);
+  assert.equal(held("margin", asked, resolved), true, "an edit came with it");
   assert.equal(
     held("outlet", edited, resolved, {
       ...MOVES,

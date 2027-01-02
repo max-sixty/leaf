@@ -563,15 +563,19 @@ describe("records/questions", () => {
       text: "Reworded the question.",
       invalidated: ["choice"],
     };
-    assert.deepStrictEqual(
-      pageQuestions(
+    for (const answered of [[], [choose(["b"])]]) {
+      const [settledAfresh] = pageQuestions(
         foldReading({ 1: optionsPage(), 2: optionsPage("settled invalidated") }, [
+          ...answered,
           restating,
         ]),
         2,
-      ).all,
-      [],
-    );
+      ).all;
+      assert.deepStrictEqual(
+        [settledAfresh?.id, settledAfresh?.state, settledAfresh?.outcome],
+        ["widget:choice", "ended", "dropped"],
+      );
+    }
 
     const [outlived] = pageQuestions(
       foldReading({

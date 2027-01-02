@@ -579,8 +579,14 @@ test(
     expect(active).not.toBe(match);
     await page.keyboard.press("Tab");
     await expect(status).toHaveText("2 of 2");
-    await expect(page.locator("#far")).toBeInViewport();
-    await expect(page.locator("#near")).not.toBeInViewport();
+    // WebKit's IntersectionObserver, which `toBeInViewport` asks, never counts a label.
+    const shows = (id: string) =>
+      page.locator(`#${id}`).evaluate((label) => {
+        const { top, bottom } = label.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      });
+    await expect.poll(() => shows("far")).toBe(true);
+    expect(await shows("near")).toBe(false);
     expect([await colors("near"), await colors("far")]).toEqual([match, active]);
 
     await page.keyboard.press("Escape");

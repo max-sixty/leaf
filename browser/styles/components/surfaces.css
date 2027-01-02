@@ -583,7 +583,8 @@ summary {
 /* The reply box of a package's reader, which draws no frame round the thread, is as wide
    as the messages' ground (`--lf-transcript-start`), so its words stand under theirs. */
 :where(.lf-page-thread) .lf-thread-reply {
-  margin-inline: calc(-1 * var(--lf-thread-frame));
+  margin-inline-start: calc(-1 * var(--lf-thread-frame));
+  margin-inline-end: calc(-1 * var(--lf-thread-frame));
 }
 /* A whole thread a widget seats in its own flow (`data-lf-thread-surface`,
    records/thread/surfaces.js) stands as a card in the margin card's face

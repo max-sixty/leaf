@@ -1616,9 +1616,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-page-map-body > .lf-rows-empty {
     margin-inline: -8px;
   }
-  .lf-page-map-actions {
-    row-gap: 2px;
-  }
 
   @media (forced-colors: active) {
     .lf-dialog {

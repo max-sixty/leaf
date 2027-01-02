@@ -182,7 +182,9 @@ lf-draft > pre {
      never covers words while typing; it stays hidden until the pointer next moves over
      the box (`lib/hover-dwell.js`), focus enters the toolbar, or a save fails, so it never
      appears before it takes presses. Under a finger, the toolbar always shows on the
-     bottom border, where its finger-wide reach stays clear of words. The maintainer chose
+     bottom border, where its finger-wide reach stays clear of words, and until that
+     border is in view sticks above Leaf's row or the keyboard, over the end of a line,
+     so a long draft's Edit and Save stay in reach. The maintainer chose
      this seat over a top bar or border straddle to avoid adding box height, shifting
      prose on open, or overhanging clip edges. */
   /* It stacks over the Copy of a code block that opens the draft's words, which takes
@@ -272,15 +274,15 @@ lf-draft > pre {
       display: none;
     }
     lf-draft {
-      padding-block-end: max(10px, var(--lf-target-min) / 2);
+      --lf-draft-foot: max(10px, var(--lf-target-min) / 2);
+      padding-block-end: var(--lf-draft-foot);
     }
     .lf-draft-tools {
-      position: absolute;
+      align-self: end;
       --lf-head-inset: initial;
-      inset-block: auto 0;
-      inset-inline-end: 4px;
-      margin: 0;
-      translate: 0 calc(50% + 0.5px);
+      inset-block: auto calc(var(--lf-keyboard, var(--lf-foot-room)) + 4px);
+      margin-block: 0
+        calc(-0.5px - var(--lf-draft-foot) - var(--lf-draft-bar) / 2);
       opacity: 1;
     }
   }

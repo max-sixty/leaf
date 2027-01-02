@@ -60,6 +60,7 @@ import {
   waitUntilReady,
   wordPoint,
 } from "../../harness/waits.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   consumeBrowserErrors,
   httpErrorConsole,
@@ -3196,6 +3197,62 @@ test("a finger's reach on a draft copies past Copy and stops short of the words"
     await copyOutcomes.waitFor("count", page);
     expect(await copyOutcomes.call("count", page)).toBe(1);
     await expect(page.locator("#note .lf-draft-edit")).toHaveCount(0);
+  });
+});
+
+test("a long draft's tools stay in reach of a finger until its bottom border is in view", async ({
+  browser,
+  serve,
+}) => {
+  const words = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} of the note.`);
+  const served = await serve(
+    leafPage(
+      "Long draft",
+      `${oneDraft("Release note", "note", words.join("\n\n"))}<p style="height: 60vh">After.</p>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await page.addInitScript(OVERLAID_KEYBOARD);
+  await openPage(page, served.url);
+  const tools = page.locator("#note .lf-draft-tools");
+  const foot = async () => {
+    await rendered(page);
+    const box = await boxOf(tools);
+    return box.y + box.height;
+  };
+
+  await test.step("above Leaf's own button at rest", async () => {
+    const leaf = await boxOf(page.locator(".lf-fp-row"));
+    expect(await foot()).toBeLessThanOrEqual(leaf.y);
+    expect(await foot()).toBeGreaterThan(leaf.y - 20);
+  });
+
+  await test.step("above the keyboard while the draft is edited", async () => {
+    await draftControl(page, "edit", "note").tap();
+    await expect(page.locator("#note .lf-draft-edit")).toBeFocused();
+    await page.evaluate(() =>
+      (window as Window & { __cover?: (by: number) => void }).__cover?.(336),
+    );
+    const edge = (await page.evaluate(() => innerHeight)) - 336;
+    await expect.poll(foot).toBeLessThanOrEqual(edge);
+    expect(await foot()).toBeGreaterThan(edge - 20);
+    await page.keyboard.type("Now. ");
+    await sending(page, "the save", () => draftControl(page, "save", "note").tap());
+    await page.evaluate(() =>
+      (window as Window & { __cover?: (by: number) => void }).__cover?.(0),
+    );
+  });
+
+  await test.step("on the border once it is in view", async () => {
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await scrollSettled(page);
+    const draft = await boxOf(page.locator("#note"));
+    const box = await boxOf(tools);
+    expectNear(box.y + box.height / 2, draft.y + draft.height, 1, "the tools' middle");
   });
 });
 

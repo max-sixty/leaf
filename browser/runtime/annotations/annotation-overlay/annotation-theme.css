@@ -146,6 +146,13 @@
     margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
   }
 }
+.lf-margin-receipt {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+.lf-margin-receipt[data-lf-margin-receipt="negative"] {
+  color: var(--lf-danger-ink);
+}
 /* Margin rows stand where the page leaves room for them, measured beside `main` by the
  * runtime (margin-layout.js), and as pins where it leaves none. A page that wants them
  * in one column declares a rail, `data-rail="right"` on `body`: the shell gives up the

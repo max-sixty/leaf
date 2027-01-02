@@ -179,6 +179,7 @@ const control = (
   tone: ContributedControl["tone"] = "neutral",
   opts?: {
     readonly says?: string;
+    readonly expanded?: boolean;
     readonly glyph?: string;
     readonly count?: number;
   },
@@ -192,13 +193,24 @@ const control = (
       behavior,
       rank,
       tone,
+      expanded: opts?.expanded ?? false,
       count: opts?.count ?? null,
     },
   });
 
+// A rank orders the entries within a row and draws nothing on a face.
+const ranked = (sameAs: string) =>
+  `drawn as ${sameAs} is: a rank orders a row's entries and draws nothing`;
+
 const CONTRIBUTED: ReadonlyArray<Face> = [
-  control("accept", "Accept", "check", "action", "primary", "positive"),
-  control("reject", "Reject", "cross", "action", "secondary", "negative"),
+  control("save", "Save", "check", "action", "complete", "positive"),
+  control("cancel", "Cancel", "cross", "action", "escape", "negative"),
+  control("accept", "Accept", "check", "action", "primary", "positive", {
+    says: `primary · positive · action, ${ranked("complete")}`,
+  }),
+  control("reject", "Reject", "cross", "action", "secondary", "negative", {
+    says: `secondary · negative · action, ${ranked("escape")}`,
+  }),
   control("reading", "Thread", "comment"),
   control("overflow", "More", "more", "disclosure", "overflow"),
   control("status", "Changed", "change", "status"),
@@ -209,6 +221,10 @@ const CONTRIBUTED: ReadonlyArray<Face> = [
   control("count", "Three readings", "comment", "disclosure", "reading", "neutral", {
     says: "A count badge",
     count: 3,
+  }),
+  control("open", "Open", "inbox", "disclosure", "reading", "neutral", {
+    says: "An open disclosure",
+    expanded: true,
   }),
   control("pointed", "Pointed", "inbox", "disclosure", "reading", "neutral", {
     says: "Under the pointer",

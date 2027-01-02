@@ -271,16 +271,26 @@ test("open Page Map uses the canonical margin entry record and live state", asyn
     await proxy.evaluate((b) => ({
       behavior: (b as HTMLElement).dataset["lfBehavior"],
       tone: (b as HTMLElement).dataset["lfTone"],
+      rank: (b as HTMLElement).dataset["lfRank"],
+      state: (b as HTMLElement).dataset["lfState"],
       label: b.querySelector(".lf-page-map-action-label-word")?.textContent,
       context: b.querySelector(".lf-page-map-action-context")?.textContent ?? null,
+      expanded: b.getAttribute("aria-expanded"),
       pressed: b.getAttribute("aria-pressed"),
+      popup: b.getAttribute("aria-haspopup"),
+      controls: b.getAttribute("aria-controls"),
     })),
   ).toEqual({
     behavior: "disclosure",
     tone: "negative",
+    rank: "reading",
+    state: "engaged",
     label: "Inspect source…",
     context: "Patch ready",
+    expanded: "true",
     pressed: "true",
+    popup: "dialog",
+    controls: "how-cap",
   });
 
   await proxy.evaluate((b) => {
@@ -288,14 +298,23 @@ test("open Page Map uses the canonical margin entry record and live state", asyn
   });
   await proxy.focus();
   const focusedKey = (await proxy.getAttribute("data-lf-map-margin-entry"))!;
-  await marginPageMap.call("releaseInspector", page);
+  await marginPageMap.call("busyInspector", page);
   await expect(proxy).toBeFocused();
   for (const [attr, val] of [
     ["data-stable-proof", "same-proxy"],
     ["data-lf-map-margin-entry", focusedKey],
+    ["data-lf-state", "busy"],
+    ["aria-busy", "true"],
+    ["aria-expanded", "false"],
+    ["aria-haspopup", "menu"],
   ] as const) {
     await expect(proxy).toHaveAttribute(attr, val);
   }
+  expect(await marginPageMap.call("inspectorRecords", page)).toEqual({
+    initialFrozen: true,
+    currentFrozen: true,
+    replaced: true,
+  });
   await expect(proxy).not.toHaveAttribute("aria-pressed", /.+/);
 
   await marginPageMap.call("disableInspector", page, true);
@@ -316,7 +335,13 @@ test("open Page Map uses the canonical margin entry record and live state", asyn
   );
   await expect(status).toHaveAttribute("role", "status");
   await expect(status).toHaveAttribute("tabindex", "-1");
-  for (const attr of ["aria-disabled", "aria-keyshortcuts"]) {
+  for (const attr of [
+    "aria-disabled",
+    "aria-expanded",
+    "aria-controls",
+    "aria-haspopup",
+    "aria-keyshortcuts",
+  ]) {
     await expect(status).not.toHaveAttribute(attr, /.+/);
   }
   expect(await status.evaluate((n) => n.tagName)).toBe("SPAN");
@@ -347,7 +372,7 @@ test("open Page Map uses the canonical margin entry record and live state", asyn
   );
   await page.mouse.move(cx, cy);
   await page.mouse.down();
-  await marginPageMap.call("releaseInspector", page);
+  await marginPageMap.call("busyInspector", page);
   await page.mouse.up();
   await expect(dialog).toBeHidden();
   expect(await contributions.call("presses", page, "fixture")).toEqual([
@@ -370,6 +395,7 @@ test("opaque contribution identity holds in the margin and the Page Map", async 
     await expect(host.getByRole("button", { name })).toBeVisible();
   }
 
+  await marginPageMap.call("offerKeyedRelations", page);
   const dialog = await openMapDialog(page);
   const first = mapButton(dialog, "First opaque action");
   const second = mapButton(dialog, "Second opaque action");
@@ -392,6 +418,23 @@ test("opaque contribution identity holds in the margin and the Page Map", async 
   expect(await first.getAttribute("data-lf-map-margin-entry")).not.toBe(
     await second.getAttribute("data-lf-map-margin-entry"),
   );
+
+  const [colonTarget, slashTarget, colonRelation, slashRelation] = [
+    "Colon target",
+    "Slash target",
+    "Open colon",
+    "Open slash",
+  ].map((name) => mapButton(dialog, name));
+  const [colonId, slashId] = await Promise.all([
+    colonTarget!.getAttribute("id"),
+    slashTarget!.getAttribute("id"),
+  ]);
+  expect(colonId).not.toBe(slashId);
+  await expect(colonRelation!).toHaveAttribute("aria-controls", colonId!);
+  await expect(slashRelation!).toHaveAttribute("aria-controls", slashId!);
+  await colonRelation!.click();
+  await expect(dialog).toBeVisible();
+  await expect(colonTarget!).toBeFocused();
 
   await first.click();
   await expect(dialog).toBeHidden();
@@ -1181,6 +1224,58 @@ test("a version comparison joins the same map and leaves with it", async ({
   );
 });
 
+for (const later of [false, true]) {
+  const turns = later ? "after its press" : "in its press";
+  test(
+    `a Page Map disclosure that turns ${turns} lands on the row it opens and keeps the user as it closes`,
+    { tag: later ? ["@firefox", "@webkit"] : [] },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage("Map disclosure", '<p id="target">Review.</p>'),
+      );
+      await openPage(page, served.url);
+      await marginPageMap.call("offerDisclosure", page, later);
+      const dialog = await openMapDialog(page);
+      const door = mapButton(dialog, "Expand choices");
+      const child = mapButton(dialog, "Revealed choice");
+      const press = async () => {
+        await door.click();
+        if (!later) return;
+        await rendered(page);
+        await expect(door).toBeFocused();
+        await marginPageMap.call("settleDisclosure", page);
+      };
+
+      await press();
+      await expect(child).toBeFocused();
+      await press();
+      await expect(child).toHaveCount(0);
+      await rendered(page);
+      await expect(door).toBeFocused();
+      await press();
+      await expect(child).toBeFocused();
+    },
+  );
+}
+
+test("a Page Map disclosure's row that arrives after the user goes to the search leaves them there", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Map disclosure", '<p id="target">Review.</p>'));
+  await openPage(page, served.url);
+  await marginPageMap.call("offerDisclosure", page, true);
+  const dialog = await openMapDialog(page);
+  const search = mapSearch(dialog);
+  await mapButton(dialog, "Expand choices").click();
+  await search.click();
+  await expect(search).toBeFocused();
+  await marginPageMap.call("settleDisclosure", page);
+  await expect(mapButton(dialog, "Revealed choice")).toBeVisible();
+  await rendered(page);
+  await expect(search).toBeFocused();
+});
+
 test("Page Map keys stand at its own scope", async ({ page, serve }) => {
   const served = await serve(PAGE_MAP_PAGE, { events: PAGE_MAP_EVENTS });
   await openPage(page, served.url);
@@ -1306,8 +1401,7 @@ test("navigation preserves search words for plain reopen while overflow opens cl
     await expect(search).toBeFocused();
     await page.keyboard.type("no row says this");
     await backToFirst(dialog, "no row says this");
-    await marginPageMap.call("offerDetails", page, 24);
-    await rowFor(page, "p1").locator(":scope > .lf-margin-more").click();
+    await marginPageMap.call("offerDetails", page, 24, true);
     await page.locator(".lf-margin-spill:visible").first().click();
     await expect(dialog).toBeVisible();
     await expect(search).toHaveValue("");
@@ -1426,7 +1520,7 @@ async function openHearing(
 /** Unfold the first passage's cluster and open the Page Map from its overflow, with
  *  focus on the map's first row. */
 async function mapOverOptions(page: Page) {
-  await marginPageMap.call("offerDetails", page, 24);
+  await marginPageMap.call("offerDetails", page, 24, false);
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   const overflow = page.locator(".lf-margin-spill:visible").first();
   const more = page.locator('[data-lf-margin-for="p1"] > .lf-margin-more');
@@ -1470,7 +1564,7 @@ test(
     // Once the options fit, the overflow that opened the map has gone as it closes.
     await more.focus();
     await open();
-    await marginPageMap.call("offerDetails", page, 2);
+    await marginPageMap.call("offerDetails", page, 2, false);
     await expect(overflow).toHaveCount(0);
     await heard(page);
     await page.keyboard.press("Escape");

@@ -181,6 +181,7 @@ export const InlineContributions = Html.component({
         .filter((entry) => entry.visible)
         .map((record) => ({ offer, record })),
     );
+    const shown = new Set(drawn.map(({ record }) => controlId(record)));
     return h.div
       .class("lf-ui lf-margin-inline")
       .attrs({
@@ -200,6 +201,8 @@ export const InlineContributions = Html.component({
             agent: h.reads.agent,
             id,
             attrs: { id: controlDomId("inline", key, record) },
+            related: (entry) =>
+              shown.has(controlId(entry)) ? controlDomId("inline", key, entry) : null,
             ref: ControlRef.at(id),
             pressed: Message.Pressed({ id }),
           });

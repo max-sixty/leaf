@@ -136,7 +136,7 @@ export function drawn(ids: readonly string[]): boolean {
 
 /** A control the catalog of `leaf-dev margin-entries` chooses: the element it stands
  *  on, its words, the symbol or glyph it wears, how it behaves, where its row ranks it,
- *  its tone, and the count it wears, null for none. */
+ *  its tone, whether it is an open disclosure, and the count it wears, null for none. */
 type Control = {
   id: string;
   label: string;
@@ -145,6 +145,7 @@ type Control = {
   behavior: NonNullable<Entry["behavior"]>;
   rank: NonNullable<Entry["rank"]>;
   tone: NonNullable<Entry["tone"]>;
+  expanded: boolean;
   count: number | null;
 };
 
@@ -160,6 +161,9 @@ export function contributeControls(controls: readonly Control[]): void {
       behavior: control.behavior,
       rank: control.rank,
       tone: control.tone,
+      relation: control.expanded
+        ? { kind: "element", id: control.id, expanded: true }
+        : null,
     };
     if (control.count !== null) entry.count = control.count;
     stand(`entry-${control.id}`, control.id, { entries: [entry] });

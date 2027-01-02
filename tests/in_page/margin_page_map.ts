@@ -9,7 +9,7 @@ import {
   stand,
   standAt,
 } from "../../dev/in_page/contributions.js";
-import { onLocationChange } from "/runtime/check-api.js";
+import { contributionEntries, onLocationChange } from "/runtime/check-api.js";
 
 type Cause = Parameters<Parameters<typeof onLocationChange>[0]>[1];
 let heard: [Element | null, Cause][] | null = null;
@@ -40,9 +40,12 @@ export function heardSince(
 
 /** On `#p1`, `count` details, each ranked below its row's direct entries, as more than
  *  its cluster has room for, so its options end in the route to the rest in the Page
- *  Map. Standing again changes the count. */
-export function offerDetails(count: number): void {
-  stand("details", "p1", { entries: details(count) });
+ *  Map; `engaged` marks the contribution engaged. Standing again changes the count. */
+export function offerDetails(count: number, engaged: boolean): void {
+  stand("details", "p1", {
+    entries: details(count),
+    state: engaged ? "engaged" : "idle",
+  });
 }
 
 /** On `#p2`, a primary act and `count` details ranked below it. */
@@ -57,19 +60,32 @@ export function offerActs(count: number): void {
 
 type Inspection = {
   behavior: NonNullable<Entry["behavior"]>;
+  state: NonNullable<Entry["state"]>;
+  expanded: boolean;
+  popup: "dialog" | "menu";
   pressed: boolean | null;
   disabled: boolean;
 };
 let inspection: Inspection = {
   behavior: "disclosure",
+  state: "engaged",
+  expanded: true,
+  popup: "dialog",
   pressed: true,
   disabled: false,
 };
+let inspector: Registration | null = null;
+// The inspector's entry as the contributions publish it.
+const inspected = () =>
+  [...contributionEntries()]
+    .find(({ registration }) => registration === inspector)
+    ?.reading.entries.find(({ key }) => key === "inspect") ?? null;
+let firstInspected: ReturnType<typeof inspected> = null;
 
 const standInspector = (changes: Partial<Inspection>) => {
   inspection = { ...inspection, ...changes };
-  const { behavior, pressed, disabled } = inspection;
-  standAt(
+  const { behavior, state, expanded, popup, pressed, disabled } = inspection;
+  inspector = standAt(
     "fixture",
     { target: byId("how-cap") },
     {
@@ -82,8 +98,13 @@ const standInspector = (changes: Partial<Inspection>) => {
           behavior,
           tone: "negative",
           rank: "reading",
+          state,
           disabled,
           pressed,
+          relation:
+            behavior === "disclosure"
+              ? { kind: "element", id: "how-cap", expanded, popup }
+              : null,
           activation: "inspect-source",
         },
       ],
@@ -91,15 +112,16 @@ const standInspector = (changes: Partial<Inspection>) => {
   );
 };
 
-/** On `#how-cap`, a pressed disclosure of the reading rank, whose activation
+/** On `#how-cap`, an engaged, pressed disclosure of the reading rank, whose activation
  *  is "inspect-source", standing under "fixture". */
 export function offerInspector(): void {
   standInspector({});
+  firstInspected = inspected();
 }
 
-/** The inspector pressed neither way. */
-export function releaseInspector(): void {
-  standInspector({ pressed: null });
+/** The inspector busy, shut, offering a menu and pressed neither way. */
+export function busyInspector(): void {
+  standInspector({ state: "busy", expanded: false, popup: "menu", pressed: null });
 }
 
 /** The inspector disabled, or with `disabled` false enabled. */
@@ -107,9 +129,26 @@ export function disableInspector(disabled: boolean): void {
   standInspector({ disabled });
 }
 
-/** The inspector behaving as `behavior` says, enabled and pressed neither way. */
+/** The inspector behaving as `behavior` says, idle, enabled and pressed neither way. */
 export function inspectorBehaves(behavior: Inspection["behavior"]): void {
-  standInspector({ behavior, disabled: false, pressed: null });
+  standInspector({ behavior, state: "idle", disabled: false, pressed: null });
+}
+
+/** Whether the inspector's first and current entries are frozen records, relation
+ *  and all, and whether a change replaced the record rather than editing it. */
+export function inspectorRecords(): {
+  initialFrozen: boolean;
+  currentFrozen: boolean;
+  replaced: boolean;
+} {
+  const current = inspected();
+  if (!firstInspected || !current) throw new Error("no inspector stands");
+  return {
+    initialFrozen:
+      Object.isFrozen(firstInspected) && Object.isFrozen(firstInspected.relation),
+    currentFrozen: Object.isFrozen(current) && Object.isFrozen(current.relation),
+    replaced: current !== firstInspected,
+  };
 }
 
 const opaque = new Map<string, Registration>();
@@ -135,7 +174,39 @@ export async function offerOpaqueKeys(): Promise<{ first: boolean; second: boole
   };
 }
 
-/** Have each contribution `offerOpaqueKeys` stood publish its reading again. */
+/** On `#how-cap`, disclosures opening entries whose keys hold a colon and a slash. */
+export function offerKeyedRelations(): void {
+  opaque.set(
+    "relations",
+    standAt(
+      "relations",
+      { target: byId("how-cap") },
+      {
+        entries: [
+          {
+            key: "open-colon",
+            symbol: "more",
+            label: "Open colon",
+            behavior: "disclosure",
+            relation: { kind: "entries", keys: ["a:b"], expanded: false },
+          },
+          { key: "a:b", symbol: "dot", label: "Colon target" },
+          {
+            key: "open-slash",
+            symbol: "more",
+            label: "Open slash",
+            behavior: "disclosure",
+            relation: { kind: "entries", keys: ["a/b"], expanded: false },
+          },
+          { key: "a/b", symbol: "dot", label: "Slash target" },
+        ],
+      },
+    ),
+  );
+}
+
+/** Have each contribution `offerOpaqueKeys` and `offerKeyedRelations` stood publish
+ *  its reading again. */
 export function republishOpaqueKeys(): void {
   for (const registration of opaque.values()) registration.update();
 }
@@ -288,4 +359,49 @@ export function offerCaptures(count: number): void {
     stand(`capture-${index}`, `action-${index}`, {
       entries: [{ key: "review", glyph: "R", label: "Review capture" }],
     });
+}
+
+let expanded = false;
+let deferred: (() => void) | null = null;
+
+const standDisclosure = (later: boolean): unknown =>
+  standAt(
+    "disclosure",
+    { target: byId("target") },
+    {
+      entries: [
+        {
+          key: "open",
+          label: "Expand choices",
+          symbol: "more",
+          behavior: "disclosure",
+          relation: { kind: "entries", keys: ["child"], expanded },
+        },
+        { key: "child", label: "Revealed choice", symbol: "dot", visible: expanded },
+      ],
+    },
+    {
+      pressed: () => {
+        const turn = () => {
+          expanded = !expanded;
+          standDisclosure(later);
+        };
+        if (later) deferred = turn;
+        else turn();
+      },
+    },
+  );
+
+/** On `#target`, "Expand choices", whose press reveals "Revealed choice" beside it, or
+ *  takes it away again: in the press, or, with `later`, at `settleDisclosure`. */
+export function offerDisclosure(later: boolean): void {
+  expanded = false;
+  deferred = null;
+  standDisclosure(later);
+}
+
+/** Does what the press on a `later` disclosure put off. */
+export function settleDisclosure(): void {
+  deferred?.();
+  deferred = null;
 }

@@ -250,7 +250,6 @@ test("a spilled thread opens the full thread without a hidden anchor", async ({
   await resized(page, 1440, 900);
   await openingThreads.call("offerDetails", page);
   const item = page.locator('[data-lf-margin-for="sug-refill"]');
-  await item.locator(":scope > .lf-margin-more").click();
   await expect(
     item.locator('.lf-margin-reading-option[data-lf-kinds="comment"]'),
   ).toBeVisible();

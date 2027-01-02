@@ -1,12 +1,14 @@
 /* What each margin cluster shows, chosen from values the browser captured.
 
    `marginRow` takes a target's margin contributions and the readings Leaf generated
-   for it, and fixes its controls and reading choices once, from those alone.
-   `clusterProjection` then picks what its cluster shows. At rest that is a primary
-   control and one more: the single peer, or More when there are several. Expanded, it is
-   up to six controls, the last of them a route to the Page Map when more remain. When the
-   user expands one contribution, only its controls show, and an open thread card keeps
-   its Thread control within the six.
+   for it (threads and notices), and fixes its controls, reading choices and
+   state once, from those alone. `clusterProjection` then picks
+   what its cluster shows. At rest that is a primary control and one more: the single
+   peer, or More when there are several. Expanded, it is up to six controls, the last
+   of them a route to the Page Map when more remain. A failure, work in flight or an
+   open interaction keeps the cluster's controls open (`entryEngaged`). When the user
+   expands one contribution, only its controls show, and an open thread card keeps its
+   Thread control within the six.
 
    A pin with no room on the page may fold to its options toggle alone (`canFold`),
    whose options are then every control, the primary first. The folded toggle shows
@@ -26,6 +28,8 @@ import {
   contributionItemKey,
   compareContributions,
   compareContributionEntryRecords,
+  contributionState,
+  contributionEntryStateRank,
 } from "../base/contribution-model.js";
 import {
   threadAtWork,
@@ -36,6 +40,7 @@ import { leafText, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
   ContributionModel,
+  ContributionState,
   KindFace,
   OwnedEntry,
 } from "../base/contribution-model.js";
@@ -47,6 +52,7 @@ import type { ThreadRecord } from "../records/thread/workflow.js";
 export type Offer = ContributionModel;
 type RecordEntry = OwnedEntry;
 type Kind = ContributionKind;
+type State = ContributionState;
 type UserAttention = { word: Words; reason: string };
 /** What a press on an item does, which the item carries as data
  *  (features/annotation-inventory.js, `makeItemActs`): open its thread, resume its
@@ -66,9 +72,10 @@ type AnnotationBase = {
   act: ItemAct;
   owner?: string;
   marker?: boolean;
-  workflowFace?: KindFace;
+  workflowFace?: KindFace & { state?: State };
   workflowReceipt?: Workflow | null;
   carriesWorkflow?: boolean;
+  state?: State;
   label?: string | null;
   subject?: string;
   userAttention?: UserAttention | null;
@@ -145,6 +152,7 @@ export type MarginRow<O extends Offer = Offer> = MarginGroup<O> & {
   controls: readonly Control<O>[];
   afterControls: readonly Control<O>[];
   choices: readonly ReadingChoice[];
+  state: State;
   hasMarginHost: boolean;
   workflowCarrier: WorkflowCarrier | null;
 };
@@ -176,6 +184,34 @@ export function annotationItems<O extends Offer>(entry: MarginRow<O>) {
   );
   return entry.items.filter((item) => !item.owner || !represented.has(item.owner));
 }
+
+const noticeItems = <O extends Offer>(entry: MarginRow<O>) =>
+  entry.offers.flatMap((offered) => {
+    const notice = offered.reading.notice;
+    if (!notice) return [];
+    return [Object.freeze({ kind: "notice", key: offered, notice, offered })];
+  });
+// One target has one lifecycle reading. Failure outranks work in flight, which
+// outranks an open interaction; the ordinary idle state never forces peers open.
+// Generated acknowledgment readings are settled server facts, so only a face that
+// explicitly declares an interaction state joins this axis.
+const deriveEntryState = (entry: Pick<MarginGroup, "offers" | "items">) => {
+  const states = [
+    ...entry.offers.map(contributionState),
+    ...entry.items.map((item) => item.state ?? item.workflowFace?.state ?? "idle"),
+  ];
+  return (
+    states.sort(
+      (left, right) =>
+        contributionEntryStateRank(left) - contributionEntryStateRank(right),
+    )[0] ?? "idle"
+  );
+};
+// Every state but idle keeps the cluster open, so the reading is the absence of idle
+// rather than a second list of states beside the grammar's.
+const entryState = <O extends Offer>(entry: MarginRow<O>) => entry.state;
+export const entryEngaged = <O extends Offer>(entry: MarginRow<O>) =>
+  entry.state !== "idle";
 
 // A target's agent work rides on its primary control (`workflowCarrier`); every other
 // control shows the receipt its contribution gave it. Each control item carries the
@@ -284,10 +320,15 @@ const STATUS_KINDS = new Set<Kind>([
   "activity",
 ]);
 /** Whether `entry` carries only status/attention readings that draw in the open desktop
- *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, threads,
- *  drafts, changes, and contributed readings still pin off-rail. */
+ *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
+ *  threads, drafts, changes, and contributed readings still pin off-rail. */
 export function railOnlyRow<O extends Offer>(entry: MarginRow<O>): boolean {
-  if (entry.controls.length > 0 || entry.afterControls.length > 0) return false;
+  if (
+    entry.controls.length > 0 ||
+    entry.afterControls.length > 0 ||
+    noticeItems(entry).length > 0
+  )
+    return false;
   const choices = railChoices(entry);
   return (
     choices.length > 0 &&
@@ -377,6 +418,17 @@ export const itemFace = (item: AnnotationItem): KindFace =>
 // Only threads share a reading, and each wears its kind's face.
 export const readingFace = (choice: ReadingChoice | null | undefined) =>
   choice ? itemFace(choice.items[0]) : KINDS.action;
+
+export function readingState(choice: ReadingChoice | null | undefined) {
+  return (
+    (choice?.items ?? [])
+      .map((item) => item.state ?? item.workflowFace?.state ?? "idle")
+      .sort(
+        (left, right) =>
+          contributionEntryStateRank(left) - contributionEntryStateRank(right),
+      )[0] ?? "idle"
+  );
+}
 
 export const readingBehavior = (face: KindFace) =>
   face.indication ? "status" : "disclosure";
@@ -562,7 +614,7 @@ function optionGroupProjection<O extends Offer>(
   return Object.freeze({
     entry,
     entryKey: entry.key,
-    label: `${folded ? "Actions" : "More options"} for ${spokenSubject(inlineText(entry.title))}`,
+    label: `${entryEngaged(entry) || folded ? "Actions" : "More options"} for ${spokenSubject(inlineText(entry.title))}`,
     hidden: !optionsOpen || direct.length === 0,
     items: Object.freeze(items),
     spill: needsSpill
@@ -587,7 +639,7 @@ export const focusedOfferOf = <O extends Offer>(
 
 // Whether a cluster may stand folded: its resting face is a contributed primary and one
 // more control, a peer or More, and nothing else, so folding it trades exactly one of
-// them for the toggle. A cluster that shows a reading keeps
+// them for the toggle. A cluster that shows a reading or a notice, or is engaged, keeps
 // its face, since what it shows there is what the user returns to.
 export function canFold<O extends Offer>(
   entry: MarginRow<O>,
@@ -598,7 +650,9 @@ export function canFold<O extends Offer>(
   return (
     Boolean(primary) &&
     secondaryCount(entry, primary) > 0 &&
-    railChoices(entry).length === 0
+    railChoices(entry).length === 0 &&
+    noticeItems(entry).length === 0 &&
+    !entryEngaged(entry)
   );
 }
 
@@ -622,7 +676,9 @@ export function clusterProjection<O extends Offer>(
     : secondaryCount(entry, primary);
   const hasOptions =
     folds || secondaries > (focusedOffer ? 0 : RESTING_MARGIN_ENTRY_BUDGET - 1);
-  const optionsOpen = secondaries > 0 && (!hasOptions || expandedKey === entry.key);
+  const optionsOpen =
+    secondaries > 0 &&
+    (!hasOptions || expandedKey === entry.key || entryEngaged(entry));
   // A contribution that declares no kind is an action, as a reading with none is.
   const kind = folds && primary ? (primary.offered.reading.kind ?? "action") : null;
   return Object.freeze({
@@ -638,7 +694,7 @@ export function clusterProjection<O extends Offer>(
       forcedInlineKey,
       folds,
     ),
-    direct: Object.freeze(shown ? [shown] : []),
+    direct: Object.freeze([...(shown ? [shown] : []), ...noticeItems(entry)]),
     entry,
     kind: "page",
     label: `Page actions for ${subject}`,
@@ -648,6 +704,7 @@ export function clusterProjection<O extends Offer>(
       : `More options for ${subject}`,
     offers: entry.offers,
     hasPrimary: Boolean(shown),
+    state: entryState(entry),
     target: entry.targetId || entry.key,
   });
 }
@@ -704,6 +761,7 @@ export function marginRow<O extends Offer>(
     controls,
     afterControls,
     choices: deriveReadingChoices(items),
+    state: deriveEntryState({ offers: group.offers, items }),
     hasMarginHost:
       controls.length > 0 ||
       afterControls.length > 0 ||

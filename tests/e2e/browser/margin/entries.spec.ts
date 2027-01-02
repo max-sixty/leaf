@@ -48,7 +48,7 @@ const FACES_PAGE = leafPage(
   '<lf-group id="ask" label="Keep the store?"><h2>Keep the store?</h2>' +
     '<lf-options id="ask-choice"><lf-option id="keep">Keep</lf-option>' +
     '<lf-option id="drop">Drop</lf-option></lf-options></lf-group>' +
-    '<p id="shut">A disclosure.</p>' +
+    '<p id="open">An open disclosure.</p><p id="shut">A shut disclosure.</p>' +
     '<p id="glyph">A glyph.</p><p id="held">An action that waits.</p>' +
     '<p id="delivered">An entry the agent took in.</p>',
 );
@@ -215,10 +215,13 @@ test.describe("margin entry faces, labeling, retention, and tracing", () => {
     await resized(page, 1440, 900);
     await marginEntries.call("contributeFaces", page);
     await contributions.waitFor("drawn", page, [
-      ["shut", "glyph", "held", "delivered"],
+      ["open", "shut", "glyph", "held", "delivered"],
     ]);
 
     const accent = await tokenColor(page, "--lf-accent");
+    const opened = page.getByRole("button", { name: "Open", exact: true });
+    await expect(opened).toHaveAttribute("aria-expanded", "true");
+    await expect(opened).toHaveCSS("border-top-color", accent);
     await expect(
       page
         .getByRole("button", { name: "Thinking", exact: true })

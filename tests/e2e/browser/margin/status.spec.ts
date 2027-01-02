@@ -153,6 +153,7 @@ test("margin entry tone stays distinct from control and agent state", async ({
           f.borderBottomStyle,
           f.borderLeftStyle,
         ],
+        animation: f.animationName,
         icon: getComputedStyle(el.querySelector("svg")!).color,
       };
     });
@@ -169,13 +170,33 @@ test("margin entry tone stays distinct from control and agent state", async ({
       await page.mouse.move(0, 0);
       await focusInPage.call("releaseFocus", page);
 
-      const ordinary = await readAll();
-      expect(ordinary.every((r) => r.mark === null)).toBe(true);
-      expect(ordinary.map((r) => r.shape)).toEqual(
-        Array(3).fill(["solid", "solid", "solid", "solid"]),
-      );
-      assertSymbolOnly(ordinary);
+      for (const state of ["idle", "engaged", "busy", "failed"] as const) {
+        await marginStatus.call("setToneState", page, state);
+        for (const button of buttons) {
+          await expect(button).toHaveAttribute("data-lf-state", state);
+          await expect(button).toHaveCSS("opacity", state === "busy" ? "0.5" : "1");
+        }
+        const readings = await readAll();
+        expect(readings.every((r) => r.mark === null)).toBe(true);
+        expect(readings.map((r) => r.shape)).toEqual(
+          Array(3).fill(["solid", "solid", "solid", "solid"]),
+        );
+        const anim = state === "busy" ? "lf-runtime-4f3c2a8d-working" : "none";
+        expect(readings.every((r) => r.animation === anim)).toBe(true);
+        assertSymbolOnly(readings);
+      }
 
+      await marginStatus.call("setToneState", page, "busy");
+      await buttons[0]!.evaluate((el) => {
+        (el as HTMLElement).dataset["lfAgentWorkflow"] = "working";
+      });
+      await expect(buttons[0]!).toHaveCSS("opacity", "0.5");
+      await buttons[0]!.evaluate((el) => {
+        delete (el as HTMLElement).dataset["lfAgentWorkflow"];
+      });
+
+      await marginStatus.call("setToneState", page, "idle");
+      const ordinary = await readAll();
       const accent = await tokenColor(page, "--lf-accent");
       for (const stage of ["delivered", "working"] as const) {
         await marginStatus.call("setToneReceiptStage", page, stage);
@@ -354,7 +375,10 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       const carrier = cluster.getByRole("button", { name: "Edit", exact: true });
       await expect(carrier).toBeVisible();
       await expect(carrier).toHaveAttribute("data-lf-agent-workflow", "working");
-      await expect(carrier).toHaveAttribute("aria-description", `On it · ${detail}`);
+      await expect(carrier).toHaveAttribute(
+        "aria-description",
+        `Edit the proposed bracket · On it · ${detail}`,
+      );
       await expect(carrier).toHaveCSS("background-color", initial.background);
       await expect(carrier).toHaveCSS("box-shadow", "none");
       expect(

@@ -47,8 +47,16 @@ export function contributeStatus(): void {
   });
 }
 
-/** One control of each face on the element of its name: a disclosure, one wearing a glyph, a disabled one, and one whose receipt the agent took in. */
+/** One control of each face on the element of its name: an open disclosure, a shut
+ *  one, one wearing a glyph, a disabled one, and one whose receipt the agent took in. */
 export function contributeFaces(): void {
+  contribute("open", {
+    key: "open",
+    symbol: "inbox",
+    label: "Open",
+    behavior: "disclosure",
+    relation: { kind: "element", id: "open", expanded: true },
+  });
   contribute("shut", {
     key: "shut",
     symbol: "comment",

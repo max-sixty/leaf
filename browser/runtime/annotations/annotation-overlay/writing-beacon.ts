@@ -217,7 +217,13 @@ export const WritingBeacon = Html.component({
           ),
         )
         // It holds no keyboard stop, and the face says where it points, not what it opens.
-        .attrs(entryAttributes(ENTRIES[way], { element: "span", seat: false }))
+        .attrs(
+          entryAttributes(ENTRIES[way], {
+            element: "span",
+            relation: false,
+            seat: false,
+          }),
+        )
         .attr("aria-hidden", "true")
         .attr("data-lf-kinds", "comment")
         .attr("data-lf-towards", towards ?? undefined)

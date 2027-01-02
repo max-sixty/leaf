@@ -116,6 +116,7 @@ import {
   pressContributionControl,
 } from "../../features/contribution-controls.js";
 import {
+  entryEngaged,
   findThreadEntry,
   markedOutletOf,
   primaryReading,
@@ -676,10 +677,11 @@ export class MarginOverlay extends Context.Service<
           if (pointer.peek()?.row === row.element) pointer.set(null);
         };
         // A direct primary belongs to its contribution rather than the reading marker.
-        // Fold an expansion before that action.
+        // Fold only a temporary expansion before that action; an engaged owner keeps
+        // its completion actions exposed until its own state actually ends.
         const pressed = (event: MouseEvent) => {
           const entry = entryNamed(row.key);
-          if (!entry || !openKey()) return;
+          if (!entry || !openKey() || entryEngaged(entry)) return;
           const primary =
             event.target instanceof Element
               ? event.target.closest("[data-lf-margin-entry-primary]")
@@ -1272,10 +1274,17 @@ export class MarginOverlay extends Context.Service<
       // Tabbing back into the margin. It comes off after anything standing over the page and
       // before the page itself, beside the selection, and lands on the entry it hangs from,
       // which is the container it is part of.
+      //
+      // Once a contribution is engaged, its complete and escape controls are open because of
+      // semantic state rather than because the user disclosed the secondary drawer. That
+      // state consumes the earlier disclosure step: Escape leaves the action the user is
+      // being on instead of first pretending to close controls that remain open by
+      // contract.
       function optionsRung(get: AtomRead) {
         const { key } = get(openOptions);
         const entry = key === null ? undefined : get(railAtom).byKey.get(key);
         if (!entry || !entryHasMarginHost(entry)) return null;
+        if (entryEngaged(entry)) return null;
         // A cluster the walk unfolded to hang the card from is the card's, and folds with it.
         if (key === forcedInlineOptionsKey(get)) return null;
         return {

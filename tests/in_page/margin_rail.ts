@@ -54,9 +54,11 @@ export function offerActivation(id: string): void {
 }
 
 /** Three actions on `#<id>-target` under the key `id`, "Choose <id>" and, behind its
- *  row's More, "Edit <id>" and "Skip <id>". */
-export function offerChoices(id: string): void {
+ *  row's More, "Edit <id>" and "Skip <id>", in a contribution whose interaction is in
+ *  `state`. */
+export function offerChoices(id: string, state: "idle" | "engaged"): void {
   stand(id, `${id}-target`, {
+    state,
     entries: [
       { key: "choose", glyph: "C", label: `Choose ${id}` },
       { key: "edit", glyph: "E", label: `Edit ${id}`, rank: "secondary" },

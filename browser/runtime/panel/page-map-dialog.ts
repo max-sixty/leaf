@@ -8,8 +8,8 @@
    raise a keyboard over the list; any other to the search.
 
    The map reads one sheet (`sheetAtom`) and holds the row the user is on across each
-   change to it (`HoldPlace`). A row's press closes the map and runs its act. Escape
-   clears the search, then closes the map.
+   change to it (`HoldPlace`). A row's press closes the map and runs its act, except a
+   disclosure's, which unfolds in place. Escape clears the search, then closes the map.
    Every close hands the user on once its draw has committed (records/dialog-opening.ts);
    a navigation ends the opening too, and keeps the search's words for the next one. */
 
@@ -35,7 +35,7 @@ import { CaretSchema, type Caret } from "../base/saved-position.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
 import { returnFocus } from "../readings/focus-return.js";
-import { focused } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { renderInline } from "../lib/inline.js";
@@ -76,6 +76,7 @@ import {
   landAsked,
   entryAttributes,
   receiptAttributes,
+  requestControlFocus,
   standContributionControl,
   syncAgentArrival,
 } from "../features/contribution-controls.js";
@@ -152,7 +153,9 @@ export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 // draw of a new sheet, as a reading's hold does (readings/user-place.js,
 // `holdUserPlace`): `before` reads the place before the draw writes anything, and
 // `after` puts it back once the draw has committed. The search and the walk leave the
-// sheet as it is, so the hold never runs against them. Where the draw also ends the map, its rows go with it, so `dispose` running the
+// sheet as it is, so the hold never runs against them. A disclosure that unfolds in the
+// map changes the sheet, and the hold keeps the row the user pressed where it stood.
+// Where the draw also ends the map, its rows go with it, so `dispose` running the
 // pending keep only lets go of the hold.
 const HoldPlace = flushSubscription(
   "PageMap.holdPlace",
@@ -419,20 +422,27 @@ export const pressMapItemLayer = PressMapItem.toLayer(
 );
 
 /** Press a contributed row: run its contribution as the map closes, handing the user back
- *  to where the opening stood. */
+ *  to where the opening stood. A disclosure of other entries unfolds in the map, which
+ *  may be the only place they are reachable: the user stands on it, then, where the press
+ *  opens it, on the first it names once that row is drawn (`LandAsked`). */
 const PressMapControl = UiCommand.make(
   "PageMap.control",
   { args: { action: ActionSchema } },
   ({ action }) =>
     Effect.gen(function* () {
       if (action.kind !== "control") return Component.noop;
-      const { key } = action.record;
+      const { key, relation } = action.record;
       const source = action.offered.source();
       const control = contributionControl(source, key, "map");
       if (!control) return Component.noop;
-      yield* handOn(readAtom, DialogRef, () =>
-        returnFocus(readAtom(mapReturn)?.returnTo ?? null),
-      );
+      if (relation?.kind === "entries") {
+        focusDestination(control, "move");
+        if (!relation.expanded)
+          requestControlFocus(source, relation.keys[0]!, "move", "map");
+      } else
+        yield* handOn(readAtom, DialogRef, () =>
+          returnFocus(readAtom(mapReturn)?.returnTo ?? null),
+        );
       source.registration.activate(key, { origin: control });
       return Component.noop;
     }),
@@ -653,15 +663,34 @@ const itemRow = (h: H, action: ItemAction, thread: Thread | undefined, agent: st
     thread && threadRowParts(h, thread),
   );
 
+// The ids of the controls a disclosure owns, which its `aria-controls` names.
+const relatedControlIds = (action: ControlAction, actions: readonly Action[]) => {
+  if (action.record.relation?.kind !== "entries") return [];
+  const related = new Set(action.record.relation.keys);
+  return actions.flatMap((candidate) =>
+    candidate.kind === "control" &&
+    candidate.offered === action.offered &&
+    related.has(candidate.record.key)
+      ? [candidate.id]
+      : [],
+  );
+};
+
 // A contributed row says its entry's context line in its name, and its tooltip, not the
 // browser's, names it.
-const controlRow = (h: H, action: ControlAction, agent: string) => {
+const controlRow = (
+  h: H,
+  action: ControlAction,
+  actions: readonly Action[],
+  agent: string,
+) => {
   const { record } = action;
   const marks = {
     ...entryAttributes(record, {
       label: [record.accessibleLabel, wordsText(record.context ?? "")]
         .filter(Boolean)
         .join(", "),
+      related: relatedControlIds(action, actions),
       titled: false,
       receipt: action.receipt,
       awaitsUser: action.awaitsUser,
@@ -697,7 +726,7 @@ const groupRows = (
       group.actions.map((action) =>
         action.kind === "item"
           ? itemRow(h, action, threads.get(action.key), agent)
-          : controlRow(h, action, agent),
+          : controlRow(h, action, group.actions, agent),
       ),
     );
 
@@ -830,7 +859,10 @@ export const PageMap = Html.component({
         );
       const { record } = action;
       if (record.behavior === "status" || record.disabled) return $.model;
-      return $.evolve({ closing: true }).run(PressMapControl.make({ action }));
+      const unfolds = record.relation?.kind === "entries";
+      return (unfolds ? $ : $.evolve({ closing: true })).run(
+        PressMapControl.make({ action }),
+      );
     },
     Dismissed: ($) =>
       $.model.closing ? $.model : $.evolve({ closing: true }).run(DismissMap.make({})),

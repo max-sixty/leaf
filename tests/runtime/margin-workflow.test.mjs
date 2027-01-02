@@ -35,18 +35,27 @@ test("margin workflow paint distinguishes live work from stalled work", () => {
 
 test("a receipt paints its face and says its workflow's word with its line", () => {
   // Threads says the workflow's word (`workflowWord`); the margin and Page Map control
-  // carrying it says the same, under the face that word's standing takes.
+  // carrying it says the same, under the face that word's standing takes, after what
+  // the entry itself says.
   assert.deepEqual(receiptAttributes(workflow(RUNNING)), {
     "data-lf-agent-workflow": "working",
     "data-lf-turn": undefined,
     "aria-description": "On it · Preparing an update",
   });
   const delivered = entryAttributes(
-    contributionEntry({ key: "ship", symbol: "check", label: "Ship" }),
+    contributionEntry({
+      key: "ship",
+      symbol: "check",
+      label: "Ship",
+      description: "Waits for the build",
+    }),
     { receipt: workflow(DELIVERED) },
   );
   assert.equal(delivered["data-lf-agent-workflow"], "delivered");
-  assert.equal(delivered["aria-description"], "Delivered · Preparing an update");
+  assert.equal(
+    delivered["aria-description"],
+    "Waits for the build · Delivered · Preparing an update",
+  );
 });
 
 // The Margin and Page Map draw a claim's carriers apart and join its one arrival: a

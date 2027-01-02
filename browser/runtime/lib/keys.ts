@@ -51,9 +51,9 @@ export const rowWalkKeys = <Msg>(
 
 const DIGIT = /^\d$/u;
 // The first number in a title, whole: with its sign, its fraction and the digits a mark or
-// a space parts, as in −1, 1½, 1 ½, 1/2, 2.5, 7:30 and 1 000. A number in a name, as in lz4
-// or v1.2, is none; only scripts with capitals part words by spaces, so 每2小时 has its 2.
-const NUMBER = /(?<![\p{LC}\p{N}][.,:/⁄]?)[-−]?\p{N}+(?:[\s.,:/⁄]\p{N}+)*/u;
+// a space parts, as in −1, 1½, 1 ½, 1/2, 2.5, 7:30 and 1 000. A number in a name, as in lz4,
+// v1.2 or GPT-4, is none; only scripts with capitals part words by spaces, so 每2小时 has its 2.
+const NUMBER = /(?<![\p{LC}\p{N}][-.,:/⁄]?)[-−]?\p{N}+(?:[\s.,:/⁄]\p{N}+)*/u;
 
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
  *  one that has none. An answer's number is the first in its title, whatever words stand

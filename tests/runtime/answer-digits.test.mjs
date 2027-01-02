@@ -64,7 +64,7 @@ test("an answer's number is the first in its title, whatever words stand round i
       ["1", "2", "3"],
     ],
     [
-      ["Use zstd", "Stay on lz4", "Roll back to v1.2"],
+      ["Ask GPT-4", "Stay on lz4", "Roll back to v1.2"],
       ["1", "2", "3"],
     ],
   ]))

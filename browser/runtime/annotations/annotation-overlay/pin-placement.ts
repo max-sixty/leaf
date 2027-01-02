@@ -75,8 +75,8 @@ type PinSeatingRead = {
   words: DOMRect[] | null;
   shownWords: Box[];
   preformatted: Box | null;
-  /** Whether the pin is for a part of a picture, and stands on its corner. */
-  pictured: boolean;
+  /** The row of words in the target that the comment points into, such as a table's. */
+  pointedRow: Element | null;
   block: { node: Element; box: Box } | null;
   scroller: Element;
   options: { fold: Fold };
@@ -200,28 +200,6 @@ function framedTopInset(
   const inset = Math.min(pinInset, borderTop + padTop);
   const shift = Math.max(0, inset - markerMarginTop);
   return extentHeight >= pinHeight + 2 * shift ? shift : 0;
-}
-
-// Where the pin of a part of a picture stands: on the part's top-right corner, half over
-// it and half outside, as a badge stands on an icon, so it can't be taken for another
-// part's. Where that corner is out of sight, it stands on the nearest that isn't.
-function cornerSeat(
-  part: Element,
-  width: number,
-  height: number,
-  bands: ClipCache,
-  stop: Element,
-) {
-  const own = part.getBoundingClientRect();
-  const shown = clippedRect(own, part, bands, stop) ?? own;
-  const x = shown.right < own.right ? Math.max(own.left, shown.left) : own.right;
-  const y = shown.top > own.top ? Math.min(own.bottom, shown.bottom) : own.top;
-  return {
-    left: x - height / 2,
-    right: x - height / 2 + width,
-    top: y - height / 2,
-    bottom: y + height / 2,
-  };
 }
 
 // What a shadow host draws: the rendered tree beneath it, through its shadow trees and
@@ -710,8 +688,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of
-// Copy. The pin of a part of a picture has one seat as well, on the part's corner
-// (`cornerSeat`), and slides left along its top edge past a control or another pin.
+// Copy.
 //
 // A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
 // which are worked out rather than read, since only the one it stands at is drawn:
@@ -809,8 +786,7 @@ export function placePins(
     }
     shared ??= readShared();
     const { page, shown, rootBounds, children, standing } = shared;
-    const { target, point, words, row, preformatted, pictured } = read;
-    const subject = point ?? target;
+    const { target, point, words, row, preformatted } = read;
     const height = entry.rect.bottom - entry.rect.top;
     const width = entry.rect.right - entry.rect.left;
     // The face's transparent reach already separates the ink from its target.
@@ -829,22 +805,17 @@ export function placePins(
     // of its first line still in view (`wordsShown`), inside the block, and the block's
     // own above its top-right corner, outside it.
     const line = words && read.shownWords[0];
-    const home = pictured
-      ? cornerSeat(subject, width, height, bands, read.scroller)
-      : !preformatted
-        ? entry.rect
-        : {
-            left: preformatted.right - pinInset - width,
-            right: preformatted.right - pinInset,
-            top: line
-              ? (line.top + line.bottom - height) / 2
-              : preformatted.top - GAP - height,
-            bottom: line
-              ? (line.top + line.bottom + height) / 2
-              : preformatted.top - GAP,
-          };
-    const alone = preformatted || pictured;
-    const fold = !alone && read.options.fold.able() ? read.options.fold : null;
+    const home = !preformatted
+      ? entry.rect
+      : {
+          left: preformatted.right - pinInset - width,
+          right: preformatted.right - pinInset,
+          top: line
+            ? (line.top + line.bottom - height) / 2
+            : preformatted.top - GAP - height,
+          bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
+        };
+    const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
     if (!fold) folds.stand(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
@@ -853,9 +824,10 @@ export function placePins(
       (count - 1) * parseFloat(style.columnGap) +
       Math.max(0, parseFloat(style.paddingRight) - inset);
     const wide = dimensions ? across(2, dimensions.style) : width;
-    // A pin level with a pointed row keeps to that row, as a pin keeps to its target, and
-    // the walk below reads the room around it, in a widget's shadow tree included.
-    const parts = words ?? partsOf(subject);
+    // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
+    // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
+    // since the walk below reads the room around the target, which is the document's.
+    const parts = words ?? partsOf(point ?? target);
     // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
@@ -922,7 +894,9 @@ export function placePins(
         children,
         sticky,
       );
-    const room = roomBy(subject, band);
+    // Round the row itself, so a row that takes focus isn't a control to keep off, and the
+    // rows beside it are its neighbors.
+    const room = roomBy(read.pointedRow ?? target, band);
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =
@@ -1019,8 +993,8 @@ export function placePins(
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
-      seats: alone ? { before: [], home, after: [], along: [] } : seatsAt(wide),
-      level: Boolean(alone),
+      seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
+      level: Boolean(preformatted),
       floor,
       cover,
       words: room.words,

@@ -186,8 +186,6 @@ type Registration = { row: MarginRow; options: RowOptions; named: Named };
 type RowOptions = {
   anchor: () => Element | null;
   point: () => Element | null;
-  // Whether `point` is a part of the target's picture (`entryPart`).
-  part: () => boolean;
   passage: () => ResolvedTarget | null;
   order: number;
   railOnly: boolean;
@@ -200,7 +198,7 @@ type TargetRead = CarriedTargetRead & {
   options: RowOptions;
   block: { node: Element; box: Box } | null;
   shownWords: Box[];
-  pictured: boolean;
+  pointedRow: Element | null;
   anchor: Element;
   shown: boolean;
   box: DOMRect;
@@ -478,14 +476,6 @@ function runBlock(target: Element) {
   const holder = blockHolding(target);
   return holder && passageBlock(target, holder);
 }
-// Whether `node` is a part of a picture, whose pin stands on its corner: a shape of a
-// drawing, or a box a visual sets over its picture (`part`). Words drawn there are not,
-// nor is a part that holds the page's words, such as a table's row.
-const inPicture = (node: Element, part: boolean) =>
-  node instanceof SVGElement
-    ? node.matches("svg *:not(text, text *)")
-    : part && !node.textContent.trim();
-
 // What shows of a block of preformatted lines, a code block for one, whose pins stand
 // at its right edge (`pin-placement.js`, `placePins`): a passage's level with its line,
 // the block's own above its top-right corner. `at` is the box holding a passage's words,
@@ -1468,7 +1458,8 @@ function standLayout(
         passageNode,
         block,
         preformatted: preformatted || null,
-        pictured: !passageNode && inPicture(point ?? target, options.part()),
+        pointedRow:
+          point instanceof HTMLElement && point.textContent.trim() ? point : null,
         anchor,
         scroller,
         lane: rootLane ? ROOT_LANE : null,
@@ -1553,7 +1544,7 @@ function standLayout(
       const { width, height } = box;
       // A pin stands by the row its comment points into, as far as the target shows it.
       const pinRight =
-        (read.point
+        (read.pointedRow
           ? clamp(read.subject.right, read.extent.left, read.extent.right)
           : read.extent.right) - pinInset;
       // Keep a seat the user is holding. Focus moving into a carried row could hold

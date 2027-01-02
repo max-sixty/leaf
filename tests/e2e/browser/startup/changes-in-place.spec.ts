@@ -769,6 +769,31 @@ test("coming back offers the changes since the last visit, which g V v marks", a
   await expect(panelField(page)).not.toHaveAttribute("placeholder", /Show changes/);
 });
 
+test("once the changes are seen, Versions opens on the version before this one", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await attention(page, false);
+  await waitForSeen(served, [1]);
+  await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
+  await served.publish(3, revised(PAGE, BETA, DELTA), "rewrote Delta");
+  await waitForRevision(page, 3);
+  await attention(page, true);
+  await expectPanelSays(page, "2 changes since your last visit");
+  await attention(page, false);
+  await waitForSeen(served, [1, 3]);
+  await attention(page, true);
+  await pressKeys(page, "g", "Shift+V");
+  const row = page.locator(".lf-fp-version > .lf-fp-item:focus");
+  await expect(row).toHaveAccessibleName(/^v2(?! \()/);
+  await page.keyboard.press("ArrowDown");
+  await expect(row).toHaveAccessibleName(/^v1(?! \()/);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/versions\/v1\.html/);
+});
+
 test("the news's press leaves with its words under a resting pointer", async ({
   page,
   serve,
@@ -1046,8 +1071,8 @@ test("a left draft's note is heard as it shows, keyed by its place, and pressed 
     await revise(served, DELTA);
     await waitForRevision(page, 2);
     await comeBack();
-    await expectPanelSays(page, "1 change since v1");
-    await expect(live).toHaveText("1 change since v1");
+    await expectPanelSays(page, "1 change since your last visit");
+    await expect(live).toHaveText("1 change since your last visit");
     await expectPanelSays(page, "Draft “Say why”");
     await expect(live).toHaveText("Draft “Say why”");
   });

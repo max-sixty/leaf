@@ -185,10 +185,7 @@ function menuRows(
     version: entry.version,
     name: `v${entry.version}${parenthesized([
       entry.version === latest && entry.revision === active.revision && "latest",
-      (entry.revision !== currentRevision &&
-        entry.revision === seen?.revision &&
-        seen.visit) ||
-        false,
+      (entry.revision === seen?.revision && seen.visit) || false,
     ])}`,
     note: notes[entry.version] ?? null,
     ts: entry.ts,
@@ -198,10 +195,7 @@ function menuRows(
   }));
   // A last-visit row records when the user saw the revision, not when it went live
   // (`activated_at`), so leave its timestamp blank rather than showing the wrong date.
-  if (
-    seen?.visit &&
-    !entries.some((entry) => entry.comparable && entry.revision === seen.revision)
-  )
+  if (seen?.visit && !entries.some((entry) => entry.revision === seen.revision))
     entries.push({
       revision: seen.revision,
       version: null,

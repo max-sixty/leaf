@@ -677,7 +677,9 @@ const latestAsked = createStateAtom(false);
 // A stamped version is historical and always pins. The active working document owns
 // the live root, whether or not that revision has already received a stamp.
 function goVersion(revision: number) {
-  const target = listed(revision);
+  const target =
+    readAtom(runtimeAtoms.versions).find((entry) => entry.revision === revision) ??
+    listed(revision);
   if (!target) return;
   const url = new URL(pageUrl(target.url.slice(1)));
   url.searchParams.set("pin", "");

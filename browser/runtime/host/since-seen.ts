@@ -20,9 +20,9 @@
    they haven't had on screen counts. The user chose this over counting from a version,
    which can be days old, since an agent publishes few. Versions lists that revision as
    "Your last visit", or says so of the version it is. Once they have seen the live
-   revision too, Versions names the one they saw before it (`last_visit`) "An earlier
-   visit". A comparison with a visit follows that row, so coming back to a newer revision
-   marks what changed since they left.
+   revision too, a page with no older version to compare with lists the one they saw
+   before it (`last_visit`) as "An earlier visit". A comparison with a visit follows that
+   row, so coming back to a newer revision marks what changed since they left.
 
    What the user did themselves is no news to them, so what they saw is compared as the
    log stood then (`through`), with their edits and answers up to it. What they do after
@@ -221,7 +221,10 @@ export const sinceSeenLayer = ({
           arrival.set(mine);
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
-          const left = missed ? latestSeen : lastVisit;
+          const versioned = read(runtimeAtoms.versions).some(({ revision }) =>
+            comparableAt(revision, current),
+          );
+          const left = missed ? latestSeen : versioned ? null : lastVisit;
           const since: BaseRevision | null = left && {
             ...left,
             visit: missed ? "your last visit" : "an earlier visit",

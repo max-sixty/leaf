@@ -90,7 +90,7 @@ const postAgentReply = async (
   String(
     (
       await served.leafJson(
-        ["thread", "reply", served.pageDir, parent, "--text", text],
+        ["thread", "reply", served.pageDir, parent, "--done", "--text", text],
         { env },
       )
     )["id"],

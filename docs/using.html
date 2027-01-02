@@ -218,25 +218,26 @@
           </li>
           <li>
             <em>Claude went quiet</em>: nothing has been heard from it for 15 minutes.
-            It may be in the middle of a long step. Look in its own window.
+            Look in its own window. A long step in Claude Code goes on saying
+            <em>On it</em>.
           </li>
           <li>
             <em>Not answered</em>: Leaf couldn’t get an answer. Send the comment again.
           </li>
           <li>
-            <em>No agent</em>: no agent is on the page, usually because its session has
-            ended. Your answers and comments are saved on your machine. Go back to the
-            session, or start a new one, and ask it to take over the page.
+            <em>No agent</em>: no agent is on the page. Your answers and comments are
+            saved on your machine. Go back to the session, or start a new one, and ask
+            it to take over the page.
           </li>
           <li>
             <em>Page offline — ask Claude to bring it back</em> or
-            <em>Waiting to send</em>: the page can’t take what you do, most often
-            because the agent has quit. Start it and ask it to bring the page back. Keep
-            this browser tab open until then, and it sends what you did once the page is
-            back. If you close it first, your comments and edits go when you next open
-            the page in the same browser, and so does a reply, unless its thread has
-            changed since. The page then keeps the reply as a draft, and tells you that
-            it or anything else, such as a choice, wasn’t sent.
+            <em>Waiting to send</em>: Leaf hasn’t been able to send what you did, and
+            goes on trying while this browser tab is open. If the agent has quit, start
+            it and ask it to bring the page back. If you close the tab first, your
+            comments and edits go when you next open the page in the same browser, and
+            so does a reply, unless its thread has changed since. Leaf then keeps the
+            reply as a draft, and tells you that it or anything else, such as a choice,
+            wasn’t sent.
           </li>
           <li>
             <em>You’re offline</em>: the phone or computer you’re reading on has no
@@ -283,9 +284,9 @@
           While you have the page open, the agent’s edits appear as it saves them. An
           edit to words you are commenting on waits until you finish. You keep your
           place, your picks and any half-written comment. To see what changed since an
-          earlier version, click the icon, open the
+          earlier visit or a saved version, click the icon, open the
           <strong>Menu</strong> tab and then <strong>Versions</strong>, and press
-          <strong>Compare</strong>.
+          <strong>Compare</strong> beside it.
         </p>
       </section>
       <section id="keys">
@@ -374,12 +375,13 @@
         <h2>Leaving a page, and sending it to someone</h2>
         <p id="leaving-what">
           You can close the tab and open the same link again while the agent’s session
-          is open. When you quit the agent, the link stops loading. A chat in the Claude
-          or Codex desktop app, or a thread in T3 Code, keeps it loading until you
-          archive or delete it. Claude Code in a terminal and Antigravity’s app keep it
-          loading while a tab has the page open. The page stays on your machine with
-          your comments and picks, and the link works again once you resume the session.
-          In Codex, Pi and Antigravity, send it a message too.
+          is open. A chat in the Claude or Codex desktop app, or a thread in T3 Code,
+          keeps it loading until you archive or delete it. Claude Code in a terminal and
+          Antigravity’s app keep it loading while a tab has the page open and for an
+          hour after, and in Claude Code a comment there still wakes the session, in the
+          background. The page stays on your machine with your comments and picks, and
+          the link works again once you resume the session. In Codex, Pi and
+          Antigravity, send it a message too.
         </p>
         <p id="sending">
           A page has one user, so every comment made on it counts as yours and none
@@ -493,8 +495,8 @@
           <summary>Remove Leaf</summary>
           <p id="removal-stop">
             First ask the agent to stop the server of each page that
-            <code>leaf page list</code> gives a <code>persistent</code> lifetime, since
-            removing the plugin leaves that server running. Then remove the plugin:
+            <code>leaf page list</code> shows, since removing the plugin can leave it
+            running. Then remove the plugin:
           </p>
           <lf-tabs id="remove-tabs">
             <lf-tab id="remove-claude" label="Claude Code">

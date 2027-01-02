@@ -111,6 +111,7 @@ defineTestWidget("lf-draft", DraftWidget);
 adoptRegistry(servedRegistry());
 
 const props = {
+  attrs: {},
   id: "plan",
   readonly: false,
   state: {

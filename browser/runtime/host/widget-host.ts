@@ -537,7 +537,18 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
         const publish =
           outputs && identity.id ? yield* outputProducer(identity) : () => {};
         return ({ reports }: { readonly reports: readonly unknown[] }) =>
-          Effect.sync(() => publish(Object.assign({}, ...reports)));
+          Effect.sync(() => {
+            const reported = Object.assign({}, ...reports);
+            publish(reported);
+            // A checking browser defines this before any page code runs, to judge what
+            // the widget reports by its declaration (render-probes/outputs.js), what no
+            // other widget could read included.
+            const { id: widget, tag } = identity;
+            window.lfOutputReported?.(
+              { widget, tag, outputs: reported },
+              outputs ?? {},
+            );
+          });
       }),
     ),
     // Work that finishes what the widget drew holds the seat's region, as a task
@@ -640,16 +651,11 @@ const WidgetHostLeaf = Html.component({
             : show
               ? undefined
               : invokes[0]?.id;
+      const reports = $.collected.flatMap(({ outputs }) => outputs ?? []);
       return $.emit(
         WidgetHostLeafEvent.HostChanged({ host: collectHost($.collected) }),
       ).run(
-        ...(hasOutputs
-          ? [
-              PublishOutputs.make({
-                reports: $.collected.flatMap(({ outputs }) => outputs ?? []),
-              }),
-            ]
-          : []),
+        ...(hasOutputs || reports.length > 0 ? [PublishOutputs.make({ reports })] : []),
         ...(ended === undefined ? [] : [TripsFamily.set(widget, { end: ended, at })]),
       );
     },

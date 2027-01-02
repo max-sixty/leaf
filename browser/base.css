@@ -91,7 +91,8 @@
    Print asks a stricter question because nothing on paper is interactive.
    `data-lf-offer` identifies injected controls to remove, while `data-lf-said` preserves
    a decision word the page speaks through a control and `data-lf-echo` a name a control
-   copies off the row it routes to. What the two word markers keep is the word and not the
+   copies off what it routes to. A press whose role is `row` keeps its words by its role.
+   What these keep is the word and not the
    shape: a control that survives paper gives up its ground, corner, border, underline,
    marker and pointer hand, because nothing on a sheet can answer the press they promise.
    Color stays, being part of what the control says.

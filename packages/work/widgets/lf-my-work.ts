@@ -100,7 +100,6 @@ export const MyWork = Html.component({
                 h.button
                   .key(id)
                   .attrs(buttonAttributes("row", "lf-my-work-request"))
-                  .attr("data-lf-echo", "")
                   .attr("data-lf-related", related ? "" : undefined)
                   .attr("disabled", h.props.readonly ? "" : undefined)
                   .on("click", Message.Open({ id }))

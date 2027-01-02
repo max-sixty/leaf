@@ -83,15 +83,16 @@
      it; important in the top tier, it outranks every ordinary display and yields to a
      widget's own important print rule (threads, controls.css). What stays is a control
      whose label is words the page keeps: one it speaks (data-lf-said, a pick mark
-     reading "selected") or one it echoes off another element (data-lf-echo, a roster
-     row's name), keyed on the declaration each label makes (base/ui-marks.js) rather than on
-     .lf-ui, whose question is anchoring's. Those give up the shape that promises a
+     reading "selected"), one it echoes off another element (data-lf-echo, a feed's
+     link to a thread), or a list's row, whose role says its words are what the reader
+     scans (control-faces.js, `row`), keyed on the declaration each label makes
+     (base/ui-marks.js) rather than on .lf-ui, whose question is anchoring's. Those give up the shape that promises a
      press; color stays, being part of what the control says. */
   @media print {
-    [data-lf-offer]:not([data-lf-said], [data-lf-echo]) {
+    [data-lf-offer]:not([data-lf-said], [data-lf-echo], .lf-row) {
       display: none !important;
     }
-    [data-lf-offer]:is([data-lf-said], [data-lf-echo]) {
+    [data-lf-offer]:is([data-lf-said], [data-lf-echo], .lf-row) {
       background: none !important;
       border: 0 !important;
       border-radius: 0 !important;

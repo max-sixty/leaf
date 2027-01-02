@@ -393,7 +393,7 @@ test(
 test(
   "a recommended answer keeps its button's size, and says the word as the user points",
   { tag: ["@firefox", "@webkit"] },
-  async ({ browserName, page, serve }) => {
+  async ({ page, serve }) => {
     const answer = (name: string) => `<span class="lf-recommended">${name}</span>`;
     const served = await serve(
       leafPage(

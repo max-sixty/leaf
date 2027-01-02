@@ -192,7 +192,8 @@ const HearTitles = Subscription.make("titles", null, () =>
       const label = target instanceof HTMLInputElement ? target.labels?.[0] : null;
       const option = label && recommends(label);
       const words = says(option ? label : target, title);
-      if (answers && words) open(target, words, option ? "label:has(:focus)" : ":focus");
+      if (answers && words)
+        open(target, words, option ? "label:has(:focus)" : ":focus");
     });
     // Where the user is comes from its owner, which hears them leave an element that a
     // change takes away, where Firefox tells no focusout.

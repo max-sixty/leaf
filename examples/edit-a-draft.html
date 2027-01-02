@@ -15,15 +15,14 @@
           <h1>Why our CI cache got slower as it grew</h1>
         </hgroup>
         <p class="lf-lede" id="ed-lede">
-          Point at any paragraph and press its pencil to change it, or select a few
-          words to comment on them. Two comments in the margin need your answer before
-          this goes out.
+          Press the pencil on any part to change it, or select a few words to comment on
+          them. Two of the comments need your answer before this goes out.
         </p>
       </header>
 
       <lf-draft id="ed-opening">
         <pre>
-Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.
+Over six months our median CI build went from 2m 50s to 4m 36s. We didn’t suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn’t say how long restoring it takes.
 
 The slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.
 
@@ -98,7 +97,7 @@ Builds are fastest at 3.2 GB: 60 seconds to move the cache and 110 to compile. O
 
         <lf-draft id="ed-why-lru-failed">
           <pre>
-Our cache provider deletes archives nobody has used lately, and that didn't help. Every build saved the whole archive under a new key, so files from branches merged months ago were always inside the newest one.</pre>
+Our cache provider deletes archives nobody has used lately, and that didn’t help. Every build saved the whole archive under a new key, so files from branches merged months ago were always inside the newest one.</pre>
         </lf-draft>
       </section>
 
@@ -109,7 +108,7 @@ Our cache provider deletes archives nobody has used lately, and that didn't help
 We split the archive in two:
 
 1. **Dependencies, 2.1 GB.** Compiled third-party crates, keyed only on the lockfile hash. Branches read this cache and never write to it.
-2. **Each branch's own files, at most 1.1 GB.** Compiled code from our own workspace. Anything older than three days is dropped before uploading.
+2. **Each branch’s own files, at most 1.1 GB.** Compiled code from our own workspace. Anything older than three days is dropped before uploading.
 
 ```yaml
 cache:

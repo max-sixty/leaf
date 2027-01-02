@@ -395,13 +395,15 @@ const lastDraft = Atom.make(
  *  takes them as it takes its own (records/comment-field.ts, `takerAt`). Where `c` opens
  *  none, in an exported page or behind a modal, they are left to the browser. */
 const hearPastes = Effect.fn(function* (openBox: () => unknown) {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const get: AtomRead = (atom) => registry.get(atom);
   const signal = yield* Effect.abortSignal;
   const left = (event: Event, at: Node | null) =>
     !event.defaultPrevented &&
     !takesWords(at) &&
     !(at instanceof HTMLInputElement && at.type === "file") &&
-    readAtom(runtimeAtoms.hostAvailable) &&
-    !nativeLayers(readAtom).some(({ kind }) => kind === "modal");
+    get(runtimeAtoms.hostAvailable) &&
+    !nativeLayers(get).some(({ kind }) => kind === "modal");
   const give = async (event: Event, given: Given) => {
     if (!given.files.length && !given.plain) return;
     event.preventDefault();
@@ -435,7 +437,7 @@ const hearPastes = Effect.fn(function* (openBox: () => unknown) {
   // A paste is made where the user is. Firefox names where the selection stands instead.
   hearLast("paste", (event) => {
     const data = event.clipboardData;
-    if (left(event, focused(readAtom)))
+    if (left(event, focused(get)))
       void give(event, {
         dropped: false,
         files: [...(data?.files ?? [])],

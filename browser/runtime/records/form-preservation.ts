@@ -389,8 +389,13 @@ export function focusByKey(
 // `tag` says how; or for any other control, its own id. One with neither is known by the
 // words and the label it alone has (`editorSaying`).
 type FieldIdentity = { id?: string; widget?: string; tag?: string; field?: string };
-// The words in an editor the user wrote in, after its label (`captureTyped`).
-export type TypedWords = FieldIdentity & { words: string; label?: string };
+// The words in an editor the user wrote in, after its label (`captureTyped`), and whether
+// it showed then.
+export type TypedWords = FieldIdentity & {
+  words: string;
+  label?: string;
+  shown?: boolean;
+};
 export type CarryRecord = {
   id: string;
   name: string;
@@ -579,9 +584,9 @@ export const captureTyped = (inputs: UserInputsService): [Element, TypedWords][]
     if (!inPage(node) || !isAuthoredNode(node)) return [];
     const words = said(node);
     const label = labelOf(node);
-    return words.trim()
-      ? [[node, { words, ...(label && { label }), ...identity(node) }]]
-      : [];
+    const shown = node.checkVisibility();
+    const record = { words, shown, ...(label && { label }), ...identity(node) };
+    return words.trim() ? [[node, record]] : [];
   });
 
 // What a reload carries of the page (records/history.js): its controls' states and the
@@ -610,11 +615,12 @@ export const pageState = (
 ];
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it
-// stood then), holds them as an editor; they stay the user's there, and the editor they
-// were typed in is theirs no longer (the header). A field that holds a secret now, as
-// one a revision marked so, lets none of them out.
+// stood then), holds them as an editor, shown if the one they were typed in was (`shown`),
+// since a page's script can write over a field as it next shows it. They stay the user's
+// there, and the editor they were typed in is theirs no longer (the header). A field that
+// holds a secret now, as one a revision marked so, lets none of them out.
 export const keepTyped = (
-  words: string,
+  { words, shown }: TypedWords,
   now: Element | null,
   inputs: UserInputsService,
   from?: Element,
@@ -624,6 +630,7 @@ export const keepTyped = (
     now !== null &&
     now.isConnected &&
     typesText(now) &&
+    (!shown || now.checkVisibility()) &&
     (heldSecret(now) || said(now) === words);
   if (from && (!held || from !== now)) changed.delete(from);
   if (held) changed.add(now);

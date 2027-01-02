@@ -55,7 +55,7 @@ export const KeepTypedInputs = flushSubscription(
             if (node.isConnected && !revises) return [];
             const now = fieldFor(root, record, node);
             if (now && now !== node) putControlState(now, { value: record.words });
-            return keepTyped(record.words, now, inputs, node) ? [] : [record];
+            return keepTyped(record, now, inputs, node) ? [] : [record];
           });
           for (const field of authored)
             if (field.value !== field.defaultValue) field.value = field.defaultValue;

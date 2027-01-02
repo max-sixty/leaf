@@ -1,12 +1,19 @@
-/** What a user types or picks in the controls a widget draws for itself: it goes
- *  where they sent it however the widget's author wired the field. */
+/** What a user types or picks in the controls a widget draws for itself: it outlasts a
+ *  reload, goes where they sent it however the widget's author wired the field, and isn't
+ *  moved or taken away by data that arrives while they write or press. */
 import type { Locator, Page } from "playwright/test";
+import type * as AdoptedState from "../../../in_page/adopted_state.ts";
 import { storedDraftText, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
-import { openPage, sending } from "../../harness/waits.ts";
+import { openPage, sending, waitUntilReady } from "../../harness/waits.ts";
 
+// Data moves the rows here, once the user's hands are off them.
+test.use({ watchShifts: false });
+
+const adoptedState = inPage<typeof AdoptedState>("tests/in_page/adopted_state.js");
 const text = { type: "string" };
 const OWN = {
   description: "Rows that each take a note.",
@@ -49,9 +56,20 @@ async function own(page: Page, serve: ServeFixture, kind = "") {
 }
 const row = (page: Page, name: string) => page.locator(`#own [data-row="${name}"]`);
 const field = (page: Page, name: string) => row(page, name).locator("leaf-text");
+const comment = (page: Page) => page.locator('.lf-fp-field leaf-text[name="comment"]');
 const type = async (box: Locator, words: string) => {
   await box.click();
   await box.page().keyboard.type(words);
+};
+const reload = async (page: Page) => {
+  await page.reload();
+  await waitUntilReady(page);
+};
+/** Set the trees once the page has them, whether or not it has drawn them. */
+const arrive = async (page: Page, served: ServedPage, trees: readonly string[]) => {
+  const drawn = await adoptedState.call("dataVersion", page);
+  await served.setData("trees", trees);
+  await expect.poll(() => adoptedState.call("dataVersion", page)).not.toBe(drawn);
 };
 const acts = async (served: ServedPage) =>
   (await served.readEvents())
@@ -84,4 +102,24 @@ test("a pick leaves an unsent answer equal to its id", async ({ page, serve }) =
   await expect(other).toHaveJSProperty("value", "oak");
   expect(await acts(served)).toEqual([{ value: ["oak"] }]);
   expect(await storedDraftText(page, "widget:choose:trees")).toBe("oak");
+});
+
+test("words of a field a reload hides are kept", async ({ page, serve }) => {
+  const served = await serve(
+    PAGE(`<button id="edit" type="button">Edit</button>
+      <label id="form" hidden>Why <input id="why" /></label>
+      <script type="module">
+        const [edit, form, why] = ["edit", "form", "why"].map((id) => document.getElementById(id));
+        edit.addEventListener("click", () => {
+          form.hidden = false;
+          why.value = "";
+        });
+      </script>`),
+  );
+  await openPage(page, served.baseUrl);
+  await page.locator("#edit").click();
+  await type(page.locator("#why"), "Too tall");
+  await reload(page);
+  await expect(page.locator("#why")).toBeHidden();
+  await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
 });

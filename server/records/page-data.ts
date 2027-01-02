@@ -10,7 +10,6 @@ import { parseRfc3339Micros } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import {
   DATA_SOURCE_RECORD,
-  DataContractError,
   type DataDocumentReading,
   type StoredData,
   authoredReadings,
@@ -171,7 +170,7 @@ export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInven
     activeLoaded?: PreloadedActiveDocument | null,
   ): Effect.fn.Return<
     Readonly<Record<string, PageDataBindingInventoryEntry>>,
-    DataContractError | RefusedError | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const documents = yield* pageDataDocumentReadings(
@@ -182,9 +181,8 @@ export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInven
     );
     const { bindings, conflicts } = pageBindings(events, documents);
     if (conflicts.length > 0) {
-      return yield* new DataContractError({
-        message:
-          "conflicting data bindings: " + conflicts.map((e) => e.text).join("; "),
+      return yield* new RefusedError({
+        reason: "conflicting data bindings: " + conflicts.map((e) => e.text).join("; "),
       });
     }
     const inventory = new Map<

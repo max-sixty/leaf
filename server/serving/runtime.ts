@@ -122,10 +122,8 @@ export interface ExecutingArtifact {
   readonly packageCopies: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
   readonly identity: string;
   readonly layerIdentity: string;
-  readonly layerDigest: string;
   readonly reloadDigest: string;
   readonly registry: ComposedRegistry;
-  readonly browserRegistryBytes: Uint8Array;
   readonly widgetAliases: Readonly<Record<string, string>>;
   readonly marks: Readonly<Record<string, string>>;
   readonly pageDir: string;
@@ -334,16 +332,7 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   const currentInputs = yield* hashKernelInputsFromFs(assetsDir).pipe(
     Effect.orElseSucceed(() => undefined),
   );
-  if (currentInputs === undefined) return { kernel: undefined, replaces: new Set() };
-  const builtKeys = Object.keys(built.inputs).sort();
-  const currentKeys = Object.keys(currentInputs).sort();
-  if (
-    builtKeys.length !== currentKeys.length ||
-    builtKeys.some(
-      (key, idx) =>
-        key !== currentKeys[idx] || built.inputs[key] !== currentInputs[key],
-    )
-  ) {
+  if (!Bun.deepEquals(built.inputs, currentInputs)) {
     return { kernel: undefined, replaces: new Set() };
   }
 
@@ -749,10 +738,8 @@ export class ServingRuntime extends Context.Service<
           packageCopies: layer.packageCopies,
           identity: computeExecIdentity(layer.digest, browserRegistryBytes, artifact),
           layerIdentity: layer.identity,
-          layerDigest: layer.digest,
           reloadDigest: reloadDigest(document, artifact),
           registry,
-          browserRegistryBytes,
           widgetAliases,
           marks: computeMarks(artifact),
           pageDir: canonicalDir,

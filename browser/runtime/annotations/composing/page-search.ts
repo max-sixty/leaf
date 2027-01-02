@@ -272,7 +272,7 @@ export const searchMarksLayer = Layer.effectDiscard(
       }
       if (!due.size) return;
       for (const range of due) if (marksNow(range)) all.add(range);
-      holders(holding);
+      holders(new Map(holding));
     });
     // Whether the browser draws the words of `range`, which otherwise waits.
     const marksNow = (range: StaticRange) => {
@@ -301,7 +301,7 @@ export const searchMarksLayer = Layer.effectDiscard(
         holding.clear();
         const ranges = found.flatMap(matchRanges).filter(marksNow);
         all = Object.assign(highlightOf(ranges), { priority: 4 });
-        holders(holding);
+        holders(new Map(holding));
         if (found.length) CSS.highlights.set(SEARCH_MATCH, all);
         else CSS.highlights.delete(SEARCH_MATCH);
       }

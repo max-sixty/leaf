@@ -158,6 +158,8 @@ test(
     await page.mouse.move(400, 300);
     await page.mouse.wheel(0, 4500);
     await expect.poll(marked).toEqual(["p0", "p1", "p2", "p3", "p4"]);
+    await page.keyboard.press("Escape");
+    await expect(searched()).toHaveCount(0);
   },
 );
 

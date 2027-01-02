@@ -181,3 +181,29 @@ test("lib/ allows named re-exports from ../shared/*.js while refusing other re-e
     assert.ok((await syntaxErrors(code, filePath)).length > 0, `${filePath}: ${code}`);
   }
 });
+
+test("a primitive imports only the library and other primitives", () => {
+  const refused = 'import { snapshot } from "./snapshot.js";';
+  assert.equal(reports(refused, "base/rendering.js"), 1);
+  assert.equal(reports(refused, "base/voice.js"), 0, "base/voice.js is no primitive");
+  assert.equal(reports('import { x } from "../state/clock.js";', "dom/focus.js"), 1);
+  for (const code of [
+    'import { rootState } from "../state/root-state.js";',
+    'import { frames } from "../base/rendering.js";',
+    'import { rank } from "../lib/rank.js";',
+    'import { framePass } from "../shared/frame-pass.js";',
+    'import { Atom } from "/vendor/effect-ui.js";',
+  ])
+    assert.equal(reports(code, "dom/focus.js"), 0, code);
+  // A type adds no edge, however it is written.
+  for (const [code, count] of [
+    ['import type { Snapshot } from "../base/snapshot.js";', 0],
+    ['export type { Snapshot } from "../base/snapshot.js";', 0],
+    ['type S = import("../base/snapshot.js").Snapshot;', 0],
+    ['export { snapshot } from "../base/snapshot.js";', 1],
+    ['const load = () => import("../base/snapshot.js");', 1],
+    // It still stays in its layer.
+    ['type G = import("./geometry.js").Geometry;', 1],
+  ])
+    assert.equal(reports(code, "dom/focus.ts"), count, code);
+});

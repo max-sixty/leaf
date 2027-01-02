@@ -581,7 +581,9 @@ describe("commands/page-list", () => {
 
         const heldPage = yield* canonicalPath(pathService.join(root, "held-page"));
         const codexPage = yield* canonicalPath(pathService.join(root, "codex-page"));
-        const deadPage = yield* canonicalPath(pathService.join(root, "dead-page"));
+        const deadPage = yield* canonicalPath(
+          pathService.join(stateRoot, "leaf", "pages", "dead-page"),
+        );
         const gonePage = yield* canonicalPath(pathService.join(root, "gone-page"));
         for (const [pageDir, title] of [
           [heldPage, "Alpha Held Page"],
@@ -675,11 +677,23 @@ describe("commands/page-list", () => {
 
         // Delete gonePage before running the CLI subprocess so page list retires it.
         yield* fs.remove(gonePage, { recursive: true });
+        // `deadPage`'s neighbours in Leaf's own folder, which no session holds.
+        const pagesDir = pathService.join(stateRoot, "leaf", "pages");
+        for (const name of ["closed-one", "closed-two"]) {
+          yield* fs.makeDirectory(pathService.join(pagesDir, name), {
+            recursive: true,
+          });
+        }
+        yield* fs.writeFileString(pathService.join(pagesDir, ".DS_Store"), "");
 
         const res = yield* runBunMainPageList();
         assert.strictEqual(res.exitCode, 0, res.stderr + res.stdout);
         assert.strictEqual(res.stderr, "");
-        const parsed = JSON.parse(res.stdout) as { pages: Array<PageListEntry> };
+        const parsed = JSON.parse(res.stdout) as {
+          pages: Array<PageListEntry>;
+          closed: unknown;
+        };
+        assert.deepStrictEqual(parsed.closed, { count: 2, directory: pagesDir });
         assert.deepStrictEqual(
           parsed.pages.map((p) => [
             p.title,

@@ -324,23 +324,22 @@ export const symbolMarkup = (symbol: string): string =>
     .map((shape) => shapeMarkup(shape, ""))
     .join("");
 
-/** `browser/icon.svg`: the still mark, in base.css's accent pair. */
-export const leafIconSvg =
-  (): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img"
+/** Leaf's still mark as a picture of its own, in `color`, or in base.css's accent pair,
+ *  spelled out because a favicon cannot link a stylesheet. The build writes the latter
+ *  as `browser/icon.svg`, and the tab wears the former (panel/page-status.ts). */
+export const leafIconSvg = (
+  color?: string,
+): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img"
      aria-label="leaf">
-<!-- Generated from browser/runtime/shared/svg-shapes.ts by pnpm run build:browser;
-     edit the shapes there. The two palettes are base.css's accent pair, spelled out
-     because a favicon cannot link a stylesheet.
-
-     Every part of the mark is \`lf-tone\`, and that is a contract with the runtime:
-     a served page paints those elements in whatever color the floating panel's dot
-     is wearing, so the tab says what the panel's icon is doing (paintTab). A layer
-     overriding this file keeps the class or the tab stops saying anything. -->
 <style>
-  .lf-tone { fill: #2f5480; }
+${
+  color
+    ? `  .lf-tone { fill: ${color} }`
+    : `  .lf-tone { fill: #2f5480; }
   @media (prefers-color-scheme: dark) {
     .lf-tone { fill: #8fb0d8; }
-  }
+  }`
+}
 </style>
 ${LEAF_SHAPES.map((shape) => shapeMarkup(shape, ""))
   .filter(Boolean)

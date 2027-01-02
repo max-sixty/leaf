@@ -242,16 +242,20 @@ lf-option > dl.lf-facts {
   }
 }
 
-/* The mark: the keyboard's way to the option, and its state. It is the same small box
- * whether the question takes one answer or several, which its Done says instead. It
- * floats in the lead, since Chromium's hit test visits every positioned box on every
- * call. Its accessible name says it ("choose one", "selected"). */
+/* The mark: the keyboard's way to the option, and its state. A circle picks one and a
+ * rounded square any, as a platform's radio and checkbox do. It floats in the lead, since
+ * Chromium's hit test visits every positioned box on every call. Its accessible
+ * name says it ("choose one", "selected"). */
 lf-option > [part~="mark"] {
   float: inline-start;
   margin-block-start: calc((var(--lf-option-line) - var(--lf-option-mark)) / 2);
   margin-inline-start: calc(-1 * var(--lf-option-lead));
   margin-inline-end: calc(var(--lf-option-lead) - var(--lf-option-mark));
-  border-radius: var(--lf-r-s);
+  border-radius: 50%;
+}
+lf-options[multiple] > lf-option > [part~="mark"],
+lf-options[multiple] > [part~="write"]::before {
+  border-radius: calc(var(--lf-r) / 2);
 }
 lf-option > [part~="mark"]:empty::before,
 lf-options > [part~="write"]::before {
@@ -261,8 +265,12 @@ lf-options > [part~="write"]::before {
   inline-size: var(--lf-option-mark);
   block-size: var(--lf-option-mark);
   border: 2px solid color-mix(in oklab, var(--lf-ink) 62%, var(--lf-card));
-  border-radius: var(--lf-r-s);
+  border-radius: inherit;
   background: var(--lf-card);
+}
+/* The pick stands in the ring's place, on the option's own ground. */
+lf-option > [part~="mark"] > .lf-picked {
+  border-radius: inherit;
 }
 /* A frame's trim reaches its first child alone (rendered.css), and the mark stands before
  * the author's words. */
@@ -367,13 +375,13 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     }
   }
 }
-/* A pick the question still asks for, as when a version asks it again, wears an edge in the
+/* A pick the question still asks for, as when a version asks it again, wears a ring in the
  * accent on its mark or the digit in the mark's place, with no answer's green until a
  * press makes it one. */
 lf-option > [part~="kept"]::before,
 lf-option:has(> [part~="kept"]) > [part~="key"] {
   border: 2px solid var(--lf-accent);
-  /* A forced palette draws the unpicked options' edges in the same color. */
+  /* A forced palette draws the unpicked options' rings in the same color. */
   @media (forced-colors: active) {
     border-style: dashed;
   }
@@ -498,11 +506,11 @@ lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
   overflow-wrap: anywhere;
 }
 lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"],
-lf-options > [part~="write"] > [part~="press"] {
+lf-options > [part~="write"] > [part~="circle"] {
   cursor: pointer;
 }
 lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"]::after,
-lf-options > [part~="write"] > [part~="press"] {
+lf-options > [part~="write"] > [part~="circle"] {
   content: "";
   position: absolute;
   inset-block: 0;
@@ -536,6 +544,7 @@ lf-options > [part~="write"] {
       var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
     );
     inset-inline-start: var(--lf-option-pad-inline);
+    border-radius: 50%;
     pointer-events: none;
   }
 }

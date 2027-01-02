@@ -382,7 +382,7 @@ test(
 );
 
 test(
-  "a drag over an option's words from its digit or mark keeps the answer",
+  "a drag over an option's words from its digit or circle keeps the answer",
   FIREFOX,
   async ({ page, serve }) => {
     await openPage(page, (await serve(CLICKED_OPTIONS_PAGE)).url);

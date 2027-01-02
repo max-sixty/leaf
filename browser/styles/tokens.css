@@ -255,11 +255,11 @@
      a code block, an option list) takes --lf-r. A surface floating over the page that
      holds controls (the floating panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a point on a line, such as a slider's handle or a stop on the
-     contents map; an outlined dot, since an outlined square is a choice to make; and a
-     mark whose shape alone tells it from a square one, such as a radio button in a page's
-     own form or a comment in the Time view. A theme sets --lf-r, and the others are
-     stepped from it (below), so one length squares or rounds every corner. */
+     meaning is round: a choice that takes one answer, where a square takes several; an
+     outlined dot, since an outlined square is a box to tick; a point on a line, such as a
+     slider's handle or a stop on the contents map; and a comment in the Time view, where
+     a square is a pick. A theme sets --lf-r, and the others are stepped from it (below),
+     so one length squares or rounds every corner. */
   --lf-r: 6px;
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame

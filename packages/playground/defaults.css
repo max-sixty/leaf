@@ -156,6 +156,9 @@ label[data-lf-playground-sent]:where(
       auto;
     mask-image: none;
   }
+  label[data-lf-playground-sent]:has(input[type="radio"])::before {
+    border-radius: 50%;
+  }
   label[data-lf-playground-sent]::after {
     content: "";
     position: absolute;

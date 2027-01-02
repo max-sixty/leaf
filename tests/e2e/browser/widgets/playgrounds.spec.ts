@@ -2733,6 +2733,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
         beforeLeft: parseFloat(before.left),
         beforeContent: before.content,
         beforeMask: before.maskImage,
+        beforeRadius: before.borderTopLeftRadius,
         afterContent: after.content,
         afterTop: parseFloat(after.top),
         afterLeft: parseFloat(after.left),
@@ -2741,7 +2742,10 @@ test("plain choice sent marks track their input, stay together on hidden-input t
 
   // In-flow multi-line radio (wrapped in a span) and checked checkbox anchor an opaque
   // choice-sized badge over their input.
-  for (const sel of ["#mode-b", "#flag-on"]) {
+  for (const [sel, isBox] of [
+    ["#mode-b", false],
+    ["#flag-on", true],
+  ] as const) {
     const g = await badgeGeometry(sel);
     expect(g.beforeSize).toBeGreaterThanOrEqual(16);
     expect(g.beforeMask).toBe("none");
@@ -2750,6 +2754,8 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);
     expectNear(g.afterLeft, g.beforeLeft, 1);
     expectNear(g.afterTop, g.beforeTop, 1);
+    if (isBox) expect(g.beforeRadius).not.toBe("50%");
+    else expect(g.beforeRadius).toBe("50%");
   }
 
   // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so

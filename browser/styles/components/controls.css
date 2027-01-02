@@ -277,11 +277,13 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
-/* An answer the user picked, as a mark a widget draws where the answer's empty box
-   stood: one tick (`check`) until the agent has the answer and a messenger's two
-   (`delivered`) from then on, larger and thinner than the one, so the two stay apart at
-   18px. The ticks are the ground's color, as if cut out of the green. A forced palette
-   drops the green, so there the mark takes the palette's own colors. */
+/* An answer the user picked, as a mark a widget draws on a button's corner or in the
+   place of the answer's empty mark: one tick (`check`) until the agent has the answer
+   and a messenger's two (`delivered`) from then on, larger and thinner than the one, so
+   the two stay apart at 18px. It is square, and a widget rounds it where it takes the
+   place of a one-answer choice's circle. The ticks are the ground's color, as if cut out
+   of the green. A forced palette drops the green, so there the mark takes the palette's
+   own colors. */
 svg.lf-picked {
   display: block;
   box-sizing: border-box;

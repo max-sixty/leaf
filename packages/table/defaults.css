@@ -5,11 +5,10 @@
  * each row where the columns no longer fit.
  *
  * A mark's face says whose word it is, in Leaf's own colors (tokens.css, "Leaf's own
- * marks"). The answer the agent recommends has its box edged in the agent's blue, which
- * the foot names once beside Done as a quiet key and a stacked row names beside the
- * answer with the recommendation's own chip (idioms.css, `.lf-recommended`). Only the
- * user's answer fills a mark (controls.css, `.lf-picked`), and the blue edge stays where
- * the agent put it. */
+ * marks"). The answer the agent recommends is a ring in the agent's blue, which the foot
+ * names once beside Done as a quiet key and a stacked row names beside the answer with the
+ * recommendation's own chip (idioms.css, `.lf-recommended`). Only the user's answer fills
+ * a mark (controls.css, `.lf-picked`), and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -142,7 +141,11 @@ lf-table > table > tbody > tr,
   box-sizing: border-box;
   block-size: var(--lf-table-mark);
   border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-surface));
-  border-radius: var(--lf-r-s);
+  border-radius: 50%;
+}
+/* A row takes one answer, so its pick keeps the circle it fills. */
+.lf-table-mark > .lf-picked {
+  border-radius: 50%;
 }
 .lf-table-mark:has(> .lf-recommended)::before {
   border-color: var(--lf-accent);
@@ -168,7 +171,7 @@ lf-table > table > tbody > tr,
     border-color: var(--lf-ink);
   }
 }
-/* What the blue edge means, flush under the answer columns on the Done baseline. */
+/* What the blue ring means, flush under the answer columns on the Done baseline. */
 .lf-table-key {
   color: var(--lf-muted);
   font: var(--lf-font-small);
@@ -180,11 +183,11 @@ lf-table > table > tbody > tr,
     block-size: 10px;
     margin-inline-end: 4px;
     border: 1.5px solid var(--lf-accent);
-    border-radius: var(--lf-r-s);
+    border-radius: 50%;
     vertical-align: -1px;
   }
 }
-/* A forced palette draws every edge in one color, so a recommended answer's is
+/* A forced palette draws every ring in one color, so a recommended answer's is
  * dashed. */
 @media (forced-colors: active) {
   .lf-table-key::before,

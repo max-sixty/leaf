@@ -889,8 +889,8 @@ export const Options = Html.component({
                       },
                     }),
                     h.span
-                      .key("press")
-                      .attr("part", "press")
+                      .key("circle")
+                      .attr("part", "circle")
                       .attr("aria-hidden", "true")
                       .on("click", OptionsMessage.Sent()),
                   )

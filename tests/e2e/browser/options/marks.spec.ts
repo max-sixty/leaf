@@ -33,7 +33,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { QUESTION_WITH_CONTEXT_PAGE } from "../widgets/helpers.ts";
-import { ground, ROW_OPTIONS_PAGE } from "./helpers.ts";
+import { ground, markCorner, ROW_OPTIONS_PAGE } from "./helpers.ts";
 import { boxOf } from "../../harness/actions.ts";
 
 const motionTiming = inPage<{
@@ -482,6 +482,11 @@ test.describe("marks at rest and picked", () => {
     });
 
     await test.step("a mark says how many of its group the user may take", async () => {
+      const one = await markCorner(mark("br-steel"));
+      const many = await markCorner(mark("tl-clamp"));
+      expect(one).toBe(0.5);
+      expect(many).toBeLessThan(one);
+      expect(await markCorner(mark("job-mounts"))).toBe(many);
       for (const id of ["br-steel", "tl-clamp", "job-mounts"]) {
         expect(await pseudoStyle(mark(id), "::before", "visibility")).toBe("visible");
         expect(await mark(id).textContent()).toBe("");

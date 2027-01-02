@@ -350,7 +350,7 @@ test("answers taken back together return without a copy in the field", async ({
 });
 
 test(
-  "the mark beside the field answers with the words in it",
+  "the circle beside the field answers with the words in it",
   { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
     const phone = browserName === "webkit";
@@ -363,8 +363,8 @@ test(
       ["jobs", true],
     ] as const) {
       const { group, field, own } = optGroup(page, name);
-      const mark = group.locator("[part~=write] > [part~=press]");
-      const press = () => (phone ? mark.tap() : mark.click());
+      const circle = group.locator("[part~=circle]");
+      const press = () => (phone ? circle.tap() : circle.click());
       await press();
       await expect(field).toBeFocused();
       await expect(own).toHaveCount(0);

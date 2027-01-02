@@ -22,9 +22,9 @@
   a picture from `leaf page media`, `data-lf-media-width` and `data-lf-media-height` on
   the widget give the picture's size in pixels, or the greatest width and height of
   several.
-- **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
-  element as it starts, and what that returns as it ends, so that no revision replaces
-  it meanwhile.
+- **Dragging or scrubbing**: call `holdRevisions` from
+  `/runtime/lib/widget-events.js` on the element as it starts, and what that returns as
+  it ends, so that no revision replaces it meanwhile.
 
 ### Reading regions, sticky headers, motion, and notices
 
@@ -64,8 +64,9 @@
   a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
   header from sticking.
 
-  Where a box sticks at the foot, set `--lf-bottom` to its height on the content above
-  it, which keeps comment marks from drawing over the box.
+  Where a box sticks or is fixed at the foot, as a phone's sheet is, set `--lf-bottom`
+  to its height on the content it stands over, which keeps comment marks from drawing
+  over the box.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.

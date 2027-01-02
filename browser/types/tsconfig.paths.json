@@ -16,6 +16,12 @@
       "/vendor/photoswipe.esm.js": [
         "../../build/entries/photoswipe/entry.mjs"
       ],
+      "/vendor/rrweb-record.esm.js": [
+        "../../build/entries/rrweb/record.ts"
+      ],
+      "/vendor/rrweb-replay.esm.js": [
+        "../../build/entries/rrweb/player.ts"
+      ],
       "/vendor/pele.esm.js": [
         "../../build/entries/pele/entry.mjs"
       ],

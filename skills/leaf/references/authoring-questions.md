@@ -45,8 +45,7 @@ compare approaches, designs, wordings or behavior, read `authoring-comparisons.m
 ## Asking and retiring
 
 Match the control to the answer: a widget declaring `question` (such as `lf-options`) for a
-choice, and a thread message with `--question` for words. A question that
-arises in a thread is asked in your reply there (`threads.md`, "Ask for a pick").
+choice, and a thread message with `--question` for words.
 
 Ask when it costs the user least: pair a quick follow-on question with the decision it
 depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options

@@ -802,6 +802,10 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
+  .lf-fleet-summary-row {
+    margin-block-end: var(--lf-sp-1);
+  }
+
   .lf-fleet-summary-icon {
     flex: none;
     inline-size: var(--lf-fleet-lead);

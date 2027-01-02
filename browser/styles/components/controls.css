@@ -3035,16 +3035,18 @@ img[data-lf-media-zoom] {
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 /* A band keeps one gap on both sides, so a group of one row reads as centered between its
-   bands. A band that nothing shows above meets the list's top. A folded one leaves the
-   gap to the band after it, or, where it ends the list, takes up the padding its scroller
-   keeps there (`--lf-rows-foot`, as `--lf-rows-bleed` at the sides), so it meets the
-   surface's bottom edge as it does the others.
+   bands. The first band shown meets the list's top, unless the line that stands in the
+   rows' place (`.lf-rows-empty`) is above it. A folded band leaves the gap to the band
+   after it, or, where it ends the list, takes up the padding its scroller keeps there
+   (`--lf-rows-foot`, as `--lf-rows-bleed` at the sides), so it meets the surface's bottom
+   edge as it does the others.
 
    These margins are the band's own, whichever way a list is built: a group joining above
    the one being read then changes the style of no box holding the row being read, where a
    changed margin suppresses the anchoring that holds that row in place. So a list's own
    sheet says how far its bands reach, and leaves the gaps to these rules. */
-.lf-rows-group:nth-child(1 of :not([hidden], :empty)) > .lf-rows-head:first-child {
+.lf-rows-group:nth-child(1 of :is(.lf-rows-empty, .lf-rows-group):not([hidden], :empty))
+  > .lf-rows-head:first-child {
   margin-block-start: 0;
 }
 .lf-rows-group > .lf-rows-head:last-child {

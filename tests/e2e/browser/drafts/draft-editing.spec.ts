@@ -3248,6 +3248,19 @@ test("a long draft's tools stay in reach of a finger until its bottom border is 
     );
   });
 
+  await test.step("Edit takes up the words in view", async () => {
+    await page.evaluate(() => scrollTo(0, 900));
+    await scrollSettled(page);
+    await draftControl(page, "edit", "note").tap();
+    await expect(page.locator("#note .lf-draft-edit")).toBeFocused();
+    await page.keyboard.type("Here. ");
+    await rendered(page);
+    expect(await page.evaluate(() => scrollY)).toBe(900);
+    await sending(page, "the save", () => draftControl(page, "save", "note").tap());
+    const typed = page.locator("#note .lf-draft-body p", { hasText: "Here." });
+    await expect(typed).toBeInViewport();
+  });
+
   await test.step("on the border once it is in view", async () => {
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await scrollSettled(page);

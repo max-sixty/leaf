@@ -294,6 +294,15 @@ function selectionIn(body: HTMLElement, source: string): Caret | null {
   return [start, end];
 }
 
+// The line a third of the way down the window, clear of a phone's keyboard, while the
+// draft's end is out of view. Browsers bring the caret into view as the user types, and
+// a phone as they arrive, so a caret at the end would take them off what they read.
+function lineInView(body: HTMLElement, source: string): Caret | null {
+  const { left, top, bottom } = body.getBoundingClientRect();
+  if (bottom <= innerHeight) return null;
+  return caretAt(body, source, left + 1, Math.max(top + 1, innerHeight / 3));
+}
+
 // The draft's name as Leaf says it, in quotes, else its kind, which the editor's label
 // and a save's words carry.
 const nameKeyOf = (props: typeof DraftProps.Type) => ({
@@ -780,12 +789,13 @@ const DiscardEdit = Command.make(
     }),
 );
 
-// Edit carries the words the user selected in the body into the editor.
+// Edit carries the words the user selected in the body into the editor, or else a line
+// of a long draft the user is reading.
 const OpenEdit = Command.make("OpenDraftEdit", { args: BOX }, ({ fresh }) =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const body = Option.getOrNull(yield* refs.lookup(BodyRef));
-    const at = body && selectionIn(body, fresh.over);
+    const at = body && (selectionIn(body, fresh.over) ?? lineInView(body, fresh.over));
     return DraftMessage.AskedToOpen({ at, arrive: true });
   }),
 );

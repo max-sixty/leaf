@@ -52,6 +52,8 @@ import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
+import { retainUserIntent } from "./dom/user-intent.js";
+import { reveal as revealWith } from "./dom/widget-elements.js";
 import type { InputReading as Reading } from "./host/data.js";
 import {
   RecordAction,
@@ -133,7 +135,7 @@ export { frameFor } from "./dom/arrivals.js";
 export { readAtom } from "./base/state-atom.js";
 export { mountShadowRoot } from "./shadow-root.js";
 export { heldSecret, onUserInput } from "./dom/user-inputs.js";
-export { retainUserIntent } from "./dom/user-intent.js";
+export { retainUserIntent };
 export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
 // on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
@@ -228,6 +230,19 @@ export const highlightCode = (root: Document | DocumentFragment | Element) =>
     documentCapability("reportPageError")(err, context),
   );
 export { aimedAt } from "./dom/widget-elements.js";
+/** Open what holds `element` closed, such as a fold or a tab, as Leaf's own travel does,
+ *  then run `go`: at once, or where a widget has yet to draw what it opened, once it has,
+ *  unless the user has done something else by then. */
+export function reveal(element: Element, go: () => void) {
+  const intent = retainUserIntent();
+  const { ready, pending } = revealWith(element, intent);
+  if (pending)
+    void ready.then(
+      () => intent() && go(),
+      () => {},
+    );
+  else go();
+}
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module
 // the caller imported, so CodeMirror stays off a page's opening; the runtime loads it once
 // the page has presented.

@@ -3450,6 +3450,40 @@ test("a form held back goes to the first setting without an answer and says so",
   });
 });
 
+test(
+  "a form held back opens the fold or the tab its first missing answer is in",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const part = (id: string) =>
+      `<p><label for="${id}">${id}</label> <input id="${id}" name="${id}" required></p>
+  <div style="height: 120vh"></div>`;
+    const served = await serve(
+      leafPage(
+        "Hall booking",
+        `<h1>Hall booking</h1><lf-playground id="booking" label="What is the booking?"><form>
+  <details id="event"><summary>The event</summary>${part("Guests")}</details>
+  <lf-tabs id="parts"><lf-tab id="who" label="Who"><p>Who is coming</p></lf-tab>
+  <lf-tab id="money" label="Money">${part("Payer")}</lf-tab></lf-tabs>
+  <button>Book it</button></form></lf-playground>`,
+      ),
+    );
+    await openPage(page, served.url);
+    for (const id of ["Guests", "Payer"]) {
+      await btn(page, "Book it").click();
+      const field = page.locator(`#${id}`);
+      await expect(field).toBeFocused();
+      await expect(page.locator(PREVIEW)).toHaveText("Needs an answer");
+      await expect(field).toBeInViewport();
+      await page.keyboard.type("Sixty");
+    }
+    await sending(page, "the booking", () => btn(page, "Book it").click());
+    expect((await lastAction(served)).detail.values).toEqual({
+      Guests: "Sixty",
+      Payer: "Sixty",
+    });
+  },
+);
+
 test("a page's own check holds the form back in its own words", async ({
   page,
   serve,

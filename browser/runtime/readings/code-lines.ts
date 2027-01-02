@@ -16,12 +16,14 @@
    holds a newline before its own end, which boxing would cut in two, where a <br> ends
    a line, where its <code> shares it with other content (`holderOf`), and where its
    rows are boxes already, as in a widget's listing or a block this pass has boxed. A
+   display formula draws no lines of its source (shared/formulas.js). A
    block in a widget whose body is data is the widget's to draw (`DATA_BODY`).
 
    The hang an indented line takes is not reserved before the pass, so a wrapped
    indented line moves once as the runtime starts, as lf-code's does (code.css). */
 import { setChildLists } from "../dom/dom-children.js";
 import { hangColumns } from "../lib/syntax-tokens.js";
+import { isFormula } from "../shared/formulas.js";
 import { DATA_BODY, wearsCodeFace } from "./syntax.js";
 
 const LINE = "data-lf-pre-line";
@@ -119,7 +121,7 @@ export function boxLines(root: Document | DocumentFragment | Element) {
   for (const pre of blocks) {
     if (pre.matches(DATA_BODY)) continue;
     const holder = holderOf(pre);
-    if (!holder) continue;
+    if (!holder || isFormula(holder)) continue;
     // A length rather than a count of spaces names no column, so it reads as eight.
     if (wearsCodeFace(pre) && divides(holder))
       toBox.push([holder, Number(getComputedStyle(holder).tabSize) || 8]);

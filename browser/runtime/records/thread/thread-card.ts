@@ -189,11 +189,13 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     // Whether the page leaves what the thread is about unmarked where the thread
     // stands, so a container beside that place doesn't show it: a status says why, the
     // thread stands in for something its widget hasn't drawn, as a diff line not yet
-    // loaded stands on its file, or the words only fell back to a place around them.
+    // loaded stands on its file, or the words only fell back to a place around them. A
+    // mark over a whole formula doesn't show the term the user selected of it.
     unmarked:
       Boolean(status) ||
+      Boolean(words && quoted?.shown?.excerpt) ||
       standsIn(thread.anchor, placement) ||
-      Boolean(words && !placement?.exact),
+      Boolean(words && placement?.status !== "exact"),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual item). Only a
     // resolved passage of those words can supply the quote's complete reading, which

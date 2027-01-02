@@ -73,7 +73,7 @@ test("a comment on a mark stands on the whole element, however its marks change"
   const stands = () => {
     const placed = resolveAnchor(/** @type {any} */ (anchor));
     assert.equal(placed?.element, document.getElementById("heat"));
-    assert.equal(placed.exact, false);
+    assert.equal(placed.status, "fallback");
   };
   stands();
   document.querySelector("circle")?.before(document.createElement("circle"));

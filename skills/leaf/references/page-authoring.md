@@ -130,7 +130,8 @@ and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focuse
   text contains `</script>`.
 - Put prose the user will send elsewhere, such as an email or team message, in an editable
   draft on the page—even when asked in a thread—so there is one canonical copy to edit and
-  link to.
+  link to. The words of a document they send as a file stay in the file
+  (`authoring-files.md`).
 - Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll`. On unthemed pages,
   wrap wide `<table>`s too; themed tables scroll automatically.
 

@@ -2260,6 +2260,26 @@ test("a preset under the pointer or the keys shows the settings and the preview 
     });
 });
 
+test("a recommended preset whose words show under its setting is as wide as its name", async ({
+  page,
+  serve,
+}) => {
+  const preset = (id: string, name: string) =>
+    `<button id="${id}" commandfor="paint" command="--set" value="tone=calm">${name} <small>Quiet, for a bedroom</small></button>`;
+  await openDoc(
+    serve,
+    page,
+    "Recommended preset",
+    `<lf-playground id="paint" label="Which paint?" controls="top"><form>
+<fieldset>${preset("advised", '<span class="lf-recommended">Calm</span>')}${preset("twin", "Calm")}</fieldset>
+<fieldset><legend>Tone</legend><label><input type="radio" name="tone" value="calm"> Calm</label><label><input type="radio" name="tone" value="loud" checked> Loud</label></fieldset>
+<button>Use this paint</button></form><p>Preview</p></lf-playground>`,
+  );
+  const width = async (id: string) =>
+    (await page.locator(`#${id}`).boundingBox())!.width;
+  await expect.poll(() => width("advised")).toBeCloseTo(await width("twin"), 0);
+});
+
 test("a preset under the pointer is neither sent nor left over an undo", async ({
   page,
   serve,

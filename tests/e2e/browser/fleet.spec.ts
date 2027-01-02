@@ -1193,9 +1193,8 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(Math.round((await runningHead.boundingBox())!.y)).toBe(Math.round(listTop));
   const rowBefore = (await worker15.boundingBox())!.y;
 
-  // A new band arrives above Running, whose head takes the gap between bands
-  // (`--lf-rows-gap`); scroll anchoring holds Worker 15 in place because Running's band
-  // box keeps its margin.
+  // A new band arrives above Running, whose head takes a margin over it; scroll anchoring
+  // holds Worker 15 in place because Running's band box keeps its own.
   pages.push(listed("f".repeat(32), "Gate check", { questions: ["q1"] }));
   const needsAttention = page.locator("lf-fleet .lf-fleet-band", {
     has: page.locator(".lf-fleet-band-label", { hasText: "Needs attention" }),

@@ -1853,7 +1853,7 @@
     margin-block-end: calc(-1 * var(--lf-fp-foot));
   }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
-    margin-block-end: var(--lf-rows-gap);
+    margin-block-end: var(--lf-sp-1);
   }
   /* Done's band sticks over the rows under it, so a view that has one states the band in
      its landing band (`--lf-top-covered`, tokens.css) and its `scroll-padding`. */

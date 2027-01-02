@@ -2947,10 +2947,11 @@ img[data-lf-media-zoom] {
 /* In a list of groups, the space between them hangs above each band but the first, so
    a group joining above the one being read changes the style of no box holding the
    row being read: a margin changed there suppresses the anchoring that holds that row
-   in place. */
+   in place. It is as wide as the gap under a band (below), so a group of one row reads as
+   centered between its bands. */
 .lf-rows-group > .lf-rows-head:not(:first-child),
 .lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head {
-  margin-block-start: var(--lf-rows-gap);
+  margin-block-start: var(--lf-sp-1);
 }
 /* A band sliding over the stuck one covers it whole: a cap of the band's ground, a
    band tall, stands above it while the band is within a band's height of the slot,
@@ -2992,7 +2993,7 @@ img[data-lf-media-zoom] {
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 .lf-rows-group > .lf-rows-head:not(:last-child) {
-  margin-block-end: var(--lf-rows-gap);
+  margin-block-end: var(--lf-sp-1);
 }
 .lf-rows-group > .lf-rows-head .lf-row-main {
   flex: 1;

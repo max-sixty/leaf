@@ -161,9 +161,6 @@
      a band that folds its group is a press with no room for a reach, and a list's bands
      share one height. */
   --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-target-min));
-  /* The gap between a band and the rows over and under it. It is one gap, so a group of
-     one row reads as centered between its bands. */
-  --lf-rows-gap: 4px;
   /* Stacking: one ascending ladder for everything the runtime lifts over the page.
      A number local to a component's own stacking context stays where it is written.
      A popover or modal dialog takes no rung: the top layer paints over every z-index,

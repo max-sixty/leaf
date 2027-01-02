@@ -239,11 +239,7 @@ test("on a phone a row centers its words in its height, rows stand midway betwee
   const open = await boxOf(threads.locator(".lf-rows-head").first());
   const first = await boxOf(threads.locator(".lf-fp-thread").first());
   const last = await boxOf(threads.locator(".lf-fp-thread").last());
-  expectNear(
-    first.y - (open.y + open.height),
-    band.y - (last.y + last.height),
-    0.5,
-  );
+  expectNear(first.y - (open.y + open.height), band.y - (last.y + last.height), 0.5);
 
   const about = (await phoneMenu(page)).locator('.lf-fp-item[data-lf-row="about"]');
   await expect(about).toBeVisible();

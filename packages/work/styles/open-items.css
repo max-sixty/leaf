@@ -408,7 +408,7 @@ lf-open-items .lf-oi-take {
   .lf-oi-row,
   lf-open-item,
   lf-open-items .lf-oi-row-btn {
-    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
       "mark head"
       ". body"

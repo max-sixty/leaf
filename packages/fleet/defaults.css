@@ -233,7 +233,7 @@ lf-fleet {
   /* On the head rather than the band, so a band arriving above doesn't change an
    * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
   .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
-    margin-block-start: var(--lf-rows-gap);
+    margin-block-start: var(--lf-sp-1);
   }
 
   /* A folded band that ends the list takes up the list's foot padding, so it meets the

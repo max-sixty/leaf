@@ -61,7 +61,11 @@ import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
 import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
-import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
+import {
+  followDrawn,
+  contentLabel,
+  textNodesUnder,
+} from "../runtime/readings/passages.js";
 import { slotIn, suggestedChange } from "../runtime/readings/addressable-names.js";
 import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
@@ -102,7 +106,7 @@ const changeSubject = (
   const cut = slotIn(children, "lf-old");
   const put = slotIn(children, "lf-new");
   const words = (slot: SourceElement | null | undefined) =>
-    slot ? excerptWords(inlineText(named(get, slot)), cap) : "";
+    slot ? excerptWords(inlineText(contentLabel(get, slot)), cap) : "";
   const before = words(cut);
   const after = words(put);
   if (before && after) return `${before} → ${after}`;

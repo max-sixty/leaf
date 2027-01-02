@@ -14,7 +14,6 @@ import {
   Option,
   Path,
   type PlatformError,
-  Predicate,
   Result,
   Schema,
 } from "effect";
@@ -64,17 +63,19 @@ import {
   servedModules,
 } from "./layer";
 import { layerServedPaths, readModuleJs, readPublicModules } from "./layer-sheets";
+import { moduleFaults, type RunScript, scriptUse } from "./module-links";
 import { type SourceReading, createSourceReading } from "./reading";
-import { formatFindingsMessage, isElementName } from "./registry";
+import { formatFindingsMessage, isElementName, widgetAliases } from "./registry";
 import {
   CAPTURED_KEEPS,
   MEDIA_DIR,
   SERVED_MEDIA_RE,
-  authoredImports,
   captureFinding,
   decodeUtf8Strict,
   dependencyReference,
   posixExtname,
+  type ReadScript,
+  readScript,
   resolveDependency,
   resourceReference,
   resourceType,
@@ -341,20 +342,27 @@ const dedupFindings = (
   return out;
 };
 
+const importTargets = ({ imports }: ReadScript): ReadonlyArray<string> =>
+  imports.flatMap(({ target }) => target ?? []);
+
 const resourceDependencies = (
   logicalPath: string,
   data: Uint8Array,
   mime: string,
   publicModules: ReadonlySet<string>,
-  refused?: Array<StructuredFinding>,
+  refused: Array<StructuredFinding>,
+  scripts: Map<string, ReadScript>,
 ): ReadonlyArray<string> => {
   const problems: Array<StructuredFinding> = [];
   const edges: Array<string> = [];
 
   if (mime === "application/javascript" && logicalPath.startsWith("/page/")) {
-    const result = authoredImports(data, logicalPath, publicModules);
-    problems.push(...result.findings);
-    edges.push(...result.imports);
+    const { script, findings } = readScript(data, logicalPath, publicModules);
+    problems.push(...findings);
+    if (script !== null) {
+      edges.push(...importTargets(script));
+      scripts.set(logicalPath, script);
+    }
   } else if (mime === "text/css" && logicalPath.startsWith("/page/")) {
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
@@ -375,7 +383,7 @@ const resourceDependencies = (
     }
   }
 
-  refused?.push(...problems);
+  refused.push(...problems);
   return [...new Set(edges)];
 };
 
@@ -518,39 +526,31 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
   },
 );
 
-const scriptModules = (
+/** The scripts a document runs. */
+const runScripts = (
   document: SourceDocument,
   publicModules: ReadonlySet<string>,
   refused: Array<StructuredFinding>,
-): Array<string> => {
-  const named: Array<string> = [];
-  for (const script of document.inlineScripts) {
-    if (isExecutableScript(script.attrs)) {
-      const result = authoredImports(
-        textEncoder.encode(script.body),
-        "/index.html",
-        publicModules,
-      );
-      refused.push(...result.findings);
-      named.push(...result.imports);
-    }
+): Array<RunScript> => {
+  const run: Array<RunScript> = [];
+  for (const { attrs, body, line } of document.inlineScripts) {
+    const use = scriptUse(attrs);
+    if (use === null) continue;
+    const bytes = textEncoder.encode(body);
+    const { script, findings } = readScript(bytes, "/index.html", publicModules, use);
+    refused.push(...findings);
+    if (script !== null) run.push({ script, use, line });
   }
-  for (const script of document.externalScripts) {
-    if (isExecutableScript(script.attrs)) {
-      const resolved = resolveDependency(
-        script.attrs.src ?? "",
-        "/index.html",
-        publicModules,
-        { module: true },
-      );
-      if (Result.isFailure(resolved)) {
-        refused.push(resolved.failure);
-      } else if (resolved.success !== null) {
-        named.push(resolved.success);
-      }
-    }
+  for (const { attrs } of document.externalScripts) {
+    const use = scriptUse(attrs);
+    if (use === null) continue;
+    const resolved = resolveDependency(attrs.src ?? "", "/index.html", publicModules, {
+      module: true,
+    });
+    if (Result.isFailure(resolved)) refused.push(resolved.failure);
+    else if (resolved.success !== null) run.push({ script: resolved.success, use });
   }
-  return named;
+  return run;
 };
 
 /**
@@ -574,6 +574,8 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     const resources = new Map<string, CapturedResource>();
     const visited = new Set<string>();
     const refused: Array<StructuredFinding> = [];
+    const held = new Map<string, ReadScript>();
+    const scripts: Array<RunScript> = [];
 
     const captureGraph = Effect.fnUntraced(function* (startPath: string) {
       const pending: Array<string> = [startPath];
@@ -599,6 +601,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
           captured.success.mime,
           publicModules,
           refused,
+          held,
         );
         for (let i = edges.length - 1; i >= 0; i--) {
           pending.push(edges[i]!);
@@ -606,13 +609,9 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       }
     });
 
-    const modules = registry.$modules;
-    if (Predicate.isObject(modules)) {
-      for (const modPath of Object.values(modules)) {
-        if (typeof modPath === "string" && modPath.startsWith("page/")) {
-          yield* captureGraph(`/${modPath}`);
-        }
-      }
+    const aliases = widgetAliases(registry);
+    for (const module of Object.values(aliases)) {
+      if (module.startsWith("/page/")) yield* captureGraph(module);
     }
 
     const entries: Array<string> = [];
@@ -622,7 +621,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       for (const sample of authored.samples) {
         documents.push(sample.document);
       }
-      entries.push(...scriptModules(authored, publicModules, refused));
+      scripts.push(...runScripts(authored, publicModules, refused));
       for (const link of linksWithRel(authored.links, "stylesheet")) {
         const resolved = resolveDependency(
           link.attrs.href ?? "",
@@ -664,12 +663,26 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
 
     entries.push(...analyzeDeliveredSheets(document, publicModules, refused));
 
+    for (const { script } of scripts) {
+      if (typeof script === "string") entries.push(script);
+      else entries.push(...importTargets(script));
+    }
     for (const entry of entries) {
       yield* captureGraph(entry);
     }
     for (const pageFile of yield* listPageFiles(pageDir)) {
       yield* captureGraph(pageFile);
     }
+    refused.push(
+      ...(yield* moduleFaults({
+        scripts,
+        aliases,
+        held,
+        resources,
+        publicModules,
+        layerPaths,
+      })),
+    );
 
     if (refused.length > 0) {
       const unique = dedupFindings(refused);

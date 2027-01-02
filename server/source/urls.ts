@@ -12,7 +12,13 @@ import {
   registryFinding,
   type RegistryFindingValues,
 } from "./registry";
-import { extractJsImports } from "./scripts";
+import {
+  extractJsImportSpans,
+  fileSpecifier,
+  type ParseProgramResult,
+  parseProgramResult,
+  type ScriptUse,
+} from "./scripts";
 
 export const CAPTURED_KEEPS = GUARANTEES.captured;
 
@@ -262,35 +268,58 @@ export const resolveDependency = (
   return Result.succeed(resolved);
 };
 
-/** Resolve every local literal import in an authored JavaScript file or inline script. */
-export const authoredImports = (
+/** One import of a page's script: the module it names here, or null for a package's name,
+ *  which the page serves nothing by, the names it takes, or null for a dynamic one, and
+ *  whether it asks for JSON. */
+interface AuthoredImport {
+  readonly specifier: string;
+  readonly target: string | null;
+  readonly names: ReadonlyArray<string> | null;
+  readonly json: boolean;
+}
+
+/** An authored JavaScript file or inline script, as read. */
+export interface ReadScript {
+  readonly file: string;
+  readonly source: string;
+  readonly parsed: ParseProgramResult;
+  readonly imports: ReadonlyArray<AuthoredImport>;
+}
+
+/** Read an authored JavaScript file or inline script, resolving each literal import but
+ *  another server's. Null where it is no UTF-8. */
+export const readScript = (
   data: Uint8Array,
-  path: string,
+  file: string,
   publicModules: ReadonlySet<string>,
+  use?: ScriptUse,
 ): {
-  readonly imports: ReadonlyArray<string>;
+  readonly script: ReadScript | null;
   readonly findings: ReadonlyArray<StructuredFinding>;
 } => {
   const decoded = decodeUtf8Strict(data);
   if (Result.isFailure(decoded)) {
-    return {
-      imports: [],
-      findings: [captureFinding("script-not-utf8", { file: path })],
-    };
+    return { script: null, findings: [captureFinding("script-not-utf8", { file })] };
   }
+  const source = decoded.success;
+  const parsed = parseProgramResult(source, use);
   const findings: Array<StructuredFinding> = [];
-  const imports: Array<string> = [];
-  for (const specifier of extractJsImports(decoded.success)) {
-    const resolved = resolveDependency(specifier, path, publicModules, {
-      module: true,
-    });
-    if (Result.isFailure(resolved)) {
-      findings.push(resolved.failure);
+  const imports: Array<AuthoredImport> = [];
+  for (const [start, end, names, json] of extractJsImportSpans(source, parsed)) {
+    const raw = source.slice(start + 1, end - 1);
+    const specifier = fileSpecifier(raw);
+    if (specifier === null) {
+      // The browser reads an escaped name or a `data:` module.
+      if (!/^data:|\\/i.test(raw))
+        imports.push({ specifier: raw, target: null, names, json });
       continue;
     }
-    if (resolved.success !== null) {
-      imports.push(resolved.success);
-    }
+    const resolved = resolveDependency(specifier, file, publicModules, {
+      module: true,
+    });
+    if (Result.isFailure(resolved)) findings.push(resolved.failure);
+    else if (resolved.success !== null)
+      imports.push({ specifier, target: resolved.success, names, json });
   }
-  return { imports, findings };
+  return { script: { file, source, parsed, imports }, findings };
 };

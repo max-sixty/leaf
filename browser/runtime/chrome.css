@@ -437,7 +437,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     cursor: pointer;
   }
   @media (hover: hover) {
-    .lf-drawing-mark polyline:hover {
+    .lf-drawings[title] polyline:hover {
       stroke: color-mix(in srgb, var(--lf-danger) 45%, transparent);
     }
   }

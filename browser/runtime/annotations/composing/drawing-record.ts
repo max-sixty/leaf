@@ -16,8 +16,9 @@
  *
  * A draft's drawing also carries `at`, the affine matrix from its local frame into
  * its anchor's section when last drawn on, so the draft's ink can stand there once a revision
- * takes the target away. It is the draft's alone: `sentDrawing` leaves it out of the
- * comment.
+ * takes the target away, and `subjects`, the target and frame each stroke would have by
+ * itself, so a draft whose first stroke goes can move to the next one's. Both are the
+ * draft's alone: `sentDrawing` leaves them out of the comment.
  */
 import { drawingSchema } from "../../state/kernel-facts.js";
 import type { DraftDrawing } from "../../../types/domain.js";
@@ -40,6 +41,6 @@ export const MAX_DRAWING_EXCERPT_LENGTH = FIELDS.excerpt.maxLength; // code poin
 
 // The drawing as a comment carries it.
 export function sentDrawing(drawing: DraftDrawing) {
-  const { at, ...sent } = drawing;
+  const { at, subjects, ...sent } = drawing;
   return sent;
 }

@@ -55,7 +55,7 @@ import { isDesignModeActive, designTarget, takesDesignPress } from "../design-mo
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
-import { aimHeld, pressDraws } from "./drawing.js";
+import { aimHeld, liftedAt, pressDraws } from "./drawing.js";
 import { longPressTarget } from "./long-press.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
@@ -67,6 +67,9 @@ export const pressesMarkPage = (get: AtomRead) =>
   pointerModeStands(get) || isDesignModeActive(get) || choosingTarget(get);
 
 const AIM_MODIFIER = "Alt";
+// How far the pointer goes, in CSS pixels, to be elsewhere than where it lifted a stroke
+// (`liftedAt`): clear of the stroke's end and of a hand at rest.
+const ELSEWHERE = 24;
 /** The pointer moved: heard after the page's own listeners, since a chart says what stands
  *  under the pointer from its own, or told by the claim for a move it takes from the page. */
 export const pointerMoved = invalidation();
@@ -212,6 +215,12 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
             if (!config.offlineInteractive)
               aimHeld.set(event.getModifierState(AIM_MODIFIER));
             invalidate(pointerMoved);
+            const at = registry.get(liftedAt.atom);
+            if (
+              at &&
+              Math.hypot(event.clientX - at[0], event.clientY - at[1]) > ELSEWHERE
+            )
+              liftedAt.set(null);
           });
         },
         { signal },

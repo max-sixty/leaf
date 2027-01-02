@@ -13,8 +13,6 @@ declare const BoxAct_base: Command.Service<BoxAct, "leaf/AnchoredCommentBox.act"
     } | {
         readonly _tag: "RemovedDrawing";
     } | {
-        readonly _tag: "UndidStroke";
-    } | {
         readonly _tag: "Edited";
         readonly draft: string;
         readonly value: string;
@@ -35,6 +33,9 @@ declare const BoxAct_base: Command.Service<BoxAct, "leaf/AnchoredCommentBox.act"
     } | {
         readonly _tag: "SteppedOption";
         readonly binding: string;
+    } | {
+        readonly _tag: "UndidStroke";
+        readonly at: number;
     };
 }, Component.NoopSchema, false, Schema.Never, never>;
 export declare class BoxAct extends BoxAct_base {

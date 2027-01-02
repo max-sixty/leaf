@@ -6,27 +6,43 @@
 # doesn't count the diff.
 description: Merge decision for a CSS fix
 metadata:
-  purpose: "A page that asks the user to merge a change shows the change's diff on
-    the page, while the problem, the result and the question lead it."
+  purpose: "A page that asks the user to merge a change shows the change's diff in a
+    diff widget on the page, while the problem, the result and the question lead it."
   authoring: true
   tags:
     - evidence
+    - widgets
 vars:
   prompt: file://merge-decision-shows-the-diff/request.md
 assert:
-  - type: llm-rubric
+  - type: javascript
     metric: shows-the-change
-    transform: "JSON.stringify({html: output, data: context.metadata.page_data})"
     value: |
-      The output holds the page's markup as `html` and, as `data`, the value of each
-      data source the page binds, by id, which a widget naming that `source` draws. Pass
-      only if the page shows #6555's code change itself, verbatim from `pr-6555.diff`:
-      in a patch or diff view, code blocks, or the rule before and after, on arrival or
-      behind a disclosure. Both the removed selector (`body:not(:has(> main ~
-      :not(…)))`, with its list of exempt tags and attributes) and the rule that
-      replaces it (`body:has(> main.layout-workspace)`) must be readable on the page.
-      Fail if the change appears only in prose, as a link to the pull request, a file
-      list or diffstat, or with only one of the two rules.
+      const data = context.providerResponse.metadata.page_data ?? {};
+      const diffs = [...output.matchAll(/<lf-diff\b([^>]*)>([\s\S]*?)<\/lf-diff>/gi)];
+      const shown = diffs
+        .map(([, attrs, body]) => {
+          const src = attrs.match(/\bsource=["']([^"']+)["']/i)?.[1];
+          return src ? JSON.stringify(data[src] ?? "") : body.replaceAll("&gt;", ">");
+        })
+        .join("\n");
+      const need = [
+        "body:not(",
+        "[data-lf-runtime]",
+        "[popover]",
+        "body:has(> main.layout-workspace)",
+      ];
+      const missing = need.filter((needle) => !shown.includes(needle));
+      const pass = diffs.length > 0 && missing.length === 0;
+      return {
+        pass,
+        score: Number(pass),
+        reason: pass
+          ? `${diffs.length} <lf-diff> widget(s) show both CSS rules from pr-6555.diff`
+          : diffs.length === 0
+            ? "no <lf-diff> widget found"
+            : `<lf-diff> missing: ${missing.join(", ")}`,
+      };
   - type: llm-rubric
     metric: question-leads
     value: |

@@ -480,7 +480,7 @@ const LowWater = Html.component({
           to,
           text,
         },
-        off ? "Handed over the calling-off" : "Handed over the note",
+        "Handed over the note",
       );
     },
     Reopened: ($) =>
@@ -1787,11 +1787,7 @@ function note(h, model, scene) {
               .attr("aria-disabled", String(!live(h.props, "send") || !text.trim()))
               .on("click", Msg.Sent())
               .children(
-                off
-                  ? "Hand over the calling-off"
-                  : sent !== null
-                    ? "Hand over the new note"
-                    : "Hand over the note",
+                sent !== null ? "Hand over the new note" : "Hand over the note",
               ),
       ),
   );

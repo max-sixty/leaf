@@ -14,8 +14,10 @@
  * `shownOn` how the user follows it.
  *
  * The request's row stands until the session holds its page (`launchAsked`), or goes under
- * Needs attention with a question that says what to do. Whatever goes wrong here ends in
- * that question or in a nonzero exit, which the server reports to the agent.
+ * Needs attention with a question that says what to do. Once the user has seen to that,
+ * Fleet's agent runs this again for the same action. Whatever goes wrong here ends in that
+ * question, or in a nonzero exit where it already stands or can't be asked, which the
+ * agent hears from the server or from its own run.
  */
 import { homedir } from "node:os";
 import type { DataFleetSessions } from "../registry.js";
@@ -95,23 +97,21 @@ await runCommand(async () => {
     picked ??
     usualHarness(await pageData<DataFleetSessions>(fleet.url, "fleet-sessions"));
   const settled = picked !== undefined || model !== undefined;
-  const startIn = (repo: string) =>
-    launchAsked(
-      fleet,
-      asked,
-      { repo, harness, model },
-      note(harness, page, action, settled),
-    ).catch((error) => ({ ok: false as const, error: message(error) }));
   const home = homedir();
-  let result = await startIn(home);
-  if (
-    !result.ok &&
+  const elsewhere =
     harness === "claude-code" &&
     trusted !== null &&
     isDirectory(trusted) &&
     canonical(trusted) !== canonical(home)
-  )
-    result = await startIn(trusted);
+      ? trusted
+      : undefined;
+  const result = await launchAsked(
+    fleet,
+    asked,
+    { repo: home, harness, model },
+    note(harness, page, action, settled),
+    elsewhere,
+  ).catch((error) => ({ ok: false as const, error: message(error) }));
   if (result.ok) {
     if ("unshown" in result)
       throw new FleetError(
@@ -126,14 +126,21 @@ await runCommand(async () => {
     `> ${result.error.replaceAll("\n", "\n> ")}\n\n` +
     (session_alive
       ? "Once you've seen to that, reply here and I'll start it."
-      : "Fleet has no agent running to read a reply. Run `claude` once in a project's " +
-        "folder and trust that folder, then start Fleet from there:\n\n" +
+      : "Fleet has no agent running to read a reply. " +
+        (harness === "claude-code"
+          ? "Run `claude` once in a project's folder and trust that folder, then start " +
+            "Fleet from there:"
+          : "Once you've seen to that, start Fleet from a project's folder:") +
+        "\n\n" +
         `\`\`\`\n${command("start.ts", "--page", page)}\n\`\`\`\n\n` +
-        "Then reply here and I'll start this session.");
-  await putAnswer(fleet, asked, (before) => ({
+        "Once “No agent” goes, reply here and I'll start this session.");
+  const { before } = await putAnswer(fleet, asked, (before) => ({
     thread:
       before ?? openThread(page, { title: requestTitle(asked), text, question: true }),
     line: `Couldn’t start · ${name}`,
     failed: true,
   }));
+  // The thread an earlier failure opened keeps its words, so whoever ran this again hears.
+  if (before !== undefined)
+    throw new FleetError(`${name} didn't start this session: ${result.error}`);
 });

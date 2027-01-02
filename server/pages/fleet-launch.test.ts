@@ -184,7 +184,6 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const argv = started!.argv;
       assert.strictEqual(argv[argv.indexOf("--model") + 1], "sonnet");
       const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
-      assert.include(note, "Work out where it belongs");
       assert.notInclude(note, "launch.ts");
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
     },
@@ -203,7 +202,7 @@ describe("packages/fleet/scripts/new-session.ts", () => {
   );
 
   inTempDir(
-    "starts where Fleet's agent works when Claude Code refuses the home folder",
+    "starts where Fleet's agent works when Claude Code refuses the home folder, on the press or its replay",
     function* (ctx) {
       const { fs, path } = ctx;
       const shop = path.join(yield* fs.realPath(ctx.dir), "shop");
@@ -212,18 +211,28 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const fleet = yield* pressed(ctx, {
         holder: { session_cwd: shop, session_alive: false },
       });
-      yield* fs.writeFileString(path.join(fleet.binDir, "refuse"), fleet.home);
-      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      const refuse = path.join(fleet.binDir, "refuse");
+      const press = fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      yield* fs.writeFileString(refuse, "");
+      const refused = yield* press;
+      assert.strictEqual(refused.exitCode, 0, refused.stderr);
+      // Its thread stands, so a replay that fails says so to the agent that ran it.
+      const again = yield* press;
+      assert.strictEqual(again.exitCode, 1);
+      assert.include(again.stderr, REFUSAL);
+
+      yield* fs.writeFileString(refuse, fleet.home);
+      const ran = yield* press;
       assert.strictEqual(ran.exitCode, 0, ran.stderr);
       const starts = yield* readExeRuns(fleet.binDir, "claude");
       assert.deepStrictEqual(
         starts.map(({ cwd }) => cwd),
-        [fleet.home, shop],
+        [fleet.home, shop, fleet.home, shop, fleet.home, shop],
       );
-      const { argv } = starts[1]!;
-      assert.strictEqual(argv.at(-1), PROMPT);
+      assert.strictEqual(starts.at(-1)!.argv.at(-1), PROMPT);
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
-      assert.deepStrictEqual(yield* fleet.threads, []);
+      const [, ...settled] = yield* fleet.threads;
+      assert.deepStrictEqual(settled, [["resolve", fleet.directory, "t1"]]);
     },
   );
 

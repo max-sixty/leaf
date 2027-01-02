@@ -1649,6 +1649,9 @@ test("a question and its thread are one current target", async ({ page, serve })
   await page.keyboard.press("c");
   await expect(questionThread.locator("leaf-text")).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(item).toBeFocused();
+  await expect(questionThread).toBeVisible();
+  await page.keyboard.press("t");
   await expect(questionThread).toBeFocused();
   await expect(item).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("Escape");
@@ -1722,9 +1725,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
   await page.keyboard.press("q");
   await expect(ask).toBeFocused();
-  await page.keyboard.press("c");
-  await expect(thread.locator("leaf-text")).toBeFocused();
-  await page.keyboard.press("Escape");
+  await thread.focus();
   await expect(thread).toBeFocused();
   await sending(page, "the answer", () => page.keyboard.press("1"));
   await expect(ask).not.toHaveAttribute("data-lf-in-question", "1");

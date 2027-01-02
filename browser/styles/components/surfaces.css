@@ -416,7 +416,8 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
     box-shadow: var(--lf-offer-hover-shadow);
   }
 }
-[data-lf-offer]:where(:not([data-lf-offer=""])):is([aria-disabled="true"], :disabled) {
+[data-lf-offer]:where(:not([data-lf-offer=""])):is([aria-disabled="true"], :disabled),
+leaf-text[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
 }

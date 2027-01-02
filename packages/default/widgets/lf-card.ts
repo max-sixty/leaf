@@ -306,7 +306,7 @@ export const Card = Html.component({
                     .attr("data-lf-carry", "grip")
                     .attr("aria-description", face.movable ? GRAB : undefined)
                     .attr("aria-disabled", face.movable ? "false" : "true")
-                    .attr("tabindex", face.movable ? "0" : "-1")
+                    .attr("tabindex", "0")
                     .attr(Sortable.handle, face.movable ? "" : undefined)
                     .on("mousedown", CardMessage.PressedGrip(), {
                       preventDefault: true,
@@ -340,7 +340,7 @@ export const Card = Html.component({
                         .attr("hidden", offered ? undefined : "")
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
-                        .attr("disabled", face.movable ? undefined : "")
+                        .attr("aria-disabled", face.movable ? undefined : "true")
                         .on("mousedown", CardMessage.PressedButton(), {
                           preventDefault: true,
                         })

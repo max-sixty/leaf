@@ -163,23 +163,21 @@ test(
           `<lf-open-items id="open"><lf-open-item id="menu" kind="call" label="Kept the menu">` +
           `<p>Reverse it to choose another.</p></lf-open-item></lf-open-items>` +
           `<lf-group id="seats"><h2>How many seats?</h2><lf-playground id="room"><form>` +
-          `<label><input type="checkbox" name="own"> My own number</label>` +
-          `<label>Seats <input type="number" name="seats" disabled></label><button>Use it</button></form>` +
-          `<output name="summary">Seats.</output></lf-playground></lf-group>` +
-          `<script>document.querySelector("#room form").addEventListener("input", (event) => {` +
-          `const form = event.currentTarget; form.seats.disabled = !form.own.checked; });</script>`,
+          `<label>Seats <input type="number" name="seats"></label><button>Use it</button></form>` +
+          `<output name="summary">Seats.</output></lf-playground></lf-group>`,
       ),
       { packages: ["work", "playground"] },
     );
     await openExport(page, session, served.pageDir, "answers.html", {
       missingBrowser: true,
     });
-    await expect(page.locator("#venue leaf-text")).toHaveCount(0);
 
     // No pointer has met the page yet.
     const button = (scope: string, name: string | RegExp) =>
       page.locator(scope).getByRole("button", { name });
+    const words = page.locator("#venue leaf-text");
     const told = {
+      "the field": words,
       "an option": page.locator("#barn").getByRole("checkbox"),
       "the draft's Edit": button("#note", "Edit"),
       "a card's grip": button("#chairs", /^Move/),
@@ -193,24 +191,25 @@ test(
       await page.keyboard.press(nextControl(browserName));
       for (const [name, control] of Object.entries(told))
         if (await control.evaluate((node) => node.matches(":focus"))) {
-          expect(await saysWhy(page, control), name).toBe(true);
-          await page.keyboard.press("Space");
+          await expect.poll(() => saysWhy(page, control), name).toBe(true);
+          await page.keyboard.type("a ");
           said.add(name);
         }
     }
     expect([...said].sort()).toEqual(Object.keys(told).sort());
     await expect(told["an option"]).not.toBeChecked();
-    await expect(button("#open", "Reverse")).toBeVisible();
+    await expect(words).toHaveJSProperty("value", "");
+
+    // One made anew as the items are filtered says so too.
+    await page.getByRole("radio", { name: /^Recs/ }).click();
+    await page.getByRole("radio", { name: /^All/ }).click();
+    await button("#open", "Reverse").click({ force: true });
+    await expect.poll(() => saysWhy(page, button("#open", "Reverse"))).toBe(true);
 
     // A press on a draft's words is the page's, as it is anywhere in its prose.
+    await page.mouse.move(0, 0);
     await page.locator("#note").getByText("See you at the barn.").click();
     await expect(page.getByText(COPY).filter({ visible: true })).toHaveCount(0);
-
-    // A setting the page's own script turns on again is the page's to answer.
-    const seats = page.locator("#room input[name=seats]");
-    await page.locator("#room input[name=own]").check();
-    await seats.fill("40");
-    await expect(seats).toHaveValue("40");
   },
 );
 
@@ -604,10 +603,10 @@ test("a control that only a script answers is shut and says why in a copy", asyn
   });
   const { page } = await openStatic(browser, session, served.pageDir, "copy.html");
 
-  await expect(page.locator("#venue leaf-text")).toHaveCount(0);
   const mark = page.locator("#hall > [role=checkbox]");
   const shut = [
     mark,
+    page.locator("#venue leaf-text"),
     ..."toss heads lunch one two coin name"
       .split(" ")
       .map((id) => page.locator(`#${id}`)),

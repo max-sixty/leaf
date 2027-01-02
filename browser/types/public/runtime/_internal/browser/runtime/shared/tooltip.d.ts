@@ -52,7 +52,8 @@ export declare const tooltip: <Msg, B extends View.PartTarget<"button" | "a">, R
  *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
  *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape, a
  *  press or another tooltip opening under its root puts it away (`OpenTooltips`). */
-export declare const placedTip: <Msg, R = never>(h: Html.H<Msg>, { at, side, hoverable, dismissed, ...words }: TooltipWords<Msg, R> & {
+export declare const placedTip: <Msg, R = never>(h: Html.H<Msg>, { key, at, side, hoverable, dismissed, ...words }: TooltipWords<Msg, R> & {
+    key?: string | undefined;
     at: string | Positioning.Rect;
     side?: Positioning.Side | undefined;
     hoverable?: boolean | undefined;

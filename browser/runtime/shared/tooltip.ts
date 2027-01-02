@@ -578,12 +578,14 @@ const PlacedTooltip = Html.component({
 export const placedTip = <Msg, R = never>(
   h: Html.H<Msg>,
   {
+    key,
     at,
     side,
     hoverable,
     dismissed,
     ...words
   }: TooltipWords<Msg, R> & {
+    key?: string | undefined;
     at: string | Positioning.Rect;
     side?: Positioning.Side | undefined;
     hoverable?: boolean | undefined;
@@ -591,6 +593,7 @@ export const placedTip = <Msg, R = never>(
   },
 ): View.Child<Msg, NoInfer<R>> =>
   PlacedTooltip(h, {
+    ...(key && { key }),
     props: { at, ...(side && { side }), ...(hoverable && { hoverable }) },
     onEmit: { Dismissed: () => dismissed },
     slots: { face: tooltipFace(h, words) },

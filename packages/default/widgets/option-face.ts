@@ -223,7 +223,7 @@ const OptionMark = Html.component({
         )
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
-        .attr("tabindex", face.available ? "0" : "-1")
+        .attr("tabindex", "0")
         .children(Pick(h, face));
     });
   },

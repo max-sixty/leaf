@@ -430,6 +430,7 @@ export const Table = Html.component({
               ...(!readonly && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",
+                "aria-disabled": takes ? undefined : "true",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
                   ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`

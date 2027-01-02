@@ -49,8 +49,6 @@ import { drawn } from "./dom/focus-targets.js";
 import { onScreenKeyboardLayer } from "./dom/on-screen-keyboard.js";
 import { closeReader, drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
-import { shutUnrecorded } from "./shared/copied-controls.js";
-import { declaredElements } from "./state/registry.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
 import { readNavigationKind } from "./records/document-arrival.js";
@@ -314,8 +312,6 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => whenApplicationPresented());
           if (startupFailed) return;
-          if (config.offlineInteractive)
-            shutUnrecorded(declaredElements(document, ({ verbs }) => verbs));
           markPagePresented();
           void arriving(() => whenArrived().then(landFragment));
           // An export arrives with no entry's record to return to, and takes no reader's

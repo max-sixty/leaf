@@ -421,6 +421,9 @@ lf-planet-explorer .clear {
   text-underline-offset: 3px;
   white-space: nowrap;
 }
+lf-planet-explorer:not([data-asks]) :is(.ask, .ask-all) {
+  display: none;
+}
 lf-planet-explorer .ask-all {
   grid-area: 1 / 4;
   justify-self: end;

@@ -1,16 +1,17 @@
 /* The controls of an exported page that nothing answers: each stands grayed, and one tip,
-   placed by CSS alone, says why at whichever the reader points at. */
+   placed by CSS alone, says why at whichever the reader points at. In a copy that runs
+   scripts, Leaf's own say it in Leaf's tooltip instead (readings/title-tips.js). */
 import { actionClass } from "./control-faces.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 
-const COPY =
+export const COPY =
   "This is a copy, so its controls don’t work. To answer, reply to the message it came with.";
 
 // What closes the dialog it stands in, by the browser alone.
 const DISMISSES = "dialog form[method=dialog i] *, dialog form [formmethod=dialog i]";
 
 // What the browser itself answers is left out.
-const IDLE = `:is(button:not([role]), input:not([type=hidden]), select, textarea, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor]:not([command^="--"]), ${DISMISSES})`;
+const IDLE = `:is(button:not([role]), input:not([type=hidden]), select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor]:not([command^="--"]), ${DISMISSES})`;
 
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
@@ -76,8 +77,6 @@ function shut(control: HTMLElement): void {
       label.tabIndex = 0;
     }
   } else {
-    // Tab passes over a button the browser itself disables.
-    control.removeAttribute("disabled");
     control.toggleAttribute("readonly", true);
     for (const option of control.querySelectorAll("option"))
       option.disabled = !option.selected;
@@ -106,26 +105,14 @@ export function shutUnsent(event: SubmitEvent): void {
   if (submitter) shut(submitter);
 }
 
-/** Shuts what a copy that runs scripts can't record: the controls its widgets drew
- *  unavailable. `recording` are the widgets that declare a verb. A setting the page's
- *  author disables is left to the page's script. It runs once, so a control a widget makes
- *  later, as the open items do for each filter, stands grayed and doesn't say why. */
-export function shutUnrecorded(recording: Iterable<Element>): void {
-  for (const widget of recording)
-    for (const control of widget.querySelectorAll<HTMLElement>(
-      '[data-lf-gen]:is(:disabled, [aria-disabled="true"]), form button[aria-disabled="true"]:not([type="button"])',
-    ))
-      shut(control);
-  for (const control of document.querySelectorAll<HTMLElement>(
-    '.lf-margin-entry[aria-disabled="true"]',
-  ))
-    shut(control);
-}
-
 export function shutControls(tree: Document | ShadowRoot): void {
-  for (const control of tree.querySelectorAll<HTMLInputElement>(IDLE)) {
-    const { form } = control;
-    const by = control.matches("button") ? [control] : [...(form?.elements ?? [])];
-    if (!form || !by.some((sender) => sends(form, sender))) shut(control);
-  }
+  // The box a `leaf-text` stands in is the control the reader sees, so its host says why.
+  if (tree instanceof ShadowRoot && tree.host.localName === "leaf-text")
+    tree.querySelector("textarea")?.toggleAttribute("readonly", true);
+  else
+    for (const control of tree.querySelectorAll<HTMLInputElement>(IDLE)) {
+      const { form } = control;
+      const by = control.matches("button") ? [control] : [...(form?.elements ?? [])];
+      if (!form || !by.some((sender) => sends(form, sender))) shut(control);
+    }
 }

@@ -20,7 +20,15 @@
  *
  * What the page writes inside the element is its frame, in the classes drawn here, which
  * stands until the planets arrive. */
-import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Html,
+  HtmlCommand,
+  Mount,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   itemMarks,
   renderHost,
@@ -28,6 +36,7 @@ import {
   InputReading,
   Kept,
   Leaf,
+  readThreads,
   widgetProps,
   withKeys,
   ComposeThread,
@@ -376,6 +385,12 @@ const filtersOf = (props, kept) => {
   return kept?.over === over ? kept.filters : openingFilters(over);
 };
 
+// A copy of the page takes no comments, so it offers no Ask (explorer.css).
+const Commentable = UiAtom.share(
+  Atom.make((get) => readThreads(get).commentable),
+  { name: "planets/Commentable" },
+);
+
 const EXPLORER_KEPT = {
   filters: Kept.atom({
     key: "filters",
@@ -409,6 +424,7 @@ const Explorer = Html.component({
   reads: {
     filters: { provider: EXPLORER_KEPT.filters, select: (_model, props) => props },
     sort: { provider: EXPLORER_KEPT.sort, select: (_model, props) => props },
+    commentable: Commentable,
     leaf: {
       provider: Leaf,
       optional: true,
@@ -556,7 +572,7 @@ const Explorer = Html.component({
         root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
     return renderHost(h, (root) =>
-      root.children(
+      root.attr("data-asks", h.reads.commentable ? "" : undefined).children(
         chart(h, model, activeFilters, reading, planets),
         planetSet(h.div, ALL)
           .key("summary")

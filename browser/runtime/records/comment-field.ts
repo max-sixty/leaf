@@ -101,6 +101,7 @@ import { chosenPress, OpenMethod, optionsPress, optionsRow } from "./field-optio
 import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
+import { HostAvailable } from "../state/context.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
 import {
@@ -1694,6 +1695,7 @@ export const WidgetField = Html.component({
         unit: props.unit,
       }),
     },
+    hostAvailable: HostAvailable,
   },
 }).make({
   init: () => ({ opened: null }),
@@ -1723,6 +1725,7 @@ export const WidgetField = Html.component({
   view: (h, { opened }) => {
     const { widget, verb, unit, framed = true, chosen, ...props } = h.props;
     const draft = widgetDraft(widget, verb, unit);
+    const copied = !h.reads.hostAvailable;
     const words = h.id("words");
     const row = h.id("options");
     const open = opened !== null;
@@ -1736,10 +1739,15 @@ export const WidgetField = Html.component({
       props: {
         ...props,
         draft,
+        // A copy can't send the words, and says so (readings/title-tips.js).
+        closed: copied,
         content: "text",
         ring: framed ? "box" : "surface",
         shelf: "under",
-        ...(offers && { marks: { id: words, "data-final-focus": row } }),
+        marks: {
+          ...(copied && { "aria-disabled": "true" }),
+          ...(offers && { id: words, "data-final-focus": row }),
+        },
       },
       onEmit: (event) =>
         event._tag === "Edited"

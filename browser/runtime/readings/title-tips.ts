@@ -19,6 +19,10 @@
    element's name where nothing else names it, and else as its description, which is what
    the title was.
 
+   In a copy, a control that would record something says why it can't (`refused`), in
+   place of its title and its own tooltip. A press says so too, and after a finger's the
+   reason stays where the press was, though the control may go, as a folded pin's does.
+
    It hears the document rather than each element, so a title needs no code but its
    attribute, whoever writes it and whenever. A pointer crossing onto another element reads
    the path to it on its first move there, after the page's own `mouseover` listeners have
@@ -33,10 +37,19 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { pointerAt } from "../base/pointer.js";
+import {
+  coarsePointer,
+  pointerAt,
+  pressIsKeyboardActivation,
+} from "../base/pointer.js";
+import { pressAt } from "../dom/focus-box.js";
 import { onLocationChange } from "../dom/focus.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
-import { opensAt, placedTip, REST } from "../shared/tooltip.js";
+import { COPY } from "../shared/copied-controls.js";
+import { setAttrIfChanged } from "../shared/dom-diff.js";
+import { closestAcross } from "../shared/shadow-tree.js";
+import { nextTurn, opensAt, placedTip, REST } from "../shared/tooltip.js";
+import { declarationFor, tagsDeclaring } from "../state/registry.js";
 import { accessibleName } from "./addressable-names.js";
 
 // What says more of its own as the user points at it: a control whose view draws its
@@ -56,6 +69,17 @@ const recommends = (node: HTMLElement) => {
 // What `node` says: its title's words, then that the agent recommends it.
 const says = (node: HTMLElement, title: string) =>
   [title, recommends(node) && "Recommended"].filter(Boolean).join("\n");
+
+/** Whether a copy can't take a press on `node`: a control that a widget with a verb, or
+ *  the margin for it, draws `aria-disabled`. A widget without a verb, such as a deck on
+ *  its first card, has a reason of its own, and so has a page's own button. */
+export const refused = (node: Element): boolean => {
+  if (node.ariaDisabled !== "true") return false;
+  if (node.matches(".lf-margin-entry")) return true;
+  if (node.matches('button[type="button"]:not([data-lf-offer])')) return false;
+  const widget = closestAcross(node, tagsDeclaring(({ owners }) => !owners).join());
+  return !!declarationFor(widget)?.verbs;
+};
 
 // The innermost element along `path` with something to say, and whether it says it there.
 // A frame's title is its accessible name, not words a tooltip shows.
@@ -99,13 +123,15 @@ const near = (node: Element) => {
 };
 // What a tooltip stands by: the part `near` the pointer, or what holds the keyboard.
 const At = Schema.Union([Schema.String, Positioning.Rect]);
+// `turn` tells two tooltips apart that say the same, as a copy's controls do.
+const Tip = Schema.Struct({ words: Schema.String, at: At, turn: Schema.Number });
 const TitleMessage = UiSchema.TaggedEnum({
-  Opened: { words: Schema.String, at: At },
+  Opened: { tip: Tip },
   Left: {},
 });
 
 type Shown = { node: HTMLElement; words: string; at: typeof At.Type };
-const HearTitles = Subscription.make("titles", null, () =>
+const hearTitles = (copied: boolean) =>
   listenEvents<Shown | null>((send, signal) => {
     // What the pointer is on, the title held there, and what the tooltip stands for.
     let at: HTMLElement | null = null;
@@ -147,14 +173,22 @@ const HearTitles = Subscription.make("titles", null, () =>
       release();
       at = null;
     };
+    const refusedAt = (target: EventTarget | null | undefined) => {
+      const control = copied && target instanceof Element && pressAt(target)?.control;
+      return control instanceof HTMLElement && refused(control) ? control : null;
+    };
     const moved = (event: PointerEvent) => {
-      const { node, answers } = titledOn(event.composedPath());
+      const path = event.composedPath();
+      const refuses = refusedAt(path[0]);
+      const { node, answers } = refuses
+        ? { node: refuses, answers: true }
+        : titledOn(path);
       if (node !== at) {
         leave();
         at = node;
         if (node && answers)
           wait = setTimeout(() => {
-            const words = says(node, held?.words ?? "");
+            const words = refuses ? COPY : says(node, held?.words ?? "");
             if (words) open(node, words, near(node));
           }, REST);
       }
@@ -180,13 +214,27 @@ const HearTitles = Subscription.make("titles", null, () =>
       release();
     });
     // A press by key, which pointerdown doesn't tell.
-    hear("click", close);
+    hear("click", (event) => {
+      close();
+      const control = refusedAt(event.target);
+      if (!control) return;
+      const byKey = pressIsKeyboardActivation(event);
+      open(control, COPY, byKey ? ":focus" : near(control));
+      // A finger's stays until the next press.
+      if (!byKey && coarsePointer.matches) shown = null;
+    });
     hear("pointerup", ({ pointerType }) => {
       if (pointerType !== "touch") hearMove();
     });
     hear("focusin", (event) => {
       const [target] = event.composedPath();
-      if (!(target instanceof HTMLElement) || !target.matches(":focus-visible")) return;
+      if (!(target instanceof HTMLElement)) return;
+      // A text field's host never matches `:focus-visible`.
+      if (copied && refused(target)) {
+        setAttrIfChanged(target, "aria-description", COPY);
+        return open(target, COPY, ":focus");
+      }
+      if (!target.matches(":focus-visible")) return;
       const { node, answers } = titledOn([target]);
       const title = node?.title || (node && held?.node === node ? held.words : "");
       const label = target instanceof HTMLInputElement ? target.labels?.[0] : null;
@@ -218,32 +266,42 @@ const HearTitles = Subscription.make("titles", null, () =>
   }).pipe(
     Stream.mapEffect((aim) =>
       Effect.gen(function* () {
-        return aim && (yield* opensAt(aim.node))
-          ? TitleMessage.Opened({ words: aim.words, at: aim.at })
+        return aim && (aim.words === COPY || (yield* opensAt(aim.node)))
+          ? TitleMessage.Opened({
+              tip: { words: aim.words, at: aim.at, turn: nextTurn() },
+            })
           : TitleMessage.Left();
       }),
     ),
-  ),
-);
+  );
 
 /** The tooltip of the title the user points at, which the document's root draws. */
 export const TitleTip = Html.component({
   name: "TitleTip",
-  model: Schema.NullOr(Schema.Struct({ words: Schema.String, at: At })),
+  model: Schema.NullOr(Tip),
   message: TitleMessage,
+  props: Schema.Struct({ copied: Schema.Boolean }),
 }).make({
   init: () => null,
   update: {
-    Opened: (_$, { words, at }) => ({ words, at }),
+    Opened: (_$, { tip }) => tip,
     Left: () => null,
   },
-  subscriptions: () => [HearTitles],
+  subscriptions: ({ props: { copied } }) => [
+    Subscription.make("titles", copied, () => hearTitles(copied)),
+  ],
   view: (h, tip) => {
     const [name, ...detail] = tip?.words.split("\n") ?? [];
     return contents(h, [
       tip === null
         ? null
-        : placedTip(h, { at: tip.at, name, detail, dismissed: TitleMessage.Left() }),
+        : placedTip(h, {
+            key: String(tip.turn),
+            at: tip.at,
+            name,
+            detail,
+            dismissed: TitleMessage.Left(),
+          }),
     ]);
   },
 });

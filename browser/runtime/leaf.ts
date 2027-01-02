@@ -106,8 +106,6 @@ export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
-// Whether the page has its server, which an export doesn't.
-export { HostAvailable } from "./state/context.js";
 export { LivePages } from "./host/live-pages.js";
 export { renderSource, SourceNodes, sourceText } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";

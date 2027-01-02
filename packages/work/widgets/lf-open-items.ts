@@ -646,7 +646,7 @@ const OpenItems = Html.component({
       const btn = h.button
         .attrs(buttonAttributes("word", "lf-oi-btn"))
         .attr("data-lf-oi-focus", opts.focusKey)
-        .attr("disabled", opts.disabled ? "" : undefined)
+        .attr("aria-disabled", opts.disabled ? "true" : undefined)
         .on("click", opts.onClick)
         .children(label);
       return opts.key ? btn.key(opts.key) : btn;
@@ -662,7 +662,7 @@ const OpenItems = Html.component({
         (press) =>
           press
             .attr("data-lf-oi-focus", item)
-            .attr("disabled", canDismiss ? undefined : "")
+            .attr("aria-disabled", canDismiss ? undefined : "true")
             .on(
               "click",
               Message.SetDismissed({
@@ -804,7 +804,7 @@ const OpenItems = Html.component({
                       .attrs(buttonAttributes("inline", "lf-oi-bulk"))
                       .attr("data-lf-hint", "")
                       .attr("data-lf-oi-focus", bulk.focusKey)
-                      .attr("disabled", canDismiss ? undefined : "")
+                      .attr("aria-disabled", canDismiss ? undefined : "true")
                       .on("click", bulk.onClick)
                       .children(bulk.label)
                   : null,
@@ -871,7 +871,7 @@ const OpenItems = Html.component({
               .attr("commandfor", rec.optionsId)
               .attr("command", "--choose")
               .attr("value", rec.value)
-              .attr("disabled", canAct ? undefined : "")
+              .attr("aria-disabled", canAct ? undefined : "true")
               .on("click", Message.TookRec({ focusNext }))
               .children(
                 h.span.class("lf-oi-take-prefix").children("Take:"),
@@ -1000,7 +1000,7 @@ const OpenItems = Html.component({
                       (press) =>
                         press
                           .attr("data-lf-oi-focus", `${item.id}-act`)
-                          .attr("disabled", canAct ? undefined : "")
+                          .attr("aria-disabled", canAct ? undefined : "true")
                           .on(
                             "click",
                             Message.UndoAct({
@@ -1240,7 +1240,7 @@ const OpenItems = Html.component({
                         h.button
                           .attrs(buttonAttributes("inline", "lf-oi-bulk"))
                           .attr("data-lf-hint", "")
-                          .attr("disabled", canDismiss ? undefined : "")
+                          .attr("aria-disabled", canDismiss ? undefined : "true")
                           .on(
                             "click",
                             Message.SetDismissed({

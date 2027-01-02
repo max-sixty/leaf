@@ -122,7 +122,7 @@ import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { DocumentLayout } from "./readings/content-layout.js";
-import { TitleTip } from "./readings/title-tips.js";
+import { refused, TitleTip } from "./readings/title-tips.js";
 import { PageWalk } from "./readings/passages.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
@@ -367,7 +367,7 @@ const ChromeRoot = Html.component({
         DesignLegend(h, {}),
         QuestionKeys(h, {}),
         HintKeys(h, {}),
-        TitleTip(h, {}),
+        TitleTip(h, { props: { copied: !h.reads.hostAvailable } }),
         GoToKeys(h, {}),
         GoToHints(h, {}),
         PickerKeys(h, {}),
@@ -587,7 +587,7 @@ const LeafDocument = Html.component({
 // control stands in that element, so another drawing's control naming the same command,
 // as another thread's Resolve, shows none of it, nor does a button beside a box show the
 // Enter that sends the box.
-const tooltipReadingLayer = Layer.succeed(TooltipReading, {
+const tooltipReading: TooltipReading["Service"] = {
   opens: (control) =>
     control.matches(":hover") && recentPlaceInput() === "pointer"
       ? Promise.resolve(true)
@@ -620,7 +620,16 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
       (steps) => !steps.every((key) => drawn.has(key)),
     );
   },
-});
+};
+// In a copy, the reason it can't take a press stands in place of a control's own tooltip.
+const tooltipReadingLayer = Layer.effect(
+  TooltipReading,
+  Effect.map(DocumentConfig, ({ offlineInteractive }) => ({
+    ...tooltipReading,
+    opens: async (control) =>
+      !(offlineInteractive && refused(control)) && tooltipReading.opens(control),
+  })),
+).pipe(Layer.provide(DocumentConfig.layer));
 
 // The document's root and the state it hosts for every view it draws.
 const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);

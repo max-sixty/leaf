@@ -931,7 +931,7 @@ export const documentServicesLayer = (
   client,
   { release = server.release } = {},
 ) => {
-  const baseConfig = readDocumentConfig(document);
+  const baseConfig = readDocumentConfig();
   const configLayer = Layer.succeed(DocumentConfig, {
     ...baseConfig,
     delivery: {

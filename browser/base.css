@@ -641,6 +641,13 @@ html[data-lf-layout] {
     --lf-landing-room: 0px;
     --lf-holds-height: 1;
   }
+  :is(
+      [data-lf-scrollable]:where(:not([data-lf-scroll-inner])),
+      [data-lf-scrollable] [data-lf-scroll-box]
+    )
+    > * {
+    --lf-foot-room: 0px;
+  }
 }
 /* A phone's gutter and vertical rhythm are facts about the device, so this asks the
    window. Safari on an iPhone fills the strip behind its clock with a stuck header's color

@@ -392,6 +392,41 @@ test("the check tells content an edge cuts from content hidden at first", async 
   ]);
 });
 
+// A cell or a slide that clips its own words doesn't answer for the box that hides it.
+test("content hidden at first is named though it clips itself", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const own = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap";
+  const served = await serve(
+    leafPage(
+      "Clips within clips",
+      `<h1>Clips within clips</h1>
+<div id="box" style="overflow: hidden"><table id="sales" style="display: table; width: 660px; table-layout: fixed">
+<tr><td style="width: 410px; ${own}">West</td><td style="${own}">$412</td></tr></table></div>
+<div id="slides" style="overflow: hidden"><div style="display: flex">${[
+        "One",
+        "Two",
+        "Three",
+        "Four",
+      ]
+        .map((n) => `<div style="flex: 0 0 33.333%; overflow: hidden">${n}</div>`)
+        .join("")}</div></div>
+<p id="trip" style="height: 1lh; max-width: 20em; overflow: hidden">The trip includes meals
+and a hut. Cancellation costs an extra $250.</p>
+<div id="card" style="overflow: hidden"><div class="lf-scroll" style="overflow-x: auto">
+<div style="width: 2000px; text-align: end">Scrolled to</div></div></div>`,
+    ),
+  );
+  const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(advice.map((f) => [f.code, f.at, f.widths, f.values["content"]])).toEqual([
+    ["hidden-at-first", "<div id=slides>", [360, 1920], ["Four"]],
+    ["hidden-at-first", "<p id=trip>", [360, 1920], ["a line of <p id=trip>"]],
+    ["clipped-out", "<table id=sales>", [480, 480], undefined],
+    ["hidden-at-first", "<div id=box>", [360, 440], ["$412"]],
+  ]);
+});
+
 test("the check names the widths at which the page hides Leaf's controls", async ({
   serve,
   watchedBrowser,

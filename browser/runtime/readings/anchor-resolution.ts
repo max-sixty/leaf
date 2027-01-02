@@ -24,6 +24,7 @@ import {
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
+import { elementFrame } from "../dom/element-frame.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import { under, upFrom } from "../lib/composed-tree.js";
@@ -243,6 +244,27 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   const kept = anchor.shown?.label;
   if (kept && (!last || (anchor.from && !first))) return kept;
   return first && last ? `${first} – ${last}` : last;
+}
+
+/** `target` as a press at `x`, `y` on the element `hit` takes it. A photo, a canvas or a
+ *  video holds things the page can't name, so the anchor says which of its own pixels
+ *  was pressed. Two presses on one picture still share its draft, since the pixel
+ *  identifies nothing. */
+export function pressedAt(
+  target: AimTarget,
+  hit: Element | null,
+  { x, y }: { x: number; y: number },
+): AimTarget {
+  if (!hit?.matches("img, canvas, video") || !under(hit, target.element)) return target;
+  const frame = elementFrame(hit);
+  if (!frame) return target;
+  const { width, height } = frame;
+  const at = frame.matrix.inverse().transformPoint({ x, y });
+  const [across, down] = [Math.floor(at.x), Math.floor(at.y)];
+  if (across < 0 || down < 0 || across >= width || down >= height) return target;
+  const pixel = `${across}, ${down} of ${width} × ${height}`;
+  const { anchor } = target;
+  return { ...target, anchor: { ...anchor, shown: { ...anchor.shown, pixel } } };
 }
 
 /** `anchor` with what only the page can tell the agent about the item or part it names,

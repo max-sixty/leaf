@@ -43,7 +43,7 @@ import { trackSingleAttr } from "../../shared/dom-diff.js";
 import { watchModifier } from "../../shared/keys.js";
 import { under } from "../../lib/composed-tree.js";
 import { innermostAt } from "../../shared/shadow-tree.js";
-import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
+import { aimTargetAt, captured, pressedAt } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { pointInto } from "../../readings/anchor-line.js";
 import {
@@ -236,11 +236,11 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           if (!aims(readAtom) || !takes || !on) return null;
           const { x, y } = pointerAt();
           const found = armedTarget(readAtom, elementFromPointAcross(x, y));
-          const target = found && captured(found.target);
+          const target = found && pressedAt(captured(found.target), found.at, { x, y });
           const draws = !choosing && event.button === 0 && !leafSurface(source);
           if (!target) return { act: () => {}, draws };
           // The row pressed inside a target taller than the window, where its comment
-          // stands. A drawing's part already names where on the picture it is.
+          // stands. A picture's comment stands on the picture or its part.
           const point = target.anchor.part ? null : pointInto(target.element, found.at);
           const pressed = { ...target, point };
           return { act: () => (choosing ? choose : commentOn)(pressed), draws };

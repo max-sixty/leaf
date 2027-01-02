@@ -2139,7 +2139,7 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
 });
 
 test(
-  "a comment is about what its first ring goes round, and keeps to the rings left on it",
+  "a comment follows the rings that began it, and its box comes to the newest",
   { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await openServed(
@@ -2161,6 +2161,12 @@ test(
     const ink = page.locator(`${PENDING} path`);
     const ONE = /^M[^M]*$/;
     const TWO = /^M[^M]*M[^M]*$/;
+    // WebKit logs an error for a preview the next change to the drawing replaces as it loads.
+    const previewed = () =>
+      expect(page.locator(".lf-compose-drawing canvas")).toHaveAttribute(
+        "data-lf-drawing-context",
+        "ready",
+      );
     const ring = async (on: Locator, below = 0) => {
       const [x, y] = await center(on);
       const points = Array.from({ length: 17 }, (_, at): Point => {
@@ -2171,7 +2177,13 @@ test(
       await trace(page, points, 2);
       await page.keyboard.up("Alt");
       await expect(field).toBeFocused();
+      await previewed();
       return points[8]!;
+    };
+    const pressOff = async (ring: Point) => {
+      await page.mouse.click(...ring);
+      await expect(ink).toHaveAttribute("d", ONE);
+      await previewed();
     };
 
     await test.step("a press takes off the ring that missed, and the comment goes to the one that hit", async () => {
@@ -2181,16 +2193,15 @@ test(
       // few pixels of the one that missed.
       await ring(page.locator("#timer"));
       await expect(ink).toHaveAttribute("d", TWO);
-      await page.mouse.click(...missed);
-      await expect(ink).toHaveAttribute("d", ONE);
+      await pressOff(missed);
       await expect(field).toBeFocused();
       await page.keyboard.type(" to the date");
       for (const _ of [1, 2]) await page.keyboard.press("ControlOrMeta+z");
       await expect(ink).toHaveAttribute("d", TWO);
+      await previewed();
       await expect(field).toBeFocused();
       await expect(field).toHaveJSProperty("value", "Too close");
-      await page.mouse.click(...missed);
-      await expect(ink).toHaveAttribute("d", ONE);
+      await pressOff(missed);
       await expect(field).toBeFocused();
       await page.keyboard.type(" to the date");
       await sendDrawing(page, "the ring that hit");
@@ -2201,21 +2212,31 @@ test(
       expect(await storedDrafts(page)).toEqual({});
     });
 
-    await test.step("a ring joining a box out of view brings it back", async () => {
+    const about = page.locator(".lf-comment-about");
+
+    await test.step("the box comes to a ring drawn far from it, and the page stays", async () => {
       await page.keyboard.press("Escape");
       await ring(page.locator("#due"));
       await page.keyboard.type("Same date");
       await page.locator("#note").scrollIntoViewIfNeeded();
       await expect(field).not.toBeInViewport();
+      const scrolled = () => page.evaluate(() => scrollY);
+      const from = await scrolled();
       const [x, y] = await ring(page.locator("#note"));
       await expect(ink).toHaveAttribute("d", TWO);
       await expect(field).toBeInViewport();
+      await expect(about).toHaveText("On i · Due 5 January");
+      await page.keyboard.type(" as here");
+      await expect(field).toHaveJSProperty("value", "Same date as here");
+      expect(await scrolled()).toBe(from);
       // Pointing at a ring offers the press once the pointer has left the one it drew.
-      await page.locator("#note").scrollIntoViewIfNeeded();
       await page.mouse.move(x + 100, y + 60);
-      const [left, bottom] = await center(page.locator("#note"));
-      await page.mouse.move(left, bottom + 22);
+      await page.mouse.move(x, y);
       await expect(page.getByText("Remove this stroke")).toBeVisible();
+      // The card stands where the comment was filed, so sending goes there.
+      await field.press("Enter");
+      await expect(page.locator("#due")).toBeInViewport();
+      expect((await lastEvent(served))["anchor"]).toEqual({ element: "due" });
     });
   },
 );

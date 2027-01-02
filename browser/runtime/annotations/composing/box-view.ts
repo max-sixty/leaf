@@ -78,6 +78,7 @@ import {
   commentOfferAtom,
   placement,
   responseOffer,
+  standsApart,
   standsBy,
 } from "./box.js";
 import { Draw } from "./drawing.js";
@@ -111,6 +112,7 @@ const openBox = (get: AtomRead) => {
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
     label: targetName(quote),
+    apart: standsApart(get),
     quote,
     suggest,
     reactions: get(runtimeAtoms.hostAvailable)
@@ -413,7 +415,7 @@ const CHOICES = "response-choices";
 // The comment's field (records/comment-field.js), keyed by the passage's draft: what
 // the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
 // beside its words, which follows whether they stand and stand open. It is described by
-// the quote it is about.
+// the quote it is about, whose place its foot names where the box stands elsewhere.
 const field = (
   h: H,
   open: OpenBox,
@@ -461,6 +463,14 @@ const field = (
         withWords: false,
         onPress: (method) => BoxMessage.PressedTrigger({ method }),
       }),
+      // What the comment is about, where the box stands beside something else.
+      foot: open.apart
+        ? h.span
+            .key("about")
+            .class("lf-comment-about")
+            .attr("slot", "foot")
+            .children(`On ${open.label}`)
+        : null,
     },
   });
 

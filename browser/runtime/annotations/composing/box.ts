@@ -216,8 +216,17 @@ export const draftDrawing = (get: AtomRead, anchor: Anchor | null) =>
 /** The target the open box stands on, read through `get`, or null. */
 export const boxAnchor = (get: AtomRead): Anchor | null =>
   get(boxDraftAtom)?.anchor ?? null;
-/** What the floating box stands by: the open box's draft, or null while shut. */
-export const standsBy = (get: AtomRead) => get(box.atom).on?.draft ?? null;
+/** What the open box stands beside, read through `get`: what the last stroke of its
+ *  drawing is about, which is where the user is looking, else its target. So the box comes
+ *  to a stroke drawn far from the comment's target, and the page stays where it is. */
+export const standingAnchor = (get: AtomRead): Anchor | null =>
+  get(boxDraftAtom)?.drawing?.subjects?.at(-1)?.anchor ?? boxAnchor(get);
+/** That, by the name of the draft it would have, or null while the box is shut. */
+export const standsBy = (get: AtomRead) =>
+  get(box.atom).on ? anchoredCommentBoxCtx(standingAnchor(get)) : null;
+/** Whether the box stands beside something other than its target, read through `get`. */
+export const standsApart = (get: AtomRead) =>
+  standsBy(get) !== (get(box.atom).on?.draft ?? null);
 
 /** Whether the open box holds what a user would miss, its words, pictures or drawing, read
  *  through `get`. */
@@ -270,6 +279,7 @@ const offeredOutlet = Atom.make((get): Offered => {
   const draft = boxDraftOnPage(get);
   const offer =
     draft?.anchor &&
+    !standsApart(get) &&
     anchoredCommentBoxOutlet(get, { anchor: draft.anchor, about: draft.about });
   if (!at.on || !offer) return null;
   const was = Option.getOrNull(get.self<Offered>());
@@ -321,8 +331,8 @@ type BoxPlacement = Readonly<{
   /** Where it stands the box, or null while it stands it nowhere. */
   placed: StateReading<Placed | null>;
 }>;
-/** The draft the floating box is placed for (`standsBy`), which a box just opened
- *  elsewhere isn't yet, and where, as Floating UI names it (`bottom-start`). */
+/** What the floating box is placed by (`standsBy`), which a box just opened elsewhere
+ *  isn't yet, and where, as Floating UI names it (`bottom-start`). */
 export type Placed = Readonly<{ by: string | null; at: string }>;
 const placing = createStateAtom<BoxPlacement | null>(null);
 export const placement: StateReading<BoxPlacement | null> = placing;
@@ -343,7 +353,8 @@ export const isBoxOpen = Atom.make((get) => {
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
   const placedFor = placed && get(placed.atom)?.by;
-  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
+  if (outlet === null && HOME === "floating" && placedFor !== standsBy(get))
+    return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -597,8 +608,8 @@ const make = Effect.gen(function* () {
     const from = heldAt();
     return from && { places, from, intent: retainUserIntent() };
   };
-  /** Escape hands a user in the box back to its subject. */
-  const putAway = () => shut(leavingFor(returnPlaces(get, boxAnchor(get))));
+  /** Escape hands a user in the box back to what it stands beside. */
+  const putAway = () => shut(leavingFor(returnPlaces(get, standingAnchor(get))));
   /** The box gives way to a press away, a page mode, or a reading or writing surface, and
    *  lets a user it still holds go onto the page. */
   const dismiss = () => shut(leavingFor([]));
@@ -661,8 +672,6 @@ const make = Effect.gen(function* () {
       setDrawing(anchor, drawing);
       // The box on the drawing's draft stands as the box draws it, after this.
       rememberWriting(null, draft);
-      const element = same && boxElement(get);
-      if (element) bringBackSurfaceOf(element);
     }
   };
   /** Opens the box on `anchor` with the user in its field, and adds the pictures `making`
@@ -894,10 +903,10 @@ const make = Effect.gen(function* () {
     const drawing = draft.drawing && sentDrawing(structuredClone(draft.drawing));
     const holds = alternate ? anchor?.element : null;
     const ctx = anchoredCommentBoxCtx(anchor);
-    // The new card stands where the field did.
-    const origin = get(commentOfferAtom)
-      ? null
-      : (get(placement.atom)?.frame() ?? null);
+    // The new card stands where the field did, unless that was beside something else.
+    const apart = standsApart(get);
+    const origin =
+      get(commentOfferAtom) || apart ? null : (get(placement.atom)?.frame() ?? null);
     const point = pointIn(get, targetAt(get, anchor));
     const from = heldAt();
     const intent = retainUserIntent();
@@ -942,11 +951,12 @@ const make = Effect.gen(function* () {
       !get(box.atom).on && loadDraft(ctx) === null && !pageSelection();
     if (lands && available() && intent()) {
       // Land where any send leaves the user (`landSent`): on the conversation's card or
-      // title, never back on its page target.
+      // title, never back on its page target. A box that stood by something else takes
+      // them to what the comment is about.
       const destination = await threads.open(sent.id, {
         part: "thread",
         focus: true,
-        travel: false,
+        travel: apart,
         scroll: windowHoldsCard(),
         intent: restrictUserIntent(intent, available),
         origin,

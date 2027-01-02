@@ -231,7 +231,7 @@ export const pageListCommand = resultCommand(
       Schema.Struct({ count: Schema.Int, directory: Schema.String }),
     ).annotateKey({
       description:
-        "how many pages `pages` leaves out, which no server serves and no session has claimed, and the directory that holds them, one folder each",
+        "how many pages in Leaf's own data folder `pages` leaves out, which no server serves and no session has claimed, and the directory that holds them, one folder each",
     }),
   }),
   () =>
@@ -244,6 +244,6 @@ export const pageListCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("List this machine's pages and who holds each."),
   Command.withDescription(
-    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. `closed` counts the others and names their directory. A session on an older Leaf can read as not alive while it works.",
+    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. `closed` counts the others in Leaf's own data folder and names it. A closed page kept in a project isn't counted. A session on an older Leaf can read as not alive while it works.",
   ),
 );

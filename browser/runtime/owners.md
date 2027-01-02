@@ -68,7 +68,7 @@ where a package answers with the browser's own call instead.
 | The question the user is in, answered or not, and the question a thread's view asks them                   | `records/current-target.js` `questionIn`, `questionAsked`                                 |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                       | `shared/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it                    | `lib/composed-tree.js` `hostIn`                                                           |
-| Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `under`, `upFrom`                                                  |
+| Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `isWithin`, `upFrom`                                               |
 | Whether a node is inside another as rendered, across slots and shadow trees, and its composed parent node  | `shared/shadow-tree.js` `renderedUnder`, `composedParentNode`                             |
 | Order and containment along another climb of the tree, as the page reading's own order is                  | `shared/shadow-tree.js` `alongClimb`                                                      |
 | The next element in a walk; Chromium keeps each `children` or `childNodes` list for its node's life        | `firstElementChild` and `nextElementSibling`, or `firstChild` and `nextSibling`           |
@@ -84,7 +84,7 @@ where a package answers with the browser's own call instead.
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included                   | `dom/keyboard/key-location.js` `keyLocation`                                              |
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                     |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                    |
-| The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                       |
+| The text of a control's `<label>` and `aria-labelledby` labels, excluding its own options and asides       | `dom/control-labels.js` `labelText`                                                       |
 | The keys that would make a command's press now                                                             | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                        |
 | Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                                  |

@@ -12,9 +12,9 @@
    The shared drag guard (`reachedForWords`) distinguishes a click from the mouseup
    ending an active text selection by comparing the selection's focus end with the
    release. It does not suppress a press merely because an older selection contains the
-   control or because the pointer landed beside selected text. What a double-click's
-   first click did before its second selected words is taken back by
-   `records/pending/first-click.js`, so a widget needs no rule of its own for one.
+   control or because the pointer landed beside selected text.
+   `records/pending/first-click.js` stops a click that was for a control's words, and
+   takes back what a double-click's first click did before its second selected some.
 
    Paint that promises a gesture — the pointer hand above all — hangs on how a press is
    spelled, the value the constructors write into `data-lf-offer`, never on a control
@@ -263,7 +263,7 @@ export function worksInside(node: Element, container: Element) {
 // checks and their order. A click that ended a drag (`endedDrag`) is nothing's, and the
 // answer is null. A click that landed on something working inside or around the
 // container is that thing's (`worksInside`); where that is a control, the click guard
-// below has already asked whether the click ended a selection. A click elsewhere
+// (records/pending/first-click.js) has already asked whether the click ended a selection. A click elsewhere
 // in the container that ended a selection of its words is the selection's, and the
 // answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
 // Any other click is the container's, a double-click on its empty ground included: the
@@ -360,7 +360,7 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // then reaches for Accept would press a control that has gone dead — and stays dead,
 // because a press that refuses a drag (`user-select: none`) never collapses the
 // selection that deadened it either.
-// Which is a reading rather than this listener's own business, because a container that
+// Which is a reading rather than the guard's own business, because a container that
 // takes a click on its whole box asks it of its words too (`aimedAt`).
 // It asks only where the selection stopped, and not whether a press happened at all:
 // which presses can be a drag is each caller's own question, which both ask of the
@@ -493,19 +493,18 @@ export const pressedControl = (click: MouseEvent) =>
         node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
     ) ?? null;
 
-// Whether a pointer's click on `control` was for its words.
-const forWordsOf = (control: Element, click: MouseEvent) =>
-  !(control.matches(STARTS_NO_SELECTION) && releases.kept()?.found) &&
-  // A triple-click's third click selects its words' whole block, whose ends can stand
-  // outside the control.
-  (reachedForWords(control) || (click.detail > 2 && onSelection(click) === true));
-
-/** Whether a pointer's click ended a press that selected words, in a control or not. A
- *  double-click beside every word selects the nearest, which the user didn't point at. */
-export function selectedWords(click: MouseEvent) {
-  const control = pressedControl(click);
-  if (control) return forWordsOf(control, click);
+/** Whether a pointer's `click`, which landed on `control` or on none, ended a press for
+ *  words: in a control, for its own. Elsewhere, a double-click beside every word selects
+ *  the nearest, which the user didn't point at. */
+export function selectedWords(click: MouseEvent, control: Element | null) {
   const release = releases.kept();
+  if (control)
+    return (
+      !(control.matches(STARTS_NO_SELECTION) && release?.found) &&
+      // A triple-click's third click selects its words' whole block, whose ends can stand
+      // outside the control.
+      (reachedForWords(control) || (click.detail > 2 && onSelection(click) === true))
+    );
   const focus = release?.focus === undefined ? selectionFocus() : release.focus;
   return (
     focus !== null &&
@@ -513,18 +512,3 @@ export function selectedWords(click: MouseEvent) {
     (endedDrag(click) || onSelection(click) !== false)
   );
 }
-
-document.addEventListener(
-  "click",
-  (ev) => {
-    // A drag is a pointer's; the keyboard's own activation of the control is not one and
-    // is read the one way every press claim reads it (base/pointer.js).
-    if (pressIsKeyboardActivation(ev)) return;
-    const control = pressedControl(ev);
-    if (control && forWordsOf(control, ev)) {
-      ev.stopPropagation();
-      ev.preventDefault();
-    }
-  },
-  true,
-);

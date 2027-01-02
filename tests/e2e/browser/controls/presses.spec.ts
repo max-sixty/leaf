@@ -13,12 +13,13 @@ import {
   nextControl,
   openPage,
   rendered,
+  roundTrip,
   scrollSettled,
   select,
   told,
   wordPoint,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -826,30 +827,29 @@ test(
 <details><summary id="fold">What it costs</summary><p>Ninety pounds.</p></details>`,
       ),
       {
-        files: {
-          "page/registry.json": JSON.stringify({
-            "lf-order-list": {
-              description: "What is ordered.",
-              content: "empty",
-              attributes: { properties: {}, required: ["id"] },
-              verbs: {
-                order: {
-                  detail: {
-                    properties: { done: { type: "boolean" } },
-                    required: ["done"],
-                  },
+        files: widgetFiles(
+          "lf-order-list",
+          {
+            description: "What is ordered.",
+            content: "empty",
+            attributes: { properties: {}, required: ["id"] },
+            verbs: {
+              order: {
+                detail: {
+                  properties: { done: { type: "boolean" } },
+                  required: ["done"],
                 },
-                choose: {
-                  detail: {
-                    properties: { value: { type: "string" } },
-                    required: ["value"],
-                  },
+              },
+              choose: {
+                detail: {
+                  properties: { value: { type: "string" } },
+                  required: ["value"],
                 },
               },
             },
-          }),
-          "page/widgets/lf-order-list.js": widgetFixture("order-list"),
-        },
+          },
+          "order-list",
+        ),
       },
     );
     await openPage(page, served.url);
@@ -878,7 +878,7 @@ test(
           const sent = (await verbs()).length;
           const { x, y } = await wordPoint(page.locator(control), word);
           await page.mouse.click(x, y, { clickCount });
-          await told(page);
+          await roundTrip(page);
           if (clickCount === 1) return expect(await stands()).not.toEqual(before);
           expect(await stands()).toEqual(before);
           expect(await selectionText(page)).toContain(word);

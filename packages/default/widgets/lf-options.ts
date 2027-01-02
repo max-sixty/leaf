@@ -971,7 +971,7 @@ const ShowChoice = Mount.makeStream(
           }
           // A double-click's second click is for the word it selects, and so are the
           // clicks that follow it at once, as a triple-click's third. Leaf takes back what
-          // the first did (dom/widget-elements.ts).
+          // the first did (records/pending/first-click.ts).
           words = event.detail > 1 && (words || !aimed);
           if (words || (aimed !== option && aimed !== mark)) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;

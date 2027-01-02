@@ -1,4 +1,6 @@
-/* Takes back what a double-click's first click did, once its second has selected words.
+/* The clicks that end a press for words. One that lands on a control is stopped, so a drag
+   over a label's words works nothing. One that is a double-click's second also takes back
+   what the first did.
 
    A browser selects the word at the second press, after the first click has worked the
    control the word names. Waiting on every press for a second would slow them all, so the
@@ -8,11 +10,13 @@
    and a radio gives its group back the choice it had. Neither is done by letting the
    second click through, which drops the selection in WebKit.
 
-   A plain button's work, and a radio with nothing chosen before it whose tick only its
-   widget holds, have no way back that Leaf can know. */
+   Only recorded acts, ticks, radios and folds go back. A button's work, a tab, and a radio
+   with nothing chosen before it whose choice only its widget holds stay as the first
+   click left them. */
 import { Effect } from "/vendor/effect-ui.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { TOGGLES } from "../../dom/control-selectors.js";
+import { hearInputs } from "../../dom/user-inputs.js";
 import {
   drawnByWidget,
   pressedControl,
@@ -66,12 +70,18 @@ export const makeFirstClick = Effect.gen(function* () {
   document.addEventListener(
     "click",
     (click) => {
+      // A drag is a pointer's; the keyboard's own activation of the control is not one and
+      // is read the one way every press claim reads it (base/pointer.js).
       if (pressIsKeyboardActivation(click)) return;
       const before = first;
       const control = pressedControl(click);
+      const words = selectedWords(click, control);
+      if (words && control) {
+        click.stopPropagation();
+        click.preventDefault();
+      }
       // A label's click clicks its control too.
       if (control && control !== before?.control && control === before?.on) return;
-      const words = selectedWords(click);
       if (click.detail > 1) {
         if (!words) return;
         first = null;
@@ -84,11 +94,7 @@ export const makeFirstClick = Effect.gen(function* () {
     },
     { capture: true, signal },
   );
-  document.addEventListener("keydown", () => (first = null), {
-    capture: true,
-    passive: true,
-    signal,
-  });
+  hearInputs(() => (first = null), signal, ["keydown"]);
   return {
     recorded: (widget: string, undo: () => boolean) => {
       first?.acts.push({ widget, takeBack: undo });

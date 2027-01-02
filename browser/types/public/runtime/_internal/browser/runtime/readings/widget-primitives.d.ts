@@ -41,15 +41,20 @@ export declare const Leaf: Component.SharedKey<"leaf/Leaf", {
  *  screen (`.lf-quiet`, surfaces.css), and the render check counts it among no words
  *  the page shows. No word draws nothing. */
 export declare const srOnly: <Msg>(h: Html.H<Msg>, word: string | null | undefined) => Html.Element<Msg, never, Html.Events, HTMLSpanElement, "span"> | null;
+declare const notLive: <Msg>(h: Html.H<Msg>) => Html.Element<Msg, never, Html.Events, HTMLParagraphElement, "p">;
 /** Draws a widget's own `<tag>` from what Leaf computes for it (`WidgetRoot`, the
  *  `root` prop): `view` gets the element with Leaf's attributes and the provenance a
  *  listener hears first, and adds the widget's own attributes, class, style, handlers,
  *  Mount and children. The author's inline style stands after the widget's own, so a
  *  declaration the author wrote wins; a failure the widget states stands in a box after
  *  what `view` draws; and an element its attributes make a reading region's body or
- *  bound holds that region (readings/reading-regions.js, `ReadingRegions`). A component
- *  drawn with no `root`, as a story draws one, draws a `div`. */
-export declare const renderHost: <Msg, B extends Html.Element<Msg, any, any, any, any>>(h: Html.H<Msg>, view: (root: Html.Element<Msg, never, Html.Events, HTMLElement>) => B) => B | View.Child<Msg, Exclude<View.Requirements<B>, never>>;
+ *  bound holds that region (readings/reading-regions.js, `ReadingRegions`).
+ *
+ *  In an exported page, an open question ends in a note that the page isn't live. A
+ *  widget whose send stands elsewhere takes the note from `placeNote`, `view`'s second
+ *  argument, called as `view` runs, and draws it there; it is null where there is no
+ *  such question. A component drawn with no `root`, as a story draws one, draws a `div`. */
+export declare const renderHost: <Msg, B extends Html.Element<Msg, any, any, any, any>>(h: Html.H<Msg>, view: (root: Html.Element<Msg, never, Html.Events, HTMLElement>, placeNote: () => ReturnType<typeof notLive<Msg>> | null) => B) => B | View.Child<Msg, Exclude<View.Requirements<B>, never>>;
 /** Base props every widget component receives from `WidgetHost`: `root` is what Leaf
  *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export declare const widgetProps: {
@@ -156,6 +161,7 @@ export declare const widgetProps: {
         } | undefined;
     }>>;
     readonly: Schema.optional<Schema.Boolean>;
+    exported: Schema.optional<Schema.Boolean>;
     surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;
     scope: Schema.optional<Schema.String>;
     activeView: Schema.optional<Schema.NullOr<Schema.String>>;
@@ -165,11 +171,13 @@ export declare const widgetProps: {
         widget: NonNullable<RenderedOccurrence["widget"]>;
         quiet: string;
         failure: FailureBeside | null;
+        notLive: boolean;
     }>, Readonly<{
         attrs: Readonly<Record<string, string>>;
         source: SourceElement;
         widget: NonNullable<RenderedOccurrence["widget"]>;
         quiet: string;
         failure: FailureBeside | null;
+        notLive: boolean;
     }>>>;
 };

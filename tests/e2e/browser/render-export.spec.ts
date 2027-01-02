@@ -3,15 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser, Locator, Page, Route } from "playwright/test";
-import {
-  boxOf,
-  exportBundle,
-  openPanelThread,
-  writeField,
-} from "../harness/actions.ts";
+import { boxOf, exportBundle, openPanelThread } from "../harness/actions.ts";
 import { recorded } from "./playwright-trace.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { mediaPath, QUESTION_PAGE } from "../harness/pages.ts";
+import { mediaPath } from "../harness/pages.ts";
 import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
 import {
   exampleMediaDir,
@@ -37,9 +32,19 @@ test.use({ watchShifts: false });
 
 const DRAWING_ORIGIN = "http://leaf.localhost";
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
-const COPY =
-  "This is a copy, so its controls and its links to files don’t work. " +
-  "To answer, or to ask for a file, reply to the message it came with.";
+const NOT_LIVE = "This page isn’t live.";
+// A widget of someone's own, which follows the authoring guide and asks a question.
+const SEAT_REGISTRY = {
+  "lf-seat": {
+    description: "Asks for a seat.",
+    attributes: { properties: { seat: { type: "string" } }, required: ["id"] },
+    content: "empty",
+    verbs: { take: { unit: "widget", record: { kind: "value", attr: "seat" } } },
+    question: "take",
+    example: '<lf-seat id="seat-example"></lf-seat>',
+  },
+};
+const SEAT_WIDGET = widgetFixture("seat-ask");
 const OFFLINE_WIDGET = widgetFixture("offline-choice");
 const OFFLINE_REGISTRY = {
   "lf-offline-test": {
@@ -115,7 +120,7 @@ function fileRequests(page: Page, browserName: string): () => string[] {
 
 async function saysWhy(page: Page, control: Locator): Promise<boolean> {
   const by = await boxOf(control);
-  for (const tip of await page.getByText(COPY).filter({ visible: true }).all()) {
+  for (const tip of await page.locator(".lf-copy-tip:visible").all()) {
     const at = await tip.boundingBox();
     if (
       at &&
@@ -143,27 +148,101 @@ test("interactive export with a question reaches application presentation", asyn
   await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 
-test("an interactive export paints a widget-owned text box", async ({
-  isolatedSession: session,
-  page,
-  serve,
-}) => {
-  const served = await serve(QUESTION_PAGE);
-  await openExport(page, session, served.pageDir, "addition.html", {
-    missingBrowser: true,
-  });
-  const cell = page.locator("#jobs .lf-options-write");
-  const field = cell.locator("leaf-text");
-  const send = cell.locator(".lf-compose-submit");
-  await expect(field).toHaveAttribute("placeholder", "Something else…");
-  await expect(send).toHaveAttribute("aria-disabled", "true");
-  await expect(send).toHaveAttribute("data-lf-empty", "");
-  await expect(send).toBeHidden();
-  await field.click();
-  await expect(field).toHaveAttribute("placeholder", /^Something else… ⏎/);
-  await writeField(field, "Portrait sketch");
-  await expect(send).not.toHaveAttribute("data-lf-empty", "");
-});
+test(
+  "an export offers nothing it can't take, and says once under each open question",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, isolatedSession: session, serve }) => {
+    const asks = (id: string, name: string, body: string) =>
+      `<lf-group id="${id}-ask"><h2>${name}?</h2>${body}</lf-group>`;
+    const options = (id: string) =>
+      `<lf-options id="${id}"><lf-option id="${id}-barn" label="The barn">Holds eighty.</lf-option>` +
+      `<lf-option id="${id}-hall" label="The hall">Holds two hundred.</lf-option></lf-options>`;
+    const served = await serve(
+      leafPage(
+        "A supper",
+        `<h1>A supper</h1>` +
+          asks("venue", "Which venue", options("venue")) +
+          asks("day", "Which day", options("day")) +
+          asks(
+            "jobs",
+            "Who does each job",
+            `<lf-table id="jobs" answers="Ada, Ben"><table><thead><tr><th>Job</th></tr></thead>` +
+              `<tbody><tr id="soup" data-recommended="Ada"><th>Soup</th></tr>` +
+              `<tr id="bread"><th>Bread</th></tr></tbody></table></lf-table>`,
+          ) +
+          asks(
+            "light",
+            "How bright",
+            `<lf-playground id="light"><form>` +
+              `<label>Lamps <input id="lamps" type="range" name="lamps" max="20" value="15"></label>` +
+              `<footer><button>Use this light</button><button type="reset">Reset</button></footer>` +
+              `</form></lf-playground>`,
+          ) +
+          asks("place", "Which seat", `<lf-seat id="seat"></lf-seat>`) +
+          `<p>Doors open at <lf-suggestion id="doors"><lf-old>six</lf-old><lf-new>seven</lf-new></lf-suggestion>.</p>` +
+          `<lf-draft id="note"><pre>Bring a coat.</pre></lf-draft>` +
+          `<lf-board id="plan"><lf-column id="todo" label="To do"><lf-card id="chairs"><strong>Chairs</strong></lf-card></lf-column>` +
+          `<lf-column id="done" label="Done"></lf-column></lf-board>`,
+      ),
+      {
+        files: {
+          "page/registry.json": JSON.stringify(SEAT_REGISTRY),
+          "page/widgets/lf-seat.js": SEAT_WIDGET,
+        },
+      },
+    );
+    for (const [widget, verb, detail] of [
+      ["day", "choose", { value: ["day-hall"] }],
+      ["jobs", "mark", { row: "bread", answer: "Ben" }],
+    ] as const)
+      await served.postEvent({ kind: "action", revision: 1, widget, verb, detail });
+
+    const live = await browser.newPage();
+    await openExport(live, session, served.pageDir, "live.html");
+    const { page: still } = await openStatic(
+      browser,
+      session,
+      served.pageDir,
+      "still.html",
+    );
+    for (const [kind, page] of [
+      ["live", live],
+      ["still", still],
+    ] as const) {
+      // Each says it where its box or its send would stand, and the answered one doesn't.
+      expect(
+        await page
+          .getByText(NOT_LIVE)
+          .filter({ visible: true })
+          .evaluateAll((notes) =>
+            notes.map((note) => note.closest("lf-group")!.id.replace("-ask", "")),
+          ),
+        kind,
+      ).toEqual(["venue", "jobs", "light", "place"]);
+      // What it still shows to press works without Leaf, or is shut.
+      const offered = page
+        .locator("main")
+        .locator("button, input, textarea, leaf-text, [role=radio], [role=checkbox]")
+        .filter({ visible: true });
+      expect(
+        await offered.evaluateAll((all) =>
+          all.map((each) => each.id || each.textContent.trim()),
+        ),
+        kind,
+      ).toEqual(["lamps", "Reset"]);
+      await expect(page.locator("#day-hall .lf-picked")).toBeVisible();
+      await expect(page.locator("#day-barn .lf-picked")).toHaveCount(0);
+      await expect(page.locator("#bread .lf-picked")).toHaveCount(1);
+      await expect(page.locator("#doors")).toContainText("seven");
+      await expect(page.locator("#note")).toContainText("Bring a coat.");
+    }
+    const lamps = live.locator("#lamps");
+    await lamps.press("End");
+    await expect(lamps).toHaveValue("20");
+    await live.getByRole("button", { name: "Reset" }).click();
+    await expect(lamps).toHaveValue("15");
+  },
+);
 
 test("exported workspace tabs open new evidence below the pinned strip", async ({
   browser,
@@ -293,7 +372,9 @@ test("interactive export runs captured local behavior without a host", async ({
   await page.locator("#jump").click();
   expect(page.url().endsWith("#destination")).toBe(true);
   await expect(widget.locator("#choose")).toBeDisabled();
-  await widget.locator("#force-attempt").click();
+  const force = widget.locator("#force-attempt");
+  await force.click();
+  expect(await saysWhy(page, force)).toBe(true);
   await expect(widget.locator("#attempt-results")).toHaveText("unrecorded,unrecorded");
   await expect(widget.locator("#choice")).toHaveText("chosen");
   expect(
@@ -421,7 +502,7 @@ test("a copy's forms keep their words and say how to answer", async ({
       `<h1>Forms in a copy</h1>` +
         `<lf-group id="ask"><h2>Which venue?</h2><lf-playground id="venue">` +
         `<form><label id="note">Note <input type="text" name="note"></label><button>Send my answer</button></form>` +
-        `<output name="summary">Book it.</output></lf-playground></lf-group>` +
+        `</lf-playground></lf-group>` +
         `<form id="food"><input type="hidden" name="year" value="2027">` +
         `<label>Diet <input name="method"></label><label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>` +
         `<form id="find"><label>Find <input name="find"></label></form>` +
@@ -458,12 +539,10 @@ test("a copy's forms keep their words and say how to answer", async ({
       await lunch.check();
     }
     for (const field of [note, find, diet]) await field.press("Enter");
-    for (const selector of ["#venue form button", "#food button"]) {
-      const button = page.locator(selector).first();
-      await button.click({ force: true });
-      await expect(button).toBeDisabled();
-      expect(await saysWhy(page, button), `${kind}: ${selector}`).toBe(true);
-    }
+    const button = page.locator("#food button");
+    await button.click({ force: true });
+    await expect(button).toBeDisabled();
+    expect(await saysWhy(page, button), kind).toBe(true);
     await page.locator("#elsewhere input").fill("barn");
     for (const field of [note, diet, find])
       await expect(field).toHaveValue(runtime ? "Nut allergy" : "");
@@ -525,9 +604,6 @@ test("a control that only a script answers is shut and says why in a copy", asyn
     leafPage(
       "Controls in a copy",
       `<h1>Controls in a copy</h1>` +
-        `<lf-group id="ask"><h2>Which venue?</h2><lf-options id="venue">` +
-        `<lf-option id="barn" label="The barn">Holds eighty.</lf-option>` +
-        `<lf-option id="hall" label="The hall">Holds two hundred.</lf-option></lf-options></lf-group>` +
         `<p><button id="toss" type="button">Toss a coin</button></p>` +
         `<p><label>Heads <input id="heads" type="range" max="20" value="15"></label></p>` +
         `<p><label>Lunch <input id="lunch" type="checkbox"></label></p>` +
@@ -541,28 +617,16 @@ test("a control that only a script answers is shut and says why in a copy", asyn
         `<dialog id="editor"><form><label>Title <input id="title"></label>` +
         `<button id="save">Save</button><button id="cancel" formmethod="dialog">Cancel</button></form>` +
         `<form method="dialog"><button id="close">Close</button></form></dialog>` +
-        `<p><a id="top" role="button" href="#ask">Back to the question</a></p>` +
+        `<p><a id="top" role="button" href="#toss">Back to the coin</a></p>` +
         `<form action="https://example.com/search"><label>Search <input id="q" name="q"></label>` +
         `<button id="search">Search</button></form>`,
     ),
   );
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "venue",
-    verb: "choose",
-    detail: { value: ["barn"] },
-  });
   const { page } = await openStatic(browser, session, served.pageDir, "copy.html");
 
-  const mark = page.locator("#hall > [role=checkbox]");
-  const shut = [
-    mark,
-    page.locator("#venue leaf-text"),
-    ..."toss heads lunch one two coin name"
-      .split(" ")
-      .map((id) => page.locator(`#${id}`)),
-  ];
+  const shut = "toss heads lunch one two coin name"
+    .split(" ")
+    .map((id) => page.locator(`#${id}`));
   const scrollH = () => page.evaluate(() => document.documentElement.scrollHeight);
   const height = await scrollH();
   for (const control of shut) {
@@ -597,15 +661,9 @@ test("a control that only a script answers is shut and says why in a copy", asyn
   await expect(page.locator("#coin")).toHaveValue("Dime");
   await expect(page.locator("#name")).toHaveValue("Ada");
 
-  await page.locator("#hall").getByText("Holds two hundred.").click();
-  await page.mouse.move(0, 0);
-  expect(await saysWhy(page, mark)).toBe(true);
-
   const opacity = (loc: Locator) =>
     loc.evaluate((el) => Number(getComputedStyle(el).opacity));
-  expect(await opacity(mark)).toBeLessThan(1);
   expect(await opacity(page.locator("#toss"))).toBeLessThan(1);
-  expect(await opacity(page.locator("#barn > [role=checkbox]"))).toBe(1);
 
   await page.locator("#more").click();
   await expect(page.locator("#extra")).toBeVisible();
@@ -1864,10 +1922,7 @@ test("an interactive export gates thread actions and comment affordances", async
   await expect(page.locator("lf-diff button[aria-label^='Comment on']")).toHaveCount(0);
 
   const workspace = page.locator("#workspace");
-  const box = workspace.getByRole("textbox", { name: "New conversation" });
-  await writeField(box, "Offline thought");
-  await workspace.getByRole("button", { name: "Start conversation" }).click();
-  await rendered(page);
   await expect(workspace.locator(".thread-row")).toHaveCount(0);
-  await expect(box).toHaveValue("Offline thought");
+  await expect(workspace.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator(".lf-visual-action")).toHaveCount(0);
 });

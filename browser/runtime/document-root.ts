@@ -374,7 +374,7 @@ const ChromeRoot = Html.component({
         LinkPreview(h, {}),
         WordsPreview(h, {}),
         CommentNotes(h, {}),
-        VisualActions(h, {}),
+        h.reads.hostAvailable ? VisualActions(h, {}) : null,
         DrawKeys(h, {}),
         AnnotationLayerKeys(h, {}),
         ReturnToThreadKeys(h, {}),

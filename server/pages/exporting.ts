@@ -574,6 +574,7 @@ const composeOffline = (options: {
     delivery: {
       address,
       inlineStylesheet: inliner.stylesheet,
+      htmlAttributes: { "data-lf-readonly": "" },
       head: pageFileFetchScript(embeddedResources),
       importMap: { imports },
       runtime: runtimeSettings(payload, {

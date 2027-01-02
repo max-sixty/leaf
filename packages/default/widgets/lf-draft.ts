@@ -1062,12 +1062,13 @@ export const Draft = Html.component({
       // The draft's source as a Markdown file, which a quoted draft doesn't give.
       report: (model, props) => ({
         outputs: {
-          text: props.readonly
-            ? undefined
-            : {
-                name: `${props.id ?? ""}.md`,
-                text: model.held ?? model.submitted ?? readingOf(props.state).saved,
-              },
+          text:
+            props.readonly && !props.exported
+              ? undefined
+              : {
+                  name: `${props.id ?? ""}.md`,
+                  text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+                },
         },
       }),
     },

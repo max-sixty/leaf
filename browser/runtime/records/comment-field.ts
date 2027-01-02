@@ -75,7 +75,7 @@ import {
 } from "/vendor/effect.js";
 import { Atom } from "/vendor/effect.js";
 import { capitalized, counted } from "../lib/text-format.js";
-import { keepsFocus, registered } from "../lib/effect-helpers.js";
+import { contents, keepsFocus, registered } from "../lib/effect-helpers.js";
 import { buttonView, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../shared/tooltip.js";
 import { closestAcross } from "../shared/shadow-tree.js";
@@ -126,6 +126,7 @@ import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.j
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followBoxGrowth, readBoxPlace } from "./thread/reply-landing.js";
 import { leaveBox } from "./thread/landing.js";
+import { HostAvailable } from "../state/context.js";
 import { errorOver, Errors, errorsAtom } from "../transport/errors.js";
 import type { RaisedError } from "../transport/errors.js";
 import { Notifications, NOTICE_PRESS } from "../transport/notifications.js";
@@ -1647,7 +1648,7 @@ const WidgetFieldEvents = UiSchema.TaggedEnum({
  *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
  *  save Command of its own. A send of a box holding only space says it holds nothing. It
  *  wears a comment box's border and ring, which `framed: false` leaves to a box the
- *  package draws round it.
+ *  package draws round it. An exported page, which takes no words, draws none.
  *
  *  What a package draws in `options`, choices that go along with the words, opens in a row
  *  under the field from a ⋯ before Send (field-options.ts). The package keeps what the user
@@ -1672,6 +1673,7 @@ export const WidgetField = Html.component({
         unit: props.unit,
       }),
     },
+    hostAvailable: HostAvailable,
   },
 }).make({
   init: () => ({ opened: null }),
@@ -1700,6 +1702,7 @@ export const WidgetField = Html.component({
   },
   view: (h, { opened }) => {
     const { widget, verb, unit, framed = true, chosen, ...props } = h.props;
+    if (!h.reads.hostAvailable) return contents(h, []);
     const draft = widgetDraft(widget, verb, unit);
     const words = h.id("words");
     const row = h.id("options");

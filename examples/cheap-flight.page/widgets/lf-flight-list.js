@@ -52,7 +52,7 @@ export default Html.component({
               value: id,
               label: name,
             })),
-            disabled: !props.state?.book.available,
+            disabled: !props.state?.book.available && !props.exported,
           },
         },
       }),
@@ -80,9 +80,11 @@ export default Html.component({
     },
   },
   view: (h, model) => {
-    const { plans, state } = h.props;
+    const { plans, state, exported } = h.props;
     const [trying, booked] = [shown(model, h.props), bookedIn(h.props)];
     const can = Boolean(state?.book.available);
+    // In an exported page the user can try each flight and can't book one.
+    const tries = can || exported;
     const flights = flightsOf(h.props);
     const rows = [
       ...flights.map(({ id, name }) => ({
@@ -90,7 +92,7 @@ export default Html.component({
         title: `Try the ${name}`,
         message: Message.Tried({ id }),
         answer: true,
-        when: can,
+        when: tries,
       })),
       {
         id: "flight.book",
@@ -101,7 +103,7 @@ export default Html.component({
       },
     ];
     return withKeys(h, { title: "Flights", rows }, (keys) =>
-      renderHost(h, (root) =>
+      renderHost(h, (root, placeNote) =>
         root.children(
           radioGroup(h, {
             label: "Flights",
@@ -109,7 +111,7 @@ export default Html.component({
             items: flights,
             value: ({ id }) => id,
             checked: ({ id }) => id === trying,
-            disabled: !can,
+            disabled: !tries,
             onPick: ({ id }) => Message.Tried({ id }),
             render: (button, flight) =>
               itemMarks(button, flight.id, plans.origin, {
@@ -131,13 +133,17 @@ export default Html.component({
                     ),
                 ),
           }),
-          buttonView(h, "commit", "book", undefined, { key: "book" }, (press) =>
-            keys
-              .control(press, "flight.book")
-              .attr("disabled", !can || trying === booked ? "" : undefined)
-              .on("click", Message.Booked())
-              .children(booked && trying === booked ? "Booked" : "Book this flight"),
-          ),
+          exported && !booked
+            ? placeNote()
+            : buttonView(h, "commit", "book", undefined, { key: "book" }, (press) =>
+                keys
+                  .control(press, "flight.book")
+                  .attr("disabled", !can || trying === booked ? "" : undefined)
+                  .on("click", Message.Booked())
+                  .children(
+                    booked && trying === booked ? "Booked" : "Book this flight",
+                  ),
+              ),
         ),
       ),
     );

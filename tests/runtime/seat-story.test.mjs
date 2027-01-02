@@ -30,6 +30,9 @@ const makeExt = (stateValue = "idle", inputFailed = false) =>
     recorded: null,
     settlement: null,
     activeView: undefined,
+    exported: false,
+    records: true,
+    notLive: false,
     data: Object.freeze({ id: "local-1", scope: "page" }),
     standIn: undefined,
     inputFailed,
@@ -43,6 +46,7 @@ const makeRoot = (ext) => ({
   widget: { data: ext.data, standIn: undefined, refusal: null },
   quiet: "",
   failure: null,
+  notLive: false,
 });
 
 test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, and hold subscriptions", () => {
@@ -51,6 +55,7 @@ test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, and hol
     attrs: ext.node.attrs,
     children: ext.authoredChildren,
     readonly: false,
+    exported: false,
     surface: "page",
     state: ext.state,
     ...ext.data,

@@ -4,7 +4,7 @@
  * alternatives.
  *
  * Which options take a press is read from what the view drew: a mark that takes one is
- * the part `press`, and a quoted group (`data-lf-readonly`) and paper have none, so no
+ * the part `press`, and a quoted group, an exported page (`data-lf-readonly`) and paper have none, so no
  * rule here asks where a group stands. A rule names an option's own parts and the
  * author's own children with a child selector, so it misses a question nested in an
  * option. */

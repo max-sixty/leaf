@@ -1608,6 +1608,10 @@ const { props: playgroundProps, RecordAction } = widgetContract<LfPlayground>();
 const Props = Schema.Struct(playgroundProps);
 type Props = typeof Props.Type;
 
+/** Whether the playground is only a picture of itself, as where a page quotes it. One in
+ *  an exported page sends nothing, and its settings still change what it shows. */
+const isQuoted = ({ readonly, exported }: Props) => Boolean(readonly && !exported);
+
 const tunedIn = (state: Props["state"]): Settings => {
   const { values, scripted } = state?.tune?.detail ?? {};
   return isRecord(values) ? settingsWith(values, scripted) : {};
@@ -1777,7 +1781,7 @@ export const PlaygroundLogged = Kept.atom({
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
 const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) =>
-  props.readonly || !props.id
+  isQuoted(props) || !props.id
     ? []
     : [
         PlaygroundMine.set(props, held?.mine),
@@ -2077,7 +2081,7 @@ export const Playground = Html.component({
       set($, $.model, { ...only($.model.mine, (each) => each !== name), ...had }),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
-      if (props.readonly) return $;
+      if (isQuoted(props)) return $;
       const sets = settingsOf(query, model.fields);
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
@@ -2190,11 +2194,11 @@ export const Playground = Html.component({
       [JSON.stringify(tunedIn(props.state)), Boolean(props.state?.tune?.available)],
       () => Stream.make(Message.ReadLog()),
     ),
-    !props.readonly && model.unsent && leaving,
+    !isQuoted(props) && model.unsent && leaving,
   ],
   view: (h, model) => {
     const { props } = h;
-    const interactive = !props.readonly;
+    const interactive = !isQuoted(props);
     const {
       submits,
       sent: sending,
@@ -2242,11 +2246,17 @@ export const Playground = Html.component({
           "data-lf-playground-would": wouldBe(node),
         },
       });
+    // An exported page shows only the button the user sent by, as the record of it, and
+    // where none was, the note. The others stay, hidden, since they say which form is
+    // sent, and the page's own script may reach for one.
+    let note: ReturnType<Parameters<Parameters<typeof renderHost<Msg, any>>[1]>[1]> =
+      null;
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return renderSource(h, node, {
+      const button = renderSource(h, node, {
         attrs: {
+          hidden: props.exported && !state ? true : undefined,
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
           ...sentAttrs(Boolean(state)),
@@ -2260,6 +2270,7 @@ export const Playground = Html.component({
           ...(laidOut && { class: buttonFace("commit", node.attrs.class) }),
         },
       });
+      return node === submits[0] && note ? contents(h, [note, button]) : button;
     };
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
@@ -2506,7 +2517,9 @@ export const Playground = Html.component({
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
-        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
+        return laidOut && !props.exported
+          ? drawSaid(node)
+          : renderSource(h, node, { attrs });
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];
@@ -2545,7 +2558,7 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const titles = submits.map((node, button) => ({
+    const titles = (props.readonly ? [] : submits).map((node, button) => ({
       title: model.buttons[button]?.says ?? sourceText(node).trim(),
     }));
     const digits = answerDigits(titles);
@@ -2590,7 +2603,8 @@ export const Playground = Html.component({
       selectedAt,
       aimed,
     };
-    return renderHost(h, (root) => {
+    return renderHost(h, (root, placeNote) => {
+      note = placeNote();
       const box = root
         .ref(Root)
         .attrs({

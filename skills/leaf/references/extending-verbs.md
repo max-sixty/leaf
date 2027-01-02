@@ -19,10 +19,15 @@ next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
 presses. Any answer clears with `{ value: null }`, also before a pick after Done.
 
-**In a copy** made with `leaf page export --runtime`, `available` is false and an action
-records nothing. Where the reader of a copy should still try a control, such as a tick
-that changes a total, keep its value in `Kept` there and record it on the page. One held
-only in `Model` is lost at each reload.
+**In a copy** made with `leaf page export`, an action records nothing, so a widget with
+`verbs` gets `readonly` there and leaves out what the user would press to answer. Leaf ends
+each open question with "This page isn’t live." Where your send doesn't stand last, draw
+that note in its place: `renderHost(h, (root, placeNote) => …)` gives you `placeNote()`, to
+call as the view runs, which is null where no note is due.
+
+Where the reader of a copy made with `--runtime` should still try a control, such as a tick
+that changes a total, draw it where `exported` is true, keep its value in `Kept` there and
+record it on the page. One held only in `Model` is lost at each reload.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. Leave it out of an act that only records a form's

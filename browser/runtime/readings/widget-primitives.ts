@@ -14,6 +14,7 @@ import { type RenderedOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { objectRef, strictRef } from "../lib/effect-helpers.js";
 import type { View } from "effect/ui";
 import { failureView, reportFailure } from "../lib/failure.js";
+import { NOT_LIVE } from "../shared/copied-controls.js";
 import type { SourceElement } from "../state/page-source.js";
 import type { WidgetState } from "../../types/domain.js";
 import { SourceNodes, withSource } from "./authored-tree.js";
@@ -160,14 +161,15 @@ export const Leaf = Component.sharedKey({
  *  view and its failure view each draw (`renderHost`): the element's attributes (the
  *  author's and their inline style, recorded values and Leaf's marks), the Source it
  *  was drawn from with the data the widget draws from and its `standIn`, the
- *  provenance a listener hears before the drawing, and a failure that stands beside the
- *  drawing. */
+ *  provenance a listener hears before the drawing, a failure that stands beside the
+ *  drawing, and whether the widget asks an export's reader something they can't answer. */
 export type WidgetRoot = Readonly<{
   attrs: Readonly<Record<string, string>>;
   source: SourceElement;
   widget: NonNullable<RenderedOccurrence["widget"]>;
   quiet: string;
   failure: FailureBeside | null;
+  notLive: boolean;
 }>;
 
 export const WidgetRootRef = objectRef<WidgetRoot>();
@@ -227,21 +229,36 @@ const RootStands = Component.define({
   update: {},
 });
 
+/** What an exported page says where it can't take what the reader would do. */
+const notLive = <Msg>(h: Html.H<Msg>) =>
+  h.p
+    .key("lf-not-live")
+    .class("lf-ui lf-not-live")
+    .attr("data-lf-gen", "1")
+    .children(NOT_LIVE);
+
 /** Draws a widget's own `<tag>` from what Leaf computes for it (`WidgetRoot`, the
  *  `root` prop): `view` gets the element with Leaf's attributes and the provenance a
  *  listener hears first, and adds the widget's own attributes, class, style, handlers,
  *  Mount and children. The author's inline style stands after the widget's own, so a
  *  declaration the author wrote wins; a failure the widget states stands in a box after
  *  what `view` draws; and an element its attributes make a reading region's body or
- *  bound holds that region (readings/reading-regions.js, `ReadingRegions`). A component
- *  drawn with no `root`, as a story draws one, draws a `div`. */
+ *  bound holds that region (readings/reading-regions.js, `ReadingRegions`).
+ *
+ *  In an exported page, an open question ends in a note that the page isn't live. A
+ *  widget whose send stands elsewhere takes the note from `placeNote`, `view`'s second
+ *  argument, called as `view` runs, and draws it there; it is null where there is no
+ *  such question. A component drawn with no `root`, as a story draws one, draws a `div`. */
 export const renderHost = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   h: Html.H<Msg>,
-  view: (root: Html.Element<Msg, never, Html.Events, HTMLElement>) => B,
+  view: (
+    root: Html.Element<Msg, never, Html.Events, HTMLElement>,
+    placeNote: () => ReturnType<typeof notLive<Msg>> | null,
+  ) => B,
 ) => {
   const root = (h.props as { readonly root?: WidgetRoot } | undefined)?.root;
   // Both branches carry what the drawing requires to the widget's own requirements.
-  if (!root) return view(h.div as never);
+  if (!root) return view(h.div as never, () => null);
   const { style: authoredStyle, ...attrs } = root.attrs;
   const quiet = srOnly(h, root.quiet);
   const element = withSource(
@@ -252,10 +269,16 @@ export const renderHost = <Msg, B extends Html.Element<Msg, any, any, any, any>>
     root.widget,
   );
   const region = regionArgs(root.attrs);
+  let note = root.notLive ? notLive(h) : null;
   // The widget's view runs in the widget's own view, so what it throws fails the
   // widget; only the region's part is applied in `ReadingRegions`'s.
   let drawn: Html.Element<Msg, View.Requirements<B>, any, any, any> = view(
     element.children(RootStands(h, { key: "lf-root" }), quiet),
+    () => {
+      const placed = note;
+      note = null;
+      return placed;
+    },
   );
   if (!(drawn instanceof Html.Element))
     throw new TypeError(
@@ -265,6 +288,7 @@ export const renderHost = <Msg, B extends Html.Element<Msg, any, any, any, any>>
   const own = drawn.elementAttrs.style;
   if (authoredStyle !== undefined)
     drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);
+  if (note) drawn = drawn.children(note);
   if (root.failure)
     drawn = drawn.children(
       failureView(h, root.source.tag, root.failure.reason, {
@@ -289,7 +313,12 @@ export const widgetProps = {
   attrs: objectRef<Readonly<Record<string, string>>>(),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
+  // Whether the user can't act on the widget, as where a page quotes it, or in an
+  // exported page if the widget has `verbs`.
   readonly: Schema.optional(Schema.Boolean),
+  // Whether the page is an exported one. Nothing there is recorded or sent, and what the
+  // widget does by itself, such as trying a setting, still works.
+  exported: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),

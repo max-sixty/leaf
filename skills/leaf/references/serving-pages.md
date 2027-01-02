@@ -7,14 +7,15 @@ keyed URL from `leaf server start`. Run `leaf server start --help` or
 ## Copies
 
 `leaf page export <page> -o <file>` bundles the page into one standalone HTML file. It
-does not follow the live page, records no new answers, and cannot export a page with a
-live sample.
+does not follow the live page, takes no answers, and cannot export a page with a live
+sample. A question's options read as content there, with its picks marked, and "This page
+isn’t live." stands under each one still open.
 
-- **Default export**: carries no script, locks interactive controls, and expands every tab
-  and deck card sequentially so everything reads in one scroll.
+- **Default export**: carries no script, locks the controls that need one, and expands every
+  tab and deck card sequentially so everything reads in one scroll.
 - **`--runtime`** (~5 MB): when the reader should operate client-side controls (such as
   plain HTML controls or playgrounds) in a real browser, add `--runtime` rather than
-  writing a separate file; Leaf's own choices stay locked.
+  writing a separate file.
 - **iPhone preview caveat**: iOS file previews block scripts without triggering
   `<noscript>` or `@media (scripting: none)`, and prompt on in-page links. A `--runtime`
   file loses its widgets and images there, and a default export keeps them but locks its

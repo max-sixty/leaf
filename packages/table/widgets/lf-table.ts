@@ -472,35 +472,49 @@ export const Table = Html.component({
     const mark = (keys: WidgetKeys, row: Row, answer: string) => {
       const recommended = row.recommended === answer;
       const picked = row.ruling === answer;
-      return h.td
+      const cell = h.td
         .key(`lf-table:${answer}`)
         .class("lf-table-answer")
         .attr("data-lf-gen", "1")
-        .attr("data-lf-answer", answer)
-        .children(
+        .attr("data-lf-answer", answer);
+      if (readonly)
+        return cell.children(
           h.span
-            .attrs(controlAttributes("span", "lf-table-mark"))
-            .attr("role", "radio")
-            .attr("aria-checked", picked ? "true" : "false")
-            .attr(
-              "aria-label",
-              `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
-            )
-            .attr("title", picked && delivered ? "Delivered" : undefined)
-            .attr("aria-disabled", takes ? undefined : "true")
-            .on("click", TableMessage.Answered({ row: row.id, answer }))
+            .class(`lf-table-read${recommended ? " lf-recommended" : ""}`)
             .children(
               picked
-                ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
+                ? symbolSvg(h, "check", "lf-picked")
+                    .attr("role", "img")
+                    .attr("aria-label", `${answer}: ${row.name}`)
+                    .attr("aria-hidden", undefined)
                 : null,
-              takes && row === stop && recommended && row.stands === "left"
-                ? keys.badge(h.kbd, "table.agree")
-                : null,
-              h.span
-                .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
-                .children(answer),
+              h.span.class("lf-table-word").children(answer),
             ),
         );
+      return cell.children(
+        h.span
+          .attrs(controlAttributes("span", "lf-table-mark"))
+          .attr("role", "radio")
+          .attr("aria-checked", picked ? "true" : "false")
+          .attr(
+            "aria-label",
+            `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
+          )
+          .attr("title", picked && delivered ? "Delivered" : undefined)
+          .attr("aria-disabled", takes ? undefined : "true")
+          .on("click", TableMessage.Answered({ row: row.id, answer }))
+          .children(
+            picked
+              ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
+              : null,
+            takes && row === stop && recommended && row.stands === "left"
+              ? keys.badge(h.kbd, "table.agree")
+              : null,
+            h.span
+              .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
+              .children(answer),
+          ),
+      );
     };
 
     const nameOf = (keys: WidgetKeys, answer: string, index: number) =>

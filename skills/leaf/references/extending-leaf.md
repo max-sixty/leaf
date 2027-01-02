@@ -127,7 +127,10 @@ No check reports these mistakes:
   theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them in a
   `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.readonly`**, which is true where a page quotes the widget as an
-  example. Its buttons would look live there and record nothing.
+  example, and in an exported page if the widget has `verbs`. Its buttons would look live
+  there and record nothing, so draw what stands without them. `h.props.exported` is true in
+  any exported page: a widget that starts threads leaves its box out there, and one that also
+  works by itself keeps that part (`extending-verbs.md`, "In a copy").
 - **Set a field's words with `.value(words)`.** `.attr("value", …)` sets no `textarea`,
   nor a field that the user has typed in.
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
@@ -312,7 +315,7 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
-`data-lf-said`. A printed page leaves out a control, and an exported copy grays it. Where a
+`data-lf-said`. A printed page leaves out a control, and a default export grays it. Where a
 button's words are the name of something the widget shows, as in a list of tables whose
 names open them, give the button `data-lf-echo`, which prints the name and keeps it dark in
 a copy. `data-lf-said` does that too.

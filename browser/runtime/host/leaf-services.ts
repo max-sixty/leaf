@@ -41,11 +41,12 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
-import { DocumentConfig, serverReachable } from "../state/context.js";
+import { runtimeAtoms, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { scopeNaming, type WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
 import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
+import { shutPressed } from "../shared/copied-controls.js";
 import { exceptionError } from "../shared/exception.js";
 
 /** What became of a recorded gesture. */
@@ -314,6 +315,14 @@ const delivered = (sent: () => Promise<unknown> | null | undefined) =>
     return event ? "admitted" : event === null ? "refused" : "unrecorded";
   });
 
+/** Whether the page can take what a widget asks it to record or send. An exported page
+ *  can't, and says so at the button pressed. */
+const taking = Effect.map(AtomRegistry.AtomRegistry, (registry) => () => {
+  const taken = registry.get(runtimeAtoms.hostAvailable);
+  if (!taken) shutPressed();
+  return taken;
+});
+
 /** Open a thread, at its reply box or one of its messages where asked, for a widget or
  *  for the chrome (annotations/comment-notes.js). */
 export const openThreadLayer = OpenThread.toLayer(
@@ -504,7 +513,6 @@ export const leafServicesLayer = (
   LeafServices | PressMark,
   never,
   | AtomRegistry.AtomRegistry
-  | DocumentConfig
   | Notifications
   | ThreadActions
   | CommandDispatch
@@ -516,9 +524,10 @@ export const leafServicesLayer = (
     ComposeThread.toLayer(
       Effect.gen(function* () {
         const threads = yield* ThreadActions;
+        const taken = yield* taking;
         return ({ item }) =>
           Effect.sync(() => {
-            threads.composeThread(identity, item);
+            if (taken()) threads.composeThread(identity, item);
           });
       }),
     ),
@@ -533,11 +542,11 @@ export const leafServicesLayer = (
     ),
     ThreadAction.toLayer(
       Effect.gen(function* () {
-        const config = yield* DocumentConfig;
         const threads = yield* ThreadActions;
+        const taken = yield* taking;
         return ({ action }) =>
           delivered(() => {
-            if (config.offlineInteractive) return null;
+            if (!taken()) return null;
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor as Anchor | undefined;
@@ -587,9 +596,10 @@ export const leafServicesLayer = (
     RecordAction.toLayer(
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
+        const taken = yield* taking;
         return (action) => {
           const dispatch = (sent?: { attempt: string | undefined; wrote: Wrote }) => {
-            if (!identity.id) return null;
+            if (!identity.id || !taken()) return null;
             return commandDispatch.recordWidgetAction(
               identity,
               stripUndefined({ ...action, ...sent }) as Parameters<
@@ -629,9 +639,10 @@ export const leafServicesLayer = (
     UndoAction.toLayer(
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
+        const taken = yield* taking;
         return (args) =>
           delivered(() => {
-            if (!identity.id) return null;
+            if (!identity.id || !taken()) return null;
             return commandDispatch.takeBackWidgetAction(
               identity,
               stripUndefined(args) as Parameters<

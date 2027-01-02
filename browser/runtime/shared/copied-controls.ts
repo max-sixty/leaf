@@ -4,14 +4,16 @@ import { actionClass } from "./control-faces.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { openRoot } from "./shadow-tree.js";
 
-const COPY =
-  "This is a copy, so its controls and its links to files don’t work. To answer, or to ask for a file, reply to the message it came with.";
+/** What an exported page says where it can't take an answer: the maintainer's words, over
+ *  any that say who sent the file or how to respond to it. */
+export const NOT_LIVE = "This page isn’t live.";
 
 // What closes the dialog it stands in, by the browser alone.
 const DISMISSES = "dialog form[method=dialog i] *, dialog form [formmethod=dialog i]";
 
-// What the browser itself answers is left out.
-const IDLE = `:is(button:not([role]), input:not([type=hidden]), select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor], ${DISMISSES})`;
+// What the browser itself answers is left out. An invoker command of the page's own
+// (`--set`) needs the script that hears it.
+const IDLE = `:is(button:not([role]), input:not([type=hidden]), select, textarea, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor]:not([command^="--"]), ${DISMISSES})`;
 
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
@@ -23,9 +25,6 @@ sheet.replaceSync(`
   [data-lf-shut]:not([type=radio][checked]) { opacity: 0.5; }
   [data-lf-shut]:is(label, [data-lf-said], [data-lf-echo], .${actionClass("row")}, [type=checkbox][checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
   label:has([data-lf-shut]:disabled) { color: var(--lf-muted) !important; }
-  [data-lf-focus-face=""]:has([data-lf-focus-face="control"][data-lf-shut]:not([aria-checked="true"])) {
-    background-color: var(--lf-chip) !important;
-  }
   [data-lf-shut]:hover,
   :is([data-lf-shut]:focus, :focus > [data-lf-shut]):not(:has([data-lf-shut]:hover) *) {
     anchor-name: --lf-shut;
@@ -57,15 +56,14 @@ function shut(control: HTMLElement): void {
   if (!layer.lastElementChild?.matches(".lf-copy-tip")) {
     const tip = document.createElement("div");
     tip.className = "lf-copy-tip lf-preview-face";
-    tip.textContent = COPY;
+    tip.textContent = NOT_LIVE;
     layer.append(tip);
   }
   if (!tree.adoptedStyleSheets.includes(sheet))
     tree.adoptedStyleSheets = [...tree.adoptedStyleSheets, sheet];
   control.setAttribute("data-lf-shut", "");
-  control.setAttribute("aria-description", COPY);
+  control.setAttribute("aria-description", NOT_LIVE);
   setAttrIfChanged(control, "aria-disabled", "true");
-  control.closest('[data-lf-focus-face=""]')?.setAttribute("tabindex", "-1");
   if (control.tabIndex < 0) control.tabIndex = 0;
   if (control.matches("input:not(:read-write)")) {
     const field = control as HTMLInputElement;
@@ -118,23 +116,18 @@ export function shutUnsent(event: SubmitEvent): void {
   if (submitter) shut(submitter);
 }
 
-/** Shuts an asking widget's control as the reader points at it, in a copy that runs
- *  scripts, where the widget draws its controls again. */
-export function shutUnanswered({ target }: Event): void {
-  const control = (target as Element).closest<HTMLElement>(
-    '[data-lf-question] [aria-disabled="true"]:not([data-lf-shut])',
-  );
-  if (control) shut(control);
+/** Shuts the button whose press asked Leaf to record or send something, which a widget may
+ *  still draw in a copy that runs scripts. The press leaves it under the pointer or holding
+ *  the focus. */
+export function shutPressed(): void {
+  const buttons = document.querySelectorAll<HTMLElement>("button, [role=button]");
+  for (const button of buttons) if (button.matches(":hover, :focus")) shut(button);
 }
 
 export function shutControls(tree: Document | ShadowRoot): void {
-  // The box a `leaf-text` stands in is the control the reader sees, so its host says why.
-  if (tree instanceof ShadowRoot && tree.host.localName === "leaf-text")
-    tree.querySelector("textarea")?.toggleAttribute("readonly", true);
-  else
-    for (const control of tree.querySelectorAll<HTMLInputElement>(IDLE)) {
-      const { form } = control;
-      const by = control.matches("button") ? [control] : [...(form?.elements ?? [])];
-      if (!form || !by.some((sender) => sends(form, sender))) shut(control);
-    }
+  for (const control of tree.querySelectorAll<HTMLInputElement>(IDLE)) {
+    const { form } = control;
+    const by = control.matches("button") ? [control] : [...(form?.elements ?? [])];
+    if (!form || !by.some((sender) => sends(form, sender))) shut(control);
+  }
 }

@@ -8,7 +8,7 @@ import { Notifications } from "../transport/notifications.js";
  *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
  *  save Command of its own. A send of a box holding only space says it holds nothing. It
  *  wears a comment box's border and ring, which `framed: false` leaves to a box the
- *  package draws round it.
+ *  package draws round it. An exported page, which takes no words, draws none.
  *
  *  What a package draws in `options`, choices that go along with the words, opens in a row
  *  under the field from a ⋯ before Send (field-options.ts). The package keeps what the user

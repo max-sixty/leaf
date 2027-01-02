@@ -590,7 +590,7 @@ const OpenItems = Html.component({
         : $.run(OpenItemsKept.set($.props, "all"));
     },
     SetFilter: ($, { filter }) => {
-      if ($.props.readonly) return $;
+      if ($.props.readonly && !$.props.exported) return $;
       const next: FilterValue = isFilter(filter) ? filter : "all";
       return next === $.reads.filter ? $ : $.run(OpenItemsKept.set($.props, next));
     },
@@ -647,12 +647,14 @@ const OpenItems = Html.component({
       $.run(FocusAfter.make({ target: focusNext }).pipe(Command.asNoop)),
   },
   view: (h) => {
-    const { readonly, state, id: widgetId } = h.props;
+    const { readonly, exported, state, id: widgetId } = h.props;
+    // In an exported page the filter and the links to the page's own places still work.
+    const quoted = Boolean(readonly && !exported);
     const { phase, decisions, recommended, waitingQuestions } = h.reads.work;
     const forLabels = h.reads.refs;
     const filter = h.reads.filter;
-    const canDismiss = !readonly && Boolean(state?.dismiss?.available);
-    const canAct = !readonly && Boolean(state?.act?.available);
+    const canDismiss = Boolean(state?.dismiss?.available);
+    const canAct = Boolean(state?.act?.available);
     const {
       activeCalls,
       activeProposals,
@@ -691,6 +693,7 @@ const OpenItems = Html.component({
         onClick: Message;
       },
     ) => {
+      if (readonly) return null;
       const btn = h.button
         .attrs(buttonAttributes("word", "lf-oi-btn"))
         .attr("data-lf-oi-focus", opts.focusKey)
@@ -701,25 +704,27 @@ const OpenItems = Html.component({
     };
 
     const dismissPress = (item: string, label: string, focusNext: string) =>
-      buttonView(
-        h,
-        "symbol",
-        "lf-oi-symbol-press",
-        `Dismiss: ${label}`,
-        { key: `dismiss:${item}`, name: "Dismiss", action: "dismiss" },
-        (press) =>
-          press
-            .attr("data-lf-oi-focus", item)
-            .attr("disabled", canDismiss ? undefined : "")
-            .on(
-              "click",
-              Message.SetDismissed({
-                items: [{ item, label }],
-                dismissed: true,
-                focusNext,
-              }),
-            ),
-      );
+      readonly
+        ? null
+        : buttonView(
+            h,
+            "symbol",
+            "lf-oi-symbol-press",
+            `Dismiss: ${label}`,
+            { key: `dismiss:${item}`, name: "Dismiss", action: "dismiss" },
+            (press) =>
+              press
+                .attr("data-lf-oi-focus", item)
+                .attr("disabled", canDismiss ? undefined : "")
+                .on(
+                  "click",
+                  Message.SetDismissed({
+                    items: [{ item, label }],
+                    dismissed: true,
+                    focusNext,
+                  }),
+                ),
+          );
 
     // A section's heading draws its symbol once. A row draws a mark only for what the
     // heading doesn't say: a task that runs, waits on someone or is held, a failed or
@@ -749,7 +754,7 @@ const OpenItems = Html.component({
         .attr("data-lf-echo", "")
         .attr("data-lf-hint", opts?.muted ? "" : undefined)
         .attr("data-lf-oi-focus", opts?.focusKey)
-        .attr("disabled", readonly ? "" : undefined)
+        .attr("disabled", quoted ? "" : undefined)
         .on("click", msg)
         .children(renderInline(h, title));
 
@@ -770,7 +775,7 @@ const OpenItems = Html.component({
             .attrs(buttonAttributes("row", "lf-oi-row-btn"))
             .attr("data-lf-echo", "")
             .attr("data-lf-oi-focus", opts.focusKey)
-            .attr("disabled", readonly ? "" : undefined)
+            .attr("disabled", quoted ? "" : undefined)
             .on("click", opts.onClick)
         : h.div.class("lf-oi-row");
       return holder
@@ -915,26 +920,30 @@ const OpenItems = Html.component({
         ],
         body: entry.summary ? renderInline(h, entry.summary) : null,
         actions: rec
-          ? h.button
-              .attrs(buttonAttributes("answer", "lf-oi-take"))
-              .attr("commandfor", rec.optionsId)
-              .attr("command", "--set")
-              .attr("value", rec.value)
-              .attr("disabled", readonly ? "" : undefined)
-              .on("click", Message.TookRec({ focusNext }))
-              .children(
-                h.span.class("lf-oi-take-prefix").children("Take:"),
-                h.span.class("lf-oi-take-label").children(rec.label),
-              )
+          ? readonly
+            ? h.span.class("lf-oi-take-label").children(rec.label)
+            : h.button
+                .attrs(buttonAttributes("answer", "lf-oi-take"))
+                .attr("commandfor", rec.optionsId)
+                .attr("command", "--set")
+                .attr("value", rec.value)
+                .on("click", Message.TookRec({ focusNext }))
+                .children(
+                  h.span.class("lf-oi-take-prefix").children("Take:"),
+                  h.span.class("lf-oi-take-label").children(rec.label),
+                )
           : h.span
               .class("lf-oi-cue")
               .attr("data-lf-oi-kind", "decision")
-              .children(entry.action, h.span.attr("aria-hidden", "true").children("→")),
+              .children(
+                readonly ? "Open" : entry.action,
+                h.span.attr("aria-hidden", "true").children("→"),
+              ),
       });
     };
 
     const bulkAction = (items: readonly (typeof ItemRef.Type)[], focusKey: string) =>
-      items.length > 1
+      items.length > 1 && !readonly
         ? {
             label: "Dismiss all",
             focusKey,
@@ -981,7 +990,7 @@ const OpenItems = Html.component({
                 items: ["all" as const, ...nonEmptyCategories],
                 value: (item) => item,
                 checked: (item) => activeFilter === item,
-                disabled: readonly,
+                disabled: quoted,
                 onPick: (item) => Message.SetFilter({ filter: item }),
                 render: (button, item) =>
                   item === "all"
@@ -1039,7 +1048,7 @@ const OpenItems = Html.component({
                     : null,
                   task?.time ? h.el("lf-age").attr("datetime", task.time) : null,
                 ),
-                undoable
+                undoable && !readonly
                   ? buttonView(
                       h,
                       "symbol",
@@ -1284,7 +1293,7 @@ const OpenItems = Html.component({
                             .children(String(totalDismissed)),
                         ),
                     ),
-                  allDismissedItems.length > 1
+                  allDismissedItems.length > 1 && !readonly
                     ? h.div.class("lf-oi-dismissed-head").children(
                         h.button
                           .attrs(buttonAttributes("inline", "lf-oi-bulk"))

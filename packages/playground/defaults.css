@@ -671,6 +671,11 @@ lf-playground[controls="rail"] {
     & > [data-lf-playground-submit] {
       white-space: normal;
     }
+    /* As wide as the button it stands for, so Reset keeps its place. */
+    & > .lf-not-live {
+      flex: 1;
+      white-space: nowrap;
+    }
     & > .lf-playground-more {
       display: contents;
 
@@ -685,7 +690,7 @@ lf-playground[controls="rail"] {
   }
   /* What the page writes after the buttons, such as what came of a press, stands under
    * them and stays in view with them. */
-  :where(footer > :not(button, input, output, .lf-playground-more)) {
+  :where(footer > :not(button, input, output, .lf-playground-more, .lf-not-live)) {
     order: 1;
     flex: 1 0 100%;
     box-sizing: border-box;

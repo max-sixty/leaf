@@ -156,6 +156,7 @@ const WorkspaceProps = Schema.Struct({
   counts: Schema.String,
   // The widget's own element, which the workspace draws (`renderHost`).
   root: widgetProps.root,
+  exported: widgetProps.exported,
 });
 const WorkspaceModel = Schema.Struct({
   mode: Mode,
@@ -389,9 +390,11 @@ export const ConversationWorkspace = Html.component({
               ),
             ReadingRegions(h, { key: "reader", view: reader }),
           ),
-          ConversationBox(h, {
-            onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },
-          }),
+          h.props.exported
+            ? null
+            : ConversationBox(h, {
+                onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },
+              }),
         ),
     );
   },
@@ -443,7 +446,9 @@ const ConversationWorkspaceWidget = Html.component({
   init: () => null,
   update: ($) => $.model,
   view: (h) =>
-    ConversationWorkspace(h, { props: { ...h.reads.index, root: h.props.root } }),
+    ConversationWorkspace(h, {
+      props: { ...h.reads.index, root: h.props.root, exported: h.props.exported },
+    }),
 });
 
 export default ConversationWorkspaceWidget;

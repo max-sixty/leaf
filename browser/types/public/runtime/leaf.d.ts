@@ -83,6 +83,7 @@ export declare const widgetContract: <Verbs>() => {
         attrs: Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>;
         children: Schema.optional<Schema.declare<readonly import("./leaf.js").SourceNode[], readonly import("./leaf.js").SourceNode[]>>;
         readonly: Schema.optional<Schema.Boolean>;
+        exported: Schema.optional<Schema.Boolean>;
         surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;
         scope: Schema.optional<Schema.String>;
         activeView: Schema.optional<Schema.NullOr<Schema.String>>;
@@ -92,12 +93,14 @@ export declare const widgetContract: <Verbs>() => {
             widget: NonNullable<import("./_internal/browser/runtime/base/ui-marks.js").RenderedOccurrence["widget"]>;
             quiet: string;
             failure: FailureBeside | null;
+            notLive: boolean;
         }>, Readonly<{
             attrs: Readonly<Record<string, string>>;
             source: import("./leaf.js").SourceElement;
             widget: NonNullable<import("./_internal/browser/runtime/base/ui-marks.js").RenderedOccurrence["widget"]>;
             quiet: string;
             failure: FailureBeside | null;
+            notLive: boolean;
         }>>>;
         state: Schema.optional<Schema.declare<StateOf<Verbs>, StateOf<Verbs>>>;
     };

@@ -162,6 +162,7 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
+import type { AtomRead } from "../base/state-atom.js";
 import type { WidgetState } from "../../types/domain.js";
 import { NO_READING, seatInput, type InputReading } from "./data.js";
 import {
@@ -170,6 +171,8 @@ import {
   type PressMark,
 } from "./leaf-services.js";
 import { WidgetOutlets } from "../records/thread/outlets.js";
+import { workAtom } from "../records/work/place.js";
+import { runtimeAtoms } from "../state/context.js";
 import { AnchorPlacement } from "../records/thread/anchor-placement.js";
 
 type WidgetHostBoxPhase = "loading" | "settled" | "failed";
@@ -254,6 +257,13 @@ type DerivedExternal = Readonly<{
   recorded: Readonly<Record<string, string | undefined>> | null;
   settlement: string | null;
   activeView: string | null | undefined;
+  // Whether the page is an exported one, which records nothing.
+  exported: boolean;
+  // Whether it records what the user does (`verbs`), so an exported page shows what stands
+  // and takes nothing, as where a page quotes it.
+  records: boolean;
+  // Whether it asks that reader something, which a note says they can't answer here.
+  notLive: boolean;
   // The widget's id, scope and input readings, as its props carry them, with the authored
   // body's words under `value` where no input supplies it. From these its module says what
   // its data holds for a key it hasn't drawn (`standIn`, state/widget-output.js, `StandIn`).
@@ -342,6 +352,9 @@ const widgetHostIdentity = (
   });
 };
 
+const asksStill = (get: AtomRead, id: string) =>
+  get(workAtom).unanswered.some((question) => question.id === `widget:${id}`);
+
 // One error the user is told for each reason an input fails, as a source that fails or
 // holds another contract, however many inputs fail for it: each failed input reads its
 // reason's member, which raises the error and tells the agent once, and the member's
@@ -411,6 +424,7 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
             : EMPTY_UNIT_ORIGINS;
         const { quietWords, originMarks } = originPresentation(origins, scope.kind);
         const settlement = settlementOf(get, node);
+        const exported = !node.inReadonly && !get(runtimeAtoms.hostAvailable);
 
         return Object.freeze({
           node,
@@ -421,6 +435,11 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
           recorded: recordedAttrsFor(tag, state),
           settlement: settlement?.outcome ?? null,
           activeView,
+          exported,
+          records: Boolean(decl?.verbs),
+          // A question set in a line of prose, such as a suggestion, takes no note: it
+          // has no box or send, and the note would break the sentence.
+          notLive: exported && !decl?.inline && asksStill(get, id),
           data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
           standIn: meta?.standIn,
           inputFailed,
@@ -1007,7 +1026,9 @@ const WidgetHostLoading = Html.component({
 // What the loading and failure views draw of the widget's `<tag>`: Leaf's attributes and
 // Source, without the provenance said before a drawing or a failure beside one.
 const viewRoot = (root: WidgetRoot): WidgetRoot =>
-  root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
+  root.quiet || root.failure || root.notLive
+    ? { ...root, quiet: "", failure: null, notLive: false }
+    : root;
 
 // While a widget loads, its authored children show as written, their frames without
 // their documents (`unloaded`), with every view but the one it opens on (`activeView`,
@@ -1034,7 +1055,8 @@ const drawLoadingAuthored = <Msg>(
 const widgetPropsOf = (ext: DerivedExternal) => ({
   attrs: ext.node.attrs,
   children: ext.authoredChildren,
-  readonly: Boolean(ext.node.inReadonly),
+  readonly: Boolean(ext.node.inReadonly) || (ext.exported && ext.records),
+  exported: ext.exported,
   surface: ext.scope.kind,
   ...(ext.state !== undefined && { state: ext.state }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
@@ -1388,6 +1410,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
         },
         quiet: ext.quietWords,
         failure: beside,
+        notLive: ext.notLive,
       };
       const { scope, id } = widgetHostIdentity(node, drawing);
       return WidgetOutlets(h, {

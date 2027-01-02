@@ -165,6 +165,21 @@ lf-table > table > tbody > tr,
 .lf-table-word {
   display: none;
 }
+/* Where the table takes no answer, a cell holds the pick, or the word that it is
+ * recommended, level with the row's first line. */
+.lf-table-read {
+  display: inline-block;
+  padding-block: 8px;
+  & > .lf-picked {
+    inline-size: round(1.25em, 1px);
+    block-size: round(1.25em, 1px);
+    border-radius: 50%;
+    vertical-align: middle;
+  }
+  &.lf-recommended::after {
+    margin: 0;
+  }
+}
 /* A ground, since WebKit paints no inset hover shadow on a table row. The row the user is
  * on keeps it, so a press on Next shows where it went. */
 lf-table > table > tbody > tr[data-lf-table-row]:focus {
@@ -404,6 +419,15 @@ tr[data-lf-table-row="settled"] > :first-child::after {
   .lf-table-word {
     display: inline;
   }
+  .lf-table-read {
+    padding-block: 0;
+    & > .lf-picked {
+      margin-inline-end: var(--lf-sp-1);
+    }
+    &.lf-recommended::after {
+      margin-inline-start: 0.85em;
+    }
+  }
 }
 
 /* ---------- On paper ---------- */
@@ -413,6 +437,7 @@ tr[data-lf-table-row="settled"] > :first-child::after {
   .lf-table-key,
   .lf-table-next,
   .lf-table-press,
+  .lf-table-read,
   .lf-table-track {
     display: none;
   }
@@ -427,7 +452,7 @@ tr[data-lf-table-row="settled"] > :first-child::after {
   lf-table > table > tbody > tr:not([data-lf-table-row]) {
     break-after: avoid;
   }
-  .lf-table-answer:has(> [aria-checked="true"])::after {
+  .lf-table-answer:has(.lf-picked)::after {
     content: "✓ " attr(data-lf-answer);
   }
   tr[data-lf-table-row="left"] > .lf-table-answer:has(.lf-recommended)::after {

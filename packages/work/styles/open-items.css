@@ -494,9 +494,9 @@ lf-open-items .lf-oi-take {
   }
 }
 
-/* Read-only preview: disable interactive hover treatments */
-:where([data-lf-readonly]) lf-open-items .lf-oi-row:hover,
-:where([data-lf-readonly]) lf-open-items lf-open-item:hover {
+/* Quoted in a page's sample, its rows take no press. */
+:where(html [data-lf-readonly]) lf-open-items .lf-oi-row:hover,
+:where(html [data-lf-readonly]) lf-open-items lf-open-item:hover {
   background: transparent;
 }
 

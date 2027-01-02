@@ -1,6 +1,8 @@
 /** An entry's record across reloads, live version reloads, and cross-document returns:
  *  panel views, card transcript scroll, carets, selections, drafts, margin controls,
  *  tab panels, panes, and focus-visible rings when the window is away. */
+import fs from "node:fs";
+import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
@@ -28,6 +30,7 @@ import {
   RELEASE_NOTES_HTML,
 } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import { exampleMediaDir } from "../../harness/session.ts";
 import {
   evaluateProbe,
   expectNear,
@@ -868,6 +871,51 @@ test(
     }
   },
 );
+
+for (const playing of [true, false])
+  test(
+    `a recording ${playing ? "plays on" : "stays paused"} from its place when a changed script reloads the page`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = (version: string) =>
+        leafPage(
+          "Interview",
+          `<h1 id="title">Interview</h1><video id="tape" controls aria-label="Interview" width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
+            `<button id="play" onclick="tape.currentTime = 2; tape.playbackRate = 0.5; tape.play()">0:02</button><script>window.version = "${version}";</script>`,
+        );
+      const served = await serve(source("one"), {
+        files: {
+          "media/2930ad3df7819c50.mp4": fs.readFileSync(
+            path.join(exampleMediaDir(), "2930ad3df7819c50.mp4"),
+          ),
+        },
+      });
+      await openPage(page, served.baseUrl);
+      const tape = page.locator("#tape");
+      const read = () =>
+        tape.evaluate((node: HTMLVideoElement) => ({
+          at: node.currentTime,
+          paused: node.paused,
+          rate: node.playbackRate,
+        }));
+      await page.locator("#play").click();
+      await expect.poll(async () => (await read()).at).toBeGreaterThan(2.2);
+      if (!playing) await tape.evaluate((node: HTMLVideoElement) => node.pause());
+      await page.locator("#title").click();
+      const left = await read();
+      const born = await page.evaluate(() => performance.timeOrigin);
+      await served.publish(2, source("two"), "Change the script");
+      await told(page);
+      await waitForRevision(page, 2);
+      expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(born);
+      const now = await read();
+      expect(now).toMatchObject({ paused: !playing, rate: 0.5 });
+      if (playing) {
+        expect(now.at).toBeGreaterThan(left.at);
+        await expect.poll(async () => (await read()).at).toBeGreaterThan(now.at);
+      } else expectNear(now.at, left.at, 0.1);
+    },
+  );
 
 const SCRIPT_DRAWN_PAGE = leafPage(
   "Lines a script draws",

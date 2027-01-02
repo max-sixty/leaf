@@ -104,13 +104,15 @@ type ControlState =
   | { open: boolean }
   | { checked: boolean }
   | { chosen: string[] }
-  | { value: string };
+  | { value: string }
+  | { recording: string; time: number; rate: number; paused: boolean };
 
-// The state a reload carries for a control, each where the control holds it: whether a
-// disclosure is open; the tick of a checkbox or radio; the values of the options
-// chosen in a select, several where it takes `multiple`; and the words in a text box
-// or an input, other than a file input, whose value only the browser sets, and a field
-// that has held a secret.
+// The state a reload carries for a control, each where the control holds it: which
+// recording a player plays, where it is, how fast, and whether it is paused; whether a
+// disclosure is open; the tick of a checkbox or radio; the values of the options chosen
+// in a select, several where it takes `multiple`; and the words in a text box or an
+// input, other than a file input, whose value only the browser sets, and a field that has
+// held a secret.
 const holdsTick = (node: Element): node is HTMLInputElement =>
   node instanceof HTMLInputElement &&
   (node.type === "checkbox" || node.type === "radio");
@@ -118,7 +120,16 @@ const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
     (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
+// The address of what a player plays, or "" until the browser picks among its sources.
+const recordingIn = (node: HTMLMediaElement) => node.src || node.currentSrc;
 const controlState = (node: Element): ControlState | null => {
+  if (node instanceof HTMLMediaElement)
+    return {
+      recording: recordingIn(node),
+      time: node.currentTime,
+      rate: node.playbackRate,
+      paused: node.paused,
+    };
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)
     return { chosen: [...node.selectedOptions].map((option) => option.value) };
@@ -130,9 +141,19 @@ const controlState = (node: Element): ControlState | null => {
 // A select takes back the chosen options it still has. Where it has none of them, as
 // after a revision that took the chosen option away, it keeps what it shows. A control
 // already holding the state is left unwritten, since a reload puts the state back
-// twice, around the page's own startup scripts (features/version-continuity.js).
+// twice, around the page's own startup scripts (features/version-continuity.js), and a
+// recording already playing on from its place is past it by the second time. A player that
+// now plays another recording starts that one afresh, and a browser that plays no sound
+// before the user's first press leaves the recording paused at its place.
 export function putControlState(node: Element, state: ControlState) {
-  if (node instanceof HTMLDetailsElement && "open" in state) {
+  if (node instanceof HTMLMediaElement && "recording" in state) {
+    const recording = recordingIn(node);
+    if (recording && recording !== state.recording) return;
+    if (node.currentTime < state.time) node.currentTime = state.time;
+    if (node.playbackRate !== state.rate) node.playbackRate = state.rate;
+    if (state.paused) node.pause();
+    else node.play().catch(() => {});
+  } else if (node instanceof HTMLDetailsElement && "open" in state) {
     if (node.open !== state.open) node.open = state.open;
   } else if (node instanceof HTMLSelectElement && "chosen" in state) {
     const chosen = new Set(state.chosen);

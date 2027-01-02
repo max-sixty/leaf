@@ -108,6 +108,7 @@ const browserGlobals = Object.fromEntries(
     "HTMLInputElement",
     "HTMLLabelElement",
     "HTMLLinkElement",
+    "HTMLMediaElement",
     "HTMLScriptElement",
     "HTMLSelectElement",
     "HTMLSpanElement",

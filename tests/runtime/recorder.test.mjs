@@ -7,6 +7,7 @@ import { markPagePresented, whenArrived } from "/runtime/readings/presentation.j
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { Effect, Exit, Layer, Scope } from "/vendor/effect.js";
 import { effectTest } from "./effect-test.mjs";
+import { byUser } from "./user-event.mjs";
 
 const SERVED = {
   ...readDocumentConfig(document),
@@ -36,6 +37,20 @@ effectTest(
       const take = yield* Effect.promise(() => until((get) => get(recorderAtom)));
       const taken = () => JSON.stringify(take());
       assert.match(taken(), /tagName/);
+
+      // Chromium's autofill sends a keydown that is no KeyboardEvent and has no key.
+      const field = document.createElement("input");
+      document.body.append(field);
+      field.dispatchEvent(byUser(new Event("keydown", { bubbles: true })));
+      field.dispatchEvent(
+        byUser(new KeyboardEvent("keydown", { key: "F7", bubbles: true })),
+      );
+      field.remove();
+      const keys = take().filter((/** @type {any} */ { data }) => data.tag === "keys");
+      assert.deepEqual(
+        keys.map((/** @type {any} */ { data }) => data.payload),
+        ["F7"],
+      );
       yield* Scope.close(scope, Exit.void);
       assert.equal(readAtom(recorderAtom), null);
       document.body.append(document.createElement("aside"));

@@ -695,6 +695,9 @@ export const TabViews = Html.component({
               role: "tablist",
               "aria-label": label || undefined,
               "data-lf-top-level-views": root ? "" : undefined,
+              "data-lf-one-mark": side
+                ? undefined
+                : '[aria-selected="true"] > .lf-tab-name',
             })
             .onMount(FollowStrip({ side }));
           return side

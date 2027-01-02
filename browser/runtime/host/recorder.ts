@@ -59,10 +59,11 @@ export const copyOf = (recording: Recording): eventWithTime[] => {
 };
 
 // A key as the strip says it: a letter's Shift shows in its capital, and a modifier held
-// alone says nothing until the key it goes with.
+// alone says nothing until the key it goes with. Chromium sends a field it
+// autofills a keydown with no key, which says nothing either.
 const spelled = (event: KeyboardEvent) => {
   const { key, altKey, shiftKey } = event;
-  if (MODIFIER_KEYS.includes(key)) return null;
+  if (!key || MODIFIER_KEYS.includes(key)) return null;
   if (heldSecret(event.composedPath()[0])) return "•";
   const mod = event.ctrlKey || event.metaKey;
   const held = [

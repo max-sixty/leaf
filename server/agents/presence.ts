@@ -62,6 +62,7 @@ import {
   RevisionCache,
 } from "../source/revisions";
 import { canonicalPath, initialized, isAbsentError } from "../storage/files";
+import { pageExists } from "../storage/records";
 import { pageKeyOfCanonical, StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -75,6 +76,7 @@ import type {
   SessionState,
 } from "./schemas";
 import {
+  readClaims,
   Sessions,
   isSessionLive,
   isTurnCut,
@@ -886,9 +888,11 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             ),
           ),
         );
-        const claimed = yield* claims.list().pipe(
+        // `Claims.list` would end the claim on a page that is gone, which a reading mustn't.
+        const claimed = yield* readClaims(home).pipe(
           Effect.map((found) => found.map(({ claim }) => claim.page)),
           none,
+          Effect.flatMap(Effect.filter((page) => pageExists(page))),
         );
         const up = yield* neighborCandidates.pipe(
           Effect.map((candidates) => candidates.map(({ page }) => page)),

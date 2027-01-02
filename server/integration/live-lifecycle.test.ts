@@ -1052,8 +1052,6 @@ describe("integration/live-lifecycle", () => {
           });
 
           const asking = yield* makePage(pathService.join(tmpRoot, "asking"), "Self");
-          // Start `asking` before setting up `deleted` so startup `knownPages()` housekeeping
-          // does not race with our assertion that `otherPages` itself leaves `deleted`'s claim alone.
           const askingScope = yield* Scope.make();
           const askingServer = yield* startManagedPageServer(asking, {
             host: "127.0.0.1",

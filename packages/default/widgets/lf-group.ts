@@ -29,23 +29,29 @@ const openingHeading = (children: readonly SourceNode[]): SourceElement | null =
 
 const Message = UiSchema.TaggedEnum({ HeadingStood: { inFlow: Schema.Boolean } });
 
-// Hears whether the page's styles leave the heading a place in the flow, now and as its
-// size changes, since a page can hide it at some widths alone.
+// Hears whether the page's styles leave the heading a place in the flow, now and as the
+// group's size changes, since a page can hide it at some widths alone. A group that is
+// not on show, as in a tab not selected, says nothing of its heading, so its button
+// stays and opening the tab moves nothing.
 export const WatchHeading = Mount.makeStream(
   "WatchGroupHeading",
   {},
   (controls: HTMLElement) => {
-    const heading = controls.parentElement?.firstElementChild;
+    const group = controls.parentElement;
+    const heading = group?.firstElementChild;
     if (!heading) return Stream.empty;
-    const read = () =>
-      Message.HeadingStood({
-        inFlow:
-          heading.checkVisibility() &&
-          !["absolute", "fixed"].includes(getComputedStyle(heading).position),
-      });
     return Stream.concat(
-      Stream.sync(read),
-      observeSize(heading, { box: "border-box" }).pipe(Stream.map(read)),
+      Stream.succeed(undefined),
+      observeSize(group, { box: "border-box" }),
+    ).pipe(
+      Stream.filter(() => group.checkVisibility()),
+      Stream.map(() =>
+        Message.HeadingStood({
+          inFlow:
+            heading.checkVisibility() &&
+            !["absolute", "fixed"].includes(getComputedStyle(heading).position),
+        }),
+      ),
     );
   },
 );

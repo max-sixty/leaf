@@ -499,7 +499,8 @@ test("a group's comment button stands clear of its answers when the page hides i
       '<h1>Hidden headings</h1><lf-group id="sr"><h2 class="sr">Which tree?</h2>' +
         `${answers("sr")}</lf-group><lf-group id="gone"><h2 hidden>Which plank?</h2>` +
         `${answers("gone")}</lf-group><lf-group id="narrow"><h2 class="narrow">Which nail?</h2>` +
-        `${answers("narrow")}</lf-group>`,
+        `${answers("narrow")}</lf-group><lf-tabs id="tabs"><lf-tab id="now" label="Now"><p>Now.</p></lf-tab>` +
+        `<lf-tab id="later" label="Later"><lf-group id="tabbed"><h2 hidden>Which screw?</h2>${answers("tabbed")}</lf-group></lf-tab></lf-tabs>`,
       {
         head:
           "<style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }" +
@@ -510,7 +511,8 @@ test("a group's comment button stands clear of its answers when the page hides i
   await openPage(page, served.url);
   const button = (id: string) => page.locator(`#${id} .lf-group-comment`);
   await expect(button("narrow")).toBeVisible();
-  for (const id of ["sr", "gone"]) {
+  await page.getByRole("tab", { name: "Later" }).click();
+  for (const id of ["sr", "gone", "tabbed"]) {
     await expect(button(id)).toHaveCount(0);
     await page.locator(`#${id}-oak .lf-pick`).click();
     await expect(page.locator(`#${id}-oak`)).toHaveAttribute("selected", "");

@@ -55,6 +55,7 @@ import {
 } from "/runtime/leaf.js";
 import type { LfOptions } from "../registry.js";
 import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { keepsFocus, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
@@ -1035,6 +1036,30 @@ const ShowChoice = Mount.makeStream(
           // A double press on one option is one press; a later one can take the pick back.
           if (doubled && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
+        },
+        { signal },
+      );
+      // What a press where the pointer is would be for, which options.css draws as its
+      // cursor.
+      host.addEventListener(
+        "pointerover",
+        (event) => {
+          const { target } = event;
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          if (!option || option.parentElement !== host) return;
+          const aimed = aimedAt(event, option);
+          if (!aimed) return;
+          const picks = aimed === option || aimed === markOf(option);
+          setAttrIfChanged(option, "data-lf-over", picks ? "press" : "other");
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "pointerout",
+        ({ target, relatedTarget }) => {
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          if (option && !option.contains(relatedTarget as Node | null))
+            setAttrIfChanged(option, "data-lf-over", null);
         },
         { signal },
       );

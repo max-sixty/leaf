@@ -1766,12 +1766,12 @@ function everyPlace(h, reading, title, about) {
                             ).length;
                             return [
                               over.length
-                                ? H.listed(
+                                ? `flagged, not ruled out: ${H.listed(
                                     over.map(
                                       (home) =>
                                         `${home.place.street} (${money(home.upfront)})`,
                                     ),
-                                  )
+                                  )}`
                                 : "",
                               silent ? `asking ${silent} others` : "",
                             ]
@@ -2687,7 +2687,7 @@ function letters(h, reading, plan) {
         mail.length
           ? h.p
               .class("where")
-              .children("Click any letter to edit its wording before handing over.")
+              .children("Edit any letter’s wording before you hand it over.")
           : sent
             ? null
             : h.p
@@ -2875,7 +2875,7 @@ function sideBySide(h, reading) {
     ),
     numbers("A week between you", ({ week }) => week, H.hours),
     (reading.hunt.upfrontCap || homes.some(({ facts }) => facts.upfront)) && [
-      "To move in",
+      "Move-in cash",
       homes.map(({ place, facts, upfrontOver }) =>
         facts.upfront
           ? [

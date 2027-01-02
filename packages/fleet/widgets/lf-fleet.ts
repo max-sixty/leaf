@@ -374,6 +374,7 @@ const FleetModel = Schema.Struct({
       entries: EntriesSchema,
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
+      putOff: Schema.Array(Schema.String),
       goals: Schema.Array(GoalSchema),
       asked: Schema.NullOr(SummaryGoals),
       requests: Schema.Record(Schema.String, Schema.Boolean),
@@ -708,9 +709,14 @@ function railOf(
     reads.threads,
     entries.map(({ session }) => session),
   );
+  // One put off comes back once the user is out of the sidebar, and folds as they ask.
+  const putOff = new Set([
+    ...(held?.putOff ?? []),
+    ...entries.filter((entry) => isPutOff(entry, off)).map(({ key }) => key),
+  ]);
   const synced = syncRailOrder(
     entries,
-    off,
+    putOff,
     model.railOrder,
     model.railSeq,
     held !== null,
@@ -723,7 +729,7 @@ function railOf(
   const sections = buildRailSections(entries, {
     group,
     search: model.search ?? "",
-    off,
+    putOff,
     railOrder: synced.order,
     agentOrder: ranks,
     goals,
@@ -744,8 +750,13 @@ function railOf(
     ...synced,
     pages,
     off,
+    putOff,
     line,
-    here: waitsOn(line, selectedKey, model.at),
+    /** What the user stands at on the shown page, while it waits. */
+    here:
+      (model.selectedKey === null
+        ? waitsOn(line, selectedKey)
+        : [...line.now, ...line.later].find(({ key }) => key === model.at)) ?? null,
     requests,
     entries,
     ranks,
@@ -797,7 +808,7 @@ const heldFor = (model: FleetModel) =>
  *  agent's order, what waits on the user in each entry, and the requests and which need
  *  them. */
 function holding(reading: RailReading) {
-  const { order, seq, ranks, goals, entries, requests, summary } = railOf({
+  const { order, seq, ranks, goals, entries, requests, putOff, summary } = railOf({
     ...reading,
     model: { ...reading.model, held: null },
   });
@@ -807,6 +818,7 @@ function holding(reading: RailReading) {
     held: () => ({
       entries,
       order: ranks,
+      putOff: [...putOff],
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
       goals,
       asked: reading.reads.pages ? summary() : null,
@@ -830,13 +842,13 @@ function inRail(reading: RailReading, now: Partial<RailPresence>) {
 /** The Model's fields once `pageKey` is shown. Focus moves into the page where the user
  *  picked it (`focus`) or a deep link names a place on it. */
 function showing(
-  model: FleetModel,
+  reading: RailReading,
   pageKey: string,
   {
     target = null,
     thread = null,
     focus = false,
-    at = pageKey === model.selectedKey ? model.at : null,
+    at = null,
   }: {
     readonly target?: string | null;
     readonly thread?: string | null;
@@ -845,10 +857,15 @@ function showing(
   } = {},
 ) {
   const entering = focus || target !== null || thread !== null;
+  const { model } = reading;
   return {
     selectedKey: pageKey,
     entered: () => (pageKey === model.selectedKey ? model.entered : null),
-    at,
+    at:
+      at ??
+      (pageKey === model.selectedKey ? model.at : null) ??
+      waitsOn(railOf(reading).line, pageKey)?.key ??
+      null,
     target,
     thread,
     focusSeq: entering ? model.focusSeq + 1 : model.focusSeq,
@@ -1756,8 +1773,7 @@ export const Fleet = Html.component({
         // detached popover elements do not fire `toggle(open: false)`.
         popover: () => openPopover(sections, $.model),
         selectedKey,
-        // What a page comes to ask as the user reads it is theirs to answer there.
-        at: $.model.at ?? here?.key ?? null,
+        at: arrived?.key ?? $.model.at,
         ...(arrived && {
           target: arrived.target,
           thread: arrived.thread,
@@ -1771,7 +1787,7 @@ export const Fleet = Html.component({
       return $.evolve({
         railOrder: () => order,
         railSeq: seq,
-        ...showing($.model, pageKey, { target, thread, focus: true, at }),
+        ...showing($, pageKey, { target, thread, focus: true, at }),
       }).run(
         showRow(pageKey),
         ...(line.now.length === 0
@@ -1792,7 +1808,7 @@ export const Fleet = Html.component({
           one.thread === thread,
       );
       return $.evolve(
-        showing($.model, pageKey, {
+        showing($, pageKey, {
           target,
           thread,
           focus: true,
@@ -1800,7 +1816,7 @@ export const Fleet = Html.component({
         }),
       ).run(showRow(pageKey));
     },
-    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
+    ShowSummary: ($) => $.evolve(showing($, SUMMARY)).run(focusSummary()),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -1810,7 +1826,7 @@ export const Fleet = Html.component({
       const at = selectedKey === null ? -1 : order.indexOf(selectedKey);
       const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
-      const step = $.evolve(showing($.model, next, { focus: enter }));
+      const step = $.evolve(showing($, next, { focus: enter }));
       if (!enter) return step.run(...focusRow(next));
       return next === SUMMARY ? step.run(focusSummary()) : step;
     },
@@ -1835,9 +1851,7 @@ export const Fleet = Html.component({
       if (thread) return $.run(OpenThread.make({ thread }));
       // A session's own row shows its first page.
       const session = entries.find(({ key }) => key === first);
-      return $.evolve(
-        showing($.model, session?.pages[0].page_key ?? first, { focus: true }),
-      );
+      return $.evolve(showing($, session?.pages[0].page_key ?? first, { focus: true }));
     },
     SetGroup: ($, { group }) =>
       $.evolve({ popover: null }).run(
@@ -1960,15 +1974,16 @@ export const Fleet = Html.component({
       const next = nextInLine(after, selectedKey);
       if (!next) return $.model;
       const { pageKey, target, thread, key: at } = next;
-      return $.evolve(
-        showing($.model, pageKey, { target, thread, focus: true, at }),
-      ).run(...(here ? [recordPutOff(here, turn)] : []), showRow(pageKey));
+      return $.evolve(showing($, pageKey, { target, thread, focus: true, at })).run(
+        ...(here ? [recordPutOff(here, turn)] : []),
+        showRow(pageKey),
+      );
     },
     FocusPage: ($) => {
       const { selectedKey } = railOf($);
       if (selectedKey === null) return $.model;
       if (selectedKey === SUMMARY) return $.run(focusSummary());
-      return $.evolve(showing($.model, selectedKey, { focus: true }));
+      return $.evolve(showing($, selectedKey, { focus: true }));
     },
     FocusSearch: ($) =>
       $.evolve({ search: $.model.search ?? "", popover: null }).run(
@@ -1987,7 +2002,7 @@ export const Fleet = Html.component({
     FocusChanged: ($, { surface }) => {
       if (surface === $.model.focusSurface) return $.model;
       if (surface === "hub") return $.evolve(inRail($, { focusSurface: surface }));
-      const { visible, selectedKey, here } = railOf($);
+      const { visible, selectedKey } = railOf($);
       const shown = visible.find((page) => page.page_key === selectedKey);
       return $.evolve({
         // Focus on the framed page is outside the sidebar, which also lets go of a hold
@@ -1997,16 +2012,15 @@ export const Fleet = Html.component({
           shown && needsAttention(shown)
             ? visible.map((page) => page.page_key)
             : $.model.entered,
-        at: here?.key ?? $.model.at,
       });
     },
     Pointed: ($, { at }) => $.evolve(inRail($, { pointerAt: at })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
     AddressChanged: ($, { id, fromPage }) => {
-      if (id === SUMMARY) return $.evolve(showing($.model, SUMMARY));
+      if (id === SUMMARY) return $.evolve(showing($, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
       return named
-        ? $.evolve(showing($.model, named.page_key, { focus: fromPage }))
+        ? $.evolve(showing($, named.page_key, { focus: fromPage }))
         : $.model;
     },
     ReturnedFromPage: ($) =>
@@ -2069,6 +2083,7 @@ export const Fleet = Html.component({
     const {
       pages,
       off,
+      putOff: folded,
       line,
       here,
       requests,
@@ -2297,7 +2312,7 @@ export const Fleet = Html.component({
         running: runningSessions(h.props),
       };
       const drawEntry = (entry: RailEntry) => {
-        const putOff = isPutOff(entry, off);
+        const putOff = folded.has(entry.key);
         const band = order[entry.key]?.band ?? entry.band;
         const outcome = putOff ? null : finishedAs(entry, latest);
         const options = {

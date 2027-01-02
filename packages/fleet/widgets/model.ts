@@ -679,7 +679,7 @@ function filterRequests(
  *  its slot until a later sync. */
 export function syncRailOrder(
   entries: readonly RailEntry[],
-  off: PutOff,
+  putOff: ReadonlySet<string>,
   current: RailOrder,
   seq: number,
   held = false,
@@ -687,7 +687,7 @@ export function syncRailOrder(
   const next: Record<string, RailSlot> = {};
   let nextSeq = seq;
   for (const entry of entries) {
-    if (isPutOff(entry, off)) continue;
+    if (putOff.has(entry.key)) continue;
     const slot = current[entry.key];
     if (!slot || (slot.band !== entry.band && !held)) {
       nextSeq += 1;
@@ -792,7 +792,8 @@ export function buildRailSections(
   options: {
     readonly group: RailGroup;
     readonly search: string;
-    readonly off: PutOff;
+    /** The keys of the entries that stand in Not now. */
+    readonly putOff: ReadonlySet<string>;
     readonly railOrder: RailOrder;
     readonly agentOrder: AgentOrder;
     readonly goals: readonly Goal[];
@@ -818,8 +819,8 @@ export function buildRailSections(
     requestJoins(request, heldRequests),
   );
   const searching = options.search.trim().length > 0;
-  const putOff = filtered.filter((entry) => isPutOff(entry, options.off));
-  const standing = filtered.filter((entry) => !isPutOff(entry, options.off));
+  const putOff = filtered.filter((entry) => options.putOff.has(entry.key));
+  const standing = filtered.filter((entry) => !options.putOff.has(entry.key));
   const leads = (request: FleetRequest) =>
     options.group === "attention" && inAttention(request, heldRequests);
   const urgent = requests.filter(leads);
@@ -1347,16 +1348,11 @@ export function waitingLine(
   };
 }
 
-/** What the user has come to on the page `pageKey`: `at`, which the user has come to,
- *  while it waits, or else the first in line on the page. */
+/** The first in line on the page `pageKey`, which the user comes to as they open it. */
 export const waitsOn = (
   { now, later }: ReturnType<typeof waitingLine>,
   pageKey: string | null,
-  at: string | null,
-): Waits | null =>
-  [...now, ...later].find((one) =>
-    at === null ? one.pageKey === pageKey : one.key === at,
-  ) ?? null;
+): Waits | null => [...now, ...later].find((one) => one.pageKey === pageKey) ?? null;
 
 /** What comes after the page `pageKey` in line: the rest of what waits on that page, and
  *  then the first of the others. */

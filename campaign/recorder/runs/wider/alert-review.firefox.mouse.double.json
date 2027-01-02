@@ -1,0 +1,748 @@
+{
+ "page": "alert-review",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     262,
+     "down"
+    ],
+    [
+     323,
+     "up"
+    ],
+    [
+     603,
+     "down"
+    ],
+    [
+     681,
+     "up"
+    ],
+    [
+     2305,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 68,
+   "focus": [
+    "body",
+    "#ar-latency-decision"
+   ],
+   "opened": [],
+   "changed": 45,
+   "ms": 2692
+  },
+  {
+   "key": "#ar-latency-objective",
+   "name": "Page on the objective itself last week: 1 page 1.2 seconds sustained f",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     241,
+     "down"
+    ],
+    [
+     298,
+     "up"
+    ],
+    [
+     479,
+     "down"
+    ],
+    [
+     551,
+     "up"
+    ],
+    [
+     1052,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 24,
+   "focus": [
+    "#ar-latency-decision",
+    "#ar-latency-objective"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 4,
+   "ms": 1390,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-latency-objective",
+     "#ar-latency-objective"
+    ]
+   }
+  },
+  {
+   "key": "#ar-latency-objective>span:2",
+   "name": "choose one: Page on the objective itself, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     265,
+     "down"
+    ],
+    [
+     346,
+     "up"
+    ],
+    [
+     517,
+     "down"
+    ],
+    [
+     621,
+     "up"
+    ],
+    [
+     997,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 29,
+   "focus": [
+    "#ar-latency-objective",
+    "#ar-latency-objective>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1372,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-latency-objective>span:2",
+     "#ar-latency-objective>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-latency-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     136,
+     "go"
+    ],
+    [
+     285,
+     "down"
+    ],
+    [
+     383,
+     "up"
+    ],
+    [
+     667,
+     "down"
+    ],
+    [
+     811,
+     "up"
+    ],
+    [
+     1232,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 47,
+   "focus": [
+    "#ar-latency-objective>span:2",
+    "#ar-latency-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1655
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     333,
+     "up"
+    ],
+    [
+     552,
+     "down"
+    ],
+    [
+     616,
+     "up"
+    ],
+    [
+     1030,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 38,
+   "focus": [
+    "#ar-latency-decision>div:1>button:1",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 45,
+   "ms": 1348
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ar-canary-decision",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 12701
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     339,
+     "down"
+    ],
+    [
+     404,
+     "up"
+    ],
+    [
+     849,
+     "down"
+    ],
+    [
+     936,
+     "up"
+    ],
+    [
+     1489,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 75,
+   "focus": [
+    "body",
+    "#ar-canary-choice"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1968,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-choice",
+     "#ar-canary-choice"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose",
+    "undo"
+   ],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     245,
+     "down"
+    ],
+    [
+     316,
+     "up"
+    ],
+    [
+     519,
+     "down"
+    ],
+    [
+     598,
+     "up"
+    ],
+    [
+     1219,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 34,
+   "worst": 30,
+   "focus": [
+    "#ar-canary-choice",
+    "#ar-canary-consecutive"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1560
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     297,
+     "up"
+    ],
+    [
+     429,
+     "down"
+    ],
+    [
+     497,
+     "up"
+    ],
+    [
+     829,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 22,
+   "focus": [
+    "#ar-canary-consecutive",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1132,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     243,
+     "down"
+    ],
+    [
+     374,
+     "up"
+    ],
+    [
+     659,
+     "down"
+    ],
+    [
+     784,
+     "up"
+    ],
+    [
+     1172,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 61,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1585
+  },
+  {
+   "key": "#lf-tab-ar-latency",
+   "name": "Checkout p99 latency 1 of 31 was real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     266,
+     "down"
+    ],
+    [
+     384,
+     "up"
+    ],
+    [
+     579,
+     "down"
+    ],
+    [
+     664,
+     "up"
+    ],
+    [
+     1116,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 46,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-tab-ar-latency"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 45,
+   "ms": 1466
+  },
+  {
+   "key": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ar-latency-decision",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      347,
+      512,
+      683,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 12307
+  }
+ ],
+ "errors": [],
+ "elements": 908,
+ "reload": [],
+ "controls": 12,
+ "seconds": 57
+}

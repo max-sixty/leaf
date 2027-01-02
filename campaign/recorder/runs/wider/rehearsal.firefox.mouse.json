@@ -91,51 +91,6 @@
    "name": "Lift Every Voice and Sing, 4 marks",
    "sign": "button.piece<header.programme",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     97,
-     "go"
-    ],
-    [
-     253,
-     "down"
-    ],
-    [
-     312,
-     "up"
-    ],
-    [
-     428,
-     "down"
-    ],
-    [
-     487,
-     "up"
-    ],
-    [
-     999,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 51,
-   "worst": 35,
-   "focus": [
-    "#rehearsal>header:1>nav:1>button:1",
-    "#rehearsal>header:1>nav:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1349
-  },
-  {
-   "key": "#rehearsal>header:1>nav:1>button:1",
-   "name": "Lift Every Voice and Sing, 4 marks",
-   "sign": "button.piece<header.programme",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -290,51 +245,6 @@
    "opened": [],
    "changed": 29,
    "ms": 1972
-  },
-  {
-   "key": "#rehearsal>header:1>div:1>button:1",
-   "name": "The rehearsal before",
-   "sign": "button.<div.weeks",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     116,
-     "go"
-    ],
-    [
-     251,
-     "down"
-    ],
-    [
-     304,
-     "up"
-    ],
-    [
-     525,
-     "down"
-    ],
-    [
-     582,
-     "up"
-    ],
-    [
-     1069,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 39,
-   "worst": 30,
-   "focus": [
-    "#rehearsal>header:1>div:1>button:1",
-    "#rehearsal>header:1>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 9,
-   "ms": 1476
   },
   {
    "key": "#rehearsal>header:1>div:1>button:1",
@@ -501,51 +411,6 @@
    "name": "flat! lift the F♯",
    "sign": "button.word<div.sheet",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     121,
-     "go"
-    ],
-    [
-     250,
-     "down"
-    ],
-    [
-     303,
-     "up"
-    ],
-    [
-     388,
-     "down"
-    ],
-    [
-     442,
-     "up"
-    ],
-    [
-     801,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 20,
-   "focus": [
-    "#piece-lift>div:1>div:1>button:3",
-    "#piece-lift>div:1>div:1>button:3"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1137
-  },
-  {
-   "key": "#piece-lift>div:1>div:1>button:3",
-   "name": "flat! lift the F♯",
-   "sign": "button.word<div.sheet",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -700,51 +565,6 @@
    "opened": [],
    "changed": 116,
    "ms": 1780
-  },
-  {
-   "key": "#rehearsal>aside:1>div:1>button:1",
-   "name": "Choir",
-   "sign": "button.<lf-rehearsal.tapped",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     121,
-     "go"
-    ],
-    [
-     263,
-     "down"
-    ],
-    [
-     320,
-     "up"
-    ],
-    [
-     396,
-     "down"
-    ],
-    [
-     450,
-     "up"
-    ],
-    [
-     794,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 21,
-   "focus": [
-    "#rehearsal>aside:1>div:1>button:1",
-    "#rehearsal>aside:1>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1104
   },
   {
    "key": "#rehearsal>aside:1>div:1>button:1",
@@ -1053,107 +873,6 @@
    "name": "Start from nothing",
    "sign": "button.whole<lf-rehearsal.tapped",
    "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "undo-differs",
-     "says": "undo didn't put back what stood before",
-     "sure": false,
-     "act": "undo",
-     "phase": "after",
-     "from": 0,
-     "until": null,
-     "diff": [
-      [
-       "#rehearsal>div:2>div:1>div:1>div:1>button:1",
-       "S {pressed=true}",
-       "A {pressed=true}"
-      ],
-      [
-       "#rehearsal>div:2>div:1>div:1>div:1>button:2",
-       "A {pressed=true}",
-       "T {pressed=true}"
-      ],
-      [
-       "#rehearsal>div:2>div:1>div:1>div:1>button:3",
-       "T {pressed=true}",
-       "B {pressed=true}"
-      ],
-      [
-       "#rehearsal>div:2>div:1>div:1>div:1>button:4",
-       "B {pressed=true}",
-       null
-      ],
-      [
-       "#rehearsal>div:2>div:1>div:2>div:1>output:1",
-       "5 min",
-       "6 min"
-      ]
-     ]
-    },
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "undo",
-     "phase": "after",
-     "from": 0,
-     "until": null,
-     "had": "Allor che ignuda, bars 1–18 You took it out. Last sung 5 Nov."
-    }
-   ],
-   "posted": [
-    "action plan"
-   ],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     224,
-     "down"
-    ],
-    [
-     334,
-     "up"
-    ],
-    [
-     537,
-     "down"
-    ],
-    [
-     617,
-     "up"
-    ],
-    [
-     1730,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 74,
-   "worst": 31,
-   "focus": [
-    "body",
-    "#rehearsal>aside:1>div:2>div:1>ul:1>li:8>button:1"
-   ],
-   "opened": [],
-   "changed": 88,
-   "ms": 2261,
-   "undo": {
-    "differs": 5,
-    "focus": [
-     "#rehearsal>aside:1>div:2>div:1>ul:1>li:8>button:1",
-     "body"
-    ]
-   }
-  },
-  {
-   "key": "#rehearsal>aside:1>div:2>button:1",
-   "name": "Start from nothing",
-   "sign": "button.whole<lf-rehearsal.tapped",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -1349,51 +1068,6 @@
    "name": "Hear",
    "sign": "button.play<lf-rehearsal.tapped",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     99,
-     "go"
-    ],
-    [
-     276,
-     "down"
-    ],
-    [
-     337,
-     "up"
-    ],
-    [
-     482,
-     "down"
-    ],
-    [
-     554,
-     "up"
-    ],
-    [
-     1673,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 82,
-   "worst": 50,
-   "focus": [
-    "#rehearsal>div:2>div:1>div:1>button:1",
-    "#rehearsal>div:2>div:1>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 2080
-  },
-  {
-   "key": "#rehearsal>div:2>div:1>div:1>button:1",
-   "name": "Hear",
-   "sign": "button.play<lf-rehearsal.tapped",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1548,51 +1222,6 @@
    "opened": [],
    "changed": 4,
    "ms": 1879
-  },
-  {
-   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:2",
-   "name": "Altos",
-   "sign": "button.<div.voices",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     119,
-     "go"
-    ],
-    [
-     312,
-     "down"
-    ],
-    [
-     368,
-     "up"
-    ],
-    [
-     462,
-     "down"
-    ],
-    [
-     519,
-     "up"
-    ],
-    [
-     906,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 42,
-   "worst": 23,
-   "focus": [
-    "#rehearsal>div:2>div:1>div:1>div:1>button:2",
-    "#rehearsal>div:2>div:1>div:1>div:1>button:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1240
   },
   {
    "key": "#rehearsal>div:2>div:1>div:1>div:1>button:2",
@@ -1765,51 +1394,6 @@
    "name": "Repeat",
    "sign": "button.repeat<lf-rehearsal.tapped",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     123,
-     "go"
-    ],
-    [
-     268,
-     "down"
-    ],
-    [
-     322,
-     "up"
-    ],
-    [
-     406,
-     "down"
-    ],
-    [
-     461,
-     "up"
-    ],
-    [
-     809,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 22,
-   "focus": [
-    "#rehearsal>div:2>div:1>div:1>button:2",
-    "#rehearsal>div:2>div:1>div:1>button:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1124
-  },
-  {
-   "key": "#rehearsal>div:2>div:1>div:1>button:2",
-   "name": "Repeat",
-   "sign": "button.repeat<lf-rehearsal.tapped",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1964,51 +1548,6 @@
    "opened": [],
    "changed": 0,
    "ms": 2131
-  },
-  {
-   "key": "#rehearsal>div:2>div:1>div:1>button:3",
-   "name": "First notes",
-   "sign": "button.notes<lf-rehearsal.tapped",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     117,
-     "go"
-    ],
-    [
-     308,
-     "down"
-    ],
-    [
-     395,
-     "up"
-    ],
-    [
-     554,
-     "down"
-    ],
-    [
-     632,
-     "up"
-    ],
-    [
-     1032,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 64,
-   "focus": [
-    "#rehearsal>div:2>div:1>div:1>button:3",
-    "#rehearsal>div:2>div:1>div:1>button:3"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1508
   },
   {
    "key": "#rehearsal>div:2>div:1>div:1>button:3",
@@ -2185,54 +1724,6 @@
    "opened": [],
    "changed": 5,
    "ms": 1796
-  },
-  {
-   "key": "#rehearsal>div:2>div:1>div:2>button:1",
-   "name": "Put in tonight",
-   "sign": "button.put<lf-rehearsal.tapped",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action plan",
-    "action plan"
-   ],
-   "marks": [
-    [
-     101,
-     "go"
-    ],
-    [
-     255,
-     "down"
-    ],
-    [
-     370,
-     "up"
-    ],
-    [
-     601,
-     "down"
-    ],
-    [
-     660,
-     "up"
-    ],
-    [
-     1316,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 30,
-   "worst": 63,
-   "focus": [
-    "body",
-    "#rehearsal>div:2>div:1>div:2>button:1"
-   ],
-   "opened": [],
-   "changed": 31,
-   "ms": 1697
   },
   {
    "key": "#rehearsal>div:2>div:1>div:2>button:1",

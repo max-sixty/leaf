@@ -180,54 +180,6 @@
    "name": "Staff only Catch access errors before customers can see them.",
    "sign": "lf-option.<lf-options.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     100,
-     "go"
-    ],
-    [
-     237,
-     "down"
-    ],
-    [
-     293,
-     "up"
-    ],
-    [
-     418,
-     "down"
-    ],
-    [
-     477,
-     "up"
-    ],
-    [
-     870,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 9,
-   "focus": [
-    "#wr-staff",
-    "#wr-staff"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1158
-  },
-  {
-   "key": "#wr-staff",
-   "name": "Staff only Catch access errors before customers can see them.",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -415,54 +367,6 @@
    "name": "choose one: Staff only, recommended, 1 of 2",
    "sign": "span[checkbox].lf-pick<lf-option.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     231,
-     "down"
-    ],
-    [
-     284,
-     "up"
-    ],
-    [
-     399,
-     "down"
-    ],
-    [
-     451,
-     "up"
-    ],
-    [
-     881,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 6,
-   "focus": [
-    "#wr-staff>span:2",
-    "#wr-staff>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1166
-  },
-  {
-   "key": "#wr-staff>span:2",
-   "name": "choose one: Staff only, recommended, 1 of 2",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -644,51 +548,6 @@
    "name": "Comment",
    "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     224,
-     "down"
-    ],
-    [
-     289,
-     "up"
-    ],
-    [
-     456,
-     "down"
-    ],
-    [
-     535,
-     "up"
-    ],
-    [
-     882,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 4,
-   "focus": [
-    "#wr-pilot-group",
-    "#wr-pilot-group>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1164
-  },
-  {
-   "key": "#wr-pilot-group>div:1>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -855,51 +714,6 @@
    "name": "By person",
    "sign": "span[tab].lf-tab-btn<lf-tabs.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     231,
-     "down"
-    ],
-    [
-     284,
-     "up"
-    ],
-    [
-     362,
-     "down"
-    ],
-    [
-     414,
-     "up"
-    ],
-    [
-     762,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 4,
-   "focus": [
-    "#lf-tab-wr-by-person",
-    "#lf-tab-wr-by-person"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1033
-  },
-  {
-   "key": "#lf-tab-wr-by-person",
-   "name": "By person",
-   "sign": "span[tab].lf-tab-btn<lf-tabs.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1056,51 +870,6 @@
    "opened": [],
    "changed": 3,
    "ms": 1557
-  },
-  {
-   "key": "#wr-mine>details:1>summary:1",
-   "name": "Questions waiting on Claude · 1",
-   "sign": "summary.lf-disclosure-marker.lf-work-summary<lf-my-work.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     228,
-     "down"
-    ],
-    [
-     282,
-     "up"
-    ],
-    [
-     369,
-     "down"
-    ],
-    [
-     427,
-     "up"
-    ],
-    [
-     762,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 9,
-   "focus": [
-    "#wr-mine>details:1>summary:1",
-    "#wr-mine>details:1>summary:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1039
   },
   {
    "key": "#wr-mine>details:1>summary:1",
@@ -1341,51 +1110,6 @@
    "opened": [],
    "changed": 6,
    "ms": 1573
-  },
-  {
-   "key": "#wr-previous>summary:1",
-   "name": "Earlier decision",
-   "sign": "summary.<lf-tab.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     224,
-     "down"
-    ],
-    [
-     279,
-     "up"
-    ],
-    [
-     353,
-     "down"
-    ],
-    [
-     411,
-     "up"
-    ],
-    [
-     751,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 5,
-   "focus": [
-    "#wr-previous>summary:1",
-    "#wr-questions"
-   ],
-   "opened": [],
-   "changed": 6,
-   "ms": 1045
   },
   {
    "key": "#wr-previous>summary:1",
@@ -1795,54 +1519,6 @@
    "name": "All beta teams Test more queries, including those from large workspace",
    "sign": "lf-option.<lf-options.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     231,
-     "down"
-    ],
-    [
-     285,
-     "up"
-    ],
-    [
-     384,
-     "down"
-    ],
-    [
-     445,
-     "up"
-    ],
-    [
-     830,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 8,
-   "focus": [
-    "#wr-beta",
-    "#wr-beta"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1123
-  },
-  {
-   "key": "#wr-beta",
-   "name": "All beta teams Test more queries, including those from large workspace",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -2024,54 +1700,6 @@
      "#wr-beta>span:2"
     ]
    }
-  },
-  {
-   "key": "#wr-beta>span:2",
-   "name": "choose one: All beta teams, 2 of 2",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     93,
-     "go"
-    ],
-    [
-     226,
-     "down"
-    ],
-    [
-     281,
-     "up"
-    ],
-    [
-     387,
-     "down"
-    ],
-    [
-     449,
-     "up"
-    ],
-    [
-     893,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 10,
-   "focus": [
-    "#wr-beta>span:2",
-    "#wr-beta>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1176
   },
   {
    "key": "#wr-beta>span:2",

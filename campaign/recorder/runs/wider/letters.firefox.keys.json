@@ -1,0 +1,2680 @@
+{
+ "page": "letters",
+ "route": "keys",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      4,
+      683
+     ],
+     "from": 683,
+     "until": null,
+     "had": "Owen Tregarth 15 metres to the hedge, or 8?",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1149,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 21,
+   "focus": [
+    "#post>div:1>nav:1>div:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1390
+  },
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      714
+     ],
+     "from": 714,
+     "until": null,
+     "had": "Owen Tregarth 15 metres to the hedge, or 8?",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-001-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     808,
+     "up"
+    ],
+    [
+     1162,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 22,
+   "focus": [
+    "#post>div:1>nav:1>div:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1360
+  },
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      667
+     ],
+     "agent": 126,
+     "from": 667,
+     "until": null,
+     "had": "Owen Tregarth 15 metres to the hedge, or 8?",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-002-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     760,
+     "up"
+    ],
+    [
+     1418,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 33,
+   "focus": [
+    "#post>div:1>nav:1>div:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1597
+  },
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      5,
+      660
+     ],
+     "agent": 131,
+     "from": 660,
+     "until": null,
+     "had": "Owen Tregarth 15 metres to the hedge, or 8?",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-003-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     229,
+     "agent"
+    ],
+    [
+     758,
+     "up"
+    ],
+    [
+     1380,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 21,
+   "focus": [
+    "#post>div:1>nav:1>div:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1622
+  },
+  {
+   "key": "#post>div:1>nav:1>div:2>button:1",
+   "name": "Handed over 0",
+   "sign": "button.plain<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      679
+     ],
+     "from": 679,
+     "until": null,
+     "had": "Handed over 0",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-004-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     771,
+     "up"
+    ],
+    [
+     1154,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 17,
+   "focus": [
+    "#post>div:1>nav:1>div:2>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 75,
+   "ms": 1353
+  },
+  {
+   "key": "#post>div:1>nav:1>div:2>button:1",
+   "name": "Handed over 0",
+   "sign": "button.plain<lf-correspondence.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      691
+     ],
+     "from": 691,
+     "until": null,
+     "had": "Handed over 0",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-005-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     783,
+     "up"
+    ],
+    [
+     1127,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>nav:1>div:2>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1308
+  },
+  {
+   "key": "#post>div:1>nav:1>div:2>button:1",
+   "name": "Handed over 0",
+   "sign": "button.plain<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      6,
+      664
+     ],
+     "agent": 132,
+     "from": 664,
+     "until": null,
+     "had": "Handed over 0",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-006-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     757,
+     "up"
+    ],
+    [
+     1377,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 15,
+   "focus": [
+    "#post>div:1>nav:1>div:2>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1537
+  },
+  {
+   "key": "#post>div:1>nav:1>div:2>button:1",
+   "name": "Handed over 0",
+   "sign": "button.plain<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      659
+     ],
+     "agent": 127,
+     "from": 659,
+     "until": null,
+     "had": "Handed over 0",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-007-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     751,
+     "up"
+    ],
+    [
+     1369,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 6,
+   "focus": [
+    "#post>div:1>nav:1>div:2>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1525
+  },
+  {
+   "key": "#post>div:1>nav:1>section:1>button:1",
+   "name": "Colin Pryce answered",
+   "sign": "button.plain.two<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      684
+     ],
+     "from": 684,
+     "until": null,
+     "had": "Colin Pryce answered",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-008-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1193,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 12,
+   "focus": [
+    "#post>div:1>nav:1>section:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 68,
+   "ms": 1391
+  },
+  {
+   "key": "#post>div:1>nav:1>section:1>button:1",
+   "name": "Colin Pryce answered",
+   "sign": "button.plain.two<lf-correspondence.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      696
+     ],
+     "from": 696,
+     "until": null,
+     "had": "Colin Pryce answered",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     788,
+     "up"
+    ],
+    [
+     1136,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 19,
+   "focus": [
+    "#post>div:1>nav:1>section:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1339
+  },
+  {
+   "key": "#post>div:1>nav:1>section:1>button:1",
+   "name": "Colin Pryce answered",
+   "sign": "button.plain.two<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      3,
+      666
+     ],
+     "agent": 125,
+     "from": 666,
+     "until": null,
+     "had": "Colin Pryce answered",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-010-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     762,
+     "up"
+    ],
+    [
+     1394,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 22,
+   "focus": [
+    "#post>div:1>nav:1>section:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1547
+  },
+  {
+   "key": "#post>div:1>nav:1>section:1>button:1",
+   "name": "Colin Pryce answered",
+   "sign": "button.plain.two<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      654
+     ],
+     "agent": 124,
+     "from": 654,
+     "until": null,
+     "had": "Colin Pryce answered",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-011-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1353,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 27,
+   "focus": [
+    "#post>div:1>nav:1>section:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1513
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Overy Trees. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      668
+     ],
+     "from": 668,
+     "until": null,
+     "had": "Overy Trees. Correct it",
+     "to": "Correct “Overy Trees”",
+     "key": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1125,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 24,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1363
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+   "name": "Overy Trees. Correct it → its editor",
+   "sign": "button.fact<header.head → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 954,
+     "from": 517,
+     "until": 3543,
+     "for": 3026,
+     "count": 3,
+     "was": [
+      "412,62,193.5,24",
+      "412,62,193.5,24",
+      "610.5,60.5,333,27"
+     ],
+     "became": [
+      "412,62,239,24",
+      "412,62,239,24",
+      "656.5,60.5,333,27"
+     ],
+     "where": [
+      "span.fact-edit",
+      "input.",
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2+",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ],
+     "picture": "letters.firefox.keys-013-box-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 954,
+     "from": 517,
+     "until": 3543,
+     "for": 3026,
+     "count": 1,
+     "was": [
+      "value=Overy Trees north wind "
+     ],
+     "became": [
+      "value=Overy Trees north wind blows"
+     ],
+     "where": [
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ],
+     "picture": "letters.firefox.keys-014-state-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 954,
+     "from": 3543,
+     "until": 3676,
+     "for": 133,
+     "count": 3,
+     "was": [
+      "412,62,239,24",
+      "412,62,239,24",
+      "656.5,60.5,333,27"
+     ],
+     "became": [
+      "412,62,193.5,24",
+      "412,62,193.5,24",
+      "610.5,60.5,333,27"
+     ],
+     "where": [
+      "span.fact-edit",
+      "input.",
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2+",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ],
+     "picture": "letters.firefox.keys-013-box-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 954,
+     "from": 3543,
+     "until": 3676,
+     "for": 133,
+     "count": 1,
+     "was": [
+      "value=Overy Trees north wind blows"
+     ],
+     "became": [
+      "value=Overy Trees north wind "
+     ],
+     "where": [
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ],
+     "picture": "letters.firefox.keys-014-state-return.jpg"
+    }
+   ],
+   "steps": {
+    "typed": {
+     "value": "Overy Trees north wind blows",
+     "selected": "",
+     "caret": 28,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ]
+    },
+    "reply": {
+     "value": "Overy Trees north wind blows",
+     "selected": "",
+     "caret": 28,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ]
+    },
+    "revise": {
+     "value": "Overy Trees north wind blows",
+     "selected": "",
+     "caret": 28,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ]
+    },
+    "chosen": {
+     "value": "Overy Trees north wind blows",
+     "selected": "blows",
+     "caret": 28,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ]
+    },
+    "chosen+agent": {
+     "value": "Overy Trees north wind blows",
+     "selected": "blows",
+     "caret": 28,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ]
+    },
+    "undone": {
+     "value": "Overy Trees north wind blows",
+     "selected": "blows",
+     "caret": 28,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ]
+    },
+    "escape": null,
+    "reload": null
+   },
+   "posted": [
+    "action"
+   ],
+   "found_after_reload": true,
+   "ms": 9401
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Overy Trees. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 88,
+     "until": 571,
+     "for": 483,
+     "count": 1,
+     "was": [
+      "Overy Trees north wind blows"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "button.fact.corrected"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>button:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      407,
+      62,
+      239,
+      25
+     ],
+     "picture": "letters.firefox.keys-015-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 88,
+     "until": 571,
+     "for": 483,
+     "count": 1,
+     "was": [
+      "646.5,60.5,333,27"
+     ],
+     "became": [
+      "656.5,60.5,333,27"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      646.5,
+      60.5,
+      333,
+      27
+     ],
+     "picture": "letters.firefox.keys-016-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 571,
+     "until": 651,
+     "for": 80,
+     "count": 2,
+     "was": [
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.fact-edit",
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2+",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ],
+     "picture": "letters.firefox.keys-017-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 651,
+     "until": 712,
+     "for": 61,
+     "count": 1,
+     "was": [
+      "Overy Trees north wind blows"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "button.fact.corrected"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>button:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      407,
+      62,
+      239,
+      25
+     ],
+     "picture": "letters.firefox.keys-015-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 651,
+     "until": 712,
+     "for": 61,
+     "count": 1,
+     "was": [
+      "646.5,60.5,333,27"
+     ],
+     "became": [
+      "656.5,60.5,333,27"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      646.5,
+      60.5,
+      333,
+      27
+     ],
+     "picture": "letters.firefox.keys-016-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 712,
+     "until": 787,
+     "for": 75,
+     "count": 2,
+     "was": [
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.fact-edit",
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2+",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      412,
+      62,
+      239,
+      24
+     ],
+     "picture": "letters.firefox.keys-017-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 787,
+     "until": 859,
+     "for": 72,
+     "count": 1,
+     "was": [
+      "Overy Trees north wind blows"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "button.fact.corrected"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>button:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      407,
+      62,
+      239,
+      25
+     ],
+     "picture": "letters.firefox.keys-015-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      891
+     ],
+     "from": 787,
+     "until": 859,
+     "for": 72,
+     "count": 1,
+     "was": [
+      "646.5,60.5,333,27"
+     ],
+     "became": [
+      "656.5,60.5,333,27"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      646.5,
+      60.5,
+      333,
+      27
+     ],
+     "picture": "letters.firefox.keys-016-box-return.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 2,
+     "until": 891,
+     "box": [
+      324,
+      33,
+      1083,
+      861
+     ],
+     "pixels": 51237,
+     "says": "the picture differs only while the press lasts",
+     "picture": "letters.firefox.keys-018-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     983,
+     "up"
+    ],
+    [
+     1323,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 24,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1563
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Overy Trees. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      4,
+      682
+     ],
+     "agent": 128,
+     "from": 682,
+     "until": null,
+     "had": "Overy Trees north wind blows. Correct it",
+     "to": "Correct “Overy Trees north wind blows”",
+     "key": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-019-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     774,
+     "up"
+    ],
+    [
+     1391,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 19,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1541
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1193,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 19,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1447,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     121,
+     "down"
+    ],
+    [
+     818,
+     "up"
+    ],
+    [
+     1163,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 27,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1357
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     751,
+     "up"
+    ],
+    [
+     1391,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 19,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1537,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     119,
+     "down"
+    ],
+    [
+     264,
+     "agent"
+    ],
+    [
+     782,
+     "up"
+    ],
+    [
+     1435,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 35,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1595,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     125,
+     "down"
+    ],
+    [
+     813,
+     "up"
+    ],
+    [
+     1165,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 23,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1366,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     807,
+     "up"
+    ],
+    [
+     1148,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 59,
+   "worst": 42,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1349
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1374,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 32,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1521,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1384,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 20,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1525,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     798,
+     "up"
+    ],
+    [
+     1149,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 30,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1358
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     785,
+     "up"
+    ],
+    [
+     1131,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 69,
+   "worst": 19,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1316
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     748,
+     "up"
+    ],
+    [
+     1374,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 31,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1516
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     751,
+     "up"
+    ],
+    [
+     1337,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 80,
+   "worst": 16,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1484
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      677
+     ],
+     "from": 706,
+     "until": null,
+     "by": [
+      0,
+      7
+     ],
+     "scrolled": false,
+     "box": [
+      610.5,
+      304.5,
+      28,
+      28
+     ],
+     "picture": "letters.firefox.keys-020-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     768,
+     "up"
+    ],
+    [
+     1126,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 22,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 17,
+   "ms": 1324
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 21,
+     "until": 487,
+     "for": 466,
+     "count": 1,
+     "was": [
+      ", you."
+     ],
+     "became": [
+      ", Colin."
+     ],
+     "where": [
+      "p.caption"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>section:1>div:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      324,
+      100.5,
+      213.5,
+      21.5
+     ],
+     "picture": "letters.firefox.keys-021-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 21,
+     "until": 487,
+     "for": 466,
+     "count": 10,
+     "was": [
+      "616.5,310.5,16,16",
+      "648.5,310.5,16,16",
+      "610.5,304.5,28,28"
+     ],
+     "became": [
+      "616.5,305.5,16,16",
+      "648.5,305.5,16,16",
+      "610.5,299.5,28,28"
+     ],
+     "where": [
+      "svg.icon",
+      "svg.icon",
+      "button.turn"
+     ],
+     "keys": [
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1>svg:1",
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:2>svg:1",
+      "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      616.5,
+      305.5,
+      16,
+      16
+     ],
+     "picture": "letters.firefox.keys-022-box-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 21,
+     "until": 487,
+     "for": 466,
+     "count": 2,
+     "was": [
+      "rgb(85, 38, 127)|rgba(0, 0, 0, 0)|rgb(85, 38, 127)|none|none|||",
+      "rgb(85, 38, 127)|rgba(0, 0, 0, 0)|rgb(85, 38, 127)|none|none|||"
+     ],
+     "became": [
+      "rgb(27, 30, 38)|rgba(0, 0, 0, 0)|rgb(27, 30, 38)|none|none|||",
+      "rgb(27, 30, 38)|rgba(0, 0, 0, 0)|rgb(27, 30, 38)|none|none|||"
+     ],
+     "where": [
+      "div.body",
+      "p."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1",
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      346,
+      366.5,
+      324.5,
+      49.5
+     ],
+     "picture": "letters.firefox.keys-023-paint-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 21,
+     "until": 487,
+     "for": 466,
+     "count": 1,
+     "was": [
+      "pressed=false"
+     ],
+     "became": [
+      "pressed=true"
+     ],
+     "where": [
+      "button.when"
+     ],
+     "keys": [
+      "div:1>div:1>div:2>div:1>section:1>article:3>figure:1>figcaption:1>button:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      732.5,
+      591.5,
+      159.5,
+      19.5
+     ],
+     "picture": "letters.firefox.keys-024-state-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 487,
+     "until": 655,
+     "for": 168,
+     "count": 2,
+     "was": [
+      "Hornbeams",
+      "Hornbeams"
+     ],
+     "became": [
+      "Hornbeams, price",
+      "Hornbeams, price"
+     ],
+     "where": [
+      "i.",
+      "h3."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>section:1>div:1>p:1>i:1",
+      "#post>div:1>div:1>div:2>div:1>article:1>h3:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      460.5,
+      100,
+      77,
+      24
+     ],
+     "picture": "letters.firefox.keys-025-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 487,
+     "until": 557,
+     "for": 70,
+     "count": 1,
+     "was": [
+      "(nothing)"
+     ],
+     "became": [
+      ", from you"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      346,
+      297,
+      119,
+      43
+     ],
+     "picture": "letters.firefox.keys-026-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 557,
+     "until": 606,
+     "for": 49,
+     "count": 3,
+     "was": [
+      ", you.",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "became": [
+      ", Colin.",
+      "Colin",
+      "That is a price for you and not for the internet."
+     ],
+     "where": [
+      "p.caption",
+      "p.",
+      "p."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>section:1>div:1>p:1",
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:3",
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      324,
+      100.5,
+      213.5,
+      21.5
+     ],
+     "picture": "letters.firefox.keys-021-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 557,
+     "until": 606,
+     "for": 49,
+     "count": 14,
+     "was": [
+      "616.5,310.5,16,16",
+      "648.5,310.5,16,16",
+      "610.5,304.5,28,28"
+     ],
+     "became": [
+      "616.5,305.5,16,16",
+      "648.5,305.5,16,16",
+      "610.5,299.5,28,28"
+     ],
+     "where": [
+      "svg.icon",
+      "svg.icon",
+      "button.turn"
+     ],
+     "keys": [
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1>svg:1",
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:2>svg:1",
+      "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      616.5,
+      305.5,
+      16,
+      16
+     ],
+     "picture": "letters.firefox.keys-022-box-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 557,
+     "until": 606,
+     "for": 49,
+     "count": 2,
+     "was": [
+      "rgb(85, 38, 127)|rgba(0, 0, 0, 0)|rgb(85, 38, 127)|none|none|||",
+      "rgb(85, 38, 127)|rgba(0, 0, 0, 0)|rgb(85, 38, 127)|none|none|||"
+     ],
+     "became": [
+      "rgb(27, 30, 38)|rgba(0, 0, 0, 0)|rgb(27, 30, 38)|none|none|||",
+      "rgb(27, 30, 38)|rgba(0, 0, 0, 0)|rgb(27, 30, 38)|none|none|||"
+     ],
+     "where": [
+      "div.body",
+      "p."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1",
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      346,
+      366.5,
+      324.5,
+      49.5
+     ],
+     "picture": "letters.firefox.keys-023-paint-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 557,
+     "until": 606,
+     "for": 49,
+     "count": 1,
+     "was": [
+      "pressed=false"
+     ],
+     "became": [
+      "pressed=true"
+     ],
+     "where": [
+      "button.when"
+     ],
+     "keys": [
+      "div:1>div:1>div:2>div:1>section:1>article:2>figure:1>figcaption:1>button:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      732.5,
+      445,
+      151,
+      19.5
+     ],
+     "picture": "letters.firefox.keys-024-state-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 606,
+     "until": 707,
+     "for": 101,
+     "count": 1,
+     "was": [
+      "(nothing)"
+     ],
+     "became": [
+      ", from you"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      346,
+      297,
+      119,
+      43
+     ],
+     "picture": "letters.firefox.keys-026-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      744
+     ],
+     "from": 21,
+     "until": null,
+     "by": [
+      0,
+      -5
+     ],
+     "scrolled": false,
+     "box": [
+      610.5,
+      299.5,
+      28,
+      28
+     ],
+     "picture": "letters.firefox.keys-027-aim-moves.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     836,
+     "up"
+    ],
+    [
+     1172,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 16,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 12,
+   "ms": 1359
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     748,
+     "up"
+    ],
+    [
+     1358,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 27,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1504
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1358,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 19,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1515
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1+",
+   "name": "Back to today’s",
+   "sign": "button.quiet-press<header.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      673
+     ],
+     "from": 673,
+     "until": null,
+     "had": "Back to today’s",
+     "to": "Tuesday 15 December 10 letters with a past 1 Owen Tregarth 15 metres t",
+     "key": "#post>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "letters.firefox.keys-028-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     765,
+     "up"
+    ],
+    [
+     1122,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 18,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1+",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 16,
+   "ms": 1328
+  }
+ ],
+ "errors": [],
+ "elements": 441,
+ "reload": [],
+ "controls": 9,
+ "seconds": 70
+}

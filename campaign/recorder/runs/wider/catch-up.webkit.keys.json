@@ -1,0 +1,2400 @@
+{
+ "page": "catch-up",
+ "route": "keys",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#cu-handled>summary:1",
+   "name": "The 36 I handled without you",
+   "sign": "summary.<header.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     797,
+     "up"
+    ],
+    [
+     1177,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 30,
+   "focus": [
+    "#cu-handled>summary:1",
+    "#cu-handled>summary:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1481
+  },
+  {
+   "key": "#cu-handled>summary:1",
+   "name": "The 36 I handled without you",
+   "sign": "summary.<header.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 50,
+     "until": 491,
+     "for": 441,
+     "count": 51,
+     "was": [
+      "246,514,16,16",
+      "938,514,16,16",
+      "906,576,16,16"
+     ],
+     "became": [
+      "246,328.5,16,16",
+      "938,328.5,16,16",
+      "906,390.5,16,16"
+     ],
+     "where": [
+      "svg.lf-action-symbol",
+      "svg.lf-action-symbol",
+      "svg.lf-margin-entry-symbol"
+     ],
+     "keys": [
+      "#cu-deck>div:1>button:1>svg:1",
+      "#cu-deck>div:1>button:3>svg:1",
+      "#cu-windows>div:1>button:1>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      246,
+      514,
+      16,
+      16
+     ],
+     "picture": "catch-up.webkit.keys-000-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 50,
+     "until": 491,
+     "for": 441,
+     "count": 4,
+     "was": [
+      "Merged five Dependabot updates whose CI passed: #410, #411, #413, #416 and #420.",
+      "Closed four issues that 1.7.2 fixed or the docs answer, each with a reply linking the fix or the page.",
+      "Marked 27 read: CI runs on main, release notices, and threads someone else had already answered."
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "li.",
+      "li.",
+      "li."
+     ],
+     "keys": [
+      "#cu-handled>ul:1>li:1",
+      "#cu-handled>ul:1>li:2",
+      "#cu-handled>ul:1>li:3"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      264,
+      296.5,
+      696,
+      54.5
+     ],
+     "picture": "catch-up.webkit.keys-001-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 491,
+     "until": 547,
+     "for": 56,
+     "count": 8,
+     "was": [
+      "(a mark)",
+      "nothing more to do",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-pick.lf-ui",
+      "small.lf-tag",
+      "span."
+     ],
+     "keys": [
+      "#cu-windows-close>span:2",
+      "#cu-windows-close>small:1",
+      "#cu-windows-choice>div:1>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      280,
+      799.5,
+      21,
+      21
+     ],
+     "picture": "catch-up.webkit.keys-002-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 547,
+     "until": 605,
+     "for": 58,
+     "count": 51,
+     "was": [
+      "246,514,16,16",
+      "938,514,16,16",
+      "906,576,16,16"
+     ],
+     "became": [
+      "246,328.5,16,16",
+      "938,328.5,16,16",
+      "906,390.5,16,16"
+     ],
+     "where": [
+      "svg.lf-action-symbol",
+      "svg.lf-action-symbol",
+      "svg.lf-margin-entry-symbol"
+     ],
+     "keys": [
+      "#cu-deck>div:1>button:1>svg:1",
+      "#cu-deck>div:1>button:3>svg:1",
+      "#cu-windows>div:1>button:1>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      246,
+      514,
+      16,
+      16
+     ],
+     "picture": "catch-up.webkit.keys-000-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 547,
+     "until": 605,
+     "for": 58,
+     "count": 4,
+     "was": [
+      "Merged five Dependabot updates whose CI passed: #410, #411, #413, #416 and #420.",
+      "Closed four issues that 1.7.2 fixed or the docs answer, each with a reply linking the fix or the page.",
+      "Marked 27 read: CI runs on main, release notices, and threads someone else had already answered."
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "li.",
+      "li.",
+      "li."
+     ],
+     "keys": [
+      "#cu-handled>ul:1>li:1",
+      "#cu-handled>ul:1>li:2",
+      "#cu-handled>ul:1>li:3"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      264,
+      296.5,
+      696,
+      54.5
+     ],
+     "picture": "catch-up.webkit.keys-001-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 605,
+     "until": 663,
+     "for": 58,
+     "count": 8,
+     "was": [
+      "(a mark)",
+      "nothing more to do",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-pick.lf-ui",
+      "small.lf-tag",
+      "span."
+     ],
+     "keys": [
+      "#cu-windows-close>span:2",
+      "#cu-windows-close>small:1",
+      "#cu-windows-choice>div:1>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      280,
+      799.5,
+      21,
+      21
+     ],
+     "picture": "catch-up.webkit.keys-002-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 663,
+     "until": 710,
+     "for": 47,
+     "count": 51,
+     "was": [
+      "246,514,16,16",
+      "938,514,16,16",
+      "906,576,16,16"
+     ],
+     "became": [
+      "246,328.5,16,16",
+      "938,328.5,16,16",
+      "906,390.5,16,16"
+     ],
+     "where": [
+      "svg.lf-action-symbol",
+      "svg.lf-action-symbol",
+      "svg.lf-margin-entry-symbol"
+     ],
+     "keys": [
+      "#cu-deck>div:1>button:1>svg:1",
+      "#cu-deck>div:1>button:3>svg:1",
+      "#cu-windows>div:1>button:1>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      246,
+      514,
+      16,
+      16
+     ],
+     "picture": "catch-up.webkit.keys-000-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      8,
+      741
+     ],
+     "from": 663,
+     "until": 710,
+     "for": 47,
+     "count": 4,
+     "was": [
+      "Merged five Dependabot updates whose CI passed: #410, #411, #413, #416 and #420.",
+      "Closed four issues that 1.7.2 fixed or the docs answer, each with a reply linking the fix or the page.",
+      "Marked 27 read: CI runs on main, release notices, and threads someone else had already answered."
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "li.",
+      "li.",
+      "li."
+     ],
+     "keys": [
+      "#cu-handled>ul:1>li:1",
+      "#cu-handled>ul:1>li:2",
+      "#cu-handled>ul:1>li:3"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      264,
+      296.5,
+      696,
+      54.5
+     ],
+     "picture": "catch-up.webkit.keys-001-words-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     833,
+     "up"
+    ],
+    [
+     1165,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 11,
+   "focus": [
+    "#cu-handled>summary:1",
+    "#cu-handled>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1369
+  },
+  {
+   "key": "#cu-handled>summary:1",
+   "name": "The 36 I handled without you",
+   "sign": "summary.<header.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     228,
+     "agent"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1360,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 8,
+   "focus": [
+    "#cu-handled>summary:1",
+    "#cu-handled>summary:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1530
+  },
+  {
+   "key": "#cu-handled>summary:1",
+   "name": "The 36 I handled without you",
+   "sign": "summary.<header.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     749,
+     "up"
+    ],
+    [
+     1390,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 7,
+   "focus": [
+    "#cu-handled>summary:1",
+    "#cu-handled>summary:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1559
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      680
+     ],
+     "from": 680,
+     "until": null,
+     "had": "Edit",
+     "to": "Edit “Close the Windows config report as a duplicate?”",
+     "key": "#cu-windows-reply>leaf-text:1",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-003-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      3,
+      680
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,0",
+     "became": "0,24",
+     "picture": "catch-up.webkit.keys-004-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1306,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 7,
+   "focus": [
+    "#cu-windows-reply>div:2>button:1",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1547
+  },
+  {
+   "key": "#cu-windows-reply>leaf-text:1",
+   "name": "Edit → its editor",
+   "sign": "button.lf-mark-action<lf-draft. → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": "Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\\marram\\marram.toml` on Windows. Until then, pass that path with `--config`. north wind blows",
+     "selected": "",
+     "caret": 171,
+     "focus": true,
+     "at": "#cu-windows-reply>leaf-text:1",
+     "box": [
+      280,
+      438.5,
+      640,
+      81.5
+     ]
+    },
+    "reply": {
+     "value": "Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\\marram\\marram.toml` on Windows. Until then, pass that path with `--config`. north wind blows",
+     "selected": "",
+     "caret": 171,
+     "focus": true,
+     "at": "#cu-windows-reply>leaf-text:1",
+     "box": [
+      280,
+      438.5,
+      640,
+      81.5
+     ]
+    },
+    "revise": {
+     "value": "Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\\marram\\marram.toml` on Windows. Until then, pass that path with `--config`. north wind blows",
+     "selected": "",
+     "caret": 171,
+     "focus": true,
+     "at": "#cu-windows-reply>leaf-text:1",
+     "box": [
+      280,
+      438.5,
+      640,
+      81.5
+     ]
+    },
+    "chosen": {
+     "value": "Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\\marram\\marram.toml` on Windows. Until then, pass that path with `--config`. north wind blows",
+     "selected": "blows",
+     "caret": 171,
+     "focus": true,
+     "at": "#cu-windows-reply>leaf-text:1",
+     "box": [
+      280,
+      438.5,
+      640,
+      81.5
+     ]
+    },
+    "chosen+agent": {
+     "value": "Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\\marram\\marram.toml` on Windows. Until then, pass that path with `--config`. north wind blows",
+     "selected": "blows",
+     "caret": 171,
+     "focus": true,
+     "at": "#cu-windows-reply>leaf-text:1",
+     "box": [
+      280,
+      438.5,
+      640,
+      81.5
+     ]
+    },
+    "undone": {
+     "value": "Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\\marram\\marram.toml` on Windows. Until then, pass that path with `--config`. north wind blows",
+     "selected": "blows",
+     "caret": 171,
+     "focus": true,
+     "at": "#cu-windows-reply>leaf-text:1",
+     "box": [
+      280,
+      438.5,
+      640,
+      81.5
+     ]
+    },
+    "escape": null,
+    "reload": null
+   },
+   "posted": [
+    "action"
+   ],
+   "found_after_reload": true,
+   "ms": 8794
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      5,
+      986
+     ],
+     "from": 986,
+     "until": null,
+     "had": "Edit",
+     "to": "Edit “Close the Windows config report as a duplicate?”",
+     "key": "#cu-windows-reply>leaf-text:1",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-005-focus-moved.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 5,
+     "until": 986,
+     "box": [
+      264,
+      729,
+      672,
+      165
+     ],
+     "pixels": 4779,
+     "says": "the picture differs only while the press lasts",
+     "picture": "catch-up.webkit.keys-006-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     1078,
+     "up"
+    ],
+    [
+     1433,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 11,
+   "focus": [
+    "#cu-windows-reply>div:2>button:1",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1761
+  },
+  {
+   "key": "#cu-windows-open",
+   "name": "Leave #423 open until 1.7.3 ships reply again at 1.7.3",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      856
+     ],
+     "from": 856,
+     "until": null,
+     "had": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+     "to": "Fix and merge the reqwest 0.13 update?",
+     "key": "#cu-reqwest",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-007-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      3,
+      856
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,263",
+     "became": "0,264",
+     "picture": "catch-up.webkit.keys-008-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     949,
+     "up"
+    ],
+    [
+     1285,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 49,
+   "worst": 23,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1488,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows-open",
+   "name": "Leave #423 open until 1.7.3 ships reply again at 1.7.3",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     806,
+     "up"
+    ],
+    [
+     1148,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 69,
+   "worst": 16,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-windows-open>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1392
+  },
+  {
+   "key": "#cu-windows-open",
+   "name": "Leave #423 open until 1.7.3 ships reply again at 1.7.3",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      4,
+      844
+     ],
+     "agent": 318,
+     "from": 844,
+     "until": null,
+     "had": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+     "to": "Fix and merge the reqwest 0.13 update?",
+     "key": "#cu-reqwest",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     410,
+     "agent"
+    ],
+    [
+     936,
+     "up"
+    ],
+    [
+     1541,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 57,
+   "worst": 43,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1709,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows-open",
+   "name": "Leave #423 open until 1.7.3 ships reply again at 1.7.3",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      32,
+      838
+     ],
+     "agent": 339,
+     "from": 838,
+     "until": null,
+     "had": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+     "to": "Fix and merge the reqwest 0.13 update?",
+     "key": "#cu-reqwest",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-010-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      32,
+      838
+     ],
+     "agent": 339,
+     "from": 32,
+     "until": null,
+     "was": "0,264",
+     "became": "0,255",
+     "picture": "catch-up.webkit.keys-011-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     140,
+     "down"
+    ],
+    [
+     447,
+     "agent"
+    ],
+    [
+     946,
+     "up"
+    ],
+    [
+     1534,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 54,
+   "worst": 18,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1752,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows-open>span:2",
+   "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      1009
+     ],
+     "from": 1009,
+     "until": null,
+     "had": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+     "to": "Fix and merge the reqwest 0.13 update?",
+     "key": "#cu-reqwest",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-012-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      3,
+      1009
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,255",
+     "became": "0,264",
+     "picture": "catch-up.webkit.keys-013-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     1102,
+     "up"
+    ],
+    [
+     1441,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 42,
+   "worst": 24,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1726,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows-open>span:2",
+   "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     834,
+     "up"
+    ],
+    [
+     1175,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 35,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-windows-open>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1461
+  },
+  {
+   "key": "#cu-windows-open>span:2",
+   "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      7,
+      941
+     ],
+     "agent": 399,
+     "from": 941,
+     "until": null,
+     "had": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+     "to": "Fix and merge the reqwest 0.13 update?",
+     "key": "#cu-reqwest",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-014-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     495,
+     "agent"
+    ],
+    [
+     1037,
+     "up"
+    ],
+    [
+     1684,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 52,
+   "worst": 27,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1853,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows-open>span:2",
+   "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      6,
+      831
+     ],
+     "agent": 302,
+     "from": 831,
+     "until": null,
+     "had": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+     "to": "Fix and merge the reqwest 0.13 update?",
+     "key": "#cu-reqwest",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-015-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     403,
+     "agent"
+    ],
+    [
+     932,
+     "up"
+    ],
+    [
+     1546,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 47,
+   "worst": 17,
+   "focus": [
+    "#cu-windows-open>span:2",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1802,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      691
+     ],
+     "from": 691,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Close the Windows config report as a duplicate?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-016-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     784,
+     "up"
+    ],
+    [
+     1236,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 8,
+   "focus": [
+    "#cu-windows>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1483,
+   "stayed": true
+  },
+  {
+   "key": "#cu-windows>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      3,
+      808
+     ],
+     "from": 808,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Close the Windows config report as a duplicate?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-017-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     902,
+     "up"
+    ],
+    [
+     1252,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 16,
+   "focus": [
+    "#cu-windows>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1450
+  },
+  {
+   "key": "#cu-windows>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      4,
+      660
+     ],
+     "agent": 126,
+     "from": 660,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Close the Windows config report as a duplicate?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-018-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1520,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 8,
+   "focus": [
+    "#cu-windows>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1688
+  },
+  {
+   "key": "#cu-windows>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      5,
+      664
+     ],
+     "agent": 133,
+     "from": 664,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Close the Windows config report as a duplicate?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-019-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     227,
+     "agent"
+    ],
+    [
+     758,
+     "up"
+    ],
+    [
+     1428,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 8,
+   "focus": [
+    "#cu-windows>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1602
+  },
+  {
+   "key": "#cu-deck>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 7: Close the Windows config report as a duplicate? (Waiting ",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     785,
+     "up"
+    ],
+    [
+     1118,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>span:1>div:1>button:1",
+    "#cu-deck>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1392
+  },
+  {
+   "key": "#cu-deck>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 7: Close the Windows config report as a duplicate? (Waiting ",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     798,
+     "up"
+    ],
+    [
+     1137,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 7,
+   "focus": [
+    "#cu-deck>div:1>span:1>div:1>button:1",
+    "#cu-deck>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1357
+  },
+  {
+   "key": "#cu-deck>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 7: Close the Windows config report as a duplicate? (Waiting ",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     757,
+     "up"
+    ],
+    [
+     1388,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>span:1>div:1>button:1",
+    "#cu-deck>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1536
+  },
+  {
+   "key": "#cu-deck>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 7: Close the Windows config report as a duplicate? (Waiting ",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     745,
+     "up"
+    ],
+    [
+     1340,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 6,
+   "focus": [
+    "#cu-deck>div:1>span:1>div:1>button:1",
+    "#cu-deck>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1499
+  },
+  {
+   "key": "#cu-deck>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     775,
+     "up"
+    ],
+    [
+     1349,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>button:2",
+    "#cu-deck>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 37,
+   "ms": 1628
+  },
+  {
+   "key": "#cu-deck>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1119,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 6,
+   "focus": [
+    "#cu-deck>div:1>button:2",
+    "#cu-deck>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1297
+  },
+  {
+   "key": "#cu-deck>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     224,
+     "agent"
+    ],
+    [
+     763,
+     "up"
+    ],
+    [
+     1404,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>button:2",
+    "#cu-deck>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1561
+  },
+  {
+   "key": "#cu-deck>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     747,
+     "up"
+    ],
+    [
+     1340,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 6,
+   "focus": [
+    "#cu-deck>div:1>button:2",
+    "#cu-deck>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1483
+  },
+  {
+   "key": "#cu-deck>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     764,
+     "up"
+    ],
+    [
+     1363,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>button:1",
+    "#cu-deck>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 44,
+   "ms": 1608
+  },
+  {
+   "key": "#cu-deck>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     829,
+     "up"
+    ],
+    [
+     1168,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>button:1",
+    "#cu-deck>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 48,
+   "ms": 1409
+  },
+  {
+   "key": "#cu-deck>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1568,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 30,
+   "focus": [
+    "#cu-deck>div:1>button:1",
+    "#cu-deck>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 53,
+   "ms": 1720
+  },
+  {
+   "key": "#cu-deck>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1576,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 86,
+   "worst": 51,
+   "focus": [
+    "#cu-deck>div:1>button:1",
+    "#cu-deck>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 48,
+   "ms": 1728
+  },
+  {
+   "key": "#cu-deck>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1377,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 8,
+   "focus": [
+    "#cu-deck>div:1>button:3",
+    "#cu-deck>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 48,
+   "ms": 1675
+  },
+  {
+   "key": "#cu-deck>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     811,
+     "up"
+    ],
+    [
+     1165,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 58,
+   "worst": 9,
+   "focus": [
+    "#cu-deck>div:1>button:3",
+    "#cu-deck>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 53,
+   "ms": 1394
+  },
+  {
+   "key": "#cu-deck>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     759,
+     "up"
+    ],
+    [
+     1613,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 87,
+   "worst": 10,
+   "focus": [
+    "#cu-deck>div:1>button:3",
+    "#cu-deck>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 48,
+   "ms": 1768
+  },
+  {
+   "key": "#cu-deck>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      3,
+      655
+     ],
+     "agent": 125,
+     "from": 655,
+     "until": null,
+     "had": "Summary",
+     "to": "Review 7 remaining cards",
+     "key": "#cu-deck>div:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "catch-up.webkit.keys-020-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1590,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 14,
+   "focus": [
+    "#cu-deck>div:1>button:3",
+    "#cu-deck>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 44,
+   "ms": 1746
+  }
+ ],
+ "errors": [],
+ "elements": 639,
+ "reload": [
+  [
+   "#cu-deck>div:1>span:1>span:1",
+   "Summary · 7 left to answer",
+   "7 of 7 · 7 left to answer"
+  ],
+  [
+   "#cu-deck>div:1>button:2",
+   "Summary {pressed=true}",
+   "Summary {pressed=false}"
+  ],
+  [
+   "#cu-deck>div:1>button:3",
+   " {disabled=true}",
+   null
+  ],
+  [
+   "#cu-deck>div:2>p:1",
+   "7 cards waiting on me.",
+   null
+  ],
+  [
+   "#cu-deck>div:2>button:1",
+   "Review 7 remaining cards",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:1>a:1",
+   "Close the Windows config report as a duplicate?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:1>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:2>a:1",
+   "Fix and merge the reqwest 0.13 update?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:2>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:3>a:1",
+   "Approve moving CI to cargo-nextest?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:3>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:4>a:1",
+   "Promise Ade's team a quarter for 2.0?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:4>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:5>a:1",
+   "Merge --stdin as it is?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:5>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:6>a:1",
+   "Where does anchor checking go?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:6>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:7>a:1",
+   "Open an advisory for redirects into internal networks?",
+   null
+  ],
+  [
+   "#cu-deck>div:2>ol:1>li:7>span:1",
+   "Waiting on me",
+   null
+  ],
+  [
+   "#cu-deck>div:1>span:1>div:1>button:7",
+   null,
+   " {current=step}"
+  ],
+  [
+   "#cu-ssrf>hgroup:1>p:1",
+   null,
+   "private security report · Nadia, Nov 9"
+  ],
+  [
+   "#cu-ssrf>hgroup:1>h2:1",
+   null,
+   "Open an advisory for redirects into internal networks?"
+  ],
+  [
+   "#cu-ssrf>p:1",
+   null,
+   "marram follows redirects wherever they lead, so a docs link that redirects to makes CI request the cloud metadata service and log its status"
+  ],
+  [
+   "#cu-ssrf>p:1>code:1",
+   null,
+   "169.254.169.254"
+  ],
+  [
+   "#cu-ssrf>dl:1>dt:1",
+   null,
+   "Reproduced"
+  ],
+  [
+   "#cu-ssrf>dl:1>dd:1",
+   null,
+   "1.7.2 on a self-hosted EC2 runner logged"
+  ],
+  [
+   "#cu-ssrf>dl:1>dd:1>code:1",
+   null,
+   "200 OK"
+  ],
+  [
+   "#cu-ssrf>dl:1>dt:2",
+   null,
+   "Nadia asks"
+  ],
+  [
+   "#cu-ssrf>dl:1>dd:2",
+   null,
+   "a CVE, and public disclosure on Dec 9"
+  ],
+  [
+   "#cu-ssrf>dl:1>dt:3",
+   null,
+   "Fix"
+  ],
+  [
+   "#cu-ssrf>dl:1>dd:3",
+   null,
+   "refuse redirects from a public address into a private or link-local one unless is set"
+  ],
+  [
+   "#cu-ssrf>dl:1>dd:3>code:1",
+   null,
+   "--allow-private"
+  ],
+  [
+   "#cu-ssrf>p:2",
+   null,
+   "I'd open the advisory: the fix is small, and 1.7.3 ships on Nov 27, before Nadia's date. Some teams have public links that redirect to a sig"
+  ],
+  [
+   "#cu-ssrf-expected>span:2",
+   null,
+   " {checked=false disabled=false}"
+  ],
+  [
+   "#cu-ssrf-expected>strong:1",
+   null,
+   "Reply that this is expected behavior"
+  ],
+  [
+   "#cu-ssrf-expected>small:1",
+   null,
+   "0 days"
+  ],
+  [
+   "#cu-ssrf-expected>small:2",
+   null,
+   "still probeable"
+  ],
+  [
+   "#cu-ssrf-expected>p:1",
+   null,
+   "Document that marram follows redirects, and leave CI runners to restrict their network."
+  ],
+  [
+   "#cu-ssrf-advisory>span:2",
+   null,
+   " {checked=false disabled=false}"
+  ],
+  [
+   "#cu-ssrf-advisory>strong:1",
+   null,
+   "Open a private advisory and fix it in 1.7.3"
+  ]
+ ],
+ "controls": 9,
+ "seconds": 78
+}

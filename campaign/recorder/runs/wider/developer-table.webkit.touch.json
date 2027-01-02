@@ -1,0 +1,1481 @@
+{
+ "page": "developer/table",
+ "route": "touch",
+ "engine": "webkit",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     748,
+     "off"
+    ],
+    [
+     1062,
+     "down"
+    ],
+    [
+     1067,
+     "up"
+    ],
+    [
+     1701,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 3,
+   "focus": [
+    "body",
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1877
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      165,
+      170
+     ],
+     "from": 405,
+     "until": 421,
+     "for": 16,
+     "count": 21,
+     "was": [
+      "(a mark)",
+      "Me",
+      "No agent"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-action-symbol",
+      "b.",
+      "span.lf-phrasing"
+     ],
+     "keys": [
+      "div:1>div:1>div:2>div:1>div:1>span:2>span:1>button:1>svg:1",
+      "div:1>div:1>div:1>div:1>div:1>div:2>div:1>div:1>b:1",
+      "div:1>div:1>div:1>div:2>div:1>div:1>span:1>span:1>span:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      343,
+      720,
+      16,
+      16
+     ],
+     "unseen": true,
+     "picture": "developer-table.webkit.touch-000-words-return.jpg"
+    },
+    {
+     "kind": "fade-return",
+     "says": "something faded and came back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      165,
+      170
+     ],
+     "from": 421,
+     "until": 480,
+     "for": 59,
+     "count": 1,
+     "was": [
+      1
+     ],
+     "became": [
+      0.8
+     ],
+     "where": [
+      "div.lf-fp-view"
+     ],
+     "keys": [
+      "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      10,
+      671.5,
+      370,
+      110.5
+     ],
+     "picture": "developer-table.webkit.touch-001-fade-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     257,
+     "down"
+    ],
+    [
+     262,
+     "up"
+    ],
+    [
+     837,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 6,
+   "focus": [
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1",
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 997
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     148,
+     "down"
+    ],
+    [
+     152,
+     "up"
+    ],
+    [
+     461,
+     "down"
+    ],
+    [
+     464,
+     "up"
+    ],
+    [
+     980,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 7,
+   "focus": [
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1",
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1147
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      424,
+      431
+     ],
+     "agent": 122,
+     "from": 633,
+     "until": 661,
+     "for": 28,
+     "count": 34,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-msg-new.lf-unread-dot",
+      "svg.lf-action-symbol",
+      "svg.lf-action-symbol"
+     ],
+     "keys": [
+      "div:1>div:1>div:1>div:1>div:2>div:2>div:1>span:1>span:1",
+      "div:1>div:1>div:2>div:1>div:1>span:2>span:1>button:1>svg:1",
+      "div:1>div:1>div:2>div:2>div:1>span:2>span:1>button:2>svg:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      14.5,
+      701,
+      6,
+      6
+     ],
+     "unseen": true,
+     "picture": "developer-table.webkit.touch-002-words-return.jpg"
+    },
+    {
+     "kind": "fade-return",
+     "says": "something faded and came back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      424,
+      431
+     ],
+     "agent": 122,
+     "from": 661,
+     "until": 701,
+     "for": 40,
+     "count": 1,
+     "was": [
+      1
+     ],
+     "became": [
+      0.9
+     ],
+     "where": [
+      "div.lf-fp-view"
+     ],
+     "keys": [
+      "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      10,
+      567.5,
+      370,
+      214.5
+     ],
+     "picture": "developer-table.webkit.touch-003-fade-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1314,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 60,
+   "worst": 6,
+   "focus": [
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1",
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1462
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      423,
+      427
+     ],
+     "agent": 121,
+     "from": 613,
+     "until": 654,
+     "for": 41,
+     "count": 34,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-msg-new.lf-unread-dot",
+      "svg.lf-action-symbol",
+      "svg.lf-action-symbol"
+     ],
+     "keys": [
+      "div:1>div:1>div:1>div:1>div:2>div:2>div:1>span:1>span:1",
+      "div:1>div:1>div:2>div:1>div:1>span:2>span:1>button:1>svg:1",
+      "div:1>div:1>div:2>div:2>div:1>span:2>span:1>button:2>svg:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      14.5,
+      701,
+      6,
+      6
+     ],
+     "unseen": true,
+     "picture": "developer-table.webkit.touch-004-words-return.jpg"
+    },
+    {
+     "kind": "fade-return",
+     "says": "something faded and came back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      423,
+      427
+     ],
+     "agent": 121,
+     "from": 654,
+     "until": 677,
+     "for": 23,
+     "count": 1,
+     "was": [
+      1
+     ],
+     "became": [
+      0.8
+     ],
+     "where": [
+      "div.lf-fp-view"
+     ],
+     "keys": [
+      "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      10,
+      567.5,
+      370,
+      214.5
+     ],
+     "picture": "developer-table.webkit.touch-005-fade-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     515,
+     "down"
+    ],
+    [
+     519,
+     "up"
+    ],
+    [
+     1286,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 3,
+   "focus": [
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1",
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1428
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action mark"
+     ],
+     "diff": [
+      [
+       "#finding-date>td:4>span:1",
+       " {checked=false}",
+       " {checked=true}"
+      ],
+      [
+       "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1",
+       "Done {pressed=false disabled=true}",
+       "Done {pressed=false}"
+      ],
+      [
+       "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+       "8 left",
+       null
+      ],
+      [
+       "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1",
+       null,
+       "1 answered: 1 Fix now"
+      ]
+     ],
+     "box": [
+      28,
+      405.5,
+      174.5,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "developer-table.webkit.touch-006-left-took.jpg"
+    }
+   ],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     744,
+     "off"
+    ],
+    [
+     1045,
+     "down"
+    ],
+    [
+     1049,
+     "up"
+    ],
+    [
+     1600,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 3,
+   "focus": [
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1777,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     261,
+     "down"
+    ],
+    [
+     265,
+     "up"
+    ],
+    [
+     765,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 45,
+   "worst": 2,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 925,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     151,
+     "down"
+    ],
+    [
+     155,
+     "up"
+    ],
+    [
+     343,
+     "down"
+    ],
+    [
+     346,
+     "up"
+    ],
+    [
+     712,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 2,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 872,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     520,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1134,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 6,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1274,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     533,
+     "down"
+    ],
+    [
+     536,
+     "up"
+    ],
+    [
+     1165,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 7,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1309,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "press": [
+      970,
+      975
+     ],
+     "from": 1075,
+     "until": null,
+     "by": [
+      0,
+      379
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      8,
+      1111,
+      50.5,
+      44
+     ],
+     "picture": "developer-table.webkit.touch-007-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     756,
+     "off"
+    ],
+    [
+     1070,
+     "down"
+    ],
+    [
+     1075,
+     "up"
+    ],
+    [
+     2672,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 153,
+   "worst": 21,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2844
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      166,
+      171
+     ],
+     "from": 260,
+     "until": 1455,
+     "for": 1195,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.945242 0.001781 0.032351 / 0.000054)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "tr."
+     ],
+     "keys": [
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      16,
+      21.5,
+      358,
+      107
+     ],
+     "picture": "developer-table.webkit.touch-008-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      166,
+      171
+     ],
+     "from": 229,
+     "until": null,
+     "by": [
+      0,
+      379
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      8,
+      1111,
+      50.5,
+      44
+     ],
+     "picture": "developer-table.webkit.touch-009-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     259,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     1820,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 106,
+   "worst": 9,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1977
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     144,
+     "down"
+    ],
+    [
+     156,
+     "up"
+    ],
+    [
+     320,
+     "down"
+    ],
+    [
+     324,
+     "up"
+    ],
+    [
+     1687,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 98,
+   "worst": 34,
+   "focus": [
+    "#finding-date",
+    "#finding-focus"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1850
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      429,
+      437
+     ],
+     "agent": 121,
+     "from": 521,
+     "until": 1714,
+     "for": 1193,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.945242 0.001781 0.032351 / 0.000063)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "tr."
+     ],
+     "keys": [
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      16,
+      21.5,
+      358,
+      107
+     ],
+     "picture": "developer-table.webkit.touch-010-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      429,
+      437
+     ],
+     "agent": 121,
+     "from": 501,
+     "until": null,
+     "by": [
+      0,
+      379
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      8,
+      1111,
+      50.5,
+      44
+     ],
+     "picture": "developer-table.webkit.touch-011-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     522,
+     "down"
+    ],
+    [
+     530,
+     "up"
+    ],
+    [
+     2330,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 136,
+   "worst": 6,
+   "focus": [
+    "#finding-focus",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2492
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      468,
+      472
+     ],
+     "agent": 126,
+     "from": 539,
+     "until": 1738,
+     "for": 1199,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.945242 0.001781 0.032351 / 0.000013)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "tr."
+     ],
+     "keys": [
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      16,
+      21.5,
+      358,
+      107
+     ],
+     "picture": "developer-table.webkit.touch-012-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      468,
+      472
+     ],
+     "agent": 126,
+     "from": 511,
+     "until": null,
+     "by": [
+      0,
+      379
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      8,
+      1111,
+      50.5,
+      44
+     ],
+     "picture": "developer-table.webkit.touch-013-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     561,
+     "down"
+    ],
+    [
+     565,
+     "up"
+    ],
+    [
+     2356,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 138,
+   "worst": 10,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2513
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action mark"
+     ],
+     "diff": [
+      [
+       "#finding-date>td:5>span:1",
+       " {checked=false}",
+       " {checked=true}"
+      ],
+      [
+       "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1",
+       "Done {pressed=false disabled=true}",
+       "Done {pressed=false}"
+      ],
+      [
+       "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+       "8 left",
+       null
+      ],
+      [
+       "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1",
+       null,
+       "1 answered: 1 Later"
+      ]
+     ],
+     "box": [
+      214.5,
+      75.5,
+      55.5,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "developer-table.webkit.touch-006-left-took.jpg"
+    }
+   ],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     748,
+     "off"
+    ],
+    [
+     1050,
+     "down"
+    ],
+    [
+     1056,
+     "up"
+    ],
+    [
+     1442,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 9,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1625,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     262,
+     "down"
+    ],
+    [
+     265,
+     "up"
+    ],
+    [
+     643,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 6,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 830,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     149,
+     "down"
+    ],
+    [
+     153,
+     "up"
+    ],
+    [
+     296,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     680,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 10,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 832,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     526,
+     "down"
+    ],
+    [
+     529,
+     "up"
+    ],
+    [
+     1149,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 11,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1298,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     519,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1128,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 8,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1284,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 260,
+ "reload": [],
+ "controls": 4,
+ "seconds": 44
+}

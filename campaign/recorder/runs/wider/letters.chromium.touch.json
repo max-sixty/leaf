@@ -1,0 +1,2270 @@
+{
+ "page": "letters",
+ "route": "touch",
+ "engine": "chromium",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     149,
+     "down"
+    ],
+    [
+     811,
+     "off"
+    ],
+    [
+     849,
+     "cancel"
+    ],
+    [
+     1608,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 97,
+   "worst": 6,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1859
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     117,
+     "down"
+    ],
+    [
+     302,
+     "up"
+    ],
+    [
+     726,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 11,
+   "focus": [
+    "body",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 113,
+   "ms": 935
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     182,
+     "up"
+    ],
+    [
+     360,
+     "down"
+    ],
+    [
+     430,
+     "up"
+    ],
+    [
+     808,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 20,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 965
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     239,
+     "agent"
+    ],
+    [
+     560,
+     "up"
+    ],
+    [
+     1183,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 10,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 113,
+   "ms": 1333
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     228,
+     "agent"
+    ],
+    [
+     536,
+     "up"
+    ],
+    [
+     1155,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 6,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 113,
+   "ms": 1303
+  },
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     764,
+     "off"
+    ],
+    [
+     795,
+     "cancel"
+    ],
+    [
+     1543,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 94,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1685
+  },
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     286,
+     "up"
+    ],
+    [
+     656,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 108,
+   "ms": 813
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     758,
+     "off"
+    ],
+    [
+     787,
+     "cancel"
+    ],
+    [
+     1523,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 92,
+   "worst": 6,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1675
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     108,
+     "down"
+    ],
+    [
+     285,
+     "up"
+    ],
+    [
+     655,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 4,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 83,
+   "ms": 819
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     178,
+     "up"
+    ],
+    [
+     310,
+     "down"
+    ],
+    [
+     381,
+     "up"
+    ],
+    [
+     798,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 5,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 65,
+   "ms": 958
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     232,
+     "agent"
+    ],
+    [
+     539,
+     "up"
+    ],
+    [
+     1183,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 6,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 75,
+   "ms": 1350
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     229,
+     "agent"
+    ],
+    [
+     538,
+     "up"
+    ],
+    [
+     1176,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 6,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 80,
+   "ms": 1320
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Flat 6, Maltings Court. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     116,
+     "down"
+    ],
+    [
+     768,
+     "off"
+    ],
+    [
+     800,
+     "cancel"
+    ],
+    [
+     1574,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 96,
+   "worst": 6,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1736
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Flat 6, Maltings Court. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     294,
+     "up"
+    ],
+    [
+     660,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 3,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 810
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+   "name": "Flat 6, Maltings Court. Correct it → its editor",
+   "sign": "button.fact<header.head → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 892,
+     "from": 487,
+     "until": 3469,
+     "for": 2982,
+     "count": 3,
+     "was": [
+      "292,109,41,26",
+      "21,111,266,23.5",
+      "21,111,266,23.5"
+     ],
+     "became": [
+      "16,132.5,37,26",
+      "39,111,310,23.5",
+      "39,111,310,23.5"
+     ],
+     "where": [
+      "span.",
+      "span.fact-edit",
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2+",
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      16,
+      132.5,
+      37,
+      26
+     ],
+     "picture": "letters.chromium.touch-000-box-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 892,
+     "from": 487,
+     "until": 3469,
+     "for": 2982,
+     "count": 1,
+     "was": [
+      "value=Flat 6, Maltings Court north wind "
+     ],
+     "became": [
+      "value=Flat 6, Maltings Court north wind blows"
+     ],
+     "where": [
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ],
+     "picture": "letters.chromium.touch-001-state-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 892,
+     "from": 620,
+     "until": 3469,
+     "for": 2849,
+     "count": 34,
+     "was": [
+      "16,184,16,16",
+      "282,435,16,16",
+      "330,435,16,16"
+     ],
+     "became": [
+      "16,207.5,16,16",
+      "282,458.5,16,16",
+      "330,458.5,16,16"
+     ],
+     "where": [
+      "input.",
+      "svg.icon",
+      "svg.icon"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1>svg:1",
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:2>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      16,
+      207.5,
+      16,
+      16
+     ],
+     "picture": "letters.chromium.touch-002-box-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 892,
+     "from": 3469,
+     "until": 3585,
+     "for": 116,
+     "count": 37,
+     "was": [
+      "16,207.5,16,16",
+      "282,458.5,16,16",
+      "330,458.5,16,16"
+     ],
+     "became": [
+      "16,184,16,16",
+      "282,435,16,16",
+      "330,435,16,16"
+     ],
+     "where": [
+      "input.",
+      "svg.icon",
+      "svg.icon"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1>svg:1",
+      "div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:2>svg:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      16,
+      207.5,
+      16,
+      16
+     ],
+     "picture": "letters.chromium.touch-002-box-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "field",
+     "phase": "pointing",
+     "press": [
+      null,
+      null
+     ],
+     "agent": 892,
+     "from": 3469,
+     "until": 3585,
+     "for": 116,
+     "count": 1,
+     "was": [
+      "value=Flat 6, Maltings Court north wind blows"
+     ],
+     "became": [
+      "value=Flat 6, Maltings Court north wind "
+     ],
+     "where": [
+      "input."
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ],
+     "picture": "letters.chromium.touch-001-state-return.jpg"
+    }
+   ],
+   "steps": {
+    "typed": {
+     "value": "Flat 6, Maltings Court north wind blows",
+     "selected": "",
+     "caret": 39,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ]
+    },
+    "reply": {
+     "value": "Flat 6, Maltings Court north wind blows",
+     "selected": "",
+     "caret": 39,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ]
+    },
+    "revise": {
+     "value": "Flat 6, Maltings Court north wind blows",
+     "selected": "",
+     "caret": 39,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ]
+    },
+    "chosen": {
+     "value": "Flat 6, Maltings Court north wind blows",
+     "selected": "blows",
+     "caret": 39,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ]
+    },
+    "chosen+agent": {
+     "value": "Flat 6, Maltings Court north wind blows",
+     "selected": "blows",
+     "caret": 39,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ]
+    },
+    "undone": {
+     "value": "Flat 6, Maltings Court north wind blows",
+     "selected": "blows",
+     "caret": 39,
+     "focus": true,
+     "at": "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+     "box": [
+      39,
+      111,
+      310,
+      23.5
+     ]
+    },
+    "escape": null,
+    "reload": null
+   },
+   "posted": [
+    "action"
+   ],
+   "found_after_reload": true,
+   "ms": 8033
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Flat 6, Maltings Court. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     195,
+     "up"
+    ],
+    [
+     311,
+     "down"
+    ],
+    [
+     378,
+     "up"
+    ],
+    [
+     712,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 7,
+   "focus": [
+    "body",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 858
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     754,
+     "off"
+    ],
+    [
+     782,
+     "cancel"
+    ],
+    [
+     1517,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 91,
+   "worst": 6,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1671
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      14,
+      196
+     ],
+     "from": 238,
+     "until": null,
+     "by": [
+      0,
+      -22.5
+     ],
+     "scrolled": false,
+     "hit": "control #post>div:1>div:1>div:2>section:1>div:1>input:1 «Find in the letters with Hugh »",
+     "box": [
+      16,
+      184,
+      358,
+      18
+     ],
+     "picture": "letters.chromium.touch-003-aim-shifts.jpg"
+    },
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2>span:1",
+       "Flat 6, Maltings Court north wind blows",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+       " {value=Flat 6, Maltings Court north wind blows}",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:3",
+       "now.",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+       null,
+       "Flat 6, Maltings Court north wind blows"
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2",
+       null,
+       "now."
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     288,
+     "up"
+    ],
+    [
+     660,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 5,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 822,
+   "undo": {
+    "differs": 5,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action keep",
+    "action keep"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     128,
+     "down"
+    ],
+    [
+     203,
+     "up"
+    ],
+    [
+     339,
+     "down"
+    ],
+    [
+     421,
+     "up"
+    ],
+    [
+     772,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 925
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     543,
+     "up"
+    ],
+    [
+     1159,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1299,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     242,
+     "agent"
+    ],
+    [
+     592,
+     "up"
+    ],
+    [
+     1228,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1388,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     779,
+     "off"
+    ],
+    [
+     809,
+     "cancel"
+    ],
+    [
+     1601,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 96,
+   "worst": 13,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1781
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     290,
+     "up"
+    ],
+    [
+     657,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 820,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action keep",
+    "action keep"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     235,
+     "up"
+    ],
+    [
+     382,
+     "down"
+    ],
+    [
+     461,
+     "up"
+    ],
+    [
+     810,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 955
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     232,
+     "agent"
+    ],
+    [
+     550,
+     "up"
+    ],
+    [
+     1214,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 6,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1350,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     279,
+     "agent"
+    ],
+    [
+     617,
+     "up"
+    ],
+    [
+     1232,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 10,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1388,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "drag",
+   "act": "drag",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "drag",
+     "phase": "held",
+     "press": [
+      38,
+      1198
+     ],
+     "from": 474,
+     "until": 536,
+     "for": 62,
+     "count": 2,
+     "was": [
+      "My dear Ines,",
+      ", Hugh."
+     ],
+     "became": [
+      "Fifty minutes. Better than he was. Has started the fourth chapter again from nothing.",
+      ", call. . Fifty minutes. Better than he was. Has started the fourth chapter again from nothing."
+     ],
+     "where": [
+      "p.",
+      "p.caption"
+     ],
+     "keys": [
+      "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:1",
+      "#post>div:1>div:1>div:2>section:1>div:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      30,
+      507.5,
+      330,
+      25
+     ],
+     "picture": "letters.chromium.touch-004-words-return.jpg"
+    }
+   ],
+   "held": "on",
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     131,
+     "down"
+    ],
+    [
+     1291,
+     "up"
+    ],
+    [
+     1644,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "on",
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     509,
+     "agent"
+    ],
+    [
+     1190,
+     "up"
+    ],
+    [
+     1576,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "on",
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     510,
+     "agent"
+    ],
+    [
+     1225,
+     "up"
+    ],
+    [
+     1558,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>section:1>div:2",
+       " {valuenow=11}",
+       " {valuenow=3}"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1",
+       "18 June 2023",
+       "12 December 2021"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>h3:1",
+       "Benches",
+       "Christmas, and squares"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:2",
+       "I have a theory about benches, which is that they should be too long for one person and too short for three. I have tested it on eleven benc",
+       "I enclose nothing, because the thing on squares has grown a second volume in the night and must be cut. I have learned this year that a squa"
+      ]
+     ],
+     "box": [
+      16,
+      296,
+      358,
+      122
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.chromium.touch-005-left-took.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "off",
+     "phase": "held",
+     "from": 19,
+     "until": -93,
+     "box": [
+      15,
+      60,
+      357,
+      51
+     ],
+     "pixels": 10359,
+     "says": "the picture differs only while the press lasts",
+     "unseen": true,
+     "picture": "letters.chromium.touch-006-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     765,
+     "off"
+    ],
+    [
+     809,
+     "cancel"
+    ],
+    [
+     1545,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 93,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1707
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     616,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 775
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     165,
+     "up"
+    ],
+    [
+     249,
+     "down"
+    ],
+    [
+     316,
+     "up"
+    ],
+    [
+     667,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 804
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     224,
+     "agent"
+    ],
+    [
+     533,
+     "up"
+    ],
+    [
+     1138,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 5,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1286
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     234,
+     "agent"
+    ],
+    [
+     545,
+     "up"
+    ],
+    [
+     1145,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1278
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1+",
+   "name": "Back to today’s",
+   "sign": "button.quiet-press<header.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     753,
+     "off"
+    ],
+    [
+     785,
+     "cancel"
+    ],
+    [
+     1519,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 92,
+   "worst": 5,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1669
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1+",
+   "name": "Back to today’s",
+   "sign": "button.quiet-press<header.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     286,
+     "up"
+    ],
+    [
+     672,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 20,
+   "ms": 858
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     758,
+     "off"
+    ],
+    [
+     784,
+     "cancel"
+    ],
+    [
+     1555,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 93,
+   "worst": 7,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1712
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      46,
+      247
+     ],
+     "from": 333,
+     "until": null,
+     "by": [
+      0,
+      7
+     ],
+     "scrolled": false,
+     "hit": "target",
+     "box": [
+      268,
+      429,
+      44,
+      44
+     ],
+     "picture": "letters.chromium.touch-007-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     154,
+     "go"
+    ],
+    [
+     200,
+     "down"
+    ],
+    [
+     401,
+     "up"
+    ],
+    [
+     870,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 7,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1092
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     176,
+     "up"
+    ],
+    [
+     294,
+     "down"
+    ],
+    [
+     386,
+     "up"
+    ],
+    [
+     792,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 43,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 11,
+   "ms": 933
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     234,
+     "agent"
+    ],
+    [
+     596,
+     "up"
+    ],
+    [
+     1293,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 21,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1468
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     261,
+     "agent"
+    ],
+    [
+     700,
+     "up"
+    ],
+    [
+     1325,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1500
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     116,
+     "down"
+    ],
+    [
+     1196,
+     "up"
+    ],
+    [
+     1540,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     530,
+     "agent"
+    ],
+    [
+     1256,
+     "up"
+    ],
+    [
+     1631,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Hugh Lascelles-Byrne",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     513,
+     "agent"
+    ],
+    [
+     1476,
+     "up"
+    ],
+    [
+     1825,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+  }
+ ],
+ "errors": [],
+ "elements": 437,
+ "reload": [],
+ "controls": 9,
+ "seconds": 78
+}

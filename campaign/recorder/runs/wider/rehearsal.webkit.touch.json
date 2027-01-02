@@ -1,0 +1,2069 @@
+{
+ "page": "rehearsal",
+ "route": "touch",
+ "engine": "webkit",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#rehearsal>header:1>nav:1>button:1",
+   "name": "Lift Every Voice and Sing, 4 marks",
+   "sign": "button.piece<header.programme",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#rehearsal>div:2>div:1>div:1>button:1",
+       null,
+       "Hear {pressed=false}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+       null,
+       "S {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+       null,
+       "A {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:3",
+       null,
+       "T {pressed=true}"
+      ]
+     ],
+     "box": [
+      12,
+      0,
+      116,
+      52
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-000-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1065,
+     "down"
+    ],
+    [
+     1072,
+     "up"
+    ],
+    [
+     1746,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 10,
+   "focus": [
+    "body",
+    "#rehearsal>header:1>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 10,
+   "ms": 1922
+  },
+  {
+   "key": "#rehearsal>header:1>nav:1>button:1",
+   "name": "Lift Every Voice and Sing, 4 marks",
+   "sign": "button.piece<header.programme",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      164,
+      169
+     ],
+     "from": 206,
+     "until": null,
+     "by": [
+      0,
+      -4
+     ],
+     "scrolled": true,
+     "hit": "target",
+     "box": [
+      12,
+      44,
+      116,
+      52
+     ],
+     "picture": "rehearsal.webkit.touch-001-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     260,
+     "down"
+    ],
+    [
+     265,
+     "up"
+    ],
+    [
+     624,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 5,
+   "focus": [
+    "#rehearsal>header:1>nav:1>button:1",
+    "#rehearsal>header:1>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 803
+  },
+  {
+   "key": "#rehearsal>header:1>nav:1>button:1",
+   "name": "Lift Every Voice and Sing, 4 marks",
+   "sign": "button.piece<header.programme",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     149,
+     "down"
+    ],
+    [
+     154,
+     "up"
+    ],
+    [
+     304,
+     "down"
+    ],
+    [
+     310,
+     "up"
+    ],
+    [
+     670,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 5,
+   "focus": [
+    "#rehearsal>header:1>nav:1>button:1",
+    "#rehearsal>header:1>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 874
+  },
+  {
+   "key": "#rehearsal>header:1>nav:1>button:1",
+   "name": "Lift Every Voice and Sing, 4 marks",
+   "sign": "button.piece<header.programme",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      424,
+      428
+     ],
+     "agent": 127,
+     "from": 520,
+     "until": null,
+     "by": [
+      0,
+      -4
+     ],
+     "scrolled": true,
+     "hit": "target",
+     "box": [
+      12,
+      44,
+      116,
+      52
+     ],
+     "picture": "rehearsal.webkit.touch-002-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     1139,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 5,
+   "focus": [
+    "#rehearsal>header:1>nav:1>button:1",
+    "#rehearsal>header:1>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1315
+  },
+  {
+   "key": "#rehearsal>header:1>nav:1>button:1",
+   "name": "Lift Every Voice and Sing, 4 marks",
+   "sign": "button.piece<header.programme",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      430,
+      440
+     ],
+     "agent": 121,
+     "from": 578,
+     "until": null,
+     "by": [
+      0,
+      -4
+     ],
+     "scrolled": true,
+     "hit": "target",
+     "box": [
+      12,
+      44,
+      116,
+      52
+     ],
+     "picture": "rehearsal.webkit.touch-003-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     522,
+     "down"
+    ],
+    [
+     532,
+     "up"
+    ],
+    [
+     1191,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>header:1>nav:1>button:1",
+    "#rehearsal>header:1>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1364
+  },
+  {
+   "key": "#rehearsal>header:1>div:1>button:1",
+   "name": "The rehearsal before",
+   "sign": "button.<div.weeks",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#rehearsal>header:1>div:1>button:2",
+       "› {disabled=}",
+       "›"
+      ],
+      [
+       "#piece-lift>header:1>p:2>span:1>span:1",
+       "at 7.25",
+       "at 7.15"
+      ],
+      [
+       "#piece-lift>div:1>div:1>button:1",
+       "7.25, 10 min",
+       "flat! lift the F♯ {pressed=false}"
+      ],
+      [
+       "#piece-lift>div:1>div:1>button:2",
+       "8.00, 6 min",
+       "sing it, don’t say it {pressed=false}"
+      ]
+     ],
+     "box": [
+      218,
+      6,
+      32,
+      36
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-004-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     748,
+     "off"
+    ],
+    [
+     1059,
+     "down"
+    ],
+    [
+     1070,
+     "up"
+    ],
+    [
+     1654,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 11,
+   "focus": [
+    "#rehearsal>header:1>nav:1>button:1",
+    "#rehearsal>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 29,
+   "ms": 1855
+  },
+  {
+   "key": "#rehearsal>header:1>div:1>button:1",
+   "name": "The rehearsal before",
+   "sign": "button.<div.weeks",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     256,
+     "down"
+    ],
+    [
+     260,
+     "up"
+    ],
+    [
+     736,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 34,
+   "worst": 7,
+   "focus": [
+    "#rehearsal>header:1>div:1>button:1",
+    "#rehearsal>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 911
+  },
+  {
+   "key": "#rehearsal>header:1>div:1>button:1",
+   "name": "The rehearsal before",
+   "sign": "button.<div.weeks",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     149,
+     "down"
+    ],
+    [
+     154,
+     "up"
+    ],
+    [
+     372,
+     "down"
+    ],
+    [
+     377,
+     "up"
+    ],
+    [
+     830,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 33,
+   "worst": 9,
+   "focus": [
+    "#rehearsal>header:1>div:1>button:1",
+    "#rehearsal>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 9,
+   "ms": 1014
+  },
+  {
+   "key": "#rehearsal>header:1>div:1>button:1",
+   "name": "The rehearsal before",
+   "sign": "button.<div.weeks",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     519,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1240,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 61,
+   "worst": 16,
+   "focus": [
+    "#rehearsal>header:1>div:1>button:1",
+    "#rehearsal>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1397
+  },
+  {
+   "key": "#rehearsal>header:1>div:1>button:1",
+   "name": "The rehearsal before",
+   "sign": "button.<div.weeks",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     521,
+     "down"
+    ],
+    [
+     526,
+     "up"
+    ],
+    [
+     1246,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 9,
+   "focus": [
+    "#rehearsal>header:1>div:1>button:1",
+    "#rehearsal>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 10,
+   "ms": 1410
+  },
+  {
+   "key": "#piece-lift>div:1>div:1>button:2",
+   "name": "G flat!",
+   "sign": "button.word<div.sheet",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "press": [
+      968,
+      973
+     ],
+     "from": 1253,
+     "until": null,
+     "by": [
+      0,
+      -289
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      102,
+      124.5,
+      59,
+      29
+     ],
+     "picture": "rehearsal.webkit.touch-005-aim-shifts.jpg"
+    },
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#piece-lift>div:1>div:1>button:1",
+       "G flat! {pressed=false}",
+       "G flat! {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>button:1",
+       "Hear {pressed=false}",
+       null
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+       "S {pressed=true}",
+       null
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+       "A {pressed=true}",
+       null
+      ]
+     ],
+     "box": [
+      102,
+      413.5,
+      59,
+      29
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-006-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     745,
+     "off"
+    ],
+    [
+     1060,
+     "down"
+    ],
+    [
+     1065,
+     "up"
+    ],
+    [
+     1884,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 9,
+   "focus": [
+    "#rehearsal>header:1>div:1>button:1",
+    "#piece-lift>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 31,
+   "ms": 2104
+  },
+  {
+   "key": "#piece-lift>div:1>div:1>button:2",
+   "name": "G flat!",
+   "sign": "button.word<div.sheet",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     260,
+     "down"
+    ],
+    [
+     266,
+     "up"
+    ],
+    [
+     631,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 8,
+   "focus": [
+    "#piece-lift>div:1>div:1>button:2",
+    "#piece-lift>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 828
+  },
+  {
+   "key": "#piece-lift>div:1>div:1>button:2",
+   "name": "G flat!",
+   "sign": "button.word<div.sheet",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     154,
+     "up"
+    ],
+    [
+     309,
+     "down"
+    ],
+    [
+     316,
+     "up"
+    ],
+    [
+     670,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 32,
+   "worst": 6,
+   "focus": [
+    "#piece-lift>div:1>div:1>button:2",
+    "#piece-lift>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 830
+  },
+  {
+   "key": "#piece-lift>div:1>div:1>button:2",
+   "name": "G flat!",
+   "sign": "button.word<div.sheet",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     227,
+     "agent"
+    ],
+    [
+     531,
+     "down"
+    ],
+    [
+     537,
+     "up"
+    ],
+    [
+     1145,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 8,
+   "focus": [
+    "#piece-lift>div:1>div:1>button:2",
+    "#piece-lift>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1369
+  },
+  {
+   "key": "#piece-lift>div:1>div:1>button:2",
+   "name": "G flat!",
+   "sign": "button.word<div.sheet",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     517,
+     "down"
+    ],
+    [
+     521,
+     "up"
+    ],
+    [
+     1185,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 7,
+   "focus": [
+    "#piece-lift>div:1>div:1>button:2",
+    "#piece-lift>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1337
+  },
+  {
+   "key": "#rehearsal>aside:1>button:1",
+   "name": "Close",
+   "sign": "button.sheet-close<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "press": [
+      961,
+      965
+     ],
+     "from": 965,
+     "until": null,
+     "had": "G flat!",
+     "picture": "rehearsal.webkit.touch-007-focus-lost.jpg"
+    },
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#piece-lift>div:1>div:1>button:1",
+       "G flat! {pressed=true}",
+       "G flat! {pressed=false}"
+      ],
+      [
+       "#rehearsal>aside:1>button:1",
+       "×",
+       null
+      ],
+      [
+       "#rehearsal>aside:1>div:2>div:1>p:1",
+       "G flat!",
+       null
+      ],
+      [
+       "#rehearsal>aside:1>div:2>div:1>p:2",
+       "Lift Every Voice, bar 10",
+       null
+      ]
+     ],
+     "box": [
+      343.5,
+      423.5,
+      36,
+      36
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-008-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     749,
+     "off"
+    ],
+    [
+     1054,
+     "down"
+    ],
+    [
+     1058,
+     "up"
+    ],
+    [
+     1614,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 14,
+   "focus": [
+    "#piece-lift>div:1>div:1>button:2",
+    "body"
+   ],
+   "opened": [],
+   "changed": 28,
+   "ms": 1782
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:1",
+   "name": "Hear",
+   "sign": "button.play<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#rehearsal>div:2>div:1>div:1>button:1",
+       "Hear {pressed=false}",
+       "Stop {pressed=true}"
+      ]
+     ],
+     "box": [
+      12,
+      742,
+      46.5,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-009-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1059,
+     "down"
+    ],
+    [
+     1064,
+     "up"
+    ],
+    [
+     1892,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 11,
+   "focus": [
+    "body",
+    "#rehearsal>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2097
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:1",
+   "name": "Hear",
+   "sign": "button.play<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     260,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     748,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 32,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 990
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:1",
+   "name": "Hear",
+   "sign": "button.play<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     148,
+     "down"
+    ],
+    [
+     152,
+     "up"
+    ],
+    [
+     356,
+     "down"
+    ],
+    [
+     360,
+     "up"
+    ],
+    [
+     874,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 28,
+   "worst": 14,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1080
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:1",
+   "name": "Hear",
+   "sign": "button.play<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     224,
+     "agent"
+    ],
+    [
+     526,
+     "down"
+    ],
+    [
+     534,
+     "up"
+    ],
+    [
+     1317,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 11,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1542
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:1",
+   "name": "Hear",
+   "sign": "button.play<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     521,
+     "down"
+    ],
+    [
+     526,
+     "up"
+    ],
+    [
+     1312,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1549
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+   "name": "Sopranos",
+   "sign": "button.<div.voices",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+       "A {pressed=true}",
+       "A {pressed=false}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:3",
+       "T {pressed=true}",
+       "T {pressed=false}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:4",
+       "B {pressed=true}",
+       "B {pressed=false}"
+      ]
+     ],
+     "box": [
+      59.5,
+      742,
+      29.5,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-010-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     745,
+     "off"
+    ],
+    [
+     1051,
+     "down"
+    ],
+    [
+     1055,
+     "up"
+    ],
+    [
+     1541,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1751
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+   "name": "Sopranos",
+   "sign": "button.<div.voices",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     260,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     732,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 930
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+   "name": "Sopranos",
+   "sign": "button.<div.voices",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     149,
+     "up"
+    ],
+    [
+     334,
+     "down"
+    ],
+    [
+     339,
+     "up"
+    ],
+    [
+     794,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 29,
+   "worst": 4,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 977
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+   "name": "Sopranos",
+   "sign": "button.<div.voices",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     514,
+     "down"
+    ],
+    [
+     519,
+     "up"
+    ],
+    [
+     1257,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 9,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1418
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+   "name": "Sopranos",
+   "sign": "button.<div.voices",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     518,
+     "down"
+    ],
+    [
+     522,
+     "up"
+    ],
+    [
+     1169,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1318
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>select:1",
+   "name": "Speed",
+   "skip": "its list is the browser's own",
+   "found": []
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:2",
+   "name": "Repeat",
+   "sign": "button.repeat<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#rehearsal>div:2>div:1>div:1>button:2",
+       "Repeat {pressed=false}",
+       "Repeat {pressed=true}"
+      ]
+     ],
+     "box": [
+      236,
+      742,
+      52,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "rehearsal.webkit.touch-011-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     746,
+     "off"
+    ],
+    [
+     1047,
+     "down"
+    ],
+    [
+     1052,
+     "up"
+    ],
+    [
+     1433,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1612
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:2",
+   "name": "Repeat",
+   "sign": "button.repeat<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     257,
+     "down"
+    ],
+    [
+     261,
+     "up"
+    ],
+    [
+     762,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 16,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1029
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:2",
+   "name": "Repeat",
+   "sign": "button.repeat<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     147,
+     "down"
+    ],
+    [
+     153,
+     "up"
+    ],
+    [
+     374,
+     "down"
+    ],
+    [
+     379,
+     "up"
+    ],
+    [
+     871,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 29,
+   "worst": 4,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1108
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:2",
+   "name": "Repeat",
+   "sign": "button.repeat<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     519,
+     "down"
+    ],
+    [
+     524,
+     "up"
+    ],
+    [
+     1274,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 8,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1535
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:2",
+   "name": "Repeat",
+   "sign": "button.repeat<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     521,
+     "up"
+    ],
+    [
+     1341,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1620
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:3",
+   "name": "First notes",
+   "sign": "button.notes<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     743,
+     "off"
+    ],
+    [
+     1048,
+     "down"
+    ],
+    [
+     1053,
+     "up"
+    ],
+    [
+     1643,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 7,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1960
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:3",
+   "name": "First notes",
+   "sign": "button.notes<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     258,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     699,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 10,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:3",
+    "#rehearsal>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 936
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:3",
+   "name": "First notes",
+   "sign": "button.notes<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     149,
+     "up"
+    ],
+    [
+     393,
+     "down"
+    ],
+    [
+     398,
+     "up"
+    ],
+    [
+     897,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 27,
+   "worst": 8,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:3",
+    "#rehearsal>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1165
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:3",
+   "name": "First notes",
+   "sign": "button.notes<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     513,
+     "down"
+    ],
+    [
+     517,
+     "up"
+    ],
+    [
+     1268,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 6,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:3",
+    "#rehearsal>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1526
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:3",
+   "name": "First notes",
+   "sign": "button.notes<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     1388,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 8,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:3",
+    "#rehearsal>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1706
+  }
+ ],
+ "errors": [],
+ "elements": 13544,
+ "reload": [
+  [
+   "#rehearsal>header:1>div:1>button:2",
+   "›",
+   "› {disabled=}"
+  ],
+  [
+   "#piece-lift>header:1>p:2>span:1>span:1",
+   "at 7.15",
+   "at 7.25"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:1",
+   "G flat! {pressed=false}",
+   "7.25, 10 min"
+  ],
+  [
+   "#piece-allor>header:1>p:2>span:2",
+   "3 tenors of 7, no Alun",
+   "4 tenors of 7, no Alun"
+  ],
+  [
+   "#piece-allor>header:1>p:2>span:2>span:1",
+   "at 7.15",
+   "at 8.15"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:1",
+   "even quavers {pressed=false}",
+   "8.15, 15 min"
+  ],
+  [
+   "#piece-wachet>header:1>p:2>span:1>span:1",
+   "at 7.15",
+   "at 7.35"
+  ],
+  [
+   "#piece-wachet>div:1>div:1>button:1",
+   "float the G {pressed=false}",
+   "7.35, 13 min"
+  ],
+  [
+   "#piece-krippen>header:1>p:2>span:1",
+   "6 altos of 10, no Ruth · 3 tenors, no Alun",
+   "3 tenors of 7, no Alun"
+  ],
+  [
+   "#piece-krippen>div:1>div:1>button:1",
+   "D♯ {pressed=false}",
+   "learnt. not till December {pressed=false}"
+  ],
+  [
+   "#piece-dulci>header:1>p:2>span:1>span:1",
+   "at 7.15",
+   "at 7.48"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:1",
+   "one breath {pressed=false}",
+   "7.48, 12 min"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:2",
+   "big leap, light {pressed=false}",
+   "8.06, 9 min"
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>button:1",
+   "Hear {pressed=false}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+   "S {pressed=true}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+   "A {pressed=true}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>div:1>button:3",
+   "T {pressed=true}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>div:1>button:4",
+   "B {pressed=true}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>select:1",
+   " {value=100}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>button:2",
+   "Repeat {pressed=false}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>button:3",
+   "Notes",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>div:1>button:4",
+   "More {expanded=false}",
+   null
+  ],
+  [
+   "#rehearsal>div:2>div:1>button:1",
+   "×",
+   null
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:2",
+   null,
+   "8.00, 6 min"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:3",
+   null,
+   "flat! lift the F♯ {pressed=false}"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:4",
+   null,
+   "sing it, don’t say it {pressed=false}"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:5",
+   null,
+   "lovely, leave alone {pressed=false}"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:6",
+   null,
+   "sing it, don’t say it {pressed=false}"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:7",
+   null,
+   "G flat! {pressed=false}"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:2",
+   null,
+   "8.30, 10 min"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:3",
+   null,
+   "in on 4! {pressed=false}"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:4",
+   null,
+   "heads up {pressed=false}"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:5",
+   null,
+   "hold on to each other – here? {pressed=false}"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:6",
+   null,
+   "hold on to each other – here? {pressed=false}"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:7",
+   null,
+   "heads up {pressed=false}"
+  ],
+  [
+   "#piece-wachet>div:1>div:1>button:2",
+   null,
+   "float the G {pressed=false}"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:3",
+   null,
+   "trust the rest {pressed=false}"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:4",
+   null,
+   "low A, then C♯ {pressed=false}"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:5",
+   null,
+   "don’t run {pressed=false}"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:6",
+   null,
+   "don’t run {pressed=false}"
+  ]
+ ],
+ "controls": 9,
+ "seconds": 60
+}

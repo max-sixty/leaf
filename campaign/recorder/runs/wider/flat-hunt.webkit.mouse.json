@@ -1,0 +1,2012 @@
+{
+ "page": "flat-hunt",
+ "route": "mouse",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     242,
+     "down"
+    ],
+    [
+     914,
+     "off"
+    ],
+    [
+     1435,
+     "up"
+    ],
+    [
+     1883,
+     "leave"
+    ]
+   ],
+   "click": "#hunt>div:1",
+   "frames": 76,
+   "worst": 31,
+   "focus": [
+    "body",
+    "#mark-orchard"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2532
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1456,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 29,
+   "focus": [
+    "#mark-orchard",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 224,
+   "ms": 1846
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     403,
+     "down"
+    ],
+    [
+     487,
+     "up"
+    ],
+    [
+     850,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 8,
+   "focus": [
+    "#hunt>div:2>div:1>button:1",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1148
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     369,
+     "agent"
+    ],
+    [
+     901,
+     "up"
+    ],
+    [
+     1555,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 26,
+   "focus": [
+    "#hunt>div:2>div:1>button:1",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1864
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     369,
+     "agent"
+    ],
+    [
+     899,
+     "up"
+    ],
+    [
+     1519,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 11,
+   "focus": [
+    "#hunt>div:2>div:1>button:1",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1820
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     902,
+     "off"
+    ],
+    [
+     1314,
+     "up"
+    ],
+    [
+     1662,
+     "leave"
+    ]
+   ],
+   "click": "#hunt>div:1",
+   "frames": 91,
+   "worst": 20,
+   "focus": [
+    "#hunt>div:2>div:1>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2014
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     223,
+     "down"
+    ],
+    [
+     880,
+     "up"
+    ],
+    [
+     1726,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 34,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2093
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     279,
+     "up"
+    ],
+    [
+     525,
+     "down"
+    ],
+    [
+     766,
+     "up"
+    ],
+    [
+     1496,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 34,
+   "worst": 27,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1800
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     357,
+     "agent"
+    ],
+    [
+     893,
+     "up"
+    ],
+    [
+     1864,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 86,
+   "worst": 12,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2161
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     886,
+     "up"
+    ],
+    [
+     1534,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 12,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1830
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "held": "29",
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     1951,
+     "up"
+    ],
+    [
+     2298,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#reach-yusuf>div:1>input:1"
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "40",
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     1206,
+     "agent"
+    ],
+    [
+     1916,
+     "up"
+    ],
+    [
+     2269,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#reach-yusuf>div:1>input:1"
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "29",
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     1157,
+     "agent"
+    ],
+    [
+     1899,
+     "up"
+    ],
+    [
+     2305,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action limits"
+   ],
+   "end": "#reach-yusuf>div:1>input:1"
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action limits"
+     ],
+     "diff": [
+      [
+       "#mark-green>span:1",
+       "$3,615",
+       null
+      ],
+      [
+       "#reach-yusuf>span:1>b:1",
+       "29",
+       "24"
+      ],
+      [
+       "#reach-yusuf>div:1>input:1",
+       " {value=29}",
+       " {value=24}"
+      ],
+      [
+       "#hunt>div:2>div:1>button:1",
+       "1 place",
+       "0 places"
+      ]
+     ],
+     "box": [
+      266,
+      746,
+      424,
+      35
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "flat-hunt.webkit.mouse-000-left-took.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "off",
+     "phase": "held",
+     "from": 132,
+     "until": 1434,
+     "box": [
+      180,
+      237,
+      975,
+      540
+     ],
+     "pixels": 153,
+     "says": "the picture differs only while the press lasts",
+     "picture": "flat-hunt.webkit.mouse-001-film-held.jpg"
+    }
+   ],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     890,
+     "off"
+    ],
+    [
+     1527,
+     "up"
+    ],
+    [
+     1908,
+     "leave"
+    ]
+   ],
+   "click": "#hunt",
+   "frames": 73,
+   "worst": 10,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 2301,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     272,
+     "down"
+    ],
+    [
+     935,
+     "up"
+    ],
+    [
+     1312,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 18,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1776,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     248,
+     "down"
+    ],
+    [
+     358,
+     "up"
+    ],
+    [
+     489,
+     "down"
+    ],
+    [
+     559,
+     "up"
+    ],
+    [
+     916,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 32,
+   "worst": 21,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1317,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     219,
+     "down"
+    ],
+    [
+     369,
+     "agent"
+    ],
+    [
+     884,
+     "up"
+    ],
+    [
+     1526,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 10,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1889,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     270,
+     "down"
+    ],
+    [
+     409,
+     "agent"
+    ],
+    [
+     938,
+     "up"
+    ],
+    [
+     1586,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 28,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1959,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     264,
+     "down"
+    ],
+    [
+     938,
+     "off"
+    ],
+    [
+     1302,
+     "up"
+    ],
+    [
+     1656,
+     "leave"
+    ]
+   ],
+   "click": "#hunt",
+   "frames": 83,
+   "worst": 45,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2061
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     220,
+     "down"
+    ],
+    [
+     877,
+     "up"
+    ],
+    [
+     1266,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 7,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1595,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:2>button:1",
+     "#reach-yusuf>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action limits",
+    "action limits"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     307,
+     "down"
+    ],
+    [
+     362,
+     "up"
+    ],
+    [
+     458,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     891,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 23,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1215
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     359,
+     "agent"
+    ],
+    [
+     890,
+     "up"
+    ],
+    [
+     1582,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 11,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1887,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:2>button:1",
+     "#reach-yusuf>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     259,
+     "down"
+    ],
+    [
+     383,
+     "agent"
+    ],
+    [
+     914,
+     "up"
+    ],
+    [
+     1549,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 22,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1912,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:2>button:1",
+     "#reach-yusuf>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     332,
+     "down"
+    ],
+    [
+     1013,
+     "off"
+    ],
+    [
+     1369,
+     "up"
+    ],
+    [
+     1716,
+     "leave"
+    ]
+   ],
+   "click": "#hunt",
+   "frames": 84,
+   "worst": 46,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2202
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1291,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 7,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1623,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:3>button:1",
+     "#reach-yusuf>div:3>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action limits",
+    "action limits"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     289,
+     "down"
+    ],
+    [
+     347,
+     "up"
+    ],
+    [
+     449,
+     "down"
+    ],
+    [
+     514,
+     "up"
+    ],
+    [
+     996,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 25,
+   "worst": 25,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1347
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     350,
+     "agent"
+    ],
+    [
+     906,
+     "up"
+    ],
+    [
+     1566,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 14,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1865,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:3>button:1",
+     "#reach-yusuf>div:3>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     240,
+     "down"
+    ],
+    [
+     364,
+     "agent"
+    ],
+    [
+     894,
+     "up"
+    ],
+    [
+     1529,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 32,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1947,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:3>button:1",
+     "#reach-yusuf>div:3>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#hunt>div:2>div:1>button:1",
+   "name": "1 place",
+   "sign": "button.back<lf-flat-hunt.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     249,
+     "down"
+    ],
+    [
+     916,
+     "off"
+    ],
+    [
+     1289,
+     "up"
+    ],
+    [
+     1628,
+     "leave"
+    ]
+   ],
+   "click": "#hunt",
+   "frames": 83,
+   "worst": 23,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2085
+  },
+  {
+   "key": "#hunt>div:2>div:1>button:1",
+   "name": "1 place",
+   "sign": "button.back<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      138,
+      791
+     ],
+     "from": 791,
+     "until": null,
+     "had": "1 place",
+     "picture": "flat-hunt.webkit.mouse-002-focus-lost.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1462,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 32,
+   "focus": [
+    "#hunt>div:2>div:1>button:1",
+    "body"
+   ],
+   "opened": [],
+   "changed": 173,
+   "ms": 1865
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     910,
+     "off"
+    ],
+    [
+     1254,
+     "up"
+    ],
+    [
+     1614,
+     "leave"
+    ]
+   ],
+   "click": "#hunt>div:2>div:1",
+   "frames": 89,
+   "worst": 10,
+   "focus": [
+    "body",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1995
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     889,
+     "up"
+    ],
+    [
+     1304,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 19,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1704
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     286,
+     "up"
+    ],
+    [
+     376,
+     "down"
+    ],
+    [
+     432,
+     "up"
+    ],
+    [
+     784,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 7,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1112
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     354,
+     "agent"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1509,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 39,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1855
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     886,
+     "up"
+    ],
+    [
+     1498,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 13,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1802
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     894,
+     "off"
+    ],
+    [
+     1229,
+     "up"
+    ],
+    [
+     1578,
+     "leave"
+    ]
+   ],
+   "click": "#hunt>div:2>div:1",
+   "frames": 91,
+   "worst": 11,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1949
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     884,
+     "up"
+    ],
+    [
+     1291,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 19,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1667
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     286,
+     "up"
+    ],
+    [
+     373,
+     "down"
+    ],
+    [
+     428,
+     "up"
+    ],
+    [
+     778,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 12,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1100
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     221,
+     "down"
+    ],
+    [
+     343,
+     "agent"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1537,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 14,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1861
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     357,
+     "agent"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1477,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 20,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1783
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     894,
+     "off"
+    ],
+    [
+     1262,
+     "up"
+    ],
+    [
+     1609,
+     "leave"
+    ]
+   ],
+   "click": "#hunt>div:2>div:1",
+   "frames": 94,
+   "worst": 10,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1961
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     882,
+     "up"
+    ],
+    [
+     1244,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1592
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     221,
+     "down"
+    ],
+    [
+     274,
+     "up"
+    ],
+    [
+     358,
+     "down"
+    ],
+    [
+     411,
+     "up"
+    ],
+    [
+     754,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 8,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1053
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     223,
+     "down"
+    ],
+    [
+     345,
+     "agent"
+    ],
+    [
+     879,
+     "up"
+    ],
+    [
+     1493,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 87,
+   "worst": 9,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1789
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     357,
+     "agent"
+    ],
+    [
+     886,
+     "up"
+    ],
+    [
+     1492,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 87,
+   "worst": 9,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1791
+  }
+ ],
+ "errors": [],
+ "elements": 1086,
+ "reload": [],
+ "controls": 9,
+ "seconds": 99
+}

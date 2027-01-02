@@ -1,0 +1,215 @@
+{
+ "page": "developer/table",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     305,
+     "up"
+    ],
+    [
+     555,
+     "down"
+    ],
+    [
+     647,
+     "up"
+    ],
+    [
+     1097,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 27,
+   "focus": [
+    "body",
+    "#findings-ask>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1399
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     318,
+     "up"
+    ],
+    [
+     436,
+     "down"
+    ],
+    [
+     492,
+     "up"
+    ],
+    [
+     832,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 28,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1156,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     300,
+     "up"
+    ],
+    [
+     431,
+     "down"
+    ],
+    [
+     507,
+     "up"
+    ],
+    [
+     2006,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 118,
+   "worst": 19,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2312
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     239,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     541,
+     "down"
+    ],
+    [
+     612,
+     "up"
+    ],
+    [
+     1197,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 27,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1498,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 265,
+ "reload": [],
+ "controls": 4,
+ "seconds": 16
+}

@@ -1,0 +1,757 @@
+{
+ "page": "letters",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#post>div:1>nav:1>div:1>button:1",
+   "name": "Owen Tregarth 15 metres to the hedge, or 8?",
+   "sign": "button.row<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     250,
+     "down"
+    ],
+    [
+     354,
+     "up"
+    ],
+    [
+     515,
+     "down"
+    ],
+    [
+     603,
+     "up"
+    ],
+    [
+     985,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 30,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1331
+  },
+  {
+   "key": "#post>div:1>nav:1>div:2>button:1",
+   "name": "Handed over 0",
+   "sign": "button.plain<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     260,
+     "down"
+    ],
+    [
+     344,
+     "up"
+    ],
+    [
+     473,
+     "down"
+    ],
+    [
+     549,
+     "up"
+    ],
+    [
+     909,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 24,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 80,
+   "ms": 1227
+  },
+  {
+   "key": "#post>div:1>nav:1>section:1>button:1",
+   "name": "Colin Pryce answered",
+   "sign": "button.plain.two<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     250,
+     "down"
+    ],
+    [
+     333,
+     "up"
+    ],
+    [
+     491,
+     "down"
+    ],
+    [
+     558,
+     "up"
+    ],
+    [
+     954,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 18,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 68,
+   "ms": 1254
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Overy Trees. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     255,
+     "down"
+    ],
+    [
+     415,
+     "up"
+    ],
+    [
+     657,
+     "down"
+    ],
+    [
+     726,
+     "up"
+    ],
+    [
+     1096,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 51,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1453
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action keep",
+    "undo"
+   ],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     249,
+     "down"
+    ],
+    [
+     350,
+     "up"
+    ],
+    [
+     530,
+     "down"
+    ],
+    [
+     588,
+     "up"
+    ],
+    [
+     1117,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 29,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+    "#post>div:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 5,
+   "ms": 1439
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action keep",
+    "action keep"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     304,
+     "up"
+    ],
+    [
+     413,
+     "down"
+    ],
+    [
+     466,
+     "up"
+    ],
+    [
+     872,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 51,
+   "worst": 36,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1179
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     1250,
+     "up"
+    ],
+    [
+     1613,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>section:1>div:2"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     539,
+     "agent"
+    ],
+    [
+     1225,
+     "up"
+    ],
+    [
+     1569,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>section:1>div:2"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     546,
+     "agent"
+    ],
+    [
+     1296,
+     "up"
+    ],
+    [
+     1647,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>section:1>div:2"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     321,
+     "up"
+    ],
+    [
+     404,
+     "down"
+    ],
+    [
+     467,
+     "up"
+    ],
+    [
+     832,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 38,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1146
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1+",
+   "name": "Back to today’s",
+   "sign": "button.quiet-press<header.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     255,
+     "down"
+    ],
+    [
+     325,
+     "up"
+    ],
+    [
+     464,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     927,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 43,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 16,
+   "ms": 1227
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     325,
+     "up"
+    ],
+    [
+     438,
+     "down"
+    ],
+    [
+     495,
+     "up"
+    ],
+    [
+     862,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 37,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 20,
+   "ms": 1175
+  },
+  {
+   "key": "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+   "name": "14 December 2026, you",
+   "sign": "button.when<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     268,
+     "down"
+    ],
+    [
+     340,
+     "up"
+    ],
+    [
+     435,
+     "down"
+    ],
+    [
+     492,
+     "up"
+    ],
+    [
+     849,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 28,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 16,
+   "ms": 1169
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>section:1>article:1>div:1>button:1",
+   "name": "1. Raise in the reply: He is holding the hornbeams, as you asked yeste",
+   "sign": "button.numeral.raised<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mention",
+    "action mention"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     435,
+     "down"
+    ],
+    [
+     488,
+     "up"
+    ],
+    [
+     855,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 23,
+   "focus": [
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>section:1>article:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1158
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>section:1>article:2>div:2>button:1",
+   "name": "£186",
+   "sign": "button.answer<div.answers",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action answer",
+    "action answer"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     307,
+     "up"
+    ],
+    [
+     410,
+     "down"
+    ],
+    [
+     466,
+     "up"
+    ],
+    [
+     847,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 14,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>section:1>article:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>section:1>article:2>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1139
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     1145,
+     "up"
+    ],
+    [
+     1488,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>section:1>div:2"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     481,
+     "agent"
+    ],
+    [
+     1149,
+     "up"
+    ],
+    [
+     1515,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>section:1>div:2"
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Colin Pryce",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     451,
+     "agent"
+    ],
+    [
+     1192,
+     "up"
+    ],
+    [
+     1544,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#post>div:1>div:1>div:2>section:1>div:2"
+  }
+ ],
+ "errors": [],
+ "elements": 441,
+ "reload": [],
+ "controls": 12,
+ "seconds": 37
+}

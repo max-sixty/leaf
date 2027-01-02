@@ -1,0 +1,814 @@
+{
+ "page": "queue",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     263,
+     "down"
+    ],
+    [
+     347,
+     "up"
+    ],
+    [
+     461,
+     "down"
+    ],
+    [
+     527,
+     "up"
+    ],
+    [
+     1289,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 28,
+   "worst": 107,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1855
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     266,
+     "down"
+    ],
+    [
+     350,
+     "up"
+    ],
+    [
+     437,
+     "down"
+    ],
+    [
+     505,
+     "up"
+    ],
+    [
+     1020,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 38,
+   "focus": [
+    "body",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1426
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     251,
+     "down"
+    ],
+    [
+     329,
+     "up"
+    ],
+    [
+     416,
+     "down"
+    ],
+    [
+     512,
+     "up"
+    ],
+    [
+     893,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 23,
+   "focus": [
+    "#t-random",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1267
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "held": "71",
+   "marks": [
+    [
+     110,
+     "go"
+    ],
+    [
+     125,
+     "down"
+    ],
+    [
+     1578,
+     "up"
+    ],
+    [
+     2129,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#load"
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "56",
+   "marks": [
+    [
+     116,
+     "go"
+    ],
+    [
+     153,
+     "down"
+    ],
+    [
+     1015,
+     "agent"
+    ],
+    [
+     1737,
+     "up"
+    ],
+    [
+     2176,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#load"
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "41",
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     124,
+     "down"
+    ],
+    [
+     651,
+     "agent"
+    ],
+    [
+     1422,
+     "up"
+    ],
+    [
+     1797,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#load"
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     117,
+     "go"
+    ],
+    [
+     279,
+     "down"
+    ],
+    [
+     387,
+     "up"
+    ],
+    [
+     464,
+     "down"
+    ],
+    [
+     531,
+     "up"
+    ],
+    [
+     995,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 40,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 15,
+   "ms": 1342
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     255,
+     "down"
+    ],
+    [
+     336,
+     "up"
+    ],
+    [
+     454,
+     "down"
+    ],
+    [
+     527,
+     "up"
+    ],
+    [
+     975,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 35,
+   "focus": [
+    "#load",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 16,
+   "ms": 1329
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "double",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "double",
+     "phase": "after",
+     "press": [
+      178,
+      254
+     ],
+     "from": 254,
+     "until": null,
+     "had": "Set load to 50%",
+     "picture": "queue.firefox.mouse.double-000-focus-lost.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     122,
+     "go"
+    ],
+    [
+     300,
+     "down"
+    ],
+    [
+     376,
+     "up"
+    ],
+    [
+     501,
+     "down"
+    ],
+    [
+     559,
+     "up"
+    ],
+    [
+     1028,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 30,
+   "focus": [
+    "#axis>button:1",
+    "body"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 1,
+   "ms": 1347
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     251,
+     "down"
+    ],
+    [
+     323,
+     "up"
+    ],
+    [
+     402,
+     "down"
+    ],
+    [
+     465,
+     "up"
+    ],
+    [
+     820,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 17,
+   "focus": [
+    "body",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1131
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     330,
+     "up"
+    ],
+    [
+     423,
+     "down"
+    ],
+    [
+     510,
+     "up"
+    ],
+    [
+     977,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 29,
+   "focus": [
+    "#s-fast",
+    "#model>summary:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1327
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "double",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "double",
+     "phase": "after",
+     "press": [
+      185,
+      255
+     ],
+     "from": 255,
+     "until": null,
+     "had": "What the simulation assumes",
+     "picture": "queue.firefox.mouse.double-001-focus-lost.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     114,
+     "go"
+    ],
+    [
+     299,
+     "down"
+    ],
+    [
+     369,
+     "up"
+    ],
+    [
+     522,
+     "down"
+    ],
+    [
+     581,
+     "up"
+    ],
+    [
+     1077,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 30,
+   "focus": [
+    "#model>summary:1",
+    "body"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1572
+  },
+  {
+   "key": "#t-even",
+   "name": "Perfectly even",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     139,
+     "go"
+    ],
+    [
+     304,
+     "down"
+    ],
+    [
+     401,
+     "up"
+    ],
+    [
+     526,
+     "down"
+    ],
+    [
+     597,
+     "up"
+    ],
+    [
+     1063,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 42,
+   "focus": [
+    "body",
+    "#t-even"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 16,
+   "ms": 1405
+  },
+  {
+   "key": "#axis>button:2",
+   "name": "Set load to 70%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     125,
+     "go"
+    ],
+    [
+     286,
+     "down"
+    ],
+    [
+     374,
+     "up"
+    ],
+    [
+     480,
+     "down"
+    ],
+    [
+     564,
+     "up"
+    ],
+    [
+     998,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 35,
+   "focus": [
+    "#t-even",
+    "#axis>button:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1349
+  },
+  {
+   "key": "#queue>div:7>label:2",
+   "name": "Slow: follow single requests",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "double",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "double",
+     "phase": "after",
+     "press": [
+      194,
+      260
+     ],
+     "from": 260,
+     "until": null,
+     "had": "Set load to 70%",
+     "picture": "queue.firefox.mouse.double-000-focus-lost.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     295,
+     "down"
+    ],
+    [
+     361,
+     "up"
+    ],
+    [
+     475,
+     "down"
+    ],
+    [
+     547,
+     "up"
+    ],
+    [
+     1096,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 45,
+   "focus": [
+    "#axis>button:2",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1492
+  }
+ ],
+ "errors": [],
+ "elements": 361,
+ "reload": [
+  [
+   "#t-random",
+   " {checked=false}",
+   " {checked=true}"
+  ],
+  [
+   "#t-even",
+   " {checked=true}",
+   " {checked=false}"
+  ],
+  [
+   "#load-out",
+   "70% busy",
+   "85% busy"
+  ],
+  [
+   "#ghost-label",
+   "1 worker, random",
+   null
+  ],
+  [
+   "#load",
+   " {value=70}",
+   " {value=85}"
+  ],
+  [
+   "#mean",
+   "50 ms",
+   "333 ms"
+  ],
+  [
+   "#multiple",
+   "1.0×",
+   "6.7×"
+  ],
+  [
+   "#p95",
+   "50 ms",
+   "999 ms"
+  ],
+  [
+   "#wait-part",
+   "0.0 ms",
+   "283 ms"
+  ],
+  [
+   "#line-now",
+   "0",
+   "12"
+  ],
+  [
+   "#line-mean",
+   "0.0",
+   "4.8"
+  ],
+  [
+   "#trace-peak",
+   "0",
+   "18"
+  ],
+  [
+   "#trace-top",
+   "10 waiting",
+   "20 waiting"
+  ],
+  [
+   "#burst-clear",
+   "3.28 s",
+   "6.62 s"
+  ],
+  [
+   "#two-load",
+   "at 70% busy, perfectly even arrivals",
+   "at 85% busy, random arrivals"
+  ],
+  [
+   "#two-one>td:1",
+   "50 ms",
+   "333 ms"
+  ],
+  [
+   "#two-one>td:3",
+   "0.0 ms",
+   "283 ms"
+  ],
+  [
+   "#two-shared>td:1",
+   "100 ms",
+   "360 ms"
+  ],
+  [
+   "#two-shared>td:3",
+   "0.0 ms",
+   "260 ms"
+  ],
+  [
+   "#two-split>td:1",
+   "100 ms",
+   "667 ms"
+  ],
+  [
+   "#two-split>td:3",
+   "0.0 ms",
+   "567 ms"
+  ]
+ ],
+ "controls": 12,
+ "seconds": 41
+}

@@ -1,0 +1,1718 @@
+{
+ "page": "ideas-to-implement",
+ "route": "keys",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     830,
+     "up"
+    ],
+    [
+     1168,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 15,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1403,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     788,
+     "up"
+    ],
+    [
+     1126,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 65,
+   "worst": 7,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1447
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     304,
+     "agent"
+    ],
+    [
+     838,
+     "up"
+    ],
+    [
+     1481,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 72,
+   "worst": 13,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1647,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     124,
+     "down"
+    ],
+    [
+     308,
+     "agent"
+    ],
+    [
+     838,
+     "up"
+    ],
+    [
+     1421,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 78,
+   "worst": 11,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1735,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     108,
+     "down"
+    ],
+    [
+     846,
+     "up"
+    ],
+    [
+     1182,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 66,
+   "worst": 9,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1435,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     793,
+     "up"
+    ],
+    [
+     1132,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 16,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1438
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     263,
+     "agent"
+    ],
+    [
+     799,
+     "up"
+    ],
+    [
+     1444,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 75,
+   "worst": 11,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1586,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     119,
+     "down"
+    ],
+    [
+     283,
+     "agent"
+    ],
+    [
+     808,
+     "up"
+    ],
+    [
+     1409,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 75,
+   "worst": 35,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1639,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      6,
+      720
+     ],
+     "from": 720,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which ideas should we implement?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "ideas-to-implement.webkit.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     812,
+     "up"
+    ],
+    [
+     1322,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 9,
+   "focus": [
+    "#ideas-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1585,
+   "stayed": true
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      786
+     ],
+     "from": 786,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which ideas should we implement?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "ideas-to-implement.webkit.keys-001-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     890,
+     "up"
+    ],
+    [
+     1239,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 7,
+   "focus": [
+    "#ideas-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1403
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      661
+     ],
+     "agent": 124,
+     "from": 661,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which ideas should we implement?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "ideas-to-implement.webkit.keys-002-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     757,
+     "up"
+    ],
+    [
+     1501,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 14,
+   "focus": [
+    "#ideas-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1672
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      3,
+      661
+     ],
+     "agent": 132,
+     "from": 661,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which ideas should we implement?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "ideas-to-implement.webkit.keys-003-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     754,
+     "up"
+    ],
+    [
+     1429,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 9,
+   "focus": [
+    "#ideas-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1593
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      4,
+      688
+     ],
+     "from": 742,
+     "until": 817,
+     "for": 75,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:2>span:1>svg:1",
+      "div:1>nav:1>div:1>div:2>span:1",
+      "div:1>nav:1>div:1>div:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      154,
+      16,
+      16
+     ],
+     "unseen": true,
+     "picture": "ideas-to-implement.webkit.keys-004-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1281,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 8,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1668,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     996,
+     "up"
+    ],
+    [
+     1344,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 57,
+   "worst": 11,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1699,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     133,
+     "go"
+    ],
+    [
+     193,
+     "down"
+    ],
+    [
+     331,
+     "agent"
+    ],
+    [
+     867,
+     "up"
+    ],
+    [
+     1651,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 24,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2042,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      41,
+      695
+     ],
+     "agent": 165,
+     "from": 729,
+     "until": 777,
+     "for": 48,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:2>span:1>svg:1",
+      "div:1>nav:1>div:1>div:2>span:1",
+      "div:1>nav:1>div:1>div:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      154,
+      16,
+      16
+     ],
+     "unseen": true,
+     "picture": "ideas-to-implement.webkit.keys-005-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     140,
+     "go"
+    ],
+    [
+     181,
+     "down"
+    ],
+    [
+     305,
+     "agent"
+    ],
+    [
+     835,
+     "up"
+    ],
+    [
+     1478,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 17,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1882,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ideas-decision",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      277,
+      793.5,
+      678,
+      43
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 9538
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Add",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      7,
+      729
+     ],
+     "from": 897,
+     "until": null,
+     "by": [
+      0,
+      65
+     ],
+     "scrolled": false,
+     "box": [
+      926,
+      784.5,
+      28,
+      27
+     ],
+     "picture": "ideas-to-implement.webkit.keys-006-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      7,
+      729
+     ],
+     "from": 729,
+     "until": null,
+     "had": "Add",
+     "to": "Something else",
+     "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "clear": true,
+     "inView": true,
+     "picture": "ideas-to-implement.webkit.keys-007-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     821,
+     "up"
+    ],
+    [
+     1343,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 15,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1619
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Add → its editor",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field. → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ideas-decision",
+     "box": [
+      277,
+      711.5,
+      678,
+      43
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      277,
+      858.5,
+      678,
+      43
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8383
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Add",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      4,
+      784
+     ],
+     "from": 784,
+     "until": null,
+     "had": "Add",
+     "to": "Something else",
+     "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "clear": true,
+     "inView": true,
+     "picture": "ideas-to-implement.webkit.keys-008-focus-moved.jpg"
+    },
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1>span:1>span:2",
+       null,
+       "Something else…"
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     875,
+     "up"
+    ],
+    [
+     1228,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 6,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1466,
+   "undo": {
+    "differs": 1,
+    "focus": [
+     "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     110,
+     "go"
+    ],
+    [
+     130,
+     "down"
+    ],
+    [
+     859,
+     "up"
+    ],
+    [
+     1203,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 14,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1518,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "fade-return",
+     "says": "something faded and came back",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      5,
+      692
+     ],
+     "from": 922,
+     "until": 930,
+     "for": 8,
+     "count": 1,
+     "was": [
+      1
+     ],
+     "became": [
+      0.15
+     ],
+     "where": [
+      "div.lf-fp-peek"
+     ],
+     "keys": [
+      "div:1>div:7>leaf-floating-panel:1>div:3"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      800,
+      805.5,
+      70,
+      28.5
+     ],
+     "picture": "ideas-to-implement.webkit.keys-009-fade-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     793,
+     "up"
+    ],
+    [
+     1312,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 74,
+   "worst": 13,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1583
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     254,
+     "agent"
+    ],
+    [
+     783,
+     "up"
+    ],
+    [
+     1385,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 18,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1527,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     135,
+     "go"
+    ],
+    [
+     137,
+     "down"
+    ],
+    [
+     351,
+     "agent"
+    ],
+    [
+     839,
+     "up"
+    ],
+    [
+     1434,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 27,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1642,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     928,
+     "up"
+    ],
+    [
+     1273,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 59,
+   "worst": 20,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1646,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     136,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     839,
+     "up"
+    ],
+    [
+     1194,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 55,
+   "worst": 44,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1549
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     270,
+     "agent"
+    ],
+    [
+     804,
+     "up"
+    ],
+    [
+     1462,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 71,
+   "worst": 19,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1608,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     188,
+     "down"
+    ],
+    [
+     395,
+     "agent"
+    ],
+    [
+     931,
+     "up"
+    ],
+    [
+     1528,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 15,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1829,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 190,
+ "reload": [],
+ "controls": 8,
+ "seconds": 83
+}

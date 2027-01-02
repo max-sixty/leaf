@@ -136,51 +136,6 @@
    "name": "Random",
    "sign": "label.<fieldset.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     104,
-     "go"
-    ],
-    [
-     247,
-     "down"
-    ],
-    [
-     317,
-     "up"
-    ],
-    [
-     398,
-     "down"
-    ],
-    [
-     460,
-     "up"
-    ],
-    [
-     862,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 52,
-   "worst": 17,
-   "focus": [
-    "#t-random",
-    "#t-random"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1256
-  },
-  {
-   "key": "#settings>fieldset:1>label:1",
-   "name": "Random",
-   "sign": "label.<fieldset.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -377,51 +332,6 @@
    "name": "Random",
    "sign": "input:radio.<fieldset.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     98,
-     "go"
-    ],
-    [
-     237,
-     "down"
-    ],
-    [
-     298,
-     "up"
-    ],
-    [
-     388,
-     "down"
-    ],
-    [
-     450,
-     "up"
-    ],
-    [
-     823,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 16,
-   "focus": [
-    "#t-random",
-    "#t-random"
-   ],
-   "opened": [],
-   "changed": 2,
-   "ms": 1112
-  },
-  {
-   "key": "#t-random",
-   "name": "Random",
-   "sign": "input:radio.<fieldset.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -612,51 +522,6 @@
    "opened": [],
    "changed": 0,
    "ms": 1574
-  },
-  {
-   "key": "#work-ms",
-   "name": "Average work per request ms",
-   "sign": "input:number.<.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     103,
-     "go"
-    ],
-    [
-     235,
-     "down"
-    ],
-    [
-     290,
-     "up"
-    ],
-    [
-     369,
-     "down"
-    ],
-    [
-     425,
-     "up"
-    ],
-    [
-     788,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 16,
-   "focus": [
-    "#work-ms",
-    "#work-ms"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1069
   },
   {
    "key": "#work-ms",
@@ -993,51 +858,6 @@
    "name": "Load: how busy the workers are, in percent",
    "sign": "input:range.<.",
    "kind": "slider",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     232,
-     "down"
-    ],
-    [
-     293,
-     "up"
-    ],
-    [
-     378,
-     "down"
-    ],
-    [
-     436,
-     "up"
-    ],
-    [
-     837,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 51,
-   "worst": 19,
-   "focus": [
-    "#load",
-    "#load"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1151
-  },
-  {
-   "key": "#load",
-   "name": "Load: how busy the workers are, in percent",
-   "sign": "input:range.<.",
-   "kind": "slider",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1228,51 +1048,6 @@
    "opened": [],
    "changed": 18,
    "ms": 1622
-  },
-  {
-   "key": "#axis>button:1",
-   "name": "Set load to 50%",
-   "sign": "button.act<.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     97,
-     "go"
-    ],
-    [
-     241,
-     "down"
-    ],
-    [
-     314,
-     "up"
-    ],
-    [
-     391,
-     "down"
-    ],
-    [
-     456,
-     "up"
-    ],
-    [
-     824,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 15,
-   "focus": [
-    "#axis>button:1",
-    "#axis>button:1"
-   ],
-   "opened": [],
-   "changed": 2,
-   "ms": 1134
   },
   {
    "key": "#axis>button:1",
@@ -1475,51 +1250,6 @@
    "name": "Fast: watch the line swell",
    "sign": "label.<.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     100,
-     "go"
-    ],
-    [
-     247,
-     "down"
-    ],
-    [
-     333,
-     "up"
-    ],
-    [
-     421,
-     "down"
-    ],
-    [
-     493,
-     "up"
-    ],
-    [
-     883,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 51,
-   "worst": 25,
-   "focus": [
-    "#s-fast",
-    "#s-fast"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1194
-  },
-  {
-   "key": "#queue>div:7>label:1",
-   "name": "Fast: watch the line swell",
-   "sign": "label.<.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1716,51 +1446,6 @@
    "name": "Fast: watch the line swell",
    "sign": "input:radio.<.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     105,
-     "go"
-    ],
-    [
-     269,
-     "down"
-    ],
-    [
-     341,
-     "up"
-    ],
-    [
-     431,
-     "down"
-    ],
-    [
-     496,
-     "up"
-    ],
-    [
-     859,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 29,
-   "focus": [
-    "#s-fast",
-    "#s-fast"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1144
-  },
-  {
-   "key": "#s-fast",
-   "name": "Fast: watch the line swell",
-   "sign": "input:radio.<.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1942,67 +1627,6 @@
    "opened": [],
    "changed": 4,
    "ms": 1736
-  },
-  {
-   "key": "#model>summary:1",
-   "name": "What the simulation assumes",
-   "sign": "summary.<.",
-   "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "double",
-     "phase": "after",
-     "press": [
-      155,
-      212
-     ],
-     "from": 212,
-     "until": null,
-     "had": "What the simulation assumes",
-     "picture": "queue.firefox.mouse-016-focus-lost.jpg"
-    }
-   ],
-   "posted": [],
-   "marks": [
-    [
-     104,
-     "go"
-    ],
-    [
-     259,
-     "down"
-    ],
-    [
-     316,
-     "up"
-    ],
-    [
-     422,
-     "down"
-    ],
-    [
-     512,
-     "up"
-    ],
-    [
-     943,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 42,
-   "worst": 43,
-   "focus": [
-    "#model>summary:1",
-    "body"
-   ],
-   "opened": [],
-   "changed": 2,
-   "ms": 1333
   },
   {
    "key": "#model>summary:1",
@@ -2257,51 +1881,6 @@
    "name": "Perfectly even",
    "sign": "label.<fieldset.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     100,
-     "go"
-    ],
-    [
-     247,
-     "down"
-    ],
-    [
-     301,
-     "up"
-    ],
-    [
-     382,
-     "down"
-    ],
-    [
-     449,
-     "up"
-    ],
-    [
-     818,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 21,
-   "focus": [
-    "#t-even",
-    "#t-even"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1121
-  },
-  {
-   "key": "#settings>fieldset:1>label:2",
-   "name": "Perfectly even",
-   "sign": "label.<fieldset.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2462,51 +2041,6 @@
    "name": "Perfectly even",
    "sign": "input:radio.<fieldset.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     100,
-     "go"
-    ],
-    [
-     258,
-     "down"
-    ],
-    [
-     336,
-     "up"
-    ],
-    [
-     428,
-     "down"
-    ],
-    [
-     499,
-     "up"
-    ],
-    [
-     962,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 40,
-   "focus": [
-    "#t-even",
-    "#t-even"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1297
-  },
-  {
-   "key": "#t-even",
-   "name": "Perfectly even",
-   "sign": "input:radio.<fieldset.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2661,51 +2195,6 @@
    "opened": [],
    "changed": 4,
    "ms": 1609
-  },
-  {
-   "key": "#axis>button:2",
-   "name": "Set load to 70%",
-   "sign": "button.act<.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     98,
-     "go"
-    ],
-    [
-     229,
-     "down"
-    ],
-    [
-     292,
-     "up"
-    ],
-    [
-     372,
-     "down"
-    ],
-    [
-     441,
-     "up"
-    ],
-    [
-     856,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 45,
-   "worst": 25,
-   "focus": [
-    "#axis>button:2",
-    "#axis>button:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1170
   },
   {
    "key": "#axis>button:2",
@@ -2884,51 +2373,6 @@
    "opened": [],
    "changed": 2,
    "ms": 1595
-  },
-  {
-   "key": "#queue>div:7>label:2",
-   "name": "Slow: follow single requests",
-   "sign": "label.<.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     102,
-     "go"
-    ],
-    [
-     254,
-     "down"
-    ],
-    [
-     323,
-     "up"
-    ],
-    [
-     404,
-     "down"
-    ],
-    [
-     470,
-     "up"
-    ],
-    [
-     821,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 15,
-   "focus": [
-    "#s-slow",
-    "#s-slow"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1099
   },
   {
    "key": "#queue>div:7>label:2",

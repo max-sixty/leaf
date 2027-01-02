@@ -1,0 +1,684 @@
+{
+ "page": "release-notes",
+ "route": "mouse",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     244,
+     "down"
+    ],
+    [
+     927,
+     "off"
+    ],
+    [
+     1329,
+     "up"
+    ],
+    [
+     1681,
+     "leave"
+    ]
+   ],
+   "click": "main:1",
+   "frames": 92,
+   "worst": 3,
+   "focus": [
+    "body",
+    "#rn-cli>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2352
+  },
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     886,
+     "up"
+    ],
+    [
+     1409,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 4,
+   "focus": [
+    "#rn-cli>div:2>button:1",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2011
+  },
+  {
+   "key": "#rn-cli>leaf-text:1",
+   "name": "Edit → its editor",
+   "sign": "button.lf-mark-action<lf-draft. → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      345.5,
+      690,
+      54.5
+     ]
+    },
+    "reply": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      345.5,
+      690,
+      54.5
+     ]
+    },
+    "revise": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      345.5,
+      690,
+      54.5
+     ]
+    },
+    "chosen": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "blows",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      345.5,
+      690,
+      54.5
+     ]
+    },
+    "chosen+agent": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "blows",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      345.5,
+      690,
+      54.5
+     ]
+    },
+    "undone": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "blows",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      345.5,
+      690,
+      54.5
+     ]
+    },
+    "escape": null,
+    "reload": null
+   },
+   "posted": [
+    "action"
+   ],
+   "found_after_reload": true,
+   "ms": 8359
+  },
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     307,
+     "up"
+    ],
+    [
+     462,
+     "down"
+    ],
+    [
+     516,
+     "up"
+    ],
+    [
+     859,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 3,
+   "focus": [
+    "body",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1481
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#rn-cli>div:2>button:1",
+       null,
+       " {expanded=false}"
+      ]
+     ],
+     "box": [
+      794,
+      440,
+      32,
+      32
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "release-notes.webkit.mouse-000-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     918,
+     "off"
+    ],
+    [
+     1319,
+     "up"
+    ],
+    [
+     1661,
+     "leave"
+    ]
+   ],
+   "click": "main:1",
+   "frames": 88,
+   "worst": 4,
+   "focus": [
+    "#rn-cli>leaf-text:1",
+    "#rn-console-shot>div:1>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2063
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1343,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 3,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1626,
+   "stayed": true
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     307,
+     "up"
+    ],
+    [
+     468,
+     "down"
+    ],
+    [
+     561,
+     "up"
+    ],
+    [
+     937,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 31,
+   "worst": 6,
+   "focus": [
+    "#rn-console-shot",
+    "#rn-console-shot>div:1>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1220
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     348,
+     "agent"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1557,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 4,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1853
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     376,
+     "agent"
+    ],
+    [
+     912,
+     "up"
+    ],
+    [
+     1609,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 3,
+   "focus": [
+    "#rn-console-shot",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1905
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     903,
+     "off"
+    ],
+    [
+     1242,
+     "up"
+    ],
+    [
+     1574,
+     "leave"
+    ]
+   ],
+   "click": "main:1",
+   "frames": 87,
+   "worst": 3,
+   "focus": [
+    "#rn-console-shot",
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1935
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     237,
+     "down"
+    ],
+    [
+     892,
+     "up"
+    ],
+    [
+     1273,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 6,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1559,
+   "stayed": true
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     283,
+     "up"
+    ],
+    [
+     391,
+     "down"
+    ],
+    [
+     462,
+     "up"
+    ],
+    [
+     809,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 4,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1093
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     348,
+     "agent"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1491,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 3,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1769
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     223,
+     "down"
+    ],
+    [
+     346,
+     "agent"
+    ],
+    [
+     877,
+     "up"
+    ],
+    [
+     1504,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 3,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1794
+  }
+ ],
+ "errors": [],
+ "elements": 404,
+ "reload": [],
+ "controls": 3,
+ "seconds": 42
+}

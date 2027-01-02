@@ -1,0 +1,782 @@
+{
+ "page": "catch-up",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#cu-handled>summary:1",
+   "name": "The 36 I handled without you",
+   "sign": "summary.<header.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     379,
+     "down"
+    ],
+    [
+     431,
+     "up"
+    ],
+    [
+     780,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 5,
+   "focus": [
+    "#cu-windows",
+    "#cu-handled>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1078
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     306,
+     "up"
+    ],
+    [
+     434,
+     "down"
+    ],
+    [
+     486,
+     "up"
+    ],
+    [
+     824,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 5,
+   "focus": [
+    "#cu-handled>summary:1",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1424
+  },
+  {
+   "key": "#cu-windows-open",
+   "name": "Leave #423 open until 1.7.3 ships reply again at 1.7.3",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "double",
+     "phase": "after",
+     "press": [
+      140,
+      221
+     ],
+     "from": 221,
+     "until": null,
+     "had": "Edit “Close the Windows config report as a duplicate?”",
+     "picture": "catch-up.chromium.mouse.double-000-focus-lost.jpg"
+    },
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#cu-windows-reply>div:2>button:1",
+       null,
+       " {expanded=false}"
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     316,
+     "up"
+    ],
+    [
+     473,
+     "down"
+    ],
+    [
+     552,
+     "up"
+    ],
+    [
+     1133,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 14,
+   "focus": [
+    "#cu-windows-reply>leaf-text:1",
+    "body"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 39,
+   "ms": 1433,
+   "undo": {
+    "differs": 1,
+    "focus": [
+     "body",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows-open>span:2",
+   "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     295,
+     "up"
+    ],
+    [
+     477,
+     "down"
+    ],
+    [
+     529,
+     "up"
+    ],
+    [
+     1074,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 54,
+   "worst": 12,
+   "focus": [
+    "#cu-windows-choice",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1407,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     288,
+     "up"
+    ],
+    [
+     443,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     890,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 14,
+   "focus": [
+    "#cu-windows-choice",
+    "#cu-windows>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1173
+  },
+  {
+   "key": "#cu-deck>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 7: Close the Windows config report as a duplicate? (Waiting ",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     298,
+     "up"
+    ],
+    [
+     373,
+     "down"
+    ],
+    [
+     430,
+     "up"
+    ],
+    [
+     774,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 8,
+   "focus": [
+    "#cu-windows>div:1>button:1",
+    "#cu-deck>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1065
+  },
+  {
+   "key": "#cu-deck>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     236,
+     "down"
+    ],
+    [
+     299,
+     "up"
+    ],
+    [
+     404,
+     "down"
+    ],
+    [
+     459,
+     "up"
+    ],
+    [
+     1135,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 10,
+   "focus": [
+    "#cu-deck>div:1>span:1>div:1>button:1",
+    "#cu-deck>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 37,
+   "ms": 1464
+  },
+  {
+   "key": "#cu-deck>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     290,
+     "up"
+    ],
+    [
+     390,
+     "down"
+    ],
+    [
+     444,
+     "up"
+    ],
+    [
+     915,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 55,
+   "worst": 7,
+   "focus": [
+    "#cu-deck>div:1>button:2",
+    "#cu-deck>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 41,
+   "ms": 1218
+  },
+  {
+   "key": "#cu-deck>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     287,
+     "up"
+    ],
+    [
+     391,
+     "down"
+    ],
+    [
+     462,
+     "up"
+    ],
+    [
+     962,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 52,
+   "worst": 9,
+   "focus": [
+    "#cu-deck>div:1>button:1",
+    "#cu-deck>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 41,
+   "ms": 1246
+  },
+  {
+   "key": "#cu-deck>div:2>button:1",
+   "name": "Review 7 remaining cards",
+   "sign": "button.lf-btn.lf-deck-again<lf-deck.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     282,
+     "up"
+    ],
+    [
+     405,
+     "down"
+    ],
+    [
+     459,
+     "up"
+    ],
+    [
+     910,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 7,
+   "focus": [
+    "#cu-deck>div:2>button:1",
+    "#cu-windows"
+   ],
+   "opened": [],
+   "changed": 37,
+   "ms": 1212
+  },
+  {
+   "key": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#cu-windows",
+     "box": [
+      302,
+      726.5,
+      628,
+      43
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#cu-windows",
+     "box": [
+      302,
+      766.5,
+      628,
+      43
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8218
+  },
+  {
+   "key": "#cu-windows-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     237,
+     "down"
+    ],
+    [
+     290,
+     "up"
+    ],
+    [
+     489,
+     "down"
+    ],
+    [
+     544,
+     "up"
+    ],
+    [
+     1149,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 58,
+   "worst": 17,
+   "focus": [
+    "#cu-windows",
+    "#cu-reqwest"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1453,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#cu-reqwest",
+     "#cu-windows-choice"
+    ]
+   }
+  },
+  {
+   "key": "#cu-windows",
+   "name": "Close the Windows config report as a duplicate?",
+   "sign": "lf-group",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     1423,
+     "up"
+    ],
+    [
+     1773,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#cu-windows-choice"
+  },
+  {
+   "key": "#cu-windows",
+   "name": "Close the Windows config report as a duplicate?",
+   "sign": "lf-group",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     510,
+     "agent"
+    ],
+    [
+     1244,
+     "up"
+    ],
+    [
+     1617,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#cu-windows-choice"
+  },
+  {
+   "key": "#cu-windows",
+   "name": "Close the Windows config report as a duplicate?",
+   "sign": "lf-group",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "marks": [
+    [
+     112,
+     "go"
+    ],
+    [
+     115,
+     "down"
+    ],
+    [
+     560,
+     "agent"
+    ],
+    [
+     1408,
+     "up"
+    ],
+    [
+     1756,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#cu-windows-choice"
+  }
+ ],
+ "errors": [],
+ "elements": 679,
+ "reload": [],
+ "controls": 12,
+ "seconds": 38
+}

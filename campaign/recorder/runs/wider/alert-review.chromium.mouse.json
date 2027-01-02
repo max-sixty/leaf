@@ -91,51 +91,6 @@
    "name": "Next question",
    "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     96,
-     "go"
-    ],
-    [
-     239,
-     "down"
-    ],
-    [
-     292,
-     "up"
-    ],
-    [
-     423,
-     "down"
-    ],
-    [
-     484,
-     "up"
-    ],
-    [
-     2188,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 115,
-   "worst": 16,
-   "focus": [
-    "#ar-canary-decision",
-    "#ar-webhooks-decision"
-   ],
-   "opened": [],
-   "changed": 45,
-   "ms": 2486
-  },
-  {
-   "key": "#ar-left>button:1",
-   "name": "Next question",
-   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -301,54 +256,6 @@
      "#ar-disk-delete"
     ]
    }
-  },
-  {
-   "key": "#ar-disk-delete",
-   "name": "Delete it The capacity review and the 95% alert cover the disk.",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     96,
-     "go"
-    ],
-    [
-     236,
-     "down"
-    ],
-    [
-     292,
-     "up"
-    ],
-    [
-     439,
-     "down"
-    ],
-    [
-     493,
-     "up"
-    ],
-    [
-     897,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 9,
-   "focus": [
-    "#ar-disk-delete",
-    "#ar-disk-delete"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1232
   },
   {
    "key": "#ar-disk-delete",
@@ -542,54 +449,6 @@
    "name": "choose one: Delete it, recommended, 1 of 3",
    "sign": "span[checkbox].lf-pick<lf-option.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     225,
-     "down"
-    ],
-    [
-     278,
-     "up"
-    ],
-    [
-     404,
-     "down"
-    ],
-    [
-     463,
-     "up"
-    ],
-    [
-     937,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 14,
-   "focus": [
-    "#ar-disk-delete>span:2",
-    "#ar-disk-delete>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1227
-  },
-  {
-   "key": "#ar-disk-delete>span:2",
-   "name": "choose one: Delete it, recommended, 1 of 3",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -765,51 +624,6 @@
    "changed": 1,
    "ms": 1606,
    "stayed": true
-  },
-  {
-   "key": "#ar-disk-decision>div:1>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     239,
-     "down"
-    ],
-    [
-     302,
-     "up"
-    ],
-    [
-     445,
-     "down"
-    ],
-    [
-     520,
-     "up"
-    ],
-    [
-     915,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 53,
-   "worst": 11,
-   "focus": [
-    "#ar-disk-decision",
-    "#ar-disk-decision>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1190
   },
   {
    "key": "#ar-disk-decision>div:1>button:1",
@@ -1014,51 +828,6 @@
    "opened": [],
    "changed": 40,
    "ms": 1586
-  },
-  {
-   "key": "#lf-tab-ar-canary",
-   "name": "Canary health check 0 of 47 were real",
-   "sign": "span[tab].lf-row<lf-tabs.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     229,
-     "down"
-    ],
-    [
-     281,
-     "up"
-    ],
-    [
-     362,
-     "down"
-    ],
-    [
-     415,
-     "up"
-    ],
-    [
-     759,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 7,
-   "focus": [
-    "#lf-tab-ar-canary",
-    "#lf-tab-ar-canary"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1031
   },
   {
    "key": "#lf-tab-ar-canary",
@@ -1440,54 +1209,6 @@
    "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
    "sign": "lf-option.<lf-options.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     228,
-     "down"
-    ],
-    [
-     282,
-     "up"
-    ],
-    [
-     409,
-     "down"
-    ],
-    [
-     462,
-     "up"
-    ],
-    [
-     864,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 11,
-   "focus": [
-    "#ar-canary-consecutive",
-    "#ar-canary-consecutive"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1172
-  },
-  {
-   "key": "#ar-canary-consecutive",
-   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -1675,54 +1396,6 @@
    "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
    "sign": "span[checkbox].lf-pick<lf-option.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     270,
-     "down"
-    ],
-    [
-     333,
-     "up"
-    ],
-    [
-     439,
-     "down"
-    ],
-    [
-     492,
-     "up"
-    ],
-    [
-     869,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 51,
-   "worst": 17,
-   "focus": [
-    "#ar-canary-consecutive>span:2",
-    "#ar-canary-consecutive>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1177
-  },
-  {
-   "key": "#ar-canary-consecutive>span:2",
-   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -1904,51 +1577,6 @@
    "name": "Comment",
    "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     220,
-     "down"
-    ],
-    [
-     284,
-     "up"
-    ],
-    [
-     425,
-     "down"
-    ],
-    [
-     500,
-     "up"
-    ],
-    [
-     850,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 8,
-   "focus": [
-    "#ar-canary-decision",
-    "#ar-canary-decision>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1126
-  },
-  {
-   "key": "#ar-canary-decision>div:1>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2109,51 +1737,6 @@
    "opened": [],
    "changed": 46,
    "ms": 1618
-  },
-  {
-   "key": "#lf-tab-ar-latency",
-   "name": "Checkout p99 latency 1 of 31 was real",
-   "sign": "span[tab].lf-row<lf-tabs.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     231,
-     "down"
-    ],
-    [
-     287,
-     "up"
-    ],
-    [
-     369,
-     "down"
-    ],
-    [
-     424,
-     "up"
-    ],
-    [
-     770,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 4,
-   "focus": [
-    "#lf-tab-ar-latency",
-    "#lf-tab-ar-latency"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1048
   },
   {
    "key": "#lf-tab-ar-latency",

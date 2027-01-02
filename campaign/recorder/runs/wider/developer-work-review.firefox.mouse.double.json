@@ -1,0 +1,684 @@
+{
+ "page": "developer/work-review",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#wr-mine>div:2>button:1",
+   "name": "Launch the pilot Who gets the new index first? Answer →",
+   "sign": "button.lf-row.lf-my-work-request<lf-my-work.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     494,
+     "down"
+    ],
+    [
+     571,
+     "up"
+    ],
+    [
+     1888,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 106,
+   "worst": 20,
+   "focus": [
+    "body",
+    "#wr-pilot-group"
+   ],
+   "opened": [],
+   "changed": 53,
+   "ms": 2205
+  },
+  {
+   "key": "#wr-staff",
+   "name": "Staff only Catch access errors before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     284,
+     "up"
+    ],
+    [
+     459,
+     "down"
+    ],
+    [
+     518,
+     "up"
+    ],
+    [
+     931,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 21,
+   "focus": [
+    "#wr-pilot-group",
+    "#wr-staff"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 2,
+   "ms": 1214,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff",
+     "#wr-staff"
+    ]
+   }
+  },
+  {
+   "key": "#wr-staff>span:2",
+   "name": "choose one: Staff only, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     253,
+     "down"
+    ],
+    [
+     323,
+     "up"
+    ],
+    [
+     484,
+     "down"
+    ],
+    [
+     543,
+     "up"
+    ],
+    [
+     907,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 19,
+   "focus": [
+    "#wr-staff",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1226,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-pilot-group>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     241,
+     "down"
+    ],
+    [
+     313,
+     "up"
+    ],
+    [
+     490,
+     "down"
+    ],
+    [
+     573,
+     "up"
+    ],
+    [
+     941,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 20,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-pilot-group>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1261
+  },
+  {
+   "key": "#lf-tab-wr-by-person",
+   "name": "By person",
+   "sign": "span[tab].lf-tab-btn<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     403,
+     "down"
+    ],
+    [
+     457,
+     "up"
+    ],
+    [
+     809,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 9,
+   "focus": [
+    "#wr-pilot-group>div:1>button:1",
+    "#lf-tab-wr-by-person"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 53,
+   "ms": 1112
+  },
+  {
+   "key": "#wr-mine>details:1>summary:1",
+   "name": "Questions waiting on Codex · 1",
+   "sign": "summary.lf-disclosure-marker.lf-work-summary<lf-my-work.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     293,
+     "up"
+    ],
+    [
+     379,
+     "down"
+    ],
+    [
+     445,
+     "up"
+    ],
+    [
+     808,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 9,
+   "focus": [
+    "#lf-tab-wr-by-person",
+    "#wr-mine>details:1>summary:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1100
+  },
+  {
+   "key": "#wr-agent>button:1",
+   "name": "Still to do Check access after a member leaves →",
+   "sign": "button.lf-row.lf-agent-line<lf-agent-work.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     291,
+     "up"
+    ],
+    [
+     460,
+     "down"
+    ],
+    [
+     516,
+     "up"
+    ],
+    [
+     1877,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 108,
+   "worst": 13,
+   "focus": [
+    "#wr-mine>details:1>summary:1",
+    "#wr-release"
+   ],
+   "opened": [],
+   "changed": 53,
+   "ms": 2165
+  },
+  {
+   "key": "#wr-previous>summary:1",
+   "name": "Earlier decision",
+   "sign": "summary.<lf-tab.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     300,
+     "up"
+    ],
+    [
+     377,
+     "down"
+    ],
+    [
+     432,
+     "up"
+    ],
+    [
+     822,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 45,
+   "worst": 12,
+   "focus": [
+    "#wr-release",
+    "#wr-previous>summary:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1107
+  },
+  {
+   "key": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#wr-pilot-group",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 9330
+  },
+  {
+   "key": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     246,
+     "down"
+    ],
+    [
+     311,
+     "up"
+    ],
+    [
+     509,
+     "down"
+    ],
+    [
+     577,
+     "up"
+    ],
+    [
+     931,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 18,
+   "focus": [
+    "body",
+    "#wr-pilot"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1250,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-pilot",
+     "#wr-pilot"
+    ]
+   }
+  },
+  {
+   "key": "#wr-beta",
+   "name": "All beta teams Test more queries, including those from large workspace",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     278,
+     "up"
+    ],
+    [
+     398,
+     "down"
+    ],
+    [
+     459,
+     "up"
+    ],
+    [
+     837,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 17,
+   "focus": [
+    "#wr-pilot",
+    "#wr-beta"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 2,
+   "ms": 1142,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-beta",
+     "#wr-beta"
+    ]
+   }
+  },
+  {
+   "key": "#wr-beta>span:2",
+   "name": "choose one: All beta teams, 2 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     297,
+     "up"
+    ],
+    [
+     412,
+     "down"
+    ],
+    [
+     478,
+     "up"
+    ],
+    [
+     820,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 15,
+   "focus": [
+    "#wr-beta",
+    "#wr-beta>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1105,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-beta>span:2",
+     "#wr-beta>span:2"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 538,
+ "reload": [],
+ "controls": 12,
+ "seconds": 38
+}

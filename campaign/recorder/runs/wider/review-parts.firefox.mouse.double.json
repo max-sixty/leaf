@@ -1,0 +1,615 @@
+{
+ "page": "review-parts",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#parts-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     293,
+     "up"
+    ],
+    [
+     464,
+     "down"
+    ],
+    [
+     539,
+     "up"
+    ],
+    [
+     2212,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 95,
+   "worst": 38,
+   "focus": [
+    "body",
+    "#parts-run-list-dark-ask"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 2631
+  },
+  {
+   "key": "#parts-run-list-dark-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     281,
+     "down"
+    ],
+    [
+     388,
+     "up"
+    ],
+    [
+     694,
+     "down"
+    ],
+    [
+     819,
+     "up"
+    ],
+    [
+     1288,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 53,
+   "worst": 14,
+   "focus": [
+    "#parts-run-list-dark-ask",
+    "#parts-run-list-dark-shot>div:1>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1673
+  },
+  {
+   "key": "#parts-run-list-dark-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     246,
+     "down"
+    ],
+    [
+     327,
+     "up"
+    ],
+    [
+     444,
+     "down"
+    ],
+    [
+     511,
+     "up"
+    ],
+    [
+     859,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 21,
+   "focus": [
+    "#parts-run-list-dark-shot>div:1>div:1>div:2>button:1",
+    "#parts-run-list-dark-shot>div:1>div:1>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1167
+  },
+  {
+   "key": "#parts-run-list-dark-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — The run list in the dark scheme on main and on the",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     323,
+     "up"
+    ],
+    [
+     530,
+     "down"
+    ],
+    [
+     668,
+     "up"
+    ],
+    [
+     1254,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 50,
+   "focus": [
+    "#parts-run-list-dark-shot>div:1>div:1>div:2>div:1>button:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: The run list in the da»"
+   ],
+   "changed": 4,
+   "ms": 1636
+  },
+  {
+   "key": "#parts-run-list-dark-merge",
+   "name": "Merge the dark badges as captured dark tints",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     130,
+     "go"
+    ],
+    [
+     346,
+     "down"
+    ],
+    [
+     471,
+     "up"
+    ],
+    [
+     761,
+     "down"
+    ],
+    [
+     832,
+     "up"
+    ],
+    [
+     1357,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 72,
+   "focus": [
+    "#parts-run-list-dark-shot>div:2>div:1>div:1>div:2>a:1",
+    "#parts-run-list-dark-merge"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1800,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-dark-merge",
+     "#parts-run-list-dark-merge"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-dark-merge>span:2",
+   "name": "choose one: Merge the dark badges as captured, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     240,
+     "down"
+    ],
+    [
+     324,
+     "up"
+    ],
+    [
+     469,
+     "down"
+    ],
+    [
+     534,
+     "up"
+    ],
+    [
+     898,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 26,
+   "focus": [
+    "#parts-run-list-dark-merge",
+    "#parts-run-list-dark-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1225,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-dark-merge>span:2",
+     "#parts-run-list-dark-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-dark-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     113,
+     "go"
+    ],
+    [
+     270,
+     "down"
+    ],
+    [
+     373,
+     "up"
+    ],
+    [
+     694,
+     "down"
+    ],
+    [
+     833,
+     "up"
+    ],
+    [
+     1252,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 52,
+   "focus": [
+    "#parts-run-list-dark-merge>span:2",
+    "#parts-run-list-dark-ask>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1587
+  },
+  {
+   "key": "#lf-tab-parts-run-list",
+   "name": "Run list New Status column, after Run",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     364,
+     "up"
+    ],
+    [
+     551,
+     "down"
+    ],
+    [
+     616,
+     "up"
+    ],
+    [
+     1116,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 45,
+   "worst": 20,
+   "focus": [
+    "#parts-run-list-dark-ask>div:1>button:1",
+    "#lf-tab-parts-run-list"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 40,
+   "ms": 1446
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+   "name": "Slider",
+   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     315,
+     "up"
+    ],
+    [
+     425,
+     "down"
+    ],
+    [
+     482,
+     "up"
+    ],
+    [
+     822,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 19,
+   "focus": [
+    "#lf-tab-parts-run-list",
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1123
+  },
+  {
+   "key": "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — The run list on main and on the branch: a Status c",
+   "sign": "a.lf-shotimage.lf-shot-open<div.lf-shotcomparison",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     303,
+     "up"
+    ],
+    [
+     406,
+     "down"
+    ],
+    [
+     463,
+     "up"
+    ],
+    [
+     835,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 16,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+    "#parts-run-list-shot>div:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1130
+  },
+  {
+   "key": "#parts-run-list-shot>div:2>div:1>div:1>div:3>div:1>div:1>input:1",
+   "name": "Before and After — The run list on main and on the branch: a Status co",
+   "sign": "input:range.lf-shot-divider-input<div.lf-shotcomparison",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "skip": "nothing of it can be reached"
+  },
+  {
+   "key": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#parts-run-list-review>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#parts-run-list-ask",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      416,
+      701,
+      683,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 12825
+  }
+ ],
+ "errors": [],
+ "elements": 839,
+ "reload": [],
+ "controls": 12,
+ "seconds": 46
+}

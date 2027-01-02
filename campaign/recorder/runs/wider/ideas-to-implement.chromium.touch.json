@@ -1,0 +1,2007 @@
+{
+ "page": "ideas-to-implement",
+ "route": "touch",
+ "engine": "chromium",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     108,
+     "down"
+    ],
+    [
+     771,
+     "off"
+    ],
+    [
+     806,
+     "cancel"
+    ],
+    [
+     1543,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 93,
+   "worst": 5,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1710
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     295,
+     "up"
+    ],
+    [
+     682,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 3,
+   "focus": [
+    "body",
+    "#idea-shared-filters"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 849,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters",
+     "#idea-shared-filters"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     205,
+     "up"
+    ],
+    [
+     323,
+     "down"
+    ],
+    [
+     405,
+     "up"
+    ],
+    [
+     761,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 3,
+   "focus": [
+    "#idea-shared-filters",
+    "#idea-shared-filters"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 907,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters",
+     "#idea-shared-filters"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     256,
+     "agent"
+    ],
+    [
+     591,
+     "up"
+    ],
+    [
+     1226,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 7,
+   "focus": [
+    "#idea-shared-filters",
+    "#idea-shared-filters"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1374,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters",
+     "#idea-shared-filters"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters",
+   "name": "Keep filters in shared links A link to a filtered report opens with th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     116,
+     "down"
+    ],
+    [
+     239,
+     "agent"
+    ],
+    [
+     643,
+     "up"
+    ],
+    [
+     1255,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 8,
+   "focus": [
+    "#idea-shared-filters",
+    "#idea-shared-filters"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1407,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters",
+     "#idea-shared-filters"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     134,
+     "down"
+    ],
+    [
+     787,
+     "off"
+    ],
+    [
+     811,
+     "cancel"
+    ],
+    [
+     1546,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 92,
+   "worst": 4,
+   "focus": [
+    "#idea-shared-filters",
+    "#idea-shared-filters"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1710
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     271,
+     "up"
+    ],
+    [
+     641,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 4,
+   "focus": [
+    "#idea-shared-filters",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 798,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     117,
+     "down"
+    ],
+    [
+     177,
+     "up"
+    ],
+    [
+     277,
+     "down"
+    ],
+    [
+     343,
+     "up"
+    ],
+    [
+     777,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 2,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 920,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     247,
+     "agent"
+    ],
+    [
+     577,
+     "up"
+    ],
+    [
+     1216,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 6,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1357,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-shared-filters>span:2",
+   "name": "choose any: Keep filters in shared links, 1 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     121,
+     "down"
+    ],
+    [
+     243,
+     "agent"
+    ],
+    [
+     549,
+     "up"
+    ],
+    [
+     1151,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 3,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1288,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-shared-filters>span:2",
+     "#idea-shared-filters>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     134,
+     "down"
+    ],
+    [
+     788,
+     "off"
+    ],
+    [
+     826,
+     "cancel"
+    ],
+    [
+     1588,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 95,
+   "worst": 5,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#idea-shared-filters>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1757
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     263,
+     "up"
+    ],
+    [
+     735,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 5,
+   "focus": [
+    "#idea-shared-filters>span:2",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 879,
+   "stayed": true
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     108,
+     "down"
+    ],
+    [
+     168,
+     "up"
+    ],
+    [
+     335,
+     "down"
+    ],
+    [
+     405,
+     "up"
+    ],
+    [
+     772,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 4,
+   "focus": [
+    "#ideas-decision",
+    "#ideas-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 917
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     530,
+     "up"
+    ],
+    [
+     1167,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 4,
+   "focus": [
+    "#ideas-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 1304
+  },
+  {
+   "key": "#ideas-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     232,
+     "agent"
+    ],
+    [
+     575,
+     "up"
+    ],
+    [
+     1240,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 7,
+   "focus": [
+    "#ideas-decision",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 1377
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     758,
+     "off"
+    ],
+    [
+     784,
+     "cancel"
+    ],
+    [
+     1520,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 92,
+   "worst": 3,
+   "focus": [
+    "#ideas-decision",
+    "#ideas-decision"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1670
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     642,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 4,
+   "focus": [
+    "#ideas-decision",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 805,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     132,
+     "down"
+    ],
+    [
+     206,
+     "up"
+    ],
+    [
+     342,
+     "down"
+    ],
+    [
+     425,
+     "up"
+    ],
+    [
+     782,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 4,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 961,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     137,
+     "down"
+    ],
+    [
+     264,
+     "agent"
+    ],
+    [
+     595,
+     "up"
+    ],
+    [
+     1234,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 9,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1391,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>lf-options-done:1>button:1",
+   "name": "Done",
+   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     134,
+     "down"
+    ],
+    [
+     256,
+     "agent"
+    ],
+    [
+     612,
+     "up"
+    ],
+    [
+     1288,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 9,
+   "focus": [
+    "#ideas-shortlist>lf-options-done:1>button:1",
+    "#ideas-shortlist>lf-options-done:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1437,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>lf-options-done:1>button:1",
+     "#ideas-shortlist>lf-options-done:1>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ideas-decision",
+     "box": [
+      53,
+      677.5,
+      316,
+      43
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      53,
+      1028.5,
+      316,
+      43
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8529
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Add",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     119,
+     "down"
+    ],
+    [
+     775,
+     "off"
+    ],
+    [
+     796,
+     "cancel"
+    ],
+    [
+     1536,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 93,
+   "worst": 3,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1682
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Add",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     265,
+     "up"
+    ],
+    [
+     665,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 3,
+   "focus": [
+    "body",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 801
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Add → its editor",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field. → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ideas-decision",
+     "box": [
+      53,
+      678,
+      316,
+      43
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      53,
+      1094,
+      316,
+      43
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8136
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Add",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     182,
+     "up"
+    ],
+    [
+     468,
+     "down"
+    ],
+    [
+     535,
+     "up"
+    ],
+    [
+     893,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 19,
+   "focus": [
+    "body",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1062,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+    ]
+   }
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
+   "name": "Dictate",
+   "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     137,
+     "down"
+    ],
+    [
+     796,
+     "off"
+    ],
+    [
+     823,
+     "cancel"
+    ],
+    [
+     1577,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 94,
+   "worst": 13,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1812
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
+   "name": "Dictate",
+   "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     305,
+     "up"
+    ],
+    [
+     689,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 11,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 871
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
+   "name": "Dictate",
+   "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     182,
+     "up"
+    ],
+    [
+     287,
+     "down"
+    ],
+    [
+     350,
+     "up"
+    ],
+    [
+     908,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 55,
+   "worst": 14,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1067
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
+   "name": "Dictate",
+   "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     245,
+     "agent"
+    ],
+    [
+     741,
+     "up"
+    ],
+    [
+     1430,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 28,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1601
+  },
+  {
+   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
+   "name": "Dictate",
+   "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     229,
+     "agent"
+    ],
+    [
+     767,
+     "up"
+    ],
+    [
+     1418,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 8,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1583
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     787,
+     "off"
+    ],
+    [
+     834,
+     "cancel"
+    ],
+    [
+     1655,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 100,
+   "worst": 10,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1835
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     330,
+     "up"
+    ],
+    [
+     977,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 20,
+   "focus": [
+    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+    "#idea-draft-warning"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1242,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning",
+     "#idea-draft-warning"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     191,
+     "down"
+    ],
+    [
+     339,
+     "up"
+    ],
+    [
+     595,
+     "down"
+    ],
+    [
+     695,
+     "up"
+    ],
+    [
+     1060,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 52,
+   "worst": 17,
+   "focus": [
+    "#idea-draft-warning",
+    "#idea-draft-warning"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1275,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning",
+     "#idea-draft-warning"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     115,
+     "go"
+    ],
+    [
+     167,
+     "down"
+    ],
+    [
+     301,
+     "agent"
+    ],
+    [
+     668,
+     "up"
+    ],
+    [
+     1443,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 11,
+   "focus": [
+    "#idea-draft-warning",
+    "#idea-draft-warning"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1595,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning",
+     "#idea-draft-warning"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning",
+   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     118,
+     "go"
+    ],
+    [
+     172,
+     "down"
+    ],
+    [
+     306,
+     "agent"
+    ],
+    [
+     725,
+     "up"
+    ],
+    [
+     1434,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 13,
+   "focus": [
+    "#idea-draft-warning",
+    "#idea-draft-warning"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1637,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning",
+     "#idea-draft-warning"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     130,
+     "down"
+    ],
+    [
+     784,
+     "off"
+    ],
+    [
+     811,
+     "cancel"
+    ],
+    [
+     1598,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 93,
+   "worst": 9,
+   "focus": [
+    "#idea-draft-warning",
+    "#idea-draft-warning"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1775
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     272,
+     "up"
+    ],
+    [
+     658,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 9,
+   "focus": [
+    "#idea-draft-warning",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 820,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     210,
+     "up"
+    ],
+    [
+     357,
+     "down"
+    ],
+    [
+     443,
+     "up"
+    ],
+    [
+     790,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 7,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 934,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     248,
+     "agent"
+    ],
+    [
+     569,
+     "up"
+    ],
+    [
+     1191,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 4,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1338,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#idea-draft-warning>span:2",
+   "name": "choose any: Protect unsaved drafts, 2 of 4",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     240,
+     "agent"
+    ],
+    [
+     572,
+     "up"
+    ],
+    [
+     1207,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 9,
+   "focus": [
+    "#idea-draft-warning>span:2",
+    "#idea-draft-warning>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1365,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#idea-draft-warning>span:2",
+     "#idea-draft-warning>span:2"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 198,
+ "reload": [],
+ "controls": 9,
+ "seconds": 88
+}

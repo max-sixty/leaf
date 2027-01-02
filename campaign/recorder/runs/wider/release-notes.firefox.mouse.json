@@ -186,51 +186,6 @@
    "name": "Edit",
    "sign": "button.lf-mark-action<lf-draft.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     258,
-     "down"
-    ],
-    [
-     339,
-     "up"
-    ],
-    [
-     478,
-     "down"
-    ],
-    [
-     556,
-     "up"
-    ],
-    [
-     925,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 10,
-   "focus": [
-    "body",
-    "#rn-cli"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1514
-  },
-  {
-   "key": "#rn-cli>div:2>button:1",
-   "name": "Edit",
-   "sign": "button.lf-mark-action<lf-draft.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -372,51 +327,6 @@
    "changed": 1,
    "ms": 1630,
    "stayed": true
-  },
-  {
-   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     230,
-     "down"
-    ],
-    [
-     299,
-     "up"
-    ],
-    [
-     473,
-     "down"
-    ],
-    [
-     553,
-     "up"
-    ],
-    [
-     925,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 18,
-   "focus": [
-    "#rn-console-shot",
-    "#rn-console-shot>div:1>div:1>div:2>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1222
   },
   {
    "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
@@ -590,51 +500,6 @@
    "name": "Image options",
    "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     229,
-     "down"
-    ],
-    [
-     282,
-     "up"
-    ],
-    [
-     397,
-     "down"
-    ],
-    [
-     459,
-     "up"
-    ],
-    [
-     796,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 12,
-   "focus": [
-    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
-    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1095
-  },
-  {
-   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
-   "name": "Image options",
-   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -796,53 +661,6 @@
    "changed": 4,
    "ms": 1629,
    "stayed": true
-  },
-  {
-   "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
-   "name": "Open Before image — the run list with and without a status column",
-   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     93,
-     "go"
-    ],
-    [
-     244,
-     "down"
-    ],
-    [
-     300,
-     "up"
-    ],
-    [
-     473,
-     "down"
-    ],
-    [
-     530,
-     "up"
-    ],
-    [
-     1117,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 60,
-   "worst": 23,
-   "focus": [
-    "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
-    "#lf-media-viewer>div:1>div:2>button:4"
-   ],
-   "opened": [
-    "#lf-media-viewer «Before: the run list with and »"
-   ],
-   "changed": 4,
-   "ms": 1413
   },
   {
    "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
@@ -1079,54 +897,6 @@
      "#rn-publication-hold"
     ]
    }
-  },
-  {
-   "key": "#rn-publication-hold",
-   "name": "Keep them as a draft",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     230,
-     "down"
-    ],
-    [
-     290,
-     "up"
-    ],
-    [
-     412,
-     "down"
-    ],
-    [
-     466,
-     "up"
-    ],
-    [
-     837,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 11,
-   "focus": [
-    "#rn-publication-hold",
-    "#rn-publication-hold"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1118
   },
   {
    "key": "#rn-publication-hold",
@@ -1457,54 +1227,6 @@
    "name": "choose one: Keep them as a draft, 1 of 2",
    "sign": "span[checkbox].lf-pick<lf-option.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose",
-    "action choose"
-   ],
-   "marks": [
-    [
-     117,
-     "go"
-    ],
-    [
-     265,
-     "down"
-    ],
-    [
-     330,
-     "up"
-    ],
-    [
-     515,
-     "down"
-    ],
-    [
-     587,
-     "up"
-    ],
-    [
-     1020,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 45,
-   "worst": 21,
-   "focus": [
-    "#rn-publication-hold>span:2",
-    "#rn-publication-hold>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1355
-  },
-  {
-   "key": "#rn-publication-hold>span:2",
-   "name": "choose one: Keep them as a draft, 1 of 2",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -1816,51 +1538,6 @@
    "name": "Comment",
    "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     98,
-     "go"
-    ],
-    [
-     238,
-     "down"
-    ],
-    [
-     327,
-     "up"
-    ],
-    [
-     497,
-     "down"
-    ],
-    [
-     580,
-     "up"
-    ],
-    [
-     946,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 13,
-   "focus": [
-    "#rn-publication-decision",
-    "#rn-publication-decision>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1260
-  },
-  {
-   "key": "#rn-publication-decision>div:1>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2028,54 +1705,6 @@
      "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
     ]
    }
-  },
-  {
-   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
-   "name": "Accept the suggested deletion: Please refer to the migration guide for",
-   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-cluster",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action decide",
-    "undo"
-   ],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     229,
-     "down"
-    ],
-    [
-     286,
-     "up"
-    ],
-    [
-     430,
-     "down"
-    ],
-    [
-     484,
-     "up"
-    ],
-    [
-     923,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 25,
-   "focus": [
-    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
-    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1232
   },
   {
    "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
@@ -2334,71 +1963,6 @@
     "focus": [
      "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
      "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
-    ]
-   }
-  },
-  {
-   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
-   "name": "Reject the suggested deletion: Please refer to the migration guide for",
-   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-options",
-   "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "undo",
-     "phase": "after",
-     "from": 0,
-     "until": null,
-     "had": "No agent for deletion · Please refer to the migration guide for furthe"
-    }
-   ],
-   "posted": [
-    "action decide"
-   ],
-   "marks": [
-    [
-     105,
-     "go"
-    ],
-    [
-     258,
-     "down"
-    ],
-    [
-     327,
-     "up"
-    ],
-    [
-     497,
-     "down"
-    ],
-    [
-     564,
-     "up"
-    ],
-    [
-     918,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 51,
-   "worst": 21,
-   "focus": [
-    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
-    "#lf-margin-options-id%3Arn-sug-dry>span:1"
-   ],
-   "opened": [],
-   "changed": 2,
-   "ms": 1239,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#lf-margin-options-id%3Arn-sug-dry>span:1",
-     "body"
     ]
    }
   },
@@ -2735,51 +2299,6 @@
    "name": "Slider",
    "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     227,
-     "down"
-    ],
-    [
-     294,
-     "up"
-    ],
-    [
-     378,
-     "down"
-    ],
-    [
-     432,
-     "up"
-    ],
-    [
-     771,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 14,
-   "focus": [
-    "#rn-console-shot>div:1>div:1>div:1>button:1",
-    "#rn-console-shot>div:1>div:1>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1055
-  },
-  {
-   "key": "#rn-console-shot>div:1>div:1>div:1>button:1",
-   "name": "Slider",
-   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2940,15 +2459,6 @@
    "name": "Open After image — the run list with and without a status column",
    "sign": "a.lf-shotimage.lf-shot-open<div.lf-shotcomparison",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "skip": "nothing of it can be reached"
-  },
-  {
-   "key": "#rn-console-shot>div:2>div:1>div:2>div:2>a:1",
-   "name": "Open After image — the run list with and without a status column",
-   "sign": "a.lf-shotimage.lf-shot-open<div.lf-shotcomparison",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "skip": "nothing of it can be reached"
@@ -2977,15 +2487,6 @@
    "sign": "input:range.lf-shot-divider-input<div.lf-shotcomparison",
    "kind": "slider",
    "act": "press",
-   "found": [],
-   "skip": "nothing of it can be reached"
-  },
-  {
-   "key": "#rn-console-shot>div:2>div:1>div:1>div:3>div:1>div:1>input:1",
-   "name": "Before and After — the run list with and without a status column",
-   "sign": "input:range.lf-shot-divider-input<div.lf-shotcomparison",
-   "kind": "slider",
-   "act": "double",
    "found": [],
    "skip": "nothing of it can be reached"
   },

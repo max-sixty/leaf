@@ -1,0 +1,555 @@
+{
+ "page": "release-notes",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     251,
+     "down"
+    ],
+    [
+     343,
+     "up"
+    ],
+    [
+     501,
+     "down"
+    ],
+    [
+     554,
+     "up"
+    ],
+    [
+     904,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 9,
+   "focus": [
+    "body",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1464
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     470,
+     "down"
+    ],
+    [
+     546,
+     "up"
+    ],
+    [
+     890,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 3,
+   "focus": [
+    "#rn-cli>leaf-text:1",
+    "#rn-console-shot>div:1>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1171
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     310,
+     "up"
+    ],
+    [
+     403,
+     "down"
+    ],
+    [
+     468,
+     "up"
+    ],
+    [
+     825,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 51,
+   "worst": 7,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1098
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — the run list with and without a status column",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     301,
+     "up"
+    ],
+    [
+     424,
+     "down"
+    ],
+    [
+     483,
+     "up"
+    ],
+    [
+     1062,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 60,
+   "worst": 10,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: the run list with and »"
+   ],
+   "changed": 4,
+   "ms": 1337
+  },
+  {
+   "key": "#rn-publication-hold",
+   "name": "Keep them as a draft",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose",
+    "undo"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     221,
+     "down"
+    ],
+    [
+     285,
+     "up"
+    ],
+    [
+     422,
+     "down"
+    ],
+    [
+     486,
+     "up"
+    ],
+    [
+     1014,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 11,
+   "focus": [
+    "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+    "#rn-publication-hold"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1309
+  },
+  {
+   "key": "#rn-publication-hold>span:2",
+   "name": "choose one: Keep them as a draft, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     299,
+     "up"
+    ],
+    [
+     440,
+     "down"
+    ],
+    [
+     505,
+     "up"
+    ],
+    [
+     838,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 3,
+   "focus": [
+    "#rn-publication-hold",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1111,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     263,
+     "down"
+    ],
+    [
+     343,
+     "up"
+    ],
+    [
+     500,
+     "down"
+    ],
+    [
+     586,
+     "up"
+    ],
+    [
+     940,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 52,
+   "worst": 6,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1278
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+   "name": "Accept the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-cluster",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     249,
+     "down"
+    ],
+    [
+     319,
+     "up"
+    ],
+    [
+     434,
+     "down"
+    ],
+    [
+     486,
+     "up"
+    ],
+    [
+     829,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 4,
+   "focus": [
+    "#rn-publication-decision>div:1>button:1",
+    "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1158,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+   "name": "Reject the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-options",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     243,
+     "down"
+    ],
+    [
+     345,
+     "up"
+    ],
+    [
+     494,
+     "down"
+    ],
+    [
+     549,
+     "up"
+    ],
+    [
+     891,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 45,
+   "worst": 7,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1180,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:1>button:1",
+   "name": "Slider",
+   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     244,
+     "down"
+    ],
+    [
+     324,
+     "up"
+    ],
+    [
+     417,
+     "down"
+    ],
+    [
+     468,
+     "up"
+    ],
+    [
+     808,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 3,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+    "#rn-console-shot>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1117
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:2>div:2>a:1",
+   "name": "Open After image — the run list with and without a status column",
+   "sign": "a.lf-shotimage.lf-shot-open<div.lf-shotcomparison",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     288,
+     "up"
+    ],
+    [
+     371,
+     "down"
+    ],
+    [
+     425,
+     "up"
+    ],
+    [
+     778,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 2,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:1>button:1",
+    "#rn-console-shot>div:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1058
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:1>div:3>div:1>div:1>input:1",
+   "name": "Before and After — the run list with and without a status column",
+   "sign": "input:range.lf-shot-divider-input<div.lf-shotcomparison",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "skip": "nothing of it can be reached"
+  }
+ ],
+ "errors": [],
+ "elements": 414,
+ "reload": [],
+ "controls": 12,
+ "seconds": 23
+}

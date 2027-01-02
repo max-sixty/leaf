@@ -1,0 +1,383 @@
+{
+ "page": "edit-a-draft",
+ "route": "touch",
+ "engine": "webkit",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#ed-opening>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#ed-opening>div:2>button:1",
+       " {expanded=false}",
+       null
+      ]
+     ],
+     "box": [
+      294,
+      417.5,
+      20,
+      20
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "edit-a-draft.webkit.touch-000-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1072,
+     "down"
+    ],
+    [
+     1079,
+     "up"
+    ],
+    [
+     1693,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 8,
+   "focus": [
+    "body",
+    "#ed-opening>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1903
+  },
+  {
+   "key": "#ed-opening>leaf-text:1",
+   "name": "Edit the draft",
+   "sign": "leaf-text[group].lf-draft-edit<lf-draft.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": "Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.\n\nThe slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.\n\n- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.\n- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.\n- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own. north wind blows",
+     "selected": "",
+     "caret": 935,
+     "focus": true,
+     "at": "#ed-opening>leaf-text:1",
+     "box": [
+      31,
+      -109.5,
+      328,
+      870
+     ]
+    },
+    "reply": {
+     "value": "Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.\n\nThe slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.\n\n- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.\n- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.\n- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own. north wind blows",
+     "selected": "",
+     "caret": 935,
+     "focus": true,
+     "at": "#ed-opening>leaf-text:1",
+     "box": [
+      31,
+      -109.5,
+      328,
+      870
+     ]
+    },
+    "revise": {
+     "value": "Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.\n\nThe slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.\n\n- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.\n- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.\n- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own. north wind blows",
+     "selected": "",
+     "caret": 935,
+     "focus": true,
+     "at": "#ed-opening>leaf-text:1",
+     "box": [
+      31,
+      -109.5,
+      328,
+      870
+     ]
+    },
+    "chosen": {
+     "value": "Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.\n\nThe slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.\n\n- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.\n- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.\n- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own. north wind blows",
+     "selected": "blows",
+     "caret": 935,
+     "focus": true,
+     "at": "#ed-opening>leaf-text:1",
+     "box": [
+      31,
+      -109.5,
+      328,
+      870
+     ]
+    },
+    "chosen+agent": {
+     "value": "Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.\n\nThe slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.\n\n- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.\n- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.\n- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own. north wind blows",
+     "selected": "blows",
+     "caret": 935,
+     "focus": true,
+     "at": "#ed-opening>leaf-text:1",
+     "box": [
+      31,
+      -109.5,
+      328,
+      870
+     ]
+    },
+    "undone": {
+     "value": "Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.\n\nThe slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.\n\n- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.\n- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.\n- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own. north wind blows",
+     "selected": "blows",
+     "caret": 935,
+     "focus": true,
+     "at": "#ed-opening>leaf-text:1",
+     "box": [
+      31,
+      -109.5,
+      328,
+      870
+     ]
+    },
+    "escape": null,
+    "reload": null
+   },
+   "posted": [
+    "action"
+   ],
+   "found_after_reload": true,
+   "ms": 9344
+  },
+  {
+   "key": "#ed-opening>div:2>button:4",
+   "name": "Copy draft",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1070,
+     "down"
+    ],
+    [
+     1075,
+     "up"
+    ],
+    [
+     1475,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 8,
+   "focus": [
+    "body",
+    "#ed-opening>div:2>button:4"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1692
+  },
+  {
+   "key": "#ed-opening>div:2>button:4",
+   "name": "Copy draft",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     266,
+     "down"
+    ],
+    [
+     274,
+     "up"
+    ],
+    [
+     658,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 9,
+   "focus": [
+    "#ed-opening>div:2>button:4",
+    "#ed-opening>div:2>button:4"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 850
+  },
+  {
+   "key": "#ed-opening>div:2>button:4",
+   "name": "Copy draft",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     147,
+     "down"
+    ],
+    [
+     153,
+     "up"
+    ],
+    [
+     297,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     709,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 34,
+   "worst": 6,
+   "focus": [
+    "#ed-opening>div:2>button:4",
+    "#ed-opening>div:2>button:4"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 856
+  },
+  {
+   "key": "#ed-opening>div:2>button:4",
+   "name": "Copy draft",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     524,
+     "up"
+    ],
+    [
+     1132,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 6,
+   "focus": [
+    "#ed-opening>div:2>button:4",
+    "#ed-opening>div:2>button:4"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1286
+  },
+  {
+   "key": "#ed-opening>div:2>button:4",
+   "name": "Copy draft",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     626,
+     "down"
+    ],
+    [
+     631,
+     "up"
+    ],
+    [
+     1245,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 7,
+   "focus": [
+    "#ed-opening>div:2>button:4",
+    "#ed-opening>div:2>button:4"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1390
+  }
+ ],
+ "errors": [],
+ "elements": 483,
+ "reload": [],
+ "controls": 3,
+ "seconds": 25
+}

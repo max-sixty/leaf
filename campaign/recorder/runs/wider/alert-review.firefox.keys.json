@@ -1,0 +1,1653 @@
+{
+ "page": "alert-review",
+ "route": "keys",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      4,
+      689
+     ],
+     "from": 689,
+     "until": null,
+     "had": "Next question",
+     "to": "When should the canary check wake someone?",
+     "key": "#ar-canary-decision",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     794,
+     "up"
+    ],
+    [
+     1344,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 37,
+   "focus": [
+    "#ar-left>button:1",
+    "#ar-canary-decision"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1771
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      3,
+      819
+     ],
+     "from": 819,
+     "until": null,
+     "had": "Next question",
+     "to": "When should the canary check wake someone?",
+     "key": "#ar-canary-decision",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-001-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     919,
+     "up"
+    ],
+    [
+     1254,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 25,
+   "focus": [
+    "#ar-left>button:1",
+    "#ar-canary-decision"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1531
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      689
+     ],
+     "agent": 126,
+     "from": 689,
+     "until": null,
+     "had": "Next question",
+     "to": "When should the canary check wake someone?",
+     "key": "#ar-canary-decision",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-002-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     782,
+     "up"
+    ],
+    [
+     1664,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 53,
+   "focus": [
+    "#ar-left>button:1",
+    "#ar-canary-decision"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1983
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      6,
+      670
+     ],
+     "agent": 142,
+     "from": 670,
+     "until": null,
+     "had": "Next question",
+     "to": "When should the canary check wake someone?",
+     "key": "#ar-canary-decision",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-003-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     235,
+     "agent"
+    ],
+    [
+     763,
+     "up"
+    ],
+    [
+     1508,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 20,
+   "focus": [
+    "#ar-left>button:1",
+    "#ar-canary-decision"
+   ],
+   "opened": [],
+   "changed": 10,
+   "ms": 1877
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     821,
+     "up"
+    ],
+    [
+     1166,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 65,
+   "worst": 16,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1377,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     825,
+     "up"
+    ],
+    [
+     1162,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 22,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1385
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     274,
+     "agent"
+    ],
+    [
+     800,
+     "up"
+    ],
+    [
+     1415,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 35,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1577,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     127,
+     "down"
+    ],
+    [
+     320,
+     "agent"
+    ],
+    [
+     848,
+     "up"
+    ],
+    [
+     1438,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 33,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1641,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     132,
+     "down"
+    ],
+    [
+     865,
+     "up"
+    ],
+    [
+     1208,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 63,
+   "worst": 21,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1399,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     115,
+     "down"
+    ],
+    [
+     793,
+     "up"
+    ],
+    [
+     1136,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 21,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1319
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     284,
+     "agent"
+    ],
+    [
+     801,
+     "up"
+    ],
+    [
+     1425,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 77,
+   "worst": 26,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1581,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     134,
+     "down"
+    ],
+    [
+     331,
+     "agent"
+    ],
+    [
+     850,
+     "up"
+    ],
+    [
+     1437,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 78,
+   "worst": 26,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1606,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      25,
+      710
+     ],
+     "from": 710,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · When should the canary check wake someone?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-004-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     121,
+     "down"
+    ],
+    [
+     806,
+     "up"
+    ],
+    [
+     1252,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 61,
+   "worst": 47,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1436,
+   "stayed": true
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      748
+     ],
+     "from": 748,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · When should the canary check wake someone?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-005-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     841,
+     "up"
+    ],
+    [
+     1175,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 16,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1338
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      6,
+      686
+     ],
+     "agent": 131,
+     "from": 686,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · When should the canary check wake someone?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-006-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     226,
+     "agent"
+    ],
+    [
+     781,
+     "up"
+    ],
+    [
+     1455,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 38,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1623
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      3,
+      656
+     ],
+     "agent": 126,
+     "from": 656,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · When should the canary check wake someone?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-007-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     747,
+     "up"
+    ],
+    [
+     1436,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 25,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1602
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      7,
+      688
+     ],
+     "from": 61,
+     "until": null,
+     "by": [
+      0,
+      -5.5
+     ],
+     "scrolled": false,
+     "box": [
+      21,
+      66,
+      271,
+      52.5
+     ],
+     "picture": "alert-review.firefox.keys-008-aim-moves.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     794,
+     "up"
+    ],
+    [
+     1129,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 20,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1361
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     778,
+     "up"
+    ],
+    [
+     1126,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 20,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1332
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      3,
+      673
+     ],
+     "agent": 144,
+     "from": 60,
+     "until": null,
+     "by": [
+      0,
+      -5.5
+     ],
+     "scrolled": false,
+     "box": [
+      21,
+      66,
+      271,
+      52.5
+     ],
+     "picture": "alert-review.firefox.keys-009-aim-moves.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     244,
+     "agent"
+    ],
+    [
+     773,
+     "up"
+    ],
+    [
+     1432,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 77,
+   "worst": 36,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1617
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      2,
+      658
+     ],
+     "agent": 135,
+     "from": 42,
+     "until": null,
+     "by": [
+      0,
+      -5.5
+     ],
+     "scrolled": false,
+     "box": [
+      21,
+      66,
+      271,
+      52.5
+     ],
+     "picture": "alert-review.firefox.keys-010-aim-moves.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     228,
+     "agent"
+    ],
+    [
+     751,
+     "up"
+    ],
+    [
+     1341,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 81,
+   "worst": 18,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1518
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ar-canary-decision",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      347,
+      620,
+      1061,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 10653
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      676
+     ],
+     "from": 676,
+     "until": null,
+     "had": "Answer",
+     "to": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+     "key": "#ar-canary-choice",
+     "clear": true,
+     "inView": true,
+     "picture": "alert-review.firefox.keys-011-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1377,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 49,
+   "focus": [
+    "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+    "#ar-canary-choice"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1683,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-choice",
+     "#ar-canary-choice"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-suppress",
+   "name": "Mute for five minutes after each deploy last week: 3 pages One failed ",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     120,
+     "go"
+    ],
+    [
+     185,
+     "down"
+    ],
+    [
+     975,
+     "up"
+    ],
+    [
+     1327,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 56,
+   "worst": 54,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1602,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-suppress>span:2",
+     "#ar-canary-suppress>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-suppress",
+   "name": "Mute for five minutes after each deploy last week: 3 pages One failed ",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     142,
+     "go"
+    ],
+    [
+     186,
+     "down"
+    ],
+    [
+     952,
+     "up"
+    ],
+    [
+     1316,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 54,
+   "worst": 72,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1659
+  },
+  {
+   "key": "#ar-canary-suppress",
+   "name": "Mute for five minutes after each deploy last week: 3 pages One failed ",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     355,
+     "agent"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1529,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 62,
+   "worst": 46,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1683,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-suppress>span:2",
+     "#ar-canary-suppress>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-suppress",
+   "name": "Mute for five minutes after each deploy last week: 3 pages One failed ",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     133,
+     "down"
+    ],
+    [
+     353,
+     "agent"
+    ],
+    [
+     879,
+     "up"
+    ],
+    [
+     1488,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 77,
+   "worst": 28,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1663,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-suppress>span:2",
+     "#ar-canary-suppress>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-suppress>span:2",
+   "name": "choose one: Mute for five minutes after each deploy, 2 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     127,
+     "down"
+    ],
+    [
+     927,
+     "up"
+    ],
+    [
+     1285,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 62,
+   "worst": 29,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1524,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-suppress>span:2",
+     "#ar-canary-suppress>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-suppress>span:2",
+   "name": "choose one: Mute for five minutes after each deploy, 2 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     140,
+     "down"
+    ],
+    [
+     817,
+     "up"
+    ],
+    [
+     1159,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 65,
+   "worst": 32,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1363
+  },
+  {
+   "key": "#ar-canary-suppress>span:2",
+   "name": "choose one: Mute for five minutes after each deploy, 2 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     270,
+     "agent"
+    ],
+    [
+     806,
+     "up"
+    ],
+    [
+     1441,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 29,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1598,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-suppress>span:2",
+     "#ar-canary-suppress>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-suppress>span:2",
+   "name": "choose one: Mute for five minutes after each deploy, 2 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     121,
+     "go"
+    ],
+    [
+     151,
+     "down"
+    ],
+    [
+     340,
+     "agent"
+    ],
+    [
+     864,
+     "up"
+    ],
+    [
+     1466,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 78,
+   "worst": 37,
+   "focus": [
+    "#ar-canary-suppress>span:2",
+    "#ar-canary-suppress>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1701,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-suppress>span:2",
+     "#ar-canary-suppress>span:2"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 908,
+ "reload": [],
+ "controls": 9,
+ "seconds": 78
+}

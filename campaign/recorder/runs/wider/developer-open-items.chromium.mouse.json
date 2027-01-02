@@ -118,51 +118,6 @@
    "name": "When should we roll back? Switching back to the old index takes under ",
    "sign": "button.lf-row.lf-oi-row-btn<lf-open-items.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     96,
-     "go"
-    ],
-    [
-     235,
-     "down"
-    ],
-    [
-     311,
-     "up"
-    ],
-    [
-     406,
-     "down"
-    ],
-    [
-     479,
-     "up"
-    ],
-    [
-     857,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 53,
-   "worst": 8,
-   "focus": [
-    "#oi-rollback-group",
-    "#oi-rollback-group"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1199
-  },
-  {
-   "key": "#open-items>section:1>div:2>button:1",
-   "name": "When should we roll back? Switching back to the old index takes under ",
-   "sign": "button.lf-row.lf-oi-row-btn<lf-open-items.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -703,51 +658,6 @@
    "opened": [],
    "changed": 0,
    "ms": 1659
-  },
-  {
-   "key": "#open-items>section:2>div:2>div:1>span:1>button:1",
-   "name": "Who gets the new search index first?",
-   "sign": "button.lf-inline-action.lf-oi-title-link<lf-open-items.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     218,
-     "down"
-    ],
-    [
-     289,
-     "up"
-    ],
-    [
-     387,
-     "down"
-    ],
-    [
-     464,
-     "up"
-    ],
-    [
-     888,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 19,
-   "focus": [
-    "#oi-pilot-group",
-    "#oi-pilot-group"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1221
   },
   {
    "key": "#open-items>section:2>div:2>div:1>span:1>button:1",
@@ -1330,60 +1240,6 @@
    "name": "Take: Staff only",
    "sign": "button.lf-answer.lf-oi-take<lf-open-items.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose"
-   ],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     232,
-     "down"
-    ],
-    [
-     294,
-     "up"
-    ],
-    [
-     401,
-     "down"
-    ],
-    [
-     454,
-     "up"
-    ],
-    [
-     800,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 8,
-   "focus": [
-    "#oi-pilot",
-    "#open-items>section:2>div:2>div:2>span:1>button:1"
-   ],
-   "opened": [],
-   "changed": 24,
-   "ms": 1106,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#open-items>section:2>div:2>div:2>span:1>button:1",
-     "#oi-pilot"
-    ]
-   }
-  },
-  {
-   "key": "#open-items>section:2>div:2>div:1>span:3>button:1",
-   "name": "Take: Staff only",
-   "sign": "button.lf-answer.lf-oi-take<lf-open-items.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -1748,71 +1604,6 @@
    "name": "Dismiss all",
    "sign": "button.lf-inline-action.lf-oi-bulk<lf-open-items.",
    "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "undo",
-     "phase": "after",
-     "from": 0,
-     "until": null,
-     "had": "DISMISSED 2"
-    }
-   ],
-   "posted": [
-    "action dismiss"
-   ],
-   "marks": [
-    [
-     98,
-     "go"
-    ],
-    [
-     260,
-     "down"
-    ],
-    [
-     349,
-     "up"
-    ],
-    [
-     516,
-     "down"
-    ],
-    [
-     570,
-     "up"
-    ],
-    [
-     938,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 17,
-   "focus": [
-    "body",
-    "#open-items>details:1>summary:1"
-   ],
-   "opened": [],
-   "changed": 26,
-   "ms": 1250,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#open-items>details:1>summary:1",
-     "body"
-    ]
-   }
-  },
-  {
-   "key": "#open-items>section:4>div:1>button:1",
-   "name": "Dismiss all",
-   "sign": "button.lf-inline-action.lf-oi-bulk<lf-open-items.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -2034,62 +1825,6 @@
    "opened": [],
    "changed": 0,
    "ms": 2687
-  },
-  {
-   "key": "#oi-two-pass>div:1>a:1",
-   "name": "§ Variance computation",
-   "sign": "a.lf-oi-ref<lf-open-item.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose"
-   ],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     224,
-     "down"
-    ],
-    [
-     295,
-     "up"
-    ],
-    [
-     433,
-     "down"
-    ],
-    [
-     536,
-     "up"
-    ],
-    [
-     1824,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 95,
-   "worst": 20,
-   "focus": [
-    "#oi-variance",
-    "#oi-alert-on"
-   ],
-   "opened": [
-    "div:1>div:1 «Comment… c»"
-   ],
-   "changed": 21,
-   "ms": 2140,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#oi-alert-on",
-     "#oi-alert-on"
-    ]
-   }
   },
   {
    "key": "#oi-two-pass>div:1>a:1",
@@ -2321,77 +2056,6 @@
    "name": "Dismiss: Kept two-pass variance for numerical accuracy",
    "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-item.",
    "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "undo-differs",
-     "says": "undo didn't put back what stood before",
-     "sure": false,
-     "act": "undo",
-     "phase": "after",
-     "from": 0,
-     "until": null,
-     "diff": [
-      [
-       "#oi-two-pass>div:2>div:1>div:1>span:1>span:1",
-       "Dismiss",
-       null
-      ]
-     ]
-    }
-   ],
-   "posted": [
-    "action dismiss"
-   ],
-   "marks": [
-    [
-     104,
-     "go"
-    ],
-    [
-     257,
-     "down"
-    ],
-    [
-     331,
-     "up"
-    ],
-    [
-     485,
-     "down"
-    ],
-    [
-     541,
-     "up"
-    ],
-    [
-     880,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 19,
-   "focus": [
-    "#oi-retry-order>div:2>button:2",
-    "#oi-retry-order>div:2>button:2"
-   ],
-   "opened": [],
-   "changed": 12,
-   "ms": 1176,
-   "undo": {
-    "differs": 1,
-    "focus": [
-     "#oi-retry-order>div:2>button:2",
-     "#oi-retry-order>div:2>button:2"
-    ]
-   }
-  },
-  {
-   "key": "#oi-two-pass>div:2>button:2",
-   "name": "Dismiss: Kept two-pass variance for numerical accuracy",
-   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-item.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -2593,53 +2257,6 @@
    "name": "Why keep it for now",
    "sign": "summary.<lf-open-item.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     97,
-     "go"
-    ],
-    [
-     234,
-     "down"
-    ],
-    [
-     299,
-     "up"
-    ],
-    [
-     373,
-     "down"
-    ],
-    [
-     429,
-     "up"
-    ],
-    [
-     797,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 10,
-   "focus": [
-    "#oi-retry-order>details:1>summary:1",
-    "#oi-retry-order>details:1>summary:1"
-   ],
-   "opened": [
-    "div:1>div:1 «Comment… c»"
-   ],
-   "changed": 0,
-   "ms": 1085
-  },
-  {
-   "key": "#oi-retry-order>details:1>summary:1",
-   "name": "Why keep it for now",
-   "sign": "summary.<lf-open-item.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2798,77 +2415,6 @@
    "ms": 1690,
    "undo": {
     "differs": 0,
-    "focus": [
-     "#oi-docs-note>div:2>button:1",
-     "#oi-docs-note>div:2>button:1"
-    ]
-   }
-  },
-  {
-   "key": "#open-items>section:6>div:2>div:1>span:3>button:1",
-   "name": "Dismiss: Which latency triggers a rollback?",
-   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-items.",
-   "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "undo-differs",
-     "says": "undo didn't put back what stood before",
-     "sure": false,
-     "act": "undo",
-     "phase": "after",
-     "from": 0,
-     "until": null,
-     "diff": [
-      [
-       "#open-items>section:6>div:2>div:1>span:3>div:1>div:1>span:1>span:1",
-       "Dismiss",
-       null
-      ]
-     ]
-    }
-   ],
-   "posted": [
-    "action clear"
-   ],
-   "marks": [
-    [
-     98,
-     "go"
-    ],
-    [
-     242,
-     "down"
-    ],
-    [
-     303,
-     "up"
-    ],
-    [
-     422,
-     "down"
-    ],
-    [
-     474,
-     "up"
-    ],
-    [
-     819,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 8,
-   "focus": [
-    "#oi-docs-note>div:2>button:1",
-    "#oi-docs-note>div:2>button:1"
-   ],
-   "opened": [],
-   "changed": 9,
-   "ms": 1145,
-   "undo": {
-    "differs": 1,
     "focus": [
      "#oi-docs-note>div:2>button:1",
      "#oi-docs-note>div:2>button:1"
@@ -3201,62 +2747,6 @@
    "opened": [],
    "changed": 24,
    "ms": 1671,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#oi-staff",
-     "#oi-staff"
-    ]
-   }
-  },
-  {
-   "key": "#oi-staff",
-   "name": "Staff only Catch permission edge cases before customers can see them.",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose"
-   ],
-   "marks": [
-    [
-     111,
-     "go"
-    ],
-    [
-     266,
-     "down"
-    ],
-    [
-     328,
-     "up"
-    ],
-    [
-     507,
-     "down"
-    ],
-    [
-     565,
-     "up"
-    ],
-    [
-     964,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 45,
-   "worst": 12,
-   "focus": [
-    "#oi-staff",
-    "#oi-staff"
-   ],
-   "opened": [
-    "div:1>div:1 «Comment… c»"
-   ],
-   "changed": 24,
-   "ms": 1304,
    "undo": {
     "differs": 0,
     "focus": [

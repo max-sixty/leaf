@@ -1,0 +1,371 @@
+{
+ "page": "catch-up",
+ "route": "mouse",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     262,
+     "down"
+    ],
+    [
+     960,
+     "up"
+    ],
+    [
+     1480,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 10,
+   "focus": [
+    "#cu-windows",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2180
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     932,
+     "up"
+    ],
+    [
+     1430,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 7,
+   "focus": [
+    "#cu-windows-reply>leaf-text:1",
+    "#cu-windows-reply"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2101,
+   "draft": {
+    "then": "Thanks for the clear report! This is #397: from 1.7.3, marram reads %A",
+    "holds": false,
+    "field": false
+   }
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     244,
+     "down"
+    ],
+    [
+     398,
+     "agent"
+    ],
+    [
+     931,
+     "up"
+    ],
+    [
+     1698,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 93,
+   "worst": 8,
+   "focus": [
+    "#cu-windows",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2347
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     387,
+     "agent"
+    ],
+    [
+     919,
+     "up"
+    ],
+    [
+     1649,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 88,
+   "worst": 6,
+   "focus": [
+    "#cu-windows-reply>leaf-text:1",
+    "#cu-windows-reply"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2262,
+   "draft": {
+    "then": "Thanks for the clear report! This is #397: from 1.7.3, marram reads %A",
+    "holds": false,
+    "field": false
+   }
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     903,
+     "up"
+    ],
+    [
+     1420,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 3,
+   "focus": [
+    "#cu-windows",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2082
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 135,
+     "until": 829,
+     "box": [
+      690,
+      429,
+      246,
+      441
+     ],
+     "pixels": 207,
+     "says": "the picture differs only while the press lasts",
+     "picture": "drafts-catch-up.webkit.mouse-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     922,
+     "up"
+    ],
+    [
+     1454,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 5,
+   "focus": [
+    "#cu-windows-reply>leaf-text:1",
+    "#cu-windows-reply"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2113,
+   "draft": {
+    "then": "Edit “Close the Windows config report as a duplicate?”",
+    "holds": false,
+    "field": true
+   }
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     237,
+     "down"
+    ],
+    [
+     506,
+     "agent"
+    ],
+    [
+     1020,
+     "up"
+    ],
+    [
+     2010,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 55,
+   "focus": [
+    "#cu-windows",
+    "#cu-windows-reply>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2866
+  },
+  {
+   "key": "#cu-windows-reply>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     113,
+     "go"
+    ],
+    [
+     386,
+     "down"
+    ],
+    [
+     614,
+     "agent"
+    ],
+    [
+     1214,
+     "up"
+    ],
+    [
+     2003,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 61,
+   "worst": 58,
+   "focus": [
+    "#cu-windows-reply>leaf-text:1",
+    "#cu-windows-reply"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2742,
+   "draft": {
+    "then": "Edit “Close the Windows config report as a duplicate?”",
+    "holds": false,
+    "field": true
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 639,
+ "reload": [],
+ "controls": 0,
+ "seconds": 51
+}

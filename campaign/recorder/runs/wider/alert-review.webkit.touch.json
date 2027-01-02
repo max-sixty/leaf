@@ -1,0 +1,2000 @@
+{
+ "page": "alert-review",
+ "route": "touch",
+ "engine": "webkit",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     750,
+     "off"
+    ],
+    [
+     1066,
+     "down"
+    ],
+    [
+     1070,
+     "up"
+    ],
+    [
+     1520,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 5,
+   "focus": [
+    "body",
+    "#ar-canary-decision"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1750
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     276,
+     "down"
+    ],
+    [
+     284,
+     "up"
+    ],
+    [
+     744,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 15,
+   "focus": [
+    "#ar-canary-decision",
+    "#ar-latency-decision"
+   ],
+   "opened": [],
+   "changed": 45,
+   "ms": 962
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     151,
+     "down"
+    ],
+    [
+     153,
+     "up"
+    ],
+    [
+     349,
+     "down"
+    ],
+    [
+     351,
+     "up"
+    ],
+    [
+     860,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 15,
+   "focus": [
+    "#ar-latency-decision",
+    "#ar-export-decision"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1024
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     517,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     1194,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 7,
+   "focus": [
+    "#ar-export-decision",
+    "#ar-disk-decision"
+   ],
+   "opened": [],
+   "changed": 34,
+   "ms": 1350
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     528,
+     "down"
+    ],
+    [
+     534,
+     "up"
+    ],
+    [
+     1205,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 7,
+   "focus": [
+    "#ar-disk-decision",
+    "#ar-settlement-decision"
+   ],
+   "opened": [],
+   "changed": 32,
+   "ms": 1372
+  },
+  {
+   "key": "#ar-settlement-retry",
+   "name": "Page when the retry fails too A real failure pages five minutes later.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action choose"
+     ],
+     "diff": [
+      [
+       "#ar-left>span:1",
+       "9 left to answer",
+       "8 left to answer"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:5",
+       "6/14",
+       null
+      ],
+      [
+       "#ar-settlement-retry>span:2",
+       " {checked=false disabled=false}",
+       " {checked=true disabled=false}"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:4",
+       null,
+       "6/14"
+      ]
+     ],
+     "box": [
+      27,
+      464.5,
+      336,
+      89
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-000-left-took.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     748,
+     "off"
+    ],
+    [
+     1054,
+     "down"
+    ],
+    [
+     1059,
+     "up"
+    ],
+    [
+     1741,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 4,
+   "focus": [
+    "#ar-settlement-decision",
+    "#ar-settlement-retry"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1936,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry",
+     "#ar-settlement-retry"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry",
+   "name": "Page when the retry fails too A real failure pages five minutes later.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     268,
+     "down"
+    ],
+    [
+     272,
+     "up"
+    ],
+    [
+     885,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 7,
+   "focus": [
+    "#ar-settlement-retry",
+    "#ar-settlement-retry"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1082,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry",
+     "#ar-settlement-retry"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry",
+   "name": "Page when the retry fails too A real failure pages five minutes later.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     150,
+     "down"
+    ],
+    [
+     157,
+     "up"
+    ],
+    [
+     420,
+     "down"
+    ],
+    [
+     425,
+     "up"
+    ],
+    [
+     829,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 13,
+   "focus": [
+    "#ar-settlement-retry",
+    "#ar-settlement-retry"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1037,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry",
+     "#ar-settlement-retry"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry",
+   "name": "Page when the retry fails too A real failure pages five minutes later.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     534,
+     "down"
+    ],
+    [
+     539,
+     "up"
+    ],
+    [
+     1464,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 8,
+   "focus": [
+    "#ar-settlement-retry",
+    "#ar-settlement-retry"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1644,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry",
+     "#ar-settlement-retry"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry",
+   "name": "Page when the retry fails too A real failure pages five minutes later.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     652,
+     "down"
+    ],
+    [
+     657,
+     "up"
+    ],
+    [
+     1531,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 13,
+   "focus": [
+    "#ar-settlement-retry",
+    "#ar-settlement-retry"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1718,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry",
+     "#ar-settlement-retry"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry>span:2",
+   "name": "choose one: Page when the retry fails too, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action choose"
+     ],
+     "diff": [
+      [
+       "#ar-left>span:1",
+       "9 left to answer",
+       "8 left to answer"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:5",
+       "6/14",
+       null
+      ],
+      [
+       "#ar-settlement-retry>span:2",
+       " {checked=false disabled=false}",
+       " {checked=true disabled=false}"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:4",
+       null,
+       "6/14"
+      ]
+     ],
+     "box": [
+      42,
+      479,
+      18,
+      18
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-001-left-took.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1058,
+     "down"
+    ],
+    [
+     1065,
+     "up"
+    ],
+    [
+     1704,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 7,
+   "focus": [
+    "#ar-settlement-retry",
+    "#ar-settlement-retry>span:2"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1879,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry>span:2",
+     "#ar-settlement-retry>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry>span:2",
+   "name": "choose one: Page when the retry fails too, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     264,
+     "down"
+    ],
+    [
+     269,
+     "up"
+    ],
+    [
+     868,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 6,
+   "focus": [
+    "#ar-settlement-retry>span:2",
+    "#ar-settlement-retry>span:2"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1050,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry>span:2",
+     "#ar-settlement-retry>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry>span:2",
+   "name": "choose one: Page when the retry fails too, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     158,
+     "down"
+    ],
+    [
+     163,
+     "up"
+    ],
+    [
+     421,
+     "down"
+    ],
+    [
+     427,
+     "up"
+    ],
+    [
+     810,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 11,
+   "focus": [
+    "#ar-settlement-retry>span:2",
+    "#ar-settlement-retry>span:2"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 968,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry>span:2",
+     "#ar-settlement-retry>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry>span:2",
+   "name": "choose one: Page when the retry fails too, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     522,
+     "down"
+    ],
+    [
+     526,
+     "up"
+    ],
+    [
+     1374,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 8,
+   "focus": [
+    "#ar-settlement-retry>span:2",
+    "#ar-settlement-retry>span:2"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1526,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry>span:2",
+     "#ar-settlement-retry>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-retry>span:2",
+   "name": "choose one: Page when the retry fails too, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     522,
+     "down"
+    ],
+    [
+     527,
+     "up"
+    ],
+    [
+     1403,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 11,
+   "focus": [
+    "#ar-settlement-retry>span:2",
+    "#ar-settlement-retry>span:2"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1579,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-retry>span:2",
+     "#ar-settlement-retry>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-settlement-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#ar-settlement-decision>div:1>button:1",
+       " {expanded=false}",
+       " {expanded=true}"
+      ]
+     ],
+     "box": [
+      314,
+      181,
+      44,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-002-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     749,
+     "off"
+    ],
+    [
+     1064,
+     "down"
+    ],
+    [
+     1068,
+     "up"
+    ],
+    [
+     1570,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 8,
+   "focus": [
+    "#ar-settlement-retry>span:2",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 1726
+  },
+  {
+   "key": "#ar-settlement-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     261,
+     "down"
+    ],
+    [
+     266,
+     "up"
+    ],
+    [
+     703,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 6,
+   "focus": [
+    "#ar-settlement-decision",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 855,
+   "stayed": true
+  },
+  {
+   "key": "#ar-settlement-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     158,
+     "down"
+    ],
+    [
+     162,
+     "up"
+    ],
+    [
+     391,
+     "down"
+    ],
+    [
+     399,
+     "up"
+    ],
+    [
+     816,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 8,
+   "focus": [
+    "#ar-settlement-decision",
+    "#ar-settlement-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 964
+  },
+  {
+   "key": "#ar-settlement-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     517,
+     "down"
+    ],
+    [
+     532,
+     "up"
+    ],
+    [
+     1273,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 10,
+   "focus": [
+    "#ar-settlement-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 1420
+  },
+  {
+   "key": "#ar-settlement-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     638,
+     "down"
+    ],
+    [
+     643,
+     "up"
+    ],
+    [
+     1391,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 10,
+   "focus": [
+    "#ar-settlement-decision",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «»"
+   ],
+   "changed": 1,
+   "ms": 1537
+  },
+  {
+   "key": "#ar-queue>div:1>button:1",
+   "name": "Settlement job failed 6/14",
+   "sign": "button.lf-btn.lf-tabbar-toggle<lf-tabs.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#ar-queue>div:1>button:1",
+       " {expanded=false}",
+       " {expanded=true}"
+      ],
+      [
+       "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip>div:2>span:1",
+       null,
+       "Noisy"
+      ],
+      [
+       "#lf-tab-ar-canary",
+       null,
+       " {selected=false}"
+      ],
+      [
+       "#lf-tab-ar-canary>span:1",
+       null,
+       "Canary health check"
+      ]
+     ],
+     "box": [
+      19,
+      115.5,
+      258,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-003-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     745,
+     "off"
+    ],
+    [
+     1055,
+     "down"
+    ],
+    [
+     1059,
+     "up"
+    ],
+    [
+     1637,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 5,
+   "focus": [
+    "#ar-settlement-decision",
+    "#lf-tab-ar-settlement"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip «Noisy Canary health check 0 of»"
+   ],
+   "changed": 46,
+   "ms": 1826
+  },
+  {
+   "key": "#ar-queue>div:1>button:1",
+   "name": "Settlement job failed 6/14",
+   "sign": "button.lf-btn.lf-tabbar-toggle<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     267,
+     "down"
+    ],
+    [
+     273,
+     "up"
+    ],
+    [
+     793,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 10,
+   "focus": [
+    "#ar-queue>div:1>button:1",
+    "#lf-tab-ar-settlement"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip «Noisy Canary health check 0 of»"
+   ],
+   "changed": 46,
+   "ms": 951,
+   "stayed": true
+  },
+  {
+   "key": "#ar-queue>div:1>button:1",
+   "name": "Settlement job failed 6/14",
+   "sign": "button.lf-btn.lf-tabbar-toggle<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     150,
+     "down"
+    ],
+    [
+     157,
+     "up"
+    ],
+    [
+     307,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     654,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 29,
+   "worst": 6,
+   "focus": [
+    "#ar-queue>div:1>button:1",
+    "#lf-tab-ar-settlement"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip «Noisy Canary health check 0 of»"
+   ],
+   "changed": 46,
+   "ms": 826
+  },
+  {
+   "key": "#ar-queue>div:1>button:1",
+   "name": "Settlement job failed 6/14",
+   "sign": "button.lf-btn.lf-tabbar-toggle<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     542,
+     "down"
+    ],
+    [
+     557,
+     "up"
+    ],
+    [
+     1286,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 59,
+   "worst": 17,
+   "focus": [
+    "#ar-queue>div:1>button:1",
+    "#lf-tab-ar-settlement"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip «Noisy Canary health check 0 of»"
+   ],
+   "changed": 46,
+   "ms": 1459
+  },
+  {
+   "key": "#ar-queue>div:1>button:1",
+   "name": "Settlement job failed 6/14",
+   "sign": "button.lf-btn.lf-tabbar-toggle<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     660,
+     "down"
+    ],
+    [
+     668,
+     "up"
+    ],
+    [
+     1438,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 19,
+   "focus": [
+    "#ar-queue>div:1>button:1",
+    "#lf-tab-ar-settlement"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip «Noisy Canary health check 0 of»"
+   ],
+   "changed": 46,
+   "ms": 1585
+  },
+  {
+   "key": "#ar-queue>div:1>button:2",
+   "name": "Previous tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#ar-queue>div:1>button:1>span:3",
+       "Settlement job failed",
+       "Replica disk usage"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:5",
+       "6/14",
+       "5/14"
+      ],
+      [
+       "#ar-settlement-decision>h4:1",
+       "Should a settlement failure wait for its retry?",
+       null
+      ],
+      [
+       "#ar-settlement-decision>p:1",
+       "The scheduler retries once, five minutes after a failure.",
+       null
+      ]
+     ],
+     "box": [
+      281,
+      123.5,
+      44,
+      28
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-004-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1053,
+     "down"
+    ],
+    [
+     1057,
+     "up"
+    ],
+    [
+     1462,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 10,
+   "focus": [
+    "#ar-queue>div:1>button:1",
+    "#ar-queue>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 32,
+   "ms": 1690
+  },
+  {
+   "key": "#ar-queue>div:1>button:2",
+   "name": "Previous tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     257,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     672,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 11,
+   "focus": [
+    "#ar-queue>div:1>button:2",
+    "#ar-queue>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 34,
+   "ms": 908
+  },
+  {
+   "key": "#ar-queue>div:1>button:2",
+   "name": "Previous tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     149,
+     "down"
+    ],
+    [
+     154,
+     "up"
+    ],
+    [
+     320,
+     "down"
+    ],
+    [
+     324,
+     "up"
+    ],
+    [
+     709,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 24,
+   "focus": [
+    "#ar-queue>div:1>button:2",
+    "#ar-queue>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 875
+  },
+  {
+   "key": "#ar-queue>div:1>button:2",
+   "name": "Previous tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     520,
+     "down"
+    ],
+    [
+     525,
+     "up"
+    ],
+    [
+     1175,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 11,
+   "focus": [
+    "#ar-queue>div:1>button:2",
+    "#ar-queue>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 45,
+   "ms": 1339
+  },
+  {
+   "key": "#ar-queue>div:1>button:2",
+   "name": "Previous tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     545,
+     "down"
+    ],
+    [
+     550,
+     "up"
+    ],
+    [
+     1178,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 9,
+   "focus": [
+    "#ar-queue>div:1>button:2",
+    "#ar-queue>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 29,
+   "ms": 1326
+  },
+  {
+   "key": "#ar-queue>div:1>button:3",
+   "name": "Next tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#ar-queue>div:1>button:1>span:3",
+       "Dispute deadline near",
+       "Canary health check"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:4",
+       "14/14",
+       null
+      ],
+      [
+       "#ar-disputes>dl:1>dt:1",
+       "Rule",
+       null
+      ],
+      [
+       "#ar-disputes>dl:1>dd:1>code:1",
+       "dispute_evidence_due_24h",
+       null
+      ]
+     ],
+     "box": [
+      327,
+      123.5,
+      44,
+      28
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-004-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     763,
+     "off"
+    ],
+    [
+     1067,
+     "down"
+    ],
+    [
+     1071,
+     "up"
+    ],
+    [
+     1465,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 18,
+   "focus": [
+    "#ar-queue>div:1>button:2",
+    "#ar-queue>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 29,
+   "ms": 1647
+  },
+  {
+   "key": "#ar-queue>div:1>button:3",
+   "name": "Next tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     256,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     667,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 20,
+   "focus": [
+    "#ar-queue>div:1>button:3",
+    "#ar-queue>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 45,
+   "ms": 835
+  },
+  {
+   "key": "#ar-queue>div:1>button:3",
+   "name": "Next tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     146,
+     "down"
+    ],
+    [
+     150,
+     "up"
+    ],
+    [
+     315,
+     "down"
+    ],
+    [
+     321,
+     "up"
+    ],
+    [
+     706,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 15,
+   "focus": [
+    "#ar-queue>div:1>button:3",
+    "#ar-queue>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 868
+  },
+  {
+   "key": "#ar-queue>div:1>button:3",
+   "name": "Next tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     524,
+     "down"
+    ],
+    [
+     528,
+     "up"
+    ],
+    [
+     1161,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 8,
+   "focus": [
+    "#ar-queue>div:1>button:3",
+    "#ar-queue>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 34,
+   "ms": 1320
+  },
+  {
+   "key": "#ar-queue>div:1>button:3",
+   "name": "Next tab",
+   "sign": "button.lf-symbol-action.lf-tabbar-step<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     572,
+     "down"
+    ],
+    [
+     577,
+     "up"
+    ],
+    [
+     1200,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 9,
+   "focus": [
+    "#ar-queue>div:1>button:3",
+    "#ar-queue>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 32,
+   "ms": 1373
+  },
+  {
+   "key": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ar-settlement-decision",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      59,
+      650.5,
+      299,
+      40
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8734
+  },
+  {
+   "key": "#ar-settlement-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action choose"
+     ],
+     "diff": [
+      [
+       "#ar-left>span:1",
+       "9 left to answer",
+       "8 left to answer"
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:5",
+       "6/14",
+       null
+      ],
+      [
+       "#ar-queue>div:1>button:1>span:4",
+       null,
+       "6/14"
+      ],
+      [
+       "#ar-settlement-choice>lf-option:3>span:1",
+       null,
+       " {checked=true disabled=false}"
+      ]
+     ],
+     "box": [
+      314,
+      656.5,
+      44,
+      28
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "alert-review.webkit.touch-005-left-took.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     755,
+     "off"
+    ],
+    [
+     1072,
+     "down"
+    ],
+    [
+     1077,
+     "up"
+    ],
+    [
+     1609,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 87,
+   "worst": 14,
+   "focus": [
+    "body",
+    "#ar-settlement-choice"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1815,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-settlement-choice",
+     "#ar-settlement-choice"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 858,
+ "reload": [],
+ "controls": 9,
+ "seconds": 78
+}

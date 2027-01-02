@@ -1,0 +1,1103 @@
+{
+ "page": "rehearsal",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#rehearsal>header:1>nav:1>button:1",
+   "name": "Lift Every Voice and Sing, 4 marks",
+   "sign": "button.piece<header.programme",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     277,
+     "down"
+    ],
+    [
+     409,
+     "up"
+    ],
+    [
+     543,
+     "down"
+    ],
+    [
+     629,
+     "up"
+    ],
+    [
+     1206,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 41,
+   "focus": [
+    "body",
+    "#rehearsal>header:1>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1584
+  },
+  {
+   "key": "#rehearsal>header:1>div:1>button:1",
+   "name": "The rehearsal before",
+   "sign": "button.<div.weeks",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     236,
+     "down"
+    ],
+    [
+     304,
+     "up"
+    ],
+    [
+     580,
+     "down"
+    ],
+    [
+     634,
+     "up"
+    ],
+    [
+     1359,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 45,
+   "focus": [
+    "#rehearsal>header:1>nav:1>button:1",
+    "#rehearsal>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 28,
+   "ms": 1779
+  },
+  {
+   "key": "#piece-lift>div:1>div:1>button:3",
+   "name": "flat! lift the F♯",
+   "sign": "button.word<div.sheet",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     153,
+     "go"
+    ],
+    [
+     308,
+     "down"
+    ],
+    [
+     410,
+     "up"
+    ],
+    [
+     653,
+     "down"
+    ],
+    [
+     725,
+     "up"
+    ],
+    [
+     1153,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 35,
+   "focus": [
+    "#rehearsal>header:1>div:1>button:1",
+    "#piece-lift>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 117,
+   "ms": 1600
+  },
+  {
+   "key": "#rehearsal>aside:1>div:1>button:1",
+   "name": "Choir",
+   "sign": "button.<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     266,
+     "down"
+    ],
+    [
+     358,
+     "up"
+    ],
+    [
+     587,
+     "down"
+    ],
+    [
+     667,
+     "up"
+    ],
+    [
+     1022,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 39,
+   "focus": [
+    "#piece-lift>div:1>div:1>button:3",
+    "#rehearsal>aside:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 117,
+   "ms": 1425
+  },
+  {
+   "key": "#rehearsal>aside:1>div:2>div:1>button:1",
+   "name": "8.06 Dulci 17–32 Bronwen: “Put Lift 23–24 back in at 8.00 and swap Dul",
+   "sign": "button.exchange.asks-user<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     298,
+     "up"
+    ],
+    [
+     922,
+     "down"
+    ],
+    [
+     1082,
+     "up"
+    ],
+    [
+     2272,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 131,
+   "focus": [
+    "#rehearsal>aside:1>div:1>button:1",
+    "#rehearsal>aside:1>div:2>ol:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 117,
+   "ms": 2709
+  },
+  {
+   "key": "#rehearsal>aside:1>div:2>button:1",
+   "name": "Start from nothing",
+   "sign": "button.whole<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:1",
+       "S {pressed=true}",
+       "A {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+       "A {pressed=true}",
+       "T {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:3",
+       "T {pressed=true}",
+       "B {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:1>div:1>button:4",
+       "B {pressed=true}",
+       null
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:2>div:1>output:1",
+       "10 min",
+       "6 min"
+      ]
+     ]
+    },
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "had": "Allor che ignuda, bars 1–18 You took it out. Last sung 5 Nov."
+    }
+   ],
+   "posted": [
+    "action plan"
+   ],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     249,
+     "down"
+    ],
+    [
+     328,
+     "up"
+    ],
+    [
+     535,
+     "down"
+    ],
+    [
+     642,
+     "up"
+    ],
+    [
+     1808,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 29,
+   "focus": [
+    "#rehearsal>aside:1>div:2>ol:1>li:2>button:1",
+    "#rehearsal>aside:1>div:2>div:1>ul:1>li:8>button:1"
+   ],
+   "opened": [],
+   "changed": 92,
+   "ms": 2300,
+   "undo": {
+    "differs": 9,
+    "focus": [
+     "#rehearsal>aside:1>div:2>div:1>ul:1>li:8>button:1",
+     "body"
+    ]
+   }
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:1",
+   "name": "Hear",
+   "sign": "button.play<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     126,
+     "go"
+    ],
+    [
+     267,
+     "down"
+    ],
+    [
+     339,
+     "up"
+    ],
+    [
+     485,
+     "down"
+    ],
+    [
+     540,
+     "up"
+    ],
+    [
+     1374,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 38,
+   "focus": [
+    "body",
+    "#rehearsal>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1893
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+   "name": "Altos",
+   "sign": "button.<div.voices",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     298,
+     "up"
+    ],
+    [
+     409,
+     "down"
+    ],
+    [
+     463,
+     "up"
+    ],
+    [
+     862,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 26,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:1",
+    "#rehearsal>div:2>div:1>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1243
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>select:1",
+   "name": "Speed",
+   "skip": "its list is the browser's own",
+   "found": []
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:2",
+   "name": "Repeat",
+   "sign": "button.repeat<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     238,
+     "down"
+    ],
+    [
+     315,
+     "up"
+    ],
+    [
+     420,
+     "down"
+    ],
+    [
+     478,
+     "up"
+    ],
+    [
+     851,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 34,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1215
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:1>button:3",
+   "name": "First notes",
+   "sign": "button.notes<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     248,
+     "down"
+    ],
+    [
+     317,
+     "up"
+    ],
+    [
+     466,
+     "down"
+    ],
+    [
+     524,
+     "up"
+    ],
+    [
+     899,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 32,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:2",
+    "#rehearsal>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1258
+  },
+  {
+   "key": "#rehearsal>div:2>div:1>div:2>button:1",
+   "name": "Put in tonight",
+   "sign": "button.put<lf-rehearsal.tapped",
+   "kind": "press",
+   "act": "double",
+   "found": [
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#rehearsal>div:2>div:1>div:2>div:1>output:1",
+       "6 min",
+       "15 min"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:2>button:1",
+       "Put in tonight",
+       "Earlier"
+      ],
+      [
+       "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1",
+       " {pressed=false}",
+       " {pressed=true}"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:2>button:2",
+       null,
+       "Later"
+      ],
+      [
+       "#rehearsal>div:2>div:1>div:2>button:3",
+       null,
+       "Take out"
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action plan"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     313,
+     "up"
+    ],
+    [
+     493,
+     "down"
+    ],
+    [
+     599,
+     "up"
+    ],
+    [
+     1372,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 34,
+   "worst": 39,
+   "focus": [
+    "#rehearsal>div:2>div:1>div:1>button:3",
+    "#rehearsal>div:2>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 27,
+   "ms": 1875,
+   "undo": {
+    "differs": 5,
+    "focus": [
+     "#rehearsal>div:2>div:1>div:2>button:1",
+     "#rehearsal>div:2>div:1>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#rehearsal>div:2>div:2>div:1>ol:2>li:2>button:1",
+   "name": "Lift 16–22",
+   "sign": ".block:not(.plain)",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     1497,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#rehearsal>div:2>div:2>div:1>ol:2>li:2>button:1"
+  },
+  {
+   "key": "#rehearsal>div:2>div:2>div:1>ol:2>li:2>button:1",
+   "name": "Lift ←7.25 16–22",
+   "sign": ".block:not(.plain)",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     481,
+     "agent"
+    ],
+    [
+     1595,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#rehearsal>div:2>div:2>div:1>ol:2>li:2>button:1"
+  },
+  {
+   "key": "#rehearsal>div:2>div:2>div:1>ol:2>li:2>button:1",
+   "name": "Lift ←7.25 16–22",
+   "sign": ".block:not(.plain)",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     131,
+     "go"
+    ],
+    [
+     150,
+     "down"
+    ],
+    [
+     513,
+     "agent"
+    ],
+    [
+     1665,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#rehearsal>div:2>div:2>div:1>ol:2>li:2>button:1"
+  },
+  {
+   "key": "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1",
+   "name": "Allor ←8.00 1–18 · ATB",
+   "sign": ".block.on",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     1461,
+     "up"
+    ],
+    [
+     2133,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action plan"
+   ],
+   "end": "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1"
+  },
+  {
+   "key": "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1",
+   "name": "Allor +6m 1–18 · ATB",
+   "sign": ".block.on",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     117,
+     "go"
+    ],
+    [
+     134,
+     "down"
+    ],
+    [
+     635,
+     "agent"
+    ],
+    [
+     1356,
+     "up"
+    ],
+    [
+     2023,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action plan"
+   ],
+   "end": "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1"
+  },
+  {
+   "key": "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1",
+   "name": "Allor +6m 1–18 · ATB",
+   "sign": ".block.on",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     136,
+     "down"
+    ],
+    [
+     673,
+     "agent"
+    ],
+    [
+     1390,
+     "up"
+    ],
+    [
+     1862,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action plan"
+   ],
+   "end": "#rehearsal>div:2>div:2>div:1>ol:2>li:7>button:1"
+  },
+  {
+   "key": "#piece-lift>div:1>div:1",
+   "name": "Lift Every Voice and Sing, no bars chosen",
+   "sign": ".sheet",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     128,
+     "go"
+    ],
+    [
+     145,
+     "down"
+    ],
+    [
+     1200,
+     "up"
+    ],
+    [
+     1643,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#piece-lift>div:1>div:1>button:4"
+  },
+  {
+   "key": "#piece-lift>div:1>div:1",
+   "name": "Lift Every Voice and Sing, no bars chosen",
+   "sign": ".sheet",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     133,
+     "go"
+    ],
+    [
+     176,
+     "down"
+    ],
+    [
+     583,
+     "agent"
+    ],
+    [
+     1278,
+     "up"
+    ],
+    [
+     1714,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#piece-lift>div:1>div:1>button:4"
+  },
+  {
+   "key": "#piece-lift>div:1>div:1",
+   "name": "Lift Every Voice and Sing, no bars chosen",
+   "sign": ".sheet",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "held": "",
+   "marks": [
+    [
+     119,
+     "go"
+    ],
+    [
+     135,
+     "down"
+    ],
+    [
+     521,
+     "agent"
+    ],
+    [
+     1257,
+     "up"
+    ],
+    [
+     1669,
+     "leave"
+    ]
+   ],
+   "posted": [],
+   "end": "#piece-lift>div:1>div:1>button:4"
+  }
+ ],
+ "errors": [
+  "console [JavaScript Error: \"InvalidStateError: Navigated away from page\"]",
+  "console [JavaScript Error: \"InvalidStateError: Navigated away from page\"]"
+ ],
+ "elements": 12859,
+ "reload": [
+  [
+   "#rehearsal>header:1>div:1>button:2",
+   "›",
+   "› {disabled=}"
+  ],
+  [
+   "#piece-lift>header:1>p:2>span:1>span:1",
+   "at 7.15",
+   "at 7.50"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:1",
+   "flat! lift the F♯ {pressed=false}",
+   "7.50, 6 min"
+  ],
+  [
+   "#piece-lift>div:1>div:1>button:2",
+   "sing it, don’t say it {pressed=false}",
+   "8.05, 10 min"
+  ],
+  [
+   "#piece-allor>header:1>p:2>span:2",
+   "3 tenors of 7, no Alun",
+   "4 tenors of 7, no Alun"
+  ],
+  [
+   "#piece-allor>header:1>p:2>span:2>span:1",
+   "at 7.15",
+   "at 8.15"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:1",
+   "in on 4! {pressed=false}",
+   "8.15, 10 min"
+  ],
+  [
+   "#piece-allor>div:1>div:1>button:2",
+   "heads up {pressed=false}",
+   "8.25, 21 min"
+  ],
+  [
+   "#piece-wachet>header:1>p:2>span:1>span:1",
+   "at 7.15",
+   "at 7.25"
+  ],
+  [
+   "#piece-wachet>div:1>div:1>button:1",
+   "float the G {pressed=false}",
+   "7.25, 13 min"
+  ],
+  [
+   "#piece-dulci>header:1>p:2>span:1>span:1",
+   "at 7.15",
+   "at 7.38"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:1",
+   "trust the rest {pressed=false}",
+   "7.38, 12 min"
+  ],
+  [
+   "#piece-dulci>div:1>div:1>button:2",
+   "low A, then C♯ {pressed=false}",
+   "7.56, 9 min"
+  ],
+  [
+   "#rehearsal>aside:1>div:1>button:1",
+   "Choir {pressed=false}",
+   "Choir {pressed=true}"
+  ],
+  [
+   "#rehearsal>aside:1>div:1>button:3",
+   "Order {pressed=true}",
+   "Order {pressed=false}"
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:1>button:1>b:1",
+   "Warm up",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:1>button:1>span:1",
+   "10 min",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:2>button:1>b:1",
+   "Wachet auf",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:2>button:1>span:1",
+   "13 min",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:2>button:1>span:2",
+   "All of it.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:2>button:1>span:2>span:1",
+   "Was 7.35. “float the G” at 4 and “float the G” at 15. Last sung 5 Nov.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:3>button:1>b:1",
+   "In dulci jubilo",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:3>button:1>span:1",
+   "12 min",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:3>button:1>span:2",
+   "The top to bar 16.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:3>button:1>span:2>span:1",
+   "Was 7.48. It has had no time for a month. Last sung 8 Oct.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:4>button:1>b:1",
+   "Lift Every Voice",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:4>button:1>span:1",
+   "6 min",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:4>button:1>span:2",
+   "Bars 23–24.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:4>button:1>span:2>span:1",
+   "Added tonight. Four weeks running; slotted once Kwabena is in. “flat! lift the F♯” at 23. Last sung 5 Nov.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:1>b:1",
+   "In dulci jubilo",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:1>span:1",
+   "9 min",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:1>span:2",
+   "Bars 17–32.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:1>span:2>span:1",
+   "Was 8.15, was 15 min. Moved ahead of Allor so Ingrid sings it before her 8.15 train. “low A, then C♯” at 23 and “trust the rest” at 25. Last",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:2>span:1",
+   "“Put Lift 23–24 back in at 8.00 and swap Dulci 17–32 before Ingrid’s 8.15 train.”",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:2>span:1>b:1",
+   "Bronwen:",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:2>span:2",
+   "Reply 3: I looked at this again and it still holds.",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:5>button:2>span:2>b:1",
+   "Claude asks:",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:6>button:1>b:1",
+   "Lift Every Voice",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:6>button:1>span:1",
+   "10 min",
+   null
+  ],
+  [
+   "#rehearsal>aside:1>div:2>ol:1>li:6>button:1>span:2",
+   "Bars 16–22.",
+   null
+  ]
+ ],
+ "controls": 12,
+ "seconds": 52
+}

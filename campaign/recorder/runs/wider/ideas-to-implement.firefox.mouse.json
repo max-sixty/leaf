@@ -102,54 +102,6 @@
    "name": "Keep filters in shared links A link to a filtered report opens with th",
    "sign": "lf-option.<lf-options.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action mark",
-    "action mark"
-   ],
-   "marks": [
-    [
-     106,
-     "go"
-    ],
-    [
-     251,
-     "down"
-    ],
-    [
-     313,
-     "up"
-    ],
-    [
-     440,
-     "down"
-    ],
-    [
-     498,
-     "up"
-    ],
-    [
-     945,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 26,
-   "focus": [
-    "#idea-shared-filters",
-    "#idea-shared-filters"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1309
-  },
-  {
-   "key": "#idea-shared-filters",
-   "name": "Keep filters in shared links A link to a filtered report opens with th",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -337,54 +289,6 @@
    "name": "choose any: Keep filters in shared links, 1 of 4",
    "sign": "span[checkbox].lf-pick<lf-option.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action mark",
-    "action mark"
-   ],
-   "marks": [
-    [
-     96,
-     "go"
-    ],
-    [
-     230,
-     "down"
-    ],
-    [
-     295,
-     "up"
-    ],
-    [
-     413,
-     "down"
-    ],
-    [
-     467,
-     "up"
-    ],
-    [
-     838,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 17,
-   "focus": [
-    "#idea-shared-filters>span:2",
-    "#idea-shared-filters>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1126
-  },
-  {
-   "key": "#idea-shared-filters>span:2",
-   "name": "choose any: Keep filters in shared links, 1 of 4",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -560,51 +464,6 @@
    "changed": 1,
    "ms": 1908,
    "stayed": true
-  },
-  {
-   "key": "#ideas-decision>div:1>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     246,
-     "down"
-    ],
-    [
-     343,
-     "up"
-    ],
-    [
-     537,
-     "down"
-    ],
-    [
-     663,
-     "up"
-    ],
-    [
-     1075,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 44,
-   "focus": [
-    "#ideas-decision",
-    "#ideas-decision>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1384
   },
   {
    "key": "#ideas-decision>div:1>button:1",
@@ -816,60 +675,6 @@
    "opened": [],
    "changed": 1,
    "ms": 1814,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#ideas-shortlist>lf-options-done:1>button:1",
-     "#ideas-shortlist>lf-options-done:1>button:1"
-    ]
-   }
-  },
-  {
-   "key": "#ideas-shortlist>lf-options-done:1>button:1",
-   "name": "Done",
-   "sign": "button.lf-btn.lf-commit.lf-done<lf-options-done.lf-options-done",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action choose"
-   ],
-   "marks": [
-    [
-     144,
-     "go"
-    ],
-    [
-     318,
-     "down"
-    ],
-    [
-     393,
-     "up"
-    ],
-    [
-     614,
-     "down"
-    ],
-    [
-     708,
-     "up"
-    ],
-    [
-     1181,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 32,
-   "focus": [
-    "#ideas-shortlist>lf-options-done:1>button:1",
-    "#ideas-shortlist>lf-options-done:1>button:1"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1606,
    "undo": {
     "differs": 0,
     "focus": [
@@ -1385,60 +1190,6 @@
    "ms": 10881
   },
   {
-   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:1",
-   "name": "Add",
-   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action mark"
-   ],
-   "marks": [
-    [
-     118,
-     "go"
-    ],
-    [
-     299,
-     "down"
-    ],
-    [
-     355,
-     "up"
-    ],
-    [
-     740,
-     "down"
-    ],
-    [
-     800,
-     "up"
-    ],
-    [
-     1228,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 37,
-   "worst": 26,
-   "focus": [
-    "body",
-    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1644,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
-     "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
-    ]
-   }
-  },
-  {
    "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
    "name": "Stop dictation",
    "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
@@ -1515,51 +1266,6 @@
    "opened": [],
    "changed": 1,
    "ms": 1599
-  },
-  {
-   "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
-   "name": "Stop dictation",
-   "sign": "button.lf-symbol-action.lf-compose-dictate<leaf-composition-field.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     93,
-     "go"
-    ],
-    [
-     239,
-     "down"
-    ],
-    [
-     306,
-     "up"
-    ],
-    [
-     395,
-     "down"
-    ],
-    [
-     450,
-     "up"
-    ],
-    [
-     790,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 13,
-   "focus": [
-    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
-    "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1072
   },
   {
    "key": "#ideas-shortlist>div:1>div:1>leaf-composition-field:1>div:1>button:2",
@@ -1777,54 +1483,6 @@
    "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
    "sign": "lf-option.<lf-options.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action mark",
-    "action mark"
-   ],
-   "marks": [
-    [
-     102,
-     "go"
-    ],
-    [
-     238,
-     "down"
-    ],
-    [
-     309,
-     "up"
-    ],
-    [
-     421,
-     "down"
-    ],
-    [
-     479,
-     "up"
-    ],
-    [
-     848,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 19,
-   "focus": [
-    "#idea-draft-warning",
-    "#idea-draft-warning"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1159
-  },
-  {
-   "key": "#idea-draft-warning",
-   "name": "Protect unsaved drafts Closing the editor throws away unsaved text wit",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [
@@ -2006,54 +1664,6 @@
      "#idea-draft-warning>span:2"
     ]
    }
-  },
-  {
-   "key": "#idea-draft-warning>span:2",
-   "name": "choose any: Protect unsaved drafts, 2 of 4",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action mark",
-    "action mark"
-   ],
-   "marks": [
-    [
-     97,
-     "go"
-    ],
-    [
-     238,
-     "down"
-    ],
-    [
-     295,
-     "up"
-    ],
-    [
-     406,
-     "down"
-    ],
-    [
-     462,
-     "up"
-    ],
-    [
-     821,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 26,
-   "focus": [
-    "#idea-draft-warning>span:2",
-    "#idea-draft-warning>span:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1136
   },
   {
    "key": "#idea-draft-warning>span:2",

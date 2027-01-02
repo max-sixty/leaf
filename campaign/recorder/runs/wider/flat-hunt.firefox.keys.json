@@ -1,0 +1,2092 @@
+{
+ "page": "flat-hunt",
+ "route": "keys",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      8,
+      772
+     ],
+     "from": 772,
+     "until": null,
+     "had": "Orchard St, Porter Square, $3,250 a month",
+     "to": "9 places",
+     "key": "#hunt>div:2>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "flat-hunt.firefox.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     867,
+     "up"
+    ],
+    [
+     1520,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 56,
+   "focus": [
+    "#mark-orchard",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 224,
+   "ms": 1853
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      5,
+      1539
+     ],
+     "from": 784,
+     "until": 946,
+     "for": 162,
+     "count": 79,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "i.leg",
+      "i.leg",
+      "i.leg"
+     ],
+     "keys": [
+      "#way-yusuf>div:2>i:4",
+      "#way-yusuf>div:2>i:1",
+      "#way-annika>div:2>i:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1242,
+      263.5,
+      26.5,
+      4
+     ],
+     "picture": "flat-hunt.firefox.keys-001-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      5,
+      1539
+     ],
+     "from": 946,
+     "until": 1129,
+     "for": 183,
+     "count": 75,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-unread-dot",
+      "svg.lf-margin-entry-symbol",
+      "span.lf-badges"
+     ],
+     "keys": [
+      "div:1>nav:1>div:2>div:1>div:1>span:1>span:1>span:1",
+      "div:1>nav:1>div:2>div:1>div:1>span:1>svg:1",
+      "div:1>nav:1>div:2>div:1>div:1>span:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1403,
+      404,
+      8,
+      8
+     ],
+     "picture": "flat-hunt.firefox.keys-002-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      5,
+      1539
+     ],
+     "from": 1129,
+     "until": 1266,
+     "for": 137,
+     "count": 79,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "i.leg",
+      "i.leg",
+      "i.leg"
+     ],
+     "keys": [
+      "#way-yusuf>div:2>i:4",
+      "#way-yusuf>div:2>i:1",
+      "#way-annika>div:2>i:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1242,
+      263.5,
+      26.5,
+      4
+     ],
+     "picture": "flat-hunt.firefox.keys-001-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      5,
+      1539
+     ],
+     "from": 1266,
+     "until": 1514,
+     "for": 248,
+     "count": 75,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-unread-dot",
+      "svg.lf-margin-entry-symbol",
+      "span.lf-badges"
+     ],
+     "keys": [
+      "div:1>nav:1>div:2>div:1>div:1>span:1>span:1>span:1",
+      "div:1>nav:1>div:2>div:1>div:1>span:1>svg:1",
+      "div:1>nav:1>div:2>div:1>div:1>span:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1403,
+      404,
+      8,
+      8
+     ],
+     "picture": "flat-hunt.firefox.keys-002-words-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      5,
+      1539
+     ],
+     "from": 1539,
+     "until": null,
+     "had": "Orchard St, Porter Square, $3,250 a month",
+     "to": "Orchard St Porter Square, 2 beds 36 22 $3,250 Move-in cash not said He",
+     "key": "#hunt>div:2>div:1>section:1>ul:1>li:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "flat-hunt.firefox.keys-003-focus-moved.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 5,
+     "until": 1539,
+     "box": [
+      1032,
+      6,
+      81,
+      42
+     ],
+     "pixels": 351,
+     "says": "the picture differs only while the press lasts",
+     "picture": "flat-hunt.firefox.keys-004-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     1648,
+     "up"
+    ],
+    [
+     2004,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 60,
+   "worst": 39,
+   "focus": [
+    "#mark-orchard",
+    "#hunt>div:2>div:1>section:1>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 224,
+   "ms": 2311
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      7,
+      675
+     ],
+     "agent": 137,
+     "from": 675,
+     "until": null,
+     "had": "Orchard St, Porter Square, $3,250 a month",
+     "to": "9 places",
+     "key": "#hunt>div:2>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "flat-hunt.firefox.keys-005-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     234,
+     "agent"
+    ],
+    [
+     772,
+     "up"
+    ],
+    [
+     1520,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 51,
+   "focus": [
+    "#mark-orchard",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 224,
+   "ms": 1803
+  },
+  {
+   "key": "#mark-orchard",
+   "name": "Orchard St, Porter Square, $3,250 a month",
+   "sign": "button.mark<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      6,
+      660
+     ],
+     "agent": 128,
+     "from": 660,
+     "until": null,
+     "had": "Orchard St, Porter Square, $3,250 a month",
+     "to": "9 places",
+     "key": "#hunt>div:2>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "flat-hunt.firefox.keys-006-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     222,
+     "agent"
+    ],
+    [
+     754,
+     "up"
+    ],
+    [
+     1397,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 28,
+   "focus": [
+    "#mark-orchard",
+    "#hunt>div:2>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1577
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     785,
+     "up"
+    ],
+    [
+     1391,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 34,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1675
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 10,
+     "until": 1299,
+     "box": [
+      6,
+      0,
+      1002,
+      735
+     ],
+     "pixels": 2709,
+     "says": "the picture differs only while the press lasts",
+     "picture": "flat-hunt.firefox.keys-007-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     1403,
+     "up"
+    ],
+    [
+     1926,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 45,
+   "worst": 50,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2180
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     244,
+     "agent"
+    ],
+    [
+     796,
+     "up"
+    ],
+    [
+     1469,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 56,
+   "worst": 88,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1643
+  },
+  {
+   "key": "#hunt>div:1>div:2>button:1",
+   "name": "Closer",
+   "sign": "button.<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1422,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 33,
+   "focus": [
+    "#hunt>div:1>div:2>button:1",
+    "#hunt>div:1>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1617
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     1096,
+     "up"
+    ],
+    [
+     1564,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 44,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1826
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#mark-somer>span:1",
+       "$3,015",
+       null
+      ],
+      [
+       "#mark-highland>span:1",
+       "$3,020",
+       null
+      ],
+      [
+       "#mark-pearson>span:1",
+       "$2,900",
+       null
+      ],
+      [
+       "#reach-yusuf>span:1>b:1",
+       "45",
+       "40"
+      ],
+      [
+       "#reach-yusuf>div:1>input:1",
+       " {value=45}",
+       " {value=40}"
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     860,
+     "up"
+    ],
+    [
+     1193,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 22,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1380,
+   "undo": {
+    "differs": 6,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     115,
+     "go"
+    ],
+    [
+     173,
+     "down"
+    ],
+    [
+     350,
+     "agent"
+    ],
+    [
+     931,
+     "up"
+    ],
+    [
+     1603,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 61,
+   "worst": 61,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1801,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:1>input:1",
+     "#reach-yusuf>div:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:1>input:1",
+   "name": "The furthest Yusuf will travel",
+   "sign": "input:range.<lf-flat-hunt.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     118,
+     "go"
+    ],
+    [
+     218,
+     "down"
+    ],
+    [
+     390,
+     "agent"
+    ],
+    [
+     919,
+     "up"
+    ],
+    [
+     1536,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 79,
+   "worst": 56,
+   "focus": [
+    "#reach-yusuf>div:1>input:1",
+    "#reach-yusuf>div:1>input:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1777
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     795,
+     "up"
+    ],
+    [
+     1490,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 88,
+   "worst": 22,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1839,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:2>button:1",
+     "#reach-yusuf>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [
+    "action limits",
+    "action limits",
+    "action limits",
+    "action limits",
+    "action limits",
+    "action limits"
+   ],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     980,
+     "up"
+    ],
+    [
+     1372,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 34,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1680
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1527,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 41,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1709,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:2>button:1",
+     "#reach-yusuf>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:2>button:1",
+   "name": "Train",
+   "sign": "button.<div.by",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     137,
+     "go"
+    ],
+    [
+     216,
+     "down"
+    ],
+    [
+     347,
+     "agent"
+    ],
+    [
+     873,
+     "up"
+    ],
+    [
+     1525,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 54,
+   "focus": [
+    "#reach-yusuf>div:2>button:1",
+    "#reach-yusuf>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1787,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:2>button:1",
+     "#reach-yusuf>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     123,
+     "go"
+    ],
+    [
+     183,
+     "down"
+    ],
+    [
+     906,
+     "up"
+    ],
+    [
+     1317,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 61,
+   "worst": 42,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1684,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:3>button:1",
+     "#reach-yusuf>div:3>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 98,
+     "until": 609,
+     "for": 511,
+     "count": 1,
+     "was": [
+      "pressed=true"
+     ],
+     "became": [
+      "pressed=false"
+     ],
+     "where": [
+      "button."
+     ],
+     "keys": [
+      "#reach-yusuf>div:3>button:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      872,
+      755,
+      24,
+      28
+     ],
+     "picture": "flat-hunt.firefox.keys-008-state-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 98,
+     "until": 609,
+     "for": 511,
+     "count": 2,
+     "was": [
+      "8 h 12",
+      "a week between you, there and back. You’d ride out together Mon, Tue, Thu."
+     ],
+     "became": [
+      "7 h",
+      "a week between you, there and back. You’d ride out together Tue, Thu."
+     ],
+     "where": [
+      "b.",
+      "p.week"
+     ],
+     "keys": [
+      "#hunt>div:2>div:1>article:1>section:1>p:1>b:1",
+      "#hunt>div:2>div:1>article:1>section:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1040,
+      470,
+      39,
+      15
+     ],
+     "picture": "flat-hunt.firefox.keys-009-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 98,
+     "until": 609,
+     "for": 511,
+     "count": 1,
+     "was": [
+      "1040,470,39,15"
+     ],
+     "became": [
+      "1040,470,19.5,15"
+     ],
+     "where": [
+      "b."
+     ],
+     "keys": [
+      "#hunt>div:2>div:1>article:1>section:1>p:1>b:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1040,
+      470,
+      39,
+      15
+     ],
+     "picture": "flat-hunt.firefox.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 669,
+     "until": 778,
+     "for": 109,
+     "count": 1,
+     "was": [
+      "pressed=true"
+     ],
+     "became": [
+      "pressed=false"
+     ],
+     "where": [
+      "button."
+     ],
+     "keys": [
+      "#reach-yusuf>div:3>button:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      872,
+      755,
+      24,
+      28
+     ],
+     "picture": "flat-hunt.firefox.keys-008-state-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 669,
+     "until": 778,
+     "for": 109,
+     "count": 2,
+     "was": [
+      "8 h 12",
+      "a week between you, there and back. You’d ride out together Mon, Tue, Thu."
+     ],
+     "became": [
+      "7 h",
+      "a week between you, there and back. You’d ride out together Tue, Thu."
+     ],
+     "where": [
+      "b.",
+      "p.week"
+     ],
+     "keys": [
+      "#hunt>div:2>div:1>article:1>section:1>p:1>b:1",
+      "#hunt>div:2>div:1>article:1>section:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1040,
+      470,
+      39,
+      15
+     ],
+     "picture": "flat-hunt.firefox.keys-009-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 669,
+     "until": 778,
+     "for": 109,
+     "count": 1,
+     "was": [
+      "1040,470,39,15"
+     ],
+     "became": [
+      "1040,470,19.5,15"
+     ],
+     "where": [
+      "b."
+     ],
+     "keys": [
+      "#hunt>div:2>div:1>article:1>section:1>p:1>b:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1040,
+      470,
+      39,
+      15
+     ],
+     "picture": "flat-hunt.firefox.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 838,
+     "until": 915,
+     "for": 77,
+     "count": 1,
+     "was": [
+      "pressed=true"
+     ],
+     "became": [
+      "pressed=false"
+     ],
+     "where": [
+      "button."
+     ],
+     "keys": [
+      "#reach-yusuf>div:3>button:1"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      872,
+      755,
+      24,
+      28
+     ],
+     "picture": "flat-hunt.firefox.keys-008-state-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 838,
+     "until": 915,
+     "for": 77,
+     "count": 2,
+     "was": [
+      "8 h 12",
+      "a week between you, there and back. You’d ride out together Mon, Tue, Thu."
+     ],
+     "became": [
+      "7 h",
+      "a week between you, there and back. You’d ride out together Tue, Thu."
+     ],
+     "where": [
+      "b.",
+      "p.week"
+     ],
+     "keys": [
+      "#hunt>div:2>div:1>article:1>section:1>p:1>b:1",
+      "#hunt>div:2>div:1>article:1>section:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1040,
+      470,
+      39,
+      15
+     ],
+     "picture": "flat-hunt.firefox.keys-009-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      29,
+      935
+     ],
+     "from": 838,
+     "until": 915,
+     "for": 77,
+     "count": 1,
+     "was": [
+      "1040,470,39,15"
+     ],
+     "became": [
+      "1040,470,19.5,15"
+     ],
+     "where": [
+      "b."
+     ],
+     "keys": [
+      "#hunt>div:2>div:1>article:1>section:1>p:1>b:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1040,
+      470,
+      39,
+      15
+     ],
+     "picture": "flat-hunt.firefox.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 29,
+     "until": 935,
+     "box": [
+      1041,
+      471,
+      354,
+      33
+     ],
+     "pixels": 2718,
+     "says": "the picture differs only while the press lasts",
+     "picture": "flat-hunt.firefox.keys-011-film-held.jpg"
+    }
+   ],
+   "posted": [
+    "action limits",
+    "action limits",
+    "action limits",
+    "action limits",
+    "action limits",
+    "action limits"
+   ],
+   "marks": [
+    [
+     122,
+     "go"
+    ],
+    [
+     151,
+     "down"
+    ],
+    [
+     1057,
+     "up"
+    ],
+    [
+     1459,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 56,
+   "worst": 40,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1729
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     236,
+     "agent"
+    ],
+    [
+     786,
+     "up"
+    ],
+    [
+     1462,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 46,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1618,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:3>button:1",
+     "#reach-yusuf>div:3>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#reach-yusuf>div:3>button:1",
+   "name": "Monday",
+   "sign": "button.<div.days",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action limits"
+   ],
+   "marks": [
+    [
+     120,
+     "go"
+    ],
+    [
+     155,
+     "down"
+    ],
+    [
+     302,
+     "agent"
+    ],
+    [
+     825,
+     "up"
+    ],
+    [
+     1492,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 67,
+   "focus": [
+    "#reach-yusuf>div:3>button:1",
+    "#reach-yusuf>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1779,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#reach-yusuf>div:3>button:1",
+     "#reach-yusuf>div:3>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#hunt>div:2>div:1>button:1",
+   "name": "9 places",
+   "sign": "button.back<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      32,
+      712
+     ],
+     "from": 712,
+     "until": null,
+     "had": "9 places",
+     "to": "Orchard St Porter Square, 2 beds 36 22 $3,250 Move-in cash not said He",
+     "key": "#hunt>div:2>div:1>section:1>ul:1>li:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "flat-hunt.firefox.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     141,
+     "down"
+    ],
+    [
+     821,
+     "up"
+    ],
+    [
+     1314,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 61,
+   "worst": 35,
+   "focus": [
+    "#hunt>div:2>div:1>button:1",
+    "#hunt>div:2>div:1>section:1>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 229,
+   "ms": 1579
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1167,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 24,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 68,
+   "ms": 1402
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     816,
+     "up"
+    ],
+    [
+     1156,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 18,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1345
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1416,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 33,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1601
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:1",
+   "name": "Sort by Week",
+   "sign": "button.week-sort<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     754,
+     "up"
+    ],
+    [
+     1360,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 21,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:1",
+    "#hunt>div:2>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1546
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1148,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 15,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 47,
+   "ms": 1348
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     809,
+     "up"
+    ],
+    [
+     1143,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 13,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1335
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1404,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 31,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1562
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:2",
+   "name": "Sort by Yusuf",
+   "sign": "button.min.a<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1346,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 16,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:2",
+    "#hunt>div:2>div:1>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1502
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1140,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 29,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 43,
+   "ms": 1354
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     820,
+     "up"
+    ],
+    [
+     1158,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 13,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1345
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     222,
+     "agent"
+    ],
+    [
+     756,
+     "up"
+    ],
+    [
+     1380,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 28,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1543
+  },
+  {
+   "key": "#hunt>div:2>div:1>div:1>button:3",
+   "name": "Sort by Annika",
+   "sign": "button.min.b<lf-flat-hunt.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1356,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 16,
+   "focus": [
+    "#hunt>div:2>div:1>div:1>button:3",
+    "#hunt>div:2>div:1>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1516
+  }
+ ],
+ "errors": [],
+ "elements": 1091,
+ "reload": [],
+ "controls": 9,
+ "seconds": 71
+}

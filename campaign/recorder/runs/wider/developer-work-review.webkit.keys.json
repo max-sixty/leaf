@@ -1,0 +1,1918 @@
+{
+ "page": "developer/work-review",
+ "route": "keys",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#wr-mine>div:2>button:1",
+   "name": "Launch the pilot Who gets the new index first? Answer →",
+   "sign": "button.lf-row.lf-my-work-request<lf-my-work.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      9,
+      696
+     ],
+     "from": 696,
+     "until": null,
+     "had": "Launch the pilot Who gets the new index first? Answer →",
+     "to": "Who gets the new index first?",
+     "key": "#wr-pilot-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-work-review.webkit.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     789,
+     "up"
+    ],
+    [
+     2337,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 125,
+   "worst": 16,
+   "focus": [
+    "#wr-mine>div:2>button:1",
+    "#wr-pilot-group"
+   ],
+   "opened": [],
+   "changed": 53,
+   "ms": 2670
+  },
+  {
+   "key": "#wr-staff",
+   "name": "Staff only Catch access errors before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     862,
+     "up"
+    ],
+    [
+     1207,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 60,
+   "worst": 8,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1436,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-staff",
+   "name": "Staff only Catch access errors before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     795,
+     "up"
+    ],
+    [
+     1158,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 8,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1472
+  },
+  {
+   "key": "#wr-staff",
+   "name": "Staff only Catch access errors before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     354,
+     "agent"
+    ],
+    [
+     861,
+     "up"
+    ],
+    [
+     1512,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 51,
+   "worst": 18,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1675,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-staff",
+   "name": "Staff only Catch access errors before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     133,
+     "down"
+    ],
+    [
+     335,
+     "agent"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1480,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 59,
+   "worst": 21,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1822,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-staff>span:2",
+   "name": "choose one: Staff only, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     120,
+     "go"
+    ],
+    [
+     124,
+     "down"
+    ],
+    [
+     949,
+     "up"
+    ],
+    [
+     1285,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 57,
+   "worst": 14,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1638,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-staff>span:2",
+   "name": "choose one: Staff only, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     112,
+     "go"
+    ],
+    [
+     185,
+     "down"
+    ],
+    [
+     919,
+     "up"
+    ],
+    [
+     1265,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 23,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1568
+  },
+  {
+   "key": "#wr-staff>span:2",
+   "name": "choose one: Staff only, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     267,
+     "agent"
+    ],
+    [
+     805,
+     "up"
+    ],
+    [
+     1421,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 63,
+   "worst": 7,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1571,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-staff>span:2",
+   "name": "choose one: Staff only, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     287,
+     "agent"
+    ],
+    [
+     803,
+     "up"
+    ],
+    [
+     1400,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 62,
+   "worst": 59,
+   "focus": [
+    "#wr-staff>span:2",
+    "#wr-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1598,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#wr-staff>span:2",
+     "#wr-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#wr-pilot-group>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      4,
+      687
+     ],
+     "from": 687,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Who gets the new index first?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-work-review.webkit.keys-001-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     110,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     797,
+     "up"
+    ],
+    [
+     1286,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 7,
+   "focus": [
+    "#wr-pilot-group>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1515,
+   "stayed": true
+  },
+  {
+   "key": "#wr-pilot-group>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      801
+     ],
+     "from": 801,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Who gets the new index first?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-work-review.webkit.keys-002-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     898,
+     "up"
+    ],
+    [
+     1230,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 3,
+   "focus": [
+    "#wr-pilot-group>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1382
+  },
+  {
+   "key": "#wr-pilot-group>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      661
+     ],
+     "agent": 125,
+     "from": 661,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Who gets the new index first?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-work-review.webkit.keys-003-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1459,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 9,
+   "focus": [
+    "#wr-pilot-group>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1617
+  },
+  {
+   "key": "#wr-pilot-group>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      661
+     ],
+     "agent": 125,
+     "from": 661,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Who gets the new index first?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-work-review.webkit.keys-004-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1446,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 6,
+   "focus": [
+    "#wr-pilot-group>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1601
+  },
+  {
+   "key": "#lf-tab-wr-by-person",
+   "name": "By person",
+   "sign": "span[tab].lf-tab-btn<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     803,
+     "up"
+    ],
+    [
+     1135,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 65,
+   "worst": 7,
+   "focus": [
+    "#lf-tab-wr-by-person",
+    "#lf-tab-wr-by-person"
+   ],
+   "opened": [],
+   "changed": 53,
+   "ms": 1361
+  },
+  {
+   "key": "#lf-tab-wr-by-person",
+   "name": "By person",
+   "sign": "span[tab].lf-tab-btn<lf-tabs.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     789,
+     "up"
+    ],
+    [
+     1131,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 5,
+   "focus": [
+    "#lf-tab-wr-by-person",
+    "#lf-tab-wr-by-person"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1310
+  },
+  {
+   "key": "#lf-tab-wr-by-person",
+   "name": "By person",
+   "sign": "span[tab].lf-tab-btn<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     760,
+     "up"
+    ],
+    [
+     1349,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 81,
+   "worst": 5,
+   "focus": [
+    "#lf-tab-wr-by-person",
+    "#lf-tab-wr-by-person"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1495
+  },
+  {
+   "key": "#lf-tab-wr-by-person",
+   "name": "By person",
+   "sign": "span[tab].lf-tab-btn<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1331,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 80,
+   "worst": 5,
+   "focus": [
+    "#lf-tab-wr-by-person",
+    "#lf-tab-wr-by-person"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1479
+  },
+  {
+   "key": "#wr-mine>details:1>summary:1",
+   "name": "Questions waiting on Claude · 1",
+   "sign": "summary.lf-disclosure-marker.lf-work-summary<lf-my-work.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     763,
+     "up"
+    ],
+    [
+     1127,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 4,
+   "focus": [
+    "#wr-mine>details:1>summary:1",
+    "#wr-mine>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1342
+  },
+  {
+   "key": "#wr-mine>details:1>summary:1",
+   "name": "Questions waiting on Claude · 1",
+   "sign": "summary.lf-disclosure-marker.lf-work-summary<lf-my-work.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      751
+     ],
+     "from": 17,
+     "until": 479,
+     "for": 462,
+     "count": 8,
+     "was": [
+      "127,451,584,28.5",
+      "127,451,584,28.5",
+      "127,373,584,77.5"
+     ],
+     "became": [
+      "127,402,584,28.5",
+      "127,402,584,28.5",
+      "127,373,584,28.5"
+     ],
+     "where": [
+      "details.lf-work-fold",
+      "summary.lf-disclosure-marker.lf-work-summary",
+      "details.lf-work-fold"
+     ],
+     "keys": [
+      "#wr-mine>details:2",
+      "#wr-mine>details:2>summary:1",
+      "#wr-mine>details:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      127,
+      451,
+      584,
+      28.5
+     ],
+     "picture": "developer-work-review.webkit.keys-005-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      751
+     ],
+     "from": 17,
+     "until": 479,
+     "for": 462,
+     "count": 3,
+     "was": [
+      "Start the pilot?",
+      "Check access after a member leaves",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.",
+      "span.lf-my-work-context",
+      "div.lf-my-work-record"
+     ],
+     "keys": [
+      "#wr-mine>details:1>div:1>span:1",
+      "#wr-mine>details:1>div:1>span:2",
+      "#wr-mine>details:1>div:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      133,
+      409.5,
+      96,
+      17
+     ],
+     "picture": "developer-work-review.webkit.keys-006-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      751
+     ],
+     "from": 530,
+     "until": 589,
+     "for": 59,
+     "count": 8,
+     "was": [
+      "127,451,584,28.5",
+      "127,451,584,28.5",
+      "127,373,584,77.5"
+     ],
+     "became": [
+      "127,402,584,28.5",
+      "127,402,584,28.5",
+      "127,373,584,28.5"
+     ],
+     "where": [
+      "details.lf-work-fold",
+      "summary.lf-disclosure-marker.lf-work-summary",
+      "details.lf-work-fold"
+     ],
+     "keys": [
+      "#wr-mine>details:2",
+      "#wr-mine>details:2>summary:1",
+      "#wr-mine>details:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      127,
+      451,
+      584,
+      28.5
+     ],
+     "picture": "developer-work-review.webkit.keys-005-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      751
+     ],
+     "from": 530,
+     "until": 589,
+     "for": 59,
+     "count": 3,
+     "was": [
+      "Start the pilot?",
+      "Check access after a member leaves",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.",
+      "span.lf-my-work-context",
+      "div.lf-my-work-record"
+     ],
+     "keys": [
+      "#wr-mine>details:1>div:1>span:1",
+      "#wr-mine>details:1>div:1>span:2",
+      "#wr-mine>details:1>div:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      133,
+      409.5,
+      96,
+      17
+     ],
+     "picture": "developer-work-review.webkit.keys-006-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      751
+     ],
+     "from": 647,
+     "until": 717,
+     "for": 70,
+     "count": 8,
+     "was": [
+      "127,451,584,28.5",
+      "127,451,584,28.5",
+      "127,373,584,77.5"
+     ],
+     "became": [
+      "127,402,584,28.5",
+      "127,402,584,28.5",
+      "127,373,584,28.5"
+     ],
+     "where": [
+      "details.lf-work-fold",
+      "summary.lf-disclosure-marker.lf-work-summary",
+      "details.lf-work-fold"
+     ],
+     "keys": [
+      "#wr-mine>details:2",
+      "#wr-mine>details:2>summary:1",
+      "#wr-mine>details:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      127,
+      451,
+      584,
+      28.5
+     ],
+     "picture": "developer-work-review.webkit.keys-005-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      751
+     ],
+     "from": 647,
+     "until": 717,
+     "for": 70,
+     "count": 3,
+     "was": [
+      "Start the pilot?",
+      "Check access after a member leaves",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.",
+      "span.lf-my-work-context",
+      "div.lf-my-work-record"
+     ],
+     "keys": [
+      "#wr-mine>details:1>div:1>span:1",
+      "#wr-mine>details:1>div:1>span:2",
+      "#wr-mine>details:1>div:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      133,
+      409.5,
+      96,
+      17
+     ],
+     "picture": "developer-work-review.webkit.keys-006-words-return.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 2,
+     "until": 751,
+     "box": [
+      129,
+      417,
+      1182,
+      54
+     ],
+     "pixels": 4167,
+     "says": "the picture differs only while the press lasts",
+     "picture": "developer-work-review.webkit.keys-007-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     843,
+     "up"
+    ],
+    [
+     1173,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 6,
+   "focus": [
+    "#wr-mine>details:1>summary:1",
+    "#wr-mine>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1363
+  },
+  {
+   "key": "#wr-mine>details:1>summary:1",
+   "name": "Questions waiting on Claude · 1",
+   "sign": "summary.lf-disclosure-marker.lf-work-summary<lf-my-work.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1379,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 5,
+   "focus": [
+    "#wr-mine>details:1>summary:1",
+    "#wr-mine>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1523
+  },
+  {
+   "key": "#wr-mine>details:1>summary:1",
+   "name": "Questions waiting on Claude · 1",
+   "sign": "summary.lf-disclosure-marker.lf-work-summary<lf-my-work.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     749,
+     "up"
+    ],
+    [
+     1338,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 3,
+   "focus": [
+    "#wr-mine>details:1>summary:1",
+    "#wr-mine>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1482
+  },
+  {
+   "key": "#wr-agent>button:1",
+   "name": "Still to do Check access after a member leaves →",
+   "sign": "button.lf-row.lf-agent-line<lf-agent-work.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      672
+     ],
+     "from": 672,
+     "until": null,
+     "had": "Still to do Check access after a member leaves →",
+     "to": "Start the pilot Keep the old index",
+     "key": "#wr-release",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-work-review.webkit.keys-008-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     764,
+     "up"
+    ],
+    [
+     2347,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 138,
+   "worst": 10,
+   "focus": [
+    "#wr-agent>button:1",
+    "#wr-release"
+   ],
+   "opened": [],
+   "changed": 56,
+   "ms": 2558
+  },
+  {
+   "key": "#wr-previous>summary:1",
+   "name": "Earlier decision",
+   "sign": "summary.<lf-tab.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     781,
+     "up"
+    ],
+    [
+     1153,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 7,
+   "focus": [
+    "#wr-previous>summary:1",
+    "#wr-previous>summary:1"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1378
+  },
+  {
+   "key": "#wr-previous>summary:1",
+   "name": "Earlier decision",
+   "sign": "summary.<lf-tab.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 27,
+     "until": 481,
+     "for": 454,
+     "count": 11,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-pick.lf-ui",
+      "span.lf-pick.lf-ui"
+     ],
+     "keys": [
+      "#wr-metric-group>div:1>button:1>svg:1",
+      "#wr-median>span:2",
+      "#wr-p95>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1284,
+      849,
+      16,
+      16
+     ],
+     "picture": "developer-work-review.webkit.keys-009-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 481,
+     "until": 537,
+     "for": 56,
+     "count": 5,
+     "was": [
+      "127,799.5,1186,21",
+      "127,539,1186,281.5",
+      "113,181,1214,653.5"
+     ],
+     "became": [
+      "127,799.5,1186,194",
+      "127,539,1186,454.5",
+      "113,181,1214,826.5"
+     ],
+     "where": [
+      "details.",
+      "section.",
+      "lf-tab."
+     ],
+     "keys": [
+      "#wr-previous",
+      "#wr-launch",
+      "#wr-questions"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      127,
+      799.5,
+      1186,
+      194
+     ],
+     "unseen": true,
+     "picture": "developer-work-review.webkit.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 537,
+     "until": 591,
+     "for": 54,
+     "count": 11,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-pick.lf-ui",
+      "span.lf-pick.lf-ui"
+     ],
+     "keys": [
+      "#wr-metric-group>div:1>button:1>svg:1",
+      "#wr-median>span:2",
+      "#wr-p95>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1284,
+      849,
+      16,
+      16
+     ],
+     "picture": "developer-work-review.webkit.keys-009-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 591,
+     "until": 648,
+     "for": 57,
+     "count": 5,
+     "was": [
+      "127,799.5,1186,21",
+      "127,539,1186,281.5",
+      "113,181,1214,653.5"
+     ],
+     "became": [
+      "127,799.5,1186,194",
+      "127,539,1186,454.5",
+      "113,181,1214,826.5"
+     ],
+     "where": [
+      "details.",
+      "section.",
+      "lf-tab."
+     ],
+     "keys": [
+      "#wr-previous",
+      "#wr-launch",
+      "#wr-questions"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      127,
+      799.5,
+      1186,
+      194
+     ],
+     "picture": "developer-work-review.webkit.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 648,
+     "until": 708,
+     "for": 60,
+     "count": 11,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-pick.lf-ui",
+      "span.lf-pick.lf-ui"
+     ],
+     "keys": [
+      "#wr-metric-group>div:1>button:1>svg:1",
+      "#wr-median>span:2",
+      "#wr-p95>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1284,
+      849,
+      16,
+      16
+     ],
+     "picture": "developer-work-review.webkit.keys-009-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 27,
+     "until": null,
+     "by": [
+      0,
+      156
+     ],
+     "scrolled": true,
+     "box": [
+      127,
+      799.5,
+      1186,
+      21
+     ],
+     "picture": "developer-work-review.webkit.keys-011-aim-moves.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      726
+     ],
+     "from": 2,
+     "until": null,
+     "was": "0,156",
+     "became": "0,0",
+     "picture": "developer-work-review.webkit.keys-012-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     818,
+     "up"
+    ],
+    [
+     1148,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 4,
+   "focus": [
+    "#wr-previous>summary:1",
+    "#wr-previous>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1296
+  },
+  {
+   "key": "#wr-previous>summary:1",
+   "name": "Earlier decision",
+   "sign": "summary.<lf-tab.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      3,
+      668
+     ],
+     "agent": 128,
+     "from": 711,
+     "until": null,
+     "by": [
+      0,
+      156
+     ],
+     "scrolled": true,
+     "box": [
+      127,
+      799.5,
+      1186,
+      21
+     ],
+     "picture": "developer-work-review.webkit.keys-013-aim-shifts.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      3,
+      668
+     ],
+     "agent": 128,
+     "from": 3,
+     "until": null,
+     "was": "0,156",
+     "became": "0,0",
+     "picture": "developer-work-review.webkit.keys-014-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     759,
+     "up"
+    ],
+    [
+     1389,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 7,
+   "focus": [
+    "#wr-previous>summary:1",
+    "#wr-previous>summary:1"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1563
+  },
+  {
+   "key": "#wr-previous>summary:1",
+   "name": "Earlier decision",
+   "sign": "summary.<lf-tab.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     747,
+     "up"
+    ],
+    [
+     1346,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 6,
+   "focus": [
+    "#wr-previous>summary:1",
+    "#wr-previous>summary:1"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1492
+  },
+  {
+   "key": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#wr-pilot>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#wr-pilot-group",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      159,
+      457,
+      547,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8330
+  }
+ ],
+ "errors": [],
+ "elements": 513,
+ "reload": [],
+ "controls": 9,
+ "seconds": 63
+}

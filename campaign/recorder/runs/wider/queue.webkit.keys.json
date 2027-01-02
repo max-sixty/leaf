@@ -1,0 +1,2116 @@
+{
+ "page": "queue",
+ "route": "keys",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 7,
+     "until": 748,
+     "box": [
+      744,
+      516,
+      600,
+      105
+     ],
+     "pixels": 3384,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.webkit.keys-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     852,
+     "up"
+    ],
+    [
+     1282,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 36,
+   "worst": 15,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1741
+  },
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 22,
+     "until": 830,
+     "box": [
+      747,
+      516,
+      591,
+      105
+     ],
+     "pixels": 2961,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.webkit.keys-001-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     127,
+     "down"
+    ],
+    [
+     935,
+     "up"
+    ],
+    [
+     1362,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 47,
+   "worst": 7,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1879
+  },
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     121,
+     "down"
+    ],
+    [
+     269,
+     "agent"
+    ],
+    [
+     798,
+     "up"
+    ],
+    [
+     1456,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 38,
+   "worst": 13,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1777
+  },
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     123,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     270,
+     "agent"
+    ],
+    [
+     803,
+     "up"
+    ],
+    [
+     1420,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 43,
+   "worst": 14,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1649
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      36,
+      1025
+     ],
+     "from": 747,
+     "until": null,
+     "by": [
+      0,
+      -202
+     ],
+     "scrolled": true,
+     "box": [
+      101,
+      9,
+      18,
+      18
+     ],
+     "picture": "queue.webkit.keys-002-aim-moves.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      36,
+      1025
+     ],
+     "from": 1057,
+     "until": null,
+     "by": [
+      0,
+      -258
+     ],
+     "scrolled": true,
+     "box": [
+      101,
+      -249,
+      18,
+      18
+     ],
+     "picture": "queue.webkit.keys-003-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      36,
+      1025
+     ],
+     "from": 1025,
+     "until": null,
+     "had": "Random",
+     "to": "Perfectly even",
+     "key": "#t-even",
+     "clear": true,
+     "inView": false,
+     "picture": "queue.webkit.keys-004-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      36,
+      1025
+     ],
+     "from": 36,
+     "until": null,
+     "was": "0,0",
+     "became": "0,460",
+     "picture": "queue.webkit.keys-005-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     135,
+     "down"
+    ],
+    [
+     1124,
+     "up"
+    ],
+    [
+     1554,
+     "leave"
+    ]
+   ],
+   "click": "#t-even",
+   "frames": 51,
+   "worst": 18,
+   "focus": [
+    "#t-random",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1867
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     942,
+     "up"
+    ],
+    [
+     1446,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 83,
+   "worst": 16,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1845
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      34,
+      730
+     ],
+     "agent": 188,
+     "from": 730,
+     "until": null,
+     "had": "Random",
+     "to": "Perfectly even",
+     "key": "#t-even",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.webkit.keys-006-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     129,
+     "down"
+    ],
+    [
+     283,
+     "agent"
+    ],
+    [
+     825,
+     "up"
+    ],
+    [
+     1532,
+     "leave"
+    ]
+   ],
+   "click": "#t-even",
+   "frames": 76,
+   "worst": 14,
+   "focus": [
+    "#t-random",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1768
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      3,
+      685
+     ],
+     "agent": 160,
+     "from": 685,
+     "until": null,
+     "had": "Random",
+     "to": "Perfectly even",
+     "key": "#t-even",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.webkit.keys-007-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     271,
+     "agent"
+    ],
+    [
+     796,
+     "up"
+    ],
+    [
+     1473,
+     "leave"
+    ]
+   ],
+   "click": "#t-even",
+   "frames": 87,
+   "worst": 10,
+   "focus": [
+    "#t-random",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1747
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     910,
+     "up"
+    ],
+    [
+     1286,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 9,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 21,
+   "ms": 1795
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     120,
+     "down"
+    ],
+    [
+     863,
+     "up"
+    ],
+    [
+     1213,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 72,
+   "worst": 9,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1576
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     144,
+     "down"
+    ],
+    [
+     300,
+     "agent"
+    ],
+    [
+     824,
+     "up"
+    ],
+    [
+     1480,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 83,
+   "worst": 9,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1683
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     231,
+     "agent"
+    ],
+    [
+     764,
+     "up"
+    ],
+    [
+     1453,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 74,
+   "worst": 20,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1678
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     129,
+     "go"
+    ],
+    [
+     160,
+     "down"
+    ],
+    [
+     1221,
+     "up"
+    ],
+    [
+     1663,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 71,
+   "worst": 14,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2130
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     123,
+     "go"
+    ],
+    [
+     138,
+     "down"
+    ],
+    [
+     919,
+     "up"
+    ],
+    [
+     1424,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 15,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1882
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     251,
+     "agent"
+    ],
+    [
+     784,
+     "up"
+    ],
+    [
+     1457,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 83,
+   "worst": 10,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1662
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     148,
+     "down"
+    ],
+    [
+     298,
+     "agent"
+    ],
+    [
+     842,
+     "up"
+    ],
+    [
+     1475,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 89,
+   "worst": 16,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1719
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     122,
+     "go"
+    ],
+    [
+     141,
+     "down"
+    ],
+    [
+     835,
+     "up"
+    ],
+    [
+     1226,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 7,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1854
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     157,
+     "down"
+    ],
+    [
+     1129,
+     "up"
+    ],
+    [
+     1626,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 11,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2019
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     137,
+     "down"
+    ],
+    [
+     284,
+     "agent"
+    ],
+    [
+     826,
+     "up"
+    ],
+    [
+     1668,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 14,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1985
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     125,
+     "down"
+    ],
+    [
+     263,
+     "agent"
+    ],
+    [
+     807,
+     "up"
+    ],
+    [
+     1464,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 24,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1769
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     119,
+     "go"
+    ],
+    [
+     155,
+     "down"
+    ],
+    [
+     996,
+     "up"
+    ],
+    [
+     1402,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 74,
+   "worst": 16,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1889
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     124,
+     "go"
+    ],
+    [
+     154,
+     "down"
+    ],
+    [
+     1014,
+     "up"
+    ],
+    [
+     1433,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 11,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1768
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     140,
+     "go"
+    ],
+    [
+     178,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     862,
+     "up"
+    ],
+    [
+     1600,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 75,
+   "worst": 17,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1941
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     123,
+     "go"
+    ],
+    [
+     136,
+     "down"
+    ],
+    [
+     290,
+     "agent"
+    ],
+    [
+     829,
+     "up"
+    ],
+    [
+     1570,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 90,
+   "worst": 11,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1924
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      779
+     ],
+     "from": 527,
+     "until": null,
+     "by": [
+      0,
+      -181
+     ],
+     "scrolled": true,
+     "box": [
+      813,
+      501.5,
+      18,
+      18
+     ],
+     "picture": "queue.webkit.keys-008-aim-moves.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      33,
+      779
+     ],
+     "from": 802,
+     "until": null,
+     "by": [
+      0,
+      -279
+     ],
+     "scrolled": true,
+     "box": [
+      813,
+      222.5,
+      18,
+      18
+     ],
+     "picture": "queue.webkit.keys-009-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      33,
+      779
+     ],
+     "from": 779,
+     "until": null,
+     "had": "Fast: watch the line swell",
+     "to": "Slow: follow single requests",
+     "key": "#s-slow",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.webkit.keys-010-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      779
+     ],
+     "from": 33,
+     "until": null,
+     "was": "0,0",
+     "became": "0,460",
+     "picture": "queue.webkit.keys-011-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     137,
+     "down"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1384,
+     "leave"
+    ]
+   ],
+   "click": "#s-slow",
+   "frames": 61,
+   "worst": 9,
+   "focus": [
+    "#s-fast",
+    "#s-slow"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1626
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     117,
+     "down"
+    ],
+    [
+     834,
+     "up"
+    ],
+    [
+     1301,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 78,
+   "worst": 14,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1725
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      10,
+      709
+     ],
+     "agent": 163,
+     "from": 709,
+     "until": null,
+     "had": "Fast: watch the line swell",
+     "to": "Slow: follow single requests",
+     "key": "#s-slow",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.webkit.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     262,
+     "agent"
+    ],
+    [
+     808,
+     "up"
+    ],
+    [
+     1455,
+     "leave"
+    ]
+   ],
+   "click": "#s-slow",
+   "frames": 73,
+   "worst": 19,
+   "focus": [
+    "#s-fast",
+    "#s-slow"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1617
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      694
+     ],
+     "agent": 147,
+     "from": 694,
+     "until": null,
+     "had": "Fast: watch the line swell",
+     "to": "Slow: follow single requests",
+     "key": "#s-slow",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.webkit.keys-013-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     249,
+     "agent"
+    ],
+    [
+     796,
+     "up"
+    ],
+    [
+     1400,
+     "leave"
+    ]
+   ],
+   "click": "#s-slow",
+   "frames": 81,
+   "worst": 10,
+   "focus": [
+    "#s-fast",
+    "#s-slow"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1583
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     886,
+     "up"
+    ],
+    [
+     1361,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 20,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1670
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      3,
+      950
+     ],
+     "from": 41,
+     "until": 550,
+     "for": 509,
+     "count": 1,
+     "was": [
+      "Random arrivals are independent of each other (Poisson), and work times vary around their average (exponential), so some requests take sever"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "p."
+     ],
+     "keys": [
+      "#model>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      740,
+      826.5,
+      604,
+      126
+     ],
+     "picture": "queue.webkit.keys-014-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      3,
+      950
+     ],
+     "from": 550,
+     "until": 662,
+     "for": 112,
+     "count": 5,
+     "was": [
+      "740,799.5,604,21",
+      "96,389.5,604,431",
+      "740,389.5,604,431"
+     ],
+     "became": [
+      "740,799.5,604,153",
+      "96,389.5,604,569",
+      "740,389.5,604,569"
+     ],
+     "where": [
+      "details.",
+      "section.",
+      "section."
+     ],
+     "keys": [
+      "#model",
+      "#why",
+      "#queue-yours"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      740,
+      799.5,
+      604,
+      153
+     ],
+     "picture": "queue.webkit.keys-015-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      3,
+      950
+     ],
+     "from": 662,
+     "until": 822,
+     "for": 160,
+     "count": 1,
+     "was": [
+      "Random arrivals are independent of each other (Poisson), and work times vary around their average (exponential), so some requests take sever"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "p."
+     ],
+     "keys": [
+      "#model>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      740,
+      826.5,
+      604,
+      126
+     ],
+     "picture": "queue.webkit.keys-014-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      3,
+      950
+     ],
+     "from": 41,
+     "until": null,
+     "by": [
+      0,
+      138
+     ],
+     "scrolled": true,
+     "box": [
+      740,
+      799.5,
+      604,
+      21
+     ],
+     "picture": "queue.webkit.keys-016-aim-moves.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      3,
+      950
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,908",
+     "became": "0,770",
+     "picture": "queue.webkit.keys-017-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     1041,
+     "up"
+    ],
+    [
+     1396,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 54,
+   "worst": 10,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1591
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      9,
+      672
+     ],
+     "agent": 137,
+     "from": 798,
+     "until": null,
+     "by": [
+      0,
+      138
+     ],
+     "scrolled": true,
+     "box": [
+      740,
+      799.5,
+      604,
+      21
+     ],
+     "picture": "queue.webkit.keys-018-aim-shifts.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      9,
+      672
+     ],
+     "agent": 137,
+     "from": 9,
+     "until": null,
+     "was": "0,908",
+     "became": "0,770",
+     "picture": "queue.webkit.keys-019-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     235,
+     "agent"
+    ],
+    [
+     770,
+     "up"
+    ],
+    [
+     1451,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 9,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1640
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     115,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     241,
+     "agent"
+    ],
+    [
+     772,
+     "up"
+    ],
+    [
+     1373,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 9,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1523
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     132,
+     "down"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1242,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 72,
+   "worst": 67,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1620
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     889,
+     "up"
+    ],
+    [
+     1351,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 81,
+   "worst": 9,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1760
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     112,
+     "go"
+    ],
+    [
+     115,
+     "down"
+    ],
+    [
+     238,
+     "agent"
+    ],
+    [
+     784,
+     "up"
+    ],
+    [
+     1429,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 79,
+   "worst": 12,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1635
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     138,
+     "down"
+    ],
+    [
+     268,
+     "agent"
+    ],
+    [
+     808,
+     "up"
+    ],
+    [
+     1473,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 81,
+   "worst": 12,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1753
+  }
+ ],
+ "errors": [],
+ "elements": 345,
+ "reload": [
+  [
+   "#t-random",
+   " {checked=false}",
+   " {checked=true}"
+  ],
+  [
+   "#t-even",
+   " {checked=true}",
+   " {checked=false}"
+  ],
+  [
+   "#work-ms",
+   " {value=}",
+   " {value=50}"
+  ],
+  [
+   "#load-out",
+   "50% busy",
+   "85% busy"
+  ],
+  [
+   "#ghost-label",
+   "1 worker, random",
+   null
+  ],
+  [
+   "#load",
+   " {value=50}",
+   " {value=85}"
+  ],
+  [
+   "#mean",
+   "0.0 ms",
+   "333 ms"
+  ],
+  [
+   "#multiple",
+   "1.0×",
+   "6.7×"
+  ],
+  [
+   "#p95",
+   "0.0 ms",
+   "999 ms"
+  ],
+  [
+   "#work-part",
+   "0.0 ms",
+   "50 ms"
+  ],
+  [
+   "#wait-part",
+   "0.0 ms",
+   "283 ms"
+  ],
+  [
+   "#line-now",
+   "0",
+   "1"
+  ],
+  [
+   "#line-mean",
+   "0.0",
+   "4.8"
+  ],
+  [
+   "#trace-peak",
+   "0",
+   "18"
+  ],
+  [
+   "#trace-top",
+   "10 waiting",
+   "20 waiting"
+  ],
+  [
+   "#span-label",
+   "0.0 ms",
+   "60.0 s"
+  ],
+  [
+   "#burst-clear",
+   "0.0 ms",
+   "6.62 s"
+  ],
+  [
+   "#s-fast",
+   " {checked=false}",
+   " {checked=true}"
+  ],
+  [
+   "#s-slow",
+   " {checked=true}",
+   " {checked=false}"
+  ],
+  [
+   "#two-load",
+   "at 50% busy, perfectly even arrivals",
+   "at 85% busy, random arrivals"
+  ],
+  [
+   "#two-one>td:1",
+   "0.0 ms",
+   "333 ms"
+  ],
+  [
+   "#two-one>td:3",
+   "0.0 ms",
+   "283 ms"
+  ],
+  [
+   "#two-shared>td:1",
+   "0.0 ms",
+   "360 ms"
+  ],
+  [
+   "#two-shared>td:3",
+   "0.0 ms",
+   "260 ms"
+  ],
+  [
+   "#two-split>td:1",
+   "0.0 ms",
+   "667 ms"
+  ],
+  [
+   "#two-split>td:3",
+   "0.0 ms",
+   "567 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:1>td:1",
+   "2.0× · 0.0 ms",
+   "2.0× · 100 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:1>td:2",
+   "1.1× · 0.0 ms",
+   "1.1× · 54 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:1>td:3",
+   "1.0× · 0.0 ms",
+   "1.0× · 50 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:2>td:1",
+   "3.3× · 0.0 ms",
+   "3.3× · 167 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:2>td:2",
+   "1.4× · 0.0 ms",
+   "1.4× · 68 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:2>td:3",
+   "1.0× · 0.0 ms",
+   "1.0× · 51 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:3>td:1",
+   "6.7× · 0.0 ms",
+   "6.7× · 333 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:3>td:2",
+   "2.1× · 0.0 ms",
+   "2.1× · 107 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:3>td:3",
+   "1.2× · 0.0 ms",
+   "1.2× · 59 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:4>td:1",
+   "20× · 0.0 ms",
+   "20× · 1.00 s"
+  ],
+  [
+   "#by-workers>tbody:1>tr:4>td:2",
+   "5.5× · 0.0 ms",
+   "5.5× · 273 ms"
+  ],
+  [
+   "#by-workers>tbody:1>tr:4>td:3",
+   "2.0× · 0.0 ms",
+   "2.0× · 99 ms"
+  ],
+  [
+   "#model",
+   " {open=}",
+   null
+  ],
+  [
+   "#model>p:1",
+   "Random arrivals are independent of each other (Poisson), and work times vary around their average (exponential), so some requests take sever",
+   null
+  ]
+ ],
+ "controls": 9,
+ "seconds": 77
+}

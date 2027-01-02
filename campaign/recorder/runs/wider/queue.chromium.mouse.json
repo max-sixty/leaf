@@ -136,69 +136,6 @@
    "name": "Random",
    "sign": "label.<fieldset.",
    "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "double",
-     "phase": "after",
-     "press": [
-      141,
-      237
-     ],
-     "from": 237,
-     "until": null,
-     "had": "Random",
-     "picture": "queue.chromium.mouse-002-focus-lost.jpg"
-    }
-   ],
-   "posted": [],
-   "marks": [
-    [
-     122,
-     "go"
-    ],
-    [
-     263,
-     "down"
-    ],
-    [
-     359,
-     "up"
-    ],
-    [
-     475,
-     "down"
-    ],
-    [
-     563,
-     "up"
-    ],
-    [
-     1082,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 39,
-   "worst": 37,
-   "focus": [
-    "#t-random",
-    "body"
-   ],
-   "opened": [
-    "div:1>div:1 «Comment… c»"
-   ],
-   "changed": 1,
-   "ms": 1771
-  },
-  {
-   "key": "#settings>fieldset:1>label:1",
-   "name": "Random",
-   "sign": "label.<fieldset.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -424,51 +361,6 @@
    "name": "Random",
    "sign": "input:radio.<fieldset.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     253,
-     "down"
-    ],
-    [
-     312,
-     "up"
-    ],
-    [
-     404,
-     "down"
-    ],
-    [
-     497,
-     "up"
-    ],
-    [
-     966,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 14,
-   "focus": [
-    "#t-random",
-    "#t-random"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1384
-  },
-  {
-   "key": "#t-random",
-   "name": "Random",
-   "sign": "input:radio.<fieldset.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -683,51 +575,6 @@
    "opened": [],
    "changed": 1,
    "ms": 1787
-  },
-  {
-   "key": "#work-ms",
-   "name": "Average work per request ms",
-   "sign": "input:number.<.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     99,
-     "go"
-    ],
-    [
-     246,
-     "down"
-    ],
-    [
-     298,
-     "up"
-    ],
-    [
-     374,
-     "down"
-    ],
-    [
-     426,
-     "up"
-    ],
-    [
-     839,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 10,
-   "focus": [
-    "#work-ms",
-    "#work-ms"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1179
   },
   {
    "key": "#work-ms",
@@ -1064,51 +911,6 @@
    "name": "Load: how busy the workers are, in percent",
    "sign": "input:range.<.",
    "kind": "slider",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     268,
-     "down"
-    ],
-    [
-     329,
-     "up"
-    ],
-    [
-     467,
-     "down"
-    ],
-    [
-     535,
-     "up"
-    ],
-    [
-     1033,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 21,
-   "focus": [
-    "#load",
-    "#load"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1498
-  },
-  {
-   "key": "#load",
-   "name": "Load: how busy the workers are, in percent",
-   "sign": "input:range.<.",
-   "kind": "slider",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1299,51 +1101,6 @@
    "opened": [],
    "changed": 16,
    "ms": 2257
-  },
-  {
-   "key": "#axis>button:1",
-   "name": "Set load to 50%",
-   "sign": "button.act<.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     105,
-     "go"
-    ],
-    [
-     345,
-     "down"
-    ],
-    [
-     480,
-     "up"
-    ],
-    [
-     584,
-     "down"
-    ],
-    [
-     696,
-     "up"
-    ],
-    [
-     1047,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 39,
-   "worst": 27,
-   "focus": [
-    "#axis>button:1",
-    "#axis>button:1"
-   ],
-   "opened": [],
-   "changed": 1,
-   "ms": 1505
   },
   {
    "key": "#axis>button:1",
@@ -1570,67 +1327,6 @@
    "name": "Fast: watch the line swell",
    "sign": "label.<.",
    "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "double",
-     "phase": "after",
-     "press": [
-      157,
-      221
-     ],
-     "from": 221,
-     "until": null,
-     "had": "Fast: watch the line swell",
-     "picture": "queue.chromium.mouse-017-focus-lost.jpg"
-    }
-   ],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     248,
-     "down"
-    ],
-    [
-     312,
-     "up"
-    ],
-    [
-     397,
-     "down"
-    ],
-    [
-     452,
-     "up"
-    ],
-    [
-     810,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 14,
-   "focus": [
-    "#s-fast",
-    "body"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1092
-  },
-  {
-   "key": "#queue>div:7>label:1",
-   "name": "Fast: watch the line swell",
-   "sign": "label.<.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1827,51 +1523,6 @@
    "name": "Fast: watch the line swell",
    "sign": "input:radio.<.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     93,
-     "go"
-    ],
-    [
-     232,
-     "down"
-    ],
-    [
-     295,
-     "up"
-    ],
-    [
-     373,
-     "down"
-    ],
-    [
-     426,
-     "up"
-    ],
-    [
-     845,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 15,
-   "focus": [
-    "#s-fast",
-    "#s-fast"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1295
-  },
-  {
-   "key": "#s-fast",
-   "name": "Fast: watch the line swell",
-   "sign": "input:radio.<.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2053,69 +1704,6 @@
    "opened": [],
    "changed": 3,
    "ms": 1808
-  },
-  {
-   "key": "#model>summary:1",
-   "name": "What the simulation assumes",
-   "sign": "summary.<.",
-   "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "double",
-     "phase": "after",
-     "press": [
-      172,
-      225
-     ],
-     "from": 225,
-     "until": null,
-     "had": "What the simulation assumes",
-     "picture": "queue.chromium.mouse-021-focus-lost.jpg"
-    }
-   ],
-   "posted": [],
-   "marks": [
-    [
-     98,
-     "go"
-    ],
-    [
-     270,
-     "down"
-    ],
-    [
-     323,
-     "up"
-    ],
-    [
-     413,
-     "down"
-    ],
-    [
-     515,
-     "up"
-    ],
-    [
-     903,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 7,
-   "focus": [
-    "#model>summary:1",
-    "body"
-   ],
-   "opened": [
-    "div:1>div:1 «Comment… c»"
-   ],
-   "changed": 2,
-   "ms": 1224
   },
   {
    "key": "#model>summary:1",

@@ -1,0 +1,2313 @@
+{
+ "page": "letters",
+ "route": "touch",
+ "engine": "webkit",
+ "view": {
+  "width": 390,
+  "height": 844
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:1>button:1",
+       "All letters {expanded=false}",
+       "All letters {expanded=true}"
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>h2:1",
+       "Owen Tregarth",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+       "Land manager",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:1",
+       "at",
+       null
+      ]
+     ],
+     "box": [
+      16,
+      5.5,
+      62,
+      37
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-000-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     749,
+     "off"
+    ],
+    [
+     1074,
+     "down"
+    ],
+    [
+     1078,
+     "up"
+    ],
+    [
+     1466,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 10,
+   "focus": [
+    "body",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 113,
+   "ms": 1694
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     259,
+     "down"
+    ],
+    [
+     261,
+     "up"
+    ],
+    [
+     652,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 35,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 113,
+   "ms": 822
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     146,
+     "down"
+    ],
+    [
+     148,
+     "up"
+    ],
+    [
+     302,
+     "down"
+    ],
+    [
+     304,
+     "up"
+    ],
+    [
+     687,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 13,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 844
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     517,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1154,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 10,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 113,
+   "ms": 1311
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:1",
+   "name": "All letters",
+   "sign": "button.all<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     518,
+     "up"
+    ],
+    [
+     1135,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 108,
+   "ms": 1284
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:1>span:1",
+       "1 of 10",
+       "2 of 10"
+      ],
+      [
+       "#post>div:1>div:1>div:1>button:2",
+       " {disabled=}",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>h2:1",
+       "Owen Tregarth",
+       "Colin Pryce"
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:1",
+       "The agent cut this down. (2)",
+       "Grower at"
+      ]
+     ],
+     "box": [
+      294,
+      2,
+      44,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-001-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     746,
+     "off"
+    ],
+    [
+     1055,
+     "down"
+    ],
+    [
+     1060,
+     "up"
+    ],
+    [
+     1529,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 13,
+   "focus": [
+    "#post>div:1>div:1>div:1>button:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 83,
+   "ms": 1731
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     258,
+     "down"
+    ],
+    [
+     261,
+     "up"
+    ],
+    [
+     688,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 9,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 86,
+   "ms": 868
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     152,
+     "down"
+    ],
+    [
+     154,
+     "up"
+    ],
+    [
+     377,
+     "down"
+    ],
+    [
+     383,
+     "up"
+    ],
+    [
+     799,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 40,
+   "worst": 11,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 85,
+   "ms": 957
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     520,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1177,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 80,
+   "ms": 1321
+  },
+  {
+   "key": "#post>div:1>div:1>div:1>button:3",
+   "name": "Next letter",
+   "sign": "button.turn<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     515,
+     "down"
+    ],
+    [
+     517,
+     "up"
+    ],
+    [
+     1190,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 81,
+   "ms": 1340
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Halden Structures. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+       "Halden Structures",
+       "October"
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2",
+       ", which took in Pryce Lindqvist in",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>button:2",
+       "October",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:3",
+       ". No relation to Colin Pryce, the grower.",
+       ", which took in Pryce Lindqvist in"
+      ]
+     ],
+     "box": [
+      187,
+      88,
+      141,
+      24.5
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-002-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     746,
+     "off"
+    ],
+    [
+     1050,
+     "down"
+    ],
+    [
+     1053,
+     "up"
+    ],
+    [
+     1431,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 4,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1608
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Halden Structures. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     255,
+     "down"
+    ],
+    [
+     258,
+     "up"
+    ],
+    [
+     646,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:3>input:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 814
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Halden Structures. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     152,
+     "down"
+    ],
+    [
+     154,
+     "up"
+    ],
+    [
+     325,
+     "down"
+    ],
+    [
+     327,
+     "up"
+    ],
+    [
+     670,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 38,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:3>input:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 816
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Halden Structures. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     518,
+     "up"
+    ],
+    [
+     1158,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 5,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:3>input:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1297
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+   "name": "Halden Structures. Correct it",
+   "sign": "button.fact<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     519,
+     "down"
+    ],
+    [
+     523,
+     "up"
+    ],
+    [
+     1177,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:3>input:1",
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1328
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action keep"
+     ],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2>span:1",
+       "Halden Structures",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+       " {value=Halden Structures}",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:3",
+       ", which took in Pryce Lindqvist in",
+       ". No relation to Colin Pryce, the grower."
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+       "October",
+       "Halden Structures"
+      ]
+     ],
+     "box": [
+      16,
+      207.5,
+      358,
+      18
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-003-left-took.jpg"
+    },
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2>span:1",
+       "Halden Structures",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+       " {value=Halden Structures}",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:3",
+       ", which took in Pryce Lindqvist in",
+       ". No relation to Colin Pryce, the grower."
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>button:1",
+       "October",
+       "Halden Structures"
+      ],
+      [
+       "#post>div:1>div:1>div:2>header:1>p:1>span:4",
+       ". No relation to Colin Pryce, the grower.",
+       null
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     747,
+     "off"
+    ],
+    [
+     1053,
+     "down"
+    ],
+    [
+     1055,
+     "up"
+    ],
+    [
+     1517,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>p:1>span:2>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1718,
+   "undo": {
+    "differs": 7,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     275,
+     "down"
+    ],
+    [
+     278,
+     "up"
+    ],
+    [
+     658,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 837,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action keep",
+    "action keep"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     155,
+     "down"
+    ],
+    [
+     159,
+     "up"
+    ],
+    [
+     305,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     743,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 896
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     517,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     1131,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1271,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1",
+   "name": "Keep up with",
+   "sign": "label.check<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     523,
+     "down"
+    ],
+    [
+     529,
+     "up"
+    ],
+    [
+     1162,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1323,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": true,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [
+      "action keep"
+     ],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+       " {checked=false}",
+       " {checked=true}"
+      ]
+     ],
+     "box": [
+      16,
+      209.5,
+      16,
+      16
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-004-left-took.jpg"
+    }
+   ],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     750,
+     "off"
+    ],
+    [
+     1055,
+     "down"
+    ],
+    [
+     1059,
+     "up"
+    ],
+    [
+     1410,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 12,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1584,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     263,
+     "down"
+    ],
+    [
+     269,
+     "up"
+    ],
+    [
+     713,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 5,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 883,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action keep",
+    "action keep"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     154,
+     "down"
+    ],
+    [
+     158,
+     "up"
+    ],
+    [
+     313,
+     "down"
+    ],
+    [
+     315,
+     "up"
+    ],
+    [
+     745,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 888
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "div:1>div:1>div:2>div:1>section:1>article:2>div:3>button:1>span:3",
+       "Reply 3: I looked at this again and it still holds.",
+       "Reply 9: I looked at this again and it still holds."
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     521,
+     "up"
+    ],
+    [
+     1176,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1315,
+   "undo": {
+    "differs": 1,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+   "name": "Keep up with",
+   "sign": "input:checkbox.<header.head",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action keep"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     224,
+     "agent"
+    ],
+    [
+     589,
+     "down"
+    ],
+    [
+     591,
+     "up"
+    ],
+    [
+     1206,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 9,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1354,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+     "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1"
+    ]
+   }
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Catrin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>section:1>div:2",
+       " {valuenow=21}",
+       " {valuenow=1}"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1",
+       "Tuesday 15 December, 7:30 am",
+       "20 May 2024"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>h3:1",
+       "Coopers Wharf: final drawings",
+       "Roof terrace, Coopers Wharf"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:1",
+       "Dear Ines,",
+       "Dear Catrin, we have a roof terrace at Coopers Wharf and an architect who says the slab will take anything. I’d like somebody to tell me wha"
+      ]
+     ],
+     "box": [
+      16,
+      320.5,
+      358,
+      122
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-005-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     743,
+     "off"
+    ],
+    [
+     1048,
+     "down"
+    ],
+    [
+     1057,
+     "up"
+    ],
+    [
+     1459,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 8,
+   "focus": [
+    "#post>div:1>div:1>div:2>header:1>div:1>label:1>input:1",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1646
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Catrin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     255,
+     "down"
+    ],
+    [
+     260,
+     "up"
+    ],
+    [
+     608,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 778
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Catrin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     153,
+     "down"
+    ],
+    [
+     160,
+     "up"
+    ],
+    [
+     298,
+     "down"
+    ],
+    [
+     309,
+     "up"
+    ],
+    [
+     664,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 803
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Catrin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     513,
+     "down"
+    ],
+    [
+     522,
+     "up"
+    ],
+    [
+     1124,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1277
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>section:1>div:2",
+   "name": "Letters, calls and meetings with Catrin Pryce",
+   "sign": "div[slider].line<lf-correspondence.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     533,
+     "down"
+    ],
+    [
+     538,
+     "up"
+    ],
+    [
+     1148,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1>div:1>div:2>section:1>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1302
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1+",
+   "name": "Back to today’s",
+   "sign": "button.quiet-press<header.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>section:1>div:2",
+       " {valuenow=1}",
+       " {valuenow=21}"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1",
+       "20 May 2024",
+       "Tuesday 15 December, 7:30 am"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1>span:1",
+       ", from you",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+       "Back to today’s",
+       null
+      ]
+     ],
+     "box": [
+      153,
+      455.5,
+      111,
+      40
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-006-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     748,
+     "off"
+    ],
+    [
+     1049,
+     "down"
+    ],
+    [
+     1051,
+     "up"
+    ],
+    [
+     1416,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>section:1>div:2",
+    "#post>div:1"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1585
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "press": [
+      957,
+      963
+     ],
+     "from": 1024,
+     "until": null,
+     "by": [
+      0,
+      6
+     ],
+     "scrolled": false,
+     "hit": "target",
+     "box": [
+      268,
+      452.5,
+      44,
+      44
+     ],
+     "picture": "letters.webkit.touch-007-aim-shifts.jpg"
+    },
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>section:1>div:2",
+       " {valuenow=21}",
+       " {valuenow=20}"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1",
+       "Tuesday 15 December, 7:30 am",
+       "6 October 2026"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:2",
+       " {disabled=}",
+       null
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>h3:1",
+       "Coopers Wharf: final drawings",
+       "Change of name"
+      ]
+     ],
+     "box": [
+      268,
+      446.5,
+      44,
+      44
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-008-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     743,
+     "off"
+    ],
+    [
+     1048,
+     "down"
+    ],
+    [
+     1054,
+     "up"
+    ],
+    [
+     1435,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 11,
+   "focus": [
+    "#post>div:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1598
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      167,
+      169
+     ],
+     "from": 216,
+     "until": null,
+     "by": [
+      0,
+      11.5
+     ],
+     "scrolled": false,
+     "hit": "target",
+     "box": [
+      268,
+      464,
+      44,
+      44
+     ],
+     "picture": "letters.webkit.touch-009-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     258,
+     "down"
+    ],
+    [
+     260,
+     "up"
+    ],
+    [
+     636,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 36,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 817
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     144,
+     "down"
+    ],
+    [
+     146,
+     "up"
+    ],
+    [
+     286,
+     "down"
+    ],
+    [
+     288,
+     "up"
+    ],
+    [
+     653,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 5,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 797
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      423,
+      427
+     ],
+     "agent": 122,
+     "from": 452,
+     "until": null,
+     "by": [
+      0,
+      11.5
+     ],
+     "scrolled": false,
+     "hit": "target",
+     "box": [
+      268,
+      464,
+      44,
+      44
+     ],
+     "picture": "letters.webkit.touch-010-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     1130,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1299
+  },
+  {
+   "key": "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+   "name": "Earlier letter",
+   "sign": "button.turn<header.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      425,
+      427
+     ],
+     "agent": 121,
+     "from": 450,
+     "until": null,
+     "by": [
+      0,
+      -10.5
+     ],
+     "scrolled": false,
+     "hit": "target",
+     "box": [
+      268,
+      453.5,
+      44,
+      44
+     ],
+     "picture": "letters.webkit.touch-011-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     212,
+     "agent"
+    ],
+    [
+     516,
+     "down"
+    ],
+    [
+     518,
+     "up"
+    ],
+    [
+     1119,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 3,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1263
+  },
+  {
+   "key": "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+   "name": "18 August 2026, you",
+   "sign": "button.when<lf-correspondence.",
+   "kind": "press",
+   "act": "off",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "press": [
+      962,
+      964
+     ],
+     "from": 997,
+     "until": null,
+     "by": [
+      0,
+      21
+     ],
+     "scrolled": false,
+     "hit": "none",
+     "box": [
+      32,
+      680,
+      125,
+      19.5
+     ],
+     "picture": "letters.webkit.touch-012-aim-shifts.jpg"
+    },
+    {
+     "kind": "left-took",
+     "sure": false,
+     "act": "off",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "posted": [],
+     "diff": [
+      [
+       "#post>div:1>div:1>div:2>section:1>div:2",
+       " {valuenow=15}",
+       " {valuenow=16}"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>header:1>p:1",
+       "30 July 2026",
+       "18 August 2026"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>h3:1",
+       "Coopers Wharf: allowable load",
+       "Coopers Wharf: planters"
+      ],
+      [
+       "#post>div:1>div:1>div:2>div:1>article:1>div:1>p:1",
+       "That’s clear, and tighter than I’d hoped. Lighter soil, then, and the tree over C4. Ines",
+       "Catrin, the planters are drawn. Ines"
+      ]
+     ],
+     "box": [
+      32,
+      659,
+      125,
+      19.5
+     ],
+     "says": "moving off before the release still did something",
+     "picture": "letters.webkit.touch-013-left-took.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     744,
+     "off"
+    ],
+    [
+     1054,
+     "down"
+    ],
+    [
+     1056,
+     "up"
+    ],
+    [
+     1422,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 4,
+   "focus": [
+    "#post>div:1>div:1>div:2>div:1>article:1>header:1>div:1>button:1",
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 8,
+   "ms": 1590
+  },
+  {
+   "key": "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+   "name": "18 August 2026, you",
+   "sign": "button.when<lf-correspondence.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     262,
+     "down"
+    ],
+    [
+     264,
+     "up"
+    ],
+    [
+     614,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 37,
+   "worst": 2,
+   "focus": [
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 769
+  },
+  {
+   "key": "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+   "name": "18 August 2026, you",
+   "sign": "button.when<lf-correspondence.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     161,
+     "down"
+    ],
+    [
+     165,
+     "up"
+    ],
+    [
+     312,
+     "down"
+    ],
+    [
+     314,
+     "up"
+    ],
+    [
+     659,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 3,
+   "focus": [
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 800
+  },
+  {
+   "key": "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+   "name": "18 August 2026, you",
+   "sign": "button.when<lf-correspondence.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     213,
+     "agent"
+    ],
+    [
+     524,
+     "down"
+    ],
+    [
+     526,
+     "up"
+    ],
+    [
+     1117,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 3,
+   "focus": [
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1253
+  },
+  {
+   "key": "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+   "name": "18 August 2026, you",
+   "sign": "button.when<lf-correspondence.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     528,
+     "down"
+    ],
+    [
+     531,
+     "up"
+    ],
+    [
+     1136,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 5,
+   "focus": [
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1",
+    "div:1>div:1>div:2>div:1>section:1>article:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1293
+  }
+ ],
+ "errors": [],
+ "elements": 432,
+ "reload": [],
+ "controls": 9,
+ "seconds": 61
+}

@@ -154,51 +154,6 @@
    "name": "Daniel’s part",
    "sign": "a.<header.top",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     262,
-     "down"
-    ],
-    [
-     383,
-     "up"
-    ],
-    [
-     501,
-     "down"
-    ],
-    [
-     589,
-     "up"
-    ],
-    [
-     1960,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 104,
-   "worst": 40,
-   "focus": [
-    "#pillbox-jobs",
-    "#pillbox-jobs"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 2345
-  },
-  {
-   "key": "#pillbox>header:1>nav:1>a:1",
-   "name": "Daniel’s part",
-   "sign": "a.<header.top",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -552,51 +507,6 @@
    "name": "4 Birch, any hour",
    "sign": "a.<lf-medicine-week.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     245,
-     "down"
-    ],
-    [
-     321,
-     "up"
-    ],
-    [
-     420,
-     "down"
-    ],
-    [
-     477,
-     "up"
-    ],
-    [
-     1840,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 108,
-   "worst": 30,
-   "focus": [
-    "#pillbox-calls",
-    "#pillbox-calls"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 2214
-  },
-  {
-   "key": "#pillbox>section:1>p:1>a:1",
-   "name": "4 Birch, any hour",
-   "sign": "a.<lf-medicine-week.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -887,51 +797,6 @@
    "name": "Sick Thu & Sat",
    "sign": "button.time-note<lf-medicine-week.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     93,
-     "go"
-    ],
-    [
-     234,
-     "down"
-    ],
-    [
-     297,
-     "up"
-    ],
-    [
-     422,
-     "down"
-    ],
-    [
-     479,
-     "up"
-    ],
-    [
-     892,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 42,
-   "focus": [
-    "#pillbox-box>div:3>button:1",
-    "#pillbox-box>div:3>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1246
-  },
-  {
-   "key": "#pillbox-box>div:3>button:1",
-   "name": "Sick Thu & Sat",
-   "sign": "button.time-note<lf-medicine-week.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1095,54 +960,6 @@
      "#pillbox-box>ul:1>li:2>button:1"
     ]
    }
-  },
-  {
-   "key": "#pillbox-box>ul:1>li:2>button:1",
-   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
-   "sign": "button.name<lf-medicine-week.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [
-    "action put",
-    "action put"
-   ],
-   "marks": [
-    [
-     129,
-     "go"
-    ],
-    [
-     292,
-     "down"
-    ],
-    [
-     348,
-     "up"
-    ],
-    [
-     482,
-     "down"
-    ],
-    [
-     538,
-     "up"
-    ],
-    [
-     1052,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 42,
-   "worst": 36,
-   "focus": [
-    "#pillbox-box>ul:1>li:2>button:1",
-    "#pillbox-box>ul:1>li:2>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1460
   },
   {
    "key": "#pillbox-box>ul:1>li:2>button:1",
@@ -1376,51 +1193,6 @@
    "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
    "sign": "button.well<lf-medicine-week.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     96,
-     "go"
-    ],
-    [
-     240,
-     "down"
-    ],
-    [
-     308,
-     "up"
-    ],
-    [
-     450,
-     "down"
-    ],
-    [
-     522,
-     "up"
-    ],
-    [
-     934,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 47,
-   "worst": 31,
-   "focus": [
-    "#pillbox-box>div:5>button:1",
-    "#pillbox-box>div:5>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1250
-  },
-  {
-   "key": "#pillbox-box>div:5>button:1",
-   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
-   "sign": "button.well<lf-medicine-week.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1581,51 +1353,6 @@
    "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
    "sign": "button.cup-row<lf-medicine-week.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     93,
-     "go"
-    ],
-    [
-     226,
-     "down"
-    ],
-    [
-     280,
-     "up"
-    ],
-    [
-     391,
-     "down"
-    ],
-    [
-     448,
-     "up"
-    ],
-    [
-     810,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 23,
-   "focus": [
-    "#pillbox>section:3>button:1",
-    "#pillbox>section:3>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1110
-  },
-  {
-   "key": "#pillbox>section:3>button:1",
-   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
-   "sign": "button.cup-row<lf-medicine-week.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1780,51 +1507,6 @@
    "opened": [],
    "changed": 69,
    "ms": 1816
-  },
-  {
-   "key": "#pillbox>nav:1>button:1",
-   "name": "Evening pills Sick Thu & Sat, no pill moved",
-   "sign": "button.choice<lf-medicine-week.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     234,
-     "down"
-    ],
-    [
-     292,
-     "up"
-    ],
-    [
-     396,
-     "down"
-    ],
-    [
-     454,
-     "up"
-    ],
-    [
-     836,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 22,
-   "focus": [
-    "#pillbox>nav:1>button:1",
-    "#pillbox>nav:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1140
   },
   {
    "key": "#pillbox>nav:1>button:1",
@@ -2015,53 +1697,6 @@
    "changed": 21,
    "ms": 2270,
    "stayed": true
-  },
-  {
-   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
-   "name": "Read thread (5)",
-   "sign": "button.whole<lf-medicine-week.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     227,
-     "down"
-    ],
-    [
-     292,
-     "up"
-    ],
-    [
-     674,
-     "down"
-    ],
-    [
-     757,
-     "up"
-    ],
-    [
-     1250,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 40,
-   "worst": 45,
-   "focus": [
-    "body",
-    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
-   ],
-   "opened": [
-    "#lf-margin-preview «Sick after evening pills Next »"
-   ],
-   "changed": 21,
-   "ms": 1576
   },
   {
    "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
@@ -2271,51 +1906,6 @@
    "name": "Write down what Tom says",
    "sign": "summary.<lf-medicine-week.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     224,
-     "down"
-    ],
-    [
-     277,
-     "up"
-    ],
-    [
-     360,
-     "down"
-    ],
-    [
-     414,
-     "up"
-    ],
-    [
-     757,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 44,
-   "worst": 21,
-   "focus": [
-    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
-    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1059
-  },
-  {
-   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
-   "name": "Write down what Tom says",
-   "sign": "summary.<lf-medicine-week.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2484,51 +2074,6 @@
    "name": "“Keep evening pills as they are; ring back if it happens again”",
    "sign": "label.option<lf-medicine-week.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     105,
-     "go"
-    ],
-    [
-     250,
-     "down"
-    ],
-    [
-     330,
-     "up"
-    ],
-    [
-     430,
-     "down"
-    ],
-    [
-     514,
-     "up"
-    ],
-    [
-     911,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 42,
-   "worst": 66,
-   "focus": [
-    "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1>input:1",
-    "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1>input:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1269
-  },
-  {
-   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1",
-   "name": "“Keep evening pills as they are; ring back if it happens again”",
-   "sign": "label.option<lf-medicine-week.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2683,51 +2228,6 @@
    "opened": [],
    "changed": 0,
    "ms": 1635
-  },
-  {
-   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1>input:1",
-   "name": "“Keep evening pills as they are; ring back if it happens again”",
-   "sign": "input:radio.<lf-medicine-week.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     91,
-     "go"
-    ],
-    [
-     236,
-     "down"
-    ],
-    [
-     321,
-     "up"
-    ],
-    [
-     410,
-     "down"
-    ],
-    [
-     470,
-     "up"
-    ],
-    [
-     855,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 48,
-   "focus": [
-    "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1>input:1",
-    "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1>input:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1207
   },
   {
    "key": "#pillbox-bench>div:1>div:2>div:1>details:1>form:1>div:2>label:1>input:1",

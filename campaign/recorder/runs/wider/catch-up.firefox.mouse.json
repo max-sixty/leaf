@@ -93,51 +93,6 @@
    "name": "The 36 I handled without you",
    "sign": "summary.<header.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     99,
-     "go"
-    ],
-    [
-     248,
-     "down"
-    ],
-    [
-     301,
-     "up"
-    ],
-    [
-     382,
-     "down"
-    ],
-    [
-     435,
-     "up"
-    ],
-    [
-     771,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 15,
-   "focus": [
-    "#cu-handled>summary:1",
-    "#cu-handled>summary:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1072
-  },
-  {
-   "key": "#cu-handled>summary:1",
-   "name": "The 36 I handled without you",
-   "sign": "summary.<header.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -393,51 +348,6 @@
    "name": "Edit",
    "sign": "button.lf-mark-action<lf-draft.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     239,
-     "down"
-    ],
-    [
-     328,
-     "up"
-    ],
-    [
-     493,
-     "down"
-    ],
-    [
-     581,
-     "up"
-    ],
-    [
-     972,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 50,
-   "worst": 21,
-   "focus": [
-    "#cu-windows",
-    "#cu-windows-reply"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1547
-  },
-  {
-   "key": "#cu-windows-reply>div:2>button:1",
-   "name": "Edit",
-   "sign": "button.lf-mark-action<lf-draft.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -576,76 +486,6 @@
     "differs": 1,
     "focus": [
      "#cu-reqwest",
-     "#cu-windows-choice"
-    ]
-   }
-  },
-  {
-   "key": "#cu-windows-open",
-   "name": "Leave #423 open until 1.7.3 ships reply again at 1.7.3",
-   "sign": "lf-option.<lf-options.",
-   "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "double",
-     "phase": "after",
-     "press": [
-      136,
-      191
-     ],
-     "from": 191,
-     "until": null,
-     "had": "Leave #423 open until 1.7.3 ships reply again at 1.7.3 Close #423 as a",
-     "picture": "catch-up.firefox.mouse-000-focus-lost.jpg"
-    }
-   ],
-   "posted": [
-    "action choose"
-   ],
-   "marks": [
-    [
-     95,
-     "go"
-    ],
-    [
-     231,
-     "down"
-    ],
-    [
-     286,
-     "up"
-    ],
-    [
-     469,
-     "down"
-    ],
-    [
-     553,
-     "up"
-    ],
-    [
-     974,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 42,
-   "worst": 33,
-   "focus": [
-    "#cu-windows-choice",
-    "body"
-   ],
-   "opened": [],
-   "changed": 41,
-   "ms": 1268,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "body",
      "#cu-windows-choice"
     ]
    }
@@ -918,76 +758,6 @@
    "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
    "sign": "span[checkbox].lf-pick<lf-option.",
    "kind": "press",
-   "act": "double",
-   "found": [
-    {
-     "kind": "focus-lost",
-     "says": "focus went to nothing",
-     "sure": true,
-     "act": "double",
-     "phase": "after",
-     "press": [
-      159,
-      231
-     ],
-     "from": 231,
-     "until": null,
-     "had": "Leave #423 open until 1.7.3 ships reply again at 1.7.3 Close #423 as a",
-     "picture": "catch-up.firefox.mouse-003-focus-lost.jpg"
-    }
-   ],
-   "posted": [
-    "action choose"
-   ],
-   "marks": [
-    [
-     105,
-     "go"
-    ],
-    [
-     264,
-     "down"
-    ],
-    [
-     336,
-     "up"
-    ],
-    [
-     493,
-     "down"
-    ],
-    [
-     559,
-     "up"
-    ],
-    [
-     1037,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 25,
-   "focus": [
-    "#cu-windows-choice",
-    "body"
-   ],
-   "opened": [],
-   "changed": 41,
-   "ms": 1358,
-   "undo": {
-    "differs": 0,
-    "focus": [
-     "body",
-     "#cu-windows-choice"
-    ]
-   }
-  },
-  {
-   "key": "#cu-windows-open>span:2",
-   "name": "choose one: Leave #423 open until 1.7.3 ships, 1 of 2",
-   "sign": "span[checkbox].lf-pick<lf-option.",
-   "kind": "press",
    "act": "reply",
    "found": [
     {
@@ -1245,51 +1015,6 @@
    "name": "Comment",
    "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     94,
-     "go"
-    ],
-    [
-     233,
-     "down"
-    ],
-    [
-     301,
-     "up"
-    ],
-    [
-     448,
-     "down"
-    ],
-    [
-     529,
-     "up"
-    ],
-    [
-     898,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 12,
-   "focus": [
-    "#cu-windows",
-    "#cu-windows>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1186
-  },
-  {
-   "key": "#cu-windows>div:1>button:1",
-   "name": "Comment",
-   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1448,51 +1173,6 @@
    "opened": [],
    "changed": 0,
    "ms": 1576
-  },
-  {
-   "key": "#cu-deck>div:1>span:1>div:1>button:1",
-   "name": "Card 1 of 7: Close the Windows config report as a duplicate? (Waiting ",
-   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     102,
-     "go"
-    ],
-    [
-     238,
-     "down"
-    ],
-    [
-     305,
-     "up"
-    ],
-    [
-     393,
-     "down"
-    ],
-    [
-     454,
-     "up"
-    ],
-    [
-     794,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 20,
-   "focus": [
-    "#cu-deck>div:1>span:1>div:1>button:1",
-    "#cu-deck>div:1>span:1>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1084
   },
   {
    "key": "#cu-deck>div:1>span:1>div:1>button:1",
@@ -1659,51 +1339,6 @@
    "name": "Summary",
    "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     92,
-     "go"
-    ],
-    [
-     228,
-     "down"
-    ],
-    [
-     293,
-     "up"
-    ],
-    [
-     375,
-     "down"
-    ],
-    [
-     434,
-     "up"
-    ],
-    [
-     794,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 49,
-   "worst": 16,
-   "focus": [
-    "#cu-deck>div:1>button:2",
-    "#cu-deck>div:1>button:2"
-   ],
-   "opened": [],
-   "changed": 0,
-   "ms": 1079
-  },
-  {
-   "key": "#cu-deck>div:1>button:2",
-   "name": "Summary",
-   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -1864,51 +1499,6 @@
    "name": "Back",
    "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
    "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     99,
-     "go"
-    ],
-    [
-     249,
-     "down"
-    ],
-    [
-     301,
-     "up"
-    ],
-    [
-     450,
-     "down"
-    ],
-    [
-     511,
-     "up"
-    ],
-    [
-     939,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 48,
-   "worst": 22,
-   "focus": [
-    "#cu-deck>div:1>button:1",
-    "#cu-deck>div:1>button:1"
-   ],
-   "opened": [],
-   "changed": 56,
-   "ms": 1233
-  },
-  {
-   "key": "#cu-deck>div:1>button:1",
-   "name": "Back",
-   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
-   "kind": "press",
    "act": "reply",
    "found": [],
    "posted": [],
@@ -2063,51 +1653,6 @@
    "opened": [],
    "changed": 41,
    "ms": 1860
-  },
-  {
-   "key": "#cu-deck>div:1>button:3",
-   "name": "Next",
-   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
-   "kind": "press",
-   "act": "double",
-   "found": [],
-   "posted": [],
-   "marks": [
-    [
-     100,
-     "go"
-    ],
-    [
-     237,
-     "down"
-    ],
-    [
-     295,
-     "up"
-    ],
-    [
-     457,
-     "down"
-    ],
-    [
-     543,
-     "up"
-    ],
-    [
-     978,
-     "leave"
-    ]
-   ],
-   "click": "target",
-   "frames": 46,
-   "worst": 36,
-   "focus": [
-    "#cu-deck>div:1>button:3",
-    "#cu-deck>div:1>button:3"
-   ],
-   "opened": [],
-   "changed": 40,
-   "ms": 1288
   },
   {
    "key": "#cu-deck>div:1>button:3",

@@ -1,0 +1,4094 @@
+{
+ "page": "developer/open-items",
+ "route": "keys",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#open-items>section:1>div:2>button:1",
+   "name": "When should we roll back? Switching back to the old index takes under ",
+   "sign": "button.lf-row.lf-oi-row-btn<lf-open-items.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      6,
+      689
+     ],
+     "from": 766,
+     "until": null,
+     "by": [
+      0,
+      -1758
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      -1465.5,
+      720,
+      55
+     ],
+     "picture": "developer-open-items.firefox.keys-000-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      6,
+      689
+     ],
+     "from": 689,
+     "until": null,
+     "had": "When should we roll back? Switching back to the old index takes under ",
+     "to": "When should we roll back?",
+     "key": "#oi-rollback-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-001-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      6,
+      689
+     ],
+     "from": 6,
+     "until": null,
+     "was": "0,0",
+     "became": "0,1758",
+     "picture": "developer-open-items.firefox.keys-002-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     782,
+     "up"
+    ],
+    [
+     1212,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 20,
+   "focus": [
+    "#open-items>section:1>div:2>button:1",
+    "#oi-rollback-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1405
+  },
+  {
+   "key": "#open-items>section:1>div:2>button:1",
+   "name": "When should we roll back? Switching back to the old index takes under ",
+   "sign": "button.lf-row.lf-oi-row-btn<lf-open-items.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      7,
+      747
+     ],
+     "from": 74,
+     "until": null,
+     "by": [
+      0,
+      -1758
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      -1465.5,
+      720,
+      55
+     ],
+     "picture": "developer-open-items.firefox.keys-003-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      7,
+      747
+     ],
+     "from": 747,
+     "until": null,
+     "had": "When should we roll back? Switching back to the old index takes under ",
+     "to": "When should we roll back?",
+     "key": "#oi-rollback-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-004-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      7,
+      747
+     ],
+     "from": 7,
+     "until": null,
+     "was": "0,0",
+     "became": "0,1758",
+     "picture": "developer-open-items.firefox.keys-005-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     842,
+     "up"
+    ],
+    [
+     1191,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 13,
+   "focus": [
+    "#open-items>section:1>div:2>button:1",
+    "#oi-rollback-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1405
+  },
+  {
+   "key": "#open-items>section:1>div:2>button:1",
+   "name": "When should we roll back? Switching back to the old index takes under ",
+   "sign": "button.lf-row.lf-oi-row-btn<lf-open-items.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      3,
+      664
+     ],
+     "agent": 125,
+     "from": 707,
+     "until": null,
+     "by": [
+      0,
+      -1758
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      -1465.5,
+      720,
+      55
+     ],
+     "picture": "developer-open-items.firefox.keys-006-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      3,
+      664
+     ],
+     "agent": 125,
+     "from": 664,
+     "until": null,
+     "had": "When should we roll back? Switching back to the old index takes under ",
+     "to": "When should we roll back?",
+     "key": "#oi-rollback-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-007-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      3,
+      664
+     ],
+     "agent": 125,
+     "from": 3,
+     "until": null,
+     "was": "0,0",
+     "became": "0,1758",
+     "picture": "developer-open-items.firefox.keys-008-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     756,
+     "up"
+    ],
+    [
+     1413,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 24,
+   "focus": [
+    "#open-items>section:1>div:2>button:1",
+    "#oi-rollback-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1632
+  },
+  {
+   "key": "#open-items>section:1>div:2>button:1",
+   "name": "When should we roll back? Switching back to the old index takes under ",
+   "sign": "button.lf-row.lf-oi-row-btn<lf-open-items.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      1,
+      658
+     ],
+     "agent": 124,
+     "from": 269,
+     "until": 756,
+     "for": 487,
+     "count": 3,
+     "was": [
+      "rgb(47, 107, 64)|rgba(0, 0, 0, 0)|rgb(47, 107, 64)|none|none|||",
+      "rgb(47, 107, 64)|rgba(0, 0, 0, 0)|rgb(47, 107, 64)|none|none|||",
+      "rgb(47, 107, 64)|oklab(0.933242 -0.0192261 0.00984462)|color(srgb 0.247059 0.490196 0.305882 / 0.35)|none|none|||\"\" rgba(0, 0, 0, 0) 1"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|||",
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|||",
+      "rgb(28, 27, 24)|color(srgb 0.109804 0.105882 0.0941177 / 0.04)|color(srgb 0.109804 0.105882 0.0941177 / 0.14)|none|none|||\"\" rgba(0, 0, 0, 0) 1"
+     ],
+     "where": [
+      "span.lf-binding-sequence",
+      "span.lf-compose-press-word",
+      "span.lf-inline-action.lf-compose-press"
+     ],
+     "keys": [
+      "div:1>div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:2",
+      "div:1>div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:1",
+      "div:2>div:1>div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      792,
+      856,
+      16,
+      16
+     ],
+     "picture": "developer-open-items.firefox.keys-009-paint-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      1,
+      658
+     ],
+     "agent": 124,
+     "from": 269,
+     "until": 756,
+     "for": 487,
+     "count": 4,
+     "was": [
+      "792,856,16,16",
+      "792,856,16,16",
+      "710.5,855.5,76.5,16.5"
+     ],
+     "became": [
+      "758,856,50,16",
+      "758,856,16,16",
+      "690,855.5,63,16.5"
+     ],
+     "where": [
+      "span.lf-binding-sequence",
+      "kbd.lf-key-badge",
+      "span.lf-compose-press-word"
+     ],
+     "keys": [
+      "div:1>div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:2",
+      "div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:2>kbd:1",
+      "div:1>div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      792,
+      856,
+      16,
+      16
+     ],
+     "picture": "developer-open-items.firefox.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      1,
+      658
+     ],
+     "agent": 124,
+     "from": 269,
+     "until": 756,
+     "for": 487,
+     "count": 2,
+     "was": [
+      "q",
+      "Next question"
+     ],
+     "became": [
+      "g",
+      "Open latest"
+     ],
+     "where": [
+      "kbd.lf-key-badge",
+      "span.lf-compose-press-word"
+     ],
+     "keys": [
+      "div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:2>kbd:1",
+      "div:1>div:1>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1>span:2>span:1"
+     ],
+     "chrome": true,
+     "own": false,
+     "box": [
+      792,
+      856,
+      16,
+      16
+     ],
+     "picture": "developer-open-items.firefox.keys-011-words-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      658
+     ],
+     "agent": 124,
+     "from": 756,
+     "until": null,
+     "by": [
+      0,
+      -1758
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      -1465.5,
+      720,
+      55
+     ],
+     "picture": "developer-open-items.firefox.keys-012-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      658
+     ],
+     "agent": 124,
+     "from": 658,
+     "until": null,
+     "had": "When should we roll back? Switching back to the old index takes under ",
+     "to": "When should we roll back?",
+     "key": "#oi-rollback-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-013-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      1,
+      658
+     ],
+     "agent": 124,
+     "from": 1,
+     "until": null,
+     "was": "0,0",
+     "became": "0,1758",
+     "picture": "developer-open-items.firefox.keys-014-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1431,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 17,
+   "focus": [
+    "#open-items>section:1>div:2>button:1",
+    "#oi-rollback-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1667
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:1>button:1",
+   "name": "Who gets the new search index first?",
+   "sign": "button.lf-inline-action.lf-oi-title-link<lf-open-items.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      670
+     ],
+     "from": 713,
+     "until": null,
+     "by": [
+      0,
+      -1363.5
+     ],
+     "scrolled": true,
+     "box": [
+      268,
+      -917.5,
+      247.5,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-015-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      670
+     ],
+     "from": 670,
+     "until": null,
+     "had": "Who gets the new search index first?",
+     "to": "Who gets the new search index first?",
+     "key": "#oi-pilot-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-016-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      3,
+      670
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,2",
+     "became": "0,1365.5",
+     "picture": "developer-open-items.firefox.keys-017-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1141,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 15,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:1>button:1",
+    "#oi-pilot-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1329
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:1>button:1",
+   "name": "Who gets the new search index first?",
+   "sign": "button.lf-inline-action.lf-oi-title-link<lf-open-items.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      695
+     ],
+     "from": 41,
+     "until": null,
+     "by": [
+      0,
+      -1363.5
+     ],
+     "scrolled": true,
+     "box": [
+      268,
+      -917.5,
+      247.5,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-018-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      695
+     ],
+     "from": 695,
+     "until": null,
+     "had": "Who gets the new search index first?",
+     "to": "Who gets the new search index first?",
+     "key": "#oi-pilot-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-019-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      695
+     ],
+     "from": 2,
+     "until": null,
+     "was": "0,2",
+     "became": "0,1365.5",
+     "picture": "developer-open-items.firefox.keys-020-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     791,
+     "up"
+    ],
+    [
+     1138,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 15,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:1>button:1",
+    "#oi-pilot-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1315
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:1>button:1",
+   "name": "Who gets the new search index first?",
+   "sign": "button.lf-inline-action.lf-oi-title-link<lf-open-items.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      5,
+      685
+     ],
+     "agent": 129,
+     "from": 728,
+     "until": null,
+     "by": [
+      0,
+      -1363.5
+     ],
+     "scrolled": true,
+     "box": [
+      268,
+      -917.5,
+      247.5,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-021-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      5,
+      685
+     ],
+     "agent": 129,
+     "from": 685,
+     "until": null,
+     "had": "Who gets the new search index first?",
+     "to": "Who gets the new search index first?",
+     "key": "#oi-pilot-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-022-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      5,
+      685
+     ],
+     "agent": 129,
+     "from": 5,
+     "until": null,
+     "was": "0,2",
+     "became": "0,1365.5",
+     "picture": "developer-open-items.firefox.keys-023-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1432,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 21,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:1>button:1",
+    "#oi-pilot-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1605
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:1>button:1",
+   "name": "Who gets the new search index first?",
+   "sign": "button.lf-inline-action.lf-oi-title-link<lf-open-items.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      654
+     ],
+     "agent": 129,
+     "from": 701,
+     "until": null,
+     "by": [
+      0,
+      -1363.5
+     ],
+     "scrolled": true,
+     "box": [
+      268,
+      -917.5,
+      247.5,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-024-aim-shifts.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      654
+     ],
+     "agent": 129,
+     "from": 654,
+     "until": null,
+     "had": "Who gets the new search index first?",
+     "to": "Who gets the new search index first?",
+     "key": "#oi-pilot-group",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-025-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      2,
+      654
+     ],
+     "agent": 129,
+     "from": 2,
+     "until": null,
+     "was": "0,2",
+     "became": "0,1365.5",
+     "picture": "developer-open-items.firefox.keys-026-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     222,
+     "agent"
+    ],
+    [
+     747,
+     "up"
+    ],
+    [
+     1390,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 16,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:1>button:1",
+    "#oi-pilot-group"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1568
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:3>button:1",
+   "name": "Take: Staff only",
+   "sign": "button.lf-answer.lf-oi-take<lf-open-items.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      5,
+      699
+     ],
+     "from": 783,
+     "until": 866,
+     "for": 83,
+     "count": 1,
+     "was": [
+      "3"
+     ],
+     "became": [
+      "4"
+     ],
+     "where": [
+      "span.lf-oi-filter-count"
+     ],
+     "keys": [
+      "#open-items>div:2>button:7>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      913,
+      221.5,
+      9,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-027-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      5,
+      699
+     ],
+     "from": 783,
+     "until": 866,
+     "for": 83,
+     "count": 47,
+     "was": [
+      "315,725,8,16.5",
+      "349,928,8,16.5",
+      "937,613,11,16.5"
+     ],
+     "became": [
+      "315,669,8,16.5",
+      "349,872,8,16.5",
+      "937,557,11,16.5"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "span."
+     ],
+     "keys": [
+      "#open-items-call>span:2",
+      "#open-items-proposal>span:2",
+      "#open-items>section:3>div:2>button:1>span:2>span:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      315,
+      725,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-028-box-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      5,
+      699
+     ],
+     "from": 699,
+     "until": null,
+     "had": "Take: Staff only",
+     "to": "Enable noisy-shard paging for the pilot?",
+     "key": "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-029-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     791,
+     "up"
+    ],
+    [
+     1258,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 14,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:3>button:1",
+    "#open-items>section:2>div:2>div:2>span:1>button:1"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1491,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "#oi-pilot"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:3>button:1",
+   "name": "Take: Staff only",
+   "sign": "button.lf-answer.lf-oi-take<lf-open-items.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      15,
+      799
+     ],
+     "from": 90,
+     "until": 175,
+     "for": 85,
+     "count": 1,
+     "was": [
+      "3"
+     ],
+     "became": [
+      "4"
+     ],
+     "where": [
+      "span.lf-oi-filter-count"
+     ],
+     "keys": [
+      "#open-items>div:2>button:7>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      913,
+      221.5,
+      9,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-030-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      15,
+      799
+     ],
+     "from": 90,
+     "until": 175,
+     "for": 85,
+     "count": 47,
+     "was": [
+      "315,725,8,16.5",
+      "349,928,8,16.5",
+      "937,613,11,16.5"
+     ],
+     "became": [
+      "315,669,8,16.5",
+      "349,872,8,16.5",
+      "937,557,11,16.5"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "span."
+     ],
+     "keys": [
+      "#open-items-call>span:2",
+      "#open-items-proposal>span:2",
+      "#open-items>section:3>div:2>button:1>span:2>span:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      315,
+      725,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-031-box-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      15,
+      799
+     ],
+     "from": 799,
+     "until": null,
+     "had": "Take: Staff only",
+     "to": "Enable noisy-shard paging for the pilot?",
+     "key": "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-032-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     115,
+     "down"
+    ],
+    [
+     899,
+     "up"
+    ],
+    [
+     1255,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 23,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:3>button:1",
+    "#open-items>section:2>div:2>div:2>span:1>button:1"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1478,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "#oi-pilot"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:3>button:1",
+   "name": "Take: Staff only",
+   "sign": "button.lf-answer.lf-oi-take<lf-open-items.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      664
+     ],
+     "agent": 130,
+     "from": 736,
+     "until": 803,
+     "for": 67,
+     "count": 1,
+     "was": [
+      "3"
+     ],
+     "became": [
+      "4"
+     ],
+     "where": [
+      "span.lf-oi-filter-count"
+     ],
+     "keys": [
+      "#open-items>div:2>button:7>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      913,
+      221.5,
+      9,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-033-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      664
+     ],
+     "agent": 130,
+     "from": 736,
+     "until": 803,
+     "for": 67,
+     "count": 47,
+     "was": [
+      "315,725,8,16.5",
+      "349,928,8,16.5",
+      "937,613,11,16.5"
+     ],
+     "became": [
+      "315,669,8,16.5",
+      "349,872,8,16.5",
+      "937,557,11,16.5"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "span."
+     ],
+     "keys": [
+      "#open-items-call>span:2",
+      "#open-items-proposal>span:2",
+      "#open-items>section:3>div:2>button:1>span:2>span:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      315,
+      725,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-034-box-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      664
+     ],
+     "agent": 130,
+     "from": 664,
+     "until": null,
+     "had": "Take: Staff only",
+     "to": "Enable noisy-shard paging for the pilot?",
+     "key": "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-035-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     757,
+     "up"
+    ],
+    [
+     1436,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 17,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:3>button:1",
+    "#open-items>section:2>div:2>div:2>span:1>button:1"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1617,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "#oi-pilot"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:2>div:2>div:1>span:3>button:1",
+   "name": "Take: Staff only",
+   "sign": "button.lf-answer.lf-oi-take<lf-open-items.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      19,
+      681
+     ],
+     "agent": 145,
+     "from": 807,
+     "until": 921,
+     "for": 114,
+     "count": 1,
+     "was": [
+      "3"
+     ],
+     "became": [
+      "4"
+     ],
+     "where": [
+      "span.lf-oi-filter-count"
+     ],
+     "keys": [
+      "#open-items>div:2>button:7>span:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      913,
+      221.5,
+      9,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-036-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      19,
+      681
+     ],
+     "agent": 145,
+     "from": 807,
+     "until": 921,
+     "for": 114,
+     "count": 47,
+     "was": [
+      "315,725,8,16.5",
+      "349,928,8,16.5",
+      "937,613,11,16.5"
+     ],
+     "became": [
+      "315,669,8,16.5",
+      "349,872,8,16.5",
+      "937,557,11,16.5"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "span."
+     ],
+     "keys": [
+      "#open-items-call>span:2",
+      "#open-items-proposal>span:2",
+      "#open-items>section:3>div:2>button:1>span:2>span:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      315,
+      725,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-037-box-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      19,
+      681
+     ],
+     "agent": 145,
+     "from": 681,
+     "until": null,
+     "had": "Take: Staff only",
+     "to": "Enable noisy-shard paging for the pilot?",
+     "key": "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-038-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     113,
+     "go"
+    ],
+    [
+     132,
+     "down"
+    ],
+    [
+     258,
+     "agent"
+    ],
+    [
+     794,
+     "up"
+    ],
+    [
+     1593,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 27,
+   "focus": [
+    "#open-items>section:2>div:2>div:1>span:3>button:1",
+    "#open-items>section:2>div:2>div:2>span:1>button:1"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1803,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>section:2>div:2>div:2>span:1>button:1",
+     "#oi-pilot"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:4>div:1>button:1",
+   "name": "Dismiss all",
+   "sign": "button.lf-inline-action.lf-oi-bulk<lf-open-items.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      36,
+      718
+     ],
+     "from": 718,
+     "until": null,
+     "had": "Dismiss all",
+     "to": "DISMISSED 2",
+     "key": "#open-items>details:1>summary:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-039-focus-moved.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "had": "DISMISSED 2"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     121,
+     "go"
+    ],
+    [
+     157,
+     "down"
+    ],
+    [
+     839,
+     "up"
+    ],
+    [
+     1280,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 31,
+   "focus": [
+    "#open-items>section:4>div:1>button:1",
+    "#open-items>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 26,
+   "ms": 1517,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>details:1>summary:1",
+     "body"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:4>div:1>button:1",
+   "name": "Dismiss all",
+   "sign": "button.lf-inline-action.lf-oi-bulk<lf-open-items.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 248,
+     "until": 697,
+     "for": 449,
+     "count": 10,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "§ Variance computation"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "div.lf-oi-actions",
+      "div.lf-oi-actions",
+      "a.lf-oi-ref"
+     ],
+     "keys": [
+      "#oi-two-pass>div:2",
+      "#oi-retry-order>div:2",
+      "#oi-two-pass>div:1>a:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      896.5,
+      879.5,
+      59.5,
+      20.5
+     ],
+     "picture": "developer-open-items.firefox.keys-040-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 697,
+     "until": 774,
+     "for": 77,
+     "count": 3,
+     "was": [
+      "240,802,720,49.5",
+      "240,-89,720,959",
+      "216,-279,768,2619.5"
+     ],
+     "became": [
+      "240,802,720,227.5",
+      "240,-89,720,1137",
+      "216,-279,768,2797.5"
+     ],
+     "where": [
+      "details.lf-work-fold.lf-oi-dismissed",
+      "lf-open-items.",
+      "main.layout-column"
+     ],
+     "keys": [
+      "#open-items>details:1",
+      "#open-items",
+      "#oi-page"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      240,
+      802,
+      720,
+      227.5
+     ],
+     "picture": "developer-open-items.firefox.keys-041-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 697,
+     "until": 774,
+     "for": 77,
+     "count": 4,
+     "was": [
+      "(nothing)",
+      "(nothing)",
+      "Questions & evidence"
+     ],
+     "became": [
+      "Restore",
+      "Restore",
+      "(nothing)"
+     ],
+     "where": [
+      "button.lf-btn.lf-oi-btn",
+      "button.lf-btn.lf-oi-btn",
+      "h2."
+     ],
+     "keys": [
+      "#oi-two-pass>div:2>button:1",
+      "#oi-retry-order>div:2>button:1",
+      "#oi-details>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      896.5,
+      877.5,
+      59.5,
+      24
+     ],
+     "picture": "developer-open-items.firefox.keys-042-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 774,
+     "until": 834,
+     "for": 60,
+     "count": 17,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-action-symbol.lf-oi-symbol",
+      "svg.lf-action-symbol.lf-oi-symbol",
+      "span.lf-oi-mark"
+     ],
+     "keys": [
+      "#oi-two-pass>span:1>svg:1",
+      "#oi-retry-order>span:1>svg:1",
+      "#oi-two-pass>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      245,
+      882.5,
+      14,
+      14
+     ],
+     "picture": "developer-open-items.firefox.keys-043-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 834,
+     "until": 919,
+     "for": 85,
+     "count": 3,
+     "was": [
+      "240,802,720,49.5",
+      "240,-89,720,959",
+      "216,-279,768,2619.5"
+     ],
+     "became": [
+      "240,802,720,227.5",
+      "240,-89,720,1137",
+      "216,-279,768,2797.5"
+     ],
+     "where": [
+      "details.lf-work-fold.lf-oi-dismissed",
+      "lf-open-items.",
+      "main.layout-column"
+     ],
+     "keys": [
+      "#open-items>details:1",
+      "#open-items",
+      "#oi-page"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      240,
+      802,
+      720,
+      227.5
+     ],
+     "picture": "developer-open-items.firefox.keys-041-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 834,
+     "until": 919,
+     "for": 85,
+     "count": 4,
+     "was": [
+      "(nothing)",
+      "(nothing)",
+      "Questions & evidence"
+     ],
+     "became": [
+      "Restore",
+      "Restore",
+      "(nothing)"
+     ],
+     "where": [
+      "button.lf-btn.lf-oi-btn",
+      "button.lf-btn.lf-oi-btn",
+      "h2."
+     ],
+     "keys": [
+      "#oi-two-pass>div:2>button:1",
+      "#oi-retry-order>div:2>button:1",
+      "#oi-details>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      896.5,
+      877.5,
+      59.5,
+      24
+     ],
+     "picture": "developer-open-items.firefox.keys-042-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 919,
+     "until": 995,
+     "for": 76,
+     "count": 17,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-action-symbol.lf-oi-symbol",
+      "svg.lf-action-symbol.lf-oi-symbol",
+      "span.lf-oi-mark"
+     ],
+     "keys": [
+      "#oi-two-pass>span:1>svg:1",
+      "#oi-retry-order>span:1>svg:1",
+      "#oi-two-pass>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      245,
+      882.5,
+      14,
+      14
+     ],
+     "picture": "developer-open-items.firefox.keys-043-words-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      51,
+      1030
+     ],
+     "from": 1030,
+     "until": null,
+     "had": "Dismiss all",
+     "to": "DISMISSED 2",
+     "key": "#open-items>details:1>summary:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-044-focus-moved.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "had": "DISMISSED 2"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     158,
+     "go"
+    ],
+    [
+     209,
+     "down"
+    ],
+    [
+     1188,
+     "up"
+    ],
+    [
+     1553,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 59,
+   "focus": [
+    "#open-items>section:4>div:1>button:1",
+    "#open-items>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 22,
+   "ms": 1817,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>details:1>summary:1",
+     "body"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:4>div:1>button:1",
+   "name": "Dismiss all",
+   "sign": "button.lf-inline-action.lf-oi-bulk<lf-open-items.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      3,
+      664
+     ],
+     "agent": 139,
+     "from": 664,
+     "until": null,
+     "had": "Dismiss all",
+     "to": "DISMISSED 2",
+     "key": "#open-items>details:1>summary:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-045-focus-moved.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "had": "DISMISSED 2"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     235,
+     "agent"
+    ],
+    [
+     760,
+     "up"
+    ],
+    [
+     1440,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 46,
+   "focus": [
+    "#open-items>section:4>div:1>button:1",
+    "#open-items>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 22,
+   "ms": 1673,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>details:1>summary:1",
+     "body"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:4>div:1>button:1",
+   "name": "Dismiss all",
+   "sign": "button.lf-inline-action.lf-oi-bulk<lf-open-items.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      3,
+      655
+     ],
+     "agent": 155,
+     "from": 655,
+     "until": null,
+     "had": "Dismiss all",
+     "to": "DISMISSED 2",
+     "key": "#open-items>details:1>summary:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-046-focus-moved.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "had": "DISMISSED 2"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     250,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1463,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 42,
+   "focus": [
+    "#open-items>section:4>div:1>button:1",
+    "#open-items>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 22,
+   "ms": 1637,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#open-items>details:1>summary:1",
+     "body"
+    ]
+   }
+  },
+  {
+   "key": "#oi-two-pass>div:1>a:1",
+   "name": "§ Variance computation",
+   "sign": "a.lf-oi-ref<lf-open-item.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      16,
+      777
+     ],
+     "from": 100,
+     "until": null,
+     "by": [
+      0,
+      -1560
+     ],
+     "scrolled": true,
+     "box": [
+      593,
+      -1076.5,
+      128.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-047-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      16,
+      777
+     ],
+     "from": 777,
+     "until": null,
+     "had": "§ Variance computation",
+     "to": "Variance computation Two-pass variance avoids catastrophic cancellatio",
+     "key": "#oi-variance",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-048-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      16,
+      777
+     ],
+     "from": 16,
+     "until": null,
+     "was": "0,279",
+     "became": "0,1839",
+     "picture": "developer-open-items.firefox.keys-049-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     884,
+     "up"
+    ],
+    [
+     1682,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 94,
+   "worst": 26,
+   "focus": [
+    "#oi-two-pass>div:1>a:1",
+    "#oi-variance"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1859
+  },
+  {
+   "key": "#oi-two-pass>div:1>a:1",
+   "name": "§ Variance computation",
+   "sign": "a.lf-oi-ref<lf-open-item.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      723
+     ],
+     "from": 47,
+     "until": null,
+     "by": [
+      0,
+      -1524
+     ],
+     "scrolled": true,
+     "box": [
+      593,
+      -1076.5,
+      128.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-050-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      723
+     ],
+     "from": 723,
+     "until": null,
+     "had": "§ Variance computation",
+     "to": "Variance computation Two-pass variance avoids catastrophic cancellatio",
+     "key": "#oi-variance",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-051-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      723
+     ],
+     "from": 2,
+     "until": null,
+     "was": "0,315",
+     "became": "0,1839",
+     "picture": "developer-open-items.firefox.keys-052-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     818,
+     "up"
+    ],
+    [
+     1596,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 96,
+   "worst": 17,
+   "focus": [
+    "#oi-two-pass>div:1>a:1",
+    "#oi-variance"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1760
+  },
+  {
+   "key": "#oi-two-pass>div:1>a:1",
+   "name": "§ Variance computation",
+   "sign": "a.lf-oi-ref<lf-open-item.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      2,
+      670
+     ],
+     "agent": 148,
+     "from": 39,
+     "until": null,
+     "by": [
+      0,
+      -1524
+     ],
+     "scrolled": true,
+     "box": [
+      593,
+      -1076.5,
+      128.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-053-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      670
+     ],
+     "agent": 148,
+     "from": 670,
+     "until": null,
+     "had": "§ Variance computation",
+     "to": "Variance computation Two-pass variance avoids catastrophic cancellatio",
+     "key": "#oi-variance",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-054-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      2,
+      670
+     ],
+     "agent": 148,
+     "from": 2,
+     "until": null,
+     "was": "0,315",
+     "became": "0,1839",
+     "picture": "developer-open-items.firefox.keys-055-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     239,
+     "agent"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1827,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 108,
+   "worst": 24,
+   "focus": [
+    "#oi-two-pass>div:1>a:1",
+    "#oi-variance"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2005
+  },
+  {
+   "key": "#oi-two-pass>div:1>a:1",
+   "name": "§ Variance computation",
+   "sign": "a.lf-oi-ref<lf-open-item.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      9,
+      714
+     ],
+     "agent": 194,
+     "from": 151,
+     "until": null,
+     "by": [
+      0,
+      -1524
+     ],
+     "scrolled": true,
+     "box": [
+      593,
+      -1076.5,
+      128.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-056-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      9,
+      714
+     ],
+     "agent": 194,
+     "from": 714,
+     "until": null,
+     "had": "§ Variance computation",
+     "to": "Variance computation Two-pass variance avoids catastrophic cancellatio",
+     "key": "#oi-variance",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-057-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      9,
+      714
+     ],
+     "agent": 194,
+     "from": 9,
+     "until": null,
+     "was": "0,315",
+     "became": "0,1839",
+     "picture": "developer-open-items.firefox.keys-058-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     292,
+     "agent"
+    ],
+    [
+     812,
+     "up"
+    ],
+    [
+     1866,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 103,
+   "worst": 38,
+   "focus": [
+    "#oi-two-pass>div:1>a:1",
+    "#oi-variance"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2065
+  },
+  {
+   "key": "#oi-two-pass>div:2>button:2",
+   "name": "Dismiss: Kept two-pass variance for numerical accuracy",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-item.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      676
+     ],
+     "from": 676,
+     "until": null,
+     "had": "Dismiss: Kept two-pass variance for numerical accuracy",
+     "to": "Dismiss: Kept existing retry backoff order",
+     "key": "#oi-retry-order>div:2>button:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-059-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     768,
+     "up"
+    ],
+    [
+     1319,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 13,
+   "focus": [
+    "#oi-two-pass>div:2>button:2",
+    "#oi-retry-order>div:2>button:2"
+   ],
+   "opened": [],
+   "changed": 9,
+   "ms": 1524,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-retry-order>div:2>button:2",
+     "#oi-retry-order>div:2>button:2"
+    ]
+   }
+  },
+  {
+   "key": "#oi-two-pass>div:2>button:2",
+   "name": "Dismiss: Kept two-pass variance for numerical accuracy",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-item.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      19,
+      774
+     ],
+     "from": 774,
+     "until": null,
+     "had": "Dismiss: Kept two-pass variance for numerical accuracy",
+     "to": "Dismiss: Kept existing retry backoff order",
+     "key": "#oi-retry-order>div:2>button:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-060-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     126,
+     "down"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1224,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 18,
+   "focus": [
+    "#oi-two-pass>div:2>button:2",
+    "#oi-retry-order>div:2>button:2"
+   ],
+   "opened": [],
+   "changed": 9,
+   "ms": 1442,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-retry-order>div:2>button:2",
+     "#oi-retry-order>div:2>button:2"
+    ]
+   }
+  },
+  {
+   "key": "#oi-two-pass>div:2>button:2",
+   "name": "Dismiss: Kept two-pass variance for numerical accuracy",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-item.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      15,
+      667
+     ],
+     "agent": 153,
+     "from": 667,
+     "until": null,
+     "had": "Dismiss: Kept two-pass variance for numerical accuracy",
+     "to": "Dismiss: Kept existing retry backoff order",
+     "key": "#oi-retry-order>div:2>button:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-061-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     116,
+     "down"
+    ],
+    [
+     254,
+     "agent"
+    ],
+    [
+     768,
+     "up"
+    ],
+    [
+     1416,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 25,
+   "focus": [
+    "#oi-two-pass>div:2>button:2",
+    "#oi-retry-order>div:2>button:2"
+   ],
+   "opened": [],
+   "changed": 9,
+   "ms": 1582,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-retry-order>div:2>button:2",
+     "#oi-retry-order>div:2>button:2"
+    ]
+   }
+  },
+  {
+   "key": "#oi-two-pass>div:2>button:2",
+   "name": "Dismiss: Kept two-pass variance for numerical accuracy",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-item.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      39,
+      698
+     ],
+     "agent": 187,
+     "from": 698,
+     "until": null,
+     "had": "Dismiss: Kept two-pass variance for numerical accuracy",
+     "to": "Dismiss: Kept existing retry backoff order",
+     "key": "#oi-retry-order>div:2>button:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-062-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action dismiss"
+   ],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     148,
+     "down"
+    ],
+    [
+     296,
+     "agent"
+    ],
+    [
+     807,
+     "up"
+    ],
+    [
+     1475,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 35,
+   "focus": [
+    "#oi-two-pass>div:2>button:2",
+    "#oi-retry-order>div:2>button:2"
+   ],
+   "opened": [],
+   "changed": 9,
+   "ms": 1693,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-retry-order>div:2>button:2",
+     "#oi-retry-order>div:2>button:2"
+    ]
+   }
+  },
+  {
+   "key": "#oi-retry-order>details:1>summary:1",
+   "name": "Why keep it for now",
+   "sign": "summary.<lf-open-item.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     811,
+     "up"
+    ],
+    [
+     1184,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 20,
+   "focus": [
+    "#oi-retry-order>details:1>summary:1",
+    "#oi-retry-order>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1443
+  },
+  {
+   "key": "#oi-retry-order>details:1>summary:1",
+   "name": "Why keep it for now",
+   "sign": "summary.<lf-open-item.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 25,
+     "until": 493,
+     "for": 468,
+     "count": 55,
+     "was": [
+      "349,646.5,8,16.5",
+      "310,810.5,8,16.5",
+      "245,647.5,14,14"
+     ],
+     "became": [
+      "349,616.5,8,16.5",
+      "310,780.5,8,16.5",
+      "245,618,14,14"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "svg.lf-action-symbol.lf-oi-symbol"
+     ],
+     "keys": [
+      "#open-items-proposal>span:2",
+      "#open-items-done>span:2",
+      "#open-items-proposal>span:1>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      349,
+      646.5,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-063-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 25,
+     "until": 493,
+     "for": 468,
+     "count": 1,
+     "was": [
+      "Changing jitter and index rollout in the same release would make latency regressions harder to attribute."
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "p."
+     ],
+     "keys": [
+      "#oi-retry-order>details:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      268,
+      585,
+      586.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-064-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 493,
+     "until": 540,
+     "for": 47,
+     "count": 4,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "95th percentile"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-action-symbol",
+      "lf-age.",
+      "span.lf-oi-answer"
+     ],
+     "keys": [
+      "#open-items>section:6>div:2>div:1>span:3>button:1>svg:1",
+      "#open-items>section:6>div:2>div:1>span:2>lf-age:1",
+      "#open-items>section:6>div:2>div:1>span:2>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      934,
+      910.5,
+      16,
+      16
+     ],
+     "picture": "developer-open-items.firefox.keys-065-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 540,
+     "until": 614,
+     "for": 74,
+     "count": 55,
+     "was": [
+      "349,646.5,8,16.5",
+      "310,810.5,8,16.5",
+      "245,647.5,14,14"
+     ],
+     "became": [
+      "349,616.5,8,16.5",
+      "310,780.5,8,16.5",
+      "245,618,14,14"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "svg.lf-action-symbol.lf-oi-symbol"
+     ],
+     "keys": [
+      "#open-items-proposal>span:2",
+      "#open-items-done>span:2",
+      "#open-items-proposal>span:1>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      349,
+      646.5,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-063-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 540,
+     "until": 614,
+     "for": 74,
+     "count": 1,
+     "was": [
+      "Changing jitter and index rollout in the same release would make latency regressions harder to attribute."
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "p."
+     ],
+     "keys": [
+      "#oi-retry-order>details:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      268,
+      585,
+      586.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-064-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 614,
+     "until": 672,
+     "for": 58,
+     "count": 4,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "95th percentile"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-action-symbol",
+      "lf-age.",
+      "span.lf-oi-answer"
+     ],
+     "keys": [
+      "#open-items>section:6>div:2>div:1>span:3>button:1>svg:1",
+      "#open-items>section:6>div:2>div:1>span:2>lf-age:1",
+      "#open-items>section:6>div:2>div:1>span:2>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      934,
+      910.5,
+      16,
+      16
+     ],
+     "picture": "developer-open-items.firefox.keys-065-words-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 672,
+     "until": 745,
+     "for": 73,
+     "count": 55,
+     "was": [
+      "349,646.5,8,16.5",
+      "310,810.5,8,16.5",
+      "245,647.5,14,14"
+     ],
+     "became": [
+      "349,616.5,8,16.5",
+      "310,780.5,8,16.5",
+      "245,618,14,14"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "span.lf-oi-section-count",
+      "svg.lf-action-symbol.lf-oi-symbol"
+     ],
+     "keys": [
+      "#open-items-proposal>span:2",
+      "#open-items-done>span:2",
+      "#open-items-proposal>span:1>svg:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      349,
+      646.5,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-063-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      2,
+      770
+     ],
+     "from": 672,
+     "until": 745,
+     "for": 73,
+     "count": 1,
+     "was": [
+      "Changing jitter and index rollout in the same release would make latency regressions harder to attribute."
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "p."
+     ],
+     "keys": [
+      "#oi-retry-order>details:1>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      268,
+      585,
+      586.5,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-064-words-return.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 2,
+     "until": 770,
+     "box": [
+      243,
+      588,
+      705,
+      300
+     ],
+     "pixels": 16875,
+     "says": "the picture differs only while the press lasts",
+     "picture": "developer-open-items.firefox.keys-066-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     863,
+     "up"
+    ],
+    [
+     1211,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 27,
+   "focus": [
+    "#oi-retry-order>details:1>summary:1",
+    "#oi-retry-order>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1408
+  },
+  {
+   "key": "#oi-retry-order>details:1>summary:1",
+   "name": "Why keep it for now",
+   "sign": "summary.<lf-open-item.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     748,
+     "up"
+    ],
+    [
+     1344,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 15,
+   "focus": [
+    "#oi-retry-order>details:1>summary:1",
+    "#oi-retry-order>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1495
+  },
+  {
+   "key": "#oi-retry-order>details:1>summary:1",
+   "name": "Why keep it for now",
+   "sign": "summary.<lf-open-item.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1355,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 14,
+   "focus": [
+    "#oi-retry-order>details:1>summary:1",
+    "#oi-retry-order>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1498
+  },
+  {
+   "key": "#open-items>section:6>div:2>div:1>span:3>button:1",
+   "name": "Dismiss: Which latency triggers a rollback?",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-items.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      676
+     ],
+     "from": 676,
+     "until": null,
+     "had": "Dismiss: Which latency triggers a rollback?",
+     "to": "Dismiss: Updated runbook with rollback command",
+     "key": "#oi-docs-note>div:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-067-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action clear"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     768,
+     "up"
+    ],
+    [
+     1187,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 12,
+   "focus": [
+    "#open-items>section:6>div:2>div:1>span:3>button:1",
+    "#oi-docs-note>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 12,
+   "ms": 1385,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-docs-note>div:2>button:1",
+     "#oi-docs-note>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:6>div:2>div:1>span:3>button:1",
+   "name": "Dismiss: Which latency triggers a rollback?",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-items.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      3,
+      752
+     ],
+     "from": 752,
+     "until": null,
+     "had": "Dismiss: Which latency triggers a rollback?",
+     "to": "Dismiss: Updated runbook with rollback command",
+     "key": "#oi-docs-note>div:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-068-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action clear"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     851,
+     "up"
+    ],
+    [
+     1200,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 12,
+   "focus": [
+    "#open-items>section:6>div:2>div:1>span:3>button:1",
+    "#oi-docs-note>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 12,
+   "ms": 1394,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-docs-note>div:2>button:1",
+     "#oi-docs-note>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:6>div:2>div:1>span:3>button:1",
+   "name": "Dismiss: Which latency triggers a rollback?",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-items.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      662
+     ],
+     "agent": 134,
+     "from": 662,
+     "until": null,
+     "had": "Dismiss: Which latency triggers a rollback?",
+     "to": "Dismiss: Updated runbook with rollback command",
+     "key": "#oi-docs-note>div:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-069-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action clear"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     227,
+     "agent"
+    ],
+    [
+     755,
+     "up"
+    ],
+    [
+     1411,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 26,
+   "focus": [
+    "#open-items>section:6>div:2>div:1>span:3>button:1",
+    "#oi-docs-note>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 12,
+   "ms": 1577,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-docs-note>div:2>button:1",
+     "#oi-docs-note>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#open-items>section:6>div:2>div:1>span:3>button:1",
+   "name": "Dismiss: Which latency triggers a rollback?",
+   "sign": "button.lf-symbol-action.lf-oi-symbol-press<lf-open-items.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      13,
+      668
+     ],
+     "agent": 169,
+     "from": 668,
+     "until": null,
+     "had": "Dismiss: Which latency triggers a rollback?",
+     "to": "Dismiss: Updated runbook with rollback command",
+     "key": "#oi-docs-note>div:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-open-items.firefox.keys-070-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action clear"
+   ],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     124,
+     "down"
+    ],
+    [
+     280,
+     "agent"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1431,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 79,
+   "worst": 35,
+   "focus": [
+    "#open-items>section:6>div:2>div:1>span:3>button:1",
+    "#oi-docs-note>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 12,
+   "ms": 1600,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-docs-note>div:2>button:1",
+     "#oi-docs-note>div:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#oi-staff",
+   "name": "Staff only Catch permission edge cases before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      2,
+      705
+     ],
+     "from": 50,
+     "until": 138,
+     "for": 88,
+     "count": 4,
+     "was": [
+      "3",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "4",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker"
+     ],
+     "keys": [
+      "#open-items-done>span:2",
+      "div:1>nav:1>div:1>div:1>span:1>svg:1",
+      "div:1>nav:1>div:1>div:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      310,
+      56,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-071-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      2,
+      705
+     ],
+     "from": 50,
+     "until": null,
+     "by": [
+      0,
+      56
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      472,
+      720,
+      80.5
+     ],
+     "picture": "developer-open-items.firefox.keys-072-aim-moves.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      2,
+      705
+     ],
+     "from": 2,
+     "until": null,
+     "was": "0,1124",
+     "became": "0,1068",
+     "picture": "developer-open-items.firefox.keys-073-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     802,
+     "up"
+    ],
+    [
+     1162,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 64,
+   "worst": 19,
+   "focus": [
+    "#oi-staff>span:2",
+    "#oi-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1355,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-staff>span:2",
+     "#oi-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#oi-staff",
+   "name": "Staff only Catch permission edge cases before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     827,
+     "up"
+    ],
+    [
+     1172,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 28,
+   "focus": [
+    "#oi-staff>span:2",
+    "#oi-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1353
+  },
+  {
+   "key": "#oi-staff",
+   "name": "Staff only Catch permission edge cases before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      2,
+      712
+     ],
+     "agent": 199,
+     "from": 59,
+     "until": 178,
+     "for": 119,
+     "count": 4,
+     "was": [
+      "3",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "4",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker"
+     ],
+     "keys": [
+      "#open-items-done>span:2",
+      "div:1>nav:1>div:1>div:1>span:1>svg:1",
+      "div:1>nav:1>div:1>div:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      310,
+      112,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-074-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      2,
+      712
+     ],
+     "agent": 199,
+     "from": 59,
+     "until": null,
+     "by": [
+      0,
+      56
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      528,
+      720,
+      80.5
+     ],
+     "picture": "developer-open-items.firefox.keys-075-aim-moves.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      2,
+      712
+     ],
+     "agent": 199,
+     "from": 2,
+     "until": null,
+     "was": "0,1068",
+     "became": "0,1012",
+     "picture": "developer-open-items.firefox.keys-076-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     290,
+     "agent"
+    ],
+    [
+     803,
+     "up"
+    ],
+    [
+     1434,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 38,
+   "focus": [
+    "#oi-staff>span:2",
+    "#oi-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1617,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-staff>span:2",
+     "#oi-staff>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#oi-staff",
+   "name": "Staff only Catch permission edge cases before customers can see them.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      32,
+      813
+     ],
+     "agent": 301,
+     "from": 187,
+     "until": 290,
+     "for": 103,
+     "count": 4,
+     "was": [
+      "3",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "4",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-oi-section-count",
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker"
+     ],
+     "keys": [
+      "#open-items-done>span:2",
+      "div:1>nav:1>div:1>div:1>span:1>svg:1",
+      "div:1>nav:1>div:1>div:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      310,
+      167.5,
+      8,
+      16.5
+     ],
+     "picture": "developer-open-items.firefox.keys-077-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      32,
+      813
+     ],
+     "agent": 301,
+     "from": 187,
+     "until": null,
+     "by": [
+      0,
+      56
+     ],
+     "scrolled": true,
+     "box": [
+      240,
+      584,
+      720,
+      80.5
+     ],
+     "picture": "developer-open-items.firefox.keys-078-aim-moves.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      32,
+      813
+     ],
+     "agent": 301,
+     "from": 32,
+     "until": null,
+     "was": "0,1012",
+     "became": "0,956",
+     "picture": "developer-open-items.firefox.keys-079-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     133,
+     "down"
+    ],
+    [
+     402,
+     "agent"
+    ],
+    [
+     914,
+     "up"
+    ],
+    [
+     1552,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 38,
+   "focus": [
+    "#oi-staff>span:2",
+    "#oi-staff>span:2"
+   ],
+   "opened": [],
+   "changed": 24,
+   "ms": 1718,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#oi-staff>span:2",
+     "#oi-staff>span:2"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 544,
+ "reload": [
+  [
+   "#oi-retry-order>details:1",
+   " {open=}",
+   null
+  ],
+  [
+   "#oi-retry-order>details:1>p:1",
+   "Changing jitter and index rollout in the same release would make latency regressions harder to attribute.",
+   null
+  ]
+ ],
+ "controls": 9,
+ "seconds": 79
+}

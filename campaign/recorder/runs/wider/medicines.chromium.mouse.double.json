@@ -1,0 +1,761 @@
+{
+ "page": "medicines",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#pillbox>header:1>nav:1>a:1",
+   "name": "Daniel’s part",
+   "sign": "a.<header.top",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     116,
+     "go"
+    ],
+    [
+     275,
+     "down"
+    ],
+    [
+     360,
+     "up"
+    ],
+    [
+     488,
+     "down"
+    ],
+    [
+     560,
+     "up"
+    ],
+    [
+     1902,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 44,
+   "focus": [
+    "body",
+    "#pillbox-jobs"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2428
+  },
+  {
+   "key": "#pillbox>section:1>p:1>a:1",
+   "name": "4 Birch, any hour",
+   "sign": "a.<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     112,
+     "go"
+    ],
+    [
+     241,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     400,
+     "down"
+    ],
+    [
+     483,
+     "up"
+    ],
+    [
+     1853,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 96,
+   "worst": 52,
+   "focus": [
+    "#pillbox-jobs",
+    "#pillbox-calls"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2289
+  },
+  {
+   "key": "#pillbox-box>div:3>button:1",
+   "name": "Sick Thu & Sat",
+   "sign": "button.time-note<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     277,
+     "down"
+    ],
+    [
+     369,
+     "up"
+    ],
+    [
+     530,
+     "down"
+    ],
+    [
+     603,
+     "up"
+    ],
+    [
+     1043,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 54,
+   "worst": 30,
+   "focus": [
+    "#pillbox-calls",
+    "#pillbox-box>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1452
+  },
+  {
+   "key": "#pillbox-box>ul:1>li:2>button:1",
+   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
+   "sign": "button.name<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action put",
+    "action put"
+   ],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     277,
+     "down"
+    ],
+    [
+     340,
+     "up"
+    ],
+    [
+     662,
+     "down"
+    ],
+    [
+     720,
+     "up"
+    ],
+    [
+     1284,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 34,
+   "focus": [
+    "#pillbox-box>div:3>button:1",
+    "#pillbox-box>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1696
+  },
+  {
+   "key": "#pillbox-box>div:5>button:1",
+   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
+   "sign": "button.well<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     238,
+     "down"
+    ],
+    [
+     312,
+     "up"
+    ],
+    [
+     454,
+     "down"
+    ],
+    [
+     522,
+     "up"
+    ],
+    [
+     934,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 53,
+   "worst": 26,
+   "focus": [
+    "#pillbox-box>ul:1>li:2>button:1",
+    "#pillbox-box>div:5>button:1"
+   ],
+   "opened": [],
+   "changed": 50,
+   "ms": 1287
+  },
+  {
+   "key": "#pillbox>section:3>button:1",
+   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
+   "sign": "button.cup-row<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     246,
+     "down"
+    ],
+    [
+     330,
+     "up"
+    ],
+    [
+     557,
+     "down"
+    ],
+    [
+     630,
+     "up"
+    ],
+    [
+     1074,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 52,
+   "worst": 32,
+   "focus": [
+    "#pillbox-box>div:5>button:1",
+    "#pillbox>section:3>button:1"
+   ],
+   "opened": [],
+   "changed": 65,
+   "ms": 1437
+  },
+  {
+   "key": "#pillbox>nav:1>button:1",
+   "name": "Evening pills Sick Thu & Sat, no pill moved",
+   "sign": "button.choice<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     256,
+     "down"
+    ],
+    [
+     325,
+     "up"
+    ],
+    [
+     497,
+     "down"
+    ],
+    [
+     561,
+     "up"
+    ],
+    [
+     1000,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 29,
+   "focus": [
+    "#pillbox>section:3>button:1",
+    "#pillbox>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 69,
+   "ms": 1354
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+   "name": "Read thread (2)",
+   "sign": "button.whole<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     286,
+     "up"
+    ],
+    [
+     626,
+     "down"
+    ],
+    [
+     758,
+     "up"
+    ],
+    [
+     1156,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 38,
+   "focus": [
+    "#pillbox>nav:1>button:1",
+    "#pillbox-bench"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1499
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+   "name": "Write down what Tom says",
+   "sign": "summary.<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     247,
+     "down"
+    ],
+    [
+     339,
+     "up"
+    ],
+    [
+     452,
+     "down"
+    ],
+    [
+     512,
+     "up"
+    ],
+    [
+     921,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 20,
+   "focus": [
+    "#pillbox-bench",
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1310
+  },
+  {
+   "key": "#pillbox-calls>div:1>article:2>ol:1>li:5>button:1",
+   "name": "They’ll send it",
+   "sign": "button.answer-press<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action renewed",
+    "action renewed"
+   ],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     254,
+     "down"
+    ],
+    [
+     350,
+     "up"
+    ],
+    [
+     551,
+     "down"
+    ],
+    [
+     615,
+     "up"
+    ],
+    [
+     1026,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 20,
+   "focus": [
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+    "#pillbox-calls>div:1>article:2>ol:1>li:5>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1406
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:2>span:2>input:1",
+   "name": "Gabapentin left",
+   "sign": "input:number.<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     256,
+     "down"
+    ],
+    [
+     342,
+     "up"
+    ],
+    [
+     436,
+     "down"
+    ],
+    [
+     503,
+     "up"
+    ],
+    [
+     854,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 30,
+   "focus": [
+    "#pillbox-calls>div:1>article:2>ol:1>li:5>button:1",
+    "#pillbox>section:6>div:1>div:2>div:2>span:2>input:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1168
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "div[slider].collect-line<lf-medicine-week.",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     117,
+     "down"
+    ],
+    [
+     1524,
+     "up"
+    ],
+    [
+     1973,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "div[slider].collect-line<lf-medicine-week.",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     727,
+     "agent"
+    ],
+    [
+     1406,
+     "up"
+    ],
+    [
+     1856,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "div[slider].collect-line<lf-medicine-week.",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     119,
+     "down"
+    ],
+    [
+     886,
+     "agent"
+    ],
+    [
+     1636,
+     "up"
+    ],
+    [
+     2035,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "div[slider].collect-line<lf-medicine-week.",
+   "kind": "slider",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     295,
+     "down"
+    ],
+    [
+     354,
+     "up"
+    ],
+    [
+     441,
+     "down"
+    ],
+    [
+     506,
+     "up"
+    ],
+    [
+     855,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 52,
+   "worst": 13,
+   "focus": [
+    "#pillbox>section:6>div:1>div:2>div:9>div:1",
+    "#pillbox>section:6>div:1>div:2>div:9>div:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1206
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     1334,
+     "up"
+    ],
+    [
+     1759,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     533,
+     "agent"
+    ],
+    [
+     1198,
+     "up"
+    ],
+    [
+     1581,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "marks": [
+    [
+     112,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     580,
+     "agent"
+    ],
+    [
+     1360,
+     "up"
+    ],
+    [
+     1810,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  }
+ ],
+ "errors": [],
+ "elements": 2012,
+ "reload": [],
+ "controls": 12,
+ "seconds": 40
+}

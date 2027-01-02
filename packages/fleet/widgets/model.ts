@@ -66,7 +66,7 @@
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line while something waits on the user there and nothing changed since the agent
- * read it (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * read it (`agentReason`): a turn of its session's, a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -503,16 +503,19 @@ export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder
 export const agentGoals = (value: DataFleetOrder | null | undefined): readonly Goal[] =>
   value?.goals ?? [];
 
-/** The agent's reason for an entry's place, while something waits on the user in it and
- *  `waiting`, what the reader saw there, is what the agent read. */
+/** The agent's reason for an entry's place, while something waits on the user in it,
+ *  `waiting`, what the reader saw there, is what the agent read, and its session has taken
+ *  no turn since. */
 export function agentReason(
-  key: string,
+  { key, waiting, pages }: Pick<RailEntry, "key" | "waiting" | "pages">,
   order: AgentOrder,
-  waiting: Waiting,
 ): string | null {
   const place = order[key];
   const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
-  return place && somethingWaits && !waitingChanged(place.waiting, waiting)
+  return place &&
+    somethingWaits &&
+    stillSaid(place, pages) &&
+    !waitingChanged(place.waiting, waiting)
     ? place.why
     : null;
 }

@@ -352,10 +352,16 @@ test("a session's pages make one entry, standing where its most urgent page woul
   const order = agentOrder({
     goals: [],
     order: [
-      { session: "s1", title: "Prose", why: "One pick", waiting: session.waiting },
+      {
+        session: "s1",
+        title: "Prose",
+        why: "One pick",
+        turn: "turn-1",
+        waiting: session.waiting,
+      },
     ],
   });
-  assert.equal(agentReason("s1", order, session.waiting), "One pick");
+  assert.equal(agentReason(session, order), "One pick");
   const [asked] = railEntries(
     normalizePages(
       pages.map((page) =>
@@ -364,7 +370,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       BASE,
     ),
   );
-  assert.equal(agentReason("s1", order, asked.waiting), null);
+  assert.equal(agentReason(asked, order), null);
 });
 
 test("the summary counts what waits under each goal, in the agent's order", () => {
@@ -760,23 +766,24 @@ test("a row shows the agent's reason until what waits on the user there changes"
         session: page.page_key,
         title: page.title,
         why: "Unblocks the push",
+        turn: "turn-1",
         waiting: read,
       },
     ],
   });
-  assert.equal(agentReason(page.page_key, order, read), "Unblocks the push");
-  // Reading the thread keeps the reason; a new question hides it.
-  assert.equal(
-    agentReason(page.page_key, order, { ...read, unread: [] }),
-    "Unblocks the push",
-  );
-  assert.equal(
-    agentReason(page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
-    null,
-  );
+  const reason = (waiting, turn = "turn-1", key = page.page_key) =>
+    agentReason(
+      { key, waiting: { ...read, ...waiting }, pages: [{ ...page, turn }] },
+      order,
+    );
+  assert.equal(reason(), "Unblocks the push");
+  // Reading the thread keeps the reason; a new question hides it, and so does a turn.
+  assert.equal(reason({ unread: [] }), "Unblocks the push");
+  assert.equal(reason({ questions: ["w:1", "w:2"] }), null);
+  assert.equal(reason({}, "turn-2"), null);
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
-  assert.equal(agentReason(page.page_key, order, { questions: [], unread: [] }), null);
-  assert.equal(agentReason("other", order, read), null);
+  assert.equal(reason({ questions: [], unread: [] }), null);
+  assert.equal(reason({}, "turn-1", "other"), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.
   const [entry] = railEntries([page]);

@@ -2581,8 +2581,7 @@ export const Fleet = Html.component({
           reason:
             !putOff &&
             (band === "new" || band === "needs_attention" || band === "unread")
-              ? (agentReason(entry.key, ranks, entry.waiting) ??
-                waitingTitle(entry.pages))
+              ? (agentReason(entry, ranks) ?? waitingTitle(entry.pages))
               : putOff
                 ? null
                 : leftAs(entry, latest),

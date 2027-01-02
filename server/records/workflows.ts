@@ -6,7 +6,12 @@
  */
 import { Equal } from "effect";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
-import { collection } from "../../browser/runtime/shared/work-status";
+import {
+  collection,
+  ended,
+  on,
+  updateTask,
+} from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
@@ -36,8 +41,9 @@ import {
   type DistributiveOmit,
   type RecordCollection,
   answered,
+  eventReference,
 } from "./work-status";
-import { type UpdateTaskRecord, TaskReading, updateTask } from "./tasks";
+import { type UpdateTaskRecord, TaskReading } from "./tasks";
 import {
   type FoldedThread,
   type ThreadStructure,
@@ -217,14 +223,23 @@ const handedOver = (params: {
         : thread !== null && "id" in subject
           ? (holdingMessage?.get(subject.id) ?? null)
           : null;
-    const record = updateTask(source.id, subject, thread, message, {
-      nextActor: actor,
-      answer,
-      summary:
-        thread === null && source.kind === "action" && !answersQuestion(source)
-          ? source.summary
-          : undefined,
-    });
+    const opened = updateTask(source.id, subject, thread, message);
+    // What the press that gave the work says, by which the user knows it.
+    const text =
+      thread === null && source.kind === "action" && !answersQuestion(source)
+        ? (source.summary ?? null)
+        : null;
+    const record: UpdateTaskRecord = {
+      ...opened,
+      prompt: { ...opened.prompt, text },
+      ...(answer === null
+        ? on(actor)
+        : {
+            ...ended("done"),
+            answer: { value: null, event: eventReference(answer) },
+            delivered: true,
+          }),
+    };
     records.set(source.id, record);
     return record.id;
   };

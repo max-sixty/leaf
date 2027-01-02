@@ -27,6 +27,7 @@ import {
   Schema,
 } from "effect";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
+import { answeredInWords } from "../../browser/runtime/shared/work-status";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, providing, randomHex } from "../platform/util";
@@ -53,7 +54,6 @@ import {
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
-  answeredInWords,
   discussedBy,
   namedQuestion,
   threadTopics,

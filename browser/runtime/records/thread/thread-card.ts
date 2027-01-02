@@ -80,7 +80,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { waitsOnStep } from "../../shared/work-status.js";
+import { answeredInWords, waitsOnStep } from "../../shared/work-status.js";
 import { turns } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -95,7 +95,6 @@ import {
 } from "./messages.js";
 import { drawingLink } from "./message-links.js";
 import { changeResolution } from "./folding.js";
-import { answeredInWords } from "../questions/model.js";
 import {
   threadLeading,
   inHand,

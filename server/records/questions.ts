@@ -6,7 +6,7 @@
  */
 import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
-import { ended, on } from "../../browser/runtime/shared/work-status";
+import { answeredInWords, ended, on } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import { collapse, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
@@ -182,9 +182,6 @@ export const threadTopics = <T extends WorkRecord>(
   }
   return out;
 };
-
-export const answeredInWords = (record: WorkRecord): boolean =>
-  record.source.kind === "message";
 
 const NAMED_QUESTION_CHARS = 120;
 

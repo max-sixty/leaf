@@ -7,14 +7,19 @@
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
-import { isTask, rowList, waitsOnStep } from "../../browser/runtime/shared/work-status";
+import {
+  answeredInWords,
+  isTask,
+  rowList,
+  waitsOnStep,
+} from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, acknowledged } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
-import { answeredInWords, discussedBy, threadTopics } from "./questions";
+import { discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
   ServedCompactActivity,

@@ -23,6 +23,7 @@ export const UNCLAIMED: PagePresence = {
   session_alive: null,
   live_turn: null,
   doing: null,
+  failure: null,
   claim_session: null,
   session_name: null,
   turn: null,

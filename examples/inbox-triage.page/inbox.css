@@ -517,12 +517,12 @@ lf-triage .desk {
 #mail .desk > * + * {
   margin-top: 18px;
 }
-#mail .desk h4 {
+#mail :is(.desk, .thread) h4 {
   color: var(--soft);
   font-size: 12px;
   line-height: 16px;
 }
-#mail .desk > :is(.summary, .to-do, .before) + * {
+#mail .open-mail :is(.summary, .to-do, .before) + * {
   margin-top: 3px;
 }
 lf-triage .gist {

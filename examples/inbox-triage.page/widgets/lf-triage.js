@@ -211,9 +211,8 @@ const atKey = (event) => {
     event.preventDefault();
     event.stopPropagation();
     const each = [...menu.querySelectorAll("button, input")];
-    each
-      .at((each.indexOf(target) + (key === "ArrowDown" ? 1 : -1)) % each.length)
-      ?.focus();
+    const next = each.indexOf(target) + (key === "ArrowDown" ? 1 : -1);
+    Focus.to(each.at(next % each.length), "move");
   }
   if (target.type === "search" && (key === "Enter" || key === "ArrowDown")) {
     event.preventDefault();
@@ -250,7 +249,8 @@ const GROUPS = {
   due: "Due today",
   ready: "Ready to send",
   needs: "Needs you",
-  asked: "Answered",
+  /** What they answered, which is the agent’s turn. */
+  asked: "With",
   back: "Later",
   nothing: "Nothing to do",
   done: "Done",
@@ -683,7 +683,8 @@ const Triage = Html.component({
     const list = found
       ? [
           section("found", "Found", found.map(row)),
-          !found.length && box("p", "none", "No email says that"),
+          !found.length &&
+            box("p", "none", `None of these ${page.mails.length} emails says that`),
           press(
             `Ask ${agent} “${model.search}”`,
             Msg.Said({ text: model.search, mail: null }),
@@ -712,7 +713,7 @@ const Triage = Html.component({
             const rows = groups[key].map((mail) => row({ mail }));
             return section(
               key,
-              name,
+              key === "asked" ? `${name} ${agent}` : name,
               rows,
               key === "nothing" && press("Archive all", Msg.Archived(), "act"),
             );
@@ -828,7 +829,7 @@ const Triage = Html.component({
               })
               .children(
                 h.summary.children(`${each.length - 3} more between`),
-                ...each.slice(2, -1),
+                each.slice(2, -1),
               ),
             each.at(-1),
           ];
@@ -953,6 +954,12 @@ const Triage = Html.component({
       ].filter((day) => day > today);
     const reader = (node) => {
       const mail = page.mails.find((each) => each.node === node);
+      // An email they begin has nothing that came in, so what was said before stands there.
+      const begun = !mail.messages.length;
+      const before = mail.person && [
+        box("h4", "before", "Before"),
+        renderSource(h, mail.person, { attrs: { class: "history" } }),
+      ];
       return renderSource(h, node, {
         attrs: {
           class: "open-mail",
@@ -966,7 +973,7 @@ const Triage = Html.component({
             "div",
             "thread",
             h.h3.key("subject").children(mail.subject || "(no subject)"),
-            thread(mail),
+            begun ? before : thread(mail),
           ),
           part(
             "aside",
@@ -979,9 +986,7 @@ const Triage = Html.component({
             part("div", "answer", kinds(mail), reply(mail)),
             say(mail),
             daysOf(mail).map(agenda),
-            mail.person && box("h4", "before", "Before"),
-            mail.person &&
-              renderSource(h, mail.person, { attrs: { class: "history" } }),
+            !begun && before,
           ),
         ],
       });
@@ -1020,7 +1025,7 @@ const Triage = Html.component({
           .attrs({ id: menu, popover: "auto", class: "lf-popover", role: "group" })
           .children(
             open.put && choice("now", "Bring it back now"),
-            choice("later", "Later today"),
+            choice("later", "Later today").attr("autofocus", ""),
             days.map((day) =>
               choice(
                 day,

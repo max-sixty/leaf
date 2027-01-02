@@ -269,8 +269,10 @@ export function read({ attrs, children, state }, seen, questions) {
     };
   });
   // Everybody the emails name, for who is typed by name alone.
-  const named = every.flatMap(({ messages }) =>
-    messages.flatMap(({ from, to, cc }) => [from, to, cc].flatMap(people)),
+  const named = every.flatMap(({ messages, reply }) =>
+    [...messages, ...(reply ? [reply.head] : [])].flatMap(({ from, to, cc }) =>
+      [from, to, cc].flatMap(people),
+    ),
   );
   /** The address somebody means by `one`, a name or part of one. */
   const knownBy = (one) => {

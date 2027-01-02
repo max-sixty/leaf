@@ -19,8 +19,8 @@
    safety” 3d ago", then "Undone: resolved “Rollout safety” 3d ago"), in
    every tab and after a reload. The age follows the words with no separator, so it
    reads as when the gesture was made, not when the undo was; the notice says
-   "Undone", Leaf's past participle, never "Undid" with its "I" left out (glossary.md,
-   "Reader-facing words"). A thread goes by its name as it stands now, a rewrite
+   "Undone", Leaf's past participle, never "Undid" with its "I" left out
+   (reader-facing-words.md). A thread goes by its name as it stands now, a rewrite
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action goes by the words its
    widget gave it (`summary`), else by its verb's own name. The age is the gesture's own

@@ -89,6 +89,7 @@ import {
 } from "../shared/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
+import { hasUnread } from "../state/thread/model.js";
 import { afterScript } from "../base/rendering.js";
 import {
   type AtomRead,
@@ -127,11 +128,11 @@ type Passage = Readonly<{
   segments: readonly Segment[];
 }>;
 /** What the page marks of its threads: each unresolved thread's passage, by thread in
- *  reading order (readings/resolved-target.js, `readingOrder`), which names the thread a
- *  press on overlapping passages opens and the order a mark's preview lists them in; the
- *  element parts each thread on an element stands on, which wear a contour only for a
- *  moment (the pointer on its row in Threads, the user in it); the surface each such
- *  element draws its contour on; and whether the annotations are hidden. */
+ *  reading order (readings/resolved-target.js, `readingOrder`), in which a mark's
+ *  preview lists them; the element parts each thread on an element stands on, which
+ *  wear a contour only for a moment (the pointer on its row in Threads, the user in
+ *  it); the surface each such element draws its contour on; and whether the annotations
+ *  are hidden. */
 type ThreadMarks = Readonly<{
   passages: ReadonlyMap<string, Passage>;
   parts: ReadonlyMap<string, readonly Element[]>;
@@ -288,14 +289,15 @@ const markIndexAtom = Atom.make((get): MarkIndex => {
 }).pipe(Atom.keepAlive);
 
 // Which thread's passage mark lies under a point, and the piece of it there: of those
-// the point lies in, the first thread's in reading order, which a press opens; and
-// every thread marking the character under the point, in reading order, which the mark
-// previews. The element under the point is the platform's hit test
-// (`elementFromPointAcross`), so the chrome over the page's words holds no mark. A
-// passage's piece is found by the character under the point: the caret lookup names a
-// text node and an offset, one or two characters' boxes say whether the point is over
-// the one before or after it, and that text node's pieces say which cover that
-// character, so a point past the end of a line's words is on none of them. So a pointer
+// the point lies in, the one a press opens, which is the first in reading order with
+// something `unread`, else the one after the thread the user is in, so a press
+// repeated goes round them, else the first; and every thread marking the character under
+// the point, in reading order, which the mark previews. The element under the point is the
+// platform's hit test (`elementFromPointAcross`), so the chrome over the page's words
+// holds no mark. A passage's piece is found by the character under the point: the caret
+// lookup names a text node and an offset, one or two characters' boxes say whether the
+// point is over the one before or after it, and that text node's pieces say which cover
+// that character, so a point past the end of a line's words is on none of them. So a pointer
 // move reads no mark's geometry, and what it reads besides grows only with the marks in
 // that one text node (root AGENTS.md, "Responsiveness"), where the platform's own
 // `highlightsFromPoint` walks every range a highlight holds (browser/browser-support.md,
@@ -303,6 +305,7 @@ const markIndexAtom = Atom.make((get): MarkIndex => {
 // under: an unseen passage shows no hand and opens nothing.
 function markHit(
   { hidden, inText, roots }: MarkIndex,
+  unread: (id: string) => boolean,
   x: number,
   y: number,
   under: Element | null = elementFromPointAcross(x, y),
@@ -314,8 +317,10 @@ function markHit(
   for (const at of [caret.offset, caret.offset - 1]) {
     if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
     const alike = pieces.filter(({ start, end }) => start <= at && at < end);
-    const [first] = alike;
-    return first ? { id: first.id, where: first.where, alike } : null;
+    const here = currentLocationThreadId();
+    const next = alike.findIndex(({ id }) => id === here) + 1;
+    const opens = alike.find(({ id }) => unread(id)) ?? alike[next] ?? alike[0];
+    return opens ? { id: opens.id, where: opens.where, alike } : null;
   }
   return null;
 }
@@ -415,6 +420,8 @@ const threadRow = (id: string) => {
 export const commentMarksLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const unread = (id: string) =>
+      hasUnread(threadNamed(id, registry.get(threadStateAtom)));
     const margin = yield* Margin;
     const reading = () => registry.get(markReadingAtom);
     // The thread the row or the margin control holding an element opens.
@@ -654,7 +661,7 @@ export const commentMarksLayer = Layer.effectDiscard(
           return last;
         const at = pointerAt();
         const under = elementFromPointAcross(at.x, at.y);
-        const hit = markHit(registry.get(markIndexAtom), at.x, at.y, under);
+        const hit = markHit(registry.get(markIndexAtom), unread, at.x, at.y, under);
         // Words a control or a titled element holds are that element's to read.
         if (userAimed) pointMark(aimableAt(under) ? null : hit, at);
         else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
@@ -736,7 +743,7 @@ export const commentMarksLayer = Layer.effectDiscard(
 
     // The page's click, which means what it lands on (`click`, which answers Design
     // mode's itself): a plain press on marked words opens their thread, the
-    // first of them in reading order (`markHit`), where the user is, without travel.
+    // one of several that `markHit` picks, where the user is, without travel.
     // Marked words may stand in a working control or editing region, whose native
     // click keeps its meaning over the mark. So does a click a widget took, which it
     // says by preventing the click's default (extending-leaf.md, "Focus, step
@@ -766,7 +773,7 @@ export const commentMarksLayer = Layer.effectDiscard(
       const at = pressIsKeyboardActivation(event)
         ? { x: event.clientX, y: event.clientY }
         : pointerAt();
-      const hit = markHit(registry.get(markIndexAtom), at.x, at.y);
+      const hit = markHit(registry.get(markIndexAtom), unread, at.x, at.y);
       if (!hit) return;
       void threadActions.open(hit.id, { travel: false });
     };

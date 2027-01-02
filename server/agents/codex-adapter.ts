@@ -36,19 +36,14 @@ import { isRunningLeaf, installProvenance } from "../source/layer";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
-import { makeCodexDialog } from "./codex-dialog";
+import { makeCodexObserver } from "./codex-observer";
 import { Delivery, deliveryPointerXml, type DeliveryPayload } from "./delivery";
-import {
-  detachedEnvOverlay,
-  Harnesses,
-  type HarnessInstance,
-  serializeHarnessArg,
-} from "./harnesses/index";
+import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isQueueHeld, isTurnOpen, turnIdOf } from "./sessions";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
@@ -186,6 +181,9 @@ export const makeOffers = (
       ...(transcript !== undefined ? { transcript_path: transcript } : {}),
     });
 
+    // The prompt that ends the hold hands over what waits, through its hook.
+    if (isQueueHeld(observed)) return false;
+
     const payload = yield* waitingDelivery(sessionId);
     const latest = yield* sessions.readLifecycle(sessionId);
     if (payload === null) return false;
@@ -227,8 +225,10 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
       "run",
       "--codex-path",
       codexPath,
-      "--harness",
-      serializeHarnessArg(harness),
+      "--session",
+      harness.session,
+      "--agent",
+      harness.agent,
     ],
     what: "Codex delivery",
     cwd: home.root,
@@ -333,10 +333,10 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
 
 /**
  * Run the long-lived Codex delivery adapter loop, superseding any earlier wait
- * lease with adapter provenance, tracking terminal dialogs, and offering
- * waiting deliveries between turns. Retires as soon as no live claims remain,
- * rechecking once after releasing `.wait` so a concurrent claim-first start
- * cannot miss a retiring adapter.
+ * lease with adapter provenance, tracking terminal dialogs, offering waiting
+ * deliveries between turns, and ending the session once Codex unloads its thread.
+ * Retires as soon as no live claims remain, rechecking once after releasing `.wait`
+ * so a concurrent claim-first start cannot miss a retiring adapter.
  */
 export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   harness: HarnessInstance,
@@ -361,6 +361,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
+  const fileLock = yield* FileLock;
   const leases = yield* Leases;
   const home = yield* StateHome;
   const sessions = yield* Sessions;
@@ -383,7 +384,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       let waitLease = yield* leases
         .supersede(waitPath, leaseMeta)
         .pipe(Scope.provide(watch));
-      const dialog = yield* makeCodexDialog(harness.session);
+      const observer = yield* makeCodexObserver(harness.session);
 
       if (options?.onReady !== undefined) {
         yield* options.onReady();
@@ -489,17 +490,28 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (pass.value === "resumed") continue;
 
         const turnOpen = isTurnOpen(yield* sessions.readLifecycle(harness.session));
-        if (turnOpen) {
-          yield* sessions.noteDialog(harness.session, yield* dialog.shown);
-        } else {
-          yield* dialog.close;
-          yield* sessions.noteDialog(harness.session, false);
-        }
+        yield* sessions.noteDialog(
+          harness.session,
+          turnOpen && (yield* observer.dialogShown),
+        );
 
         if (pass.value === "quiet") {
-          yield* feed.awaitChange(
-            turnOpen ? TURN_CHECK_INTERVAL : REVIVAL_CHECK_INTERVAL,
+          const unloaded = yield* Effect.raceFirst(
+            feed
+              .awaitChange(turnOpen ? TURN_CHECK_INTERVAL : REVIVAL_CHECK_INTERVAL)
+              .pipe(Effect.as(false)),
+            observer.unloaded.pipe(Effect.as(true)),
           );
+          const owner = unloaded
+            ? (yield* sessions.readLifecycle(harness.session))?.owner
+            : undefined;
+          // The user may have opened the thread again since.
+          if (
+            owner?.kind === "codex-thread" &&
+            !(yield* fileLock.probeHeld(owner.lockPath))
+          ) {
+            yield* sessions.endSession(harness.session);
+          }
         }
       }
     }),

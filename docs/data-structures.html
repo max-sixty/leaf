@@ -123,9 +123,10 @@
           ><lf-toc id="served-contents"></lf-toc>
           <lf-dial id="served-dial">
             <p id="served-lede" class="gist">
-              A page's document carries its first state, and <code>GET /api/state</code>
-              returns the current one. The definitions below cover the types nested in
-              it and what the page's other endpoints return.
+              A page's document carries its first state. <code>GET /api/state</code>
+              returns the current state or the changes since the last one. The
+              definitions below cover the types nested in it and what the page's other
+              endpoints return.
               <code>leaf page state</code>
               prints selected fields from the same state.
             </p>
@@ -155,9 +156,9 @@
           ><p id="interactions-lede">
             The browser posts what it observed in the user's tab, such as DOM events, to
             the page's server, which keeps a diagnostic trace,
-            <code>observations.jsonl</code>. The trace leaves out what the user typed,
-            pasted or selected unless their settings hold
-            <code>full_trace = true</code>. Nothing in the page's state is read from it.
+            <code>observations.jsonl</code>. Browser interaction rows omit what you
+            type, paste or select unless you set <code>full_trace = true</code>. Nothing
+            in the page's state is read from it.
           </p>
           <div class="schema-list" data-schemas="interactions"></div></lf-tab
       ></lf-tabs>

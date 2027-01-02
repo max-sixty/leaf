@@ -661,7 +661,9 @@
           </p>
           <p id="access-bridge">
             The sandbox bridge and Antigravity’s side panel also listen, on
-            <code>127.0.0.1</code>, and so does each page check while it runs.
+            <code>127.0.0.1</code>, and so does each page check while it runs. Each
+            session’s page server also listens on a separate <code>127.0.0.1</code> port
+            for commands and hooks from Leaf itself, protected by its own token.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
@@ -731,8 +733,8 @@
           </table>
         </div>
         <p id="hooks-what">
-          Each hook runs a <code>leaf</code> command, which hands the agent what you did
-          on its pages, or exits if the session has no page. The agent waits for it.
+          Hooks deliver your input, keep track of the session and start the processes
+          Leaf needs. The agent waits for foreground hooks.
           <a
             class="source"
             href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
@@ -740,20 +742,20 @@
           >
         </p>
         <details id="hooks-more">
-          <summary>Limits, Pi and a setting Leaf changes</summary>
-          <p id="hooks-time">
-            The agent waits at most 20 seconds for a hook, and less at the session’s
-            end. Part of Claude Code’s comment watcher is a background hook, which can
-            run for a week. In a Codex session with no page, Leaf keeps a small record
-            of the session and deletes it when the session ends.
-          </p>
+          <summary>Limits, plan mode, Pi and a setting Leaf changes</summary>
           <p id="hooks-plan-mode">
             In Claude Code’s plan mode, a hook lets Claude write a page’s
             <code>index.html</code> in Leaf’s own pages directory. Once Claude asks to
-            leave plan mode, a hook runs beside its question until you answer, and sends
-            the plan back if you press <em>Send it back</em> on its page. Only you can
-            approve it, in the terminal. Once you do, Leaf has Claude take that question
-            off the page.
+            leave plan mode, the hook runs beside that question until you answer, and
+            sends the plan back if you press <em>Send it back</em> on its page. Only you
+            can approve it, in the terminal. Once you do, Leaf has Claude take that
+            question off the page.
+          </p>
+          <p id="hooks-time">
+            The agent waits at most 20 seconds for other foreground hooks, and less at
+            the session’s end. Part of Claude Code’s comment watcher is a background
+            hook, which can run for a week. In a Codex session with no page, Leaf keeps
+            a small record of the session and deletes it when the session ends.
           </p>
           <p id="hooks-pi">
             Pi’s extension
@@ -901,8 +903,9 @@
           </p>
           <p id="trace-kept">
             With <code>full_trace = true</code> in <code>config.toml</code> the record
-            also keeps the words you type, paste and select, except in password and card
-            fields, and Leaf deletes nothing.
+            also keeps the words you type, paste and select, except in password fields
+            and fields marked as a card number, security code or one-time code, and Leaf
+            deletes nothing.
           </p>
           <p id="page-recording">
             An open page also keeps at least the last half minute of what it drew and of
@@ -913,7 +916,7 @@
               href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/recorder.ts"
               >recorder.ts</a
             >. It stays in the tab unless you press Download there. The file holds the
-            whole page and what you typed, except in password and card fields.
+            whole page and what you typed, except in those same fields.
           </p>
           <p id="config-keys">
             Leaf reads <code>config.toml</code> and never writes it. The other settings

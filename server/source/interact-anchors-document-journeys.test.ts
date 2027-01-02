@@ -580,7 +580,7 @@ describe("Static document, version, and page-state journeys", () => {
         const files = {
           "page/app.js": "window.result = 1;",
           "page/style.css": "main { color: rebeccapurple; }",
-          "page/widgets/lf-options.js": "export function upgrade() {}",
+          "page/widgets/lf-options.js": "export default null;",
         };
         yield* J.writeFiles(c.pageDir, files);
         const head =
@@ -618,7 +618,7 @@ describe("Static document, version, and page-state journeys", () => {
         const patches = [
           { "page/app.js": "window.result = 2;" },
           {
-            "page/widgets/lf-options.js": "export function upgrade() { return true; }",
+            "page/widgets/lf-options.js": "export default true;",
           },
         ];
         for (const patch of patches) {

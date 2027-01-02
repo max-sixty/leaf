@@ -819,6 +819,39 @@ test(
   },
 );
 
+test("on a phone, Find goes to what a page Fleet doesn't list once said", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 402, height: 714 });
+  // Fleet's server knows each page a server stands for, and this one goes unlisted, as a
+  // page does once its server has ended.
+  await serve(
+    leafPage(
+      "Wrapping up",
+      `<h1>Wrapping up</h1>${"<p>Landed.</p>".repeat(80)}<h2 id="edge">The panel's edge is gray</h2>`,
+    ),
+    { lifetime: "persistent" },
+  );
+  const fleet = await serve(FLEET, {
+    packages: ["ui", "fleet"],
+    reading: false,
+    lifetime: "persistent",
+  });
+  await listPages(page, sessionPages({ "Cut the film": {} }));
+  await openPage(page, fleet.baseUrl);
+  await page.locator(".lf-fleet-ribbon-trigger").click();
+  await page.getByRole("button", { name: "Find a page" }).click();
+  await page.getByRole("searchbox", { name: "Find a page" }).fill("edge of the panel");
+  const row = page.locator("lf-fleet .lf-fleet-list .lf-fleet-row");
+  await expect(row).toHaveText(/^Wrapping up.*The panel's edge is gray$/);
+  await row.click();
+  const shown = page.locator(".lf-fleet-frame:not([inert])").contentFrame();
+  await expect(
+    shown.getByRole("heading", { name: "The panel's edge" }),
+  ).toBeInViewport();
+});
+
 // An iPhone's browser goes on naming what had focus in the page before the tap.
 const frameUnnamed = () => {
   if (window !== window.top) return;

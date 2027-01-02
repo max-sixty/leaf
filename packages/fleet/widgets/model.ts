@@ -35,8 +35,12 @@
  * user. A session that leaves the listing keeps its row too, reading "Gone" (`withGone`),
  * so the × of the next one stays under the pointer as those already ended go. A new entry
  * is the exception: it places at once, at the end of its group until the agent ranks it,
- * since holding it would hide it. A filter shows the entries it
- * matches in that same order.
+ * since holding it would hide it.
+ *
+ * What the user types in Find is a search, so its rows leave that order for one list,
+ * best match first (`Result`), of this machine's pages by all they have said, ended ones
+ * too (`server/pages/find.ts`). What only Fleet's own rows say, as a harness's name,
+ * follows.
  *
  * New leads the list, whatever it is grouped by: the sessions the user started from New
  * session, latest first, from the press until they have opened a page of each (the
@@ -623,39 +627,35 @@ export function parkedPages(
   );
 }
 
-function pageMatches(page: FleetPage, needle: string): boolean {
-  return (
-    page.title.toLowerCase().includes(needle) ||
-    (page.session_name ?? "").toLowerCase().includes(needle) ||
-    page.repo.toLowerCase().includes(needle) ||
-    page.worktree.toLowerCase().includes(needle) ||
-    page.agent.toLowerCase().includes(needle) ||
-    page.standing?.text.toLowerCase().includes(needle) ||
-    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
-    page.unread_threads.some((thread) =>
-      (thread.title ?? "").toLowerCase().includes(needle),
-    )
-  );
-}
-
 /** A page a search found, and the entry holding it where Fleet lists it: a page whose
  *  server has ended has none. */
 export type Result = Readonly<{ page: FoundPage; entry: RailEntry | null }>;
 
-/** The entries a filter's words match, in their title, how they stand or any of their
- *  pages. */
+/** What only Fleet says of an entry: its row's words, and the names a row leaves out. */
+const entryText = (entry: RailEntry, order: AgentOrder): string =>
+  [
+    ...[entry.title, entry.standing.text, order[entry.key]?.why],
+    ...entry.pages.flatMap((page) => [
+      ...[page.title, page.session_name, page.agent, page.standing?.text],
+      repoLocation(page.session_cwd),
+      ...page.questions.map(({ title }) => title),
+      ...page.unread_threads.map(({ title }) => title),
+    ]),
+  ]
+    .join("\n")
+    .toLowerCase();
+
+/** The entries Fleet says all of a search's words of, in any order. */
 function filterEntries(
   entries: readonly RailEntry[],
   query: string,
+  order: AgentOrder,
 ): readonly RailEntry[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return entries;
-  return entries.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(needle) ||
-      entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)),
-  );
+  const words = query.toLowerCase().split(/\s+/);
+  return entries.filter((entry) => {
+    const text = entryText(entry, order);
+    return words.every((word) => text.includes(word));
+  });
 }
 
 function filterRequests(
@@ -810,7 +810,7 @@ export function buildRailSections(
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterEntries(entries, options.search);
+  const filtered = filterEntries(entries, options.search, options.agentOrder);
   const requests = filterRequests(options.requests, options.search).filter((request) =>
     requestJoins(request, heldRequests),
   );

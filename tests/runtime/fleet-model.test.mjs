@@ -485,6 +485,7 @@ test("an answer given in the summary stands until the list has it, and no longer
 const OPTIONS = {
   group: "attention",
   search: "",
+  found: [],
   parked: {},
   requests: [],
   heldRequests: null,
@@ -760,10 +761,15 @@ test("a new row places at once; another move waits while the move is held", () =
   );
   // Quiet is folded, and still draws `b`, which has come to need the user.
   assert.deepEqual(railRows(heldSections), ["a", "c", "b"]);
-  // A filter shows the rows it matches where they stand.
+  // Words typed into Find match what a row says, whatever band it stands in.
   assert.deepEqual(
     sections(next, held.order, {}, "page one").map((s) => [s.id, keys(s)]),
-    [["needs_attention", ["a"]]],
+    [["found", ["a"]]],
+  );
+  const placed = { c: { why: "Umlaut fix merged" } };
+  assert.deepEqual(
+    sections(next, held.order, placed, "merged umlaut").map((s) => [s.id, keys(s)]),
+    [["found", ["c"]]],
   );
 
   // `a` is held above its band, which its row draws muted; `b` waits below its own.
@@ -1322,10 +1328,23 @@ test("a request stands from its press until it is settled, and a launch until it
   // The filter reads a request's words, and what opens from the rows is what stands in
   // them: an answered request, then the pages a band shows.
   assert.deepEqual(sections({ search: "codex" }), [
-    ["New", undefined, ["Reword the docs"]],
-    ["Quiet", 1, ["Codex port"]],
+    ["", undefined, ["Reword the docs", "Codex port"]],
   ]);
   assert.deepEqual(railRows(drawn({ search: "codex" })), ["q"]);
+  // Pages found by what they say come first, best match first, an ended one among them,
+  // and a row found both ways stands once.
+  const found = ["ended", "q", "p"].map((page_key) => ({ page_key }));
+  const [{ results, entries }] = drawn({ search: "codex", found });
+  assert.deepEqual(
+    results.map(({ page, entry }) => [page.page_key, entry?.title ?? null]),
+    [
+      ["ended", null],
+      ["q", "Codex port"],
+      ["p", "Importer"],
+    ],
+  );
+  assert.deepEqual(entries, []);
+  assert.deepEqual(railRows(drawn({ search: "codex", found })), ["ended", "q", "p"]);
   assert.deepEqual(railRows(drawn()), ["r1", "p"]);
 });
 

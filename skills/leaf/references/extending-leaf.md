@@ -277,6 +277,12 @@ before the widget's `reads` are bound.
   takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
   `choices` (or `null` to take the answer back) and the offer's `reading`. That page
   records it as a press there. If it refuses, the Command fails with words to show.
+- **Pages by what they say**: `FindPages.make({ query })` gives this machine's pages, ended
+  ones too, whose titles, text or threads hold or ever held the query's words, best match
+  first (`FoundPage` in `browser/types/contract.ts`). Its `passage` is the one to show and
+  the `target` or `thread` to link to. An ended page isn't in `LivePages`:
+  `OpenFoundPage.make({ page })` serves it again and gives its address, until the next is
+  opened.
 
 When incoming updates to a live reading or bound input would shift what the user is
 reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. It emits

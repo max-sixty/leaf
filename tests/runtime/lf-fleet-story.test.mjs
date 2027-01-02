@@ -20,7 +20,9 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import {
   Announce,
   AnswerQuestion,
+  FindPages,
   Focus,
+  OpenFoundPage,
   RecordAction,
   OpenThread,
   PrimaryThreadView,
@@ -45,6 +47,14 @@ import { playTest, sceneTest, storyTest } from "./effect-test.mjs";
 const NOW = "2026-12-30T19:00:00.000Z";
 const FOUR_MIN_AGO = "2026-12-30T18:56:00.000Z";
 const PROMPT = "Fix the flaky bench test";
+
+const foundPage = (page_key, { title = "Cut the film", passage } = {}) => ({
+  ...{ page_key, title, ts: FOUR_MIN_AGO, missing: 0 },
+  passage: {
+    ...{ voice: "page", text: "the \u0001film\u0002", ts: null },
+    ...{ target: null, thread: null, ...passage },
+  },
+});
 
 const rawPage = (
   key,
@@ -400,7 +410,7 @@ test("New session guards unavailable launch, records launch on send, reopens on 
   // reopens on `"refused"`, and stays closed on `"unrecorded"` / `"admitted"`.
   storyTest(Fleet, fleetProps(), (s) => {
     setupFleet(s);
-    s.send({ _tag: "SetSearch", query: "no such page" }).expectNone();
+    s.send({ _tag: "SetSearch", query: "no such page" }).resolve(FindPages, []);
     s.send({ _tag: "OpenComposer" }).expectNone();
     s.send({ _tag: "SendLaunch", prompt: PROMPT, attempt: "req-1" });
     resolveCmd(s, "Fleet.dateLaunch", {
@@ -1113,13 +1123,15 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     // Filter matches unpaged session by harness name.
     s.click(HtmlLocator.role("button", { name: "Find a page" }));
     resolveCmd(s, "Fleet.focusSearch", Component.noop);
+    s.resolve(FindPages, []);
     const search = HtmlLocator.role("searchbox", { name: "Find a page" });
-    s.type(search, "Claude Code");
+    s.type(search, "Claude Code").resolve(FindPages, []);
+    s.expect(Locator.text("Nothing matches.")).toHaveCount(0);
     s.expect(Locator.text("restart-nudge-sessions", { exact: false })).toExist();
     s.expect(Locator.text("Count the visitors", { exact: false })).toHaveCount(0);
 
     // Filter "count" stays intact when AskForPage runs, and focus stays on the row.
-    s.type(search, "count");
+    s.type(search, "count").resolve(FindPages, []);
     const askBtn = HtmlLocator.role("button", { name: "Ask for a page" });
     s.click(askBtn).resolve(Focus, Component.noop);
     resolveDateRequest(s, {
@@ -1905,6 +1917,48 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
 
+test("Find shows what the server finds, best match first, and opens it where its words stand", () => {
+  const [live, ended] = ["a", "b"].map((letter) => letter.repeat(32));
+  const pages = fleetPages(rawPage(live, "Cut the film"));
+  const rows = Locator.className("lf-fleet-row");
+  sceneTest(Fleet, fleetProps(), (s) => {
+    setupFleetScene(s, { pages });
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
+    const search = HtmlLocator.role("searchbox", { name: "Find a page" });
+
+    // Words typed while a search is out wait for its answer, and only the last are sent.
+    s.keepPending(FindPages).type(search, "ed");
+    s.keepPending(FindPages).type(search, "edge");
+    s.expect(Locator.text("Searching…")).toExist();
+    s.resolve(FindPages.make({ query: "" }), []);
+    s.expect(Locator.text("Searching…")).toExist();
+    const passage = { voice: "user", thread: "t1", text: "a \u0001edge\u0002 in gray" };
+    s.resolve(FindPages.make({ query: "edge" }), [
+      foundPage(ended, { title: "Wrapping up", passage }),
+      foundPage(live, { passage: { target: "s2" } }),
+    ]);
+    const wrapping = HtmlLocator.role("button", { name: /edge in gray/ });
+    s.expect(
+      Locator.inside(wrapping, Locator.className("lf-fleet-passage")),
+    ).toHaveText("You: a edge in gray");
+    s.expect(rows).toHaveCount(2);
+
+    // Fleet's server serves the ended page again, and Fleet shows it.
+    s.click(wrapping);
+    s.resolve(OpenFoundPage.make({ page: ended }), "http://127.0.0.1:41009/b/");
+    s.expect(wrapping).toHaveAttribute("aria-current", "page");
+
+    // One it can't serve says so, and leaves the user where they were.
+    s.click(wrapping);
+    s.fail(OpenFoundPage, { message: "That page is gone" });
+    s.expectExact(
+      Announce.make({ words: "Not opened: That page is gone", shown: true }),
+    ).resolve(Announce, Component.noop);
+    s.expect(wrapping).toHaveAttribute("aria-current", "page");
+  });
+});
+
 test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition invariants", () => {
   const p1 = "a".repeat(32);
   const p2 = "b".repeat(32);
@@ -1951,6 +2005,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       [HtmlCommand.Focus, { success: () => [{ found: true }] }],
       [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
       [RecordAction, { success: () => ["admitted", "refused", "unrecorded"] }],
+      [FindPages, { success: () => [[], [foundPage(p2)]] }],
       [{ name: "Fleet.focusSearch" }, { success: () => [Component.noop] }],
       [
         { name: "Fleet.dateLaunch" },

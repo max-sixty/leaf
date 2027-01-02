@@ -3,7 +3,7 @@ import { Schema } from "../../../../../vendor/effect-ui.js";
 declare const StopMarkSchema: Schema.Struct<{
     readonly mark: Schema.Literals<readonly ["user", "thread", "draft", "settled", "plain"]>;
     readonly unread: Schema.Boolean;
-    readonly working: Schema.Boolean;
+    readonly step: Schema.NullOr<Schema.Number>;
     readonly label: Schema.optional<Schema.Codec<import("../shared/inline.js").Inline, import("../shared/inline.js").Inline, never, never>>;
 }>;
 export type StopMark = typeof StopMarkSchema.Type;

@@ -176,7 +176,7 @@ import {
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../readings/focus-return.js";
-import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
@@ -777,6 +777,7 @@ export class History extends Context.Service<History, HistoryService>()(
       function beginRestoration(
         record: EntryRecord | null,
         since: number,
+        fallback: () => Element | null = () => null,
       ): Restoration {
         restoring?.abort();
         let ended = false;
@@ -785,7 +786,7 @@ export class History extends Context.Service<History, HistoryService>()(
         // what the restoration owes both read.
         let idle = 0;
         const count = () => entryInputCount() - idle;
-        const intent = retainUserIntent({ count, since });
+        const intent = retainUserIntent({ count, since, fallback });
         const moved = () => count() !== since;
         const stands = () => !ended && !moved();
         const restoration: Restoration = {
@@ -961,7 +962,13 @@ export class History extends Context.Service<History, HistoryService>()(
               if (!writing || event.navigationType !== "replace") restoring?.abort();
               if (event.navigationType === "traverse") {
                 const stepSignal = AbortSignal.any([event.signal, scopeSignal]);
-                const applied = traversalApplied(stepSignal);
+                // What holds focus as the browser applies the step is its move and not the
+                // user's, so the return goes on from there. Focus the page's own code then
+                // moves ends the return.
+                let given: Element | null = null;
+                const applied = traversalApplied(stepSignal, () => {
+                  given = deepFocus();
+                });
                 const traverse = (restoration: Restoration) => async () => {
                   const { intent: mayReturn, record } = restoration;
                   // A traversal taken while the page still starts returns once it has presented.
@@ -991,6 +998,16 @@ export class History extends Context.Service<History, HistoryService>()(
                   await applied;
                   if (!mayReturn()) return;
                   holdPlace();
+                  // WebKit scrolls to the element once more, in a task the placement above queued
+                  // (WebKit 27.2), so the frame that undoes it comes after a later task. The user's
+                  // return, next, can end this intent as it lands them in the thread or list.
+                  if (record) {
+                    await new Promise<void>((resolve) =>
+                      setTimeout(() => nextFrame(() => resolve())),
+                    );
+                    if (!mayReturn()) return;
+                    holdPlace();
+                  }
                   // The thread view opens or goes once the page stands where the entry left it, so a
                   // card takes its side against the page the user returns to: opened against the page
                   // they leave, it stood below its words and over them once the page moved back.
@@ -998,13 +1015,6 @@ export class History extends Context.Service<History, HistoryService>()(
                   // revealing the fragment can put away the panel's view of the very thread the
                   // entry names.
                   await claimAndReturn(url, record, mayReturn);
-                  if (!mayReturn() || !record) return;
-                  // WebKit scrolls to the element once more, in a task the placement above queued
-                  // (WebKit 27.2), so the frame that undoes it comes after a later task.
-                  await new Promise<void>((resolve) =>
-                    setTimeout(() => nextFrame(() => resolve())),
-                  );
-                  if (mayReturn()) holdPlace();
                 };
                 // The return reads the user's intent once the step has committed, from where
                 // that leaves them: a layer that belongs to the place the step leaves closes as
@@ -1016,7 +1026,11 @@ export class History extends Context.Service<History, HistoryService>()(
                   const record = (event.destination.getState() ??
                     window.navigation.currentEntry?.getState() ??
                     null) as EntryRecord | null;
-                  const restoration = beginRestoration(record, entryInputCount());
+                  const restoration = beginRestoration(
+                    record,
+                    entryInputCount(),
+                    () => given,
+                  );
                   return nextHost.returnUnder(restoration.intent, () =>
                     restoration.run(traverse(restoration)),
                   );
@@ -1101,17 +1115,15 @@ function holdReadingBlock(intent: UserIntent) {
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every
 // engine fires as it applies a same-document traversal, or when the traversal is
-// aborted. Firefox restores the entry's saved offset just after that `popstate`, in
-// the same task, so the rendering update is the first point past it that comes
-// before the next paint.
-function traversalApplied(signal: AbortSignal): Promise<void> {
+// aborted. `onApply` runs in that `popstate`, before the page hears it. Firefox restores
+// the entry's saved offset just after that `popstate`, in the same task, so the rendering
+// update is the first point past it that comes before the next paint.
+function traversalApplied(signal: AbortSignal, onApply: () => void): Promise<void> {
   const applied = new Promise<void>((resolve) =>
     addEventListener(
       "popstate",
       () => {
-        const given = deepFocus();
-        // The browser's move, not the user's, so a return still under way goes on.
-        if (given) passOn(document.body, given);
+        onApply();
         nextRender(() => resolve());
       },
       { capture: true, once: true, signal },

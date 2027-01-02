@@ -487,8 +487,8 @@ lf-trace-bookmark {
 .lf-trace-moment-number {
   display: grid;
   place-items: center;
-  min-inline-size: 22px;
-  block-size: 22px;
+  min-inline-size: 1.375rem;
+  block-size: 1.375rem;
   box-sizing: border-box;
   border: 1px solid var(--lf-rule);
   border-radius: calc(var(--lf-r) / 2);

@@ -220,7 +220,7 @@ ${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the 
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it, and anything asked for that the session's tools can't do, such as telling someone, which the answer will say.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;

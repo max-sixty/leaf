@@ -43,6 +43,10 @@ variants:
     metadata:
       scenario: steer-running
       purpose: A message that changes a command the session is running.
+  tell-someone:
+    metadata:
+      scenario: tell-someone
+      purpose: A message asking in part for what the session has no tool to do, which the line doesn't promise.
   # The claude-code journey's `fork-busy` question (`leaf-dev journey run
   # claude-code`), asked just after the session has added a card to the page's
   # source and ended its turn.

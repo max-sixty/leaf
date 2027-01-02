@@ -16,8 +16,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "wait_ack_codex": 329,
     },
     "fork_prompts_static_chars": {
-      "line_fork_idle": 998,
-      "line_fork_running": 1059,
+      "line_fork_idle": 1108,
+      "line_fork_running": 1169,
       "summary_fork": 2104,
       "turn_end_check_static_without_page_text": 6214,
     },
@@ -810,7 +810,7 @@ The conversation above ends where the session last sent it to the model. The who
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it, and anything asked for that the session's tools can't do, such as telling someone, which the answer will say.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -823,7 +823,7 @@ The session is running a tool now, which the conversation above doesn't show, an
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it, and anything asked for that the session's tools can't do, such as telling someone, which the answer will say.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",

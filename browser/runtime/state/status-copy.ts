@@ -43,7 +43,6 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
-  callLeftOut?: Said | null;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -355,7 +354,7 @@ export function pageStatus(
       : state.publication
         ? ["Lost the connection — reconnecting", ""]
         : cutOff(get)
-          ? ["You’re offline", "This page catches up once you’re back online."]
+          ? ["You’re offline", "This page catches up once you’re back online.", sending]
           : LOOPBACK.has(location.hostname)
             ? [
                 `Page offline — ${agent} or your connection stopped`,
@@ -452,13 +451,6 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
-    // Where the words name the call to allow or ask for, which a phone's line cuts: what
-    // they say without it, for a seat beside one that says them whole.
-    callLeftOut: activity.refused
-      ? refusedInAgent(agent)
-      : activity.step?.call
-        ? waitsInAgent(agent)
-        : null,
     actionableWork,
   };
 }
@@ -572,7 +564,6 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
-    callLeftOut: status.callLeftOut ?? null,
     adds,
     age,
   });

@@ -33,7 +33,7 @@ import { Console, Effect, Layer } from "effect";
 import { Command } from "effect/cli";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
-import { shellQuote } from "../../../server/platform/util.ts";
+import { shellJoin, shellQuote } from "../../../server/platform/util.ts";
 import { StateHome } from "../../../server/storage/state-home.ts";
 import { asUserError, tryAsync, tryUser, userError } from "../lib/errors.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
@@ -61,9 +61,7 @@ const status = Effect.fn("setup.status")(function* (
   const envPrefix = Object.entries(options?.env ?? {}).map(
     ([key, value]) => `${key}=${value ? shellQuote(value) : ""}`,
   );
-  yield* Console.log(
-    `$ ${[...envPrefix, ...[command, ...args].map(shellQuote)].join(" ")}`,
-  );
+  yield* Console.log(`$ ${[...envPrefix, shellJoin(command, ...args)].join(" ")}`);
   return yield* runInherited(
     command,
     args,
@@ -82,7 +80,7 @@ const run = Effect.fn("setup.run")(function* (
   const code = yield* status(command, args);
   if (code !== 0)
     return yield* userError(
-      `${[command, ...args].map(shellQuote).join(" ")} exited with status ${code}`,
+      `${shellJoin(command, ...args)} exited with status ${code}`,
     );
 });
 

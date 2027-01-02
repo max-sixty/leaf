@@ -16,7 +16,6 @@ import {
   Layer,
   Path,
   type PlatformError,
-  Struct,
 } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
@@ -53,7 +52,9 @@ import {
 const AGENT_VARIABLE = "LEAF_AGENT";
 const utf8Encoder = new TextEncoder();
 
-const ENVIRONMENT_HARNESSES = Struct.keys(HARNESS_ENV);
+const ENVIRONMENT_HARNESSES = Object.keys(
+  HARNESS_ENV,
+) as ReadonlyArray<EnvironmentHarnessName>;
 
 const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
   "claude-code": CLAUDE_CODE_SPEC,

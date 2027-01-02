@@ -29,6 +29,8 @@
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
  * capability; it grants no access to its parent page.
+ * Opened any other way than in a frame of one of the site's own pages, the address
+ * answers with a link to the page that made the sample (`showsSampleAlone`).
  * Accepted browser events start their agent task in the already-selected user
  * container without holding the browser acknowledgement open. A page fault reported
  * from a passive session is the published page failing, so the edge logs it for the
@@ -115,10 +117,12 @@ import {
   releaseCookie,
   releaseOrigin,
   sampleHeaders,
+  samplePlaceholder,
   sampleTarget,
   sessionCookie,
   sessionFromCookie,
   sessionReference,
+  showsSampleAlone,
   sourceOf,
 } from "./routing";
 import { runWorker, WorkerEnv, type Env } from "./services";
@@ -1424,6 +1428,17 @@ const handleEdgeFetch = (
           status: 204,
           headers: sampleCorsHeaders(request.headers),
         });
+      }
+      if (showsSampleAlone(request.headers)) {
+        const headers = sampleHeaders(
+          request.headers,
+          new Headers({
+            "Cache-Control": "no-store",
+            "Content-Type": "text/html; charset=utf-8",
+          }),
+        );
+        const root = Object.hasOwn(own.pages, sample.root) ? sample.root : "/";
+        return new Response(samplePlaceholder(root), { headers });
       }
       const maybeId = yield* Effect.option(
         Effect.try(() => env.PAGES.idFromString(sample.objectId)),

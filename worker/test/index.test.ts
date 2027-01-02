@@ -4626,6 +4626,39 @@ describe("two versions answering while an upload spreads", () => {
     }
   });
 
+  it("shows a live sample only inside the page that made it", async () => {
+    const env = deploy(RELEASE);
+    const sampled = vi.fn(async () => new Response("<!doctype html>the sample"));
+    env.PAGES = {
+      idFromString: (name: string) => name,
+      get: () => ({ fetch: sampled }),
+    } as never;
+    const inside = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+    const words = async (headers: Record<string, string>, path = "") =>
+      (await ask(env, path + inside, headers)).text();
+    const frame = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" };
+
+    for (const alone of [
+      { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" },
+      { ...frame, "Sec-Fetch-Site": "cross-site" },
+      { Accept: "text/html,*/*;q=0.8" },
+    ])
+      expect(await words(alone)).toContain('<a href="/examples/triage-board/"');
+    expect(await words({ Accept: "text/html" }, "/no-such-page")).toContain(
+      '<a href="/"',
+    );
+    expect(sampled).not.toHaveBeenCalled();
+
+    const framed = { ...frame, "Sec-Fetch-Site": "same-origin" };
+    expect(await words(framed)).toContain("the sample");
+    const answer = await ask(env, inside, framed);
+    expect(answer.headers.get("Content-Security-Policy")).toBe(
+      `${SAMPLE_POLICY}; frame-ancestors 'self'`,
+    );
+    // What the sample's own page asks for, and the placeholder's script in its frame.
+    expect(await words({ "Sec-Fetch-Mode": "cors" })).toContain("the sample");
+  });
+
   it("opens a live sample in a reader's page without moving the tab on", async () => {
     const sample = `/examples/triage-board/api/samples/${"04".repeat(16)}`;
     const object = vi.fn(async (_request: Request) =>

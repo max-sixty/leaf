@@ -3,7 +3,7 @@
 
    A thread that fits lands whole. A longer one lands its reply area, Send and Resolve
    with it, or the focused control alone where the editor is too tall for both. A reply
-   row pinned to its scroller's foot (the panel card's) reads as
+   row pinned to its scroller's foot, as a chat's is (surfaces.css), reads as
    shown wherever the transcript stands, so a landing on it lands the thread's end
    instead. The margin card's reply stands outside its transcript scroll and a reply
    landing reveals that transcript's end directly. The row is not declared a cover of
@@ -72,7 +72,7 @@ const replyRowOf = (held: Element, control: Element) => {
   const row = control.closest(SAY_ROW);
   return row && ownSayRow(held, row) ? row : null;
 };
-// A reply row pinned to its scroller's foot (a panel card's) stands in the band
+// A reply row pinned to its scroller's foot (a chat's) stands in the band
 // while the thread's end lies below it, so aiming a scroll at it moves nothing: its place
 // in the transcript is the thread's end. Pinned is the row itself stuck, which includes
 // the row standing on its foot line at the thread's very end (dom/geometry.js, `stuckBox`).
@@ -361,8 +361,8 @@ export function landAnswer(held: Element, answer: Element | null) {
 // controls in the band, and the words just above it where they were beside it. A row in
 // flow grows downward, so the words above stay put and only its foot can leave the band,
 // which the landing brings back. A pinned row keeps its foot and grows upward: into the
-// room between it and the words above it first (the panel card's, standing at the list's
-// foot), then over those words, so the transcript moves by the part of the growth that
+// room between it and the words above it first, then over those
+// words, so the transcript moves by the part of the growth that
 // now covers them. A row that shrinks uncovers words and moves none. The cover is read now
 // and the row's growth from its height, since only the user's words change a row's
 // height: a scroll or a reply arriving between keystrokes moves the cover and must not be

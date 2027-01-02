@@ -58,16 +58,6 @@
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
 
-   On a surface with its own scroller, once the card has fitted any pending answer against the transcript's settled height, a single new
-   last row (message or working face) unfolds from collapsed height (`unfoldBlock`,
-   dom/motion.js) when the scroller does not overflow (`scrollLimit <= 0.5`), New reply
-   is not waiting, the paint is not revealing held news, and reading is continuous
-   (`readingIsContinuous()`). When the scroller overflows or New reply is waiting, the
-   unfold is dropped and any reply-row shrink animation is cancelled so scroll position
-   moves one way. In-flow page seats (no `scroller`) draw arrivals and clear their reply
-   box at settled height immediately so scroll anchoring and window-foot send landings
-   hold the page still.
-
    Two jumps stand over that box, presses that take it to the messages' start or end
    (thread-view.js, `jump`), each shown by its container's rules while some of the messages stand
    past its edge (surfaces.css), as chat apps float one at a conversation's foot. A

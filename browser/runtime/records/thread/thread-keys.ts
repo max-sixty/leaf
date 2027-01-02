@@ -10,7 +10,7 @@
    the agent's latest reply, which opens its reactions (`reactsScope`). A surface
    that draws the thread's head and reply apart, as the floating panel does, reports the
    thread's own commands itself and names the messages' scope on its own elements
-   (card.ts, `PANEL_MESSAGES_SCOPE`).
+   (landing.ts, `PANEL_MESSAGES_SCOPE`).
 
    A drawing also names the question the user in it is in (`threadQuestion`): the one
    the thread asks now (`askedQuestion`), else the open one it is about, so the question's

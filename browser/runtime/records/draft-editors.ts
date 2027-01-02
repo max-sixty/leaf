@@ -3,11 +3,9 @@
 
    One context has one shared generation. Views follow it through `draftAtom` (or `Draft`
    for packages) and register their live field or Resume-writing target through
-   `registerDraftEditor` (or `Draft.register`). Ordinary disconnected inputs retire their
-   registration. Retained reply editors keep mirroring through candidate detachment; their
-   presentation owner disposes the registration when removal commits.
+   `registerDraftEditor` (or `Draft.register`), until the view that draws it lets it go.
 
-   An editor belongs to its existing draft subscription. A root editor has the context's
+   A root editor has the context's
    one current connected destination; reply mirrors use the current Thread route
    instead. Revision continuity carries words, generation, caret and local scroll under
    that identity. It restores only the same active generation and only after the
@@ -312,8 +310,8 @@ export function standsAtDraft(ctx: string, get: AtomRead = readAtom) {
 }
 export const closeDraft = (ctx: string) => draftDestination(ctx)?.close?.();
 
-// A subscription owns its editor's context and lifetime. A context's root editor is
-// the box it is written in directly, which takes the caret back after a revision.
+// A context's root editor is the box it is written in directly, which takes the caret
+// back after a revision.
 // Replies explicitly declare mirrors and land through their thread owner.
 // A revision carries mechanical editing, never another copy of the draft's words.
 export function captureDraftEditing(at: Element | null = focused(readAtom)) {

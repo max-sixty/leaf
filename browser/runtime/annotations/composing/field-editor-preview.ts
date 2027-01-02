@@ -23,21 +23,21 @@ import {
   ViewPlugin,
   WidgetType,
 } from "/vendor/codemirror.esm.js";
-import { hangColumns } from "../../lib/syntax-tokens.js";
+import { hangColumns } from "../../shared/code-hang.js";
 import {
   formulaElement,
   formulasReady,
   hasFormulaClass,
   loadFormulas,
 } from "../../shared/formulas.js";
-import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement, renderInlineMarkdown } from "../../shared/markdown.js";
-import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
+  arrived,
   codeRows,
   container,
   eachLine,
   indentation,
+  options,
   type Placement,
   type Reading,
   reading,
@@ -61,8 +61,10 @@ export const DRAWN = new Set([
   "ordered_list_open",
   "list_item_open",
   "fence",
+  "code_block",
   "hr",
   "text",
+  "hardbreak",
   "code_inline",
   "em_open",
   "strong_open",
@@ -85,14 +87,19 @@ const unseen = Decoration.mark({
   class: "lf-md-unseen",
   attributes: { "aria-hidden": "true" },
 });
-// A container's marker in its source, a quote's `>` or an item's bullet or number, and
-// the run of them that opens a line (`decorate`), which holds the room kept at its end.
-const unseenMarker = (kind: "quote" | "item") =>
+// A container's marker in its source, a quote's `>`, an item's bullet or number or the
+// spaces that indent a later line, and the run of them that opens a line (`decorate`),
+// which holds the room kept at its end.
+const unseenMarker = (kind: "quote" | "item" | "indent") =>
   Decoration.mark({
     class: `lf-md-marker lf-md-${kind}-marker lf-md-unseen`,
     attributes: { "aria-hidden": "true" },
   });
-const unseenMarkers = { quote: unseenMarker("quote"), item: unseenMarker("item") };
+const unseenMarkers = {
+  quote: unseenMarker("quote"),
+  item: unseenMarker("item"),
+  indent: unseenMarker("indent"),
+};
 const shownQuoteMarker = Decoration.mark({
   class: "lf-md-marker lf-md-quote-marker lf-md-mark",
 });
@@ -117,9 +124,17 @@ const cellFaces = {
   center: cellFace("center"),
   right: cellFace("right"),
 } as const;
-// A row's source in one line across the table: a cell of no width, whose words run on over
-// the cells after it. The delimiter row's stands there always, unseen until the caret comes.
-const rowSource = Decoration.mark({ class: "lf-md-row-source", inclusive: true });
+// A row's source in one line across the table: a cell of no width (`rowRoom`), whose words
+// run on over the cells after it. The delimiter row's stands there always, unseen until the
+// caret comes. The cell stays at the table's near edge as a table too wide for the box
+// scrolls. The source starts after it (`inclusiveStart`), since of two marks on one range,
+// CodeMirror draws the later to start inside the other.
+const rowRoom = Decoration.mark({ class: "lf-md-row-room", inclusive: true });
+const rowSource = Decoration.mark({
+  class: "lf-md-row-source",
+  inclusiveStart: false,
+  inclusiveEnd: true,
+});
 // Those cells, unseen, each a line of `cells`. They keep the table's columns as wide as
 // they were drawn and the row at least as tall, so showing its source moves no other row.
 // A caret stop beside them (`cm-widgetBuffer`) would stand in the table as one more cell.
@@ -137,6 +152,7 @@ class DrawnCells extends WidgetType {
     return other.cells === this.cells && other.faces === this.faces;
   }
   toDOM(view: EditorView) {
+    const { leaves, picture } = view.state.facet(options);
     const row = document.createElement("span");
     row.className = "lf-md-drawn-cells";
     row.setAttribute("aria-hidden", "true");
@@ -145,10 +161,10 @@ class DrawnCells extends WidgetType {
       const drawn = document.createElement("template");
       drawn.innerHTML = renderInlineMarkdown(source);
       for (const link of drawn.content.querySelectorAll("a"))
-        if (opensElsewhere(link.href)) link.part.add("lf-external-mark");
+        if (leaves(link.href)) link.part.add("lf-external-mark");
       for (const image of drawn.content.querySelectorAll("img"))
         image.replaceWith(
-          new Picture(image.getAttribute("src") ?? "", image.alt).toDOM(view),
+          new Picture(picture(image.getAttribute("src") ?? ""), image.alt).toDOM(view),
         );
       const cell = document.createElement("span");
       cell.className = faces[column] ?? "";
@@ -229,15 +245,14 @@ const INLINE: Readonly<Partial<Record<string, Decoration>>> = {
 
 // A picture's syntax, while the caret is away, is the picture the message shows for it,
 // from the source the parser resolved, a reference's included, at the address the
-// renderer gives page media (records/page-markdown.js, `pageLinks`). A press on it puts the
-// caret in its source.
+// editor's owner gives it (`options`). A press on it puts the caret in its source.
 class Picture extends WidgetType {
   declare src: string;
   declare alt: string;
 
   constructor(src: string, alt: string) {
     super();
-    this.src = isCanonicalMediaUrl(src) ? scopedMediaUrl(src) : src;
+    this.src = src;
     this.alt = alt;
   }
   eq(other: Picture) {
@@ -359,6 +374,7 @@ const isDisplayFormula = (token: Placement["token"]) =>
 
 // The draft's decorations, and the boxes its quotes and list items stand in.
 function decorate(state: EditorState, { placed, items }: Reading) {
+  const { leaves, picture } = state.facet(options);
   const out: Range<Decoration>[] = [];
   const blocks: Range<Decoration>[] = [];
   const runs: Range<Decoration>[] = [];
@@ -392,7 +408,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
   type Marker = {
     from: number;
     to: number;
-    kind: "quote" | "item";
+    kind: "quote" | "item" | "indent";
     level: number;
     line: number;
   };
@@ -402,6 +418,11 @@ function decorate(state: EditorState, { placed, items }: Reading) {
     const line = opening.get(marker.line);
     if (line) line.push(marker);
     else opening.set(marker.line, [marker]);
+  };
+  // The spaces that indent a line inside a quote or an item. They belong to no one
+  // container, so no container's marker stands outside them (`level`).
+  const indent = (line: number, from: number, to: number) => {
+    if (from < to) open({ from, to, kind: "indent", level: Infinity, line });
   };
   // The containers, and what an item's box wears.
   const held: {
@@ -503,7 +524,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       else if (token.type === "link_open" && typeof token.lfSource?.url === "string") {
         if (
           !reveals(state, words[1], words[1]) &&
-          opensElsewhere(token.lfSource.url) &&
+          leaves(token.lfSource.url) &&
           linkHasWords(placedIndex, words[1])
         ) {
           const last = Math.max(words[0], state.doc.lineAt(words[1]).from);
@@ -525,7 +546,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // stays drawn after it, so reaching the source adds its line and takes no
       // picture away from the page.
       if (said !== "" || state.doc.sliceString(from, to).includes("\n")) continue;
-      const widget = new Picture(String(token.attrGet("src")), token.content);
+      const widget = new Picture(picture(String(token.attrGet("src"))), token.content);
       // In a table's cell it stands before the position after its source, so it
       // stays in that cell when the next one starts there, since anything outside
       // every cell stands in the grid as a cell of its own.
@@ -546,17 +567,23 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         );
     } else if (token.type === "paragraph_open") {
       if (showsSpaces(token)) preserveSpacesUntil = to;
-      else
-        eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
+      eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
     } else if (isBlockPlacement(placement, "heading_open")) {
       // Each heading's line names its level, whose size a field that edits a
-      // body in place draws it at (text-field.js).
-      out.push(line(`lf-md-heading lf-md-${token.tag}`).range(from));
-      leads.push([from, token.level]);
+      // body in place draws it at (text-field.js). One underlined with `=` or `-` may run
+      // over several lines, and its underline is a line below them.
+      const face = line(`lf-md-heading lf-md-${token.tag}`);
+      const underlined = !token.markup.startsWith("#");
+      const words = underlined ? state.doc.lineAt(placement.markers[0][0]).from : to;
+      eachLine(state.doc, from, words, (each) => {
+        out.push(face.range(each.from));
+        leads.push([each.from, token.level]);
+      });
       // The `#`s that open it show only while the caret is in them, as an item's bullet
-      // does, so reaching its words moves none of them.
+      // does, so reaching its words moves none of them. What closes it shows from its end
+      // too, so the user sees what Backspace takes.
       placement.markers.forEach(([a, b], at) =>
-        add(a, b, reveals(state, a, b, at > 0) ? dim : hide),
+        add(a, b, reveals(state, a, b, underlined || at > 0) ? dim : hide),
       );
     } else if (token.type === "hr") {
       // A rule is the line the message draws, its source on it, unseen while the
@@ -568,7 +595,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       const marks = start + indentation(state.doc.sliceString(start, rule.to));
       add(start, marks, hide);
       add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
-    } else if (isBlockPlacement(placement, "fence")) {
+    } else if (token.type === "fence" || token.type === "code_block") {
       eachLine(state.doc, from, to, (each) => whole.add(each.from));
       if (
         isDisplayFormula(token) &&
@@ -588,18 +615,23 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // The code's reading ends each line it holds with a break, except a last line the
       // draft's end ends, and holds none for a fence with no code. An end no fence line
       // stands for takes the padding on the code's own line.
-      const { markers } = placement;
-      // Words on the opening line are the code's first line (shared/markdown.js,
-      // `fence_words`), which then takes the padding its fence line stood for.
-      const { body, opening, inline, first: opened } = codeRows(state, placement);
+      const markers = placement.markers ?? [];
+      const { body, first: opened } = codeRows(state, placement);
+      // While the caret is in it, the block shows both its fence lines' marks, and one that
+      // isn't closed has no bottom, or it would seem to end in a line the caret can't
+      // reach. Those lines stand for the message's code padding, and the padding keeps its
+      // room with no line in it, so nothing moves.
+      const shown = reveals(state, from, end);
+      const unclosed = shown && markers.length === 1;
       eachLine(state.doc, from, to, (each) => {
         const first = each.from <= from;
         const last = each.to + 1 >= to;
         const ends = [
           first ? " lf-md-code-first" : "",
-          first && inline ? " lf-md-code-pad-start" : "",
+          first && !markers.length ? " lf-md-code-pad-start" : "",
           last ? " lf-md-code-last" : "",
           last && markers.length < 2 ? " lf-md-code-pad-end" : "",
+          last && unclosed ? " lf-md-code-unclosed" : "",
         ].join("");
         const kept = body[each.number - opened];
         // A code line's rows hang from its indent, as the sent block's do
@@ -609,7 +641,6 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           Decoration.line({
             class: `lf-md-code-block${ends}`,
             attributes: {
-              "data-lf-pre-line": "",
               style: `--lf-code-hang: ${hangColumns(kept ?? "", state.tabSize)}`,
             },
           }).range(each.from),
@@ -617,16 +648,13 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         if (kept === undefined) return;
         const start = after(each.from, token.level);
         const lead = indentation(state.doc.sliceString(start, each.to));
-        add(start, start + lead - indentation(kept), hide);
+        const code = start + lead - indentation(kept);
+        // Outside every item and quote, the spaces that make a line code show while the
+        // caret is among them, as those before a paragraph's words do (below).
+        if (token.level > 0) indent(each.from, start, code);
+        else if (!reveals(state, start, code)) add(start, code, hide);
       });
-      // A fence's lines stand for the message's code padding, and each shows its
-      // marks while the caret is on it. Marks with code beside them hide as a code
-      // span's do, standing the code under the line below.
-      for (const [a, b] of markers) {
-        const fence = state.doc.lineAt(a);
-        const away = inline && fence.from === opening.from ? hide : unseen;
-        add(a, b, reveals(state, fence.from, fence.to) ? dim : away);
-      }
+      for (const [a, b] of markers) add(a, b, shown ? dim : unseen);
     } else if (token.type === "table_open") {
       // A table is a box around its rows (`box`), each row a line, laid out as the
       // message's table is. The row the caret is in shows its source in one line, as wide
@@ -648,7 +676,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         ).range(rule.from),
       );
       leads.push([rule.from, token.level]);
-      runs.push(rowSource.range(rule.from, rule.to));
+      runs.push(rowRoom.range(rule.from, rule.to), rowSource.range(rule.from, rule.to));
       add(after(rule.from, token.level), rule.to, shown ? dim : unseen);
     } else if (isBlockPlacement(placement, "tr_open") && table && from < table.to) {
       // A row's cells are the source between its `|`s the renderer's split found
@@ -681,7 +709,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
             side: 1,
           }).range(row.to),
         );
-        runs.push(rowSource.range(row.from, row.to));
+        runs.push(rowRoom.range(row.from, row.to), rowSource.range(row.from, row.to));
         for (const [a, b] of spans) {
           if (pipe(a - 1)) add(a - 1, a, dim);
           if (b === spans.at(-1)?.[1] && pipe(b)) add(b, b + 1, dim);
@@ -734,9 +762,8 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       }
     } else if (item && isBlockPlacement(placement, "list_item_open")) {
       const { depth, number, end: stop } = item;
-      // An item's later lines stand under its words, their indent hidden as the
-      // message drops it, and never revealed, so the words don't jump as the caret
-      // arrives: a paragraph's whole indent, and in code what the code's reading drops
+      // An item's later lines stand under its words, their indent in the gap beside them
+      // (`indent`): a paragraph's whole indent, and in code what the code's reading drops
       // (above). A nested item, read after its parent, takes its own lines.
       const head = state.doc.lineAt(from);
       const [at, end] = placement.markers[0];
@@ -800,10 +827,11 @@ function decorate(state: EditorState, { placed, items }: Reading) {
     part(to);
   }
   // The spaces that lead a line, after its containers' markers, the message drops: an
-  // item's indent on its later lines, and the spaces before a heading's words, a
-  // quote's marker, or a paragraph's words in either (`showsSpaces`). They stay hidden, never revealed, so the
-  // words don't jump as the caret arrives or leaves, but on a line drawn as typed. A
-  // nested item's own line keeps its indent in its marker.
+  // item's indent on its later lines, and those before a paragraph's words, a heading's or
+  // a quote's marker. Inside an item or a quote they stand in the gap beside the words, as
+  // a marker does, so the caret goes through them and moves no word. Outside, where there
+  // is no gap, they are hidden but while the caret is among them, since a fourth makes the
+  // line code. A nested item's own line keeps its indent in its marker.
   const indents = new Set();
   for (const [from, level] of leads) {
     if (typed(from, level)) continue;
@@ -812,8 +840,9 @@ function decorate(state: EditorState, { placed, items }: Reading) {
     if (indents.has(start)) continue;
     if (opening.get(from)?.some((m) => m.kind === "item" && m.from === start)) continue;
     indents.add(start);
-    const { to } = state.doc.lineAt(from);
-    add(start, start + indentation(state.doc.sliceString(start, to)), hide);
+    const end = start + indentation(state.sliceDoc(start, state.doc.lineAt(from).to));
+    if (level > 0) indent(from, start, end);
+    else if (!reveals(state, start, end)) add(start, end, hide);
   }
   // The markers that open a line stand, in order, in the insets of the containers they
   // open, right to left from the line's words, unseen while the caret is away, so
@@ -835,7 +864,8 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         continue;
       }
       const run = groups.at(-1);
-      if (run && marker.from === run.at(-1)!.to) run.push(marker);
+      if (marker.kind !== "indent" && run && marker.from === run.at(-1)!.to)
+        run.push(marker);
       else groups.push([marker]);
     }
     const unmarked = around
@@ -979,7 +1009,9 @@ export const livePreview = StateField.define<Drawn>({
       !held ||
       button === false ||
       tr.effects.some((effect) => effect.is(formulasLoaded)) ||
-      tr.state.field(reading) !== tr.startState.field(reading)
+      tr.docChanged ||
+      tr.state.facet(options) !== tr.startState.facet(options) ||
+      tr.state.field(arrived, false) !== tr.startState.field(arrived, false)
     )
       return { ...decorate(tr.state, tr.state.field(reading)), pressed };
     return pressed === drawn.pressed ? drawn : { ...drawn, pressed };

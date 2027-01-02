@@ -65,7 +65,9 @@
    *
    * The chip is inline text opening with a zero-width space, which stays on the name's
    * line and takes the margin with it, so a chip that wraps starts at the name's edge. Its
-   * own no-break spaces pad it, since an inline box's padding would stay behind too. */
+   * own no-break spaces pad it, since an inline box's padding would stay behind too. So
+   * do the rounded corners at its start; `box-decoration-break: clone` would give them
+   * back, and indent the wrapped chip by the margin. */
   .lf-recommended::after {
     content: "\200b\a0\a0recommended\a0\a0";
     margin-inline-start: 0.85em;
@@ -74,6 +76,41 @@
     background: var(--lf-accent-tint);
     color: var(--lf-accent);
     font: var(--lf-font-small);
+  }
+  /* Round a name on a button, or on a radio drawn as one (controls.css,
+   * `--lf-radio-group`), the chip would take more room than the name, so a notch stands
+   * under the name and takes none. The word shows in a tooltip as the user points at the
+   * button (readings/title-tips.ts), and a listener hears it in the button's name. The
+   * maintainer chose the notch over a star, a thumb, a dotted line, bold type and the word
+   * beside the setting's name. The chip stays on paper, which has no tooltip, and on a
+   * button that wears the class itself, which leaves the notch no name to stand under. */
+  @media screen {
+    button {
+      --lf-recommended: notch;
+    }
+    @container style(--lf-recommended: notch) {
+      .lf-recommended:not(button, label) {
+        position: relative;
+
+        &::after {
+          content: "" / " recommended";
+          position: absolute;
+          inset-block-start: calc(100% + 1px);
+          inset-inline-start: calc(50% - 4.5px);
+          inline-size: 9px;
+          block-size: 4.5px;
+          margin: 0;
+          padding: 0;
+          border-radius: 0;
+          background: var(--lf-accent);
+          clip-path: polygon(50% 0, 100% 100%, 0 100%);
+
+          @media (forced-colors: active) {
+            background: ButtonText;
+          }
+        }
+      }
+    }
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the

@@ -82,7 +82,7 @@
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
- * agent's window. That a session is working is said by the turning ring before its name alone,
+ * agent's window. That a session is working is said by the mark before its name alone,
  * and the count looks the same either way (the maintainer's pick, 24 Dec 2026, over a
  * paler count).
  * A number that counted unread threads whenever nothing waited on the user would keep
@@ -357,7 +357,7 @@ const leafSaid = (
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
 export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus | null {
-  const { state, reason, intervention, detail, ts } = activity;
+  const { state, reason, intervention, detail, doing, ts } = activity;
   if (state === "stalled") {
     return intervention === "nudge"
       ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
@@ -368,8 +368,9 @@ export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus 
           : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
-  return detail
-    ? { mark: "running", text: detail, voice: "agent", dated: false, ts }
+  const { text, since } = doing ?? { text: detail, since: ts };
+  return text
+    ? { mark: "running", text, voice: "agent", dated: false, ts: since }
     : leafSaid("running", "Working", ts);
 }
 

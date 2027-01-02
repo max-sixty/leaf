@@ -378,12 +378,14 @@ export async function wordPoint(
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Grant clipboard read/write permissions on Chromium; Firefox allows async clipboard via
- *  `FIREFOX_PREFS` and rejects Chromium's permission names. */
+/** Let a test read the clipboard. Firefox allows it through `FIREFOX_PREFS` and rejects
+ *  the others' permission names, and WebKit has none for writing. */
 export async function allowClipboard(context: BrowserContext): Promise<void> {
-  if (context.browser()?.browserType().name() === "chromium") {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  }
+  const engine = context.browser()?.browserType().name();
+  if (engine === "firefox") return;
+  await context.grantPermissions(
+    engine === "webkit" ? ["clipboard-read"] : ["clipboard-read", "clipboard-write"],
+  );
 }
 
 /** Press `control`, or run `press`, wait for `control` to hear the copy settle, and
@@ -704,7 +706,8 @@ export async function goToVersions(page: Page): Promise<Locator> {
   return page.locator(panelView("versions"));
 }
 
-/** Mark what changed since `version`, or since the previous version, through Versions. */
+/** Mark what changed since `version`, or since the previous version, through Versions,
+ *  and put the list away. */
 export async function compareWith(page: Page, version?: number): Promise<void> {
   const versions = await goToVersions(page);
   const press =
@@ -714,6 +717,9 @@ export async function compareWith(page: Page, version?: number): Promise<void> {
           name: new RegExp(`\\b(?:Compare with|Hide changes since) v${version}( |,|$)`),
         });
   await press.click();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+V");
+  await panelSettled(page, false);
 }
 
 /** Open the anchored comment box on a passage as a user does (triple-click + `c`). */

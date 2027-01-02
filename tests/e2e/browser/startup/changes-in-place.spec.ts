@@ -309,7 +309,7 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   await expect(changeBars(page)).toHaveCount(0);
 });
 
-test("versions controls changes navigation, Escape unwind, and latest target", async ({
+test("Versions stays open over Compare and Hide, Escape unwinds it, and its rows travel", async ({
   page,
   serve,
 }) => {
@@ -364,10 +364,21 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
     "Hide changes",
   );
 
-  await pressKeys(page, "g", "Shift+V");
+  // The list stays over each press, which the row then says, and keeps the user there.
   const hideV2 = page.getByRole("button", { name: "Hide changes since v2" });
   await expect(hideV2).toHaveText("Hide");
   await expect(hideV2).toHaveAttribute("aria-pressed", "true");
+  await expect(items.nth(1)).toBeFocused();
+  await compareV1.click();
+  await expect(changeBars(page)).toHaveCount(2);
+  await expect(hideV2).toHaveCount(0);
+  const hideV1 = page.getByRole("button", { name: "Hide changes since v1" });
+  await expect(hideV1).toHaveAttribute("aria-pressed", "true");
+  await hideV1.click();
+  await expect(changeBars(page)).toHaveCount(0);
+  await expect(compareV1).toHaveText("Compare");
+  await page.getByRole("button", { name: "Compare with v2" }).click();
+  await expect(changeBars(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator('.lf-fp-view[data-lf-route="menu"]')).toBeVisible();
   await expect(changeBars(page)).toHaveCount(1);
@@ -380,7 +391,6 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
 
   await pressKeys(page, "g", "Shift+V", "v");
   await expect(changeBars(page)).toHaveCount(1);
-  await pressKeys(page, "g", "Shift+V");
   await items.first().click();
   await expect(changeBars(page)).toHaveCount(0);
   expect(page.url()).toBe(live);
@@ -411,7 +421,7 @@ test("c comments on words selected while the page was busy", async ({
   await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
   await waitForRevision(page, 2);
   // In Changes, `c` comments on selected words and on nothing else.
-  await pressKeys(page, "g", "Shift+V", "v");
+  await compareWith(page, 1);
   await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
 
   // A busy page gets a key pressed meanwhile before the selection's `selectionchange`.
@@ -715,9 +725,10 @@ test("g V v marks changes since the latest version, and takes any comparison off
   await expect(field).toHaveAttribute("placeholder", /^1 change since v2 · /);
   await expect(field).toHaveAttribute("data-lf-says", "status");
   await expect(live).toHaveText("1 change since v2");
-  await pressKeys(page, "g", "Shift+V", "v");
+  await page.keyboard.press("v");
   await expect(changeBars(page)).toHaveCount(0);
   await expect(live).toHaveText("Changes hidden");
+  await pressKeys(page, "g", "Shift+V");
   await compareWith(page, 1);
   await expect(changeBars(page)).toHaveCount(2);
   await pressKeys(page, "g", "Shift+V", "v");
@@ -822,7 +833,6 @@ test("a page with no version counts changes from the user's last visit", async (
   await attention(page, true);
   await expect(changeBars(page)).toHaveCount(1);
   await expect(changeBar(page, "d")).toHaveCount(1);
-  await pressKeys(page, "g", "Shift+V");
   const hide = page.getByRole("button", { name: "Hide changes since" });
   await expect(hide).toHaveAccessibleName("Hide changes since Your last visit");
   await attention(page, false);

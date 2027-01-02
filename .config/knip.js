@@ -27,7 +27,7 @@ export default {
     // Boot, the public package API, and what pages, samples and exports load by URL.
     "browser/leaf.ts",
     "browser/runtime/leaf.ts",
-    "browser/runtime/{bootstrap,host/sample,base/offline-delivery,shared/copied-controls}.ts",
+    "browser/runtime/{bootstrap,first-paint,host/sample,base/offline-delivery,shared/copied-controls}.ts",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*}/widgets/lf-*.ts",
     "{docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
@@ -71,6 +71,8 @@ export default {
     "hooks/*.ts",
     "hooks/scripts/*.ts",
     "packages/*/scripts/*.ts",
+    // What each npm package exports to the apps that install it.
+    "libraries/*/index.ts",
     ".claude/skills/developing-leaf/scripts/*.ts",
     // Ambient declarations, which nothing imports.
     "browser/types/{markdown-it-task-lists,markdown-source,native-modules,public-globals,runtime-globals,vendor-assets,widgets}.ts",

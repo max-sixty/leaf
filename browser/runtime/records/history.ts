@@ -22,9 +22,9 @@
  * user's activation, and Firefox 135 and later skip such entries, so an entry added
  * without a gesture would cost the user the Back steps they made. A rename waits for a
  * navigation under way to end (`replaceEntry`), since a history write aborts it. A
- * reload's rename doesn't wait (`reloadAt`): the reload ends any navigation under way
- * anyway, and an intercepted navigation commits its URL at once, so the address the
- * reload marks is the entry the user is on.
+ * reload's rename doesn't wait (transport/server-client.js, `reloadDocument`): the reload
+ * ends any navigation under way anyway, and an intercepted navigation commits its URL at
+ * once, so the address the reload marks is the entry the user is on.
  *
  * Which thread view an entry shows is its URL's (`?thread=`, thread/address.js). Where
  * the user was on it is the entry's record (`readRecord`). A step within the document
@@ -80,7 +80,7 @@
  *
  * Every reload returns to this one record, the checkpoint, whoever asked for it: the
  * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
- * the root's own failure (`reloadAt`, transport/server-client.js `reloadDocument`). What
+ * the root's own failure (transport/server-client.js, `reloadDocument`). What
  * the record doesn't hold, such as an open popover, the comparison or the pointer, a
  * reload loses whoever asked for it (the maintainer's pick). The record's thread opens
  * where the user stands, moving no scroller, so a card whose passage the revision hid
@@ -159,6 +159,7 @@ import {
   clearSelection,
   drawnEnds,
   holdSelection,
+  holdsRange,
   nodeLength,
   pageRange,
   selectEnds,
@@ -176,7 +177,7 @@ import {
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../readings/focus-return.js";
-import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
@@ -406,7 +407,6 @@ export type HistoryService = Readonly<{
   replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
   retarget: () => void;
   holdCheckpoint: () => void;
-  reloadAt: (url: URL) => void;
   prepareNavigationStep: (url?: URL) => NavigationStep;
   beginArrival: (navigation?: NavigationKind) => Restoration;
   pendingRestoration: () => Restoration | null;
@@ -516,7 +516,7 @@ export class History extends Context.Service<History, HistoryService>()(
         if (at instanceof HTMLElement && at.isContentEditable)
           return holdSelection([document.body]) ?? (() => {});
         const native = getSelection();
-        if (!native || native.isCollapsed || !native.rangeCount) return () => {};
+        if (!holdsRange(native) || native.isCollapsed) return () => {};
         const range = pageRange(native);
         if (range.collapsed) return () => {};
         const inPage = pageWords(range.startContainer);
@@ -681,14 +681,6 @@ export class History extends Context.Service<History, HistoryService>()(
         heldCheckpoint = readCheckpoint();
       }
 
-      /** Rename the entry the user is on to `url`, which names the thread its view shows as the
-       *  caller read it, and reload it as Leaf's own reload (transport/server-client.js,
-       *  `reloadDocument`), without waiting for a navigation under way. */
-      function reloadAt(url: URL) {
-        write("replaceState", history.state, url);
-        serverClient.reloadDocument();
-      }
-
       // A route can reveal or hydrate before it knows whether arrival will succeed. Read
       // where the user is now, before anything moves, and write it to the entry they leave
       // only as the step is pushed, on success (`leaving`).
@@ -777,6 +769,7 @@ export class History extends Context.Service<History, HistoryService>()(
       function beginRestoration(
         record: EntryRecord | null,
         since: number,
+        fallback: () => Element | null = () => null,
       ): Restoration {
         restoring?.abort();
         let ended = false;
@@ -785,7 +778,7 @@ export class History extends Context.Service<History, HistoryService>()(
         // what the restoration owes both read.
         let idle = 0;
         const count = () => entryInputCount() - idle;
-        const intent = retainUserIntent({ count, since });
+        const intent = retainUserIntent({ count, since, fallback });
         const moved = () => count() !== since;
         const stands = () => !ended && !moved();
         const restoration: Restoration = {
@@ -842,6 +835,21 @@ export class History extends Context.Service<History, HistoryService>()(
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
         const restoration = beginRestoration(record, 0);
+        // Just after `load`, Chromium puts the page back at the offset the entry saved,
+        // whatever has changed above it, and the record may have placed the page by then.
+        // So every arrival with a record, by a reload or a step from another document, turns
+        // that restoration off for the one moment. An entry added while it was off would keep
+        // it off, and Firefox would put a later return to one with no record at the top (the
+        // header's "Rejected").
+        if (record && document.readyState !== "complete")
+          addEventListener(
+            "load",
+            () => {
+              history.scrollRestoration = "manual";
+              setTimeout(() => (history.scrollRestoration = "auto"));
+            },
+            { once: true },
+          );
         // Firefox goes on putting the page at the offset the entry saved as it grows,
         // until a scroll moves it. A press or a key ends the arrival but moves nothing,
         // so the first of them stops that scroll where the page stands
@@ -958,10 +966,17 @@ export class History extends Context.Service<History, HistoryService>()(
                   state: leaving ?? readRecord(),
                 });
               // Any navigation but this document's own rename ends the restoration under way.
-              if (!writing || event.navigationType !== "replace") restoring?.abort();
+              const renames = writing || serverClient.leafReloads();
+              if (!renames || event.navigationType !== "replace") restoring?.abort();
               if (event.navigationType === "traverse") {
                 const stepSignal = AbortSignal.any([event.signal, scopeSignal]);
-                const applied = traversalApplied(stepSignal);
+                // What holds focus as the browser applies the step is its move and not the
+                // user's, so the return goes on from there. Focus the page's own code then
+                // moves ends the return.
+                let given: Element | null = null;
+                const applied = traversalApplied(stepSignal, () => {
+                  given = deepFocus();
+                });
                 const traverse = (restoration: Restoration) => async () => {
                   const { intent: mayReturn, record } = restoration;
                   // A traversal taken while the page still starts returns once it has presented.
@@ -991,6 +1006,16 @@ export class History extends Context.Service<History, HistoryService>()(
                   await applied;
                   if (!mayReturn()) return;
                   holdPlace();
+                  // WebKit scrolls to the element once more, in a task the placement above queued
+                  // (WebKit 27.2), so the frame that undoes it comes after a later task. The user's
+                  // return, next, can end this intent as it lands them in the thread or list.
+                  if (record) {
+                    await new Promise<void>((resolve) =>
+                      setTimeout(() => nextFrame(() => resolve())),
+                    );
+                    if (!mayReturn()) return;
+                    holdPlace();
+                  }
                   // The thread view opens or goes once the page stands where the entry left it, so a
                   // card takes its side against the page the user returns to: opened against the page
                   // they leave, it stood below its words and over them once the page moved back.
@@ -998,13 +1023,6 @@ export class History extends Context.Service<History, HistoryService>()(
                   // revealing the fragment can put away the panel's view of the very thread the
                   // entry names.
                   await claimAndReturn(url, record, mayReturn);
-                  if (!mayReturn() || !record) return;
-                  // WebKit scrolls to the element once more, in a task the placement above queued
-                  // (WebKit 27.2), so the frame that undoes it comes after a later task.
-                  await new Promise<void>((resolve) =>
-                    setTimeout(() => nextFrame(() => resolve())),
-                  );
-                  if (mayReturn()) holdPlace();
                 };
                 // The return reads the user's intent once the step has committed, from where
                 // that leaves them: a layer that belongs to the place the step leaves closes as
@@ -1016,7 +1034,11 @@ export class History extends Context.Service<History, HistoryService>()(
                   const record = (event.destination.getState() ??
                     window.navigation.currentEntry?.getState() ??
                     null) as EntryRecord | null;
-                  const restoration = beginRestoration(record, entryInputCount());
+                  const restoration = beginRestoration(
+                    record,
+                    entryInputCount(),
+                    () => given,
+                  );
                   return nextHost.returnUnder(restoration.intent, () =>
                     restoration.run(traverse(restoration)),
                   );
@@ -1074,7 +1096,6 @@ export class History extends Context.Service<History, HistoryService>()(
         replaceEntry,
         retarget,
         holdCheckpoint,
-        reloadAt,
         prepareNavigationStep,
         beginArrival,
         pendingRestoration: () => restoring,
@@ -1101,17 +1122,15 @@ function holdReadingBlock(intent: UserIntent) {
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every
 // engine fires as it applies a same-document traversal, or when the traversal is
-// aborted. Firefox restores the entry's saved offset just after that `popstate`, in
-// the same task, so the rendering update is the first point past it that comes
-// before the next paint.
-function traversalApplied(signal: AbortSignal): Promise<void> {
+// aborted. `onApply` runs in that `popstate`, before the page hears it. Firefox restores
+// the entry's saved offset just after that `popstate`, in the same task, so the rendering
+// update is the first point past it that comes before the next paint.
+function traversalApplied(signal: AbortSignal, onApply: () => void): Promise<void> {
   const applied = new Promise<void>((resolve) =>
     addEventListener(
       "popstate",
       () => {
-        const given = deepFocus();
-        // The browser's move, not the user's, so a return still under way goes on.
-        if (given) passOn(document.body, given);
+        onApply();
         nextRender(() => resolve());
       },
       { capture: true, once: true, signal },

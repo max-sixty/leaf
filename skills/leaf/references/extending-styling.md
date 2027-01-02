@@ -15,7 +15,11 @@ components, state, data, and keyboard commands.
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
 - **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
-  the placeholder, inside `@media screen`.
+  the placeholder, inside `@media screen`. The reader sees the page this way before
+  Leaf's own code has loaded, so a placeholder as tall as what the widget draws keeps the
+  words under it still. Where an attribute of the widget names a picture from `leaf page
+  media`, `data-lf-media-width` and `data-lf-media-height` on the widget give the
+  picture's size in pixels, or the greatest width and height of several.
 - **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
   element as it starts, and what that returns as it ends, so that no revision replaces
   what the user is holding.
@@ -124,11 +128,12 @@ widget's tag and its own parts, or it restyles what the author wrote there.
 
 ### Leaf's chrome
 
-The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's paper
-and ink, whatever the page's are. They take the other role tokens, the color scheme and
-the text direction from `:root` or `body`, and what Leaf draws on the page, such as a
-margin pin, takes the page's paper and ink too. To make one of the first three differ, set
-tokens on its `part` in a package's `chrome.css` or in the page's own `<style>`:
+The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's
+paper and ink and use its fonts, whatever the page's are. They take the other role tokens,
+the color scheme and the text direction from `:root` or `body`, and what Leaf draws on the
+page, such as a margin pin, takes the page's paper, ink and fonts too. To make one of the
+first three differ, set tokens on its `part` in a package's `chrome.css` or in the page's
+own `<style>`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |
@@ -145,9 +150,9 @@ on it too. Leaf's ink has to read on it, near black in the light scheme and near
 in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
 
 Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
-Reach the page around it as `html.dark & [part~="panel"]`. Dots, thin indicator bars and
-round marks don't follow `--lf-r`, so a theme with square corners everywhere sets
-`border-radius: 0` there and in `overrides.css`.
+Reach the page around it as `html.dark & [part~="panel"]`. One-answer marks, outlined
+dots, the contents map's marks and thin indicator bars don't follow `--lf-r`, so a theme
+with square corners everywhere sets `border-radius: 0` there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.

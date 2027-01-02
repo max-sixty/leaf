@@ -1,9 +1,9 @@
 /**
  * Settled-page probe readings, responsive width sweep, fault-run aggregation,
- * arrangement breakpoint detection, shrunk-label advice, and preview-shift
- * advice.
+ * arrangement breakpoint detection, shrunk-label advice, SVG contrast advice, and
+ * preview-shift advice.
  */
-import { Effect, Predicate } from "effect";
+import { Clock, Duration, Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
 import { fieldValues, isQuiet } from "../../browser/runtime/shared/question";
 import { sortJsonValue } from "../platform/util";
@@ -30,6 +30,9 @@ export const SWEEP_WIDTHS: ReadonlyArray<number> = Array.from(
   (_, index) => 360 + index * 40,
 );
 
+/** Many times what the sweep takes a page that draws promptly. */
+const SWEEP_LIMIT = Duration.minutes(1);
+
 /** Maximum distinct change groups named in one arrangement screen's description. */
 const MAX_ARRANGEMENT_CHANGES = 3;
 
@@ -41,6 +44,8 @@ export type ArrangementChange = readonly [
 
 export interface GeometryReading {
   readonly overflow: number;
+  /** Whether the page shows any control of Leaf's floating panel. */
+  readonly controls: boolean;
   readonly widest?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly misplaced: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly contained: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -173,6 +178,7 @@ export const sweptFaults = (
 ): Array<RenderFinding> => {
   const extractOne = (reading: GeometryReading): Map<string, RenderFinding> => {
     const out = overflowFaults(reading.overflow, reading.misplaced, reading.widest);
+    if (!reading.controls) out.set("controls", makeFinding("controls-hidden"));
     for (const [k, v] of keyedRecords(reading.contained)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.clipped)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.covered)) out.set(k, v);
@@ -311,12 +317,15 @@ export const settleAt = (page: Playwright.Page, width: number, height: number) =
     yield* finishAtTop(page);
   });
 
+/** Read the page at each of `widths`, stopping at the first that ends past `limit`. */
 export const sweep = (
   page: Playwright.Page,
   widths: ReadonlyArray<number>,
   openTags: ReadonlyArray<string>,
+  limit: Duration.Duration = SWEEP_LIMIT,
 ) =>
   Effect.gen(function* () {
+    const started = yield* Clock.currentTimeMillis;
     const size = page.viewportSize();
     const height = size?.height ?? 720;
     const readings: Array<readonly [number, GeometryReading]> = [];
@@ -328,8 +337,20 @@ export const sweep = (
         openTags,
       );
       readings.push([width, reading]);
+      const took = (yield* Clock.currentTimeMillis) - started;
+      if (took > Duration.toMillis(limit) && readings.length < widths.length) {
+        const slow = makeFinding("slow-resize", {
+          values: {
+            seconds: took / 1000 / readings.length,
+            read: readings.length,
+            of: widths.length,
+            width,
+          },
+        });
+        return { readings, slow: [slow] };
+      }
     }
-    return readings;
+    return { readings, slow: [] };
   });
 
 const widgetFindingsOnPage = (context: PageReadingContext) =>
@@ -472,4 +493,69 @@ export const previewShiftAdvice = (
     return [...worstByBar.entries()].map(([barAt, shift]) =>
       makeFinding("preview-shift", { at: barAt, values: shift }),
     );
+  });
+
+const colorSchemesFn = (): ReadonlyArray<string> => {
+  const g = globalThis as unknown as {
+    readonly document: { readonly documentElement: unknown };
+    getComputedStyle(element: unknown): { readonly colorScheme: string };
+  };
+  return g.getComputedStyle(g.document.documentElement).colorScheme.split(/\s+/);
+};
+
+/**
+ * Run `read` in the opposite color scheme when the page declares both `light` and
+ * `dark`, then restore `scheme`. Returns `undefined` on a single-scheme page.
+ */
+export const inOtherScheme = <A, E, R>(
+  page: Playwright.Page,
+  scheme: "light" | "dark",
+  read: (other: "light" | "dark") => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
+    if (!schemes.includes("light") || !schemes.includes("dark")) return undefined;
+    const other: "light" | "dark" = scheme === "light" ? "dark" : "light";
+    yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+    const result = yield* read(other);
+    yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+    return result;
+  });
+
+interface ContrastReadingPayload {
+  readonly labelled: boolean;
+  readonly drawings: ReadonlyArray<
+    Readonly<Record<string, unknown>> & { readonly at: string }
+  >;
+}
+
+/**
+ * Advice naming each SVG drawing with labels below readable contrast, checked in the
+ * active color scheme and (when the page draws SVG labels and supports both schemes) in
+ * the alternate scheme as well.
+ */
+export const contrastAdvice = (page: Playwright.Page, scheme: "light" | "dark") =>
+  Effect.gen(function* () {
+    const toFindings = (
+      drawings: ContrastReadingPayload["drawings"],
+      inScheme: "light" | "dark",
+    ) =>
+      drawings.map(({ at, ...values }) =>
+        makeFinding("low-contrast", { at, values: { ...values, scheme: inScheme } }),
+      );
+    const first = yield* evaluateProbe<ContrastReadingPayload>(page, "lowContrastSvg");
+    const findings = toFindings(first.drawings, scheme);
+    if (first.labelled) {
+      const second = yield* inOtherScheme(page, scheme, (other) =>
+        evaluateProbe<ContrastReadingPayload>(page, "lowContrastSvg").pipe(
+          Effect.map((reading) => toFindings(reading.drawings, other)),
+        ),
+      );
+      if (second !== undefined) findings.push(...second);
+    }
+    return findings;
   });

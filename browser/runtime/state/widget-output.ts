@@ -20,7 +20,7 @@ import {
   type SourceElement,
   type SourceIndex,
 } from "./page-source.js";
-import { emptied, registry } from "./registry.js";
+import { emptied } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
 
 /** Scoped identity of a widget instance: its authored id, declared tag, output scope
@@ -85,15 +85,11 @@ export const outputProducer = ({
     ({ atom, token }) =>
       (outputs: Readonly<Record<string, unknown>>) => {
         const published = Object.freeze({ widget: id, tag, outputs, token });
-        const changed = documentRuntime.registry.modify(atom, (last) =>
+        documentRuntime.registry.update(atom, (last) =>
           last?.token === token && Equal.equals(last.outputs, outputs)
-            ? [false, last]
-            : [true, published],
+            ? last
+            : published,
         );
-        // A checking browser defines this before any page code runs, to judge each
-        // published value by its contract (render-probes/outputs.js).
-        if (changed)
-          window.lfOutputPublished?.(published, registry[tag]?.outputs ?? {});
       },
   );
 

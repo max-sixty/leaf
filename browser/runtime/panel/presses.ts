@@ -102,7 +102,7 @@ export const pressesOn = ({
 
         // ---------- the menu and the lists it leads to ----------
         // A press of a row puts the panel away and then acts, but where the row leads to a
-        // list, which opens over the menu.
+        // list, which opens over the menu, or changes a setting, which the row then shows.
         PressedErrors: () => {
           nav.openPanel({ view: "errors", errors: get(errorsAtom) });
           errors.seeErrors();
@@ -113,7 +113,12 @@ export const pressesOn = ({
             return;
           }
           const entry = pageControls().find((candidate) => candidate.key === key);
-          if (entry) nav.putAwayThen(() => entry.press?.(placeBefore(), binding));
+          if (!entry) return;
+          const press = () => entry.press?.(placeBefore(), binding);
+          // The menu's search finds a row by the words its press changes, so a pick from
+          // it puts the panel away whatever it does.
+          if (entry.stays && !get(panel.atom).query.trim()) press();
+          else nav.putAwayThen(press);
         },
         // The browser refused to copy the page's link, which About this page then offers to
         // copy by hand.
@@ -128,12 +133,12 @@ export const pressesOn = ({
           ),
         PressedAskAgent: ({ words }) => field.askAgent(words),
         // A version's row and its digit show it pinned; `l` opens the live latest revision
-        // from an older one, as Open latest does; Compare and `v` compare with it.
+        // from an older one, as Open latest does; Compare and `v` compare with it, and the
+        // list stays, for the user to compare with another or hide the changes again.
         PressedVersion: (version) =>
           nav.putAwayThen(() => versions.showVersion(version)),
         PressedLatest: () => nav.putAwayThen(versions.showLatest),
-        PressedCompare: ({ revision }) =>
-          nav.putAwayThen(() => versions.pressComparison(revision)),
+        PressedCompare: ({ revision }) => versions.pressComparison(revision),
         PressedError: ({ id }) => {
           const press = get(errorsAtom).find((error) => error.id === id)?.press;
           if (press) nav.putAwayThen(() => pressReading(press, get).run());
@@ -160,7 +165,6 @@ export const pressesOn = ({
         // A press on a line opens its card, or folds it; the view keeps its height where the
         // list allows (work-lists.js, `fitter`).
         ToggledItem: ({ key }) => workLists.toggleItem(key),
-        PressedComment: ({ key, target }) => workLists.comment(key, target),
         PressedShow: ({ key }) => workLists.show(key),
         PressedUndo: ({ key }) => workLists.undo(key),
 

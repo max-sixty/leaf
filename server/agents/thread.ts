@@ -11,6 +11,7 @@ import {
   type PlatformError,
   Predicate,
   Schema,
+  Result,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
@@ -78,6 +79,10 @@ import { Sessions } from "./sessions";
 import { fallbackTitle, titleEvent } from "./thread-titles";
 import type { ReplyAddress, ReplyOptions, VoiceIdentity } from "./thread-types";
 
+/** What an answer that doesn't say who acts next is refused with. */
+export const NEXT_UNDECLARED =
+  "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question";
+
 const REFS_HINT =
   "; `leaf page state <page>` lists, under `activity.answers`, the `answer.ref` of each " +
   "update you have acknowledged and still owe an answer";
@@ -120,7 +125,7 @@ export const threadQuestions = (
   return asked;
 };
 
-type ThreadError =
+export type ThreadError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
@@ -136,6 +141,8 @@ export interface ThreadService {
       readonly quote?: string | undefined;
       readonly element?: string | undefined;
       readonly part?: string | undefined;
+      /** Refuse a quote that stands more than once, where the caller can still say which. */
+      readonly once?: boolean | undefined;
       readonly title?: string | undefined;
       readonly question?: boolean | undefined;
       readonly parentTask?: string | undefined;
@@ -231,6 +238,17 @@ const findAttempted = (
 ): EventRecord | undefined =>
   attempt === undefined ? undefined : events.find((e) => e["attempt"] === attempt);
 
+/** The attempt an answer to `reference` makes, so sending the same one again posts once. */
+const answerAttempt = (
+  reference: string,
+  options: ReplyOptions | undefined,
+): string | undefined =>
+  options?.progress || options?.attempt !== undefined
+    ? options.attempt
+    : `leaf-response-${sha256Hex(
+        JSON.stringify([reference, options?.text ?? null, options ?? {}]),
+      )}`;
+
 const messageIdsOf = (events: ReadonlyArray<EventRecord>): ReadonlyArray<string> => {
   const messageKinds = kindsDeclaring("message");
   return events
@@ -260,8 +278,12 @@ const answeredWidgetsAdvice = (
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
     const at = elementAt(drawn.byId.get(widget)!.tag, widget);
-    const allKept = [...ids].every((id) => rewritten.ids.has(id));
-    out.push(agentFindings.editAnsweredWidget(at, message, allKept));
+    const left = !rewritten.ids.has(widget)
+      ? "none"
+      : [...ids].every((id) => rewritten.ids.has(id))
+        ? "all"
+        : "some";
+    out.push(agentFindings.editAnsweredWidget(at, message, left));
   }
   return out;
 };
@@ -461,6 +483,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 quote: options?.quote,
                 element: options?.element,
                 part: options?.part,
+                once: options?.once,
               },
               active,
               work,
@@ -493,6 +516,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             ({ tx, activation, activeReading }) =>
               openThread(tx, body, {
                 ...options,
+                once: true,
                 identity,
                 active: activeReading,
                 activationError: activation.error,
@@ -592,26 +616,58 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 }
               }
 
-              const repeated = findAttempted(txn.events, options?.attempt);
-              if (repeated !== undefined) {
-                return {
-                  record: repeated,
-                  threadId: "",
-                  canonicalDir: txn.pageDir,
-                  findings: [] as ReadonlyArray<StructuredFinding>,
-                  checked: null as SourceCheck | null,
-                  beforeEvents: txn.events,
-                  repeated: true,
-                };
+              const rawNamed = address.responds ?? address.parent ?? "";
+              const attempt = answerAttempt(
+                address.ref ?? answerRef(txn.pageDir, rawNamed, owner),
+                options,
+              );
+              const sentBefore = () => {
+                const record = findAttempted(txn.events, attempt);
+                return (
+                  record && {
+                    record,
+                    threadId: "",
+                    canonicalDir: txn.pageDir,
+                    findings: [] as ReadonlyArray<StructuredFinding>,
+                    checked: null as SourceCheck | null,
+                    beforeEvents: txn.events,
+                    repeated: true,
+                  }
+                );
+              };
+              // An address that says which update it answers is judged by that alone.
+              if (address.parent === undefined || address.responds !== undefined) {
+                const before = sentBefore();
+                if (before) return before;
               }
 
-              const respondsTarget = address.responds;
-              const rawNamed = respondsTarget ?? address.parent ?? "";
               const reading = yield* presence.readWork(txn.pageDir, txn.events);
               const work = reading.work;
               const threadId = yield* threadNamed(txn, work, rawNamed);
               const owed = work.replyOwed(threadId);
               const thread = work.durable.threads.get(threadId);
+              const places =
+                thread !== undefined
+                  ? settle(thread).places
+                  : new Map<string, number>();
+              const newest = work.durable.newestInputs.get(threadId);
+              const isNewest = newest !== undefined && places.get(rawNamed) === newest;
+
+              // Naming the update a thread owes an answer answers it, as its reference
+              // does, unless another live session holds the page.
+              let respondsTarget = address.responds;
+              if (respondsTarget === undefined && isNewest) {
+                const before = sentBefore();
+                if (before) return before;
+                const holder = yield* claims.holder(txn.pageDir);
+                const session = (yield* harnesses.fromEnv)?.session;
+                if (
+                  owed?.responds === rawNamed &&
+                  (holder === null || holder.claim.id === session)
+                ) {
+                  respondsTarget = rawNamed;
+                }
+              }
 
               let named = rawNamed;
               let answered = respondsTarget === undefined;
@@ -620,11 +676,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (respondsTarget !== undefined) {
                 const source = txn.events.find((e) => e.id === respondsTarget);
                 if (source !== undefined) named = turnMessage(source);
-                const places =
-                  thread !== undefined
-                    ? settle(thread).places
-                    : new Map<string, number>();
-                const newest = work.durable.newestInputs.get(threadId);
                 const place = places.get(respondsTarget);
                 if (
                   thread === undefined ||
@@ -695,6 +746,16 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }
 
               const responds = answered || progress ? undefined : respondsTarget;
+              if (
+                responds !== undefined &&
+                address.responds === undefined &&
+                !(done || noReply || options?.task || options?.question)
+              ) {
+                return yield* new RefusedError({
+                  reason: `${NEXT_UNDECLARED}, since ${responds} is an update you owe an answer; --progress posts a line that answers nothing`,
+                  exitCode: 2,
+                });
+              }
               if (noReply && responds === undefined) {
                 return yield* refusedFromFindings([
                   agentFindings.noReplyNothingOwed(threadId),
@@ -714,8 +775,13 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (options?.parentTask !== undefined) {
                 eventFields["parent_task"] = options.parentTask;
               }
-              if (options?.attempt !== undefined) {
-                eventFields["attempt"] = options.attempt;
+              if (
+                attempt !== undefined &&
+                (options?.attempt !== undefined ||
+                  respondsTarget !== undefined ||
+                  isNewest)
+              ) {
+                eventFields["attempt"] = attempt;
               }
 
               const placedFindings: Array<StructuredFinding> = [];
@@ -743,7 +809,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                       capturePageAnchor(
                         txn.pageDir,
                         txn.events,
-                        { quote: options?.quote, element, part: options?.part },
+                        {
+                          quote: options?.quote,
+                          element,
+                          part: options?.part,
+                          once: true,
+                        },
                         {
                           reading: checked.reading,
                           revision: checked.revision.candidate,
@@ -751,19 +822,28 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                         },
                         work,
                       );
-                    let captured = yield* capture(options?.element);
-                    // Words the files don't hold once, as a patch's lines, are looked for
-                    // where the thread stood, while the page still holds that.
+                    // Words the files don't hold, as a patch's lines, are looked for where
+                    // the thread stood, and so are ones they repeat, if it holds them once.
                     const stood = thread.anchor?.element;
+                    let placed = yield* Effect.result(capture(options?.element));
+                    const unplaced =
+                      Result.isFailure(placed) ||
+                      (placed.success.findings.length > 0 &&
+                        placed.success.anchor["element"] === null);
                     if (
-                      Predicate.isString(stood) &&
-                      captured.findings.length > 0 &&
-                      captured.anchor["element"] === null
+                      unplaced &&
+                      options?.element === undefined &&
+                      Predicate.isString(stood)
                     ) {
-                      captured = yield* capture(stood).pipe(
-                        Effect.catchTag("RefusedError", () => Effect.succeed(captured)),
-                      );
+                      const there = yield* Effect.result(capture(stood));
+                      if (
+                        Result.isSuccess(there) &&
+                        (Result.isSuccess(placed) ||
+                          there.success.findings.length === 0)
+                      )
+                        placed = there;
                     }
+                    const captured = yield* Effect.fromResult(placed);
                     eventFields["anchor"] = captured.anchor;
                     placedFindings.push(...captured.findings);
                   } else if (detach) {
@@ -879,18 +959,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           }
           yield* actingOn(canonical);
 
-          let attempt = options?.attempt;
-          if (!options?.progress && attempt === undefined) {
-            const digest = sha256Hex(
-              JSON.stringify([reference, options?.text ?? null, options ?? {}]),
-            );
-            attempt = `leaf-response-${digest}`;
-          }
-
           return yield* postReply(
             canonical,
             { responds: parsed.inputId, ref: reference },
-            { ...options, attempt },
+            options,
           );
         },
         provide,

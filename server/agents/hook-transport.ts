@@ -526,13 +526,7 @@ export class HookTransport extends Context.Service<
           remaining: Effect.Effect<Duration.Duration>,
         ) {
           const spec = harnesses.specFor(harness.name);
-          const candidate = [
-            inlineContext({
-              id: payload.id,
-              batches: payload.batches.map((b) => ({ ...b })),
-            }),
-            ...trailing,
-          ].join("\n");
+          const candidate = [inlineContext(payload), ...trailing].join("\n");
 
           let message = candidate;
           let reason: string | undefined;
@@ -555,10 +549,7 @@ export class HookTransport extends Context.Service<
                 .filter((b) => !opened.has(b.page))
                 .map((b) => b.page);
               message = [
-                inlineContext({
-                  id: payload.id,
-                  batches: recorded.map((b) => ({ ...b })),
-                }),
+                inlineContext({ id: payload.id, batches: recorded }),
                 ...trailing,
               ].join("\n");
             }

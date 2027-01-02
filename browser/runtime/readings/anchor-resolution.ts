@@ -173,7 +173,10 @@ export function dataRefusal(source: Element) {
     for (const [value, datums] of index) {
       if (!value)
         return `${who} ${name === "key" ? "keys" : "identities"} must be non-empty strings`;
-      if (datums.length > 1) return `${who} received duplicate ${name} ${value}`;
+      if (datums.length > 1) {
+        const from = datums[0]!.getAttribute("data-lf-source");
+        return `${who} received duplicate ${name} ${value}${from ? ` from source ${from}` : ""}`;
+      }
     }
   return null;
 }
@@ -248,7 +251,6 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
  *  words, those the user may be typing, and what a widget inside draws, which can be a
  *  draft the user hasn't sent. An anchor that has them keeps them. */
 export function withShown(get: AtomRead, anchor: Anchor): Anchor {
-  if (anchor.shown) return anchor;
   const { item: datum, part, quote } = anchor;
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
@@ -264,7 +266,11 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
     SHOWN_WORDS,
   );
   const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
-  const shown = { ...(label && { label }), ...(says && { excerpt: says }) };
+  const shown = {
+    ...(label && { label }),
+    ...(says && { excerpt: says }),
+    ...anchor.shown,
+  };
   return label || says ? { ...anchor, shown } : anchor;
 }
 

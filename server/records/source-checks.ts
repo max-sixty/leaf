@@ -124,6 +124,8 @@ export interface SourceCheck {
   readonly notes: ReadonlyArray<CheckFinding>;
   /** The page's own registry declarations, which `registry` composes. */
   readonly declarations: RegistryObject;
+  /** The names of the data sources the page has (`suppliedSources`). */
+  readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
 }
@@ -185,7 +187,8 @@ export const authoredDocumentChecks = (
     pageErrors(events, document, registry, threadIds),
   );
 
-/** Each `/media/` reference in a message's Markdown that the page won't answer. */
+/** Each picture, and each link to `/media/`, in a message's Markdown that the page won't
+ *  answer. */
 export const textMediaErrors = Effect.fn("sourceChecks.textMediaErrors")(function* (
   text: string,
   pageDir: string,
@@ -201,7 +204,10 @@ export const textMediaErrors = Effect.fn("sourceChecks.textMediaErrors")(functio
     for (const child of token.children ?? []) {
       if (child.type !== "link_open" && child.type !== "image") continue;
       const url = child.attrGet(child.type === "link_open" ? "href" : "src");
-      if (Predicate.isString(url) && url.startsWith(prefix)) {
+      if (
+        Predicate.isString(url) &&
+        (child.type === "image" || url.startsWith(prefix))
+      ) {
         refs.add(url);
       }
     }
@@ -933,6 +939,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       errors: [error],
       notes: [],
       declarations: {},
+      supplied: new Set(),
       artifact: null,
       revision: FIRST_REVISION,
     };
@@ -967,6 +974,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         errors: typed,
         notes: [],
         declarations: {},
+        supplied: new Set(),
         artifact: null,
         revision: FIRST_REVISION,
       };
@@ -1019,6 +1027,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     errors,
     notes: allFindings.filter((f) => !f.refuses),
     declarations: pageCandidate?.declarations ?? {},
+    supplied,
     artifact,
     revision: rev,
   };

@@ -35,6 +35,7 @@ import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { buttonAttributes } from "../../lib/controls.js";
 import { contents, noop, objectRef } from "../../lib/effect-helpers.js";
+import { recorderAtom } from "../../host/recorder.js";
 import { returnFocus } from "../../readings/focus-return.js";
 import { AnchorTravel } from "../../records/app-services.js";
 import {
@@ -48,6 +49,10 @@ import {
   placeHere,
 } from "../../records/dialog-opening.js";
 import { readDocumentConfig } from "../../state/context.js";
+import {
+  InteractionLog,
+  type InteractionLogService,
+} from "../../transport/interaction-log.js";
 import {
   ServerClient,
   type ServerClientService,
@@ -82,6 +87,20 @@ export const VIEWS = [
       import("./life.js").then(({ PageLifeView }) => PageLifeView),
     ),
   },
+  {
+    key: "unseen",
+    label: "Unseen",
+    View: Component.lazy("PageUnseen", () =>
+      import("./unseen.js").then(({ PageUnseen }) => PageUnseen),
+    ),
+  },
+  {
+    key: "playback",
+    label: "Playback",
+    View: Component.lazy("PagePlayback", () =>
+      import("./playback.js").then(({ PagePlayback }) => PagePlayback),
+    ),
+  },
 ] as const;
 
 const { delivery } = readDocumentConfig();
@@ -106,6 +125,11 @@ export const openPageView = (view: string, returnTo: Element | null) =>
     returnTo,
     place: placeHere(),
   }));
+/** The last half minute before the window opened, taken as it does (`pageViewsLayer`), so
+ *  that a view opened later still plays it. */
+export const recordingAtom = Atom.make((get) =>
+  get(viewsOpening) ? (get.once(recorderAtom)?.() ?? null) : null,
+);
 
 const VIEWS_SCOPE: KeyScope = {
   scope: "page-views",
@@ -137,6 +161,10 @@ class Dismiss extends Command.Service<Dismiss>()("PageViews.dismiss", {
   },
 }) {}
 
+/** The tab's interaction log, which a view that reads the page's trace sends first. */
+export const interactionLogAtom = Atom.make<InteractionLogService | null>(null).pipe(
+  Atom.keepAlive,
+);
 /** The page's server, which the views' atoms ask, each as it is first read. */
 export const pageServerAtom = Atom.make<ServerClientService | null>(null).pipe(
   Atom.keepAlive,
@@ -147,6 +175,8 @@ export const pageViewsLayer = Dismiss.toLayer(
     const registry = yield* AtomRegistry.AtomRegistry;
     const { arrive, openPageThread } = yield* AnchorTravel;
     registry.set(pageServerAtom, yield* ServerClient);
+    registry.set(interactionLogAtom, yield* InteractionLog);
+    yield* Atom.mount(recordingAtom);
     const read: AtomRead = (atom) => registry.get(atom);
     return ({ returnTo, to }) =>
       handOn(read, DialogRef, () => {

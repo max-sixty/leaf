@@ -1361,9 +1361,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-message-questions">
               <h3>A message waiting on me</h3>
               <p>
-                Press Expand, then open Questions, and reply to the environment
-                question: Questions no longer counts it. Its Show opens the page thread.
-                Reset restores the question.
+                Point at the sample and press Expand, then open Questions, and reply to
+                the environment question: Questions no longer counts it. Its Show opens
+                the page thread. Reset restores the question.
               </p>
               <lf-sample
                 id="bg-message-question-sample"
@@ -1562,9 +1562,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                     without exposing image Markdown.
                   </p>
                   <figure id="bg-image-viewer">
-                    <a href="/media/051bee487bfb5d13.png">
+                    <a href="/media/051bee487bfb5d13.1800x746.png">
                       <img
-                        src="/media/051bee487bfb5d13.png"
+                        src="/media/051bee487bfb5d13.1800x746.png"
                         width="1800"
                         height="746"
                         alt="A before-and-after screenshot of the draft controls"
@@ -1761,6 +1761,35 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               breaks where the page was on no screen, and a wait thins where the agent
               was stopped, out of quota or waiting for you in its own window, which its
               story names.
+            </p>
+          </section>
+
+          <section id="bg-unseen">
+            <h2><strong>What you haven’t seen yet</strong></h2>
+            <p id="bg-unseen-guide">
+              Stop here a moment, scroll away, and have the agent rewrite this paragraph
+              and add another to this section while neither is on your screen. Then
+              press
+              <strong>Unseen</strong> in About this page. The new paragraph is ringed in
+              blue and this one in amber, and what you stopped at has a strip that
+              stands out more the longer it was there. Point at a passage to read it,
+              this one as a redline, and press it to hold it. Walk what is new with
+              <kbd>↓</kbd> and <kbd>↑</kbd>, every passage with <kbd>→</kbd> and
+              <kbd>←</kbd>, and press <kbd>Enter</kbd> to go to the one held. What this
+              sample held before you came has no mark, since its log is older than the
+              record of your screen.
+            </p>
+          </section>
+
+          <section id="bg-playback">
+            <h2><strong>The last half minute, played back</strong></h2>
+            <p id="bg-playback-guide">
+              Make a choice on this page, write a comment and scroll. Then press
+              <strong>Playback</strong> in About this page, and <strong>Play</strong>:
+              the page does it all again, with your pointer on it, and sends nothing.
+              Drag along the strip to any moment, which names the keys you pressed and
+              what Leaf did. <strong>Download</strong> saves it as a file to attach to a
+              bug report.
             </p>
           </section>
 
@@ -2572,7 +2601,9 @@ gallery/
                 <p class="bg-feature-elements">lf-age</p>
                 <h3>
                   <strong>Age</strong
-                  ><span class="bg-feature-detail">: how long ago, kept current</span>
+                  ><span class="bg-feature-detail"
+                    >: how far from now, kept current</span
+                  >
                 </h3>
               </hgroup>
               <p id="bg-age-line">
@@ -2581,10 +2612,15 @@ gallery/
                   >20 Nov 2026, 02:10 UTC</lf-age
                 >
               </p>
+              <p id="bg-age-day">
+                The sample move is on Saturday 30 January 2027
+                <lf-age id="bg-age-move" datetime="2027-01-30"></lf-age>
+              </p>
               <p id="bg-age-guide">
-                The line above holds the time its author wrote, and Leaf shows how long
-                ago that was. Rest the pointer on the age: the preview says when, in
-                your own zone. Select the line from “sample” to its end and press
+                The first line holds the time its author wrote, and Leaf shows how long
+                ago that was. The second counts days to or from a date. Rest the pointer
+                on the age: the preview says when, in your own zone. Select the first
+                line from “sample” to its end and press
                 <kbd>c</kbd>: the comment quotes the time as written, so it still finds
                 its passage after the age has grown.
               </p>
@@ -2930,10 +2966,10 @@ gallery/
               <p id="bg-topic-contents-guide">
                 Switch between Prepare and Operate: each index lists only that topic's
                 headings. In this narrow window, the index starts open below the tabs.
-                Follow “Save a snapshot” to reveal its closed details. Press Expand on a
-                wide screen: the same contents sits in the left margin as a reading map,
-                with labels on hover or focus. Narrow the window to bring the index back
-                below the tabs.
+                Follow “Save a snapshot” to reveal its closed details. Point at the
+                sample and press Expand on a wide screen: the same contents sits in the
+                left margin as a reading map, with labels on hover or focus. Narrow the
+                window to bring the index back below the tabs.
               </p>
               <lf-sample id="bg-topic-contents" label="topic contents" window>
                 <template id="bg-topic-contents-page" data-sample class="layout-column">
@@ -3241,9 +3277,10 @@ gallery/
                 <p id="bg-live-sample-guide">
                   Enter the practice page, accept its suggestion, and add a comment. Its
                   decisions and Threads belong to that page alone. Close any open
-                  controls and press <kbd>Escape</kbd> to return here. Try “Expand” to
-                  use the whole window, then “Collapse”; your choices and drafts stay.
-                  “Reset” clears the practice page.
+                  controls and press <kbd>Escape</kbd> to return here. Point at the
+                  practice page to show its controls, or tap them above it on a touch
+                  screen. Try “Expand” to use the whole window, then “Collapse”; your
+                  choices and drafts stay. “Reset” clears the practice page.
                 </p>
                 <lf-sample id="bg-live-sample" label="practice release note">
                   <template id="bg-live-sample-page" data-sample>
@@ -3362,7 +3399,7 @@ gallery/
                   width="320"
                   height="180"
                   aria-label="Eight-second moving test pattern"
-                  poster="/media/d7cf2b4e22c063dd.png"
+                  poster="/media/d7cf2b4e22c063dd.320x180.png"
                   src="/media/2930ad3df7819c50.mp4"
                 ></video>
                 <p>
@@ -3397,8 +3434,8 @@ gallery/
               <lf-shot
                 id="bg-shot"
                 alt="a sample run list with and without a status column"
-                before="/media/051bee487bfb5d13.png"
-                after="/media/a99a1b63048502d0.png"
+                before="/media/051bee487bfb5d13.1800x746.png"
+                after="/media/a99a1b63048502d0.1800x746.png"
               ></lf-shot>
               <p id="bg-shot-pair-guide">
                 This pair opens with its changes outlined, which its author chose with
@@ -3414,8 +3451,8 @@ gallery/
                 before-label="Current"
                 after-label="Proposed"
                 alt="a sample run list with and without a status column"
-                before="/media/051bee487bfb5d13.png"
-                after="/media/a99a1b63048502d0.png"
+                before="/media/051bee487bfb5d13.1800x746.png"
+                after="/media/a99a1b63048502d0.1800x746.png"
               ></lf-shot>
               <p id="bg-shot-same-guide">
                 This pair is one picture twice, and opens in Pixels, which paints no
@@ -3425,8 +3462,8 @@ gallery/
                 id="bg-shot-same"
                 view="pixels"
                 alt="the sample run list, twice"
-                before="/media/051bee487bfb5d13.png"
-                after="/media/051bee487bfb5d13.png"
+                before="/media/051bee487bfb5d13.1800x746.png"
+                after="/media/051bee487bfb5d13.1800x746.png"
               ></lf-shot>
               <p id="bg-shot-focus-guide">
                 This pair opens on the run list's first columns at the size they had in
@@ -3440,8 +3477,8 @@ gallery/
                 id="bg-shot-focus"
                 view="slider"
                 alt="the sample run list's Status column, without and with it"
-                before="/media/051bee487bfb5d13.png"
-                after="/media/a99a1b63048502d0.png"
+                before="/media/051bee487bfb5d13.1800x746.png"
+                after="/media/a99a1b63048502d0.1800x746.png"
                 density="2"
                 focus="0 92 264 168"
               ></lf-shot>
@@ -3466,30 +3503,30 @@ gallery/
                   <tr>
                     <th scope="row">Release review</th>
                     <td>
-                      <a href="/media/c9f9c30f168dd264.png"
+                      <a href="/media/c9f9c30f168dd264.960x640.png"
                         ><img
                           id="bg-capture-pending"
-                          src="/media/c9f9c30f168dd264.png"
+                          src="/media/c9f9c30f168dd264.960x640.png"
                           width="960"
                           height="640"
                           alt="the release review with both sections pending"
                       /></a>
                     </td>
                     <td>
-                      <a href="/media/298268218fde4619.png"
+                      <a href="/media/298268218fde4619.960x640.png"
                         ><img
                           id="bg-capture-docs-reviewed"
-                          src="/media/298268218fde4619.png"
+                          src="/media/298268218fde4619.960x640.png"
                           width="960"
                           height="640"
                           alt="the release review with documentation reviewed and API changes pending"
                       /></a>
                     </td>
                     <td>
-                      <a href="/media/006a318b091c6d1d.png"
+                      <a href="/media/006a318b091c6d1d.960x640.png"
                         ><img
                           id="bg-capture-reviewed"
-                          src="/media/006a318b091c6d1d.png"
+                          src="/media/006a318b091c6d1d.960x640.png"
                           width="960"
                           height="640"
                           alt="the release review with both sections reviewed"

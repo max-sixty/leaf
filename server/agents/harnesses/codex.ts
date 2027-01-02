@@ -14,7 +14,7 @@ import {
 import * as parse5 from "parse5";
 import { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
-import { readAdapterLeaf } from "../../platform/leases";
+import { readLeaseRecord } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
@@ -77,7 +77,6 @@ export const CODEX_SPEC: HarnessSpec = {
   sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   deliveryAck: "transcript",
-  updatesInPlace: true,
   adapter: true,
   stopContinues: true,
   hookContextBytes: 10_000,
@@ -239,7 +238,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       threadNamesCache.pipe(Effect.map((names) => names.get(claim.id) ?? null));
 
     const adapterLive = (sessionId: string): Effect.Effect<boolean> =>
-      readAdapterLeaf(home.sessionLeasePath(sessionId, "wait")).pipe(
+      readLeaseRecord(home.sessionLeasePath(sessionId, "wait")).pipe(
         Effect.provideService(FileLock, fileLock),
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.map((leaf) => leaf !== undefined),

@@ -35,6 +35,7 @@ import { KINDS } from "../base/contribution-model.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
 import { labelWords } from "../lib/text-format.js";
+import { statusSymbol, stepStatus } from "../shared/status-mark.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
@@ -102,6 +103,7 @@ import {
   comparisonChangesAtom,
   openedChangeAtom,
   toggleChangeCard,
+  versionToken,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { standsIn } from "../readings/anchor-resolution.js";
@@ -218,7 +220,7 @@ export class PageMapDoor extends Context.Service<
  * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
  * calls its agent; and the comparison's changes, the version they are against, the one
- * whose card stands open and the stamp of the revision shown, which a change's row says
+ * whose card stands open and the token of the revision shown, which a change's row says
  * (features/version.js, `Comparing`). */
 export const inventoryReading = (get: AtomRead) => {
   const threads = get(threadStateAtom);
@@ -241,7 +243,7 @@ export const inventoryReading = (get: AtomRead) => {
     changes: get(comparisonChangesAtom),
     comparison: get(comparisonAtom),
     openedChange: get(openedChangeAtom),
-    currentStamp: get(runtimeAtoms.currentStamp),
+    token: versionToken(get(runtimeAtoms.currentStamp), get(runtimeAtoms.showsActive)),
   };
 };
 export type InventoryReading = ReturnType<typeof inventoryReading>;
@@ -887,11 +889,11 @@ export function createAnnotationInventory({
     // a section rewritten whole gets one entry rather than one per paragraph. It says
     // what the change did in blocks (`changeAccount`): "2 paragraphs replaced by 3".
     // Its words and card read the comparison the reading holds (`changes`,
-    // `comparison`, `openedChange`, `currentStamp`).
+    // `comparison`, `openedChange`, `token`).
     const comparing = {
       comparison: reading.comparison,
       opened: reading.openedChange,
-      stamp: reading.currentStamp,
+      token: reading.token,
     };
     reading.changes.forEach((change, index) => {
       const target = change.at;
@@ -929,8 +931,8 @@ export function createAnnotationInventory({
       });
     });
 
-    // A task the agent opened on a page widget or element stands beside it, as Working
-    // with the line of the start running on it, or as an open task under its title.
+    // A task the agent opened on a page widget or element stands beside it, under the
+    // line of the start on it or its title, with the symbol and word of its state.
     // A thread's task is its thread's attention (above); the page's is the floating
     // panel's.
     for (const task of reading.work.all) {
@@ -965,6 +967,7 @@ export function createAnnotationInventory({
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
+          symbol: statusSymbol(stepStatus({ outcome: task.outcome, lead: task })),
           label: word.text,
           voice: word.voice,
         }),

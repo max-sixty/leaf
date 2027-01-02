@@ -353,6 +353,27 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, await rankedRows(page));
 }
 
+/** The sidebar with the choices behind its ⋯ open. */
+export async function fleetSidebarOptions(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await page.getByRole("button", { name: "Sidebar options" }).click();
+  await settle(page);
+}
+
+/** The sidebar with Find open on the words that filter it. */
+export async function fleetSidebarFind(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await page.getByRole("button", { name: "Find a page" }).click();
+  await page.keyboard.type("importer");
+  await settle(page);
+}
+
 /** The Summary, its chat on the list of threads: two that wait on the user, a long one the
  *  agent is at work on, and a resolved one. Answers the id of the long one. */
 const openSummary = async (
@@ -367,7 +388,7 @@ const openSummary = async (
   const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
     asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
   const seed = await ask("stills-asked-seed", "how much seed is left?");
-  await reply(seed, "Two bags, enough for a fortnight.");
+  await reply(seed, "Two bags, enough for a fortnight.", "--done");
   await served.client.post({
     kind: "resolve",
     attempt: "stills-settled-seed",
@@ -383,6 +404,7 @@ const openSummary = async (
     "It counts every photo twice. The camera started saving a thumbnail beside each " +
       "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
       "halve what's left, to about an hour.",
+    "--done",
   );
   const answered = (attempt: string, text: string) =>
     served.client.post({ kind: "reply", attempt, parent: slow, text });
@@ -406,6 +428,7 @@ const openSummary = async (
     merged,
     "One was: the importer's new column names, last night. Its tests passed.\n\n" +
       `The count has its own thread: [Why the count is slow](#thread=${slow}).`,
+    "--done",
   );
   await served.client.post({
     kind: "reply",
@@ -438,6 +461,22 @@ export async function fleetSummary(
   await openSummary(page, ctx);
 }
 
+/** The Summary with the choices behind its ⋯ open. */
+export async function fleetSummaryOptions(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openSummary(page, ctx);
+  await page.getByRole("button", { name: "Summary options" }).click();
+  await settle(page);
+}
+
+const showChat = async (page: Playwright.Page) => {
+  await page.getByRole("button", { name: "Summary options" }).click();
+  await page.getByRole("radio", { name: "Chat" }).click();
+  await page.keyboard.press("Escape");
+};
+
 /** The Summary with nothing to decide, each goal a line. */
 export async function fleetSummaryClear(
   page: Playwright.Page,
@@ -460,7 +499,7 @@ export async function fleetThreads(
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
-  await page.getByRole("radio", { name: /^Chat/ }).click();
+  await showChat(page);
   await settle(page);
 }
 
@@ -492,7 +531,7 @@ export async function fleetChat(
   ctx: DriveContext,
 ): Promise<void> {
   const slow = await openSummary(page, ctx);
-  await page.getByRole("radio", { name: /^Chat/ }).click();
+  await showChat(page);
   await openCount(page, ctx, slow);
 }
 
@@ -566,5 +605,7 @@ export async function fleetSessions(
     .first();
   await first.hover();
   await first.getByRole("button", { name: "Ask for a page" }).click();
+  await openRowMenu(page, ctx, "Schema review");
+  await page.getByRole("button", { name: "Close page" }).click();
   await settle(page);
 }

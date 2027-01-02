@@ -151,6 +151,7 @@ import {
   actionPress,
   type PressButton,
   buttonAttributes,
+  optionsMenu,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
@@ -218,6 +219,7 @@ import {
   waitingTitle,
   withGone,
 } from "./model.js";
+import { bandToggle } from "./bands.js";
 import { GlideRows } from "./glide.js";
 import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
 import { usualHarness } from "./listing.js";
@@ -366,7 +368,8 @@ const FleetModel = Schema.Struct({
   thread: Schema.NullOr(Schema.String),
   focusSeq: Schema.Number,
   focusSurface: FocusSurfaceSchema,
-  search: Schema.String,
+  // The words Find filters by, null while it is shut.
+  search: Schema.NullOr(Schema.String),
   summaryAt: Schema.Number,
   railOverlayOpen: Schema.Boolean,
   // The row whose menu is open, and the section that drew it then.
@@ -450,8 +453,8 @@ const FleetMessage = UiSchema.TaggedEnum({
   ToggleSweep: {},
   StepSweep: { delta: Schema.Number },
   FocusPage: {},
-  FocusHub: {},
   FocusSearch: {},
+  ToggledFind: {},
   OpenOverlayForSearch: {},
   FocusChanged: { surface: FocusSurfaceSchema },
   Pointed: { at: PointerAt },
@@ -746,7 +749,7 @@ function railOf(
   const group = groupOf(kept, goals);
   const sections = buildRailSections(entries, {
     group,
-    search: model.search,
+    search: model.search ?? "",
     parked,
     railOrder: synced.order,
     agentOrder: ranks,
@@ -779,7 +782,7 @@ function railOf(
     visible,
     selectedKey: resolveSelectedKey(pages, visible, model),
     /** The rail's rows, Summary first where no filter narrows them to pages. */
-    rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
+    rows: [...(model.search?.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
     summary: () => {
       const now = summaryGoals(entries, parked, goals, ranks);
@@ -1195,6 +1198,7 @@ const openTab = (h: Html.H<FleetMessage>, page: FleetPage) =>
 type RowOptions = {
   // The key of the page the stage shows, listed or not.
   readonly selectedKey: string | null;
+  readonly focusSurface: FocusSurface;
   readonly group: RailGroup;
   readonly popoverKey: string | null;
   readonly readonly: boolean;
@@ -1215,6 +1219,11 @@ type EntryOptions = RowOptions & {
   readonly finished: boolean;
   readonly reason: string | null;
 };
+
+/** The fill a `current` row takes, which is the accent's while the sidebar holds the keys.
+ *  The maintainer chose to show that by this as well as by the line above the sidebar. */
+const pillFill = (current: boolean, focusSurface: FocusSurface) =>
+  current && focusSurface === "hub" ? "accent" : "";
 
 /** The press of a row, over its `lines`, which opens what the row stands for. */
 const rowPress = (
@@ -1283,7 +1292,7 @@ function drawRow(
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
-  { selectedKey, popoverKey, readonly, shownRow }: RowOptions,
+  { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
   const { lines, place, unparks, ends, page, attention, held, says } = row;
   const { meta, standing, items, acts } = row;
@@ -1304,6 +1313,7 @@ function drawRow(
     readonly,
   )
     .attr("aria-current", active ? "page" : undefined)
+    .attr("data-lf-pill", pillFill(active, focusSurface))
     .attr(
       "data-lf-fleet-detached",
       own && page.activity.presence === "gone" ? "1" : undefined,
@@ -1709,36 +1719,6 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its name and its count, inside Leaf's shared
-// `.lf-rows-head` band so folding and open bands share one heading surface.
-function bandToggle(
-  h: Html.H<FleetMessage>,
-  band: {
-    readonly id: string;
-    readonly label: string;
-    readonly count: number;
-    readonly open: boolean;
-    readonly toggle: typeof CollapsibleSectionSchema.Type;
-  },
-  readonly: boolean,
-) {
-  return h.div
-    .class("lf-rows-head")
-    .attr("data-lf-glide", `band:${band.id}`)
-    .children(
-      h.button
-        .attrs(buttonAttributes("row", "lf-fleet-band-toggle lf-disclosure-marker"))
-        .attr("data-lf-band", "")
-        .attr("aria-expanded", band.open ? "true" : "false")
-        .attr("disabled", readonly ? "" : undefined)
-        .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
-        .children(
-          h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
-          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
-        ),
-    );
-}
-
 /** A press showing `action`'s symbol, which `draw` may give a key or a ref. */
 const symbolPress = (
   h: Html.H<FleetMessage>,
@@ -1893,7 +1873,7 @@ export const Fleet = Html.component({
     thread: null,
     focusSeq: 0,
     focusSurface: "hub",
-    search: "",
+    search: null,
     summaryAt: 0,
     railOverlayOpen: false,
     popover: null,
@@ -1965,7 +1945,7 @@ export const Fleet = Html.component({
         StepRowFocusCmd.make({
           keys: railOf($).rows,
           delta,
-          toFilter: $.model.search.length > 0,
+          toFilter: Boolean($.model.search),
         }),
       ),
     FocusRowAt: ($, { last }) => {
@@ -2125,13 +2105,16 @@ export const Fleet = Html.component({
       if (selectedKey === SUMMARY) return $.run(focusSummary());
       return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
-    FocusHub: ($) =>
-      $.evolve({
-        ...inRail($, { focusSurface: "hub" }),
-        target: null,
-        thread: null,
-      }).run(focusHost("press")),
-    FocusSearch: ($) => $.evolve({}).run(FocusSearchCmd.make({ openIfHidden: true })),
+    FocusSearch: ($) =>
+      $.evolve({ search: $.model.search ?? "", popover: null }).run(
+        FocusSearchCmd.make({ openIfHidden: true }),
+      ),
+    ToggledFind: ($) =>
+      $.model.search === null
+        ? $.evolve({ search: "", popover: null }).run(
+            FocusSearchCmd.make({ openIfHidden: false }),
+          )
+        : $.evolve({ search: null, popover: null }),
     OpenOverlayForSearch: ($) =>
       $.evolve(inRail($, { railOverlayOpen: true })).run(
         FocusSearchCmd.make({ openIfHidden: false }),
@@ -2175,7 +2158,7 @@ export const Fleet = Html.component({
         ? $.run(DateLaunch.make({ attempt, prompt, choice }))
         : $.model,
     LaunchReady: ($, { attempt, asked, prompt, choice }) =>
-      $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
+      $.evolve({ composerOpen: false, revealed: attempt, search: null }).run(
         RecordAction.withAdmission({
           verb: "launch",
           detail: { request: attempt, asked, prompt, ...choice },
@@ -2193,6 +2176,8 @@ export const Fleet = Html.component({
     OpenAnswer: ($, { thread }) => $.run(OpenThread.make({ thread })),
     DismissOverlayOrSearch: ($) => {
       if ($.model.search) return $.evolve({ search: "" });
+      if ($.model.search !== null)
+        return $.evolve({ search: null }).run(focusHost("return"));
       if ($.model.railOverlayOpen) {
         return $.evolve({ railOverlayOpen: false }).run(focusHost("press"));
       }
@@ -2234,7 +2219,8 @@ export const Fleet = Html.component({
     } = railOf({ model, props: h.props, reads: h.reads });
     const onSummary = selectedKey === SUMMARY;
     const selected = pages.find((page) => page.page_key === selectedKey);
-    const searching = model.search.trim().length > 0;
+    const finding = model.search !== null;
+    const searching = Boolean(model.search?.trim());
     const popoverKey = openPopover(sections, model)?.key ?? null;
     const popoverOpen = popoverKey !== null;
     const questions = sweepStops(entries, parked).length;
@@ -2299,15 +2285,16 @@ export const Fleet = Html.component({
           id: "fleet.dismiss",
           title: model.search
             ? "Clear search"
-            : model.railOverlayOpen
-              ? "Close sidebar overlay"
-              : model.sweep
-                ? "End Sweep"
-                : "Clear search or close sidebar overlay",
+            : finding
+              ? "Close search"
+              : model.railOverlayOpen
+                ? "Close sidebar overlay"
+                : model.sweep
+                  ? "End Sweep"
+                  : "Clear search or close sidebar overlay",
           keys: ["Escape"],
           when:
-            !popoverOpen &&
-            (model.railOverlayOpen || model.search.length > 0 || model.sweep !== null),
+            !popoverOpen && (model.railOverlayOpen || finding || model.sweep !== null),
           message: FleetMessage.DismissOverlayOrSearch(),
         },
       ],
@@ -2383,18 +2370,10 @@ export const Fleet = Html.component({
         },
         {
           id: "fleet.filter.escape",
-          title: model.search
-            ? "Clear search"
-            : model.railOverlayOpen
-              ? "Close sidebar overlay"
-              : "Leave search",
+          title: model.search ? "Clear search" : "Close search",
           keys: ["Escape"],
           when: true,
-          message: model.search
-            ? FleetMessage.SetSearch({ query: "" })
-            : model.railOverlayOpen
-              ? FleetMessage.DismissOverlayOrSearch()
-              : FleetMessage.FocusHub(),
+          message: FleetMessage.DismissOverlayOrSearch(),
         },
       ],
     };
@@ -2415,7 +2394,7 @@ export const Fleet = Html.component({
       const row = h.button
         .ref(RowRef.at(SUMMARY))
         .attrs(buttonAttributes("row", "lf-fleet-row"))
-        .attr("data-lf-pill", "")
+        .attr("data-lf-pill", pillFill(onSummary, model.focusSurface))
         .attr("disabled", readonly ? "" : undefined)
         .attr("aria-current", onSummary ? "page" : undefined)
         .on("click", FleetMessage.ShowSummary())
@@ -2444,6 +2423,7 @@ export const Fleet = Html.component({
     const drawBand = (section: RailSection, shownRow: WidgetKeys) => {
       const rowOptions = {
         selectedKey,
+        focusSurface: model.focusSurface,
         group,
         popoverKey,
         readonly,
@@ -2488,7 +2468,11 @@ export const Fleet = Html.component({
         .class("lf-fleet-band lf-rows-group")
         .children(
           section.fold
-            ? bandToggle(h, { ...section, ...section.fold }, readonly)
+            ? bandToggle(
+                h,
+                { ...section, ...section.fold, readonly },
+                FleetMessage.ToggleSection({ section: section.fold.toggle }),
+              )
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
@@ -2550,58 +2534,84 @@ export const Fleet = Html.component({
               FleetMessage.ToggleRailHidden(),
               (press) => keys.control(press, "fleet.sidebar").ref(HideRailRef),
             ),
+            // Find's field takes the count's place, and the room of the two presses
+            // after Find.
+            finding
+              ? withKeys(h, filterKeys, (filtering) =>
+                  filtering
+                    .scope(h.div)
+                    .key("search")
+                    .class("lf-fleet-search-wrap")
+                    .children(
+                      searchFieldView(h, SEARCH_MARKS, {
+                        value: model.search ?? "",
+                        input: (input) =>
+                          keys
+                            .control(filtering.scope(input), "fleet.filter")
+                            .ref(SearchRef)
+                            .value(model.search ?? "")
+                            .attr("disabled", readonly ? "" : undefined)
+                            .on("input", ({ value }) =>
+                              FleetMessage.SetSearch({ query: value }),
+                            ),
+                        onClear: FleetMessage.SetSearch({ query: "" }),
+                      }),
+                    ),
+                )
+              : h.div
+                  .key("name")
+                  .class("lf-fleet-name")
+                  .children(
+                    hasSeat ? null : h.span.class("lf-fleet-brand").children("Fleet"),
+                    h.span
+                      .class("lf-fleet-total")
+                      .children(loading ? "" : String(pages.length)),
+                  ),
             h.div
-              .class("lf-fleet-name")
+              .key("tools")
+              .class("lf-fleet-tools")
               .children(
-                hasSeat ? null : h.span.class("lf-fleet-brand").children("Fleet"),
-                h.span
-                  .class("lf-fleet-total")
-                  .children(loading ? "" : String(pages.length)),
-              ),
-            radioGroup(h, {
-              className: "lf-fleet-group",
-              label: "Group pages",
-              items: givesGoals(goals)
-                ? GROUP_ITEMS
-                : GROUP_ITEMS.filter(({ id }) => id !== "goal"),
-              optionClass: "lf-fleet-group-btn",
-              value: (item) => item.id,
-              checked: (item) => item.id === group,
-              disabled: readonly,
-              onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
-              render: (button, item) => button.children(item.label),
-            }),
-          ),
-          // The filter and the New session button share the row under the head,
-          // which the seat and the grouping fill.
-          h.div.class("lf-fleet-tools").children(
-            withKeys(h, filterKeys, (filtering) =>
-              filtering
-                .scope(h.div)
-                .class("lf-fleet-search-wrap")
-                .children(
-                  searchFieldView(h, SEARCH_MARKS, {
-                    value: model.search,
-                    input: (input) =>
-                      keys
-                        .control(filtering.scope(input), "fleet.filter")
-                        .ref(SearchRef)
-                        .value(model.search)
-                        .attr("disabled", readonly ? "" : undefined)
-                        .on("input", ({ value }) =>
-                          FleetMessage.SetSearch({ query: value }),
-                        ),
-                    onClear: FleetMessage.SetSearch({ query: "" }),
-                  }),
+                symbolPress(
+                  h,
+                  "lf-fleet-find",
+                  "Find a page",
+                  { action: "find", key: "find", readonly },
+                  FleetMessage.ToggledFind(),
+                  (press) =>
+                    (finding ? press : keys.control(press, "fleet.filter")).attr(
+                      "aria-pressed",
+                      finding ? "true" : "false",
+                    ),
                 ),
-            ),
-            h.button
-              .attrs(buttonAttributes("word", "lf-fleet-new"))
-              .attr("aria-haspopup", "dialog")
-              .attr("aria-label", "New session")
-              .attr("disabled", readonly ? "" : undefined)
-              .on("click", FleetMessage.OpenComposer())
-              .children(symbolSvg(h, "add", "lf-action-symbol"), "New"),
+                finding
+                  ? null
+                  : symbolPress(
+                      h,
+                      "lf-fleet-new",
+                      "New session",
+                      { action: "add", key: "new", readonly },
+                      FleetMessage.OpenComposer(),
+                      (press) => press.attr("aria-haspopup", "dialog"),
+                    ),
+                finding
+                  ? null
+                  : optionsMenu(h, "Sidebar options", (box) =>
+                      box.class("lf-fleet-options").children(
+                        h.span.attr("aria-hidden", "true").children("Group by"),
+                        radioGroup(h, {
+                          label: "Group by",
+                          items: givesGoals(goals)
+                            ? GROUP_ITEMS
+                            : GROUP_ITEMS.filter(({ id }) => id !== "goal"),
+                          value: (item) => item.id,
+                          checked: (item) => item.id === group,
+                          disabled: readonly,
+                          onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
+                          render: (button, item) => button.children(item.label),
+                        }),
+                      ),
+                    ).key("options"),
+              ),
           ),
           withKeys(h, shownRowKeys, (shownRow) =>
             withKeys(h, listKeys, (listing) =>

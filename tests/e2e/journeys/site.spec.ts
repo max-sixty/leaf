@@ -43,6 +43,7 @@ import {
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../harness/watches.ts";
 import { expect, failedLoad, siteTest as test } from "./site-helpers.ts";
+import { pressSampleControl } from "../browser/sample-reading-helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1035,6 +1036,7 @@ test("a document on a dead release asks for one replacement", async ({
   };
 
   await page.route("**/leaf.js", answer);
+  await page.route("**/first-paint.js", answer);
   await page.route("**/registry.json", answer);
   await page.route(url, answer);
   await page.route(`${url}?*`, answer);
@@ -1055,7 +1057,7 @@ test("a document on a dead release asks for one replacement", async ({
     const failed = failedLoad(problem);
     if (!failed) return false;
     const pathname = new URL(failed).pathname;
-    return pathname.endsWith("/leaf.js") || pathname.endsWith("/registry.json");
+    return /\/(leaf\.js|first-paint\.js|registry\.json)$/.test(pathname);
   });
 });
 
@@ -1310,7 +1312,7 @@ test("a sample keeps ephemeral storage and presents uploaded media across reset"
   expect(result.path?.startsWith("/media/")).toBe(true);
   expect(result.url.startsWith(`${await sampleAddress(frame)}media/`)).toBe(true);
 
-  await sample.getByRole("button", { name: "Reset", exact: true }).click();
+  await pressSampleControl(sample, "Reset");
   await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   const resetFrame = await contentFrameOf(frame);
   expect(await sitePage.call("sampleReset", resetFrame, result.rest)).toBe(true);

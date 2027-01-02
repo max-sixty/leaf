@@ -17,7 +17,12 @@ import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
 import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
-import { buildThreads, threadNames } from "../records/threads";
+import {
+  buildThreads,
+  actionNames,
+  pickedMembers,
+  threadNames,
+} from "../records/threads";
 import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
@@ -145,17 +150,16 @@ const droppedQuotes = Effect.fnUntraced(function* (
  * Elements whose text changed since revision `after` under a user's edit that
  * still stands. The page shows the user's text from their first standing edit
  * on, so the change is measured from that edit where it is the later one. `log`
- * holds the event that activates `checked`, whose `invalidated` may take the edit
+ * holds the event that activates `page`, whose `invalidated` may take the edit
  * back.
  */
 const coveredRewrites = Effect.fnUntraced(function* (
   pageDir: string,
   log: ReadonlyArray<EventRecord>,
   after: number,
-  checked: SourceCheck,
+  page: PageReading,
 ) {
-  const { document } = checked.reading;
-  const page = pageReading(checked.reading, log, checked.revision.candidate);
+  const { document } = page;
   const edits = new Map<string, Array<EventMap["action"]>>();
   for (const action of page.projection.inForce.values()) {
     if (action.meaning.state?.record?.kind === "body") {
@@ -186,6 +190,52 @@ const coveredRewrites = Effect.fnUntraced(function* (
     }
   }
   return found;
+});
+
+/**
+ * What the user decided that names something `page` no longer holds and revision `after`
+ * did: a move into it, where what they moved is still written where it was, so it goes
+ * back there, and a pick of it, which the page keeps by name (`withRemoved`). Writing
+ * what they moved elsewhere says where it goes now.
+ */
+const unplacedDecisions = Effect.fn("warnings.unplacedDecisions")(function* (
+  pageDir: string,
+  log: ReadonlyArray<EventRecord>,
+  after: number,
+  page: PageReading,
+) {
+  const units = new Map<string, Array<string>>();
+  const picks = new Map<string, Map<string, string>>();
+  const now = page.document.byId;
+  for (const action of page.projection.unplaced) {
+    const { detail, meaning, revision, widget } = action;
+    const { reading } = yield* loadRevision(pageDir, Math.max(after, revision), log);
+    const then = reading.document.byId;
+    const names = actionNames(action);
+    for (const member of pickedMembers(action)) {
+      if (!then.has(member) || now.has(member)) continue;
+      const name = names.get(member) ?? `#${member}`;
+      getOrInsert(picks, widget, () => new Map()).set(member, name);
+    }
+    if (meaning.state?.record?.kind !== "position") continue;
+    const place = String(detail["value"]);
+    const holder = (byId: typeof then) => byId.get(meaning.unit)?.holder?.attrs.id;
+    if (then.has(place) && holder(then) === holder(now)) {
+      getOrInsert(units, JSON.stringify([widget, place]), () => []).push(meaning.unit);
+    }
+  }
+  return [
+    ...[...units].map(([key, moved]) => {
+      const [element, place] = JSON.parse(key) as [string, string];
+      return makeCheckFinding("unplaced-moves", "", { element, place, units: moved });
+    }),
+    ...[...picks].map(([element, lost]) =>
+      makeCheckFinding("unplaced-picks", "", {
+        element,
+        picks: Object.fromEntries(lost),
+      }),
+    ),
+  ];
 });
 
 /** What the user did that a changed declaration stopped, by widget and verb. */
@@ -302,9 +352,11 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
   ].filter((finding) => finding.values["thread"] !== settled);
   if (!fresh) return threads;
   const log = activation === null ? events : [...events, activation];
+  const page = pageReading(checked.reading, log, checked.revision.candidate);
   return [
     ...threads,
-    ...(yield* coveredRewrites(pageDir, log, after, checked)),
+    ...(yield* coveredRewrites(pageDir, log, after, page)),
+    ...(yield* unplacedDecisions(pageDir, log, after, page)),
     ...(yield* sourceWarnings(pageDir, checked)),
   ];
 });

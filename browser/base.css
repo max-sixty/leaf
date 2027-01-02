@@ -206,6 +206,10 @@
   syntax: "*";
   inherits: false;
 }
+@property --lf-band-between {
+  syntax: "*";
+  inherits: false;
+}
 @property --lf-band-room {
   syntax: "<length>";
   inherits: false;
@@ -420,6 +424,17 @@ html[data-lf-layout] {
       margin: 0 !important;
       padding: 0 !important;
       border: 0 !important;
+    }
+  }
+  /* Until a picture has loaded, it stands at the size its address states
+   * (`readings/declared-marks.ts`), under whatever size the page gives it. Without typed
+   * `attr()` it would stand at no size at all, hiding its `alt`. */
+  @supports (width: attr(data-lf-media-width type(<length>))) {
+    :where(img[data-lf-media-width]:not([data-lf-media-done])) {
+      contain: size;
+      contain-intrinsic-size: attr(data-lf-media-width px) attr(data-lf-media-height px);
+      aspect-ratio: attr(data-lf-media-width type(<number>)) /
+        attr(data-lf-media-height type(<number>));
     }
   }
   @media print {

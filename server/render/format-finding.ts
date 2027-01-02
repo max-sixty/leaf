@@ -141,6 +141,19 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
+  "controls-hidden": advice(
+    () =>
+      "the page shows none of Leaf's controls, so the user has nothing to press to" +
+      " comment or to open a thread; a CSS rule of the page's hides them or moves them out" +
+      " of the window, so keep it to the page's own elements",
+  ),
+  "slow-resize": advice(
+    (_at, v) =>
+      `drawing and reading the page took ${num(v, "seconds").toFixed(1)}s at each window` +
+      ` width, so the check stopped after ${num(v, "read")} of ${num(v, "of")} widths and` +
+      ` read none below ${num(v, "width")}px. A page script that does heavy work on each` +
+      " resize is one cause",
+  ),
   "page-scrolls": advice((_at, v) => {
     const widest = Array.isArray(v["widest"]) ? v["widest"] : [];
     const detail = widest
@@ -201,6 +214,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} is drawn ${num(v, "past")}px outside ${str(v, "container")}, which does not show it`,
   ),
+  "hidden-at-first": advice((at, v) => {
+    const content = strList(v, "content");
+    const more = content.length - 3;
+    return (
+      `${at} opens with ${content.slice(0, 3).map(formatQuoted).join(", ")}` +
+      `${more > 0 ? ` and ${more} more` : ""} hidden past its edge; check that the user can` +
+      " get to it, as by a button or a scroll"
+    );
+  }),
   "clipped-content": advice((at, v) => {
     const cuts: Array<string> = [];
     if (num(v, "down") > 0) {
@@ -287,6 +309,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       " the viewBox nearer the width it is shown at, or give it more room" +
       " (authoring-evidence.md, Interactive and visual evidence)",
   ),
+  "low-contrast": advice((at, v) => {
+    const count = num(v, "labels");
+    return (
+      `${at} draws ${count === 1 ? "a label" : `${count} labels`} below 3:1 contrast` +
+      ` in the ${str(v, "scheme")} scheme, lowest` +
+      ` (${formatQuoted(str(v, "words"))}) at ${num(v, "ratio")}:1` +
+      ` (${str(v, "fg")} on ${str(v, "bg")} ${str(v, "bg_source")})`
+    );
+  }),
   "page-report": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
   "browser-error": unread(
     (_at, v) =>
@@ -297,6 +328,11 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
   ),
   example: advice((at) => `${at} example: no worked example shows it`),
+  "example-without-data": advice(
+    (at, v) =>
+      `${at} example: this check drew it without data; give a value in` +
+      ` $data.contracts.${str(v, "contract")}.schema.examples`,
+  ),
   "press-threw": fails(
     GUARANTEES.works,
     (at, v) =>

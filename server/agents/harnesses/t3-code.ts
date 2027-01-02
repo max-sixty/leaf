@@ -59,7 +59,6 @@ export const T3_CODE_SPEC: HarnessSpec = {
     "T3_ACP_MCP_ENTRYPOINT",
   ],
   deliveryAck: "none",
-  updatesInPlace: true,
   adapter: false,
   stopContinues: false,
   hookContextBytes: null,
@@ -82,6 +81,8 @@ const TERMINAL_RUN_STATUSES = new Set([
   "interrupted",
   "rolled_back",
 ]);
+
+const CUT_RUN_STATUSES = new Set(["failed", "cancelled", "interrupted"]);
 
 const DEV_SERVER_URL_SENTINEL = "http://localhost:5733";
 
@@ -555,7 +556,13 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         }
         if (TERMINAL_RUN_STATUSES.has(run.status)) {
           const since = run.completedAt ?? run.requestedAt;
-          return since !== null ? { state: "idle", since } : null;
+          return since !== null
+            ? {
+                state: "idle",
+                since,
+                ...(CUT_RUN_STATUSES.has(run.status) && { cut: true as const }),
+              }
+            : null;
         }
         return null;
       });

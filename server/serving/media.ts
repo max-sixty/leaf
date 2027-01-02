@@ -1,16 +1,27 @@
 /**
  * Content-addressed page media ingestion.
  *
- * `cmdMedia` copies author-selected files of any served media extension into
- * `<pageDir>/media/<digest16><ext>`; `storeUploadedMedia` enforces the strict
- * browser raster MIME allowlist and verifies file magic signatures before
- * writing under `withPageTransaction`.
+ * `cmdMedia` copies author-selected files into `<pageDir>/media/` (`mediaName`): any
+ * served media extension, and any other text, a saved web page included, as `.txt`,
+ * which a browser shows without running or downloading it. Whoever has the page can read
+ * the copy, and nothing else on the disk. `storeUploadedMedia` enforces the strict
+ * browser raster MIME allowlist and verifies file magic signatures before writing under
+ * `withPageTransaction`.
  */
-import { Bytes, Data, Effect, FileSystem, Path, type PlatformError } from "effect";
+import {
+  Bytes,
+  Data,
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Result,
+} from "effect";
+import { imageSize } from "image-size";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
-import { MEDIA_DIGEST, MEDIA_DIR, MEDIA_TYPES } from "../source/urls";
+import { MEDIA_DIGEST, MEDIA_DIR, MEDIA_TYPES, decodeUtf8Strict } from "../source/urls";
 import { atomicReplaceFiles, lstatIfExists } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 
@@ -62,9 +73,28 @@ const UPLOAD_TYPES: Readonly<
   },
 };
 
-/** Canonical content-addressed filename `<sha256[:16]><ext>`. */
-export const mediaName = (data: Uint8Array, suffix: string): string =>
-  sha256Hex(data).slice(0, MEDIA_DIGEST) + suffix.toLowerCase();
+// The pictures that have a size of their own. An SVG scales, so its page sizes it.
+const SIZED_TYPES = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+
+/** `.<width>x<height>` as a browser shows the picture, or nothing where it has no size or
+ *  isn't a picture a browser could read. */
+const pictureSize = (data: Uint8Array, suffix: string): string => {
+  if (!SIZED_TYPES.has(suffix)) return "";
+  try {
+    const { width, height, orientation = 1 } = imageSize(data);
+    return orientation >= 5 ? `.${height}x${width}` : `.${width}x${height}`;
+  } catch {
+    return "";
+  }
+};
+
+/** Canonical content-addressed filename `<sha256[:16]>[.<width>x<height>]<ext>`. A
+ *  picture's name states its size, so a page that names it holds its room before it loads
+ *  (`browser/runtime/readings/declared-marks.ts`). */
+export const mediaName = (data: Uint8Array, suffix: string): string => {
+  const ext = suffix.toLowerCase();
+  return sha256Hex(data).slice(0, MEDIA_DIGEST) + pictureSize(data, ext) + ext;
+};
 
 /**
  * Write `data` into `directory` under its content-addressed name unless
@@ -165,13 +195,6 @@ export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
   const pathService = yield* Path.Path;
   const read = yield* Effect.forEach(files, (src) =>
     Effect.gen(function* () {
-      const suffix = pathService.extname(src).toLowerCase();
-      if (!(suffix in MEDIA_TYPES)) {
-        const allowed = Object.keys(MEDIA_TYPES).sort().join(", ");
-        return yield* new RefusedError({
-          reason: `${src}: not a media type leaf serves — ${allowed}`,
-        });
-      }
       const data = yield* fs
         .readFile(src)
         .pipe(
@@ -179,7 +202,16 @@ export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
             (error) => new RefusedError({ reason: errorMessage(error), exitCode: 2 }),
           ),
         );
-      return { source: src, suffix, data };
+      const ending = pathService.extname(src).toLowerCase();
+      if (ending in MEDIA_TYPES && ending !== ".txt")
+        return { source: src, suffix: ending, data };
+      if (data.includes(0) || Result.isFailure(decodeUtf8Strict(data))) {
+        const allowed = Object.keys(MEDIA_TYPES).sort().join(", ");
+        return yield* new RefusedError({
+          reason: `${src}: not text, nor a media type leaf serves — ${allowed}`,
+        });
+      }
+      return { source: src, suffix: ".txt", data };
     }),
   );
   return yield* Effect.forEach(read, ({ data, source, suffix }) =>

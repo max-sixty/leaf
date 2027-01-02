@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { expect } from "../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../harness/session.ts";
 import { expectNearObject } from "../harness/waits.ts";
 
 export const RULER = ".lf-axis-tick[data-lf-major]";
@@ -82,13 +82,11 @@ export const compared = (...ts: string[]) =>
   `<lf-trace-compare id="pair">${ts.join("")}</lf-trace-compare>`;
 
 function mediaFilesFor(records: readonly Rec[]) {
-  const dir = exampleMediaDir();
   const files: Record<string, Uint8Array> = {};
   for (const r of records) {
     for (const img of r.images) {
       const rel = img.url.replace(/^\//, "");
-      if (!(rel in files))
-        files[rel] = fs.readFileSync(path.join(dir, path.basename(img.url)));
+      if (!(rel in files)) files[rel] = exampleMediaBytes(path.basename(img.url));
     }
   }
   return files;
@@ -127,6 +125,16 @@ export const press = (w: Locator, name: string) => btn(w, name).click();
 export const radio = (s: Page | Locator, name: string) =>
   s.getByRole("radio", { name, exact: true });
 export const switchRadio = (s: Page | Locator, name: string) => radio(s, name).click();
+export const optionsOf = (w: Locator) =>
+  w.getByRole("group", { name: "Recording options", exact: true });
+/** Opens the recording's options, uses them, and closes them from the keyboard. */
+export async function inOptions(w: Locator, act: () => Promise<void>) {
+  await press(w, "Recording options");
+  await act();
+  await expect(optionsOf(w)).toBeVisible();
+  await w.page().keyboard.press("Escape");
+  await expect(optionsOf(w)).toBeHidden();
+}
 export const timelineOf = (w: Locator) =>
   w.getByRole("group", { name: "Recording timeline", exact: true });
 export const momentRow = (w: Locator, label: string) =>

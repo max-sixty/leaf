@@ -10,7 +10,13 @@ import { LOOPBACK } from "../base/embed-host.js";
 import { eventInvalidation, type AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
-import { agentText, leafText, waitsInAgent, wordsText } from "../base/voice.js";
+import {
+  agentText,
+  leafText,
+  refusedInAgent,
+  waitsInAgent,
+  wordsText,
+} from "../base/voice.js";
 import type { ServedActivity, ServedReading } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
 import { isUnclaimed } from "./unclaimed.js";
@@ -37,6 +43,7 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
+  namesCall?: boolean;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -60,7 +67,7 @@ const toneOf = (activity: Activity) =>
   atWork(activity)
     ? "working"
     : activity.presence === "here"
-      ? activity.state === "stalled"
+      ? activity.state === "stalled" || activity.refused
         ? "away"
         : "ready"
       : activity.presence === "away" || activity.intervention === "reclaim"
@@ -74,7 +81,7 @@ const toneOf = (activity: Activity) =>
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
 // - `work` names the step, in Leaf's voice since the harness observed it
-//   (glossary.md, "Reader-facing words"), which for a dialog in the agent's own window
+//   (reader-facing-words.md), which for a dialog in the agent's own window
 //   says the user answers it there, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
 //   `""` when none.
@@ -90,7 +97,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: waits ? waitsInAgent(agent) : leafText("Working"),
+    work: waits ? waitsInAgent(agent, activity.step?.call) : leafText("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
@@ -113,8 +120,7 @@ const after = (head: string, words: string, step = false) =>
       : `${head}${head.endsWith(".") ? "" : "."} ${words}`;
 
 // The page's status for an unreachable server or a state the page cannot apply, in
-// Leaf's voice like every sentence the agent didn't write (glossary.md,
-// "Reader-facing words").
+// Leaf's voice like every sentence the agent didn't write (reader-facing-words.md).
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload. The link is the
@@ -158,6 +164,7 @@ function statusWords({
   detail,
   detailSource,
   invite,
+  left,
   presence,
   blocked,
   nudge,
@@ -165,12 +172,14 @@ function statusWords({
   working,
   waits,
   work,
+  refused,
 }: {
   agent: string;
   dated: string;
   detail: string;
   detailSource: Activity["detail_source"];
   invite: string;
+  left: boolean;
   presence: Activity["presence"];
   blocked: boolean;
   nudge: boolean;
@@ -178,7 +187,9 @@ function statusWords({
   working: boolean;
   waits: boolean;
   work: Said;
+  refused: Said | null;
 }): [Words, Words, Words, boolean?] {
+  if (refused) return [refused, refused, "", true];
   if (presence === "gone") {
     if (inSample) {
       const kept = "A reload starts this sample over.";
@@ -189,10 +200,11 @@ function statusWords({
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
-  // the agent keeps the sentence current, and a sentence the server stops believing
-  // becomes a stall, which dates itself. The Tasks list and the folded icon's tooltip
-  // say how long ago it was written. Rejected: a row dated by the sentence's age, which can
-  // read "3m ago" for most of a turn while the session is visibly moving.
+  // the sentence comes with the agent's call or is one it wrote since, and a sentence the
+  // server stops believing becomes a stall, which dates itself. The Tasks list and the
+  // folded icon's tooltip say how long ago it was written. Rejected: a row dated by the
+  // sentence's age, which can read "3m ago" for most of a turn while the session is
+  // visibly moving.
   //
   // Until the agent writes that sentence the row says Working, Leaf's reading of the
   // harness, in Leaf's voice, and the agent's sentence takes its place: the words in
@@ -215,7 +227,19 @@ function statusWords({
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
-  // What the agent had in hand stopped or went quiet while something still takes input.
+  // What the agent had in hand ended with its turn, by an interrupt or a failed request,
+  // and nothing goes on with it until the user says so. Only the agent's window says which.
+  if (presence === "here" && left) {
+    const act = `ask ${agent} to go on`;
+    const why = `${saved} ${capitalized(agent)}’s own window may say why.`;
+    return [
+      `Stopped — ${act}`,
+      `${dated}. ${why} ${capitalized(act)}.`,
+      `${dated}. ${why}`,
+      true,
+    ];
+  }
+  // What the agent had in hand went quiet while something still takes input.
   if (presence === "here")
     return [
       dated,
@@ -307,19 +331,18 @@ export function pageStatus(
       adds: `${said}. Trying again.`,
     };
   }
-  // An unreachable server is reported, not asked about: the page retries on its own, the
-  // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting. Unless the browser says it has no network (`cutOff`), a tab
-  // can't tell a session that ended while the tab was hidden from a dropped network, so a
-  // local page's words are true of both. No session of the user's can bring back a hosted
-  // copy (`publication`). The icon turns red and the words stay a report
-  // (floating-panel.css), except where the last reading had already said that no session
-  // holds the page.
+  // An unreachable server is reported, and the user asked to act only where they can: the
+  // page retries on its own, the words being written are kept as drafts, and a change the
+  // user sends meanwhile says itself that it is waiting. Unless the browser says it has no
+  // network (`cutOff`), a tab can't tell a session that ended while the tab was hidden from
+  // a dropped network, so a local page's words are true of both. No session of the user's
+  // can bring back a hosted copy (`publication`). The icon turns red, except where the
+  // last reading had already said that no session holds the page.
   if (reach !== "reached") {
     const agent = state?.agent ?? "the agent";
     // A tab that has read no state draws the page as its author wrote it, as one the
     // browser restored from its own copy does, without anything the user did there.
-    const [summary, adds] = !state
+    const [summary, adds, asks = false] = !state
       ? [
           "Not up to date — reconnecting",
           "What Leaf saved is kept, and shows once the page is back.",
@@ -331,6 +354,7 @@ export function pageStatus(
           : [
               `Page offline — ask ${agent} to bring it back`,
               `If ${agent} has quit, start it first.`,
+              true,
             ];
     return {
       kind: "unreachable",
@@ -338,6 +362,7 @@ export function pageStatus(
       summary,
       explanation: adds ? after(summary, adds) : summary,
       adds,
+      asks,
     };
   }
   if (!state) throw new Error("A reached page status needs its accepted reading");
@@ -353,7 +378,8 @@ export function pageStatus(
   const unclaimedWaiting = presence === "gone" && activity.intervention === "reclaim";
   const kind = statusKind(presence, facts.working, stalled);
   // The line of work a quiet copy's last session left no longer stands.
-  const detail = onCall ? "" : activity.detail;
+  const doing = onCall ? null : activity.doing;
+  const detail = onCall ? "" : (doing?.text ?? activity.detail);
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
   const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
@@ -362,18 +388,21 @@ export function pageStatus(
     ? `${capitalized(agent)} went quiet ${facts.silentSince}`
     : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
-  const since = activity.detail || !activity.step ? activity.ts : activity.step.since;
+  const since =
+    doing?.since ??
+    (activity.detail || !activity.step ? activity.ts : activity.step.since);
   const age = facts.working && since ? ago(get, since) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,
     dated: facts.left ? ended : quiet,
     detail,
-    detailSource: activity.detail_source,
+    detailSource: doing ? null : activity.detail_source,
     // While nobody works, the line says the agent awaits the user, as it did until 26
     // October 2026: the user chose it on 16 November 2026 over "Ready" alone and over
     // "Ready — select text to comment", which named one route to a comment of several,
     // on every page. How to comment is the field's end's to say (Comment and c).
     invite: `${capitalized(agent)} awaits`,
+    left: facts.left,
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",
@@ -381,6 +410,7 @@ export function pageStatus(
     working: facts.working,
     waits: facts.waits,
     work: facts.work,
+    refused: activity.refused ? refusedInAgent(agent, activity.refused) : null,
   });
   const summaryParts = textParts(summaryWords);
   const explanationParts = textParts(explanationWords);
@@ -411,6 +441,8 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
+    // Whether the words end in the call to allow or ask for, which a phone's line cuts.
+    namesCall: Boolean(activity.step?.call ?? activity.refused),
     actionableWork,
   };
 }
@@ -501,7 +533,8 @@ const statusKind = (
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
-// summary, and whether the status `asks` the user to act. The explanation names each open
+// summary, and whether the status `asks` the user to act, which the panel then shows
+// wherever they are (panel/field.ts, `unsaidStatus`). The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of
 // a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
@@ -523,6 +556,7 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
+    namesCall: status.namesCall ?? false,
     adds,
     age,
   });

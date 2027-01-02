@@ -12,14 +12,24 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
-const SCOPE = /^\d{1,4}\.\d{1,4}$/;
+const SCOPE = /^\d{1,4}(?:\.\d{1,4}){1,2}$/;
 
-/** The public root of the page a release-addressed file belongs to, whether or not this
- * version holds the release, or null for any other address. */
-export function releasedPageRoot(pathname: string): string | null {
-  const key = /^\/_leaf-release\/[^/]+\/([^/]+)\//.exec(pathname)?.[1];
-  if (key === undefined) return null;
-  return key === "root" ? "/" : `/${key.replaceAll("--", "/")}`;
+/** Where a release's files stand once this version isn't the one that holds them: its
+ * version of the Worker in `releases.toml`, which `wrangler-deploy.sh` uploads by this
+ * name. Null for what isn't a release's name, since a request says it, and leaf.page
+ * serves as its own whatever the address answers. */
+export function releaseOrigin(release: string): string | null {
+  if (!/^[0-9a-f]{40,64}$/.test(release)) return null;
+  return `https://r${release.slice(0, 32)}-leaf-website-releases.maxsixty.workers.dev`;
+}
+
+/** The release whose published document the browser was last given, if it says. */
+export function givenRelease(cookie: string | null): string | null {
+  return /(?:^|;\s*)leaf-release=([^;]+)/.exec(cookie ?? "")?.[1] ?? null;
+}
+
+export function releaseCookie(release: string, secure: boolean): string {
+  return siteCookie(`leaf-release=${release}`, secure);
 }
 
 export function needsPageSlash(pathname: string, route: PageRoute): boolean {
@@ -30,9 +40,13 @@ export function isPrivatePageRequest(pathname: string): boolean {
   return pathname === "/_leaf" || pathname.includes("/_leaf/");
 }
 
-/** Durable Object ID carried in a hosted live-sample route, or null. */
-export function sampleObjectId(inside: string): string | null {
-  return SAMPLE_OBJECT_ROUTE_RE.exec(inside)?.[1] ?? null;
+/** What a hosted live sample's address says: the root of the page it stands on, the path
+ * beneath that, and the id of the session object that serves it. Null for any other. */
+export function sampleTarget(
+  pathname: string,
+): { root: string; inside: string; objectId: string } | null {
+  const match = SAMPLE_OBJECT_ROUTE_RE.exec(pathname);
+  return match && { root: match[1] || "/", inside: match[2]!, objectId: match[3]! };
 }
 
 const SAMPLE_ANSWER = new Set([
@@ -132,10 +146,12 @@ export function sessionReference(sessionId: string): string {
   return (BigInt(`0x${sessionId}`) % 1_000_000_000_000n).toString().padStart(12, "0");
 }
 
+const siteCookie = (pair: string, secure: boolean): string =>
+  `${pair}; Path=/${secure ? "; Secure" : ""}; HttpOnly; SameSite=Lax`;
+
 export function sessionCookie(sessionId: string, secure: boolean): string {
   const name = secure ? SESSION_COOKIE : HTTP_SESSION_COOKIE;
-  const security = secure ? "; Secure" : "";
-  return `${name}=${sessionId}; Path=/${security}; HttpOnly; SameSite=Lax`;
+  return siteCookie(`${name}=${sessionId}`, secure);
 }
 
 /** How long a visitor's copy is kept after their last visit, in seconds. */
@@ -154,7 +170,6 @@ export function copyCookies(
   held: string | null,
 ): string[] {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
-  const security = secure ? "; Secure" : "";
   const marks = (held ?? "")
     .split(";")
     .map((item) => item.trim())
@@ -162,7 +177,7 @@ export function copyCookies(
   const own = new Set([`${pageCookieName(prefix, pageRoot)}=${scope}`, ...marks]);
   return [
     sessionCookie(sessionId, secure),
-    ...[...own].map((mark) => `${mark}; Path=/${security}; HttpOnly; SameSite=Lax`),
+    ...[...own].map((mark) => siteCookie(mark, secure)),
   ].map((cookie) => `${cookie}; Max-Age=${COPY_KEPT}`);
 }
 

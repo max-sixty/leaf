@@ -1,7 +1,12 @@
 /** Live samples: inline interactive samples sharing parent state and undo,
  *  playground focus rings around sample frames, and annotation modes over live samples. */
 import type * as ControlsLiveSamples from "../../../in_page/controls_live_samples.ts";
-import { openCaptureArea, openPanelThread, undo } from "../../harness/actions.ts";
+import {
+  boxOf,
+  openCaptureArea,
+  openPanelThread,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { currentLocationRing, tokenColor } from "../../harness/rings.ts";
@@ -16,6 +21,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -254,6 +260,27 @@ test("the frame shows while keys go to the sample", async ({ page, serve }) => {
   await expect(edge).toHaveCSS("border-left-color", resting);
 });
 
+test(
+  "a press inside a full view sample leaves the sample its width",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(LIVE_SAMPLES_PAGE);
+    await openPage(page, served.url);
+
+    const sample = page.locator("#first-practice");
+    await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+    const frame = sample.locator("iframe");
+    const child = await contentFrameOf(frame);
+    await pressSampleControl(sample, "Expand");
+    const { width } = await boxOf(frame);
+
+    await child.locator("#child-heading").click();
+    await expect(frame).toBeFocused();
+    await rendered(page);
+    expect((await boxOf(frame)).width).toBe(width);
+  },
+);
+
 test("tab walks into and out of a full view sample", async ({
   browserName,
   page,
@@ -269,7 +296,7 @@ test("tab walks into and out of a full view sample", async ({
   const ringInk = await tokenColor(page, "--lf-ok");
 
   await expect(sample.locator(".lf-sample-view")).toHaveRole("group");
-  await sample.getByRole("button", { name: "Expand", exact: true }).click();
+  await pressSampleControl(sample, "Expand");
   await expect(sample.locator(".lf-sample-view")).toHaveRole("dialog");
   const view = sample.locator("dialog.lf-sample-view");
   await expect(
@@ -376,7 +403,7 @@ test("reading keys page on from a sample to its page", async ({ page, serve }) =
 
   const windowSample = page.locator("#window");
   await expect(windowSample).toHaveAttribute("data-lf-load-state", "ready");
-  await windowSample.getByRole("button", { name: "Expand", exact: true }).click();
+  await pressSampleControl(windowSample, "Expand");
   const inside = await contentFrameOf(windowSample.locator("iframe"));
   await inside.locator("#line-59").click();
   await inside.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));

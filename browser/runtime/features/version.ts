@@ -85,7 +85,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
+import { PageModes, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -147,6 +147,7 @@ import { ServerClient, type CompletedState } from "../transport/server-client.js
 import { Notifications } from "../transport/notifications.js";
 import {
   VersionLoadError,
+  bodyApart,
   revisionBase,
   buildChangeRedline,
   changeKey,
@@ -167,8 +168,6 @@ import {
 import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
-
-const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // ---------- Authored document baselines, root attributes, head activation ----------
 
@@ -199,7 +198,7 @@ export function captureInitialDocument() {
   const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source")!;
   // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
   const inert = document.implementation.createHTMLDocument("");
-  const source = inert.body;
+  const { body: source } = bodyApart(inert);
   for (const [live, copy] of [
     [document.documentElement, inert.documentElement],
     [body, source],
@@ -238,15 +237,16 @@ export function captureInitialDocument() {
   };
 }
 
-/** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
- *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
+/** Fetch an inert revision/comparison document and answer its `<body>`, apart from it
+ *  (`bodyApart`); its `ownerDocument` holds its `<html>` and head. Unwraps
+ *  `<template id="lf-source">` through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
 export const authoredDocument = (
   url: string,
-): Effect.Effect<Document, VersionLoadError, ServerClient> =>
+): Effect.Effect<HTMLElement, VersionLoadError, ServerClient> =>
   Effect.flatMap(ServerClient, (client) =>
     Effect.scoped(
       client.http.get(pageUrl(url.slice(1))).pipe(
@@ -271,7 +271,7 @@ export const authoredDocument = (
             holder.setAttribute(name, value);
           parsed.body.replaceWith(holder);
         }
-        return parsed;
+        return bodyApart(parsed).body;
       }),
     ),
     Effect.mapError(
@@ -285,9 +285,9 @@ type ShownRevision = Readonly<{
   root: string | null;
 }>;
 
-/** The revision showing, as its author wrote it: `<body>` in a document of its own whose
- *  `<html>` and head are that revision's too (`source`), the head's nodes it brought
- *  (`headNodes`), and the delivery root removed when comparing it with the next (`root`).
+/** The revision showing, as its author wrote it: `<body>` (`source`), apart from its own
+ *  document, whose `<html>` and head are that revision's too (`bodyApart`), the head's
+ *  nodes it brought (`headNodes`), and the delivery root removed when comparing it with the next (`root`).
  *  `Versions` alone writes it, as it starts and as it installs each revision. */
 const shownRevision = Atom.make<ShownRevision | null>(null).pipe(Atom.keepAlive);
 
@@ -313,18 +313,21 @@ function storeApart() {
 /** The revision showing as its author wrote it, inert, with the scripts and styles a
  *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
  *  scripts, so nothing there reaches the log, and what its scripts store stays there.
- *  Leaf's elements stay undrawn there. */
-export function authoredPage(get: AtomRead): Document {
-  const page = get(shownRevision)!.source.ownerDocument.cloneNode(true) as Document;
+ *  Leaf's elements stay undrawn there. Returns its `<html>`. */
+export function authoredPage(get: AtomRead): HTMLElement {
+  const { source } = get(shownRevision)!;
+  const inert = source.ownerDocument;
+  const page = inert.documentElement.cloneNode(true) as HTMLElement;
+  page.append(source.cloneNode(true));
   // Leaf's module preloads go too: a frame holds its `load` until they arrive, which
   // Firefox takes hundreds of milliseconds to do.
   for (const script of page.querySelectorAll(
     'script[data-lf-runtime]:not([type="importmap"]), link[data-lf-runtime][rel="modulepreload"]',
   ))
     script.remove();
-  const first = page.createElement("script");
+  const first = inert.createElement("script");
   first.textContent = `(${storeApart})()`;
-  page.head.prepend(first);
+  page.querySelector("head")!.prepend(first);
   return page;
 }
 
@@ -414,10 +417,11 @@ const listed = (revision: number) =>
     (entry) => entry?.revision === revision,
   );
 
-/** The one token that names a revision shown: its version, or Unpublished where none is
- *  stamped (version-picker.js says why the picker's closed control holds to it). */
-export const versionToken = (currentStamp: number | null) =>
-  currentStamp === null ? "Unpublished" : `v${currentStamp}`;
+/** The one token that names a revision shown: its version, or where none is stamped,
+ *  Current on the live page, as Versions calls it, and Unnumbered on an older one
+ *  (version-picker.js says why the picker's closed control holds to it). */
+export const versionToken = (currentStamp: number | null, live: boolean) =>
+  currentStamp !== null ? `v${currentStamp}` : live ? "Current" : "Unnumbered";
 
 // ---------- live comparison state ----------
 // The comparison, read from the base the user asked for and the page as the root has
@@ -459,8 +463,8 @@ const loadedAtom = Atom.make((get) => {
   const widgets = get(foldedWidgetsAtom);
   if (!request || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
-    const { doc, baseAuthored, baseDocument } = yield* get.result(request.load);
-    const diff = diffWith(doc, baseAuthored, baseDocument, drawn, widgets);
+    const { source, baseAuthored, baseDocument } = yield* get.result(request.load);
+    const diff = diffWith(source, baseAuthored, baseDocument, drawn, widgets);
     return Object.freeze<Comparison>({ base: request.base, ...diff });
   }).pipe(withRenderingHold);
 });
@@ -473,18 +477,10 @@ export const comparisonAtom = Atom.make((get): Comparison | null => {
   return loaded?.base === base ? loaded : null;
 });
 const NO_CHANGES: readonly Change[] = Object.freeze([]);
-/** What the comparison has selected, which the picker shows lit (version-picker.js): the
- *  base asked for or standing, and whether its marks are on. */
-export type ComparisonSelection = Readonly<{
-  base: ComparisonBase | null;
-  on: boolean;
-}>;
+/** The base asked for, loading or standing, which the picker shows lit
+ *  (version-picker.js). */
 export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
   (get) => get(comparedWith.atom)?.base ?? null,
-);
-export const comparisonSelectionAtom: Atom.Atom<ComparisonSelection> = Atom.make(
-  (get) =>
-    Object.freeze({ base: get(selectedBaseAtom), on: get(comparisonAtom) !== null }),
 );
 export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
   (get) => get(comparisonAtom)?.base ?? null,
@@ -566,18 +562,18 @@ export const changeAccount = (change: Change, { comparison }: Comparing) =>
   comparison ? formatChangeAccount(change, comparison.paired, comparison.words) : "";
 
 /** What a change's words and card say of the comparison: the comparison standing, the
- * change whose card stands open, and the stamp of the revision shown, as a reader through
+ * change whose card stands open, and the token of the revision shown, as a reader through
  * `get` reads them (`comparingWith`), or as a reading that holds them passes them
  * (features/annotation-inventory.js, `inventoryReading`). */
 export type Comparing = Readonly<{
   comparison: Comparison | null;
   opened: Change | null;
-  stamp: number | null;
+  token: string;
 }>;
 export const comparingWith = (get: AtomRead): Comparing => ({
   comparison: get(comparisonAtom),
   opened: get(openedChangeAtom),
-  stamp: get(runtimeAtoms.currentStamp),
+  token: versionToken(get(runtimeAtoms.currentStamp), get(runtimeAtoms.showsActive)),
 });
 
 /** What a change did and since which version: "1 paragraph removed since v1". */
@@ -585,19 +581,19 @@ export const changeSince = (change: Change, comparing: Comparing) =>
   `${changeAccount(change, comparing)}${comparing.comparison ? ` since ${comparing.comparison.base.name}` : ""}`;
 
 /** What a change's card reads, or null where it has nothing to show. */
-export function changeRedline(change: Change, { comparison, stamp }: Comparing) {
+export function changeRedline(change: Change, { comparison, token }: Comparing) {
   if (!comparison) return null;
   const { base, paired, words } = comparison;
-  return buildChangeRedline(change, base, versionToken(stamp), paired, words);
+  return buildChangeRedline(change, base, token, paired, words);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
-export const changeCard = (change: Change, { comparison, opened, stamp }: Comparing) =>
+export const changeCard = (change: Change, { comparison, opened, token }: Comparing) =>
   comparison && hasChangeWords(change, comparison.words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
-        offer: `${comparison.base.name} → ${versionToken(stamp)}`,
+        offer: `${comparison.base.name} → ${token}`,
       }
     : null;
 
@@ -622,14 +618,6 @@ const compareWith = (request: ComparisonRequest | null) =>
     openedKey.set(null);
   });
 
-// The one way a comparison starts, from a row's Compare or from the return notice's Show
-// changes (host/since-seen.js). It states a base rather than toggling
-// one — the toggle is each press's own reading of it.
-const changesMode: PageMode = {
-  id: "changes",
-  ended: () => compareWith(null),
-};
-
 /** How many changes a comparison with `base` would mark, read without marking any, for
  * the revision being read when the count is in. */
 export function changesSince(base: ComparisonBase) {
@@ -639,7 +627,7 @@ export function changesSince(base: ComparisonBase) {
       const loaded = yield* loadBase(base, authoredDocument);
       if ((yield* Atom.get(runtimeAtoms.revision)) === revision)
         return diffWith(
-          loaded.doc,
+          loaded.source,
           loaded.baseAuthored,
           loaded.baseDocument,
           yield* Atom.get(pageSourceAtom),
@@ -736,10 +724,10 @@ export const revisionWaits = Atom.make((get) => {
   return hold !== null && get(hold) === true;
 });
 
-// The newest revision's document and its body as Source, loaded and walked once however
-// often its admission is asked, until it draws or fails to load.
+// The newest revision as `authoredDocument` reads it and as Source, loaded and walked once
+// however often its admission is asked, until it draws or fails to load.
 type RevisionSource = Readonly<{
-  doc: Document;
+  source: HTMLElement;
   nodes: readonly SourceNode[];
   sheets: ReadonlyMap<Element, HTMLLinkElement>;
 }>;
@@ -772,11 +760,11 @@ export type VersionsService = Readonly<{
   captureView: VersionContinuity["captureView"];
   /** What a departure carries of the page's controls (records/history.js). */
   captureControls: () => ReturnType<VersionContinuity["departing"]>;
-  /** Start comparing the live page with `base`. */
+  /** Start comparing the live page with `base`, and take the user to it. */
   showComparison: (base: ComparisonBase) => void;
   /** End any standing comparison. */
   endComparison: (options?: { spoken?: boolean }) => void;
-  /** Toggle or switch comparison to the listed `revision`. */
+  /** Toggle or switch comparison to the listed `revision`, under the list it's in. */
   pressComparison: (revision: number) => void;
   /** Show the live latest revision: install over holds on live pages, or navigate from pinned. */
   showLatest: () => void;
@@ -821,10 +809,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           errors: yield* Errors,
         }).pipe(Effect.forkScoped({ startImmediately: true }));
 
-        function showComparison(base: ComparisonBase) {
+        // The one way a comparison starts: from a row's Compare, whose list stays
+        // (`keepsView`), or from the return notice's Show changes (host/since-seen.js),
+        // which takes the user to the page. It states a base rather than toggling one — the
+        // toggle is each press's own reading of it.
+        function showComparison(base: ComparisonBase, { keepsView = false } = {}) {
           // Claim the shared page-mode slot before starting the comparison so any other
           // page mode exits and open views yield (`dom/page-modes.js`).
-          modes.enter(changesMode);
+          modes.enter({ id: "changes", keepsView, ended: () => compareWith(null) });
           compareWith({
             base,
             load: Atom.make(
@@ -855,7 +847,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           if (!entry) return;
           if (registry.get(selectedBaseAtom)?.revision === entry.revision)
             endComparison();
-          else showComparison(revisionBase(entry));
+          else showComparison(revisionBase(entry), { keepsView: true });
         };
         function showLatest() {
           if (!registry.get(runtimeAtoms.active)) return;
@@ -932,13 +924,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           return [link, sheet] as const;
         });
         const loadRevision = Effect.fn(function* (url: string) {
-          const doc = yield* authoredDocument(url).pipe(
+          const source = yield* authoredDocument(url).pipe(
             Effect.provideService(ServerClient, serverClient),
           );
-          const source = pageDocument(doc);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];
-          const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
+          const links = [
+            ...source.ownerDocument.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET),
+          ];
           const [sheets] = yield* Effect.all(
             [
               Effect.forEach(
@@ -950,7 +943,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             ],
             { concurrency: "unbounded" },
           );
-          return { doc, nodes, sheets: new Map(sheets) };
+          return { source, nodes, sheets: new Map(sheets) };
         });
         const revisionSource = Effect.fn(function* (revision: ServedRevision) {
           if (arriving?.revision === revision.revision) return arriving.source;
@@ -974,7 +967,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         // inserts first draws with its adopted state (host/state-application.js).
         // Everything the capture reads of the page, it reads before the draw changes it.
         function activateRevision(
-          { doc, sheets }: RevisionSource,
+          { source, sheets }: RevisionSource,
           target: ServedRevision,
           plan: RevisionPlan,
         ): Install {
@@ -985,7 +978,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           const live = pageDocument();
           const outgoing = shown();
           const outgoingNodes = registry.get(pageSourceAtom);
-          const source = pageDocument(doc);
+          const doc = source.ownerDocument;
           const carry = captureCarry(live, outgoing.source, inputs);
           const restoreSelection = history.keepSelectionAcross();
           const pointedAt = sameControl(underPointer());
@@ -1112,22 +1105,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         }
 
         // A changed reload digest requires a fresh document.
-        const reloadInto = (target: ServedRevision): Effect.Effect<never> =>
-          Effect.sync(() => {
-            latestAsked.set(false);
-            const marked = new URL(location.href);
-            // The mark has the server hold the old page on screen until the runtime
-            // arrives. Firefox lays nothing out meanwhile, so it looks for a fragment's
-            // target only after `load`, which would undo what the user did since
-            // (prepaint.js, `named`).
-            if (!marked.hash)
-              marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-            history.reloadAt(marked);
-          }).pipe(
-            // The new document owns the continuation. Keeping this activation pending
-            // prevents the old realm from applying state while navigation commits.
-            Effect.andThen(Effect.never),
-          );
+        const reloadInto = Effect.sync(() => {
+          latestAsked.set(false);
+          serverClient.reloadDocument();
+        }).pipe(
+          // The new document owns the continuation. Keeping this activation pending
+          // prevents the old realm from applying state while navigation commits.
+          Effect.andThen(Effect.never),
+        );
 
         // The move a state asks of the live root, prepared ahead of the commit that
         // makes it: its admission, which answers the install and the revision that
@@ -1191,7 +1176,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
-              reloadInto(target),
+              reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;
@@ -1218,7 +1203,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             return null;
           }
           const loaded = exit.value;
-          const { doc, nodes } = loaded;
+          const { source, nodes } = loaded;
           // Admission and install run in one serialized step (host/state-application.js,
           // `settle`), so the plan made as admission is asked is the one the
           // install draws.
@@ -1226,7 +1211,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
               held: shown().root,
-              arriving: layerRoot(doc),
+              arriving: layerRoot(source.ownerDocument),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
             });

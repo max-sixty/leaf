@@ -383,7 +383,8 @@ test("revision updates body siblings cleanly and retains header input, layout, a
       new MutationObserver((records) => {
         for (const record of records) {
           for (const node of record.addedNodes) {
-            if (!(node instanceof Element)) continue;
+            // The inert copy shows the words until the page is drawn (first-paint.ts).
+            if (!(node instanceof Element) || node.closest("[inert]")) continue;
             if (node.id === "words" || node.querySelector("#words")) {
               win.__lfWordInsertions = (win.__lfWordInsertions ?? 0) + 1;
             }
@@ -1101,7 +1102,7 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
     );
     await expect(
       (await panelVersions(page)).locator(".lf-fp-version[data-lf-current]"),
-    ).toContainText("Current · Unpublished after v1");
+    ).toContainText("Current · edited since v1");
   });
 
   await test.step("inserting a heading above an edited paragraph and inserting a paragraph above unnamed prose preserve the selected node", async () => {

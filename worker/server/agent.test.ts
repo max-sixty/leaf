@@ -457,14 +457,22 @@ withWebsite("worker/server/agent", (it) => {
           ...THREAD_CONFIG,
           model_reasoning_effort: "low",
         });
-        expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
-          "leaf thread reply",
+        expect(seenThreadStart[0]!["baseInstructions"]).toBeUndefined();
+        const told = String(seenThreadStart[0]!["developerInstructions"]);
+        expect(told).toContain(
+          yield* (yield* FileSystem.FileSystem).readFileString(
+            pathService.join(pageDir, "index.html"),
+          ),
         );
+        expect(told).toContain("You hold one public page on leaf.page");
         expect(seenTurnStart).toHaveLength(1);
         expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");
         expect(
           (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
         ).toBe("leaf_delivery");
+        expect(
+          (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["output"],
+        ).toContain("This is the visitor's first message.");
 
         // Emit CROWDED + commentary progress BEFORE the real answer arrives.
         // Wait until `sayProgress` actually writes the commentary reply to
@@ -588,7 +596,8 @@ withWebsite("worker/server/agent", (it) => {
         const c1 = yield* appendUserComment(pageDir, "First comment");
 
         const interrupts: Array<{ threadId: string; turnId: string }> = [];
-        let mode: "drop" | "silent" | "hang" = "drop";
+        const toldFirst: Array<boolean> = [];
+        let mode: "drop" | "silent" | "spent" | "hang" = "drop";
         const hangStarted = Promise.withResolvers<void>();
         const heldSockets: Array<MockAppServerSocket> = [];
 
@@ -617,9 +626,27 @@ withWebsite("worker/server/agent", (it) => {
             sock.send({ id, result: {} });
           } else if (method === "turn/start") {
             const turnId = `turn-${mode}`;
+            toldFirst.push(
+              JSON.stringify(params["toolOutput"]).includes("visitor's first message"),
+            );
             sock.send({ id, result: { turn: { id: turnId } } });
             if (mode === "drop") {
               sock.close();
+            } else if (mode === "spent") {
+              sock.send({
+                method: "turn/completed",
+                params: {
+                  threadId: params["threadId"],
+                  turn: {
+                    id: turnId,
+                    status: "failed",
+                    error: {
+                      message: "Your API key has reached its spend limit.",
+                      codexErrorInfo: "apiKeySpendLimitExceeded",
+                    },
+                  },
+                },
+              });
             } else if (mode === "hang") {
               heldSockets.push(sock);
               hangStarted.resolve();
@@ -670,6 +697,18 @@ withWebsite("worker/server/agent", (it) => {
           ),
         ).toBe(true);
         expect(interrupts.some((i) => i.turnId === "turn-silent")).toBe(true);
+        expect(toldFirst).toEqual([true, false]);
+
+        // OpenAI refuses the turn because the site's key has reached its spending limit.
+        mode = "spent";
+        const unpaid = yield* appendUserComment(pageDir, "A comment past the limit");
+        expect(yield* harness.attach(pageDir, unpaid.id)).toBe("thread-fail-1");
+        yield* harness.awaitFollowers;
+        events = yield* readEvents(pageDir);
+        expect(events.find((e) => e.responds === unpaid.id)).toMatchObject({
+          failure: "spend_limit",
+          text: FAILURE_ANSWERS.spend_limit,
+        });
 
         // Case 3: closing harness mid-turn drops App Server and waits for turn_failed!
         mode = "hang";
@@ -1451,6 +1490,7 @@ withWebsite("worker/server/agent", (it) => {
             }).pipe(Effect.orDie),
           "s-overtake",
           payload,
+          false,
         ).pipe(Effect.flip);
         expect(err._tag).toBe("RefusedError");
         if (err._tag === "RefusedError") {

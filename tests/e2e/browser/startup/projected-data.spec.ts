@@ -30,6 +30,7 @@ import { changeBar } from "../../harness/change-bars.ts";
 import {
   compareWith,
   fetchWholeState,
+  holdRoutes,
   openPage,
   panelSettled,
   panelView,
@@ -66,8 +67,6 @@ interface DataWindow extends Window {
   __leafStateRequests?: number;
   publications?: unknown[];
   dataDeliveries?: unknown[];
-  __lfRevisionRegistryBlocked?: boolean;
-  __lfReleaseRevisionRegistry?: () => void;
 }
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -886,45 +885,30 @@ test("a data widget draws each new value, recovers, and receives writes made dur
 
   // 2. Data written while a fresh revision starts shows once that revision finishes booting.
   const revPage = await browser.newPage();
-  await revPage.addInitScript(`
-    window.__lfRevisionRegistryBlocked = false;
-    const nativeFetch = window.fetch.bind(window);
-    window.fetch = async (...args) => {
-      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-      const pathname = new URL(url, location.href).pathname;
-      if (document.querySelector('meta[name="lf-revision"]')?.content === "2" && pathname.includes("/revisions/") && pathname.endsWith("/registry.json")) {
-        window.__lfRevisionRegistryBlocked = true;
-        return new Promise((resolve) => { window.__lfReleaseRevisionRegistry = () => resolve(nativeFetch(...args)); });
-      }
-      return nativeFetch(...args);
-    };
-  `);
   await openPage(revPage, served.baseUrl);
   const originalDocument = await revPage.evaluate(() => performance.timeOrigin);
 
-  await served.publish(
-    2,
-    DATA_PROJECTION_HTML.replace(
-      "Live status follows.",
-      "Live status follows now.",
-    ).replace(
-      "</head>",
-      '<script type="module">window.__leafRevisionMark = "two";</script></head>',
-    ),
-    "refreshed the page",
-  );
-  await revPage.waitForFunction(
-    () => (window as DataWindow).__lfRevisionRegistryBlocked === true,
-  );
-  expect(await revPage.evaluate(() => performance.timeOrigin)).not.toBe(
-    originalDocument,
-  );
-
-  await set([
-    { key: "api", value: "Running" },
-    { key: "worker", value: "Ready" },
-  ]);
-  await revPage.evaluate(() => (window as DataWindow).__lfReleaseRevisionRegistry?.());
+  await holdRoutes(revPage, "**/leaf.js", async (held) => {
+    await served.publish(
+      2,
+      DATA_PROJECTION_HTML.replace(
+        "Live status follows.",
+        "Live status follows now.",
+      ).replace(
+        "</head>",
+        '<script type="module">window.__leafRevisionMark = "two";</script></head>',
+      ),
+      "refreshed the page",
+    );
+    await held;
+    expect(await revPage.evaluate(() => performance.timeOrigin)).not.toBe(
+      originalDocument,
+    );
+    await set([
+      { key: "api", value: "Running" },
+      { key: "worker", value: "Ready" },
+    ]);
+  });
   await waitUntilReady(revPage);
   served.nudge();
   await expect(revPage.locator('[data-lf-item="api"]')).toContainText("Running");
@@ -987,6 +971,7 @@ test("data consumers fail and recover across contract-only rebindings", async ({
       "reply",
       served.pageDir,
       "question",
+      "--done",
       "--text",
       'Thread feed.\n\n<lf-object-feed id="thread-feed" source="shared"></lf-object-feed>',
     ],
@@ -1165,7 +1150,10 @@ const REVEALING_HTML = leafPage(
 async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   const served = await serve(REVEALING_HTML, { files: REVEALING_FILES });
   await openPage(page, served.url);
-  await consumeBrowserErrors(page, '<lf-revealing id="revealing"> failed: ');
+  await consumeBrowserErrors(
+    page,
+    "<lf-revealing id=revealing> received duplicate key dup",
+  );
 
   expect(await startupProjectedData.call("travelToDatum", page, "a")).toBe(true);
   await expect(page.locator('lf-revealing [data-lf-item="a"]')).toBeFocused();

@@ -749,10 +749,10 @@ leaf package check packages/signoff --render</code></pre>
             </p>
             <p id="record-invalidated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>invalidated</code> to the element it changed. A
-              widget’s tag takes that attribute without declaring it. The elements
-              inside a widget, and a list the user puts in order, need it in
-              <code>attributes</code>, as <code>{"type": "boolean"}</code>.
+              adds the attribute <code>invalidated</code>. A widget’s tag takes that
+              attribute without declaring it. The elements inside a widget, and a list
+              the user puts in order, need it in <code>attributes</code>, as
+              <code>{"type": "boolean"}</code>.
             </p>
           </section>
           <section id="theme">
@@ -762,7 +762,7 @@ leaf package check packages/signoff --render</code></pre>
               no other file, so make the directory yourself. The three colors below
               recolor most of what Leaf draws in the page, since it mixes its borders,
               muted text and surfaces from them. Leaf’s panel, thread cards, comment box
-              and dialogs keep Leaf’s own background, which
+              and dialogs keep Leaf’s own fonts, and its own background, which
               <code>--lf-box-paper</code> sets. The green in Questions is
               <code>--lf-ok</code> and, for its words, <code>--lf-ok-ink</code>.
             </p>

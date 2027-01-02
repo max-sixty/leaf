@@ -1,15 +1,26 @@
 /* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
  * stands, and what there waits on the user. */
 import type { Html } from "/vendor/effect-ui.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import type { PriorityCounter, StatusMark, Unread } from "./model.js";
 
-/** How a session, page or request stands, as a mark. The words beside it say the same. */
-export const statusMark = <M>(h: Html.H<M>, mark: StatusMark | "asked" | "failed") =>
+/** How a session, page or request stands, as a mark. The words beside it say the same.
+ *  Work in hand is the halo a page marks it with, which `dot` stands on. */
+export const statusMark = <M>(
+  h: Html.H<M>,
+  mark: StatusMark | "asked" | "failed",
+  dot: ReturnType<typeof unreadDot<M>> | null = null,
+) =>
   h.span
     .class("lf-fleet-mark")
     .attr("data-lf-mark-kind", mark)
-    .attr("aria-hidden", "true");
+    // The dot has a name of its own.
+    .attr("aria-hidden", dot ? undefined : "true")
+    .children(
+      mark === "running" ? symbolSvg(h, "activity", "lf-fleet-halo") : null,
+      dot,
+    );
 
 /** The dot of what the user hasn't read, green where it waits on them. */
 export const unreadDot = <M>(h: Html.H<M>, userTurn: boolean, label: string) =>

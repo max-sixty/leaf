@@ -15,7 +15,7 @@ import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
-import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
+import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { claimantMatches, Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -210,13 +210,13 @@ describe("agents/claims", () => {
         yield* fs.makeDirectory(previewPage);
         yield* fs.makeDirectory(gonePage);
 
-        // Fake an older Leaf root whose kernel protocol is KERNEL_PROTOCOL - 1.
+        // Fake an older Leaf root whose page protocol is 0.1.
         const olderLeafRoot = pathService.join(dir, "older-leaf");
         const regDir = pathService.join(olderLeafRoot, "browser", "runtime");
         yield* fs.makeDirectory(regDir, { recursive: true });
         yield* fs.writeFileString(
           pathService.join(regDir, "kernel-registry.json"),
-          JSON.stringify({ $events: { protocol: KERNEL_PROTOCOL - 1 } }),
+          JSON.stringify({ $events: { protocol: "0.1" } }),
         );
 
         yield* PREVIEW.write(pathService.join(previewPage, PREVIEW_FILE), {
@@ -298,6 +298,8 @@ describe("agents/claims", () => {
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.delivery.lock`,
             sessionLeasePath: (sid, k) => `/state/leaf/sessions/${sid}.${k}`,
             sessionCodexLogPath: (sid) => `/state/leaf/sessions/${sid}.codex.log`,
+            sessionProcessPath: (sid, root) =>
+              `/state/leaf/sessions/${sid}.process.${root}`,
             sessionCompletionsLockPath: (sid) =>
               `/state/leaf/sessions/${sid}.completions.lock`,
             completionPath: (sid, cid) =>

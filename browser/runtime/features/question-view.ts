@@ -208,12 +208,13 @@ export function arrivalFocusIn(container: Element) {
 }
 
 // A version that drops the control someone held in a question, with no other of its name
-// (readings/control-name.js), puts them back on the question, by its id. They land on its
+// (readings/control-name.js), or folds it away as it settles the question they answered,
+// puts them back on the question, by its id. They land on its
 // opening: on one of its controls, their next press could choose what they weren't on.
 // Chrome keeps its own focus.
 export function captureQuestionCurrentLocation() {
   const held = focused(readAtom);
-  return inChrome(held) ? null : (currentLocationQuestion(readAtom, held)?.id ?? null);
+  return inChrome(held) ? null : (questionIn(readAtom, held)?.id ?? null);
 }
 
 // Someone the version left in place stays there, though it settled their question.
@@ -580,9 +581,9 @@ export const stampQuestionHere = Layer.effectDiscard(
           paintLocation(null);
         }),
     );
-    yield* Stream.runForEach(walk.changes, () => Effect.sync(stamp)).pipe(
-      Effect.forkScoped({ startImmediately: true }),
-    );
+    yield* Stream.runForEach(walk.changes, () =>
+      Effect.sync(() => here && stamp()),
+    ).pipe(Effect.forkScoped({ startImmediately: true }));
     yield* Effect.acquireRelease(
       Effect.sync(() => window.addEventListener("resize", stamp, { passive: true })),
       () => Effect.sync(() => window.removeEventListener("resize", stamp)),

@@ -30,9 +30,11 @@ import {
   compared,
   expectFitted,
   imageView,
+  inOptions,
   loc,
   momentRow,
   nodeTarget,
+  optionsOf,
   part,
   press,
   radio,
@@ -517,6 +519,8 @@ test(
     try {
       await page.goto(served.url, { waitUntil: "commit" });
       taken.push(await held.next(), await held.next());
+      // The page the runtime draws, past the copy of its words that stands first.
+      await expect(page.locator("body > main:not([inert])")).toBeVisible();
       await expect(busy).toHaveCount(3);
       await expect(page.locator("#before")).toBeVisible();
       await expect(page.locator("#after")).toBeHidden();
@@ -553,7 +557,7 @@ test(
       await resized(page, width, 900);
       await timeline.scrollIntoViewIfNeeded();
       if (zoomed) {
-        await press(widget, "Zoom in");
+        await inOptions(widget, () => press(widget, "Zoom in"));
         await rendered(page);
       }
       const marks = loc(timeline, "bar");
@@ -614,7 +618,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   const before = page.locator("#before");
   const after = page.locator("#after");
   await loc(before, "bookmark").click();
-  await switchRadio(before, "100%");
+  await inOptions(before, () => switchRadio(before, "100%"));
   await loc(before, "image-viewport").press("ArrowLeft");
   let inspected = await imageView(before);
   await switchRadio(page, "After");
@@ -630,7 +634,7 @@ test("a comparison pairs moments and shares the image's view", async ({
     said(rec, stopTime(rec, clicks[1]!.phases["after"]!)),
   );
 
-  await press(after, "Zoom image out");
+  await inOptions(after, () => press(after, "Zoom image out"));
   inspected = await imageView(after);
   await press(after, "First capture");
   await switchRadio(page, "Before");
@@ -760,10 +764,12 @@ test("the input an image shows is marked on it and on the timeline", async ({
   };
   expect(await point.evaluate(readHit)).toEqual({ seen: true, out: false });
   const actual = radio(widget, "100%");
-  await expect(radio(widget, "Fit")).toHaveAttribute("aria-checked", "true");
-  await actual.click();
-  await expect(actual).toHaveAttribute("aria-checked", "true");
-  await expect(loc(widget, "scale")).toHaveText("100%");
+  await inOptions(widget, async () => {
+    await expect(radio(widget, "Fit")).toHaveAttribute("aria-checked", "true");
+    await actual.click();
+    await expect(actual).toHaveAttribute("aria-checked", "true");
+    await expect(loc(widget, "scale")).toHaveText("100%");
+  });
   const canvas = loc(widget, "image-viewport");
   await tabOnto(canvas);
   await canvas.evaluate((n) => scrollBy(0, n.getBoundingClientRect().top - 160));
@@ -775,6 +781,233 @@ test("the input an image shows is marked on it and on the timeline", async ({
   const ring = await currentLocationRing(page);
   expect(ring).not.toBeNull();
   expect(ringFaults([ring!], "the panned trace canvas")).toEqual([]);
+});
+
+test("a recording shows what plays it, and keeps the rest behind its ⋯", async ({
+  browser,
+  serve,
+}) => {
+  const { url } = await serveGallery(serve);
+  const page = await openNewPage(browser, url);
+  const widget = page.locator("lf-trace");
+  const box = optionsOf(widget);
+  const more = btn(widget, "Recording options");
+  const speed = widget.getByRole("combobox", { name: "Speed" });
+  const scale = loc(widget, "scale");
+  await expect(loc(widget, "toolbar").getByRole("button")).toHaveCount(5);
+  await expect(widget.getByRole("link")).toHaveCount(0);
+  for (const away of [box, speed]) await expect(away).toBeHidden();
+
+  await test.step("a mouse zooms again and again with the picture in view", async () => {
+    await more.click();
+    const ticks = () =>
+      widget.locator(RULER).evaluateAll((all) => all.map((tick) => tick.textContent));
+    const fitted = await imageView(widget);
+    const whole = await ticks();
+    for (let i = 0; i < 3; i += 1) {
+      await press(widget, "Zoom image in");
+      await press(widget, "Zoom in");
+    }
+    await rendered(page);
+    expect((await imageView(widget)).width).toBeGreaterThan(fitted.width * 1.9);
+    expect(await ticks()).not.toEqual(whole);
+    const [over, picture] = [await boxOf(box), await boxOf(loc(widget, "image"))];
+    expect(over.x).toBeGreaterThan(picture.x + picture.width / 2);
+    expect(over.y + over.height).toBeLessThan(picture.y + picture.height / 2);
+    await speed.selectOption("review");
+    await expect(speed).toHaveValue("review");
+    await expect(box).toBeVisible();
+    await page.locator("h1").click();
+    await expect(box).toBeHidden();
+  });
+
+  await test.step("the keyboard opens it, uses it and comes back", async () => {
+    await tabOnto(more);
+    const ringed = async (what: string) => {
+      const ring = await currentLocationRing(page);
+      expect(ring, what).not.toBeNull();
+      expect(ringFaults([ring!], what)).toEqual([]);
+    };
+    await ringed("the closed ⋯");
+    await page.keyboard.press("Enter");
+    await expect(box).toBeVisible();
+    for (const control of [
+      speed,
+      btn(widget, "Zoom out"),
+      btn(widget, "Zoom in"),
+      btn(widget, "Whole recording"),
+      btn(widget, "Zoom image out"),
+      btn(widget, "Zoom image in"),
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(control).toBeFocused();
+      await ringed("an option");
+    }
+    const from = await scale.innerText();
+    for (let i = 0; i < 2; i += 1) await page.keyboard.press("Enter");
+    await expect(scale).not.toHaveText(from);
+    await page.keyboard.press("Tab");
+    await expect(
+      radio(widget, "Fit").or(radio(widget, "100%")).and(page.locator(":focus")),
+    ).toHaveCount(1);
+    await ringed("the image scale");
+    for (const name of ["Open full-size image", "Open in Playwright"]) {
+      await page.keyboard.press("Tab");
+      await expect(widget.getByRole("link", { name })).toBeFocused();
+      await ringed(name);
+    }
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    await expect(more).toBeFocused();
+  });
+
+  await test.step("a finger taps it open on a phone", async () => {
+    const phone = await openNewPage(browser, url, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    const held = phone.locator("lf-trace");
+    await expect(loc(held, "toolbar").getByRole("button")).toHaveCount(5);
+    const [time, last] = [
+      await boxOf(loc(held, "position")),
+      await boxOf(btn(held, "Recording options")),
+    ];
+    expect(time.x + time.width).toBeLessThanOrEqual(last.x);
+    expectNear(time.y + time.height / 2, last.y + last.height / 2, 3);
+    await btn(held, "Recording options").tap();
+    for (let i = 0; i < 2; i += 1) await btn(held, "Zoom image in").tap();
+    await radio(held, "100%").tap();
+    await expect(loc(held, "scale")).toHaveText("100%");
+    const open = await boxOf(optionsOf(held));
+    expect(open.x).toBeGreaterThanOrEqual(0);
+    expect(open.x + open.width).toBeLessThanOrEqual(390);
+    expect(await rootOverflow(phone)).toBe(0);
+  });
+});
+
+test("the picture keeps its box whether or not its capture has a caption", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serveGallery(serve)).url);
+  const widget = page.locator("lf-trace");
+  const caption = loc(widget, "caption");
+  for (const [width, height] of [
+    [1280, 1400],
+    [1280, 700],
+    [390, 844],
+  ] as const) {
+    await resized(page, width, height);
+    await timelineOf(widget).press("Home");
+    await expect(caption).toHaveText(
+      /^Image from .+ · Captured frame · First capture after this point$/,
+    );
+    await rendered(page);
+    const image = loc(widget, "image-viewport");
+    const size = async () => {
+      const { width, height } = await boxOf(image);
+      return { width, height };
+    };
+    const stands = await size();
+    const [picture, words] = [await boxOf(image), await boxOf(caption)];
+    const under = words.y - picture.y - picture.height;
+    expect(under).toBeGreaterThanOrEqual(0);
+    expect(under).toBeLessThan(words.height);
+    await momentRow(widget, "Documentation reviewed").click();
+    await expect(caption).toHaveText("");
+    await rendered(page);
+    expect(await size()).toEqual(stands);
+    for (const words of ["Captured frame", ""]) {
+      await momentRow(widget, words ? "Last filmstrip image" : "API reviewed").click();
+      await expect(caption).toHaveText(words);
+      await rendered(page);
+      expect(await size()).toEqual(stands);
+    }
+  }
+});
+
+test("a zoomed capture takes the height its stage has left", async ({
+  page,
+  serve,
+}) => {
+  const rec = recorded();
+  for (const img of rec.images) [img.width, img.height] = [1280, 400];
+  const moments = rec.images
+    .slice(0, 3)
+    .map((img, i) => bookmark(`Result ${i}`, part(rec, "image", img.id)));
+  const { served } = await tracePage(
+    serve,
+    `<div style="max-width: 826px">${trace("strip", moments)}</div>`,
+    { sources: { recording: rec } },
+  );
+  await openPage(page, served.url);
+  const widget = page.locator("#strip");
+  const reads = async () => {
+    await rendered(page);
+    const [box, picture, caption, list, outer] = await Promise.all(
+      [
+        loc(widget, "image-viewport"),
+        loc(widget, "picture"),
+        loc(widget, "caption"),
+        loc(widget, "bookmark-list"),
+        widget,
+      ].map(boxOf),
+    );
+    return {
+      height: box!.height,
+      under: caption!.y - box!.y - box!.height,
+      list: list!.y - outer!.y,
+      // How far the picture's middle stands from its box's.
+      off: picture!.y + picture!.height / 2 - box!.y - box!.height / 2,
+      // How much of the picture's height is in view.
+      seen:
+        Math.min(box!.y + box!.height, picture!.y + picture!.height) -
+        Math.max(box!.y, picture!.y),
+    };
+  };
+  const step = async () => {
+    for (const row of [1, 2, 0]) await loc(widget, "bookmark").nth(row).click();
+  };
+  const near = (
+    now: Awaited<ReturnType<typeof reads>>,
+    then: Awaited<ReturnType<typeof reads>>,
+  ) => expectNearObject(now, then, 1);
+
+  await resized(page, 1280, 900);
+  await step();
+  const fitted = await reads();
+  expectNear(fitted.seen, fitted.height, 3);
+  await inOptions(widget, async () => {
+    await switchRadio(widget, "100%");
+    const actual = await reads();
+    expect(actual.seen).toBeGreaterThan(fitted.height * 1.4);
+    expectNear(actual.off, 0, 1);
+    expectNear(actual.under, fitted.under, 1);
+    expectNear(actual.list, fitted.list, 1);
+    for (let i = 0; i < 4; i += 1) await press(widget, "Zoom image in");
+    const close = await reads();
+    expect(close.height).toBeGreaterThan(actual.height);
+    expectNear(close.off, 0, 3);
+    expectNear(close.list, fitted.list, 1);
+  });
+  const zoomed = await reads();
+  await step();
+  near(await reads(), zoomed);
+  await inOptions(widget, () => switchRadio(widget, "Fit"));
+  near(await reads(), fitted);
+
+  // A phone's moments stand right under the picture, so there its box stays as it is.
+  await resized(page, 390, 844);
+  const small = await reads();
+  await inOptions(widget, () => switchRadio(widget, "100%"));
+  const { height, off, list } = await reads();
+  expectNearObject(
+    { height, off, list },
+    { height: small.height, off: 0, list: small.list },
+    1,
+  );
+  await inOptions(widget, () => switchRadio(widget, "Fit"));
+  near(await reads(), small);
 });
 
 test("the timeline's ring stands clear of its heading", async ({ page, serve }) => {
@@ -833,7 +1066,9 @@ test("trace render check restores the zoomed time window", async ({
     viewport: { width: 480, height: 520 },
   });
   const widget = user.locator("lf-trace");
-  for (let i = 0; i < 3; i += 1) await press(widget, "Zoom in");
+  await inOptions(widget, async () => {
+    for (let i = 0; i < 3; i += 1) await press(widget, "Zoom in");
+  });
   await rendered(user);
   const timeWindow = () =>
     widget
@@ -959,7 +1194,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   const picture = loc(widget, "picture");
   const images = loc(widget, "images");
   const position = loc(widget, "position");
-  await switchRadio(widget, "100%");
+  await inOptions(widget, () => switchRadio(widget, "100%"));
   await loc(widget, "image-viewport").press("ArrowUp");
   const before = await picture.getAttribute("data-lf-item");
   expect(before).not.toBeNull();
@@ -1009,7 +1244,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   await details.hover();
   await page.mouse.wheel(0, 100);
   await details.press("End");
-  await press(widget, "Zoom in");
+  await inOptions(widget, () => press(widget, "Zoom in"));
   await expect(position).toHaveText(there);
   await expect(picture).toHaveAttribute("data-lf-item", before!);
   await press(widget, "Previous capture");
@@ -1029,4 +1264,27 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   expect(shown.length).toBeGreaterThanOrEqual(2);
   expect(shown.every((f) => f.split(",").length - 1 === 1)).toBe(true);
   expect(new Set(shown.map((f) => f.split(",")[0])).size).toBe(1);
+});
+
+test("playing a recording never marks it busy", async ({ page, serve }) => {
+  const served = await serveGallery(serve);
+  await openPage(page, served.url);
+  const widget = page.locator("lf-trace");
+  await press(widget, "First capture");
+  await waitUntilReady(page);
+  await widget.evaluate((host) => {
+    const seen: string[] = ((window as Window & { lfBusy?: string[] }).lfBusy = []);
+    new MutationObserver(() => seen.push(host.getAttribute("aria-busy") ?? "")).observe(
+      host,
+      { attributeFilter: ["aria-busy"] },
+    );
+  });
+  const picture = loc(widget, "picture");
+  const first = (await picture.getAttribute("data-lf-item"))!;
+  await press(widget, "Play");
+  await expect(picture).not.toHaveAttribute("data-lf-item", first);
+  await press(widget, "Pause");
+  expect(
+    await page.evaluate(() => (window as Window & { lfBusy?: string[] }).lfBusy),
+  ).toEqual([]);
 });

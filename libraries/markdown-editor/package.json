@@ -1,0 +1,39 @@
+{
+  "name": "codemirror-markdown-editor",
+  "version": "0.1.2",
+  "description": "A CodeMirror 6 extension that draws Markdown as it reads, and shows the syntax where the caret is",
+  "keywords": [
+    "codemirror",
+    "codemirror6",
+    "editor",
+    "live-preview",
+    "markdown",
+    "wysiwyg"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/max-sixty/leaf.git",
+    "directory": "libraries/markdown-editor"
+  },
+  "bugs": "https://github.com/max-sixty/leaf/issues",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./style.css": {
+      "types": "./style.css.d.ts",
+      "default": "./style.css"
+    }
+  },
+  "peerDependencies": {
+    "@codemirror/commands": "^6.11.0",
+    "@codemirror/state": "^6.7.0",
+    "@codemirror/view": "^6.44.0"
+  }
+}

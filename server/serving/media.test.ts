@@ -11,7 +11,7 @@ import { readEvents } from "../records/events";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
 import { sha256Hex } from "../storage/state-home";
-import { cmdMedia } from "./media";
+import { cmdMedia, mediaName } from "./media";
 import { startPageServer } from "./page-server";
 import { SIMPLE_PAGE, makePageRunner } from "../records/contract-test-helpers";
 
@@ -54,6 +54,16 @@ describe("serving/media & message media doors", () => {
             const [again] = yield* cmdMedia(pageDir, [shot]);
             assert.strictEqual(again!.path, url);
 
+            // A picture's name states its size, as a page shows it, so the page can hold
+            // its room before it loads.
+            const wide = pathService.join(dir, "wide.gif");
+            const gif = new Uint8Array(
+              encoder.encode("GIF89a\x40\x01\x5a\x00\x00\x00\x00;"),
+            );
+            yield* fs.writeFile(wide, gif);
+            const [sized] = yield* cmdMedia(pageDir, [wide]);
+            assert.match(sized!.path, /^\/media\/[a-f0-9]{16}\.320x90\.gif$/);
+
             const loud = pathService.join(dir, "NAV.PNG");
             yield* fs.writeFile(loud, pngBytes);
             const [loudAdded] = yield* cmdMedia(pageDir, [loud]);
@@ -62,7 +72,7 @@ describe("serving/media & message media doors", () => {
             const mediaEntries = yield* fs.readDirectory(
               pathService.join(pageDir, "media"),
             );
-            assert.strictEqual(mediaEntries.length, 1);
+            assert.strictEqual(mediaEntries.length, 2);
 
             const server = yield* startPageServer({ pageDir });
             const cookieHeader = `${server.cookieName}=${server.token}`;
@@ -75,6 +85,12 @@ describe("serving/media & message media doors", () => {
             assert.strictEqual(got.status, 200);
             const body = new Uint8Array(yield* Effect.promise(() => got.arrayBuffer()));
             assert.deepStrictEqual(body, pngBytes);
+            const gotSized = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}${sized!.path}`, {
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            assert.strictEqual(gotSized.status, 200);
 
             // The event log is never a served path.
             const logRes = yield* Effect.promise(() =>
@@ -86,6 +102,58 @@ describe("serving/media & message media doors", () => {
           }),
         { stamp: true },
       ),
+  );
+
+  it.live("keeps a cited source as text or a PDF, and serves no file beside it", () =>
+    inPage(
+      "leaf-media-source-",
+      (pageDir, dir) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const markup = "<!doctype html><p>Café</p><script>leak()</script>";
+          const contents = {
+            "saved.html": markup,
+            "notes.md": "# Café",
+            "paper.pdf": "%PDF-1.4",
+            "private.md": "not cited",
+            "picture.txt": "GIF\0",
+          };
+          for (const [name, text] of Object.entries(contents))
+            yield* fs.writeFileString(pathService.join(dir, name), text);
+          const copied = yield* cmdMedia(
+            pageDir,
+            ["saved.html", "notes.md", "paper.pdf"].map((name) =>
+              pathService.join(dir, name),
+            ),
+          );
+          const server = yield* startPageServer({ pageDir });
+          const open = (path: string) =>
+            Effect.promise(async () => {
+              const got = await fetch(`${server.origin}${server.pageRoot}${path}`, {
+                headers: { Cookie: `${server.cookieName}=${server.token}` },
+              });
+              return [got.status, got.headers.get("content-type"), await got.text()];
+            });
+          assert.deepStrictEqual(
+            yield* Effect.forEach(copied, ({ path }) => open(path)),
+            [
+              [200, "text/plain; charset=utf-8", markup],
+              [200, "text/plain; charset=utf-8", "# Café"],
+              [200, "application/pdf", "%PDF-1.4"],
+            ],
+          );
+          const uncopied = mediaName(encoder.encode(contents["private.md"]), ".txt");
+          assert.strictEqual((yield* open(`/media/${uncopied}`))[0], 404);
+
+          const refused = yield* Effect.flip(
+            cmdMedia(pageDir, [pathService.join(dir, "picture.txt")]),
+          );
+          assert.instanceOf(refused, RefusedError);
+          assert.include(refused.reason, "picture.txt: not text");
+        }),
+      { stamp: true },
+    ),
   );
 
   it.live(
@@ -226,10 +294,9 @@ describe("serving/media & message media doors", () => {
             const thread = yield* Thread;
             const missing = "/media/deadbeefdeadbeef.png";
 
-            // All four Markdown destination forms pointing to missing media are refused.
+            // Every Markdown destination form pointing to missing media is refused.
             const refusedForms = [
               `the panel now:\n\n![shot](${missing})`,
-              `the panel now:\n\n    ![shot](${missing})`,
               `[the panel](<${missing}> "shot")`,
               `![shot][ref]\n\n[ref]: ${missing}`,
             ];
@@ -245,9 +312,10 @@ describe("serving/media & message media doors", () => {
               [],
             );
 
-            // Inline code, fenced code blocks, and unused reference definitions render no media.
+            // Inline code, code blocks, and unused reference definitions render no media.
             for (const accepted of [
               `write it as \`${missing}\` in the message`,
+              `the panel now:\n\n    ![shot](${missing})`,
               `Here is the source:\n\n\`\`\`md\n![shot](${missing})\n\`\`\`\n\n[unused]: ${missing}`,
             ]) {
               yield* thread.cmdComment(pageDir, accepted, { title: "Agent thread" });

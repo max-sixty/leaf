@@ -42,7 +42,8 @@ their `attempt` on `RequestedSend`, while its keys, errors, Send, border and rin
 Leaf's. `framed: false` leaves the last two to a box round it. Where the user can choose
 something to go along with the words, draw those controls in its `options` slot: a ⋯
 before Send opens them in a row, and `chosen`, a few words naming what the user chose,
-stands in the ⋯'s place. Keep the choice in the draft's `payload`, which lasts and leaves
+stands in the ⋯'s place. Pass `chosen` as `""` while they have chosen nothing, since a
+field without it has no ⋯. Keep the choice in the draft's `payload`, which lasts and leaves
 with the words. The widget needs an `id`:
 
 ```js
@@ -87,7 +88,9 @@ in `init`.
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and on
 each `Draft` key, or every row shows the same words. Omit it only where a field's words
-start a new unit.
+start a new unit. A quiet verb that gathers the question's answer in steps, naming the
+same `record` and also declaring `words: true`, shares the question's draft, so give the
+two one field.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words

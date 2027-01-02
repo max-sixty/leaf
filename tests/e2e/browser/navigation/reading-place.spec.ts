@@ -1626,12 +1626,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       expect(page.url().endsWith("#other")).toBe(true);
     });
 
-    await test.step("a revision reload during a navigation carries its revision mark", async () => {
+    await test.step("a revision reload during a navigation carries its mark", async () => {
       await openPage(page, served.url);
       const reqPromise = page.waitForRequest((req) => req.isNavigationRequest());
-      await reading.call("reloadDuringNavigation", page, "2");
+      await reading.call("reloadDuringNavigation", page);
       const req = await reqPromise;
-      expect(req.url()).toContain("_leaf-revision=2");
+      expect(req.url()).toContain("_leaf-reload=");
     });
   });
 
@@ -1859,6 +1859,42 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     const seen = await reading.call("sectionsInViewRead", page);
     expect(seen).toContain("toc0");
     expect(seen).toContain("p200");
+  });
+
+  test("the sections in view hold whatever shows words, however narrow or plain", async ({
+    page,
+    serve,
+  }) => {
+    const source = leafPage(
+      "Narrow and plain",
+      '<div style="display: flex; gap: 70px">' +
+        '<div id="stat" style="width: 50px"><svg width="20" height="20">' +
+        '<circle cx="10" cy="10" r="9"/></svg><span>42</span></div>' +
+        '<table id="table" style="width: 60px"><tr><td>a</td><td>1</td></tr></table>' +
+        '<div id="card" style="width: 60px"><p>A card</p></div>' +
+        '<div id="plain" style="width: 60px">Words</div>' +
+        '<div id="blank" style="width: 60px"><div style="height: 40px"></div></div></div>' +
+        '<div id="wide">Words that stand in a box of no text element.</div>' +
+        '<p id="thin" style="position: absolute; left: 158px; width: 16px">7</p>' +
+        '<div id="cut" style="width: 100px; overflow: hidden; white-space: nowrap">' +
+        '<div id="past" style="padding-left: 200px">Words past the edge.</div></div>' +
+        '<div id="under" style="height: 40px">Words under a cover.</div>' +
+        '<p id="cover" style="position: relative; top: -40px; height: 40px; margin: 0;' +
+        ' background: white">Cover.</p>' +
+        '<div style="height: 2000px"></div><div id="below">Words below the window.</div>',
+    );
+    await openPage(page, (await serve(source)).url);
+    await resized(page, 1280, 720);
+    await rendered(page);
+    expect(await reading.call("sectionsInViewRead", page)).toEqual([
+      "stat",
+      "table",
+      "card",
+      "plain",
+      "wide",
+      "thin",
+      "cover",
+    ]);
   });
 
   test("a reading after a scroll reads a sticky box anywhere its block lets it move", async ({

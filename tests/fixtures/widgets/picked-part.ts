@@ -22,7 +22,11 @@ const PickedPart = Html.component({
         ["thing:sofa", "thing:table"].map((id) =>
           h.div
             .key(id)
-            .attrs({ "data-lf-part": id, style: "width: 8rem; height: 4rem" })
+            .attrs({
+              "data-lf-part": id,
+              tabindex: "0",
+              style: "width: 8rem; height: 4rem",
+            })
             .children(id === "thing:sofa" ? "Sofa" : "Table"),
         ),
         h.button.on("click", Msg.Commented()).children("Comment on the sofa"),

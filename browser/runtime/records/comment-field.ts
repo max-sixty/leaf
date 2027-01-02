@@ -37,9 +37,7 @@
 
    The user writes in a box while focus is in it, on its editor or a press in its corner
    such as Dictate, or while a dictation runs in it. The box's press at rest at the
-   field's end (`enters`) stands only while they don't, as its owner offers it: only
-   where a key of its would make it now, or where it acts the same from anywhere
-   (panel/field-readings.ts, `stands`). A box whose corner stays empty at rest (`cornerAtRest` false), as
+   field's end (`enters`) stands only while they don't. A box whose corner stays empty at rest (`cornerAtRest` false), as
    the floating panel's field is, shows Dictate or Send there only while the user writes,
    or while it holds words the user put there (`own`), so no Send arrives under a pointer
    resting where the corner stood empty.
@@ -91,7 +89,7 @@ import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import {
   AdvertisesKeys,
   ScopeBindings,
-  UnderFinger,
+  NamesByWord,
 } from "../dom/keyboard/shown-keys.js";
 import { chosenPress, OpenMethod, optionsPress, optionsRow } from "./field-options.js";
 import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
@@ -266,12 +264,14 @@ export type ShelfDrawing = typeof ShelfDrawing.Type;
 
 /** The one press a box offers at rest at its field's end, such as Next question or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
- *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
+ *  shortcut hint (duplicate mode exit `Close [esc]`), an optional tone, and whether it is
+ *  the notice's (`notice`), which then stays while a pointer rests on it. */
 export const RestPressSchema = Schema.Struct({
   word: Schema.String,
   keys: Schema.Array(Schema.String),
   hint: Schema.optional(Schema.Boolean),
   tone: Schema.optional(Schema.Literals(["user", "thread"])),
+  notice: Schema.optional(Schema.Boolean),
 });
 type RestPress = typeof RestPressSchema.Type;
 
@@ -299,7 +299,8 @@ export const CommentFieldProps = Schema.Struct({
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   // Walk pips or track drawn in `slot="start"` ahead of the placeholder text.
   pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
-  // What entering the box says, beside its key or alone under a finger, or the one press
+  // What entering the box says, beside its key or alone where no letter enters it
+  // (`NamesByWord`), or the one press
   // it offers at rest at its field's end; null where no key enters it at rest.
   enters: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
@@ -1225,7 +1226,7 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
-    finger: UnderFinger,
+    byWord: NamesByWord,
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1331,7 +1332,7 @@ const CommentFieldNoDeps = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { session, error, place, shortcuts, advertises, finger } = h.reads;
+    const { session, error, place, shortcuts, advertises, byWord } = h.reads;
     const { raw, paths } = shownDraft(props, h.reads.draft);
     const holds = holdsWith(props, raw);
     const { phase, status, failure } = session.dictation;
@@ -1352,17 +1353,12 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // The field's owner offers only a press that stands (panel/field-readings.ts,
-    // `stands`); a hint shows only where keys are advertised.
-    const rest =
-      press && (!press.hint || advertises)
-        ? { ...press, keys: advertises ? press.keys : [] }
-        : null;
+    const rest = press && { ...press, keys: advertises ? press.keys : [] };
     const pressText = rest ? [rest.word, ...rest.keys.map(spell)].join(" ") : "";
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    const entering = typeof offered === "string" && (suffix || finger) ? offered : "";
+    const entering = typeof offered === "string" && (suffix || byWord) ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");
@@ -1596,7 +1592,7 @@ export const StandsWhereTheUserIs = Mount.make(
       return Component.noop;
     }),
 );
-const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
+const restPress = (h: Html.H<Msg>, { word, keys, hint, tone, notice }: RestPress) =>
   h.span
     .key("rest")
     .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
@@ -1605,7 +1601,7 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
     .attr("data-lf-control", hint ? undefined : "")
     .attr("data-lf-tone", !hint && tone ? tone : undefined)
     .attr("tabindex", "-1")
-    .attr(NOTICE_PRESS, "")
+    .attr(NOTICE_PRESS, notice ? "" : undefined)
     .on("mousedown", () => undefined, keepsFocus)
     .on("click", FieldMessage.PressedRest())
     .onMount(StandsWhereTheUserIs({}))

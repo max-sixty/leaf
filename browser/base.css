@@ -538,26 +538,6 @@ html[data-lf-layout] {
 /* Lengths a script reads (margin-card.js reads a card's shadow reach to leave room
  * around reading-region clips; margin-layout.js reads the rail's hang), registered so it
  * gets resolved pixels whatever units the theme writes them in. */
-@property --lf-raise-1-drop {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --lf-raise-1-blur {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --lf-raise-2-drop {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --lf-raise-2-blur {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 @property --lf-raise-3-drop {
   syntax: "<length>";
   inherits: true;

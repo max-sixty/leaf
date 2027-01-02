@@ -225,7 +225,7 @@ ${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the 
 
 ${threadBlock}
 
-The agent hasn't seen the message yet. Leaf hands it over once the step the agent is on ends, and until then the work under way goes on as it was.
+The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
 
 The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, say what will happen once this step ends ("Will switch to the new schema once this build ends"). Leave the answer out of the line, even where the conversation above holds it.
 

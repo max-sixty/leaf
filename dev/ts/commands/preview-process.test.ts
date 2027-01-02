@@ -2,6 +2,7 @@
  * `leaf-dev preview` as a runner starts and stops it: what a signal leaves behind,
  * what runs beside it, and the two previews `--base` owns.
  */
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -104,6 +105,13 @@ const status = (url: string): Promise<number | null> =>
     () => null,
   );
 const text = async (url: string): Promise<string> => (await fetch(url)).text();
+/** The stylesheet a preview's page links, which holds the runtime's `base.css`. */
+const theme = async (url: string): Promise<string> => {
+  const [, href] = (await text(url)).match(/href="([^"]+\/theme\.css)"/)!;
+  const sheet = new URL(href!, url);
+  sheet.search = new URL(url).search;
+  return text(sheet.href);
+};
 const within = { timeout: SERVED_TIMEOUT_MS };
 
 describe("a preview's process", () => {
@@ -121,7 +129,8 @@ describe("a preview's process", () => {
 
       expect(await run.stop(signal), run.log()).toBe(exits);
       expect(await status(url)).toBe(null);
-      expect(await serverPids(pageDir)).toEqual([]);
+      // The session's process outlasts its last page by a moment.
+      await expect.poll(() => serverPids(pageDir), within).toEqual([]);
       expect(await claimant(pageDir)).toBeUndefined();
       expect(existsSync(path.join(pageDir, "events.jsonl"))).toBe(true);
       expect(run.log()).not.toMatch(STACK_FRAME);
@@ -219,12 +228,22 @@ describe("a preview's process", () => {
       path.join(REPO_ROOT, "node_modules"),
       path.join(runtime, "node_modules"),
     );
+    // Leaf takes a copy outside Git for an install, whose code never changes.
+    for (const args of [
+      ["init", "--quiet"],
+      ["add", "--all"],
+      [
+        ...["-c", "user.name=Leaf", "-c", "user.email=leaf@example.com"],
+        ...["commit", "--quiet", "--no-verify", "--message", "Runtime"],
+      ],
+    ]) {
+      execFileSync("git", ["-C", runtime, ...args]);
+    }
     const args = [...plan(), "--user", "--runtime", runtime];
     const run = leafDev(...args);
     const url = await serving(run);
     const pageDir = at("previews", "plan-user");
     expect(await claimant(pageDir)).toBe(owner());
-    const [firstServer] = await serverPids(pageDir);
 
     // The session's hooks run the runtime's own Leaf, and so does its wait.
     const waiting = Bun.spawn([path.join(runtime, "bin", "leaf"), "wait"], {
@@ -245,9 +264,7 @@ describe("a preview's process", () => {
         "\nh1 { color: navy; }\n",
       );
       await run.said(/^Updated plan$/m);
-      const [secondServer] = await serverPids(pageDir);
-      expect(secondServer).toBeDefined();
-      expect(secondServer).not.toBe(firstServer);
+      expect(await theme(url)).toMatch(/h1\s*\{\s*color:\s*navy/);
       expect(await status(url)).toBe(200);
       expect(await claimant(pageDir)).toBe(owner());
       expect(waiting.exitCode).toBeNull();

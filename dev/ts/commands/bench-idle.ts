@@ -158,14 +158,11 @@ const serveFleet = Effect.fn("benchIdle.serveFleet")(function* (
   });
   // Fleet's address names a page by the start of its key, which its listing is filed under.
   const listings = path.join(state, "leaf", "page-listings");
+  const listed = () =>
+    fs.readdirSync(listings).filter((name) => /^[0-9a-f]+\.json$/.test(name));
   const ids = yield* tryAsync(async () => {
-    while (
-      fs.readdirSync(listings).filter((name) => /^[0-9a-f]+\.json$/.test(name))
-        .length <= PAGES
-    )
-      await Bun.sleep(50);
-    return fs
-      .readdirSync(listings)
+    while (listed().length <= PAGES) await Bun.sleep(50);
+    return listed()
       .flatMap((name) => {
         const { title } = JSON.parse(
           fs.readFileSync(path.join(listings, name), "utf8"),

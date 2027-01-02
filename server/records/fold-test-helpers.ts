@@ -158,7 +158,6 @@ export const foldPage = (
         html: utf8Encoder.encode(documents[rev]!),
         resources: new Map(),
         packages: registry.$layer.packages,
-        hasLayerPackages: true,
         manifestBytes: new Uint8Array(),
         digest: `sha256:${"0".repeat(64)}`,
       },

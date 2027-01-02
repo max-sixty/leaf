@@ -14,13 +14,12 @@ import {
   Effect,
   FileSystem,
   Layer,
-  Option,
   Path,
   type PlatformError,
-  Schema,
 } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
+import { HARNESS_ENV } from "../../platform/env";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
@@ -45,6 +44,7 @@ import {
   type HookHarnessName,
   type HookPayload,
   type LastAnswer,
+  makeObservedSpawner,
   type NudgeOptions,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
@@ -52,13 +52,9 @@ import {
 const AGENT_VARIABLE = "LEAF_AGENT";
 const utf8Encoder = new TextEncoder();
 
-const ENVIRONMENT_SPECS: ReadonlyArray<HarnessSpec> = [
-  CLAUDE_CODE_SPEC,
-  CODEX_SPEC,
-  PI_SPEC,
-  ANTIGRAVITY_SPEC,
-  T3_CODE_SPEC,
-];
+const ENVIRONMENT_HARNESSES = Object.keys(
+  HARNESS_ENV,
+) as ReadonlyArray<EnvironmentHarnessName>;
 
 const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
   "claude-code": CLAUDE_CODE_SPEC,
@@ -79,38 +75,14 @@ export const detachedEnvOverlay = (
   harness: HarnessInstance | null,
 ): Readonly<Record<string, undefined>> => {
   const overlay: Record<string, undefined> = {};
-  for (const spec of ENVIRONMENT_SPECS) {
-    if (harness !== null && harness.name === spec.name) continue;
-    for (const variable of spec.identityVariables) {
+  for (const name of ENVIRONMENT_HARNESSES) {
+    if (harness?.name === name) continue;
+    for (const variable of HARNESS_ENV[name].identity) {
       overlay[variable] = undefined;
     }
   }
   return overlay;
 };
-
-const HarnessArgumentSchema = Schema.fromJsonString(
-  Schema.Struct({
-    name: Schema.Literals([
-      "claude-code",
-      "codex",
-      "pi",
-      "antigravity",
-      "t3-code",
-      "embedded",
-    ]),
-    session: Schema.NonEmptyString,
-    agent: Schema.String,
-    appServerPid: Schema.optionalKey(Schema.Int),
-  }),
-);
-
-/** Serialize a `HarnessInstance` for `--harness` CLI handoff (`harness_argument`). */
-export const serializeHarnessArg = (harness: HarnessInstance): string =>
-  JSON.stringify(harness);
-
-/** Parse a `--harness` JSON argument back into a `HarnessInstance`, or `undefined`. */
-export const parseHarnessArg = (raw: string): HarnessInstance | undefined =>
-  Option.getOrUndefined(Schema.decodeOption(HarnessArgumentSchema)(raw));
 
 /** Whether `context` fits within `harnessName`'s UTF-8 hook context cap. */
 export const fitsHookContext = (harnessName: HarnessName, context: string): boolean => {
@@ -119,7 +91,6 @@ export const fitsHookContext = (harnessName: HarnessName, context: string): bool
 };
 
 export interface HarnessesService {
-  readonly spec: (name: string) => HarnessSpec | undefined;
   readonly specFor: (name: HarnessName) => HarnessSpec;
   readonly fromEnv: Effect.Effect<HarnessInstance | null>;
   readonly fromHook: (
@@ -196,7 +167,6 @@ export interface HarnessesService {
   readonly transcriptPath: (
     harness: HarnessInstance,
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
-  readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly standsAside: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -243,52 +213,21 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
   > = Layer.effect(
     Harnesses,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const proc = yield* ProcessInfo;
-      const client = yield* HttpClient.HttpClient;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const fileLock = yield* FileLock;
-      const home = yield* StateHome;
       const sessions = yield* Sessions;
 
-      const claude = yield* makeClaudeCodeRuntime({
-        fs,
-        pathService,
-        proc,
-        spawner,
-        sessions,
-      });
-      const codex = yield* makeCodexRuntime({
-        fs,
-        pathService,
-        proc,
-        sessions,
-        fileLock,
-        home,
-      });
-      const piRuntime = makePiRuntime(proc);
-      const antigravity = yield* makeAntigravityRuntime({
-        fs,
-        pathService,
-        proc,
-        client,
-        sessions,
-        spawner,
-        home,
-      });
-      const t3Code = yield* makeT3CodeRuntime({
-        fs,
-        pathService,
-        proc,
-        sessions,
-        spawner,
-      });
+      const spawnObserved = yield* makeObservedSpawner(
+        yield* ChildProcessSpawner.ChildProcessSpawner,
+      );
+      const claude = yield* makeClaudeCodeRuntime(spawnObserved);
+      const codex = yield* makeCodexRuntime(proc);
+      const antigravity = yield* makeAntigravityRuntime(spawnObserved);
+      const t3Code = yield* makeT3CodeRuntime(spawnObserved);
 
       const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
         "claude-code": claude.runtime,
         codex: codex.runtime,
-        pi: piRuntime,
+        pi: makePiRuntime(proc),
         antigravity: antigravity.runtime,
         "t3-code": t3Code.runtime,
         embedded: EMBEDDED_RUNTIME,
@@ -302,19 +241,14 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 
       const fromEnv: Effect.Effect<HarnessInstance | null> = Effect.gen(function* () {
         const implied: Array<{
-          readonly spec: HarnessSpec;
           readonly name: EnvironmentHarnessName;
           readonly session: string;
         }> = [];
-        for (const spec of ENVIRONMENT_SPECS) {
-          for (const variable of spec.sessionVariables) {
-            const value = yield* readEnv(variable);
-            if (value !== undefined) {
-              implied.push({
-                spec,
-                name: spec.name as EnvironmentHarnessName,
-                session: value,
-              });
+        for (const name of ENVIRONMENT_HARNESSES) {
+          for (const variable of HARNESS_ENV[name].session) {
+            const session = yield* readEnv(variable);
+            if (session !== undefined) {
+              implied.push({ name, session });
               break;
             }
           }
@@ -356,7 +290,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         const customAgent = yield* readEnv(AGENT_VARIABLE);
         const instance = {
           session: chosen.session,
-          agent: customAgent ?? chosen.spec.defaultAgent ?? chosen.name,
+          agent: customAgent ?? SPECS_BY_NAME[chosen.name].defaultAgent ?? chosen.name,
         };
         // A host that drives App Server starts the session's turns itself, so a page its
         // agent claims stays the host's. A session resumed elsewhere keeps the host's
@@ -430,6 +364,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* claude.appLives(sessionId, sessionOwner.recordPath);
           case "codex-chat":
             return yield* codex.chatExists(session);
+          case "codex-thread":
+            return yield* codex.threadOpen(sessionOwner.lockPath);
           case "antigravity":
             return yield* antigravity.ownerLives(sessionId, sessionOwner.pid);
           case "t3-code":
@@ -437,20 +373,15 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         }
       });
 
-      const hooksCarry = (harness: HarnessInstance): Effect.Effect<boolean> => {
-        const mode = SPECS_BY_NAME[harness.name].deliveryAck;
-        return mode === "on_return" || mode === "transcript"
-          ? hooksRanFor(harness.session)
-          : Effect.succeed(false);
-      };
-
       const watcherLive = (
         harness: HarnessInstance,
         listening: boolean,
       ): Effect.Effect<boolean> => {
         const custom = runtimes[harness.name].watcherLive;
         if (custom !== undefined) return custom(harness, listening);
-        return listening ? Effect.succeed(true) : hooksCarry(harness);
+        const mode = SPECS_BY_NAME[harness.name].deliveryAck;
+        if (listening || mode === "none") return Effect.succeed(listening);
+        return hooksRanFor(harness.session);
       };
 
       const messageIdentity: Effect.Effect<
@@ -465,7 +396,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
       );
 
       return Harnesses.of({
-        spec: (name) => (isHarnessName(name) ? SPECS_BY_NAME[name] : undefined),
         specFor: (name) => SPECS_BY_NAME[name],
         fromEnv,
         fromHook,
@@ -514,7 +444,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           Effect.succeed([]),
         transcriptPath: (harness) =>
           runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
-        hooksCarry,
         standsAside: (harness) =>
           runtimes[harness.name].standsAside?.(harness) ?? Effect.succeed(false),
         hooksSilent: (harness) =>
@@ -522,7 +451,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         turnTakesInput: (harness) => hooksRanFor(harness.session),
         watcherLive,
         inputReaches: (harness) =>
-          runtimes[harness.name].inputReaches?.(harness) ?? Effect.succeed(true),
+          harness.name === "claude-code"
+            ? hooksRanFor(harness.session)
+            : Effect.succeed(true),
         processPid: (harness) =>
           runtimes[harness.name].processPid?.() ?? Effect.undefined,
         processRuns: (harness) =>
@@ -535,8 +466,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         nothingListening: (harness, pageDir, listening) =>
           runtimes[harness.name].nothingListening?.(pageDir, listening) ??
           `no watcher listening on ${pageDir}.`,
-        retitle: (sessionId, questions) =>
-          claude.runtime.retitle?.(sessionId, questions) ?? Effect.succeed(null),
+        retitle: claude.retitle,
         retireDead: antigravity.retireDead,
       });
     }),
@@ -544,9 +474,4 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 }
 
 export { questionsTitle, uncountedName } from "./claude-code";
-export {
-  ENVIRONMENT_SPECS,
-  type HarnessInstance,
-  type HarnessName,
-  SCRUBBED_IDENTITY_OVERLAY,
-};
+export { type HarnessInstance, type HarnessName, SCRUBBED_IDENTITY_OVERLAY };

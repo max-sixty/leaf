@@ -262,8 +262,10 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       `External package bun check failed:\n${bunCheck.stdout}${bunCheck.stderr}`,
     );
 
-    // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
-    symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
+    // Follow the documented `.leaf` symlink workflow so `extends` stays portable across
+    // updates, from the package's own directory and from the one that holds it.
+    const directories = [pkgDir, scratch];
+    for (const dir of directories) symlinkSync(leafDir, path.join(dir, ".leaf"));
 
     const baseConfig = {
       extends: "./.leaf/browser/types/tsconfig.package.json",
@@ -281,29 +283,26 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
         },
       ],
     ];
-    for (const [label, config] of configs) {
-      writeFileSync(
-        path.join(pkgDir, "tsconfig.json"),
-        JSON.stringify(config, null, 2),
-      );
-      const run = spawnSync(
-        process.execPath,
-        [
-          tscBin,
-          "--project",
-          path.join(pkgDir, "tsconfig.json"),
-          "--pretty",
-          "false",
-          "--listFiles",
-        ],
-        { cwd: pkgDir, encoding: "utf8" },
-      );
-      assert.equal(
-        run.status,
-        0,
-        `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
-      );
-      assert.ok(run.stdout.includes(path.join(pkgDir, "widgets/lf-signoff.ts")), label);
+    for (const [name, config] of configs) {
+      for (const dir of directories) {
+        const label = `${name}, from ${dir}`;
+        const project = path.join(dir, "tsconfig.json");
+        writeFileSync(project, JSON.stringify(config, null, 2));
+        const run = spawnSync(
+          process.execPath,
+          [tscBin, "--project", project, "--pretty", "false", "--listFiles"],
+          { cwd: dir, encoding: "utf8" },
+        );
+        assert.equal(
+          run.status,
+          0,
+          `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
+        );
+        assert.ok(
+          run.stdout.includes(path.join(pkgDir, "widgets/lf-signoff.ts")),
+          label,
+        );
+      }
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -459,7 +458,7 @@ test("generated package types type-check lf-table verbatim and enforce state, Re
         '    const badVerb = RecordAction.make({ verb: "typo", detail: {} });',
         "    // @ts-expect-error wrong enum value in RecordAction detail",
         '    const badDetail = RecordAction.make({ verb: "mark", detail: { item: "a", verdict: "maybe" } });',
-        "    // @ts-expect-error clearing with { value: null } is rejected on non-question verbs",
+        "    // @ts-expect-error clearing with { value: null } is rejected on a verb with a detail schema",
         '    const badClear = RecordAction.make({ verb: "mark", detail: { value: null } });',
         "    void [firstTitle, delivered, finishVal, unitVerdict, badField, badState, badVerb, badDetail, badClear];",
         "    return renderHost(h, (root) => root.children(h.span.children(firstTitle ?? '')));",

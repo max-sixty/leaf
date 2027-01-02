@@ -334,7 +334,7 @@ export function orderOf(r) {
                     : ""
                 }${r.broken.some((g) => !g.fix) ? ` Find a fix for ${listed(r.broken.filter((g) => !g.fix).map((g) => g.name))}.` : ""} Then run them all together.`
               : r.wider
-                ? "All of them passed in a larger mix. Run them once more as they are."
+                ? "All of them passed together in a larger batch. Run them once more as they are."
                 : "They haven’t been run as this mix. Do that first, and leave out whatever fails."
       }`,
     );

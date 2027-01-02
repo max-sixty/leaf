@@ -1,7 +1,12 @@
 /** Real-browser `<lf-table>` checks (layout, focus, `ResizeObserver`, engine quirks).
  *  Pure state-machine tests live in `tests/runtime/lf-table-story.test.mjs`. */
 import type { Page } from "playwright/test";
-import { appendComment, boxOf, saveSource } from "../../harness/actions.ts";
+import {
+  appendComment,
+  boxOf,
+  saveSource,
+  storedDrafts,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -598,31 +603,59 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
   );
   await served.setData(
     "replies",
-    ["one", "two", "three"].map((name) => ({ id: `a-${name}`, body: `Reply ${name}` })),
+    ["one", "two", "three", "four"].map((name) => ({
+      id: `a-${name}`,
+      body: `Reply ${name}`,
+    })),
   );
   const card = page.locator(".lf-one-card");
+  const marked = page.locator('.lf-one-answer[aria-pressed="true"]');
+  const why = page.locator("lf-table leaf-text");
+  const press = page.keyboard.press.bind(page.keyboard);
   await openPage(page, served.baseUrl);
+
+  // A mark leaves the row, with its reason next to type, and Enter goes on.
   await expect(card).toHaveText("Reply one");
-  await page.keyboard.press("1");
+  await press("2");
+  await expect(why).toBeFocused();
+  await page.keyboard.type("18 months is made up");
+  await expect(marked).toHaveText("Bad");
+  await press("Enter");
   await expect(card).toHaveText("Reply two");
 
-  await page.keyboard.press("r");
-  await page.keyboard.type("made up");
-  await page.keyboard.press("Enter");
-  await expect(card).toHaveText("Reply two");
-  await page.keyboard.press("2");
+  // An answer's key straight after another changes the mark, and is no reason.
+  await press("2");
+  await expect(why).toBeFocused();
+  await press("1");
+  await expect(marked).toHaveText("Good");
+  await press("Enter");
   await expect(card).toHaveText("Reply three");
 
-  // A press on the page's own words doesn't leave the keys dead.
-  await page.locator("h1").click();
-  await page.keyboard.press("ArrowLeft");
-  await expect(card).toHaveText("Reply two");
-  await expect(page.locator("lf-table")).toContainText("made up");
+  // The row's own answer clears it, and a reason can be emptied.
+  await page.getByRole("button", { name: "Bad" }).click();
+  await expect(marked).toHaveText("Bad");
+  await page.getByRole("button", { name: "Bad" }).click();
+  await expect(marked).toHaveCount(0);
+  await press("1");
+  await page.keyboard.type("dull");
+  await press("Enter");
+  await expect(card).toHaveText("Reply four");
+  await press("ArrowLeft");
+  await expect(why).toHaveJSProperty("value", "dull");
+  await why.click();
+  await press("ControlOrMeta+A");
+  await press("Backspace");
+  await press("Enter");
 
-  // The user comes back to the first one left.
+  // Words typed before a break wait for the user to go on.
+  await expect(card).toHaveText("Reply four");
+  await press("2");
+  await expect(why).toBeFocused();
+  await page.keyboard.type("curt");
+  await storedDrafts(page);
   await page.reload();
-  await expect(card).toHaveText("Reply three");
-  await page.keyboard.press("1");
+  await expect(card).toHaveText("Reply four");
+  await expect(why).toHaveJSProperty("value", "curt");
   await sending(page, "Done", () =>
     page.getByRole("button", { name: "Done" }).press("Enter"),
   );
@@ -630,8 +663,13 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
     .poll(async () => (await served.readEvents()).find(({ verb }) => verb === "done"))
     .toMatchObject({
       detail: {
-        answered: { "a-one": "Good", "a-two": "Bad", "a-three": "Good" },
-        reasons: { "a-two": "made up" },
+        answered: {
+          "a-one": "Bad",
+          "a-two": "Good",
+          "a-three": "Good",
+          "a-four": "Bad",
+        },
+        reasons: { "a-one": "18 months is made up", "a-four": "curt" },
         left: {},
       },
     });

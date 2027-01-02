@@ -1644,6 +1644,9 @@ const WidgetFieldProps = Schema.Struct({
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
   busy: Schema.optional(Schema.Boolean),
   cornerAtRest: Schema.optional(Schema.Boolean),
+  // Words the widget already has from the user, which the field shows until they edit
+  // them. A field given them sends when empty too, which takes them away.
+  words: Schema.optional(Schema.String),
   // What the user chose in the `options` slot, in the few words that stand for it: empty
   // while they have chosen nothing, and absent from a field that offers no options, since
   // a view can't tell whether its slot was filled.
@@ -1699,7 +1702,7 @@ export const WidgetField = Html.component({
   init: () => ({ opened: null }),
   update: {
     Edited: ($, { value }) =>
-      !value && $.reads.draft === null
+      !value && !$.props.words && $.reads.draft === null
         ? $.evolve({ opened: null })
         : $.evolve({ opened: null }).run(
             Draft.set(
@@ -1721,7 +1724,7 @@ export const WidgetField = Html.component({
     ClosedOptions: ($) => $.evolve({ opened: null }),
   },
   view: (h, { opened }) => {
-    const { widget, verb, unit, framed = true, chosen, ...props } = h.props;
+    const { widget, verb, unit, framed = true, chosen, words: has, ...props } = h.props;
     const draft = widgetDraft(widget, verb, unit);
     const words = h.id("words");
     const row = h.id("options");
@@ -1736,7 +1739,9 @@ export const WidgetField = Html.component({
       props: {
         ...props,
         draft,
-        content: "text",
+        ...(has === undefined
+          ? { content: "text" as const }
+          : { content: "always" as const, blank: { text: has } }),
         ring: framed ? "box" : "surface",
         shelf: "under",
         ...(offers && { marks: { id: words, "data-final-focus": row } }),

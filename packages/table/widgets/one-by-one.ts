@@ -1,25 +1,21 @@
 /* lf-table over rows the page binds as data: one row in view at a time, for outputs,
  * pictures or cases that each have to be looked at before they are answered.
  *
- * An answer shows the next row left, so most rows cost one key. The bar that holds the
- * answers stands over the row, and sticks there, so no row's length moves them. A reason is
- * typed before the answer it goes with: its words leave with whichever answer is pressed
- * next, or with Return, which keeps them on the row and gives the keys back.
- *
- * Pressing the answer a row has goes on to the next one left, where a table of rows clears
- * it, since here the user has come back to look and is moving on. Undo clears it.
+ * An answer leaves the row in view, so the user can say why, change it, or press Enter for
+ * the next row left. What they type stays Leaf's draft until they go on, and is then the
+ * row's reason.
  *
  * The user isn't shown a row's id, which may say what they are to judge without knowing,
  * such as the prompt that wrote an output. */
 import {
+  Atom,
   Command,
-  Component,
   Effect,
   Html,
-  Mount,
   Option,
   Renderer,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -49,10 +45,8 @@ import {
 } from "./rulings.js";
 
 const Model = Schema.Struct({
-  /** The row the user is on, or null until they go to one: the first one left. */
+  /** The row the user is on, or null until they go to one. */
   at: Schema.NullOr(Schema.String),
-  /** Whether the field stands in place of the reason the row has. */
-  editing: Schema.Boolean,
   /** The answer to Leaf's request to show a row, as its thread or Undo makes. */
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -62,11 +56,10 @@ type Model = typeof Model.Type;
 
 const Message = UiSchema.TaggedEnum({
   Answered: { answer: Schema.String },
-  Walked: { by: Schema.Number },
-  Reasoned: { text: Schema.String, attempt: Schema.optional(Schema.String) },
-  PressedReason: {},
+  WentBack: {},
+  WentOn: {},
   PressedDone: {},
-  /** The rows whose answers went without the user giving another, as Undo takes one. */
+  /** An answer went without the user giving another, as Undo takes one. */
   TookBack: { row: Schema.String },
   Asked: { id: Schema.Number, key: Schema.String },
 });
@@ -77,64 +70,68 @@ const Card = Html.ref("OneByOne.card", "div");
 const Reason = Html.ref("OneByOne.reason", "div");
 const DonePress = Html.ref("OneByOne.done", "button");
 
-// A row read to its end leaves the page scrolled past the start of the next one.
-const ToStart = Command.make("ShowRowFromItsStart", {}, () =>
+// The last row may have left the page scrolled past the start of this one, and a small
+// window may not show its end.
+const ShowRow = Command.make("ShowRow", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const root = Option.getOrNull(yield* refs.lookup(Root));
-    if (root && root.getBoundingClientRect().top < 0)
-      scrollIntoView(root, { block: "start" });
+    if (!root) return;
+    const block = root.getBoundingClientRect().top < 0 ? "start" : "nearest";
+    scrollIntoView(root, { block });
   }),
 );
+const toRow = () => ShowRow.make({}).pipe(Command.asNoop);
 
-function read(props: TableProps, at: string | null) {
+/** The words typed on each row and not yet its reason. */
+const Typed = UiAtom.family(
+  ({ id, rows }: { readonly id: string; readonly rows: readonly string[] }) =>
+    Atom.make((get) =>
+      Object.fromEntries(
+        rows.flatMap((unit) => {
+          const draft = get(Draft.family({ id, verb: "mark", unit }));
+          return draft ? [[unit, draft]] : [];
+        }),
+      ),
+    ),
+  { name: "leaf-table/Typed" },
+);
+type Typed = Readonly<
+  Record<string, { readonly text: string; readonly attempt: string }>
+>;
+
+function read(props: TableProps, typed: Typed, at: string | null) {
   const answers = answersOf(props);
   const units = props.state?.mark?.units ?? {};
   const bound = props.bound?.value ?? [];
   const rows = bound.map(({ id }, index): Row => {
     const given = units[id]?.detail;
+    const words = typed[id]?.text.trim();
+    // An answer's key alone is no reason: the user, in the field, is changing the answer.
+    const changed = answers[Number(words) - 1];
+    const reason = changed ? "" : (words ?? given?.reason);
     return {
       id,
       name: `${index + 1} of ${bound.length}`,
       recommended: "",
-      ruling: offeredIn(answers, given?.answer),
-      ...(given?.reason && { reason: given.reason }),
+      ruling: changed ?? offeredIn(answers, given?.answer),
+      ...(reason && { reason }),
     };
   });
   const now = standing(answers, rows, props.state);
-  const found = rows.findIndex(({ id }) => id === at);
-  const index = found < 0 ? Math.max(0, rows.indexOf(now.left[0]!)) : found;
-  return { ...now, index, row: rows[index], body: bound[index]?.body ?? "" };
+  const found = [at, ...Object.keys(typed)]
+    .map((id) => rows.findIndex((row) => row.id === id))
+    .find((index) => index >= 0);
+  const index = found ?? Math.max(0, rows.indexOf(now.left[0]!));
+  /** Records what the user typed on each answered row. */
+  const keep = () =>
+    now.answered.flatMap((row) =>
+      typed[row.id] ? rule(props, row, row.ruling, typed[row.id]!.attempt) : [],
+    );
+  return { ...now, keep, index, row: rows[index], body: bound[index]?.body ?? "" };
 }
 
-// A press on the page's own words leaves focus nowhere, where no widget has the keys. The
-// user is still marking, so the card takes them back, unless they selected words or the
-// page holds an earlier one of these.
-const KeepKeys = Mount.make("KeepKeys", {}, (card: HTMLElement) =>
-  Effect.map(Effect.abortSignal, (signal) => {
-    document.addEventListener(
-      "click",
-      () => {
-        if (document.activeElement !== document.body) return;
-        if (!getSelection()?.isCollapsed) return;
-        if (document.querySelector(".lf-one-card") === card) Focus.to(card, "press");
-      },
-      { signal },
-    );
-    return Component.noop;
-  }),
-);
-
-const draftOf = (props: TableProps, at: string | null) => ({
-  id: props.id ?? "",
-  verb: "mark",
-  unit: read(props, at).row?.id ?? "",
-});
-
-const keysOf = (
-  answers: readonly string[],
-  { first, last }: { first: boolean; last: boolean },
-): RenderedKeys<Message> => ({
+const keysOf = (answers: readonly string[], first: boolean): RenderedKeys<Message> => ({
   title: "One by one",
   at: "host",
   rows: [
@@ -145,11 +142,11 @@ const keysOf = (
       message: Message.Answered({ answer }),
     })),
     {
-      id: "table.reason",
-      keys: ["r"],
-      title: "Say why",
-      when: answers.length > 0,
-      message: Message.PressedReason(),
+      id: "table.next",
+      keys: ["Enter"],
+      title: "Next one left",
+      travels: true,
+      message: Message.WentOn(),
     },
     {
       id: "table.back",
@@ -157,15 +154,7 @@ const keysOf = (
       title: "Back",
       travels: true,
       when: !first,
-      message: Message.Walked({ by: -1 }),
-    },
-    {
-      id: "table.forward",
-      keys: ["ArrowRight"],
-      title: "Next",
-      travels: true,
-      when: !last,
-      message: Message.Walked({ by: 1 }),
+      message: Message.WentBack(),
     },
   ],
 });
@@ -176,9 +165,12 @@ export const OneByOne = Html.component({
   model: Model,
   message: Message,
   reads: {
-    draft: {
-      provider: Draft,
-      select: (model: Model, props) => draftOf(props, model.at),
+    typed: {
+      provider: Typed,
+      select: (_model: Model, props) => ({
+        id: props.id ?? "",
+        rows: (props.bound?.value ?? []).map(({ id }) => id),
+      }),
     },
     leaf: {
       provider: Leaf,
@@ -189,112 +181,76 @@ export const OneByOne = Html.component({
     },
   },
 }).make({
-  init: () => ({ at: null, editing: false, shown: null }),
+  init: () => ({ at: null, shown: null }),
   // An undone answer may have been on a row no longer drawn, so Leaf can't go to it.
   onPropsChange: (props, previous) => {
-    const before = read(previous, null).answered;
-    const now = read(props, null).left;
+    const before = read(previous, {}, null).answered;
+    const now = read(props, {}, null).left;
     const lost = before.find(({ id }) => now.some((row) => row.id === id));
     return lost ? Message.TookBack({ row: lost.id }) : undefined;
   },
   update: {
     Answered: ($, { answer }) => {
-      const { props, model } = $;
-      const { row, list: rows, index, sent } = read(props, model.at);
+      const { props } = $;
+      const { row } = read(props, $.reads.typed, $.model.at);
       if (!row || !live(props)) return $.model;
-      const draft = $.reads.draft;
-      const words = draft?.text.trim();
-      const same = answer === row.ruling && !words;
-      // The next one left after this, or else the first before it.
-      const left = rows.filter((each) => !each.ruling && each.id !== row.id);
-      const next = left.find((each) => rows.indexOf(each) > index) ?? left[0];
-      const gone = $.evolve({ at: next?.id ?? row.id, editing: false }).run(
-        ...(same
-          ? []
-          : rule(
-              props,
-              sent,
-              words ? { ...row, reason: words } : row,
-              answer,
-              words ? draft?.attempt : undefined,
-            )),
+      const given = answer === row.ruling ? null : answer;
+      const stays = $.evolve({ at: row.id }).run(
+        ...rule(props, row, given, $.reads.typed[row.id]?.attempt),
       );
-      return next
-        ? gone.run(ToStart.make({}).pipe(Command.asNoop))
-        : gone.run(Focus.make({ ref: DonePress, cause: "move" }));
+      // A finger's keyboard would cover the row, so it waits to be asked for.
+      return given && matchMedia("(pointer: fine)").matches
+        ? stays.run(Focus.make({ ref: Reason, selector: "leaf-text", cause: "move" }))
+        : stays;
     },
-    Walked: ($, { by }) => {
-      const { list: rows, index } = read($.props, $.model.at);
-      const to = rows[index + by];
+    WentBack: ($) => {
+      const { list: rows, index, keep } = read($.props, $.reads.typed, $.model.at);
+      const to = rows[index - 1];
+      return to ? $.evolve({ at: to.id }).run(...keep(), toRow()) : $.model;
+    },
+    WentOn: ($) => {
+      const {
+        row,
+        left,
+        list: rows,
+        index,
+        keep,
+      } = read($.props, $.reads.typed, $.model.at);
+      const others = left.filter((each) => each !== row);
+      const next = others.find((each) => rows.indexOf(each) > index) ?? others[0];
+      // Words typed before an answer wait for it.
+      const to = row?.reason && !row.ruling ? row : next;
+      const on = $.run(...keep());
       return to
-        ? $.evolve({ at: to.id, editing: false }).run(
-            ToStart.make({}).pipe(Command.asNoop),
-          )
-        : $.model;
-    },
-    Reasoned: ($, { text, attempt }) => {
-      const { row, sent } = read($.props, $.model.at);
-      if (!row) return $.model;
-      return $.evolve({ at: row.id, editing: false }).run(
-        ...rule(
-          $.props,
-          sent,
-          { ...row, reason: text.trim() },
-          row.ruling || null,
-          attempt,
-        ),
-        Focus.make({ ref: Card, cause: "return" }),
-      );
-    },
-    PressedReason: ($) => {
-      const { row } = read($.props, $.model.at);
-      if (!row || !live($.props)) return $.model;
-      const draft = draftOf($.props, $.model.at);
-      return $.evolve({ at: row.id, editing: true }).run(
-        ...(row.reason && !$.reads.draft ? [Draft.set(draft, row.reason)] : []),
-        Focus.make({ ref: Reason, selector: "leaf-text", cause: "move" }),
-      );
+        ? on
+            .evolve({ at: to.id })
+            .run(Focus.make({ ref: Card, cause: "return" }), toRow())
+        : on.run(Focus.make({ ref: DonePress, cause: "move" }));
     },
     PressedDone: ($) => {
-      const now = read($.props, $.model.at);
-      return now.answered.length && !now.done ? $.run(...send($.props, now)) : $.model;
+      const now = read($.props, $.reads.typed, $.model.at);
+      return now.answered.length && !now.done
+        ? $.run(...now.keep(), ...send($.props, now))
+        : $.model;
     },
-    TookBack: ($, { row }) => $.evolve({ at: row, editing: false }),
+    TookBack: ($, { row }) => $.evolve({ at: row }),
     Asked: ($, { id, key }) => {
-      const known = read($.props, null).list.some((row) => row.id === key);
+      const known = read($.props, {}, null).list.some((row) => row.id === key);
       return known
-        ? $.evolve({ at: key, editing: false, shown: { id, at: key } })
+        ? $.evolve({ at: key, shown: { id, at: key } })
         : $.evolve({ shown: { id, at: null } });
     },
   },
-  view: (h, { at, editing }) => {
+  view: (h, { at }) => {
     const { props } = h;
-    const now = read(props, at);
-    const { answers, list: rows, index, row, body, left, answered, done } = now;
+    const now = read(props, h.reads.typed, at);
+    const { answers, index, row, body, left, answered, done } = now;
     if (!row)
       return renderHost(h, (root) =>
-        root.children(h.p.class("lf-one-empty").children("Nothing to mark yet")),
+        root.children(h.p.children("Nothing to mark yet")),
       );
     const takes = live(props);
-    const ends = { first: index === 0, last: index === rows.length - 1 };
-
-    const step = (keys: WidgetKeys, id: string, title: string, by: 1 | -1) => {
-      const stops = by < 0 ? ends.first : ends.last;
-      return actionPress(
-        h,
-        "symbol",
-        "lf-one-step",
-        title,
-        { action: by < 0 ? "previous" : "next", key: id },
-        (press) =>
-          keys
-            .control(press, id)
-            .attr("aria-disabled", stops ? "true" : undefined)
-            .on("click", Message.Walked({ by })),
-      );
-    };
     const answerPress = (keys: WidgetKeys, answer: string, place: number) => {
-      const picked = row.ruling === answer;
       const id = `table.answer-${place + 1}`;
       return actionPress(
         h,
@@ -305,34 +261,23 @@ export const OneByOne = Html.component({
         (press) =>
           keys
             .control(press, id)
-            .attr("aria-pressed", picked ? "true" : "false")
+            .attr("aria-pressed", row.ruling === answer ? "true" : "false")
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", Message.Answered({ answer }))
             .children(keys.badge(h.kbd, id), answer),
       );
     };
-    const reason = (keys: WidgetKeys) =>
-      row.reason && !editing && !h.reads.draft?.text
-        ? actionPress(
-            h,
-            "word",
-            "lf-one-reason",
-            undefined,
-            { key: "reason" },
-            (press) =>
-              keys
-                .control(press, "table.reason")
-                .attr("aria-label", `Change the reason: ${row.reason}`)
-                .attr("aria-disabled", takes ? undefined : "true")
-                .on("click", Message.PressedReason())
-                .children(row.reason),
-          )
-        : h.div
+    const bar = (keys: WidgetKeys) =>
+      h.div
+        .key("bar")
+        .attrs(offerAttributes("div", "lf-one-bar"))
+        .children(
+          answers.map((answer, place) => answerPress(keys, answer, place)),
+          h.div
             .key("field")
             .ref(Reason)
             .class("lf-one-field")
             .children(
-              keys.badge(h.kbd, "table.reason"),
               WidgetField(h, {
                 key: row.id,
                 props: {
@@ -342,39 +287,43 @@ export const OneByOne = Html.component({
                   name: "reason",
                   label: "Why",
                   hint: "Why, if it needs saying…",
-                  sends: "keep the reason",
+                  sends: "go on",
+                  words: props.state?.mark?.units?.[row.id]?.detail?.reason ?? "",
                   refusesMedia: "Images can’t go in a reason",
                   cornerAtRest: false,
                   busy: !takes,
                 },
-                onEmit: {
-                  RequestedSend: ({ text, attempt }) =>
-                    Message.Reasoned({ text, attempt }),
-                },
+                onEmit: { RequestedSend: () => Message.WentOn() },
               }),
-            );
-
-    const count = left.length
-      ? `${done ? "Sent, " : ""}${left.length} left`
-      : done
-        ? "Sent, none left"
-        : "None left";
-    const bar = (keys: WidgetKeys) =>
-      h.div
-        .key("bar")
-        .attrs(offerAttributes("div", "lf-one-bar"))
-        .children(
-          h.div
-            .class("lf-one-answers")
-            .children(answers.map((answer, place) => answerPress(keys, answer, place))),
-          reason(keys),
+            ),
+          actionPress(
+            h,
+            "commit",
+            undefined,
+            undefined,
+            { key: "table.next" },
+            (press) =>
+              keys
+                .control(press, "table.next")
+                .on("click", Message.WentOn())
+                .children("Next"),
+          ),
           h.div.class("lf-one-place").children(
-            step(keys, "table.back", "Back", -1),
+            actionPress(
+              h,
+              "symbol",
+              undefined,
+              "Back",
+              { action: "previous", key: "table.back" },
+              (press) =>
+                keys
+                  .control(press, "table.back")
+                  .attr("aria-disabled", index ? undefined : "true")
+                  .on("click", Message.WentBack()),
+            ),
             h.span
-              .class("lf-one-count")
               .attr("role", "status")
-              .children(`${row.name} · ${count}`),
-            step(keys, "table.forward", "Next", 1),
+              .children(`${row.name} · ${done ? "Sent" : `${left.length} left`}`),
             actionPress(
               h,
               "commit",
@@ -391,25 +340,25 @@ export const OneByOne = Html.component({
             ),
           ),
         );
+    const card = itemMarks(h.div.key("card"), row.id, props.bound?.origin ?? null, {
+      label: row.name,
+    })
+      .ref(Card)
+      .class("lf-one-card")
+      .attr("data-lf-authored", "")
+      .attr("tabindex", props.readonly ? undefined : "-1")
+      // The page is for this, so its keys work as it opens.
+      .attr("autofocus", props.readonly ? undefined : "")
+      .children(markdownSource(body, row.id).map((node) => renderSource(h, node)));
     return renderHost(h, (root) =>
-      root.ref(Root).children(
-        withKeys(h, keysOf(takes ? answers : [], ends), (keys) => [
-          bar(keys),
-          itemMarks(h.div.key("card"), row.id, props.bound?.origin ?? null, {
-            label: row.name,
-          })
-            .ref(Card)
-            .class("lf-one-card")
-            .onMount(KeepKeys({}))
-            .attr("data-lf-authored", "")
-            .attr("tabindex", props.readonly ? undefined : "-1")
-            // The page is for this, so its keys work as it opens.
-            .attr("autofocus", props.readonly ? undefined : "")
-            .children(
-              markdownSource(body, row.id).map((node) => renderSource(h, node)),
-            ),
-        ]),
-      ),
+      root
+        .ref(Root)
+        .children(
+          withKeys(h, keysOf(takes ? answers : [], index === 0), (keys) => [
+            card,
+            bar(keys),
+          ]),
+        ),
     );
   },
 });

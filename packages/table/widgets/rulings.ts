@@ -39,16 +39,14 @@ export const standing = (
     list,
     answered: list.filter(({ ruling }) => ruling),
     left: list.filter(({ ruling }) => !ruling),
-    /** Whether Done has sent an answer that the user hasn't taken back. */
-    sent: sent !== null,
-    /** Whether that answer says each answer the rows show. */
+    /** Whether Done has sent each answer and reason the rows show. */
     done:
       sent !== null &&
       list.every(
-        ({ id, ruling, reason }) =>
-          (sent[id] ?? "") === ruling && (reasons[id] ?? "") === (reason ?? ""),
+        ({ id, ruling, reason = "" }) =>
+          (sent[id] ?? "") === ruling && (reasons[id] ?? "") === reason,
       ),
-    /** Whether the agent has that answer. */
+    /** Whether the agent has what Done sent. */
     delivered: Boolean(done?.delivered),
   };
 };
@@ -64,18 +62,17 @@ const takeBack = () =>
     summary: "Took back the answers",
   });
 
-/** Gives the row `answer`, or clears the one it has, once the answers Done `sent` are taken
+/** Gives the row `answer`, or clears the one it has, once the answers Done sent are taken
  *  back. `attempt` is the draft its reason was typed in. */
 export const rule = (
   props: TableProps,
-  sent: boolean,
   row: Row,
   answer: string | null,
   attempt?: string,
 ) =>
   live(props)
     ? [
-        ...(sent ? [takeBack()] : []),
+        ...(props.state?.done?.detail.answered ? [takeBack()] : []),
         RecordAction.make({
           verb: "mark",
           detail: {

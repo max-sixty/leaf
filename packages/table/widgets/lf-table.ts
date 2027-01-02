@@ -315,21 +315,14 @@ export const Table = Html.component({
     Answered: ($, { row: id, answer }) => {
       const row = read($.props).list.find((each) => each.id === (id ?? $.model.at));
       if (!row) return $.model;
-      return $.run(
-        ...rule(
-          $.props,
-          read($.props).sent,
-          row,
-          answer === row.ruling ? null : answer,
-        ),
-      );
+      return $.run(...rule($.props, row, answer === row.ruling ? null : answer));
     },
     Agreed: ($) => {
       const { at } = $.model;
       const row = read($.props).list.find(({ id }) => id === at);
       if (!row?.ruling && !row?.recommended) return $.model;
       return $.run(
-        ...(row.ruling ? [] : rule($.props, read($.props).sent, row, row.recommended)),
+        ...(row.ruling ? [] : rule($.props, row, row.recommended)),
         Walk.make({ binding: "Enter" }).pipe(Command.asNoop),
       );
     },

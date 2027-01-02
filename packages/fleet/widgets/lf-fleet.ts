@@ -219,6 +219,7 @@ import {
   waitingTitle,
   withGone,
 } from "./model.js";
+import { bandToggle } from "./bands.js";
 import { GlideRows } from "./glide.js";
 import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
 import { usualHarness } from "./listing.js";
@@ -1718,36 +1719,6 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its name and its count, inside Leaf's shared
-// `.lf-rows-head` band so folding and open bands share one heading surface.
-function bandToggle(
-  h: Html.H<FleetMessage>,
-  band: {
-    readonly id: string;
-    readonly label: string;
-    readonly count: number;
-    readonly open: boolean;
-    readonly toggle: typeof CollapsibleSectionSchema.Type;
-  },
-  readonly: boolean,
-) {
-  return h.div
-    .class("lf-rows-head")
-    .attr("data-lf-glide", `band:${band.id}`)
-    .children(
-      h.button
-        .attrs(buttonAttributes("row", "lf-fleet-band-toggle lf-disclosure-marker"))
-        .attr("data-lf-band", "")
-        .attr("aria-expanded", band.open ? "true" : "false")
-        .attr("disabled", readonly ? "" : undefined)
-        .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
-        .children(
-          h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
-          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
-        ),
-    );
-}
-
 /** A press showing `action`'s symbol, which `draw` may give a key or a ref. */
 const symbolPress = (
   h: Html.H<FleetMessage>,
@@ -2497,7 +2468,11 @@ export const Fleet = Html.component({
         .class("lf-fleet-band lf-rows-group")
         .children(
           section.fold
-            ? bandToggle(h, { ...section, ...section.fold }, readonly)
+            ? bandToggle(
+                h,
+                { ...section, ...section.fold, readonly },
+                FleetMessage.ToggleSection({ section: section.fold.toggle }),
+              )
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)

@@ -1722,8 +1722,8 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?", "is it dry?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, list, row, rows, title } = summaryOf(page);
-    const resolved = list.getByRole("heading", { name: "Resolved" });
+    const { view, list, row, rows, title, box } = summaryOf(page);
+    const resolved = list.locator("[aria-expanded]", { hasText: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
 
@@ -1740,9 +1740,29 @@ test.describe("the summary", () => {
     await sending(page, "the key", () => page.keyboard.press("r"));
     await expect(row("which bracket fits?")).toBeFocused();
 
+    // Leaf's keys for a thread: `r` only resolves, and `R` reopens.
+    await row("which bracket fits?").click();
+    await view.locator(".lf-msg").click();
+    await page.keyboard.press("r");
+    const reopen = view.getByRole("button", { name: "Reopen", exact: true });
+    await expect(reopen).toHaveAttribute("aria-keyshortcuts", /Shift\+r/);
+    await sending(page, "the reopening", () => page.keyboard.press("Shift+r"));
+    await expect(press).toBeVisible();
+    await sending(page, "the key", () => page.keyboard.press("r"));
+    await expect(row("which bracket fits?")).toBeFocused();
+
     await page.reload();
     await waitUntilReady(page);
-    await expect(resolved).toBeVisible();
+    await expect(resolved).toHaveText("Resolved1");
+    await expect(row("which bracket fits?")).toHaveCount(0);
+    // The list is one stop for Tab, and its arrows go on to Resolved.
+    await rows.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(box).toBeFocused();
+    await rows.last().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(resolved).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(rows.last()).toContainText("which bracket fits?");
   });
 

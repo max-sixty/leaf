@@ -147,6 +147,13 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       " comment or to open a thread; a CSS rule of the page's hides them or moves them out" +
       " of the window, so keep it to the page's own elements",
   ),
+  "slow-resize": advice(
+    (_at, v) =>
+      `drawing and reading the page took ${num(v, "seconds").toFixed(1)}s at each window` +
+      ` width, so the check stopped after ${num(v, "read")} of ${num(v, "of")} widths and` +
+      ` read none below ${num(v, "width")}px. A page script that does heavy work on each` +
+      " resize is one cause",
+  ),
   "page-scrolls": advice((_at, v) => {
     const widest = Array.isArray(v["widest"]) ? v["widest"] : [];
     const detail = widest
@@ -303,6 +310,11 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
   ),
   example: advice((at) => `${at} example: no worked example shows it`),
+  "example-without-data": advice(
+    (at, v) =>
+      `${at} example: this check drew it without data; give a value in` +
+      ` $data.contracts.${str(v, "contract")}.schema.examples`,
+  ),
   "press-threw": fails(
     GUARANTEES.works,
     (at, v) =>

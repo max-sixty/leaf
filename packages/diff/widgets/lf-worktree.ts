@@ -159,7 +159,7 @@ export const Worktree = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const attrs = h.props.attrs ?? {};
+    const attrs = h.props.attrs;
     const { label = "", path = "", branch, head, status } = attrs;
     const identity = [branch || (head ? "Detached HEAD" : null), head?.slice(0, 8)]
       .filter(Boolean)

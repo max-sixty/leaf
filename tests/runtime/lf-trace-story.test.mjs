@@ -124,7 +124,13 @@ const bookmark = (/** @type {Record<string, string>} */ attrs) => ({
   attrs,
   children: [],
 });
-const props = { id: "walk", value: read(recording), children: [], readonly: false };
+const props = {
+  id: "walk",
+  attrs: {},
+  value: read(recording),
+  children: [],
+  readonly: false,
+};
 
 /** @param {(s: any) => void} steps @param {object & { initialView?: any }} [given] */
 const story = (steps, { initialView, ...given } = {}) => {

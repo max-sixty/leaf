@@ -124,6 +124,8 @@ export interface SourceCheck {
   readonly notes: ReadonlyArray<CheckFinding>;
   /** The page's own registry declarations, which `registry` composes. */
   readonly declarations: RegistryObject;
+  /** The names of the data sources the page has (`suppliedSources`). */
+  readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
 }
@@ -933,6 +935,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       errors: [error],
       notes: [],
       declarations: {},
+      supplied: new Set(),
       artifact: null,
       revision: FIRST_REVISION,
     };
@@ -967,6 +970,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         errors: typed,
         notes: [],
         declarations: {},
+        supplied: new Set(),
         artifact: null,
         revision: FIRST_REVISION,
       };
@@ -1019,6 +1023,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     errors,
     notes: allFindings.filter((f) => !f.refuses),
     declarations: pageCandidate?.declarations ?? {},
+    supplied,
     artifact,
     revision: rev,
   };

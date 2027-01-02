@@ -42,7 +42,8 @@ their `attempt` on `RequestedSend`, while its keys, errors, Send, border and rin
 Leaf's. `framed: false` leaves the last two to a box round it. Where the user can choose
 something to go along with the words, draw those controls in its `options` slot: a ⋯
 before Send opens them in a row, and `chosen`, a few words naming what the user chose,
-stands in the ⋯'s place. Keep the choice in the draft's `payload`, which lasts and leaves
+stands in the ⋯'s place. Pass `chosen` as `""` while they have chosen nothing, since a
+field without it has no ⋯. Keep the choice in the draft's `payload`, which lasts and leaves
 with the words. The widget needs an `id`:
 
 ```js

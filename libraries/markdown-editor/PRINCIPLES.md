@@ -35,6 +35,8 @@ Exceptions:
 - **The line that shows its Markdown** (principle 3).
 - **A right-aligned column in a table too wide for the box** wraps, so you can see all of
   its words. The sent table scrolls sideways instead.
+- **A bullet or number whose words start on the next line** stays on its own line, where
+  you typed it. The sent message puts it beside the words.
 
 Test: "a draft edits where it reads" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.
 

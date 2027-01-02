@@ -48,7 +48,6 @@ export declare function tokenHighlight(style: {
     color?: string | undefined;
 }, prefix?: string): Highlight | null;
 export declare function tokenLines(tokens: readonly SyntaxToken[]): [SyntaxToken[], ...SyntaxToken[][]];
-export declare const hangColumns: (text: string, tab: number) => number;
 export declare function codePieces<T extends {
     text: string;
 }>(tokens: readonly T[], column: number): T[][];

@@ -138,7 +138,6 @@ lf-shot {
   min-inline-size: min(100%, var(--lf-shot-canvas-width));
   max-inline-size: 100%;
   margin-inline: auto;
-  anchor-scope: --lf-shot-options;
   font: var(--lf-font-ui);
 }
 .lf-shot-actions,
@@ -158,26 +157,6 @@ lf-shot {
 .lf-shot-toolbar > .lf-shotcap[data-lf-shot-state="after"] {
   grid-area: after;
   justify-self: end;
-}
-.lf-shot-scale {
-  flex: none;
-  min-inline-size: var(--lf-target-min);
-  anchor-name: --lf-shot-options;
-}
-/* The options hang below their trigger, or above it where the window has no room
-   below, on the popover face (controls.css, `.lf-popover`). */
-.lf-shotoptions {
-  box-sizing: border-box;
-  position: fixed;
-  position-anchor: --lf-shot-options;
-  position-area: bottom span-left;
-  position-try-fallbacks: flip-block;
-  inset: auto;
-  margin: var(--lf-sp-2) 0 var(--lf-sp-2) max(16px, env(safe-area-inset-left));
-  inline-size: max-content;
-  max-inline-size: calc(100vw - 32px);
-  padding: var(--lf-sp-2);
-  font: var(--lf-font-ui);
 }
 .lf-shotchoice {
   display: flow-root;

@@ -51,6 +51,8 @@ clonable = "clonable"
 udid = "udid"
 # Chrome's first-run experience, as its `--disable-fre` switch names it.
 fre = "fre"
+# LaTeX's environment for one equation over several lines (server/records/markup-checks.ts).
+multline = "multline"
 # A variable in Pele's minified bundle that an edit in build/vendor.ts names.
 ue = "ue"
 # markdown-it's table row token, which an edit in build/vendor.ts names.

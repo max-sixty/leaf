@@ -710,8 +710,8 @@ lf-fleet {
     align-items: center;
   }
 
-  /* The strip over a page that waits on the user. Its press stands first, at one width
-   * under either name, so the pointer finds it in the same place on every page. */
+  /* The strip over a page that waits on the user. Next stands first and Not now at
+   * the other end, so neither stands where the other did. */
   .lf-fleet-line {
     flex: none;
     display: flex;
@@ -726,11 +726,15 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-line-on {
+  .lf-fleet-line-on,
+  .lf-fleet-line-off {
     flex: none;
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-line-on {
     min-inline-size: 5rem;
     justify-content: center;
-    font: var(--lf-font-small);
   }
 
   .lf-fleet-line-text {

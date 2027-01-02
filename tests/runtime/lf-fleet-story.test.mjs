@@ -1138,7 +1138,7 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
   });
 });
 
-test("Not now puts off what the strip names and goes on, and an answer turns it to Next", () => {
+test("Next goes on once what the strip names is answered or put off, and Not now puts it off where it stands", () => {
   const film = "a".repeat(32);
   const poles = "b".repeat(32);
   const asking = (films, others) =>
@@ -1148,6 +1148,7 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
     );
   const strip = Locator.className("lf-fleet-line");
   const on = Locator.inside(strip, Locator.className("lf-fleet-line-on"));
+  const notNow = Locator.inside(strip, Locator.className("lf-fleet-line-off"));
   const stands = (s, name) =>
     s
       .expect(Locator.inside(strip, Locator.className("lf-fleet-line-text")))
@@ -1156,10 +1157,10 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
     setupFleetScene(s, { pages: asking(["q1", "q2"], ["q3"]) });
     // They arrive at the first in line, at its question.
     stands(s, "q1");
-    s.expect(on).toHaveText("Not now");
+    s.expect(on).toHaveCount(0);
     s.expect(Locator.inside(strip, Locator.text("3 left"))).toExist();
 
-    s.click(on);
+    s.click(notNow);
     const { args } = s.pending.find(
       ({ command }) => command.name === RecordAction.key,
     ).command;
@@ -1170,15 +1171,19 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
       unread: [],
       turn: 1,
     });
-    s.resolve(RecordAction, Component.noop).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
+    s.resolve(RecordAction, Component.noop).resolve(Focus, Component.noop);
     const deferred = { defer: unitMap({ [args.detail.question]: args.detail }) };
     s.props(fleetProps({ state: deferred }));
+    // A second press of Not now would find nothing there, and one of Next, no Not now.
+    stands(s, "q1");
+    s.expect(notNow).toHaveCount(0);
+    s.expect(on).toHaveText("Next");
+    s.click(on).resolve(HtmlCommand.ScrollIntoView, { found: true });
     stands(s, "q2");
+    s.expect(on).toHaveCount(0);
     s.expect(Locator.inside(strip, Locator.text("2 left · 1 put off"))).toExist();
 
-    // Answered, the same press goes on and puts nothing off.
+    // Answered, Next goes on and puts nothing off.
     s.shared(FleetLivePages, asking(["q1"], ["q3"]));
     s.expect(on).toHaveText("Next");
     s.expect(Locator.inside(strip, Locator.text("Done here"))).toExist();
@@ -1191,38 +1196,6 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
     s.shared(FleetLivePages, asking([], []));
     s.expect(Locator.inside(strip, Locator.text("No questions left"))).toExist();
     s.expect(on).toHaveCount(0);
-  });
-});
-
-test("one put off again as it comes round is held, and Fleet takes the user to it no more until it changes", () => {
-  const film = "a".repeat(32);
-  const question = `${film}:widget:q1`;
-  const asking = (title) => {
-    const page = rawPage(film, "Cut the film", { questions: ["q1"] });
-    return fleetPages({ ...page, questions: [{ ...page.questions[0], title }] });
-  };
-  const off = (turn) =>
-    fleetProps({
-      state: {
-        defer: unitMap({
-          [question]: { question, says: "q1|", unread: [], turn },
-        }),
-      },
-    });
-  const on = Locator.className("lf-fleet-line-on");
-  sceneTest(Fleet, off(1), (s) => {
-    setupFleetScene(s, { pages: asking("q1") });
-    s.expect(on).toHaveText("Hold until it changes");
-    s.click(on);
-    const { args } = s.pending.find(
-      ({ command }) => command.name === RecordAction.key,
-    ).command;
-    assert.equal(args.detail.turn, 0);
-    s.resolve(RecordAction, Component.noop);
-    s.props(off(0));
-    s.expect(on).toHaveCount(0);
-    s.shared(FleetLivePages, asking("Reworded"));
-    s.expect(on).toHaveText("Not now");
   });
 });
 

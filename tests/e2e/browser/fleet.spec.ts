@@ -1073,11 +1073,17 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
   await expect(framed.locator("#cut-ask")).toBeInViewport();
   const loaded = await active.elementHandle();
 
-  // Not now leaves the question for the end, and goes into a page Fleet has yet to load,
-  // opening the fold its question stands in.
-  const notNow = strip.getByRole("button", { name: "Not now" });
-  const stood = (await notNow.boundingBox())!;
-  await notNow.click();
+  // Not now leaves the question for the end, and Next goes into a page Fleet has yet to
+  // load, opening the fold its question stands in. A press of either made twice, or made
+  // where the other stood, puts off nothing the user hasn't seen.
+  const pressTwice = async (name: string) => {
+    const [x, y] = await center(strip.getByRole("button", { name }));
+    await page.mouse.click(x, y);
+    await page.mouse.click(x, y, { delay: 150 });
+  };
+  await pressTwice("Not now");
+  await expect(framed.locator("#cut-ask")).toBeInViewport();
+  await pressTwice("Next");
   await expect(framed.locator("#pole-ask")).toBeFocused();
   await expect(strip).toContainText("1 left · 1 put off");
 
@@ -1089,11 +1095,10 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
   await expect(framed.locator('#ladder-1 [aria-checked="true"]')).toBeVisible();
   await expect(fold).not.toHaveAttribute("open");
 
-  // Once it is answered, one press in the same place goes back to the first, still loaded.
+  // Once it is answered, one press goes back to the first, still loaded.
   pages[1] = { ...mount, questions: [] };
   const next = strip.getByRole("button", { name: "What you put off" });
   await expect(next).toBeVisible();
-  expect(await next.boundingBox()).toMatchObject({ x: stood.x, y: stood.y });
   await expect(strip).toContainText("1 put off");
   await next.click();
   await expect(framed.locator("#cut-ask")).toBeFocused();

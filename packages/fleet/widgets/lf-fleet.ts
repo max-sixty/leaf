@@ -43,10 +43,11 @@
  *
  * A page that waits on the user has a strip over it (`renderLine`), which takes them from
  * one thing that waits to the next (`model.ts`, `waitingLine`) without a trip to the
- * list. It holds one button (`s`), in one place: Not now puts off the question the strip
- * names and goes on, and once the user has answered it, Next goes on. So a press made as
- * the answer lands does the same under either name. The strip stands while something
- * waits on the page or did as the user came to it (`at`), and on no other page.
+ * list. Next (`s`) stands first in it once the user has answered what the strip names, or
+ * put it off with Not now, at the other end. So nothing that puts a question off stands
+ * where the last press did, and a press made twice leaves the next question alone. The
+ * strip stands while something waits on the page or did as the user came to it (`at`),
+ * and on no other page.
  * Summary always has it, since its counts go nowhere.
  * It is no mode: nothing starts or ends it, and the list, `j`/`k` and Back work
  * as they do without it.
@@ -441,6 +442,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   AskForPage: { harness: Harness, session: Schema.String, name: Schema.String },
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
   GoOn: {},
+  PutOff: {},
   FocusPage: {},
   FocusSearch: {},
   ToggledFind: {},
@@ -1754,7 +1756,11 @@ function renderLine(
   readonly: boolean,
 ) {
   const says = (words: string) =>
-    h.span.class("lf-fleet-line-says").attr("data-lf-voice", "leaf").children(words);
+    h.span
+      .key(words)
+      .class("lf-fleet-line-says")
+      .attr("data-lf-voice", "leaf")
+      .children(words);
   const { now, later, elsewhere } = line;
   const again = here !== null && stillOff(here, off);
   const left = now.length + later.length;
@@ -1765,24 +1771,18 @@ function renderLine(
     .attr("aria-label", "Waiting on you")
     .on("pointerenter", FleetMessage.PointerInRail({ inside: false }))
     .children(
-      nextInLine(line, shown, off)
+      (!here || again) && nextInLine(line, shown, here)
         ? keys
             .control(h.button, "fleet.line")
-            .attrs(buttonAttributes(here ? "word" : "commit", "lf-fleet-line-on"))
+            .key("on")
+            .attrs(buttonAttributes("commit", "lf-fleet-line-on"))
             .attr("disabled", readonly ? "" : undefined)
             .on("click", FleetMessage.GoOn())
-            .children(
-              here && !again
-                ? "Not now"
-                : now.length > 0
-                  ? "Next"
-                  : here && off[here.key]!.turn > 0
-                    ? "Hold until it changes"
-                    : "What you put off",
-            )
+            .children(now.length > 0 ? "Next" : "What you put off")
         : null,
       here
         ? h.button
+            .key("text")
             .attrs(buttonAttributes("word", "lf-fleet-line-text"))
             .attr("title", here.label)
             .attr("disabled", readonly ? "" : undefined)
@@ -1813,6 +1813,7 @@ function renderLine(
           : null,
       left > 0
         ? h.span
+            .key("left")
             .class("lf-fleet-line-count")
             .children(
               [
@@ -1822,6 +1823,14 @@ function renderLine(
                 .filter(Boolean)
                 .join(" · "),
             )
+        : null,
+      here && !again
+        ? h.button
+            .key("off")
+            .attrs(buttonAttributes("word", "lf-fleet-line-off"))
+            .attr("disabled", readonly ? "" : undefined)
+            .on("click", FleetMessage.PutOff())
+            .children("Not now")
         : null,
     );
 }
@@ -2138,22 +2147,20 @@ export const Fleet = Html.component({
               }),
       ),
     GoOn: ($) => {
-      const { line, here, off, selectedKey } = railOf($);
-      const held =
-        here && stillOff(here, off) && (!line.now.length || !off[here.key]!.turn);
-      const last = Math.max(0, ...Object.values(off).map((one) => one.turn));
-      const turn = held ? 0 : last + 1;
-      const then = here
-        ? { ...off, [here.key]: { says: here.says, unread: here.unread, turn } }
-        : off;
-      const next = nextInLine(railOf($, then).line, selectedKey, then);
-      const records = here ? [recordPutOff(here, turn)] : [];
-      if (!next) return $.run(...records);
+      const { line, here, selectedKey } = railOf($);
+      const next = nextInLine(line, selectedKey, here);
+      if (!next) return $.model;
       const { pageKey, target, thread, key: at } = next;
       return $.evolve(showing($, pageKey, { target, thread, focus: true, at })).run(
-        ...records,
         showRow(pageKey),
       );
+    },
+    // Fleet keeps the keys as the press takes its button away.
+    PutOff: ($) => {
+      const { here, off } = railOf($);
+      if (!here) return $.model;
+      const turn = 1 + Math.max(0, ...Object.values(off).map((one) => one.turn));
+      return $.run(recordPutOff(here, turn), focusHost("return"));
     },
     FocusPage: ($) => {
       const { selectedKey } = railOf($);
@@ -2338,10 +2345,12 @@ export const Fleet = Html.component({
         },
         {
           id: "fleet.line",
-          title: here && !stillOff(here, off) ? "Not now" : "Next that waits on you",
+          title: "Next that waits on you",
           keys: ["s"],
           travels: true,
-          when: line.now.length + line.later.length > 0,
+          when:
+            (!here || stillOff(here, off)) &&
+            nextInLine(line, selectedKey, here) !== null,
           message: FleetMessage.GoOn(),
         },
         {

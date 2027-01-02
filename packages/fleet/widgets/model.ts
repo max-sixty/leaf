@@ -85,7 +85,8 @@
  * What waits on the user stands in one line (`waitingLine`), which the strip over a page
  * walks (`lf-fleet.ts`): each question and each stop in an agent's window, by the agent's
  * rank of the sessions. Not now puts one off: it goes
- * to the end, after those put off before it, so each comes back once nothing else waits.
+ * to the end, after those put off before it, so each comes back once nothing else waits,
+ * and Next goes round them.
  * It takes its own place again as soon as its words or choices change or its session
  * says something the user hasn't read (`stillOff`). No clock brings one back, since no
  * hour Leaf could pick is when the user will be ready. An entry with nothing else to
@@ -322,8 +323,7 @@ export type Waits = Readonly<{
 }>;
 
 /** What the user put off, by `Waits.key`, each as it stood then. The latest has the
- *  highest `turn`. One put off again as it came round has 0, and waits out of line until
- *  it changes. */
+ *  highest `turn`. */
 export type PutOff = Readonly<
   Record<string, Omit<LfFleet["defer"]["detail"], "question">>
 >;
@@ -1350,17 +1350,22 @@ export const waitsOn = (
   pageKey: string | null,
 ): Waits | null => [...now, ...later].find((one) => one.pageKey === pageKey) ?? null;
 
-/** What comes after the page `pageKey` in line: the rest of what waits on that page, and
- *  then the first of the others. */
+/** What comes after the page `pageKey` in line: the rest of what waits on that page, then
+ *  the first of the others, and then what the user put off, each after the one they are at
+ *  (`here`). */
 export const nextInLine = (
   { now, later }: ReturnType<typeof waitingLine>,
   pageKey: string | null,
-  off: PutOff,
-): Waits | null =>
-  now.find((one) => one.pageKey === pageKey) ??
-  now[0] ??
-  later.find(({ key }) => off[key]!.turn > 0) ??
-  null;
+  here: Waits | null,
+): Waits | null => {
+  const after = later.findIndex(({ key }) => key === here?.key) + 1;
+  const off = later[after % later.length];
+  return (
+    now.find((one) => one.pageKey === pageKey) ??
+    now[0] ??
+    (off && off.key !== here?.key ? off : null)
+  );
+};
 
 /** The address names the shown page by the start of its key (`?page=`), so a reload,
  *  a bookmark or a copied address comes back to Fleet showing that page. A page can

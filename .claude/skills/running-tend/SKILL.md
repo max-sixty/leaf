@@ -126,6 +126,13 @@ it: the entry in root `AGENTS.md`'s **The maintainer decides** list that covers 
 change, the purpose the code can't tell you, or the approval **Landing** requires. When
 you can name none of these, decide it yourself and carry on with the work.
 
+An entry covers a fix only when the fix itself does what the entry describes. Touching a
+design the maintainer picked isn't enough, and neither is another candidate that would
+change the look. So before asking, or patching a dependency, look for a fix that gives up
+nothing, starting from what the code, its dependencies and the platform already do for
+the case. If you find none, say in the request what you tried. Where only **Landing**'s
+approval is missing, open the pull request, which is the request.
+
 ## Issue queues
 
 Skip `backlog` and `etc` issues (`../developing-leaf/references/issues.md`) in every

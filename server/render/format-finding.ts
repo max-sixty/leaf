@@ -4,6 +4,7 @@
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { shellJoin } from "../platform/util";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
@@ -309,6 +310,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       " the viewBox nearer the width it is shown at, or give it more room" +
       " (authoring-evidence.md, Interactive and visual evidence)",
   ),
+  "low-contrast": advice((at, v) => {
+    const count = num(v, "labels");
+    return (
+      `${at} draws ${count === 1 ? "a label" : `${count} labels`} below 3:1 contrast` +
+      ` in the ${str(v, "scheme")} scheme, lowest` +
+      ` (${formatQuoted(str(v, "words"))}) at ${num(v, "ratio")}:1` +
+      ` (${str(v, "fg")} on ${str(v, "bg")} ${str(v, "bg_source")})`
+    );
+  }),
   "page-report": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
   "browser-error": unread(
     (_at, v) =>
@@ -333,7 +343,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const drew = strList(v, "drew");
     const element = str(v, "element");
     const thread = str(v, "thread");
-    const move = `Move the thread with \`leaf thread reply PAGE ${thread} --element ${element}`;
+    const move = `Move the thread with \`leaf thread reply PAGE ${shellJoin(thread, "--element", element)}`;
     return (
       `open thread ${thread} stands on part ${formatQuoted(str(v, "part"))} of` +
       ` #${element}, which the visual didn't draw, so the page shows no marker for it; ` +
@@ -352,7 +362,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
       ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
       ` still stands, or about ${was}? If it is about ${was}, move it with` +
-      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      ` \`leaf thread reply PAGE ${shellJoin(thread, "--element", element, "--part", str(v, "to"))}` +
       " --text TEXT`"
     );
   }),

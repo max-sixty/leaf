@@ -18,6 +18,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { shellJoin } from "../platform/util";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
@@ -173,7 +174,7 @@ export const requireRevision = Effect.fn("revisions.requireRevision")(function* 
   return yield* new RefusedError({
     reason:
       `${pageDir} has no live revision yet: its index.html is missing or has an error, ` +
-      `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
+      `which \`${shellJoin("leaf", "page", "state", pageDir)}\` prints as \`source.error\``,
   });
 });
 
@@ -318,16 +319,16 @@ export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
       `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
-      `\`leaf page init ${pageDir}\` and write the page there, ` +
+      `\`${shellJoin("leaf", "page", "init", pageDir)}\` and write the page there, ` +
       draftsStep +
-      `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
+      `run \`${shellJoin("leaf", "server", "start", pageDir, "--port", "PORT")}\`, with the port in the old ` +
       "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
   }
   return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +
-      `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
+      `\`${shellJoin("leaf", "page", "events", pageDir)}\` still prints its log. ${repair}`,
   });
 });
 
@@ -405,12 +406,16 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   return [...otherFiles, ...[...widgets.keys()].map((rel) => `/page/${rel}`)];
 });
 
-/** Whether `pathname` names one of the page's own files, which it serves with or without
- *  their `page/`. */
+/** The page's own file that `pathname` names, which it serves with or without `page/`. */
+export const pageFilePath = (pathname: string): string =>
+  pathname.startsWith("/page/") ? pathname : `/page${pathname}`;
+
 const isPageFile = Effect.fnUntraced(function* (pageDir: string, pathname: string) {
   const pathService = yield* Path.Path;
-  const own = pathname.startsWith("/page/") ? pathname : `/page${pathname}`;
-  return (yield* statIfExists(pathService.join(pageDir, own)))?.type === "File";
+  return (
+    (yield* statIfExists(pathService.join(pageDir, pageFilePath(pathname))))?.type ===
+    "File"
+  );
 });
 
 const mediaFileError = Effect.fnUntraced(function* (

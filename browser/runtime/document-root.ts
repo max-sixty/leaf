@@ -75,6 +75,7 @@ import {
   hostedSampleLayer,
 } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
@@ -115,6 +116,7 @@ import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerKeys } from "./annotations/composing/page-search.js";
 import { PickerHints } from "./annotations/composing/select-mode.js";
+import { PAGE_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
@@ -456,31 +458,51 @@ const scriptsTitle = (waiting: number, written: string) => {
  *  says nothing. A script writing the page's current title again gives the head nothing
  *  new to draw, and Effect UI hands the document a head only when it changes
  *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
- *  back itself. */
+ *  back itself. It also takes the count off while the page prints, when a browser writes
+ *  the title at the head of every sheet and names a saved PDF by it, and hears a title
+ *  written meanwhile once the page is back. */
 const TitleWrites = (waiting: number, title: string) =>
   Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const shown = tabTitle(waiting, title);
-          const watch = new MutationObserver(() => {
-            if (document.title === shown) return;
-            const written = scriptsTitle(waiting, labelWords(document.title));
+          let printing = false;
+          const hear = () => {
+            if (printing || document.title === shown) return;
+            const words = labelWords(document.title);
+            const written = words === title ? title : scriptsTitle(waiting, words);
             if (written === title) document.title = shown;
             else
               Queue.offerUnsafe(
                 queue,
                 DocumentMessage.TitleWritten({ title: written }),
               );
-          });
+          };
+          const watch = new MutationObserver(hear);
+          const listening = new AbortController();
+          const { signal } = listening;
+          const beforePrint = () => {
+            printing = true;
+            if (document.title !== title) document.title = title;
+          };
+          const afterPrint = () => {
+            printing = false;
+            hear();
+          };
+          addEventListener("beforeprint", beforePrint, { signal });
+          addEventListener("afterprint", afterPrint, { signal });
           watch.observe(document.head, {
             childList: true,
             characterData: true,
             subtree: true,
           });
-          return watch;
+          return () => {
+            watch.disconnect();
+            listening.abort();
+          };
         }),
-        (watch) => Effect.sync(() => watch.disconnect()),
+        (end) => Effect.sync(end),
       ),
     ),
   );
@@ -669,6 +691,7 @@ const pageInputsLayer = Layer.mergeAll(
   scrollAimLayer,
   fieldCaretsLayer,
   searchFieldsLayer,
+  chosenMarkLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root
@@ -757,6 +780,19 @@ export const mountDocument = <Provided = never>(
 ): Effect.Effect<void, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const parsed = [...document.body.childNodes];
+    // A picture that has loaded, or failed to, has a size of its own, so it stops standing
+    // at the one its address states (base.css). The page's pictures load after the draw
+    // below.
+    const done = ({ target }: Event) => {
+      if (
+        target instanceof HTMLImageElement &&
+        target.hasAttribute(PAGE_PAINT_ATTRIBUTE.mediaWidth)
+      )
+        target.setAttribute(PAGE_PAINT_ATTRIBUTE.mediaDone, "");
+    };
+    const signal = yield* Effect.abortSignal;
+    for (const ended of ["load", "error"])
+      document.addEventListener(ended, done, { capture: true, signal });
     const props = {
       authored,
       sample: connection

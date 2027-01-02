@@ -10,7 +10,7 @@ import { Predicate, Result } from "effect";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
-import { documentEntries } from "../platform/document-entries";
+import { documentEntries, FIRST_PAINT } from "../platform/document-entries";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -32,6 +32,7 @@ import {
   elementDeclaration,
   upgraded,
 } from "../source/registry";
+import { LATEST_DIR } from "../source/page-paths";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -388,9 +389,15 @@ interface DocumentScan {
   readonly hasViewportMeta: boolean;
 }
 
+// A link leaves for a tab of its own, which the user may reload, bookmark or come back to
+// after the page's next revision. What the page itself loads has to match the revision
+// that names it.
+const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
+
 const scanDocument = (
   doc: SourceDocument,
   address: Address,
+  linkAddress: Address,
   registry: RegistryObject | undefined,
   inlineStylesheet?: ((path: string) => string | undefined) | undefined,
   hasRuntime = true,
@@ -411,6 +418,8 @@ const scanDocument = (
 
   const rebase = (reference: string): string | undefined =>
     rebaseReference(reference, "/index.html", address);
+  const rebaseLink = (reference: string): string | undefined =>
+    rebaseReference(reference, "/index.html", linkAddress);
 
   const walk = (
     nodes: ReadonlyArray<HtmlNode>,
@@ -541,7 +550,8 @@ const scanDocument = (
             const lower = value.toLowerCase();
             delivered = lower === "open" || lower === "closed" ? "open" : value;
           } else {
-            delivered = rewriteAttributeReferences(tag, name, value, rebase);
+            const target = LINKS.has(tag) ? rebaseLink : rebase;
+            delivered = rewriteAttributeReferences(tag, name, value, target);
           }
           if (delivered !== value) {
             const attrSpan = attrLocs[name.toLowerCase()] ?? attrLocs[name];
@@ -669,7 +679,7 @@ const deliveryPreloadUrls = (
   if (mode === "overlay") {
     add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
-  if (registry || reloads) add("registry", "/registry.json");
+  if (registry) add("registry", "/registry.json");
   return runtimeElement(
     "script",
     { type: "application/json", "data-lf-preload-urls": true },
@@ -704,17 +714,22 @@ const deliveryModulePreloads = (
   mode: string,
 ): string => {
   const logical = new Set<string>();
-  const queue = documentEntries(mode).map((path) => `/${path}`);
-  while (queue.length > 0) {
-    const path = queue.shift()!;
-    if (logical.has(path) || path.startsWith("/widgets/")) continue;
-    const resource = resources.get(path);
-    if (resource?.mime !== "application/javascript") continue;
-    logical.add(path);
-    for (const next of staticModuleImports(resource, path)) {
-      if (!logical.has(next)) queue.push(next);
+  const follow = (queue: Array<string>) => {
+    while (queue.length > 0) {
+      const path = queue.shift()!;
+      if (logical.has(path) || path.startsWith("/widgets/")) continue;
+      const resource = resources.get(path);
+      if (resource?.mime !== "application/javascript") continue;
+      logical.add(path);
+      for (const next of staticModuleImports(resource, path)) {
+        if (!logical.has(next)) queue.push(next);
+      }
     }
-  }
+  };
+  // What shows the page's words comes ahead of what draws the page.
+  follow([`/${FIRST_PAINT}`]);
+  const first = new Set(logical);
+  follow(documentEntries(mode).map((path) => `/${path}`));
   const modules = registry[MODULES] as Readonly<Record<string, string>>;
   for (const tag of bodyTags) {
     if (upgraded(registry, tag)) logical.add(`/${modules[tag]}`);
@@ -723,7 +738,11 @@ const deliveryModulePreloads = (
   for (const path of logical) {
     const href = address(path);
     if (href !== undefined) {
-      out += runtimeElement("link", { rel: "modulepreload", href });
+      out += runtimeElement("link", {
+        rel: "modulepreload",
+        href,
+        fetchpriority: first.has(path) ? "high" : "low",
+      });
     }
   }
   return out;
@@ -731,6 +750,8 @@ const deliveryModulePreloads = (
 
 export interface Delivery {
   readonly address: Address;
+  /** What a link to one of the page's files names, where that isn't `address`. */
+  readonly linkAddress?: Address | undefined;
   readonly importMap?:
     | { readonly imports: Readonly<Record<string, string>> }
     | undefined;
@@ -792,6 +813,15 @@ export const pageDelivery = (
   });
   return {
     address,
+    // A link names the file as the page's latest revision has it (`LATEST_DIR`), but on a
+    // release, whose files are published only under their revision.
+    linkAddress:
+      options.releaseId === undefined
+        ? deliveryAddress(
+            options.pageRoot,
+            `${options.pageRoot.replace(/\/+$/, "")}/${LATEST_DIR}`,
+          )
+        : undefined,
     importMap: layerImportMap(options.assetRoot),
     runtime,
     pageRoot: options.pageRoot,
@@ -822,9 +852,11 @@ export const composeDocument = (options: {
     delivery,
   } = options;
   const hasRuntime = delivery.runtime !== undefined;
+  const served = hasRuntime && delivery.pageRoot !== undefined;
   const scan = scanDocument(
     doc,
     delivery.address,
+    delivery.linkAddress ?? delivery.address,
     registry,
     delivery.inlineStylesheet,
     hasRuntime,
@@ -866,6 +898,7 @@ export const composeDocument = (options: {
           rel: "stylesheet",
           href: delivery.address("/theme.css"),
           crossorigin: "anonymous",
+          fetchpriority: hasRuntime ? "high" : undefined,
         });
   if (hasRuntime && mode === "overlay") {
     const annResource = resources.get(
@@ -938,7 +971,7 @@ export const composeDocument = (options: {
           resources,
           delivery.address,
           mode,
-          delivery.preloadModules === true,
+          served,
           delivery.reloads === true,
         )
       : "") +
@@ -948,6 +981,14 @@ export const composeDocument = (options: {
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
+      : "") +
+    (served
+      ? runtimeElement("script", {
+          type: "module",
+          src: delivery.address(`/${FIRST_PAINT}`),
+          "data-lf-first-paint": true,
+          fetchpriority: "high",
+        })
       : "") +
     (hasRuntime ? entryModule(delivery.address, mode, delivery.reloads === true) : "");
 

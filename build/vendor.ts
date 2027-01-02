@@ -393,6 +393,17 @@ const bundles = {
   // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
   // measures those offsets instead, so it is drawn off the picture. The edit drops the
   // area as it pins the box. Remove it once a release does.
+  //
+  // Works around SnapDOM 3.11.1: a capture makes Chrome report a diff's lines as not
+  // drawn for a frame, so a comment box anchored to one stands at the window's corner.
+  // SnapDOM forces each `content-visibility: auto` box near the crop to `visible` while
+  // it clones, then puts the old style back. Chrome then treats the box as newly `auto`
+  // and, in the next frame's animation callbacks, reports its contents skipped
+  // (`checkVisibility`) though they are painted. The edit forces only a box whose
+  // contents the browser is skipping, read from its first child, so a box on screen is
+  // never touched. WebKit can leave an `auto` box's contents out of an SVG image, so the
+  // other edit draws the box's copy `visible`, as SnapDOM's own forcing would have. Remove
+  // both once a release leaves drawn boxes alone.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -407,6 +418,14 @@ const bundles = {
           [
             'c.style.position="absolute",c.style.left=`${B}px`',
             'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
+          ],
+          [
+            '==="auto"&&o.push(Jf(i,[["content-visibility","visible"]]))',
+            '==="auto"&&!i.firstElementChild?.checkVisibility({contentVisibilityAuto:!0})&&o.push(Jf(i,[["content-visibility","visible"]]))',
+          ],
+          [
+            "if(p.__bgClipTextFix&&e&&e.style&&(",
+            'if(p["content-visibility"]==="auto"&&e.style?.setProperty("content-visibility","visible","important"),p.__bgClipTextFix&&e&&e.style&&(',
           ],
         ],
       },
@@ -723,6 +742,17 @@ const bundles = {
   // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
+  //
+  // Works around rrweb 2.4.2: it reads the document of every frame as it loads. In Chromium
+  // that breaks a page of this origin, whose scripts then find that its root element is no
+  // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
+  // stops it, so the edits leave every frame's document unread. One of this origin records
+  // empty, without its `srcdoc`, which may hold a password.
+  //
+  // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
+  // question lays out all that `content-visibility` has left alone, so a long diff froze as
+  // it opened. The edit asks only what the browser has rendered, so a picture leaves out
+  // where a box it skips was scrolled to.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -742,6 +772,18 @@ const bundles = {
             'attributes.type !== "button" && (value || attributes.value)) attributes.value',
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
+            "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
+          ],
+          ["!!iframe.contentDocument && !iframe.matches(", "!iframe.matches("],
+          ['target.hasAttribute("src") && target.contentDocument)', "false)"],
+          ["if (!n.contentDocument) attributes.rr_src", "attributes.rr_src"],
+          [
+            'if (!target.contentDocument) attributeName = "rr_src"',
+            'if (true) attributeName = "rr_src"',
+          ],
+          ["onceIframeLoaded(n, () => {", "if (false) onceIframeLoaded(n, () => {"],
           [
             "export { record };",
             "let closedRootOf = () => null;\n" +
@@ -990,6 +1032,13 @@ const bundles = {
               input("entries/temml/leaf-math-script.woff2.base64"),
               "utf8",
             ).trim()})`,
+          ],
+          // Temml names the maths fonts of a Mac and of Android by their PostScript
+          // names, which no browser finds on Linux. The sans one comes last, so that
+          // Chromium takes the Latin Modern of a TeX installation, its `math`, first.
+          [
+            "'STIXTwoMath-Regular', 'NotoSansMath-Regular', math;",
+            `"STIX Two Math", 'STIXTwoMath-Regular', 'NotoSansMath-Regular', math, "Noto Sans Math";`,
           ],
         ],
       },

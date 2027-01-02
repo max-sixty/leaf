@@ -46,7 +46,7 @@ export const hasWorkflowLine = (
 ): workflow is Extract<Workflow, { detail: string; detail_seq: number }> =>
   workflow.detail !== null;
 
-// Each standing's word, said by whoever says it (glossary.md, "Reader-facing words";
+// Each standing's word, said by whoever says it (reader-facing-words.md;
 // base/voice.js). Leaf speaks in the agent's voice where what the agent would say is
 // reliable: it started the update, or a progress message of its own stands after it,
 // such as the one a line fork posts (On it), or it answered. Everything else is
@@ -77,6 +77,8 @@ const REASON_WORDS: Record<
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafText("Not answered");
+// What the user did that can't get through, on a message of theirs and in the panel.
+export const WAITING_TO_SEND = leafText("Waiting to send");
 const UNCLAIMED = leafText("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafText("Resolved");
@@ -89,7 +91,7 @@ export const RESOLVED = leafText("Resolved");
 // in the agent. A send the server hasn't taken says so while it can't get through.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafText("Waiting to send");
+  if (workflow.unsent) return WAITING_TO_SEND;
   const { state, reason } = workflow;
   if (reason === "awaiting_user") return waitsInAgent(agent);
   const waitingWord = workflow.unclaimed

@@ -108,6 +108,7 @@ const browserGlobals = Object.fromEntries(
     "HTMLInputElement",
     "HTMLLabelElement",
     "HTMLLinkElement",
+    "HTMLMediaElement",
     "HTMLScriptElement",
     "HTMLSelectElement",
     "HTMLSpanElement",
@@ -451,6 +452,7 @@ const runtimeLayers = [
     paths: [
       "application.js",
       "bootstrap.js",
+      "first-paint.js",
       "prepaint.js",
       "check-api.js",
       "validation.js",
@@ -1497,6 +1499,7 @@ export default [
       "dev/scripts/main_thread.js",
       "dev/scripts/frames.js",
       "dev/scripts/animations.js",
+      "dev/scripts/jumps.js",
       "dev/scripts/person.js",
     ],
     languageOptions: { globals: globals.browser },

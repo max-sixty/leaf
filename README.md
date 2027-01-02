@@ -43,12 +43,11 @@ codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks can pass on
-your comments while the agent works. If it asks to run Leaf’s tool, choose “Allow for
-this session”, or it asks again at every step.
+When Codex starts, choose “Trust all and continue”, so Leaf’s hooks can pass on your
+comments while the agent works. If it asks to run Leaf’s tool, choose “Allow for this
+session”, or it asks again at every step.
 
-The download holds only what Leaf runs. To update it, see
-[Using a page](https://leaf.page/using/#update).
+To update it, see [Using a page](https://leaf.page/using/#update).
 
 In Antigravity, for its desktop app and `agy`:
 

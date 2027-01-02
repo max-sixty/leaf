@@ -85,7 +85,7 @@ where a package answers with the browser's own call instead.
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                     |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                    |
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                       |
-| The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
+| The keys that would make a command's press now                                                             | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                        |
 | Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                                  |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                     |
@@ -112,6 +112,8 @@ where a package answers with the browser's own call instead.
 | Where an element or Range destination is, and how much of it survives clipping                             | `dom/geometry.js` `placeBox`, `clippedPlace`                                              |
 | What a target draws, its list marker included, where the marks round it stand, and what draws them         | `dom/geometry.js` `inkedBox`, `markedBox`, `markedParts`, `markerReach`                   |
 | Declared sticky header/footer insets and whether a sticky element is currently stuck                       | `dom/geometry.js` `headerInset`, `footerInset`, `sticks`                                  |
+| What the page keeps in sight over a landing's destination, declared or not                                 | `dom/geometry.js` `pastKept`                                                              |
+| Every element drawn at a point, shadow trees included                                                      | `dom/geometry.js` `elementsAt`                                                            |
 | Paint over the page's targets, carried by scrolls                                                          | `readings/target-paint-geometry.js` `paintHomes`                                          |
 | The room the marks round a target take beside it, a named box's round it included                          | `readings/mark-room.js` `markRoom`                                                        |
 | Where the bars beside a target stand, which a pin beside it keeps clear of                                 | `features/margin-bars.js` `barLane`                                                       |
@@ -133,6 +135,7 @@ where a package answers with the browser's own call instead.
 | Whether a box is at its scroll end                                                                         | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                          |
 | The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `shared/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`           |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                                    | `dom/geometry.js` `scrolledBox`                                                           |
+| What printing changes: which boxes open, what shrinks to fit, and which grounds print                      | `dom/printing.js`                                                                         |
 | When a box's scroll ends and whether the browser or Leaf's write moves it                                  | `dom/arrivals.js` `watchScrollEnds`, `browserScrolls` (_lint_)                            |
 | When the page shows Leaf's own scroll write, boxes anchored to what it moved included                      | `dom/arrivals.js` `scrollDrawn`                                                           |
 | Whether the reader's input has set a box scrolling                                                         | `dom/arrivals.js` `readerScrolls`                                                         |
@@ -169,6 +172,7 @@ where a package answers with the browser's own call instead.
 | Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                            |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
+| Whether anything the user did here can't get through to the log now                                        | `state/semantic-state.js` `unsentAtom`                                                    |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |
@@ -189,6 +193,7 @@ where a package answers with the browser's own call instead.
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                              |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                                 |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                        | `features/margin-model.js` `threadMarks`                                                  |
+| The symbol and word an item wears in the margin and the Page Map                                           | `features/margin-model.js` `itemFace`                                                     |
 | A tooltip's face, place and waits, and the words a control's box cuts short                                | `shared/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
 | What a tooltip asks of the page: whether it may open, and the keys that press its control                  | `shared/tooltip.js` `TooltipReading`                                                      |
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                                 |
@@ -228,7 +233,7 @@ where a package answers with the browser's own call instead.
 | What names the part of the page or a message a node stands in, and where a heading's part ends             | `records/thread/placement.js` `partOver`, `headingAfter`                                  |
 | Which element a heading titles                                                                             | `readings/addressable-names.js` `titledElement`                                           |
 | A document's outline, and the last heading before a node in a container                                    | `readings/passages.js` `documentOutline`, `headingBefore`, `headed`                       |
-| Whether a framed page may notify its embedding host, and sending it a message                              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`               |
+| Whether a framed page may notify its host, sending it a message, and what the host asks of it              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`, `landingDue` |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them        | `readings/passages.js` `PageWalk`                                                         |
 | The page's whole log and the server's reading of its turns, for a page view                                | `panel/page-views/page-history.js` `pageLogAtom`                                          |
 | Which of the page's passages have been on the user's screen, and in which wording                          | `panel/page-views/unseen-history.js` `unseenAtom`                                         |

@@ -22,6 +22,7 @@
    action claims the slot. The maintainer chose visible-focus `c` plus the panel hint so
    `c` never silently targets an unmarked control. Focus scrolled out of sight leaves `c`
    on the page (`focusedPlace`). */
+import { spell } from "../../dom/keyboard/bindings.js";
 import {
   Atom,
   AtomRegistry,
@@ -67,7 +68,7 @@ import {
   commentOfferAtom,
   responseOffer,
 } from "./box.js";
-import { selectedWords, selectsPageWords } from "./capture.js";
+import { sameWords, selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
 import {
   barePassage,
@@ -146,9 +147,9 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
         if (pressSelecting(get)) return null;
         const words = selectedWords(get);
         // A note kept in the panel's field covers the words the field would quote.
-        if (sameAnchor(words, get(offeredWords)))
+        if (sameWords(words, get(offeredWords)))
           return holdsDraft(get, PAGE_DRAFT) ? null : pageField();
-        return sameAnchor(words, anchor) ? field : null;
+        return sameWords(words, anchor) ? field : null;
       },
       go: ({ comment }) => commentOnWords(comment),
     };
@@ -406,7 +407,7 @@ type Shown = { box: Element | null; label: string };
 const shownFrom = weakFamily((here: Here) =>
   Atom.make((get): Shown => ({
     box: get(reachFrom(here)).box,
-    label: commentKeys(get).join(" "),
+    label: commentKeys(get).map(spell).join(" "),
   })).pipe(Atom.withEquality<Shown>((a, b) => a.box === b.box && a.label === b.label)),
 );
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it

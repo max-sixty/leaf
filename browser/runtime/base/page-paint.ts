@@ -31,6 +31,15 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // On a scrollable block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
   // element (readings/bounds.js; base.css stops bounding the host while set).
   scrollInner: "data-lf-scroll-inner",
+  // While the page prints, a box that scrolls on screen, one that grows with it, and the
+  // scale that fits what a box holds to its room (dom/printing.js; state.css, "Paper can't
+  // scroll").
+  opensOnPaper: "data-lf-opens-on-paper",
+  growsOnPaper: "data-lf-grows-on-paper",
+  scaleOnPaper: "data-lf-scale-on-paper",
+  // While the page prints, a large dark ground, whose ink is `saved`, and any other the
+  // author drew, whose color is `kept` (dom/paper-marks.js; state.css, "A browser leaves grounds").
+  groundOnPaper: "data-lf-ground-on-paper",
   moreBefore: "data-lf-more-before",
   moreAfter: "data-lf-more-after",
   scrollDirection: "data-lf-scroll-direction",
@@ -83,6 +92,12 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   restoring: "data-lf-restoring",
   // An image `isZoomableImage` accepts (records/media.js).
   mediaZoom: "data-lf-media-zoom",
+  // The size a picture's address states (readings/declared-marks.js), on it and on a
+  // widget that names it, and on the picture once it has loaded (document-root.js), when
+  // its own size takes over (base.css).
+  mediaWidth: "data-lf-media-width",
+  mediaHeight: "data-lf-media-height",
+  mediaDone: "data-lf-media-done",
   // The keyboard stop a document code block's view draws (readings/block-anchors.js), or a
   // zoomable image or an arrival claims (`claimReachStop`, dom/focus-targets.js), so the
   // stop's owner takes back only what it claimed and a reader of authored working regions

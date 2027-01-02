@@ -43,7 +43,8 @@ Pick the form that fits the material:
   scales, value tooltips, and commentable points rather than hand-sized CSS bars.
 - **Exact lookup values** → a table.
 - **Networks or flows** → a diagram package, or inline `svg.lf-drawing` for a handful of
-  boxes whose places carry the meaning.
+  boxes whose places carry the meaning. Say on each line what it means, put each fact on
+  the box it is about, and give each kind of line and box its own color.
 - **A hierarchy, a schema, or cards in a grid** → HTML and CSS, which keep the words in
   their boxes and fit a phone.
 - **File changes** → a diff package widget (`leaf package list`), including its prose

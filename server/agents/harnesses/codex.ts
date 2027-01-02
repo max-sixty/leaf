@@ -200,8 +200,9 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       const seen = closedSince.get(lockPath);
       if (seen === undefined) return false;
       const now = yield* Clock.currentTimeMillis;
-      closedSince.set(lockPath, seen ?? now);
-      return now - (seen ?? now) < Duration.toMillis(RESTART_GRACE);
+      const since = seen ?? now;
+      closedSince.set(lockPath, since);
+      return now - since < Duration.toMillis(RESTART_GRACE);
     });
 
     /**

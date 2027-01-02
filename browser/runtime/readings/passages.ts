@@ -543,10 +543,11 @@ const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
 // label starts the page's words again inside chrome, null where it starts neither.
 const chromeMark = (el: Element) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
 // What no label can speak through: script and style text, a slot the user's
-// decision retired, a native field's default value and the no-script fallback. A
+// decision retired, a native field's default value, the no-script fallback and the
+// readings over a word (`rt`, `rp`), which would part the word from the one after it. A
 // widget's source the widget's own drawing takes over is gone with what that drawing
 // leaves out; where its drawing shows it, it is the page's words.
-const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
+const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript", "rt", "rp"]);
 const silences = (el: Element) => SILENT_TAGS.has(el.localName) || retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there

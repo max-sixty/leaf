@@ -70,6 +70,8 @@ const UNQUOTABLE: ReadonlySet<string> = new Set([
   "head",
   "textarea",
   "noscript",
+  "rt",
+  "rp",
 ]);
 
 // A block shorter than a short sentence, such as a heading, a label or a table

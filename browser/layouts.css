@@ -636,7 +636,8 @@
   }
   @media screen {
     @container style(--lf-full-height: 1) {
-      [data-lf-layout-box].layout-workspace > :is(header, footer) {
+      /* A closed disclosure keeps to its line, as a header does. */
+      [data-lf-layout-box].layout-workspace > :is(header, footer, details:not([open])) {
         flex: none;
       }
       [data-lf-layout-box].layout-workspace > :not(header, footer) {

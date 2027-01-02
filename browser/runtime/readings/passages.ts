@@ -137,7 +137,7 @@ import {
   isSVG,
   isText,
   renderedParent,
-  skipper,
+  closedIn,
   treesUnder,
 } from "../shared/shadow-tree.js";
 import {
@@ -1357,7 +1357,7 @@ const drawnHere = () => {
  * disclosure's body are), and, with `visibility`, `element` inherits
  * `visibility: visible`. What a `content-visibility: auto` box skips off screen is drawn
  * once scrolled to, by the same rules, so it is asked as it is, which styles what is
- * asked; what `hidden` skips is answered without styling it (shared/shadow-tree.js, `skipper`). */
+ * asked; what `hidden` skips is answered without styling it (shared/shadow-tree.js, `closedIn`). */
 export function drawsWithin(element: Element, visibility: boolean = true) {
   for (let box = element as Element | null; box; box = renderedParent(box)) {
     if (box.checkVisibility())
@@ -1366,9 +1366,7 @@ export function drawsWithin(element: Element, visibility: boolean = true) {
         (!visibility ||
           !/^(hidden|collapse)$/.test(getComputedStyle(element).visibility))
       );
-    const skipping = skipper(box);
-    if (skipping && getComputedStyle(skipping).contentVisibility !== "auto")
-      return false;
+    if (closedIn(box)) return false;
     if (getComputedStyle(box).display !== "contents") return false;
   }
   return false;

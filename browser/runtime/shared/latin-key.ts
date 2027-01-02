@@ -4,8 +4,7 @@ import type { Html } from "/vendor/effect-ui.js";
 
 // A character of a script Latin keyboards don't type, as Arabic ؤ and ؟ and Japanese た are
 // and é, £ and § aren't.
-const OTHER_SCRIPT = /^[^\p{ASCII}\p{scx=Latin}\p{scx=Common}]/u;
-const DIGIT = /^\p{Decimal_Number}$/u;
+const OTHER_SCRIPT = /^[^\p{scx=Latin}\p{scx=Common}]/u;
 // What the keys beside the letters type on a US keyboard, alone and with Shift.
 const US_SYMBOLS: Readonly<Record<string, string>> = {
   Backquote: "`~",
@@ -21,6 +20,17 @@ const US_SYMBOLS: Readonly<Record<string, string>> = {
   Slash: "/?",
 };
 
+/** `text` with each digit of any script as the one it names, so ٤ is 4. */
+export const latinDigits = (text: string) =>
+  text.replace(/\p{Decimal_Number}/gu, (digit) => {
+    // Each script's ten digits stand in a row from its zero, and some such rows adjoin.
+    const at = digit.codePointAt(0)!;
+    let before = 0;
+    while (/\p{Decimal_Number}/u.test(String.fromCodePoint(at - before - 1)))
+      before += 1;
+    return String(before % 10);
+  });
+
 /** What a press says to a binding, which is written in Latin letters and digits. A digit of
  *  any script is its number. A character of another script says what its key types on a US
  *  keyboard, so Russian с, on the key marked C, says c. Any other character says itself:
@@ -33,14 +43,8 @@ export const latinKey = (
   { key, code }: Pick<Html.KeyPayload, "key" | "code">,
   shift = false,
 ) => {
-  if (DIGIT.test(key)) {
-    // Each script's ten digits stand in a row, from its zero.
-    const at = key.codePointAt(0)!;
-    let digit = 0;
-    while (digit < 9 && DIGIT.test(String.fromCodePoint(at - digit - 1))) digit += 1;
-    return String(digit);
-  }
-  if (!OTHER_SCRIPT.test(key)) return key;
+  const digits = latinDigits(key);
+  if (digits !== key || !OTHER_SCRIPT.test(key)) return digits;
   const [, letter] = /^Key([A-Z])$/.exec(code) ?? [];
   const [, number] = /^Digit(\d)$/.exec(code) ?? [];
   return letter?.toLowerCase() ?? number ?? US_SYMBOLS[code]?.[shift ? 1 : 0] ?? key;

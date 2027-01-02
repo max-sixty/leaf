@@ -1201,25 +1201,39 @@ const Triage = Html.component({
         children: [
           part(
             "div",
-            "work",
+            "letters",
+            part("section", "out", reply(mail)),
             part(
-              "div",
-              "pane",
+              "section",
+              "in",
               part(
-                "section",
-                "notes",
-                step(mail),
-                mail.group === "nothing" &&
-                  !mail.writing &&
-                  press("Archive", Msg.Filed({ verb: "archive" }), "send"),
-                mail.gist
-                  ? itemMarks(renderSource(h, mail.gist), `${mail.id}.gist`, null)
-                  : null,
-                mail.todo ? renderSource(h, mail.todoNode) : null,
-                mail.group === "asked" && box("p", "with", `${agent} has your answer`),
-                mail.background ? background(mail) : null,
+                "div",
+                "letter",
+                // One they begin has no email to show.
+                mail.messages.length > 0 && [
+                  h.h3.key("subject").children(mail.subject || "(no subject)"),
+                  ...thread(mail),
+                ],
               ),
-              part("section", "out", reply(mail)),
+              daysOf(mail).map((day) => agenda(day)),
+            ),
+          ),
+          part(
+            "div",
+            "beside",
+            part(
+              "section",
+              "notes",
+              step(mail),
+              mail.group === "nothing" &&
+                !mail.writing &&
+                press("Archive", Msg.Filed({ verb: "archive" }), "send"),
+              mail.gist
+                ? itemMarks(renderSource(h, mail.gist), `${mail.id}.gist`, null)
+                : null,
+              mail.todo ? renderSource(h, mail.todoNode) : null,
+              mail.group === "asked" && box("p", "with", `${agent} has your answer`),
+              mail.background ? background(mail) : null,
             ),
             box(
               "div",
@@ -1230,21 +1244,6 @@ const Triage = Html.component({
                 `Ask ${agent} ${mail.writing ? "to change" : "about"} this`,
               ),
             ),
-          ),
-          part(
-            "section",
-            "in",
-            part(
-              "div",
-              "letter",
-              // One they begin has no email to show, and holds the place for those its
-              // note shows.
-              mail.messages.length > 0 && [
-                h.h3.key("subject").children(mail.subject || "(no subject)"),
-                ...thread(mail),
-              ],
-            ),
-            daysOf(mail).map((day) => agenda(day)),
           ),
         ],
       });

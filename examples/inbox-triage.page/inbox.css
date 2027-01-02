@@ -87,7 +87,7 @@ lf-triage {
   height: 100dvh;
   outline: none;
 }
-lf-triage :is(.rows, .open-mail, .notes, .body, .say, .in) {
+lf-triage :is(.rows, .open-mail, .letters, .notes, .say) {
   --lf-holds-height: 1;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -511,7 +511,7 @@ lf-triage .to-list {
   display: none;
 }
 
-/* ---- An email: what the agent says of it, what goes out, and what came in --------------- */
+/* ---- An email: the reply to it over what came in, and the agent's note beside them ------- */
 
 lf-triage > .open-mail {
   box-sizing: border-box;
@@ -521,66 +521,37 @@ lf-triage > .open-mail {
 lf-triage > .open-mail:not([hidden]) {
   display: grid;
   grid-area: 2 / 2;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / minmax(0, 44.25rem) minmax(20rem, 28rem);
   justify-content: start;
 }
-/* What they do and the email it answers scroll apart, so that each stays beside the other. */
-lf-triage .work {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  min-height: 0;
-}
-lf-triage :is(.pane, .in) {
+/* A reply stands over the email it answers, as in any window for writing one, and the two
+ * scroll as one. The note stays beside them. */
+lf-triage .letters {
   box-sizing: border-box;
   overflow: auto;
   padding: 12px 24px 90px 44px;
+  scroll-padding-block: 12px 90px;
 }
-lf-triage .in {
-  padding-inline: 24px 44px;
-}
-/* The sheet that goes out runs down to the foot of the window, so that Send and the line
- * for asking stay where the hand left them from one email to the next. The note and the
- * letter each scroll where they stand, and the letter keeps room for some six lines. */
-lf-triage .pane {
+lf-triage .beside {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding-bottom: 6px;
-  overflow: visible;
-}
-lf-triage .out {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  min-width: 0;
-}
-lf-triage .out:has(> .reply:not([hidden])) {
-  flex-basis: min(21rem, 60%);
   min-height: 0;
+  padding: 12px 44px 64px 0;
 }
-/* A choice stands in sight whole, since the letter may turn on it. */
-lf-triage .pane:has(> .notes lf-options) > .out:has(> .reply:not([hidden])) {
-  flex-basis: 17rem;
-}
-/* A rule shows at the edge that words run on past. */
-lf-triage :is(.notes, .body) {
-  --on: var(--sheet);
+lf-triage .notes {
+  --on: var(--tint);
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  padding: 16px var(--edge) 18px;
   overflow: auto;
+  /* A rule shows at the edge that words run on past. */
   background:
     linear-gradient(var(--on) 0 0) top / 100% 3px no-repeat local,
     linear-gradient(var(--on) 0 0) bottom / 100% 3px no-repeat local,
     linear-gradient(var(--rule) 0 0) 0 1px / 100% 1px no-repeat scroll,
     linear-gradient(var(--rule) 0 0) 0 calc(100% - 1px) / 100% 1px no-repeat scroll,
     var(--on);
-}
-lf-triage :is(.notes, .out, .letter) {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 38rem;
-}
-lf-triage .notes {
-  --on: var(--tint);
-  flex: 0 1 auto;
-  padding: 16px var(--edge) 18px;
   border-radius: 12px;
   font-size: 15px;
   line-height: 23px;
@@ -611,7 +582,7 @@ lf-triage .notes:has(> .send) > :not(.step, .send) {
 /* ---- What goes out ---------------------------------------------------------------------- */
 
 #mail .out > :not([hidden]) {
-  margin-top: 22px;
+  margin-bottom: 14px;
 }
 lf-triage .reply {
   overflow: clip;
@@ -620,22 +591,10 @@ lf-triage .reply {
   box-shadow: var(--lift);
 }
 lf-triage .reply:not([hidden]) {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 0;
   padding-top: 16px;
 }
-lf-triage .reply > :not(.body) {
-  flex: none;
-}
 lf-triage .body {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 0;
   margin-top: 6px;
-  scroll-padding-block: 12px;
 }
 /* With nobody in it, Cc stands at the end of the line before. */
 lf-triage .whom {
@@ -717,7 +676,6 @@ lf-triage .reply :is(.to, .cc):not(:focus-within) textarea {
 }
 lf-triage .reply label.text {
   display: block;
-  flex: 1 0 auto;
   margin: 0;
   padding: 0;
 }
@@ -741,7 +699,6 @@ lf-triage .reply lf-draft {
   --lf-focus-ring: 0 solid transparent;
   max-inline-size: none;
   min-block-size: 0;
-  flex: 1 0 auto;
   /* Leaf keeps 15px round its words, and a border. */
   margin: 0 calc(var(--edge) - 16px) 0 calc(var(--edge) - 15px);
   background: none;
@@ -771,6 +728,10 @@ lf-triage .reply footer {
   gap: 6px;
   align-items: center;
   padding: 12px var(--edge) 18px;
+  /* Send stays in sight under a long letter. */
+  position: sticky;
+  bottom: -90px;
+  background: var(--sheet);
 }
 #mail .chase {
   flex: 1;
@@ -824,8 +785,13 @@ lf-triage .todo lf-options {
   list-style: disc;
 }
 
+/* On a line of its own it starts where the name does. */
 #mail .lf-recommended::after {
+  display: inline;
+  margin: 0;
+  padding: 0;
   color: var(--pen);
+  content: "  recommended";
   background: none;
   font: 400 13px/20px var(--mail);
 }
@@ -892,26 +858,25 @@ lf-triage .mail-card > .email {
   overflow: auto;
   border-radius: inherit;
 }
-/* Beside the work, an earlier email lies over the one that came in, and hides neither the
- * draft nor the choice. The pointer crosses to it along the line it points at. */
+/* An earlier email lies over the reply and the one it answers, and hides nothing of the
+ * note. The pointer crosses to it along the line it points at. */
 @media (width >= 72rem) {
-  lf-triage .letter {
+  lf-triage .in {
     anchor-name: --letter;
   }
   lf-triage .mail-card {
     position-area: none;
     position-try-fallbacks: none;
-    top: anchor(--letter top, 66px);
+    top: 66px;
     left: anchor(--letter left);
     width: anchor-size(--letter width);
-    min-height: min(anchor-size(--letter height), 100dvh - 90px);
     max-height: calc(100dvh - 90px);
     margin: 0;
   }
   lf-triage .mail-card::before {
     position: fixed;
-    inset: anchor(--lf-gloss top) anchor(--letter left) anchor(--lf-gloss bottom)
-      anchor(--lf-gloss right);
+    inset: anchor(--lf-gloss top) anchor(--lf-gloss left) anchor(--lf-gloss bottom)
+      anchor(--letter right);
     content: "";
   }
 }
@@ -962,9 +927,9 @@ lf-triage .list .say .lf-compose-field {
 }
 lf-triage .say {
   box-sizing: border-box;
-  max-width: calc(38rem + 68px);
+  flex: none;
   max-height: 45dvh;
-  padding: 12px 24px 18px 44px;
+  padding-top: 14px;
   overflow: auto;
   color: var(--pen);
 }
@@ -1191,11 +1156,11 @@ lf-triage .put-off input {
   lf-triage {
     grid-template-columns: 19rem minmax(0, 1fr);
   }
-  lf-triage :is(.pane, .say) {
-    padding-inline: 30px 14px;
+  lf-triage .letters {
+    padding-inline: 30px 18px;
   }
-  lf-triage .in {
-    padding-inline: 14px 30px;
+  lf-triage .beside {
+    padding-inline-end: 30px;
   }
   lf-triage .bar {
     padding-inline: 21px;
@@ -1208,38 +1173,40 @@ lf-triage .put-off input {
   }
 }
 
-/* ---- One column: the email stands under what it asks for ----------------------------------- */
+/* ---- One column: the note, the reply, the line for asking, and what came in ----------------- */
 
 @media (width < 72rem) {
   lf-triage > .open-mail:not([hidden]) {
-    display: block;
+    display: flex;
+    flex-direction: column;
     overflow: auto;
     padding: 12px 30px 90px;
     scroll-padding-bottom: 90px;
   }
-  lf-triage :is(.work, .pane, .in, .notes, .out, .reply:not([hidden]), .body) {
-    display: block;
+  lf-triage :is(.letters, .beside) {
+    display: contents;
+  }
+  lf-triage .open-mail > * > * {
+    flex: none;
+    order: 3;
+    width: 100%;
+    max-width: 40rem;
+  }
+  lf-triage .open-mail .notes {
+    order: 0;
     overflow: visible;
   }
-  lf-triage :is(.work, .pane, .in) {
+  lf-triage .out {
+    order: 1;
+    margin-top: 22px;
+  }
+  lf-triage .open-mail .say {
+    order: 2;
+    max-height: none;
     padding: 0;
   }
   lf-triage .in {
     margin-top: 26px;
-  }
-  lf-triage .reply {
-    overflow: clip;
-  }
-  /* Send stays in sight under a long letter. */
-  lf-triage .reply footer {
-    position: sticky;
-    bottom: -90px;
-    background: var(--sheet);
-  }
-  lf-triage > .open-mail .say {
-    max-width: 38rem;
-    max-height: none;
-    padding: 14px 0 0;
   }
 }
 

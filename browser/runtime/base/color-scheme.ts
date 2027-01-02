@@ -42,25 +42,30 @@ export function groundOf(color: string) {
   return solid ? reads : null;
 }
 
-/** The ground the words `element` holds stand on, `dark` or `light`, where the author
- * painted it against the element's own scheme, as in a dark band on a light page; null
- * where the two agree. An author seldom gives such a band a `color-scheme`, so this reads
- * the paint: the backgrounds behind the words down to a solid one. Over a picture or a
+/** The ground `element`'s own ink reads on: `dark` under light words. */
+export const groundUnder = (element: Element) =>
+  painter()(getComputedStyle(element).color).reads === "dark" ? "light" : "dark";
+
+/** The ground the words `element` holds stand on, `dark` or `light`: the backgrounds
+ * behind the words down to a solid one, or null where none is. Over a picture or a
  * gradient it goes by the words' own ink. */
-export function otherGround(element: Element) {
+export function groundBehind(element: Element) {
   const painted = painter();
-  const unlessOwn = (ground: string) =>
-    ground === shownScheme(element) ? null : ground;
   // Words straight inside a widget stand on what its shadow tree paints round its slot.
   const words = Array.from(element.childNodes).find(isText)?.assignedSlot ?? element;
   for (let at: Element | null = words; at; at = renderedParent(at)) {
     const { backgroundColor, backgroundImage } = getComputedStyle(at);
-    if (backgroundImage !== "none") {
-      const ink = painter()(getComputedStyle(words).color).reads;
-      return unlessOwn(ink === "dark" ? "light" : "dark");
-    }
+    if (backgroundImage !== "none") return groundUnder(words);
     const { solid, reads } = painted(backgroundColor);
-    if (solid) return unlessOwn(reads);
+    if (solid) return reads;
   }
   return null;
+}
+
+/** `groundBehind`, where the author painted it against the element's own scheme, as in a
+ * dark band on a light page; null where the two agree. An author seldom gives such a band
+ * a `color-scheme`, so this reads the paint. */
+export function otherGround(element: Element) {
+  const ground = groundBehind(element);
+  return ground === shownScheme(element) ? null : ground;
 }

@@ -13,6 +13,16 @@ space say what matters most, not a colored edge on a box. Choose type,
 color, spacing and tone that belong to the subject. A draft or screenshot can
 tell you exactly what the page must hold while leaving its whole design open.
 
+## Something they already have
+
+Where the user brings a finished page, report or document to read and comment on, show
+it as it is: its own look, words, order and every part of it, with its controls working.
+They know it already, and go on using it after yours is gone. Put what you notice about
+it in your message or in a thread on its words, and add nothing around it.
+
+- **HTML** becomes `index.html` with its own styles and scripts, changed only where Leaf
+  needs it, such as an `id` or a path.
+
 ## Show the subject
 
 Give people the thing they came to judge. Let them try a proposed interaction,

@@ -2732,7 +2732,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
         beforeTop: parseFloat(before.top),
         beforeLeft: parseFloat(before.left),
         beforeContent: before.content,
-        beforeMask: before.maskImage,
+        beforeImage: before.backgroundImage,
         beforeRadius: before.borderTopLeftRadius,
         afterContent: after.content,
         afterTop: parseFloat(after.top),
@@ -2748,7 +2748,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   ] as const) {
     const g = await badgeGeometry(sel);
     expect(g.beforeSize).toBeGreaterThanOrEqual(16);
-    expect(g.beforeMask).toBe("none");
+    expect(g.beforeImage).toBe("none");
     expect(g.afterContent).not.toBe("none");
     expectNear(g.beforeLeft + g.beforeSize / 2, g.inputCenterX, 2);
     expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);

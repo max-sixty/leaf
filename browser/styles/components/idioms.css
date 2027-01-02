@@ -65,12 +65,15 @@
    *
    * The chip is inline text opening with a zero-width space, which stays on the name's
    * line and takes the margin with it, so a chip that wraps starts at the name's edge. Its
-   * own no-break spaces pad it, since an inline box's padding would stay behind too. */
+   * own no-break spaces pad it, since an inline box's padding would stay behind too, and
+   * its box has all four corners on each line, since two would stay behind otherwise. */
   .lf-recommended::after {
     content: "\200b\a0\a0recommended\a0\a0";
     margin-inline-start: 0.85em;
     padding-block: 0.2em;
     border-radius: var(--lf-r-s);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
     background: var(--lf-accent-tint);
     color: var(--lf-accent);
     font: var(--lf-font-small);

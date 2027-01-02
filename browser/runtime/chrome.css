@@ -1648,7 +1648,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* Each group is a box of its own, its band over its list, and the space between
      groups hangs below each but the last. */
   .lf-page-map-group:not(:last-child) {
-    margin-block-end: 10px;
+    margin-block-end: var(--lf-rows-gap);
   }
   /* The box each dialog's view draws in lends its parts to the dialog's column
      (panel/page-map-dialog.js, panel/page-keys/command-reference.js). */

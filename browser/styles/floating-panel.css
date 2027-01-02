@@ -1367,13 +1367,13 @@
     padding: 3px var(--lf-thread-pad) var(--lf-reach-room) var(--lf-fp-text-edge);
     box-sizing: border-box;
   }
-  /* Under a finger the bars' symbols are a press wide and the floor tall, with no
-     sideways reach so neighbors' reaches never meet across the gap (maintainer choice;
-     credited in `offeredAims`, tests/in_page/aims.ts). */
-  :is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action {
+  /* Under a finger the bars' symbols, and an error's under them, are a press wide and the
+     floor tall, with no sideways reach so neighbors' reaches never meet across the gap
+     (maintainer choice; credited in `offeredAims`, tests/in_page/aims.ts). */
+  :is(.lf-fp-head, .lf-fp-controls, .lf-fp-error) .lf-symbol-action {
     --lf-symbol-action-hit: var(--lf-fp-press);
   }
-  :is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action::after {
+  :is(.lf-fp-head, .lf-fp-controls, .lf-fp-error) .lf-symbol-action::after {
     inset-inline: min(0px, (100% - var(--lf-symbol-action-hit)) / 2);
   }
   .lf-fp-crumb {
@@ -1844,7 +1844,7 @@
     margin-block-end: calc(-1 * var(--lf-fp-foot));
   }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
-    margin-block-end: 10px;
+    margin-block-end: var(--lf-rows-gap);
   }
   /* Done's band sticks over the rows under it, so a view that has one states the band in
      its landing band (`--lf-top-covered`, tokens.css) and its `scroll-padding`. */
@@ -2099,7 +2099,7 @@
        and over the room above them; the last message's bottom half-gap meets the field. */
     --lf-transcript-start: var(--lf-fp-text-edge);
     --lf-transcript-end: var(--lf-thread-pad);
-    --lf-transcript-top: var(--lf-sp-1);
+    --lf-transcript-top: calc(var(--lf-msg-gap) / 2);
   }
   .lf-fp-messages .lf-msg,
   .lf-fp-messages .lf-thread-working {

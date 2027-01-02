@@ -1741,8 +1741,6 @@ export const Fleet = Html.component({
     PagesChanged: ($) => {
       const { order, seq, sections, selectedKey, here, line, summary } = railOf($);
       const held = heldFor($.model);
-      // Clear popover tracking if the row moved sections or left the tree, since
-      // detached popover elements do not fire `toggle(open: false)`.
       // The user arrives at the first in line, and Fleet keeps the keys.
       const arrived = $.model.selectedKey === null ? here : null;
       const step = $.evolve({
@@ -1754,10 +1752,13 @@ export const Fleet = Html.component({
             : inEntries($.model)
               ? holding($).held()
               : null,
+        // Clear popover tracking if the row moved sections or left the tree, since
+        // detached popover elements do not fire `toggle(open: false)`.
         popover: () => openPopover(sections, $.model),
         selectedKey,
+        // What a page comes to ask as the user reads it is theirs to answer there.
+        at: $.model.at ?? here?.key ?? null,
         ...(arrived && {
-          at: arrived.key,
           target: arrived.target,
           thread: arrived.thread,
         }),
@@ -1781,9 +1782,23 @@ export const Fleet = Html.component({
     SelectPage: ($, { pageKey, target, thread }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
-      return $.evolve(showing($.model, pageKey, { target, thread, focus: true })).run(
-        showRow(pageKey),
+      const { now, later } = railOf($).line;
+      // The question they picked, which needn't be the page's first.
+      const picked = [...now, ...later].find(
+        (one) =>
+          one.item !== null &&
+          one.pageKey === pageKey &&
+          one.target === target &&
+          one.thread === thread,
       );
+      return $.evolve(
+        showing($.model, pageKey, {
+          target,
+          thread,
+          focus: true,
+          ...(picked && { at: picked.key }),
+        }),
+      ).run(showRow(pageKey));
     },
     ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
     StepPage: ($, { delta, enter }) => {

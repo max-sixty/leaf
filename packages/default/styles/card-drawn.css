@@ -56,13 +56,15 @@ lf-card > .lf-board-destinations {
       clear: right;
       /* A press's words start inside its face, so the faces run out to the card's edge
          and the words of every wrapped row start where the label and the card's own do. */
-      --lf-control-pad: calc(var(--lf-card-inset) - 1px);
       margin-inline-start: calc(-1 * var(--lf-card-inset));
     }
     lf-card > .lf-board-destinations > .lf-board-destinations-label {
       padding-inline-start: var(--lf-card-inset);
       color: var(--lf-muted);
       font: var(--lf-font-small);
+    }
+    lf-card > .lf-board-destinations > .lf-board-destination {
+      padding-inline: calc(var(--lf-card-inset) - 1px);
     }
   }
 }

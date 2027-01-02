@@ -1729,7 +1729,7 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?", "is it dry?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, list, row, rows, title } = summaryOf(page);
+    const { view, list, row, rows, title, box } = summaryOf(page);
     const resolved = list.locator("[aria-expanded]", { hasText: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
@@ -1762,7 +1762,14 @@ test.describe("the summary", () => {
     await waitUntilReady(page);
     await expect(resolved).toHaveText("Resolved1");
     await expect(row("which bracket fits?")).toHaveCount(0);
-    await resolved.click();
+    // The list is one stop for Tab, and its arrows go on to Resolved.
+    await rows.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(box).toBeFocused();
+    await rows.last().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(resolved).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(rows.last()).toContainText("which bracket fits?");
   });
 

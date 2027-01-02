@@ -460,7 +460,8 @@ export const Messages = Html.component({
           h.button
             .ref(RowRef.at(key))
             .attrs(buttonAttributes("row", "lf-fleet-thread"))
-            // Tab enters the list at its first row, and the arrows go on from there.
+            // Tab enters the list at its first open row, or at Resolved where none is, and the
+            // arrows go on from there.
             .attr("tabindex", at || settled ? "-1" : "0")
             .attr("data-lf-settled", thread.settled ? "" : undefined)
             .attr("data-lf-fleet-unread", news ? "" : undefined)
@@ -535,6 +536,7 @@ export const Messages = Html.component({
                         label: "Resolved",
                         count: resolved.length,
                         open: unfolded,
+                        walked: resolved.length < drawn.length,
                       },
                       Message.Folded(),
                     ).key("resolved")

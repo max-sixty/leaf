@@ -301,9 +301,12 @@ function createAnchorPlacement(
       ...all.map((thread) => [thread.id, thread.anchor] as const),
       ...drafts,
     ]) {
-      for (const { quote } of anchor?.passages ?? [anchor ?? {}])
+      for (const { quote, element } of anchor
+        ? [anchor, ...(anchor.passages ?? [])]
+        : []) {
         if (quote) file(byQuote, quote, id);
-      if (anchor?.element) file(bySection, anchor.element, id);
+        if (element) file(bySection, element, id);
+      }
     }
     walk.quotes.trackQuotes(byQuote.keys());
     const pointable = [];

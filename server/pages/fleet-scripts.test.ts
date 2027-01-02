@@ -1752,14 +1752,18 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       const send = (harness: string, session: string, text = "Please open a page") =>
         runSessions(["send", harness, session], { stdin: text });
 
-      const agents = [
-        { sessionId: "tty", pid: 4242, kind: "interactive" },
+      const agents = [{ sessionId: "tty", pid: 4242, kind: "interactive" }];
+      const finished = [
         { sessionId: "job", pid: null, kind: "background", id: "1a2b3c4d" },
       ];
       yield* writeFakeExe(
         binDir,
         "claude",
-        `if (argv[0] === "agents") console.log(${JSON.stringify(JSON.stringify(agents))});`,
+        `if (argv[0] === "agents")
+  console.log(JSON.stringify([
+    ...${JSON.stringify(agents)},
+    ...(argv.includes("--all") ? ${JSON.stringify(finished)} : []),
+  ]));`,
       );
 
       const sockPath = path.join(sockDir, "peer.sock");
@@ -1874,7 +1878,7 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       for (const [harness, session, text, expectedError] of [
         ["codex", "chat-1", " ", "is empty"],
         ["cursor", "c", "hi", "can't message a session of cursor"],
-        ["claude-code", "gone", "hi", "lists no running session gone"],
+        ["claude-code", "gone", "hi", "lists no session gone"],
       ] as const) {
         const [refCode, refused] = yield* send(harness, session, text);
         assert.strictEqual(refCode, 1);

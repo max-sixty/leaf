@@ -16,8 +16,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "wait_ack_codex": 329,
     },
     "fork_prompts_static_chars": {
-      "line_fork_idle": 1390,
-      "line_fork_running": 1372,
+      "line_fork_idle": 1424,
+      "line_fork_running": 1406,
       "summary_fork": 2104,
       "turn_end_check_static_without_page_text": 6237,
     },
@@ -812,7 +812,7 @@ The conversation above ends where the session last sent it to the model. The ses
 
 The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
 
-The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, say what will happen once this step ends ("Will switch to the new schema once this build ends"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, write what is still to come ("Will switch to the new schema"), and leave out when: Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -827,7 +827,7 @@ The session is running a tool now, which the conversation above doesn't show, an
 
 The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
 
-The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, say what will happen once this step ends ("Will switch to the new schema once this build ends"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, write what is still to come ("Will switch to the new schema"), and leave out when: Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",

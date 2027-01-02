@@ -27,8 +27,8 @@
  * - While the line shows, the waiting messages show as **On it** (`lined` in
  *   `records/activity.ts`), as the maintainer chose. The line starts no work on them,
  *   so the session is still nudged about messages it hasn't picked up, and until it
- *   picks one up Leaf says beside the line that the message is queued, and behind which
- *   call (`queuedWord` in `browser/runtime/records/thread/workflow.ts`).
+ *   picks one up Leaf says on the message what it waits for (`waitWords` in
+ *   `browser/runtime/records/thread/workflow.ts`).
  * - The page's diagnostics record each question asked (`fork_asked`) and what came of
  *   it (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline`
  *   shows them beside the session's transcript.
@@ -227,7 +227,7 @@ ${threadBlock}
 
 The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
 
-The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, say what will happen once this step ends ("Will switch to the new schema once this build ends"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, write what is still to come ("Will switch to the new schema"), and leave out when: Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;

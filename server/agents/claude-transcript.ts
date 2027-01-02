@@ -130,7 +130,7 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
           ? open.find(({ text }) => text !== null)
           : turn.findLast(({ text }) => text !== null);
       return call?.text
-        ? { text: call.text, since: call.since, open: open.includes(call) }
+        ? { text: call.text, since: call.since, open: open.length > 0 }
         : null;
     },
     Effect.catchIf(isAbsentError, () => Effect.succeed(null)),

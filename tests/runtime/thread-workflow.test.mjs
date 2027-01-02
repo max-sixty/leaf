@@ -10,6 +10,7 @@ import {
   threadAtWork,
   ownTaskSince,
   workflowSince,
+  waitWords,
   workflowWord,
 } from "../../browser/runtime/records/thread/workflow.js";
 import {
@@ -316,8 +317,8 @@ test("a fork's progress message is the thread's step, live until its update wait
     ts: "2026-11-05T10:00:03Z",
     progress: true,
   };
-  const step = (standing, rest = { delivered: false }) => {
-    const forked = workflow("root", { ...standing, ...rest });
+  const step = (standing) => {
+    const forked = workflow("root", { ...standing, delivered: false });
     const [record] = readThreadRecords(
       [servedThread([root, line], { leading: forked.task })],
       THREAD_BOARD,
@@ -329,20 +330,49 @@ test("a fork's progress message is the thread's step, live until its update wait
     const { working } = threadReading(record, "Claude");
     return [working?.words, working?.timestamp, working?.live, working?.condition];
   };
-  // Leaf says beside it that the agent has yet to see the message, until it has.
-  const queued = (text) => [
-    "Looking at the build",
-    line.ts,
-    true,
-    { text, voice: "leaf" },
-  ];
-  assert.deepEqual(step(WORKING), queued("Queued for Claude"));
-  assert.deepEqual(
-    step(WORKING, { delivered: false, waits_on: "Run the tests" }),
-    queued("Queued for Claude while “Run the tests” runs"),
-  );
-  assert.deepEqual(step(WORKING, {}), ["Looking at the build", line.ts, true, null]);
+  assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
   assert.deepEqual(step(AWAITING_USER), ["Looking at the build", line.ts, false, null]);
+});
+
+test("each message the agent has yet to see says what it waits for, beside any receipt", () => {
+  const messages = ["root", "second", "third"].map((id) => ({
+    id,
+    kind: id === "root" ? "comment" : "reply",
+    parent: id === "root" ? undefined : "root",
+    author: "user",
+    text: "Stop",
+    ts: "2026-11-05T10:00:00Z",
+  }));
+  const waits_on = { call: "Run the tests" };
+  const workflows = [
+    workflow("root", WORKING),
+    workflow("second", { ...WORKING, delivered: false, waits_on }),
+    workflow("third", { ...stalled("undelivered"), delivered: false, waits_on }),
+  ];
+  const [record] = readThreadRecords(
+    [servedThread(messages, { leading: "root" })],
+    THREAD_BOARD,
+    new Map(),
+    workflows,
+    [],
+    [updateTask(workflows[0], WORKING)],
+  );
+  const running = "“Run the tests” is running. Claude hasn’t seen this yet.";
+  assert.deepEqual(
+    threadReading(record, "Claude").messages.map(({ workflowWord, waitWords }) => [
+      workflowWord?.text,
+      waitWords?.text,
+    ]),
+    [
+      ["On it", undefined],
+      ["On it", running],
+      ["Still queued for Claude", running],
+    ],
+  );
+  assert.equal(
+    waitWords({ ...workflows[1], waits_on: { call: null } }, "Claude").text,
+    "Claude is busy and hasn’t seen this yet.",
+  );
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.

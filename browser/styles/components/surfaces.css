@@ -1152,6 +1152,21 @@ summary {
   grid-template: auto minmax(var(--lf-step-room, auto), auto) / minmax(0, 1fr);
   row-gap: var(--lf-msg-body-gap);
 }
+/* What a message waits for while the agent has yet to see it, under its words: three lines
+   at most, whole under a resting pointer. Its box keeps the room once the agent has
+   (records/thread/transcript.js, `holdStepRoom`). */
+.lf-msg-wait {
+  min-block-size: var(--lf-step-room, 0);
+  & > span:not(:empty) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    padding-block-start: var(--lf-msg-body-gap);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+}
 .lf-thread-working-words {
   align-self: start;
   inline-size: fit-content;

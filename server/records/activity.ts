@@ -31,6 +31,7 @@ import type {
   ServedWorkflowState,
 } from "./served-readings";
 import {
+  type DistributiveOmit,
   STRANDED,
   type WorkStatusState,
   type WorkRecord,
@@ -169,7 +170,7 @@ export interface Turn {
   readonly cut: boolean;
 }
 
-export type ServedAnswer = ServedWorkflow & {
+export type ServedAnswer = DistributiveOmit<ServedWorkflow, "waits_on"> & {
   readonly task: string;
   readonly queued: boolean;
   readonly handling: boolean;
@@ -370,7 +371,7 @@ const startLapse = (
   return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
-type WorkflowStatus = Types.Mutable<ServedWorkflow> & {
+type WorkflowStatus = Types.Mutable<DistributiveOmit<ServedWorkflow, "waits_on">> & {
   queued: boolean;
   handling: boolean;
 };
@@ -474,7 +475,6 @@ const resolveWorkflowStatuses = (
       state,
       reason,
       delivered: takenIn,
-      waits_on: null,
       thread: null,
       queued: pickup === "queued" && !(start !== null && held),
       handling,
@@ -693,13 +693,6 @@ export const canonicalActivity = (
     }
   }
 
-  // Input reaches a working session only between its steps.
-  if (turn.step?.kind === "working" && present.doing?.open) {
-    for (const item of mutableWorkflows) {
-      if (!item.delivered) item.waits_on = present.doing.text;
-    }
-  }
-
   // A call the harness refused is said on what its turn took in or started and still owes.
   const unanswered =
     held &&
@@ -835,8 +828,15 @@ export const canonicalActivity = (
     else if (bucket === "undelivered") counts.undelivered++;
   }
 
+  // Input reaches a working session only between its steps. Like `doing`, the call's words
+  // show only on a page with work in hand: anyone with the page's link can read them.
+  const waitsOn =
+    turn.step?.kind === "working" ? { call: called?.open ? called.text : null } : null;
   const servedWorkflowsList: Array<ServedWorkflow> = mutableWorkflows.map(
-    ({ queued: _q, handling: _h, ...wf }) => wf,
+    ({ queued: _q, handling: _h, ...wf }) => ({
+      ...wf,
+      waits_on: wf.delivered ? null : waitsOn,
+    }),
   );
   const nextTransition = earliestMoment(deadlines);
   const shared = {

@@ -1,22 +1,27 @@
 /** Do the acts, and write what each cost.
  *
-*    bun campaign/phone-acts/run.ts [--browser webkit] [--device phone] [ACT…]
+ *    bun campaign/phone-acts/run.ts [--browser webkit] [--device phone] [--jobs 4] [ACT…]
  *
  *  Pictures of each step, sheets of them and `results.json` go under `.tmp/phone-acts/`. */
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import pw from "playwright/test";
 import { startLeafHost } from "../../tests/e2e/harness/leaf-host.ts";
-import { createPageTemplateCache, createServeFixture } from "../../tests/e2e/harness/serve.ts";
+import {
+  createPageTemplateCache,
+  createServeFixture,
+  execLeaf,
+  startServer,
+} from "../../tests/e2e/harness/serve.ts";
 import { createIsolatedSession } from "../../tests/e2e/harness/session.ts";
-import { ACTS } from "./acts.ts";
-import { type Device, openHand, type Step } from "./hand.ts";
+import { type Act, ACTS, type Beside } from "./acts.ts";
+import { type Device, type Hand, openHand, type Step } from "./hand.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { browser: { type: "string", default: "chromium" }, device: { type: "string" } },
+  options: { browser: { type: "string", default: "chromium" }, device: { type: "string" }, jobs: { type: "string", default: "4" } },
 });
 const engine = values.browser as "chromium" | "webkit";
 const out = path.resolve(".tmp/phone-acts", engine);
@@ -36,58 +41,85 @@ const results: Record<string, Result> = fs.existsSync(file)
 
 const session = createIsolatedSession();
 const host = startLeafHost(session.env);
-const serve = createServeFixture(
-  session.dir,
-  session.env,
-  createPageTemplateCache(host, session),
-  host,
-);
+const templates = createPageTemplateCache(host, session);
 const browser = await pw[engine].launch();
-try {
-  for (const act of ACTS) {
-    if (positionals.length && !positionals.includes(act.id)) continue;
-    for (const device of ["desk", "phone"] as const) {
-      if (values.device && values.device !== device) continue;
-      const dir = path.join(out, act.id);
-      fs.mkdirSync(dir, { recursive: true });
-      for (const old of fs.readdirSync(dir))
-        if (old.startsWith(device)) fs.rmSync(path.join(dir, old));
-      const result: Result = { act: act.id, device, notes: [], steps: [] };
-      const way = act[device];
-      const served = await serve.authored(act.page);
-      let hand;
-      try {
-        if (act.agent !== false) await served.claimForCodex().catch(() => {});
-        await act.before?.(served);
-        hand = await openHand(browser, engine, device, served, dir, act.at);
-        await act.setting?.(hand);
-        hand.steps = [];
-        const cannot = await way(hand);
-        if (typeof cannot === "string") result.cannot = cannot;
-        await hand.end();
-      } catch (error) {
-        result.failed = String((error as Error).message).slice(0, 600);
-        await hand?.end("failed here").catch(() => {});
-      }
-      if (hand) {
-        result.steps = hand.steps;
-        result.notes = hand.notes;
-        await hand.page.context().close();
-      }
-      await served.stop();
-      results[`${act.id}/${device}`] = result;
-      fs.writeFileSync(file, JSON.stringify(results, null, 1));
-      const at = path.join(out, `${act.id}-${device}.png`);
-      execFileSync("python3", ["campaign/phone-acts/sheet.py", file, `${act.id}/${device}`, at]);
-      const n = (kinds: string[]) => result.steps.filter((s) => kinds.includes(s.kind)).length;
-      console.log(
-        `${act.id} ${device}: ${n(["press", "hold", "drag"])} touches, ${n(["key"])} keys, ${n(["scroll"])} scrolls${result.cannot ? ` CANNOT ${result.cannot}` : ""}${result.failed ? ` FAILED ${result.failed}` : ""}`,
-      );
-    }
+const draw = promisify(execFile);
+
+async function one(act: Act, device: Device) {
+  const key = `${act.id}/${device}`;
+  const dir = path.join(out, act.id);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const old of fs.readdirSync(dir))
+    if (old.startsWith(device)) fs.rmSync(path.join(dir, old));
+  const result: Result = { act: act.id, device, notes: [], steps: [] };
+  // A machine of its own, so that Fleet lists this act's pages and no other's.
+  const own = createIsolatedSession();
+  const serve = createServeFixture(own.dir, own.env, templates, host);
+  const servers: { stop(): Promise<void> }[] = [];
+  const beside: Beside = async (source, holder) => {
+    const pageDir = path.join(own.dir, `beside-${servers.length}`);
+    await host.prepareAuthored(source, pageDir, own.env);
+    const env = { ...own.env, CLAUDE_CODE_SESSION_ID: holder };
+    const server = await startServer(pageDir, env, "persistent");
+    servers.push(server);
+    const claimed = await execLeaf(["page", "claim", pageDir], env);
+    if (claimed.exitCode) throw new Error(claimed.stderr + claimed.stdout);
+    return { pageDir, baseUrl: server.baseUrl, env };
+  };
+  let served = await serve.authored(act.page);
+  let hand: Hand | undefined;
+  try {
+    if (act.agent !== false) await served.claimForCodex().catch(() => {});
+    const at = await act.before?.(served, beside);
+    if (typeof at === "string") served = { ...served, baseUrl: at };
+    hand = await openHand(browser, engine, device, served, dir, act.at);
+    await act.setting?.(hand);
+    hand.steps = [];
+    const cannot = await act[device](hand);
+    if (typeof cannot === "string") result.cannot = cannot;
+    await hand.end();
+  } catch (error) {
+    result.failed = String((error as Error).message).slice(0, 700);
+    await hand?.end("failed here").catch(() => {});
   }
+  if (hand) {
+    result.steps = hand.steps;
+    result.notes = hand.notes;
+    await hand.page.context().close();
+  }
+  for (const server of servers) await server.stop();
+  await serve.stopAll();
+  own.cleanup();
+  results[key] = result;
+  fs.writeFileSync(file, JSON.stringify(results, null, 1));
+  await draw("python3", [
+    "campaign/phone-acts/sheet.py",
+    file,
+    key,
+    path.join(out, `${act.id}-${device}.png`),
+  ]);
+  const n = (...kinds: string[]) =>
+    result.steps.filter((s) => kinds.includes(s.kind)).length;
+  console.log(
+    `${key}: ${n("press", "hold", "drag")} touches, ${n("key")} keys, ${n("scroll")} scrolls` +
+      (result.cannot ? ` CANNOT ${result.cannot}` : "") +
+      (result.failed ? ` FAILED ${result.failed}` : ""),
+  );
+}
+
+const jobs = ACTS.filter(({ id }) => !positionals.length || positionals.includes(id)).flatMap(
+  (act) =>
+    (["desk", "phone"] as const)
+      .filter((device) => !values.device || values.device === device)
+      .map((device) => () => one(act, device)),
+);
+try {
+  const hands = Array.from({ length: Number(values.jobs) }, async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) await job();
+  });
+  await Promise.all(hands);
 } finally {
   await browser.close();
-  await serve.stopAll();
   host.dispose();
   session.cleanup();
 }

@@ -516,6 +516,39 @@ export class Hand {
     await this.settle();
   }
 
+  /** Draw a ring in the middle of `box`. */
+  async ring(
+    what: string,
+    box: { x: number; y: number; width: number; height: number },
+    words: Words = {},
+  ) {
+    const r = Math.min(40, box.height / 4);
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    const at = (i: number): [number, number] => [
+      cx + r * Math.cos((i / 12) * 2 * Math.PI),
+      cy + r * Math.sin((i / 12) * 2 * Math.PI),
+    ];
+    await this.#step("drag", what, words, { at: [cx, cy] });
+    if (this.phone) {
+      const cdp = await this.cdp();
+      for (let i = 0; i <= 12; i += 1) {
+        const [x, y] = at(i);
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: i ? "touchMove" : "touchStart",
+          touchPoints: [{ x, y }],
+        });
+        await this.page.waitForTimeout(20);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await this.page.mouse.move(...at(0));
+      await this.page.mouse.down();
+      for (let i = 1; i <= 12; i += 1) await this.page.mouse.move(...at(i));
+      await this.page.mouse.up();
+    }
+    await this.settle();
+  }
+
   /** Select `words` in `inside`: a drag of the mouse, or on a phone a hold on the first
    *  word and, for more than one, a drag of the handle that the phone draws there. */
   async select(inside: string | Locator, words: string, frame?: Frame) {

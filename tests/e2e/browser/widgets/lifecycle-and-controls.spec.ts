@@ -21,6 +21,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { displayed } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -201,6 +202,7 @@ test("a widget whose module loads takes no focus or typing", async ({
   const loose = page.locator("#loose");
   await holdRoutes(page, "**/widgets/lf-slow-view.js", async (held) => {
     await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
+    await displayed(page);
     await expect(loose).toContainText("loose words");
     const [cx, cy] = await wordsPoint(card);
     await page.mouse.click(cx, cy);
@@ -352,7 +354,9 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
   const error = page.locator("#notes .lf-error");
   await expect(error).toBeVisible();
   await consumeBrowserErrors(page, '<lf-draft id="notes"> failed:');
-  await expect(error.locator(".lf-error-head")).toHaveText("<lf-draft> failed");
+  await expect(error.locator(".lf-error-head")).toHaveText(
+    "This part of the page stopped working",
+  );
   await expect(error.locator(".lf-error-draft-label")).toHaveText("Your draft");
   await expect(error.locator("pre.lf-unsent")).toHaveText(saved);
   await error.getByRole("button", { name: "Copy draft", exact: true }).click();

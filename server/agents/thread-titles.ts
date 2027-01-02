@@ -17,6 +17,7 @@ import {
   type Scope,
 } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
+import { quotedWords } from "../../browser/runtime/shared/thread-readings";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { providing } from "../platform/util";
@@ -98,11 +99,11 @@ const firstWords = (thread: FoldedThread): string | null =>
  * element it stands on, as a row. Null where it is about the whole page.
  */
 const passageWords = (thread: FoldedThread): string | null => {
-  const { quote, shown, name } = thread.anchor ?? {};
+  const { shown, name } = thread.anchor ?? {};
   const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
   return (
     thread.root.drawing?.excerpt ||
-    quote ||
+    quotedWords(thread.anchor) ||
     item ||
     name ||
     threadElement(thread)?.excerpt ||

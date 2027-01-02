@@ -37,6 +37,11 @@ export function exampleMediaDir(): string {
   );
 }
 
+/** An example's media file, by the name `leaf page media` gives it. The assets repository
+ *  names its files by digest alone, without a picture's size. */
+export const exampleMediaBytes = (name: string): Buffer =>
+  fs.readFileSync(path.join(exampleMediaDir(), name.replace(/\.\d+x\d+(?=\.)/, "")));
+
 /** This checkout's launcher. */
 export const LEAF = path.join(REPO_ROOT, "bin", "leaf");
 
@@ -118,6 +123,10 @@ export function createIsolatedSession(): IsolatedSession {
   env["CLAUDE_CODE_SESSION_ID"] = `playwright-${process.pid}`;
   env["CLAUDE_PID"] = String(process.pid);
   env["LEAF_DELIVERS"] = String(process.pid);
+  // Leaf reads this as neither an SSH session nor a container, on whatever runs the tests,
+  // so its pages say what they say to a user at the machine (`pageLinks`).
+  env["SSH_CONNECTION"] = "";
+  env["TERM_PROGRAM"] = "vscode";
   env["LEAF_RENDER_VIEWPORT"] = "fixed";
   env["LEAF_RENDER_PASS"] = "off";
   env["LEAF_BROWSER_EXECUTABLE"] = chromium.executablePath();

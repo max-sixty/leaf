@@ -280,7 +280,7 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
   });
   const fleet = path.join(dir, "fleet");
   const url = `http://127.0.0.1:${port}/?t=key`;
-  const own = { page: fleet, url, claim_session: null };
+  const own = { page: fleet, local_url: url, claim_session: null };
   yield* writeFakeExe(
     env.binDir,
     "leaf",
@@ -622,11 +622,14 @@ describe("packages/fleet/scripts/launch.ts", () => {
       const plain = path.join(dir, "plain");
       yield* fs.makeDirectory(plain);
       yield* fs.makeDirectory(path.join(dir, "media"));
-      yield* fs.writeFileString(path.join(dir, "media", "0123456789abcdef.png"), "png");
+      yield* fs.writeFileString(
+        path.join(dir, "media", "0123456789abcdef.800x600.png"),
+        "png",
+      );
 
       const words = "Match this mockup, not [the old logo](/media/logo.png)";
       const [code] = yield* runLaunch(binDir, {
-        prompt: `${words}\n\n![Attached image](/media/0123456789abcdef.png)`,
+        prompt: `${words}\n\n![Attached image](/media/0123456789abcdef.800x600.png)`,
         repo: plain,
         harness: "claude-code",
       });
@@ -635,7 +638,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
       const image = path.join(
         yield* canonicalPath(dir),
         "media",
-        "0123456789abcdef.png",
+        "0123456789abcdef.800x600.png",
       );
       assert.strictEqual(
         run!.argv[run!.argv.length - 1],
@@ -1455,9 +1458,9 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
         listed.makeSession(name, null, 1),
       );
       listed.state.pages = [
-        { page: "/p", url: "http://p/", claim_session: "paged" },
+        { page: "/p", local_url: "http://p/", claim_session: "paged" },
         // Held, but not open to the user yet.
-        { page: "/n", url: null, claim_session: "new" },
+        { page: "/n", local_url: null, claim_session: "new" },
       ];
       yield* listed.write;
       const watching = yield* listed.startWatch();

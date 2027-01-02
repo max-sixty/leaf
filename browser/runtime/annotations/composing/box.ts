@@ -124,7 +124,7 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
-import { pageSelection, type Quoted, selectedWords } from "./capture.js";
+import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -141,7 +141,9 @@ type Passage = Readonly<{
   /** "design" for a box opened in Design mode, however the mode stands at Send. */
   about: "design" | null;
   /** The draft's generation the box opened over. While it stands, the anchor and
-   *  revision here are the newer ones, and a generation written since carries its own. */
+   *  revision here are the newer ones. A generation that came since carries its own,
+   *  unless it was written on an earlier revision, as another tab's words can land after
+   *  this box opened. */
   over: string | null;
   /** What a draft started while no box shows it keeps beside its words. */
   blank: AnchoredCommentBoxDraft;
@@ -169,7 +171,11 @@ const keptDraft = (get: AtomRead, ctx: string) => {
 const draftOn = (on: Passage, stored: ReturnType<typeof activeDraft>) => {
   const kept = stored && isAnchoredCommentBoxDraft(stored.payload) ? stored : null;
   const payload = kept?.payload as ReturnType<typeof keptDraft> | undefined;
-  const { anchor, revision } = payload && kept?.attempt !== on.over ? payload : on;
+  const moved =
+    payload &&
+    kept?.attempt !== on.over &&
+    (payload.revision ?? 0) >= (on.revision ?? 0);
+  const { anchor, revision } = moved ? payload : on;
   return {
     anchor,
     revision,
@@ -489,7 +495,7 @@ export const passedOver = Atom.make((get): PassedOver => {
   const { on } = get(box.atom);
   const words = on && selectedWords(get);
   const last = Option.getOrNull(get.self<PassedOver>());
-  const stays = on !== last?.on || sameAnchor(words, last.words);
+  const stays = on !== last?.on || sameWords(words, last.words);
   return { on, words: stays ? words : null };
 });
 // Whether the draft `ctx` has gone, sent or discarded wherever that was, since the box
@@ -531,8 +537,8 @@ const make = Effect.gen(function* () {
       const words = selectedWords(get);
       const kept =
         !words ||
-        sameAnchor(words, get(passedOver).words) ||
-        sameAnchor(words, boxAnchor(get));
+        sameWords(words, get(passedOver).words) ||
+        sameWords(words, boxAnchor(get));
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");

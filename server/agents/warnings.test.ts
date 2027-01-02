@@ -759,7 +759,7 @@ describe("agents/warnings", () => {
           });
           yield* fs.writeFileString(
             pathService.join(own, "widgets", "lf-parts.js"),
-            "export {};\n",
+            "export default null;\n",
           );
           yield* fs.writeFileString(
             pathService.join(own, "registry.json"),

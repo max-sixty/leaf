@@ -49,7 +49,7 @@ const WORKER_REGISTRY = {
   },
 };
 
-const WORKER_WIDGET_JS = "export class LfWorkerTask extends HTMLElement {}\n";
+const WORKER_WIDGET_JS = "export default class LfWorkerTask extends HTMLElement {}\n";
 
 const makePage = Effect.fnUntraced(function* (
   root: string,

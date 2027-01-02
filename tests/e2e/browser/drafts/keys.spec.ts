@@ -48,6 +48,7 @@ const SMOOTH_LONG_PAGE = LONG_PAGE.replace(
 interface ObservedWindow extends Window {
   lfObservedKeys?: Record<string, boolean>;
   pageHeard?: string[];
+  pageTook?: string[];
 }
 
 test(
@@ -194,7 +195,7 @@ test("global shortcuts leave other browser navigation keys alone", async ({
   expect(observed).toEqual(expected);
 });
 
-test("keys typed into Leaf fields never bubble to the page", async ({
+test("keys typed into Leaf fields run none of the page's shortcuts", async ({
   page,
   serve,
 }) => {
@@ -218,13 +219,47 @@ test("keys typed into Leaf fields never bubble to the page", async ({
         });
       }
     }
+    // Two decks' own shortcuts, in capture, each with the check it makes for typing.
+    win.pageTook = [];
+    const take = (check: string, event: KeyboardEvent) => {
+      if (!["b", " "].includes(event.key)) return;
+      win.pageTook!.push(`${check} ${event.key}`);
+      event.preventDefault();
+    };
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        const at = event.composedPath()[0] as HTMLElement;
+        if (!at.isContentEditable && !at.matches("input, textarea, select"))
+          take("isContentEditable", event);
+      },
+      { capture: true },
+    );
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        const at = event.target as Element;
+        if (!at.closest("input,textarea,select,[contenteditable]"))
+          take("closest", event);
+      },
+      { capture: true },
+    );
     main.tabIndex = -1;
     main.focus();
   });
 
+  const took = () =>
+    page.evaluate(() => (window as ObservedWindow).pageTook!.splice(0));
+  await page.keyboard.press("b");
+  expect(await took(), "a shortcut pressed on the page no longer ran").toEqual([
+    "isContentEditable b",
+    "closest b",
+  ]);
+
   const heard = () =>
     page.evaluate(() => (window as ObservedWindow).pageHeard!.splice(0));
 
+  await heard();
   await page.keyboard.press("ArrowRight");
   expect(
     await heard(),
@@ -286,6 +321,10 @@ test("keys typed into Leaf fields never bubble to the page", async ({
     (await heard()).filter((key) => !key.includes("keyup Escape")),
     "the page heard keys typed into the page search",
   ).toEqual([]);
+
+  expect(await took(), "the page's shortcuts took letters typed in a field").toEqual(
+    [],
+  );
 
   // A search field of the page's own is the page's.
   await page.locator("main").evaluate((main) => {

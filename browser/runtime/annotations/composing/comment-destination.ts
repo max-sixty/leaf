@@ -33,7 +33,7 @@ import {
   Layer,
   Option,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { eventSource } from "../../base/pointer.js";
 import { type AtomRead, readAtom, until, weakFamily } from "../../base/state-atom.js";

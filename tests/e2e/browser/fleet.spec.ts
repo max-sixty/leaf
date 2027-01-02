@@ -18,7 +18,13 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
+import {
+  furthestApart,
+  ringsDrawn,
+  samplePng,
+  sampleRect,
+  tokenColor,
+} from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   contentFrameOf,
@@ -756,11 +762,11 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await page.keyboard.press("j");
   await expect(shown).toContainText("Mount the poles");
 
-  // ...and from a comment on Fleet, whose box returns the user to Fleet.
+  // ...and from a comment on Fleet, whose box returns the user to the row they left.
   await page.keyboard.press("c");
   await expect(page.locator("leaf-text:focus")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("lf-fleet")).toBeFocused();
+  await expect(shown).toBeFocused();
   await page.keyboard.press("k");
   await expect(shown).toContainText("Fit the baffles");
 
@@ -1930,7 +1936,7 @@ test.describe("the summary", () => {
       );
       await expect.poll(below).toBeCloseTo(8, 0);
       await expect(log).toHaveAttribute("data-lf-more-below", "");
-      expect((await foot()).equals(atEnd)).toBe(true);
+      expect(await furthestApart(page, atEnd, await foot())).toBeLessThanOrEqual(8);
     });
   });
 

@@ -72,8 +72,8 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
-import { Atom } from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
+import { Atom } from "/vendor/effect.js";
 import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { buttonView, selectableAttributes } from "../lib/controls.js";

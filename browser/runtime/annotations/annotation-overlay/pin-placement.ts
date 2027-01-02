@@ -56,7 +56,7 @@ import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
 import type { ClipCache } from "../../dom/geometry.js";
-import type { Move, Pin } from "./margin-placement.js";
+import type { Move, Pin, RowAnswers } from "./margin-placement.js";
 
 export type Fold = {
   able: () => boolean;
@@ -85,6 +85,7 @@ type PinSeatingRead = {
 type PinSeatingEntry = {
   rect: Box;
   held: boolean;
+  answers: RowAnswers;
   came: number | undefined;
   pushed: Move | undefined;
   read: PinSeatingRead;
@@ -994,10 +995,13 @@ export function placePins(
             aside.push(seat);
       }
       if (!block) {
-        // Below the change, over the next line: words nobody is deciding on.
+        // Below the change, over the next line: words nobody is deciding on. A change that
+        // wraps and ends short of this corner leaves the corner to what follows it on its
+        // last line, which the pin would read as deciding.
         const top = Math.max(...parts.map((part) => part.bottom)) + gap;
         const under = { ...seats.home, top, bottom: top + height };
-        return { ...seats, after: [...seats.after, under], aside };
+        const ends = end !== undefined && end.right > under.left;
+        return { ...seats, after: [...seats.after, ends ? under : null], aside };
       }
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);
       return {
@@ -1034,7 +1038,8 @@ export function placePins(
 
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
 // it, and answers the footprint it takes. A rail row stands clear of them beside its line
-// (`placeRailRow`); a pin takes the first seat that suits it (`entry.pin`), which becomes its rect.
+// (`placeRailRow`); a pin takes the first seat that suits it (`entry.pin`), which becomes
+// its rect.
 export function placePinEntry(
   entry: PinSeatingEntry,
   occupied: Footprints,

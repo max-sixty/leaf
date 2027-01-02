@@ -92,6 +92,7 @@ import {
   scrollsContent,
   shellRight,
   shownBand,
+  emptyExtent,
   shownExtent,
   shownParts,
   verticalScroller,
@@ -148,6 +149,7 @@ import { SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.j
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
+import type { RowAnswers } from "./margin-placement.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { ClipCache } from "../../dom/geometry.js";
@@ -190,6 +192,7 @@ type RowOptions = {
   fold: Fold;
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
+  answers: RowAnswers;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -224,6 +227,7 @@ type PlacedRow = {
   key: HTMLElement;
   rect: Box;
   held: boolean;
+  answers: RowAnswers;
   came: number | undefined;
   pushed: Move | undefined;
   read: ShownRead;
@@ -1092,6 +1096,10 @@ function standLayout(
     // the rows after the first read no column: a column read restyles the page, and a
     // first paint registers every row.
     watchFirstGeometry();
+    // An undone decision's pair stands by its words again, rather than holding the place
+    // its Undo gave way to.
+    if (before?.options.answers === "settled" && options.answers === "waiting")
+      pushes.delete(row);
     if (
       before &&
       before.row.target === record.target &&
@@ -1142,8 +1150,9 @@ function standLayout(
   // right of the rail's inner edge (`placeRailRow`).
   const pushes = new Map<HTMLElement, Move>();
   // The layout pass each row came at (`arrivals`). One shared order seats held rows
-  // first, then earlier arrivals, across both postures. Each row takes the room left
-  // by final rectangles already seated: news moves nothing already seated.
+  // first, then a question's answers, then earlier arrivals, across both postures. Each
+  // row takes the room left by final rectangles already seated, so news moves nothing
+  // already seated but what gives way to an answer.
   let pass = 0;
   let came = new Map<Node, number>();
 
@@ -1396,7 +1405,9 @@ function standLayout(
         region;
       const rootLane = scroller === pageScroller;
       const box = anchor.getBoundingClientRect();
-      const whole = shownExtent(target);
+      // Undo stays where a change's words stood, though accepting a cut leaves none.
+      const whole =
+        shownExtent(target) ?? (options.answers ? emptyExtent(target) : null);
       // A passage's row is about its words, so it stands within what shows of them and
       // is withheld once they are scrolled away, though the rest of the target shows.
       const shownWords = passageNode
@@ -1519,6 +1530,7 @@ function standLayout(
           key: read.row,
           rect: shifted(seating.home, dx, dy),
           held: false,
+          answers: read.options.answers,
           came: came.get(read.row),
           pushed: pushes.get(read.row),
           read,
@@ -1549,6 +1561,7 @@ function standLayout(
         ...(read.place === "pin" && held
           ? { holding: shifted(box, 0, read.top + pushes.get(read.row)!.y - box.top) }
           : {}),
+        answers: read.options.answers,
         came: came.get(read.row),
         pushed: pushes.get(read.row),
         read,
@@ -1567,7 +1580,7 @@ function standLayout(
     const taken = new Set(placed.map(({ key }) => key));
     for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
     const occupied = new Footprints();
-    // One held-and-arrival order owns both postures. A posture solver produces its final
+    // One order (`inSeatingOrder`) owns both postures. A posture solver produces its final
     // rectangle once; later rows avoid it rather than translating an earlier clear seat.
     for (const entry of inSeatingOrder(placed)) {
       const { kept: seating, dx = 0, dy = 0 } = entry;

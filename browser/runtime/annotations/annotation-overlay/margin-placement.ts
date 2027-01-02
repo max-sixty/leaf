@@ -35,8 +35,12 @@ export type SeatSet = {
    *  line first. Absent where the target is no run of words in a block. */
   aside?: readonly Box[] | undefined;
 };
+/** Whether a row holds a question's answers the user has yet to choose between, or what
+ *  a settled one leaves, as a decided change's Undo; null where it holds neither. */
+export type RowAnswers = "waiting" | "settled" | null;
 export type Row = {
   rect: Box;
+  answers?: RowAnswers;
   came?: number | undefined;
   held?: boolean | Box | null;
 };
@@ -174,10 +178,23 @@ export function packRow(
 // with its line stands beside its own block, and only as far as it needs: pushed rows are
 // common, and wide blocks are not.
 //
+// A decided change's Undo first stands beside what has taken its place, level with it,
+// where the rail has the width, so the next change's answers don't send it down.
+//
 // A held row stays where it stands (`pushed`), though one widened by its options steps
 // back from the shell.
 export function placeRailRow(
-  { rect, held, pushed }: { rect: Box; held: boolean; pushed?: Move | undefined },
+  {
+    rect,
+    held,
+    pushed,
+    answers,
+  }: {
+    rect: Box;
+    held: boolean;
+    pushed?: Move | undefined;
+    answers?: RowAnswers;
+  },
   {
     gap,
     occupied,
@@ -195,8 +212,15 @@ export function placeRailRow(
   const at = (x: number) => shifted(rect, Math.min(x, shell - rect.right), 0);
   const packed = (from: Box) =>
     shifted(from, 0, packRow({ rect: from, held, pushed: pushed?.y }, gap, occupied));
-  if (held) return packed(at(pushed?.x ?? 0));
-  const level = at(0);
+  const near: Blocked = (seat) =>
+    occupied.hit({ ...seat, top: seat.top - gap, bottom: seat.bottom + gap });
+  const level = at((held && pushed?.x) || 0);
+  if (answers === "settled") {
+    const place = shifted(level, 0, (held && pushed?.y) || 0);
+    const beside = slid(place, near, gap, "right", shell);
+    if (beside) return beside;
+  }
+  if (held) return packed(level);
   const first = packed(level);
   if (first.top === level.top) return first;
   const below = coverIn({ top: level.top, bottom: first.bottom });
@@ -213,8 +237,6 @@ export function placeRailRow(
   }
   const top = highest();
   const over = coverIn({ top, bottom: level.bottom });
-  const near: Blocked = (seat) =>
-    occupied.hit({ ...seat, top: seat.top - gap, bottom: seat.bottom + gap });
   const above = [level, ...columns]
     .map((from) => ({ from, seat: slid(from, near, gap, "up", top) }))
     .flatMap(({ from, seat }) =>
@@ -250,15 +272,26 @@ export function arrivals<K>(
 // The order rows take their places in, each yielding to those before it. A row the user
 // holds (`held`: under the pointer, with focus in it, or with its thread card open) comes
 // first, so no row pushes it out from under the press or moves the card it opened. Then
-// by the pass each came at, the earliest first (`came`), so a row that has just come
-// takes the room those already there leave rather than moving them: news moves nothing
-// already seated. Then from the top, which is how rows that came together, as a page's
-// do at load, take their places.
+// the rows whose press answers a question (`answers`), as a suggestion's Accept and
+// Reject do, from the top whenever each came: one pushed down beside another change is
+// pressed for that change, while a comment's marker pushed down still opens on the words
+// it quotes. Then what settled ones leave, the one the user holds first. A decided
+// change's Undo is held as soon as it is pressed for, and its words may have gone, which
+// brings the next change up level with it, so holding it doesn't put it before a pair
+// still waiting. Then the rest by the pass each came at, the earliest first (`came`), so a
+// row that has just come takes the room those already there leave rather than moving
+// them. Then from the top, which is how rows that came together, as a page's do at load,
+// take their places.
+const seatingRank = ({ held, answers }: Row) => {
+  if (answers === "settled") return held ? 2 : 3;
+  if (held) return 0;
+  return answers ? 1 : 4;
+};
 export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
   [...rows].sort(
     (a, b) =>
-      Number(Boolean(b.held)) - Number(Boolean(a.held)) ||
-      (a.came ?? 0) - (b.came ?? 0) ||
+      seatingRank(a) - seatingRank(b) ||
+      (a.answers ? 0 : (a.came ?? 0) - (b.came ?? 0)) ||
       a.rect.top - b.rect.top,
   );
 
@@ -479,7 +512,8 @@ export function candidatesBy(
 //
 // A held pin keeps the rect it holds: unfolding its options widens it, and a seat taken
 // again at that width could move the control the user is pressing. It is seated first,
-// so no other pin takes its room. A held seat that no longer fits the current bounds is
+// so no other pin takes its room, but for a decided change's Undo, which is seated again
+// where a pair still waiting has taken it (`inSeatingOrder`). A held seat that no longer fits the current bounds is
 // seated again, so narrowing a window keeps its controls reachable.
 //
 // A pin that finds no clear seat for its resting face stands folded where it can fold:
@@ -555,7 +589,7 @@ export function placeRow(
       ? pin.held.right - (posture.seats.home.right - posture.seats.home.left)
       : pin.held.left,
   };
-  let rect = held && inside(held, posture.bounds) ? held : null;
+  let rect = held && inside(held, posture.bounds) && !occupied.hit(held) ? held : null;
   const avoiding = blocking(pin.cover);
   const pressed = blocking(pin.controls);
   const cornerHit = (seats: SeatSet) =>
@@ -749,14 +783,13 @@ function leastCovering(
   return best;
 }
 
-// `seat` moved past each box `blocked` finds it overlapping, `left`, `up` or `down`, or
-// null once it passes `limit`: the left or top edge it may not cross, or the bottom it
-// may not.
+// `seat` moved past each box `blocked` finds it overlapping, `left`, `right`, `up` or
+// `down`, or null once it passes `limit`: the edge on that side it may not cross.
 function slid(
   seat: Box,
   blocked: Blocked,
   gap: number,
-  way: "left" | "up" | "down",
+  way: "left" | "right" | "up" | "down",
   limit: number,
 ) {
   let rect = seat;
@@ -766,15 +799,17 @@ function slid(
     rect =
       way === "left"
         ? { ...rect, left: hit.left - gap - width, right: hit.left - gap }
-        : way === "up"
-          ? { ...rect, top: hit.top - gap - height, bottom: hit.top - gap }
-          : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
+        : way === "right"
+          ? { ...rect, left: hit.right + gap, right: hit.right + gap + width }
+          : way === "up"
+            ? { ...rect, top: hit.top - gap - height, bottom: hit.top - gap }
+            : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
     if (
       way === "left"
         ? rect.left < limit
         : way === "up"
           ? rect.top < limit
-          : rect.bottom > limit
+          : (way === "right" ? rect.right : rect.bottom) > limit
     )
       return null;
   }

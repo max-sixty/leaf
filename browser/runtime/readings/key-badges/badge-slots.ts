@@ -20,7 +20,7 @@
    styles; one its placement found no room for stands hidden. The view, the measuring
    and the placing all run in the microtasks of the task that changed the reading, so
    a chip stands where it belongs in the frame that first shows it. */
-import { Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Html, Schema, UiAtom } from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { drawStands, type paintHomes } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";

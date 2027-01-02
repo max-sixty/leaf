@@ -19,7 +19,7 @@ import {
   Schema,
   UiAtom,
   type Html,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";

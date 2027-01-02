@@ -5,6 +5,7 @@ import { Component, Schema } from "/vendor/effect-ui.js";
 
 const FilterItem = Schema.Struct({
   key: Schema.String,
+  id: Schema.optional(Schema.String),
   selected: Schema.optional(Schema.Boolean),
   attrs: Schema.Record(Schema.String, Schema.String),
   text: Schema.String,

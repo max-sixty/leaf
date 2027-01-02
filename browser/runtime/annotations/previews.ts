@@ -34,7 +34,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { contents, listenEvents, objectRef } from "../lib/effect-helpers.js";
 import { LEAVE, LINK_PREVIEW, REST, TOOLTIP_GAP } from "../shared/tooltip.js";

@@ -2218,7 +2218,10 @@ test("a comment on a picture says which picture it is on", async ({ page, serve 
         <figure class="named">${picture('role="img" aria-label="Residuals"')}</figure>
         <figure class="caption">${picture()}<figcaption>Rentals</figcaption></figure>
         <figure class="pair">${picture('aria-label="Before"')}${picture('aria-label="After"')}
-          <figcaption>Option cards</figcaption></figure></section>`,
+          <figcaption>Option cards</figcaption></figure>
+        <figure class="tick"><svg viewBox="0 0 300 90" width="300" height="90">
+          <text x="20" y="60" font-size="40">1</text></svg>
+          <figcaption>Figure 1: rentals</figcaption></figure></section>`,
     ),
   );
   for (const [at, label] of [
@@ -2247,4 +2250,7 @@ test("a comment on a picture says which picture it is on", async ({ page, serve 
         label,
       ]);
     }
+  // A mark keeps its own name where the picture's only holds its letters.
+  await page.locator(".tick text").click({ modifiers: ["Alt"] });
+  await expect(page.locator(FIELD)).toHaveAttribute("aria-label", /^Comment on 1 · /);
 });

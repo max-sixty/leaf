@@ -898,7 +898,10 @@ test("a comment on a control a widget drew says which one, the last the user poi
   serve,
 }) => {
   const served = await serve(
-    leafPage("Rota", '<h1 id="t">Rota</h1><lf-rota id="rota"></lf-rota>'),
+    leafPage(
+      "Rota",
+      '<h1 id="t">Rota</h1><lf-rota id="rota" style="display:block;padding:20px"></lf-rota>',
+    ),
     {
       files: widgetFiles(
         "lf-rota",
@@ -909,10 +912,15 @@ test("a comment on a control a widget drew says which one, the last the user poi
   );
   await openPage(page, served.baseUrl);
   await altClick(page.getByRole("button", { name: "Amara" }));
-  await openCompactComment(page, "New here");
+  const field = await openCompactComment(page, "New here");
+  await page.keyboard.press("Escape");
+  // A press on the widget that lands on none of them leaves the comment on the first.
+  await page.locator("#rota").click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
+  await openCompactComment(page);
+  await expect(field).toHaveAttribute("aria-label", /Amara/);
   await page.keyboard.press("Escape");
   await altClick(page.getByRole("button", { name: "Dev" }));
-  const field = await openCompactComment(page);
+  await openCompactComment(page);
   await expect(field).toHaveJSProperty("value", "New here");
   await expect(field).toHaveAttribute("aria-label", /Dev/);
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));

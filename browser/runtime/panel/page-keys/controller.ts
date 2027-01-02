@@ -37,7 +37,7 @@
    A control pressed there stays theirs (dom/focus.js, `pressedAt`), so a widget's
    keys go on working after a click on its button, as they do where the browser gave the
    button no focus outside a panel, until a key finds it scrolled out of sight. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect.js";
 import { handKey } from "../../base/field-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";

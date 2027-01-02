@@ -7,6 +7,7 @@
  * state (`SESSION_STATE`) decode timestamps directly to `DateTime.Utc`.
  */
 import { Schema } from "effect";
+import { ServedCall } from "../records/served-readings";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord, tolerantOptional } from "../storage/records";
@@ -196,7 +197,21 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord({
  * from another Leaf version falls back to `undefined` instead of discarding the
  * rest of the state.
  */
+/** The call that waits for the user in the agent's own window: one a dialog asks about, or
+ *  one the harness refused in `refused_turn`. */
+const HeldCallSchema = Schema.Struct({
+  call: ServedCall,
+  refused_turn: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+export type HeldCall = typeof HeldCallSchema.Type;
+
 const SessionStateSchema = Schema.Struct({
+  /** The last two calls dialogs asked about, and when (`askedCall` in `presence.ts`). */
+  asks: tolerantOptional(
+    Schema.Array(Schema.Struct({ at: AwareDateTimeUtc, call: ServedCall })),
+  ),
+  /** The last call the harness refused. */
+  refused: tolerantOptional(HeldCallSchema),
   hooksRan: tolerantOptional(Schema.Boolean),
   hookRoot: tolerantOptional(Schema.String),
   pointed: tolerantOptional(PointedPagesSchema),
@@ -250,18 +265,6 @@ const LiveTurnSchema = Schema.Struct({
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 
-const BridgeAddressRecordSchema = Schema.Struct({
-  port: Schema.Int,
-  token: Schema.NonEmptyString,
-  pid: Schema.Int,
-});
-
-export const BRIDGE_ADDRESS = defineRecord({
-  kind: "bridge",
-  schema: BridgeAddressRecordSchema,
-  mode: 0o600,
-});
-
 const BridgeSessionRecordSchema = Schema.Struct({
   id: Schema.NonEmptyString,
   owner: SessionOwnerSchema,
@@ -310,6 +313,9 @@ export const DeliveryReadResultSchema = Schema.Struct({
   }),
   cut_short: Schema.optional(Schema.String).annotateKey({
     description: "recovery command when a harness truncates long output",
+  }),
+  handling: Schema.Record(Schema.String, Schema.String).annotateKey({
+    description: "the clauses that say how to answer, by the ids events name them with",
   }),
   batches: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description: "per-page delivery batches as they now stand",

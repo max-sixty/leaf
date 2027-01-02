@@ -163,21 +163,29 @@ import {
 // The thread as the registry reads it, one member for each thread
 // ---------------------------------------------------------------------------
 
-// The words the thread is about, which follow the page and where placement puts them
-// as well as the thread.
-const quoteAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
+// The words the thread is about, as the card on a surface quotes them: they follow the
+// page and where placement puts them as well as the thread. While the card draws an older
+// reading than the thread's, as one holding news back does, the quote stays as it drew it,
+// so an answer that moves the thread shows its quote with the answer and moves nothing
+// under the user's press before.
+const quoteAtom = Atom.family(([surface, key]: readonly [string, string]) =>
+  Atom.make((get): ReturnType<typeof quoteReading> => {
     const record = get(threadRecordAtom(key));
-    return record ? quoteReading(get, record) : null;
+    if (!record) return null;
+    const shown = shownIn(get(placesAtom(key)), surface);
+    const drawn = get.self<ReturnType<typeof quoteReading>>();
+    return shown && shown.source !== record && Option.isSome(drawn)
+      ? drawn.value
+      : quoteReading(get, record);
   }).pipe(Atom.withEquality(Equal.equals)),
 );
-// What a card draws its thread from: its reading and quote.
+const CardQuote = UiAtom.family(quoteAtom, { name: "ThreadCardQuote" });
+// What a card draws its thread from.
 const sourceAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return {
       reading: get(threadReadingAtom(key)),
-      quote: get(quoteAtom(key)),
       // The question the user in a card standing apart from the words is in: the one
       // the thread asks, else the open one holding the place it is about (thread-keys.ts).
       held: threadQuestion(get, record),
@@ -912,6 +920,10 @@ const ThreadCardNoDeps = Html.component({
   events: ThreadCardEvents,
   reads: {
     source: { provider: CardSource, select: (_model, props) => props.thread },
+    quote: {
+      provider: CardQuote,
+      select: (_model, props) => [props.surface, props.thread] as const,
+    },
     places: {
       provider: ThreadPlaces,
       select: (_model, props) => props.thread,
@@ -1019,7 +1031,7 @@ const ThreadCardNoDeps = Html.component({
     const apart = surface === PANEL;
     const scope = `thread.${h.id("keys")}`;
     const messages = apart ? PANEL_MESSAGES_SCOPE : `${scope}.messages`;
-    const quote = source.quote;
+    const quote = h.reads.quote;
     const resolution =
       apart || h.props.resolves === false ? null : resolutionProps(drawn);
     const line = h.props.line ?? null;

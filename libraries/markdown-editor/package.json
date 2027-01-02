@@ -1,6 +1,6 @@
 {
   "name": "codemirror-markdown-editor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A CodeMirror 6 extension that draws Markdown as it reads, and shows the syntax where the caret is",
   "keywords": [
     "codemirror",

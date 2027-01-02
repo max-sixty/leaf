@@ -1835,7 +1835,7 @@ exec "${process.execPath}" -e '
           yield* Effect.scoped(
             Effect.gen(function* () {
               const locks = yield* FileLock;
-              yield* locks.supersede(leasePath, String(KERNEL_PROTOCOL));
+              yield* locks.supersede(leasePath, KERNEL_PROTOCOL);
               expect(yield* leaf.waitIsLive(sessionId)).toBe(true);
               expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
             }).pipe(Effect.provide(FileLock.layer)),

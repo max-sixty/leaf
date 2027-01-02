@@ -54,6 +54,7 @@ describe("render/readings", () => {
 
       return {
         overflow: 0,
+        controls: true,
         misplaced: spill
           ? [
               {
@@ -114,6 +115,7 @@ describe("render/readings", () => {
 
   it("names page-scrolls widest overflowing elements only when present", () => {
     const empty: Omit<GeometryReading, "overflow"> = {
+      controls: true,
       misplaced: [],
       contained: [],
       clipped: [],
@@ -169,6 +171,7 @@ describe("render/readings", () => {
     ];
     const empty: Omit<GeometryReading, "arrangement"> = {
       overflow: 0,
+      controls: true,
       misplaced: [],
       contained: [],
       clipped: [],

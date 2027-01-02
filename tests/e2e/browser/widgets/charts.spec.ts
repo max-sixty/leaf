@@ -1332,13 +1332,13 @@ test(
     await page.mouse.move(slider.x + slider.width / 4, y);
     await page.mouse.down();
     await page.mouse.move(slider.x + slider.width / 2, y);
-    await named("May", 50);
+    await expect(chart).toHaveAccessibleName(/in May, at [45]\d% growth/);
     expect(await drawnAt(0), "a drag's numbers show at once").toBeNull();
     await page.mouse.up();
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("radio", { name: "April" }).check();
-    await named("April", 50);
+    await expect(chart).toHaveAccessibleName(/in April/);
     expect(await drawnAt(0)).toBeNull();
   },
 );

@@ -365,7 +365,7 @@ test("Keys runs cleanly on TestGlobalEvents across taking, repeat, pending, prev
       }),
   ));
 
-test("the keyboard's listener stops immediate propagation to later document listeners", async (t) => {
+test("live BrowserHost TakingListener stops immediate propagation to later document listeners", async (t) => {
   const pageHeard = [];
   const ran = await drawn(t, () => [row("page.pick", ["2"])]);
   const pageListener = (event) => {

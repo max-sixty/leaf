@@ -21,7 +21,7 @@
 export const HOLD = "lf-hold";
 
 // Starts a hold on `host` (`HOLD`) and returns what ends it.
-export function hold(host: EventTarget): () => void {
+export function holdRevisions(host: EventTarget): () => void {
   const { promise, resolve } = Promise.withResolvers<void>();
   host.dispatchEvent(
     Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {

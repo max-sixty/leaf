@@ -55,7 +55,7 @@
 
 import { describeFailure } from "../lib/exception.js";
 import { labelWords } from "../lib/text-format.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { answersShows } from "../base/ui-marks.js";
 import { registry } from "./registry.js";
 
@@ -145,10 +145,10 @@ function checkedPart(source: Element, part: VisualPart, number: string | number)
   const surface = part.surface ?? element;
   if (typeof id !== "string" || !id || /\s/.test(id))
     throw new TypeError(`Visual part ${number} has no single-token id`);
-  if (!(element instanceof Element) || element === source || !under(element, source))
+  if (!(element instanceof Element) || element === source || !isWithin(element, source))
     throw new TypeError(`Visual part ${id} has no descendant Element`);
   if (!label) throw new TypeError(`Visual part ${id} has no label`);
-  if (!(surface instanceof Element) || !under(surface, element))
+  if (!(surface instanceof Element) || !isWithin(surface, element))
     throw new TypeError(`Visual part ${id} has no descendant Element surface`);
   return { id, element, label, surface };
 }

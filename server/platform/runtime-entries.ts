@@ -33,7 +33,8 @@ export const runtimeEntries = [
   OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",
-  // Loaded by `server/pages/static-export.js` via `leaf:/runtime/shared/copied-controls.js`.
+  // Loaded by `server/pages/static-export.js`, as `leaf:/runtime/shared/…`.
+  "runtime/shared/clock-time.js",
   "runtime/shared/copied-controls.js",
   ...publicRuntimeEntries,
   "runtime/check-api.js",

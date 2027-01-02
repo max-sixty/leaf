@@ -229,12 +229,6 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `${invalidRecordPrefix(v)}${(v["strangers"] as ReadonlyArray<string>).join(", ")} name no member of ${formatQuoted(String(v["widget"]))}`,
   },
-  "stale-move": {
-    keeps: GUARANTEES.asSeen,
-    person: "The page changed while I moved this; move it again",
-    say: (_at, v) =>
-      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} authors ${formatQuoted(String(v["container"]))} differently`,
-  },
   "stale-decision": {
     keeps: GUARANTEES.asSeen,
     person: "The agent has rewritten this; try again on the latest version",

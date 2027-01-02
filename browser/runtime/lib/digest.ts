@@ -5,7 +5,7 @@
    since. It is the first 16 hex digits of the MD5 of the value's JSON, an output Effect
    documents as stable enough to store. Hashing costs in proportion to the value, so
    take a digest as the value arrives rather than in a `view`. */
-import { Digest, Hex } from "/vendor/effect-ui.js";
+import { Digest, Hex } from "/vendor/effect.js";
 
 const utf8 = new TextEncoder();
 

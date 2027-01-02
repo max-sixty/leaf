@@ -50,7 +50,6 @@ import {
   checkoutProvenance,
   claimFromEnv,
   createPage,
-  hook,
   withEnv,
   Workspace,
 } from "./test-helpers";
@@ -872,46 +871,6 @@ withClaudeCode("agents/claude-code-module", (it) => {
       ]);
       yield* expectEmpty(cc.diagnostics);
     }),
-  );
-
-  it.effect(
-    "a dialog's call is named until it runs, is denied or ends, by its id",
-    () =>
-      Effect.gen(function* () {
-        const { cc } = yield* withHeldPage("asks");
-        const named = (purpose: string | null) =>
-          Sessions.use((sessions) => sessions.readState(cc.session)).pipe(
-            Effect.map((record) => record?.asks?.[0]?.call.purpose ?? null),
-            Effect.repeat({ until: (now) => now === purpose }),
-          );
-        const asks = Effect.fnUntraced(function* (
-          id: string,
-          purpose: string,
-          agent?: string,
-        ) {
-          const [tool, input] = [
-            "Bash",
-            { command: `echo ${purpose}`, description: purpose },
-          ];
-          const check = { tool, input, decision: "ask", tool_use_id: id };
-          yield* cc.emit("tool.check", agent ? { ...check, agentId: agent } : check);
-          const payload = { tool_name: tool, tool_input: input, agent_id: agent };
-          yield* hook("claude-code", "PermissionRequest", cc.session, payload);
-        });
-        // Two at once show one at a time, the older first, whichever agent made them.
-        yield* asks("a", "Push it");
-        yield* asks("b", "Count them", "agent-1");
-        yield* named("Push it");
-        yield* cc.emit("tool.run", call("echo other", "c"));
-        yield* cc.emit("tool.run", call("", "a"));
-        yield* named("Count them");
-        yield* cc.emit("tool.call", call("", "b", { agentId: "agent-1", deny: "no" }));
-        yield* named(null);
-        yield* asks("d", "Push it");
-        yield* named("Push it");
-        yield* cc.emit("tool.call", call("", "d", { isError: true }));
-        yield* named(null);
-      }),
   );
 
   it.effect("a turn ends under its own prompt before the prompt queued behind it", () =>

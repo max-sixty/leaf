@@ -175,17 +175,6 @@ declare module "claude-code" {
     readonly [field: string]: unknown;
   }
 
-  export interface ToolCheckEvent {
-    readonly agentId?: string;
-    readonly tool: string;
-    readonly tool_use_id?: string;
-    readonly input: unknown;
-  }
-
-  export interface ToolCheckResult {
-    readonly decision: "allow" | "ask" | "deny";
-  }
-
   export interface ToolCallResult {
     readonly deny?: unknown;
     readonly context?: ReadonlyArray<string>;
@@ -265,20 +254,12 @@ declare module "claude-code" {
       ) => Promise<ToolCallResult> | ToolCallResult,
     ): unknown;
     (
-      event: "tool.call" | "tool.run",
+      event: "tool.call",
       handler: (
         $: EngineInterface,
         e: ToolCallEvent,
         next: HookNext<ToolCallEvent, ToolCallResult>,
       ) => Promise<ToolCallResult> | ToolCallResult,
-    ): unknown;
-    (
-      event: "tool.check",
-      handler: (
-        $: EngineInterface,
-        e: ToolCheckEvent,
-        next: HookNext<ToolCheckEvent, ToolCheckResult>,
-      ) => Promise<ToolCheckResult> | ToolCheckResult,
     ): unknown;
     (
       event: "turn.start",

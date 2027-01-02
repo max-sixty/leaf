@@ -31,6 +31,7 @@ import {
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError, RecordCorruptError } from "../platform/refusals";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { providing } from "../platform/util";
 import {
   type PresenceReading,
@@ -71,6 +72,7 @@ import type {
   NudgeBackoff,
   ResolvedClaim,
   SessionLifecycle,
+  SessionState,
 } from "./schemas";
 import {
   Sessions,
@@ -294,6 +296,25 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
  */
 const wakeFailed = (wake: NudgeBackoff | undefined, ending: string): boolean =>
   wake !== undefined && wake.ending === ending && wake.attempts > 0;
+
+/**
+ * The call an open dialog asks about. Claude Code dates a dialog as it opens, and only then
+ * runs the hook that says its call, so one said earlier belongs to a dialog that is over, or
+ * this dialog asks something else. Where two subagents ask at once it runs the hook for both
+ * and keeps the first's date for the second dialog, so neither is named (measured at
+ * 2.1.358).
+ */
+export const askedCall = (
+  live: LiveTurn | null,
+  state: SessionState | null | undefined,
+): HeldCall | null => {
+  if (live?.state !== "awaiting_user") return null;
+  const opened = parseRfc3339DateTime(live.since);
+  const [ask, another] = (state?.asks ?? []).filter(({ at }) =>
+    Option.exists(opened, (since) => DateTime.isGreaterThanOrEqualTo(at, since)),
+  );
+  return ask && !another ? { call: ask.call } : null;
+};
 
 /** Stable 8-hex fingerprint of the facts a page is served. */
 export const presenceFingerprint = (facts: ServedFacts): string =>
@@ -594,7 +615,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             { concurrency: "unbounded" },
           );
 
-        const ask = sessionState?.asks?.[0];
         const wake =
           active !== null && active.session !== null
             ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
@@ -616,7 +636,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
           doing,
-          held: ask ? { call: ask.call } : (sessionState?.refused ?? null),
+          held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),
           session_open: open,

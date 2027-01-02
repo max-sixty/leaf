@@ -199,17 +199,16 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord({
  */
 /** The call that waits for the user in the agent's own window: one a dialog asks about, or
  *  one the harness refused in `refused_turn`. */
-export const HeldCallSchema = Schema.Struct({
+const HeldCallSchema = Schema.Struct({
   call: ServedCall,
   refused_turn: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HeldCall = typeof HeldCallSchema.Type;
 
 const SessionStateSchema = Schema.Struct({
-  /** The calls dialogs ask about, oldest first as the harness shows them, each until it is
-   *  settled, by a digest of its agent, tool and input, which can hold a token. */
+  /** The last two calls dialogs asked about, and when (`askedCall` in `presence.ts`). */
   asks: tolerantOptional(
-    Schema.Array(Schema.Struct({ key: Schema.String, call: ServedCall })),
+    Schema.Array(Schema.Struct({ at: AwareDateTimeUtc, call: ServedCall })),
   ),
   /** The last call the harness refused. */
   refused: tolerantOptional(HeldCallSchema),

@@ -17,6 +17,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
   a shadow tree of its own.
+- **Chrome and Edge on a Mac.** A quote in Arabic is drawn slanted, and so is one in
+  Chinese, Japanese or Korean where the page doesn't name its language.
 - **Firefox.** A paragraph can end on a single word. Comment boxes have no dictation. A
   thread card opened by a click shows no focus ring when you carry on by keyboard. In a
   scaled slide, pins and cards trail the words during a scroll and catch up as it ends.
@@ -461,6 +463,15 @@ slider's focus ring is square there and rounded in Chromium and WebKit (`control
 "Face: Field"). Left as it is, since rounding it takes drawing the whole slider. Recheck:
 focus an `<input type="range">` with an outline and a 6px `border-radius`; the gap closes
 once the outline's corners are round.
+
+### Slanted type in Chrome on a Mac
+
+Chrome on a Mac ignores `font-synthesis-style: none` for Arabic, and for Chinese,
+Japanese and Korean in an element with no `lang`. So a quote or a code caption in them is
+drawn slanted, though their type has no italic. Left as it is, since the words stay
+readable. Chrome on Linux draws them upright. Seen on January 2, 2027. Recheck in Chrome
+on a Mac: draw قال المدير in an italic `<p>` with `font-synthesis-style: none`, beside one
+with `font-style: normal`. The gap closes once the two look the same.
 
 ### Pretty line breaking in Firefox
 

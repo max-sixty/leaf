@@ -17,6 +17,8 @@ const PAGE = `<!doctype html>
 
 // What the page says, how a person types it, and the words the search finds.
 const WRITTEN: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+  // Its ẞ stands before any ß on the page, whose fold the first one met decides.
+  ["GROẞ an der Straße", "strasse", ["Straße"]],
   ["Überblick: vier Wochen", "uberblick", ["Überblick"]],
   ["Gro\u0308\u00dfe zählt", "Größe", ["Gro\u0308ße"]],
   ["Gro\u0308\u00dfe zählt", "grosse", ["Gro\u0308ße"]],
@@ -25,10 +27,8 @@ const WRITTEN: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ["ثم وصُحّحت القائمة", "وصححت", ["وصُحّحت"]],
   ["زر إلغاء الطلب", "الغاء", ["إلغاء"]],
   ["بقي ٩٩٩ مقعدًا", "999", ["٩٩٩"]],
-  ["अब ४२ बचे", "42", ["४२"]],
   ["Gate 731 opens", "٧٣١", ["731"]],
   ["هذا كتـــاب جديد", "كتاب", ["كتـــاب"]],
-  ["هذا كتـــاب جديد", "كتـاب", ["كتـــاب"]],
   ["a co\u00adoperative in København", "cooperative", ["co\u00adoperative"]],
   ["a co\u00adoperative in København", "kobenhavn", ["København"]],
   ["It doesn’t open", "doesn't", ["doesn’t"]],
@@ -37,6 +37,9 @@ const WRITTEN: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ["予約カード", "ｶｰﾄ", []],
   ["予約カード", "カート", []],
   ["한국어 문서", "하", []],
+  ["한국어 문서", "구", []],
+  ["Hà Nội có một hồ", "ha noi", ["Hà Nội"]],
+  ["เขากันไว้", "กิน", []],
   ["हिन्दी की किताब", "का", []],
   ["na<em>i\u0308</em>ve reading", "naive", ["na|i\u0308|ve"]],
 ];

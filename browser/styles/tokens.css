@@ -485,8 +485,9 @@
      sent message. */
   --lf-code-inline-size: 82%;
   /* Italic where the type has one. Beside it, and wherever else Leaf sets a person's own
-     words in italic, `font-synthesis-style: none` keeps the browser from slanting a
-     script whose type has none, such as Arabic, Chinese, Japanese or Korean. Leaf's own
+     words in italic, `font-synthesis-style: none` asks the browser not to slant a
+     script whose type has none, such as Arabic, Chinese, Japanese or Korean; Chrome on a
+     Mac slants some of them anyway (browser-support.md, "Slanted type"). Leaf's own
      words (base/voice.js) go without it: they are English, and their slant says who
      speaks even in a typeface with no italic. */
   --lf-quote-style: italic;

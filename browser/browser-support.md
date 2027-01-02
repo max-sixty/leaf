@@ -221,8 +221,9 @@ A sample opened with Expand gets its width by stretching across a column flex bo
 first press inside it dropped that width to an iframe's own 300px, so the release landed
 on something else and picked nothing. Stating the width ends it
 (`browser/styles/components/sample.css`, `.lf-sample-view:modal .lf-sample-frame`). Seen
-in Playwright's WebKit 2413 on January 1, 2027; a plain page with the same boxes keeps the
-width, so what sets it off isn't known. Recheck: take the width out and run
+in Playwright's WebKit 2413 on a Mac on January 1, 2027, and not in the same build on
+Linux; a plain page with the same boxes keeps the width, so what sets it off isn't known.
+Recheck on a Mac: take the width out and run
 `a press inside a full view sample leaves the sample its width` in WebKit.
 
 ### A press on a box anchored in nested scrollers, in WebKit

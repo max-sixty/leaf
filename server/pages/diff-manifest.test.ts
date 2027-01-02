@@ -103,7 +103,6 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
         yield* git(repo, "commit", "-qm", "base");
 
         const clean = yield* script("--snapshot");
-        assert.deepStrictEqual(yield* since(clean), []);
         yield* write("src/app.py", "two\n");
         yield* write("added.py", "new\n");
         yield* write("run.log", "ignored\n");

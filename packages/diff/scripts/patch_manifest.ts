@@ -7,11 +7,8 @@
  *     leaf package run diff patch_manifest.ts main... | leaf data set PAGE SOURCE --contract unified-diff
  *     gh pr diff 123 | leaf package run diff patch_manifest.ts | leaf data set PAGE SOURCE --contract unified-diff
  *
- * To show what a round of work changed, take a snapshot of the working tree before it and
- * one after, and give both ids. `snapshot` says what one holds.
- *
- *     leaf package run diff patch_manifest.ts --snapshot
- *     leaf package run diff patch_manifest.ts BEFORE AFTER | leaf data set PAGE SOURCE --contract unified-diff
+ * Given `--snapshot`, prints an id that `git diff` takes for the working tree as it stands
+ * (`snapshot`).
  *
  * It runs Git itself because a user's settings change what `git diff` prints, a pipe
  * included: `diff.external` (difftastic) prints no patch, `color.ui=always` colors its

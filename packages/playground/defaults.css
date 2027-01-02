@@ -1304,14 +1304,3 @@ lf-playground[controls] > .lf-playground-pictures {
     transform-origin: 0 0;
   }
 }
-.lf-playground-marks {
-  position: absolute;
-  inset: 0;
-
-  & svg {
-    display: block;
-  }
-  & .veil {
-    fill: color-mix(in srgb, var(--lf-card) 72%, transparent);
-  }
-}

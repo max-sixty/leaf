@@ -24,7 +24,6 @@ import { upFrom } from "../lib/composed-tree.js";
 import { holdingElement, isHTML, isElement, isSVG } from "../shared/shadow-tree.js";
 import {
   contentsRects,
-  DRAWING,
   draws,
   eachShownPart,
   elementBox,
@@ -1026,43 +1025,17 @@ function flushAt(box: Element, clips: ClipCache) {
     : "edge";
 }
 // How marks inside the edge of `box` are drawn: `open`, as brackets in a border image,
-// where nothing would hide one. CSS draws none on a table or its parts, and a drawing
-// covers its own, as does what a box holds (`coversEdge`). The image takes the place of
-// the box's border, so it says whether there is one above or below (`ruled`), or both
-// (`framed`).
+// where its border and padding keep what it holds off its top and foot, so nothing
+// covers the brackets' lips. CSS draws no border image on a table, or on its parts,
+// where their borders collapse.
 function insideAt(box: Element) {
   const style = getComputedStyle(box);
-  if (
-    style.display.startsWith("table") ||
-    box.matches(DRAWING) ||
-    coversEdge(box, box.getBoundingClientRect())
-  )
-    return "inside";
-  const rules = [style.borderTopWidth, style.borderBottomWidth].filter(
-    (width) => Number.parseFloat(width) > 0,
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+  const clear = ["top", "bottom"].every(
+    (edge) =>
+      px(`border-${edge}-width`) + px(`padding-${edge}`) >= px("--lf-focus-ring-w"),
   );
-  return ["inside open", "inside open ruled", "inside open ruled framed"][
-    rules.length
-  ]!;
-}
-// A computed color that paints nothing.
-const CLEAR = /^rgba\(.*, 0\)$|\/ 0\)$/;
-// Whether `holder` holds a drawing, or a box with a ground of its own, that runs from side
-// to side of `edge`, the box a mark stands on, or from its top to its foot, as a board's
-// cards do in their column. A badge in its corner covers no bracket.
-function coversEdge(holder: Element, edge: DOMRect): boolean {
-  for (const child of holder.children) {
-    const style = getComputedStyle(child);
-    if (style.display !== "contents") {
-      const its = child.getBoundingClientRect();
-      const across = its.left < edge.left + 1 && its.right > edge.right - 1;
-      const down = its.top < edge.top + 1 && its.bottom > edge.bottom - 1;
-      if (!hasArea(its) || !(across || down)) continue;
-      if (child.matches(DRAWING) || !CLEAR.test(style.backgroundColor)) return true;
-    }
-    if (coversEdge(child, edge)) return true;
-  }
-  return false;
+  return clear && !style.display.startsWith("table") ? "inside open" : "inside";
 }
 // Whether `box` holds words, reading no further than the first.
 function holdsWords(box: Element) {

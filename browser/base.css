@@ -224,10 +224,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --lf-band-between {
-  syntax: "*";
-  inherits: false;
-}
 @property --lf-band-reach-left {
   syntax: "<length>";
   inherits: false;

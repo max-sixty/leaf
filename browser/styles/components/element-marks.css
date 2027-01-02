@@ -353,35 +353,24 @@
   }
   /* Inside the box the clip would cut the box's own ground with the band, and what is
      behind it would show from lip to lip as a pale line. So the mark is the outline
-     whole, or brackets in a border image on the box's edge where nothing would cover
+     whole, or brackets in a border image on the box's edge where the box has room for
      them there (`open`, dom/geometry.js, `insideAt`). The image takes the place of the
-     box's border while the mark shows. The aim's veil starts inside a border, so on a
-     `ruled` box the image carries it on between the lips, no deeper than the border of a
-     `framed` one, where it would tint the veil twice. A box that wears the ring of a
-     control focused in it keeps its outline. */
+     box's border while the mark shows. */
   &:where([data-lf-flush~="inside"]) {
     clip-path: none;
     &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
       clip-path: inset(0);
     }
   }
-  &:where(
-    [data-lf-flush~="open"]:not(:has(:focus-visible, leaf-text:state(words-focused)))
-  ) {
+  &:where([data-lf-flush~="open"]) {
     outline-style: none !important;
     border-image: linear-gradient(
         to right,
         var(--lf-band-ink) 8px,
-        var(--lf-band-between, transparent) 8px calc(100% - 8px),
+        transparent 8px calc(100% - 8px),
         var(--lf-band-ink) calc(100% - 8px)
       )
       1 / var(--lf-band-w) !important;
-    &:where([data-lf-flush~="framed"]) {
-      border-image-width: 1 var(--lf-band-w) !important;
-    }
-    &:where([data-lf-aimed][data-lf-flush~="ruled"]) {
-      --lf-band-between: var(--lf-mark);
-    }
   }
 }
 /* Tier 1 — Here outranks every Tier 2 mark on a shared box: closed 2px solid `--lf-ok`. */
@@ -410,7 +399,9 @@
     )
 ) {
   outline: var(--lf-focus-ring);
+  outline-style: solid !important;
   outline-offset: var(--lf-band-gap);
+  border-image: none !important;
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
@@ -431,14 +422,16 @@
    color the comment will have. It is the one mark about a box that fills it, and only
    while the user aims, so it covers the ground a chosen or hovered box wears, and takes
    the place of any shadow of the box's own. WebKit draws no shadow on a table's rows and
-   row groups, so theirs is a background. */
+   row groups, so theirs is a background. So is that of a box whose brackets take the
+   place of its border (`open`, above), since a shadow inside the box starts within the
+   border and would leave it bare. */
 :where([data-lf-aimed]) {
   box-shadow:
     inset 0 0 0 100vmax var(--lf-mark),
     var(--lf-aim-veil-shift) 0 0
       calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark) !important;
 }
-:where(tr, thead, tbody, tfoot):where([data-lf-aimed]) {
+:where(tr, thead, tbody, tfoot, [data-lf-flush~="open"]):where([data-lf-aimed]) {
   background-image: linear-gradient(var(--lf-mark) 0 0) !important;
   box-shadow: none !important;
 }

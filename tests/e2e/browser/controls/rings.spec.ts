@@ -893,7 +893,7 @@ test(
 <div style="overflow: auto"><div id="covered"><p>Words on a ground that covers their box.</p></div></div>`;
     const head = `<style>
   #packed, #clipped, #covered p { margin: 0; background: black; color: transparent; }
-  #clipped { border: 1px solid black; }
+  #clipped { border: 1px solid black; padding: 4px; }
 </style>`;
     await openPage(page, (await serve(leafPage("Inside", body, { head }))).url);
     const ground = parseRgb(await tokenColor(page, "--lf-surface"));

@@ -353,6 +353,9 @@
     // two quoted lines, one line's marker element moves to the other and takes its `>`.
     (what, node) =>
       what === "children" && is(node, "div.cm-line, div.cm-line *") && inEditor(node),
+    // CodeMirror measures its type on a line of its own, put in and taken out at once,
+    // where no line in view is short plain text, as where a draft opens on a quote.
+    (what, node) => what === "children" && is(node, "div.cm-content") && inEditor(node),
     // CodeMirror's GutterElement.setMarkers restates its class as marker sets
     // change, including when the resulting gutter class remains the same.
     (what, node) => what === "class" && is(node, "div.cm-gutterElement"),

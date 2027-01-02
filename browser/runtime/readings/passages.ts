@@ -1174,15 +1174,27 @@ export function segmentsIn(range: AbstractRange) {
     first,
   );
   const past = segments[stop]?.node === endContainer ? stop + 1 : stop;
+  return clippedTo(range, segments.slice(first, past));
+}
+const clippedTo = (range: AbstractRange, segments: readonly Segment[]) => {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
   const covered = [];
-  for (const segment of segments.slice(first, past)) {
+  for (const segment of segments) {
     const { node } = segment;
     const start = node === startContainer ? startOffset : 0;
     const end = node === endContainer ? endOffset : segment.end;
     if (end > start) covered.push({ ...segment, start, end });
   }
   return covered;
-}
+};
+/** The segments of what `el` says that a range covers, which `linesFrom` reads as lines. */
+export const lineSegmentsIn = (range: Range, el: Element) =>
+  clippedTo(
+    range,
+    textNodesUnder(el, "says", null, "lines").filter(({ node }) =>
+      range.intersectsNode(node),
+    ),
+  );
 
 // Segments as prose — what a comment stores as its quote, and what a reading position
 // remembers. A space goes in wherever a block boundary falls between two segments, so a

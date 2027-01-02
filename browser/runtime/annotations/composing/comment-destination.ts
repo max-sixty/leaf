@@ -8,7 +8,8 @@
    thread leaves `c` on the page rather than hijacking it invisibly. Every destination is
    a box to write in and says so in the same sentence; the word is what varies. The thread
    the user is in is one place with its box wherever it is drawn, in the panel, a card or
-   a widget's outlet, so one reading answers for all of them.
+   a widget's outlet, so one reading answers for all of them. Words selected in its
+   messages are no target of their own: the reply quotes them (records/thread/landing.js).
 
    Where a widget is the chat the page's threads are read in (`chatNow`), the page's own
    box is the chat's: a comment on the page, or on that widget whole, is written there,

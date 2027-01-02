@@ -7,6 +7,11 @@
    out is the thread it belongs to whichever of them put the user in it. A box standing
    in no drawn thread has none to hand back to.
 
+   A key that lands the user in a thread's reply, as `c` and Enter do, carries the words
+   they selected in its messages into the reply as a Markdown quote after the words it
+   holds (`quoteSelected`), so the agent reads which words they mean. The reply's text
+   says it all: a second passage quoted adds to the first, and ⌘Z takes a quote out.
+
    Send leaves the box by that same way out, onto its thread (`landSent`), whichever
    box sent and whichever control sent it: a reply's box in a margin card, a seat or
    the floating panel's field, a first comment's box, the panel's, a seat's or a
@@ -26,6 +31,9 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
+import { holdsRange, pageRange } from "../../dom/native-selection.js";
+import { linesFrom } from "../../readings/segment-text.js";
+import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
 import { awaitAnswer } from "./reply-landing.js";
@@ -34,7 +42,8 @@ import { threadNamed, threadStateAtom } from "./state.js";
 import { focusThread, threadIn, threadReplyInput } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { messageScopes } from "./thread-keys.js";
-import { followDrawn } from "../../readings/passages.js";
+import { followDrawn, lineSegmentsIn } from "../../readings/passages.js";
+import type { InputField } from "../editor-sessions.js";
 
 type ReturnRoute = { target: Element; line: string };
 
@@ -103,6 +112,36 @@ export function landSent(node: Element) {
   awaitAnswer(back.target);
 }
 
+// The words selected in the messages of the thread whose reply `box` is, as a Markdown
+// quote, or "" where none are. Code keeps its marks, which keep Markdown from reading its
+// characters. Read before the box takes focus, which takes the selection.
+function quoteSelected(box: Element) {
+  const selection = getSelection();
+  if (!holdsRange(selection)) return "";
+  const range = pageRange(selection);
+  const thread = threadIn(range.startContainer) ?? threadIn(range.endContainer);
+  if (range.collapsed || !thread || threadReplyInput(thread) !== box) return "";
+  const covered = [...wholeThread(thread).querySelectorAll(MESSAGE_BODY)].map((body) =>
+    lineSegmentsIn(range, body),
+  );
+  let words = covered
+    .map((segments) => linesFrom(segments).replace(/^\s*\n|\s+$/g, ""))
+    .filter(Boolean)
+    .join("\n\n");
+  if (!words) return "";
+  // The one code element they all stand in, which an engine's range can start or end
+  // outside.
+  const [code, ...others] = new Set(
+    covered
+      .flat()
+      .filter(({ node, start, end }) => node.data.slice(start, end).trim())
+      .map(({ node }) => node.parentElement!.closest("pre, :not(pre) > code")),
+  );
+  if (code && !others.length)
+    words = code.matches("pre") ? `\`\`\`\n${words}\n\`\`\`` : `\`${words}\``;
+  return words.replace(/^/gm, "> ");
+}
+
 // A box a presentation declares as its thread's reply may stand outside the thread
 // (selectors.js, `threadPart`), so landing in one asks for the box alone.
 export function landInThread(box: Element | null) {
@@ -112,8 +151,14 @@ export function landInThread(box: Element | null) {
   // the reader put it (readings/landing-scroll.js, `alreadyShown`), the transcript inside a
   // margin card included.
   bringBackSurfaceOf(box);
+  const quote = quoteSelected(box);
   focusDestination(box, "move");
   beginReplyAt(box);
+  if (quote) {
+    const field = box as InputField;
+    const words = field.value.trimEnd();
+    field.edit(`${words && `${words}\n\n`}${quote}\n\n`);
+  }
   scrollIntoView(box, { block: "nearest" });
   return true;
 }

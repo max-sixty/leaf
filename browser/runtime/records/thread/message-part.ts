@@ -112,6 +112,7 @@ const measureParts = (
     by,
     reading,
     against: drawn,
+    from: drawn,
     change,
     measure: {
       moves: Boolean(change && partsMove(parts, change)),

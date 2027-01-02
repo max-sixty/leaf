@@ -1339,6 +1339,7 @@ const placesOf = async () => {
         by,
         reading: now,
         against,
+        from: against,
         change: against && threadChange(against, now),
         measure,
       },
@@ -1434,6 +1435,7 @@ test("a hold survives a move between places", async () => {
       by: "panel",
       reading: edited,
       against: held,
+      from: held,
       change: null,
       measure: { ...MOVES, moves: false },
     },
@@ -1691,6 +1693,48 @@ test("news answers what the agent owes the thread or the user's last words", asy
   assert.equal(answers(said, said, { next_actor: null }), true);
   // Undo removes the interjection while work on the original question continues.
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
+});
+
+test("an answer stands apart from the changes that came with it", async () => {
+  const { reading, shownIn, measured } = await placesOf();
+  const { answerApart } = await import("/runtime/records/thread/deferred-updates.js");
+  const asked = agent("asked", {
+    seq: 3,
+    parent: "opening",
+    author: "user",
+    text: "When?",
+  });
+  const reply = agent("reply", { seq: 5, parent: "opening", text: "Thursday." });
+  const drawn = shownIn(
+    measured(EMPTY_PLACES, "margin", reading("Ready.", [asked])),
+    "margin",
+  );
+  const words = ({ messages }) => messages.map(({ body }) => body.plainText.trim());
+  const summaries = [
+    {
+      id: "fold",
+      author: "agent",
+      seq: 4,
+      ts: "2026-03-01T12:00:00Z",
+      text: "It is ready.",
+      covers: ["opening", "answer"],
+    },
+  ];
+  const both = answerApart(
+    drawn,
+    reading("Ready.", [asked, reply], { summaries }),
+    "Codex",
+  );
+  assert.deepEqual(words(both.shown), ["Ship it?", "Ready.", "When?", "Thursday."]);
+  assert.equal(both.change.answers, true);
+  assert.deepEqual(both.shown.summaries, []);
+  assert.equal(both.rest.news.summaries, 1, "the summary waits by itself");
+  assert.equal(both.rest.news.replies, 0);
+  assert.equal(answerApart(drawn, reading("Ready.", [asked, reply]), "Codex"), null);
+  assert.equal(
+    answerApart(drawn, reading("Ready.", [asked], { summaries }), "Codex"),
+    null,
+  );
 });
 
 test("a step ended by one the page never drew goes with the answer", async () => {

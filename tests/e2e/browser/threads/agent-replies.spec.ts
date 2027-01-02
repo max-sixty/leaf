@@ -44,6 +44,7 @@ import {
   panelThread,
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
+  summarizeThread,
   THREAD_DIFF_PAGE,
 } from "./support.ts";
 import { shiftsJudged } from "./shifts.ts";
@@ -159,6 +160,90 @@ test("a new step shows at once in the thread being written in (scrolls)", async 
 
 test.describe("agent replies", () => {
   test.use({ watchShifts: false });
+
+  // The user's second message moves up as the step above it goes.
+  test(
+    "an answer shows to the user waiting for it, whatever came with it",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const root = "r0000000";
+      const said = Array.from({ length: 9 }, (_, i) => `m000000${i}`);
+      const served = await serve(PANEL_PAGE, {
+        events: [
+          {
+            kind: "comment",
+            author: "user",
+            id: root,
+            text: "Record the release",
+            anchor: { element: "h-how" },
+          },
+          ...said.map((id, i) => ({
+            kind: "reply" as const,
+            ...(i % 2
+              ? { author: "user" as const }
+              : { author: "agent" as const, agent: "Codex" }),
+            id,
+            parent: root,
+            text: "The notes name each change that people will see, in a line each.",
+          })),
+        ],
+      });
+      const say = await served.claimForCodex();
+      await openPage(page, served.url);
+      const thread = await openMarginCard(page, root, "h-how");
+      const transcript = thread.locator(".lf-thread-transcript");
+      const news = thread.locator(".lf-thread-news");
+      const line = thread.locator(".lf-thread-working");
+      const ask = async (text: string) => {
+        await writeField(thread.locator("leaf-text").first(), text);
+        await sending(page, "asking in the card", () =>
+          page.keyboard.press("ControlOrMeta+Enter"),
+        );
+        await expect(thread.getByText(text)).toBeVisible();
+        await told(page);
+        const sent = (event: ServedEvent) =>
+          event.kind === "reply" && event.author === "user";
+        return String((await served.readEvents()).findLast(sent)!.id);
+      };
+      const work = async (responds: string) => {
+        await say({ responds }, "Looking it up", { progress: true });
+        await told(page);
+        await expect(line).toBeVisible();
+      };
+      const answered = async (text: string) => {
+        await told(page);
+        await expect(thread.getByText(text)).toBeInViewport();
+        await expect(line).toHaveCount(0);
+      };
+
+      await test.step("a second message sent while the first is worked on", async () => {
+        await work(await ask("What did the venue cost?"));
+        await say({ responds: await ask("And who booked it?") }, "£185, by Ana.");
+        await answered("£185, by Ana.");
+        await expect(news).toHaveCount(0);
+      });
+
+      await test.step("a summary, while the user reads an older message", async () => {
+        const responds = await ask("Is the hall free in June?");
+        await work(responds);
+        const read = byEvent(thread, said[2]!);
+        await transcript.hover();
+        const { y } = (await read.boundingBox())!;
+        await page.mouse.wheel(0, y - (await transcript.boundingBox())!.y - 40);
+        await expect(read).toBeInViewport();
+        await rendered(page);
+        const resting = await read.boundingBox();
+        await summarizeThread(served, said[0]!, said.at(-1)!, "Short notes.", "Notes");
+        await say({ responds }, "Only the first week.");
+        await told(page);
+        await expect(news).toHaveText("1 new");
+        await rendered(page);
+        expect(await read.boundingBox()).toEqual(resting);
+        await page.mouse.wheel(0, 9999);
+        await answered("Only the first week.");
+      });
+    },
+  );
 
   test("a plain agent question can be opened and answered (title)", async ({
     page,

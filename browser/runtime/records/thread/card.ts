@@ -90,6 +90,7 @@ import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { marks } from "../../state/kernel-facts.js";
+import { agentAtom } from "../../state/semantic-state.js";
 import { ThreadActions } from "./actions.js";
 import { OpenFirstUnread, ReadTracking } from "./read.js";
 import { LISTED_NAME } from "./messages.js";
@@ -116,11 +117,13 @@ import {
   ShowHeld,
   showHeld,
   shownIn,
+  answerApart,
   threadChange,
   ThreadPlaces,
   transcriptFoot,
   transcriptMessage,
   transcriptChangeMoves,
+  waits,
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
@@ -534,36 +537,54 @@ const CardWork = Mount.makeStream(
               const place = focusInSight();
               return Boolean(place && node.contains(place));
             };
+            // What the card measures of `next.reading`, whose news against `drawn` is
+            // `change`.
+            const measure = (
+              next: typeof args,
+              drawn: ShownThread | null,
+              change: ThreadChange | null,
+            ) => {
+              const resolution = node.querySelector(THREAD_SAY_ROW);
+              return {
+                moves: Boolean(
+                  drawn &&
+                  change &&
+                  (floating
+                    ? floatingMoves(node, change, drawn, floating)
+                    : transcriptMoves(node, replyRow(), change)),
+                ),
+                resolution: Boolean(
+                  change?.news.settled && resolution && growthIsSeen(resolution),
+                ),
+                inside: isLocationWithin(readAtom, node),
+                seen: seen(),
+                folded: next.folded,
+                kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
+              };
+            };
             // Tells the thread's places what the card measures of `next.reading` against
-            // what it draws, `next.shown`.
+            // what it draws, `next.shown`, with any answer that would show by itself.
             const report = (next: typeof args) => {
               decided = next.reading;
               const drawn = next.shown;
-              const change = drawn ? threadChange(drawn, next.reading) : null;
-              const resolution = node.querySelector(THREAD_SAY_ROW);
+              const apart =
+                drawn && answerApart(drawn, next.reading, registry.get(agentAtom));
+              const shows =
+                apart &&
+                !waits(next.surface, apart.change, measure(next, drawn, apart.change));
+              const from = shows ? apart.shown : drawn;
+              const change = shows
+                ? apart.rest
+                : drawn && threadChange(drawn, next.reading);
               registry.set(placesAtom(key), {
                 _tag: "Measured",
                 place: next.surface,
                 by,
                 reading: next.reading,
                 against: drawn,
+                from,
                 change,
-                measure: {
-                  moves: Boolean(
-                    drawn &&
-                    change &&
-                    (floating
-                      ? floatingMoves(node, change, drawn, floating)
-                      : transcriptMoves(node, replyRow(), change)),
-                  ),
-                  resolution: Boolean(
-                    change?.news.settled && resolution && growthIsSeen(resolution),
-                  ),
-                  inside: isLocationWithin(readAtom, node),
-                  seen: seen(),
-                  folded: next.folded,
-                  kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
-                },
+                measure: measure(next, from, change),
               });
             };
             // The card measures once its view has drawn the thread: each reading it has

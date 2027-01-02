@@ -133,14 +133,16 @@ test("a box keeps its typing's chords, except one a scope on the box itself take
 
 test("a box keeps what it types from the scope on the box itself", () => {
   const box = around("box", [
-    row("too-long", ["1", "Alt+1"]),
-    row("ask", ["Shift+?"]),
-    row("save", ["Enter"]),
+    row("too-long", ["1", "Alt+a"]),
+    row("ask", ["?"]),
+    row("save", ["Enter", "Mod+s"]),
   ]);
-  assert.deepEqual(runs(read(at(["box"], TYPING), [box])), {
-    "Alt+1": "too-long",
-    Enter: "save",
-  });
+  const typing = read(at(["box"], TYPING), [box]);
+  assert.deepEqual(runs(typing), { Enter: "save", "Mod+s": "save" });
+  assert.deepEqual(
+    typing.commands.map(({ at }) => at.command),
+    ["save"],
+  );
   assert.equal(runs(read(at(["box"]), [box]))["1"], "too-long");
 });
 

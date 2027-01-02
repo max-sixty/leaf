@@ -332,8 +332,16 @@ export const KeyReading = Schema.Struct({
 export type KeyReading = typeof KeyReading.Type;
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
-const controlKeeps = (control: KeyLocation["control"], binding: string) => {
+const controlKeeps = (control: KeyLocation["control"], binding: string, own = false) => {
   const { key, mods } = parsed(binding);
+  // From its own scope a field keeps only what would type a character, such as the 1 that
+  // begins "15 minutes". Option on a Mac and AltGr on Windows type characters too.
+  if (own)
+    return (
+      control.types &&
+      [...key].length === 1 &&
+      (!mods.includes("Mod") || mods.includes("Alt"))
+    );
   if (control.types && ([...key].length === 1 || EDITING.has(key))) return true;
   if (control.steps.includes(key)) return true;
   return (
@@ -342,19 +350,6 @@ const controlKeeps = (control: KeyLocation["control"], binding: string) => {
     mods.every((modifier) => modifier === "Shift")
   );
 };
-
-// A text field's own scope without the keys that type a character, so that no command
-// takes one from what the user is writing, such as the 1 that begins "15 minutes".
-const leavesTyping = (scope: KeyScope): KeyScope => ({
-  ...scope,
-  rows: scope.rows.map((row) => ({
-    ...row,
-    keys: row.keys.filter((binding) => {
-      const { key, mods } = parsed(binding);
-      return [...key].length > 1 || mods.some((modifier) => modifier !== "Shift");
-    }),
-  })),
-});
 
 type Offer = { readonly from: KeyScope; readonly row: KeyRow };
 type PlacedScope = Extract<KeyScope, { readonly scope: (typeof PLACES)[number] }>;
@@ -372,6 +367,8 @@ type Step =
   | {
       readonly offers: readonly Offer[];
       readonly claims: boolean;
+      // The scope of the element the user is on.
+      readonly own: boolean;
       // Side by side with others at the page's own place, so it keeps only the keys it
       // would answer.
       readonly side: boolean;
@@ -388,6 +385,7 @@ function stepsOf({ location, scopes }: KeyInput): Step[] {
       .filter((row) => itself || !row.itself)
       .map((row) => ({ from, row })),
     claims: from.claims === "all",
+    own: itself,
     side: placed && from.scope === "page",
     placed,
   });
@@ -397,12 +395,7 @@ function stepsOf({ location, scopes }: KeyInput): Step[] {
         ({ scope, stands }) =>
           (stands === "around" || stands === "open") && scope === id,
       )
-      .map((scope) =>
-        offering(
-          itself && location.control.types ? leavesTyping(scope) : scope,
-          itself,
-        ),
-      );
+      .map((scope) => offering(scope, itself));
   // What stands over the user: inside a modal, only what stands within the nearest.
   const modal = location.around.find((at) => "layer" in at && at.layer === "modal");
   const within = modal && "layer" in modal ? (modal.within ?? []) : null;
@@ -531,7 +524,10 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
           bindingEnabledFor(binding, quick) &&
           !kept.has(binding) &&
           !runs.has(binding) &&
-          !(control && controlKeeps(control, binding)) &&
+          !(
+            (control || step.own) &&
+            controlKeeps(input.location.control, binding, step.own)
+          ) &&
           !(control?.presses.includes(binding) && row.does !== "browser"),
       );
       for (const binding of reaches) {

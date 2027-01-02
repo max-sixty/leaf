@@ -480,7 +480,7 @@ describe("agents/delivery", () => {
               }),
             ],
             ["page/registry.json", JSON.stringify({ "lf-ledger": ledger })],
-            ["page/widgets/lf-ledger.js", "export function upgrade() {}\n"],
+            ["page/widgets/lf-ledger.js", "export default null;\n"],
             [
               "index.html",
               '<!doctype html><html lang="en"><head><title>Rows</title></head><body>' +
@@ -667,7 +667,7 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
       },
     }),
   );
-  yield* put("page/widgets/lf-ledger.js", "export function upgrade() {}\n");
+  yield* put("page/widgets/lf-ledger.js", "export default null;\n");
   const harness = (yield* (yield* Harnesses).fromEnv)!;
   yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, dir));
   yield* sessions.promptTurn(harness.session, "turn-1");

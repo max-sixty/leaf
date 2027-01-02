@@ -44,5 +44,21 @@ declare global {
     /** A visual's parts where its `data-lf-part` marks don't say them, read as each
      * reading of the visual asks (`state/visual-parts.js`). */
     lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;
+    /** The fields of a form a widget records, by the name its verb records each under, with
+     * the controls that hold it and the value it starts on. Undo names and goes to the
+     * controls an act changed (`records/recorded-settings.js`). */
+    lfFields?:
+      | (() => ReadonlyMap<
+          string,
+          {
+            readonly controls: readonly (
+              | HTMLInputElement
+              | HTMLSelectElement
+              | HTMLTextAreaElement
+            )[];
+            readonly start: unknown;
+          }
+        >)
+      | undefined;
   }
 }

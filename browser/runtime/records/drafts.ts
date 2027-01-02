@@ -805,9 +805,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
       // page a reading of them. So the drafts that changed (`due`) are written together,
       // once every write before them is answered, and then none for `SAVE_GAP`, unless a
-      // draft is sent or ends (`now`). Together, since one gesture can change several, as a
-      // move puts one draft's words in another, and the server should never hold the end of
-      // the first without the words in the second.
+      // draft is sent or ends, or a generation changes only what it keeps beside its words
+      // (`now`). The gap is for typing; a page opened in it takes up the generation before,
+      // such as a widget's field of words a save has since put in a file. Together, since
+      // one gesture can change several, as a move puts one draft's words in another, and
+      // the server should never hold the end of the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);
@@ -980,14 +982,19 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           if (now.missed && !was.missed && !config.offlineInteractive)
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
               runBeside(keepUnsent(ctx));
-          for (const [ctx, { record }] of now.copies)
-            if (was.copies.get(ctx)?.record !== record) {
+          for (const [ctx, { record }] of now.copies) {
+            const before = was.copies.get(ctx)?.record;
+            if (before !== record) {
               // Any settlement — local or adopted from another tab — ends the draft,
               // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
               if (!config.offlineInteractive) keepUnsentInLayer(ctx);
-              save([ctx], record.settled);
+              // A generation that leaves the words as they were isn't typing.
+              const untyped =
+                before?.attempt !== record.attempt && before?.text === record.text;
+              save([ctx], record.settled || untyped);
             }
+          }
         }),
       );
 

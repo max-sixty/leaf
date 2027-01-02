@@ -529,11 +529,11 @@ leaf package check packages/signoff --render</code></pre>
               <dt><code>question</code></dt>
               <dd>
                 Puts the question in Questions, the user’s list of what waits on them,
-                until <code>decide</code> has a value. Leave <code>question</code> out
-                for a widget that records without asking. The page’s author puts an
-                <code>lf-group</code> around the widget, and its heading is the
-                question. A <code>label</code> on the group replaces the heading there,
-                and the page doesn’t show it.
+                until the user answers with <code>decide</code>. Leave
+                <code>question</code> out for a widget that records without asking. The
+                page’s author puts an <code>lf-group</code> around the widget, and its
+                heading is the question. A <code>label</code> on the group replaces the
+                heading there, and the page doesn’t show it.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -697,13 +697,14 @@ leaf package check packages/signoff --render</code></pre>
             </table>
             <p id="record-members">
               In <code>state</code>, the module reads the <code>value</code> a verb
-              recorded, which is <code>null</code> before the user picks one. Where they
-              can pick any number of elements, it is <code>[]</code> before they answer,
-              so they have answered only once <code>action</code> is set too. For a
-              move, <code>value</code> maps each list’s id to its elements’ ids in
-              order. A verb with no <code>record</code> has a
-              <code>detail</code> instead, and its <code>action</code> is
-              <code>null</code> until the user acts.
+              recorded. <code>value</code> starts with what the author wrote. With no
+              initial pick, it is <code>null</code> for one choice and
+              <code>[]</code> for several. <code>action</code> is
+              <code>null</code> until the user acts. Clearing an answer sets
+              <code>value</code> to <code>null</code>. For a move,
+              <code>value</code> maps each list’s id to its elements’ ids in order. A
+              verb with no <code>record</code> has a <code>detail</code> instead of a
+              <code>value</code>.
             </p>
             <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
@@ -841,7 +842,9 @@ leaf page init --package reading --package signoff PAGE</code></pre>
               machine. Its name is its directory’s name. Installing it again replaces
               it, and each page that selects it by name shows the new one when next
               loaded. To uninstall it, delete
-              <code>~/.local/state/leaf/packages/names/signoff</code>.
+              <code
+                >${XDG_STATE_HOME:-$HOME/.local/state}/leaf/packages/names/signoff</code
+              >.
             </p>
             <h3 id="layer">Several packages on one page</h3>
             <p>

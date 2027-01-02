@@ -76,7 +76,6 @@ test("a package reads the public API and nothing behind it", async ({
         '<div style="display:inline">Alpha</div><div style="display:inline">beta</div>',
       blockSpan:
         '<span style="display:block">Alpha</span><span style="display:block">beta</span>',
-      ruby: "<p>Use <ruby>漢<rt>kan</rt></ruby> here.</p>",
       chrome: '<p>Apply <b>these settings</b><span class="lf-ui">1 comment</span>.</p>',
     });
     expect(

@@ -54,6 +54,7 @@ import {
 import {
   type ArrangementChange,
   arrangementChanges,
+  contrastAdvice,
   elementDeclarations,
   finishAtTop,
   type GeometryReading,
@@ -446,7 +447,7 @@ export interface RenderRevisionOptions {
 
 /**
  * Full single-load browser render check across desktop, responsive width sweep,
- * threads, exercised widget outputs, and preview-shift controls.
+ * SVG contrast, threads, exercised widget outputs, and preview-shift controls.
  */
 export const renderRevision = (
   browser: Playwright.Browser,
@@ -491,6 +492,7 @@ export const renderRevision = (
         advice.push(...shrunkLabelAdvice(widths));
         arrangement.push(...arrangementChanges(widths));
         yield* settleAt(page, desktop.width, desktop.height);
+        advice.push(...(yield* contrastAdvice(page, scheme)));
         return drawn ?? {};
       });
 

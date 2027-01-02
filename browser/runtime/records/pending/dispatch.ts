@@ -88,6 +88,9 @@ export const makeCommandDispatch = Effect.gen(function* () {
   const { retainGesture, withdraw } = yield* Undo;
   const notifications = yield* Notifications;
   const firstClick = yield* makeFirstClick;
+  // The gestures a widget has recorded in this task, oldest first. What one update records
+  // is one act of the user's, which ⌘Z takes back whole (records/undo.js).
+  const together = new Map<string, string[]>();
   const dispatchWidget = (
     descriptor: WidgetDescriptor,
     command: WidgetCommand,
@@ -155,6 +158,11 @@ export const makeCommandDispatch = Effect.gen(function* () {
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
+    const made = together.get(descriptor.id) ?? [];
+    if (!together.size) queueMicrotask(() => together.clear());
+    together.set(descriptor.id, [...made, entry.event.attempt]);
+    if (made[0])
+      retainGesture([...made, entry.event.attempt], { act: { id: made[0] } });
     const { wrote } = command;
     if (wrote) retainGesture(entry.event.attempt, { wrote });
     // A widget's gesture is announced by the name the widget gave it, the name its undo

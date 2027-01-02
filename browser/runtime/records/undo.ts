@@ -101,9 +101,10 @@
    keeping with the gesture the reader the resolution was made in, a second record of
    where the thread opens beside the user's choice.
 
-   One act of the user's can record many gestures, as Accept all does, one for each
-   change. ⌘Z takes back those of them that still stand in one press, by the act's own
-   words, and goes to the first where none is in view; an exact control still takes back
+   One act of the user's can record many gestures: Accept all records one for each change,
+   and a tick after Done takes the answer back and marks the option
+   (pending/dispatch.ts). ⌘Z takes back those of them that still stand in one press, by
+   the act's own words or the newest's, and goes to the first where none is in view; an exact control still takes back
    the one it names. The tab that made the act knows which they are (`act`), and another
    takes them back one at a time.
 
@@ -698,8 +699,11 @@ const GestureFacts = Schema.Struct({
       payload: Schema.optional(Schema.Unknown),
     }),
   ),
-  // The act of the user's that made this gesture with others, and its words.
-  act: Schema.optional(Schema.Struct({ id: Schema.String, says: Schema.String })),
+  // The act of the user's that made this gesture with others, and its words where the
+  // newest gesture's don't say it.
+  act: Schema.optional(
+    Schema.Struct({ id: Schema.String, says: Schema.optional(Schema.String) }),
+  ),
 });
 type GestureFacts = typeof GestureFacts.Type;
 const gestures = tabEntry({
@@ -811,7 +815,7 @@ const wholeAct = (get: AtomRead, event: UndoEvent): readonly UndoEvent[] => {
 // `event` by the words of its whole act, where the act still holds others.
 const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {
   const act = gestureOf(get, event)?.act;
-  return act && wholeAct(get, event).length > 1
+  return act?.says && wholeAct(get, event).length > 1
     ? ({ ...event, summary: act.says } as UndoEvent)
     : event;
 };

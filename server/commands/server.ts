@@ -29,6 +29,7 @@ import { writeFdLineQuiet } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
+import { viewedAt } from "../records/reader";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
@@ -40,6 +41,7 @@ const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
 
 export const ServerStartResultSchema = Schema.Struct({
   url: Schema.String,
+  next: Schema.optionalKey(Schema.String),
   sidecar_url: Schema.optionalKey(Schema.String),
   page: Schema.String,
   lifetime: Schema.String,
@@ -96,6 +98,10 @@ const prepareStart = (
     return { harness, claim };
   });
 
+/** What a start tells the agent to do next, until the user has opened the page. */
+const SEND_LINK =
+  "before any other command, write the user a message with the url, since a command's output and description stay folded away: “The page is up: <url>.” If you haven't checked the page, add “I'm checking how it looks while you read.” and then check it";
+
 const serverStartCommand = resultCommand(
   "start",
   {
@@ -119,7 +125,7 @@ const serverStartCommand = resultCommand(
       const requestedLifetime = Option.getOrUndefined(lifetime);
       const pageDir = yield* resolvePageDir(page);
       const { claim, harness } = yield* prepareStart(pageDir, requestedLifetime);
-      const started = yield* startPage(pageDir, {
+      const { url, ...service } = yield* startPage(pageDir, {
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
         lifetime: requestedLifetime,
@@ -130,12 +136,13 @@ const serverStartCommand = resultCommand(
           Effect.fail(new RefusedError({ reason: err.message })),
         ),
       );
-      if (claim !== null) {
-        const handoff = yield* handoffPage(pageDir);
-        return { ...started, ...handoff };
-      }
-      const { error } = yield* activateSource(pageDir);
-      return { ...started, source_error: error };
+      const handoff =
+        claim === null
+          ? { source_error: (yield* activateSource(pageDir)).error }
+          : yield* handoffPage(pageDir);
+      const unseen =
+        handoff.source_error === null && (yield* viewedAt(pageDir)) === null;
+      return { url, ...(unseen && { next: SEND_LINK }), ...service, ...handoff };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription("Start a page's server and print its URL."),

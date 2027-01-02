@@ -71,7 +71,7 @@ import { contributionEntry } from "../base/contribution-model.js";
 import { entryFace } from "../features/contribution-controls.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { presentationClaims } from "../host/presentation-claims.js";
+import { presentationOwed } from "../state/semantic-state.js";
 import { measuringParts } from "../records/thread/message-part.js";
 import {
   heldThreadsAtom,
@@ -619,15 +619,14 @@ export const PrimaryThreadView = Mount.makeStream(
         const widget = owner.id;
         const threads = yield* ThreadActions;
         const registry = yield* AtomRegistry.AtomRegistry;
-        const claims = yield* presentationClaims(`reader:${widget}`);
         let tokens = 0;
         // The layout the view last committed, and the threads it was last told of.
         let ready = args.ready;
         let told = 0;
         let release = args.release;
         let hidden = args.hidden ?? false;
-        // The claim a `Threads` the view has yet to lay out holds.
-        let owed: ReturnType<typeof claims.hold> | null = null;
+        // Owed for a `Threads` the view has yet to lay out.
+        const owe = yield* presentationOwed(`reader:${widget}`);
         // The opens waiting on the layout that answers them.
         const waiting = new Set<{ token: number; done: () => void }>();
         yield* Renderer.onFlush({
@@ -635,14 +634,12 @@ export const PrimaryThreadView = Mount.makeStream(
             for (const open of waiting) if (open.token <= ready) open.done();
             if (ready < told) return;
             standLaidOut(widget, true);
-            owed?.("settle");
-            owed = null;
+            owe(false);
           },
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             for (const open of [...waiting]) open.done();
-            owed?.("settle");
             standLaidOut(widget, true);
           }),
         );
@@ -651,7 +648,7 @@ export const PrimaryThreadView = Mount.makeStream(
             heldThreadsAtom(widget),
             ({ phase, threads }) => {
               told = ++tokens;
-              owed ??= claims.hold({ region: true });
+              owe(true);
               standLaidOut(widget, false);
               Queue.offerUnsafe(queue, {
                 _tag: "Threads",

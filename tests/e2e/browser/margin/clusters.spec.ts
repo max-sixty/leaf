@@ -8,6 +8,7 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import {
   blurActive,
   commentOn,
+  boxOf,
   marginControl,
   panelField,
 } from "../../harness/actions.ts";
@@ -329,6 +330,52 @@ test("a decided suggestion's pin stays put when news arrives elsewhere", async (
     });
   }
 });
+
+// The dropped words fill their lines, and the offered ones their first, so the pin stands by the offered ones, which ride
+// down as Undo unfolds the dropped ones above them.
+test(
+  "a pressed Undo leaves its pin where it stood as the words unfold",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Meeting",
+        `<h1 id="t">Meeting</h1>
+<lf-suggestion id="s"><lf-old><p style="text-align-last: justify">The meeting starts at nine in the courtyard, and practice follows it.</p></lf-old><lf-new><p><span style="display: block; text-align-last: justify">It starts at ten on the</span> terrace.</p></lf-new></lf-suggestion>
+<p>Bring a notebook and a pencil.</p>`,
+      ),
+    );
+    const page = await openNewPage(browser, served.url, {
+      viewport: { width: 390, height: 900 },
+    });
+    await marginsLaidOut(page);
+    const item = rowFor(page, "s");
+    const offered = await boxOf(page.locator("#s lf-new"));
+    expect((await boxOf(item)).y).toBeGreaterThan(offered.y);
+    await applyStep(page, "accept", () =>
+      marginControl(page, "suggestion:s", "accept").click(),
+    );
+    await marginsLaidOut(page);
+    const undoControl = await unfoldSuggestionUndo(page, "s");
+    await undoControl.hover();
+    const tops = await item.evaluateHandle((row) => {
+      const seen = new Set<number>();
+      const read = () => {
+        if (row.isConnected) seen.add(Math.round(row.getBoundingClientRect().top));
+        requestAnimationFrame(read);
+      };
+      read();
+      return seen;
+    });
+    await applyStep(page, "undo", () => undoControl.click());
+    await expect
+      .poll(async () => (await boxOf(page.locator("#s lf-new"))).y)
+      .toBeCloseTo(offered.y, 0);
+    await marginsLaidOut(page);
+    await rendered(page);
+    expect(await tops.evaluate((seen) => [...seen])).toHaveLength(1);
+  },
+);
 
 test("a margin entry carries a suggestion through its whole lifecycle", async ({
   isolatedSession,

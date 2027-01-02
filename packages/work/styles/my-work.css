@@ -1,6 +1,5 @@
 lf-my-work .lf-my-work-request,
 lf-my-work .lf-my-work-record {
-  padding: var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
 
@@ -22,7 +21,5 @@ lf-my-work .lf-my-work-context {
 }
 
 lf-my-work .lf-my-work-request .lf-my-work-context {
-  font: var(--lf-font-small);
   font-weight: 600;
-  padding-block-end: var(--lf-sp-2);
 }

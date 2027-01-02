@@ -1875,7 +1875,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         '<div id="plain" style="width: 60px">Words</div>' +
         '<div id="blank" style="width: 60px"><div style="height: 40px"></div></div></div>' +
         '<div id="wide">Words that stand in a box of no text element.</div>' +
-        '<p id="thin" style="position: absolute; left: 158px; width: 16px">7</p>' +
+        '<p id="thin" style="position: absolute; left: 158px; width: 16px; margin: 0">7</p>' +
         '<div id="cut" style="width: 100px; overflow: hidden; white-space: nowrap">' +
         '<div id="past" style="padding-left: 200px">Words past the edge.</div></div>' +
         '<div id="under" style="height: 40px">Words under a cover.</div>' +
@@ -2704,7 +2704,7 @@ ${context}
         [false, false],
       ]);
       expect(r.landed).toBe(true);
-      expect(Math.abs(r.top - r.band)).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.top - r.clear)).toBeLessThanOrEqual(1);
     });
 
     await test.step("a box whole in a pane below the window", async () => {
@@ -2719,9 +2719,9 @@ ${context}
       const r = await reading.call("landLongerThanPane", page);
       expect(r.before.seen).toBe(150);
       expect(r.before.shown).toBe(false);
-      expect(r.pane).toBe(100);
-      expect(r.seen).toBe(250);
-      expect(r.top).toBe(r.before.top);
+      expect(r.pane).toBe(100 - r.room);
+      expect(r.seen).toBe(250 - r.room);
+      expect(r.top).toBe(r.before.top + r.room);
       expect(r.after).toBe(true);
     });
 

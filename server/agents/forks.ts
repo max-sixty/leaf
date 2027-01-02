@@ -26,7 +26,9 @@
  *   for a message the fork didn't see. A line that fails the check is dropped.
  * - While the line shows, the waiting messages show as **On it** (`lined` in
  *   `records/activity.ts`), as the maintainer chose. The line starts no work on them,
- *   so the session is still nudged about messages it hasn't picked up.
+ *   so the session is still nudged about messages it hasn't picked up, and until it
+ *   picks one up Leaf says on the message what it waits for (`waitWords` in
+ *   `browser/runtime/records/thread/workflow.ts`).
  * - The page's diagnostics record each question asked (`fork_asked`) and what came of
  *   it (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline`
  *   shows them beside the session's transcript.
@@ -187,7 +189,10 @@ const runningLine = (
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
   if (running.length === 0) {
-    return "The conversation above ends where the session last sent it to the model.";
+    return (
+      "The conversation above ends where the session last sent it to the model. " +
+      "The session may be writing a reply, or a call such as a long file, since then."
+    );
   }
   const calls = running
     .map((call) => {
@@ -220,7 +225,9 @@ ${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the 
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
+
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, the step it is on has ended before the agent reads the message. So say what the agent will do from there ("Will go no further with the migration"; "Will use the new schema from here"), never that it is stopping or changing that step, or will. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;

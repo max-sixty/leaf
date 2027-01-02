@@ -13,7 +13,9 @@ spacing, and tone that fit the subject.
 Where the original itself is what the user wants to look over, such as a report to
 comment on, show it as it is: its look, words, order and every part of it, with its
 controls working. Put what you notice about it in your message or in a thread on its
-words, and add nothing around it.
+words, and add nothing around it. A document they asked you to change, such as an essay
+to cut, is different: its page also says what the changes that matter cost, and why you
+would make them.
 
 - **HTML** becomes `index.html` with its own styles and scripts, changed only where Leaf
   needs it, such as an `id` or a path.

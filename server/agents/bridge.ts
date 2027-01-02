@@ -34,7 +34,6 @@ import {
   Option,
   Path,
   type PlatformError,
-  Predicate,
   Ref,
   Schema,
   Scope,
@@ -44,7 +43,6 @@ import {
 import { Ndjson } from "effect/encoding";
 import {
   HttpClient,
-  type HttpClientError,
   HttpClientRequest,
   HttpRouter,
   HttpServerRequest,
@@ -60,6 +58,7 @@ import {
 } from "../platform/detached";
 import { FileLock, type FileLockError } from "../platform/file-lock";
 import {
+  errorCode,
   stdinIsPipeOrFile,
   stdoutStderrApart,
   writeFdLine,
@@ -136,8 +135,6 @@ export class BridgeError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("BridgeError", {
   message: Schema.String,
-  /** What the bridge or proxy answered. */
-  status: Schema.optional(Schema.Int),
   /** The bridge may have taken the command, so sending it again could run it twice. */
   taken: Schema.optional(Schema.Boolean),
   cause: Schema.optional(Schema.Defect()),
@@ -149,12 +146,6 @@ const encodeRunRequest = Schema.encodeSync(BridgeRunRequestSchema);
 
 const exitStatusToCode = (status: ChildProcessSpawner.ExitStatus): number =>
   status._tag === "Exited" ? Number(status.code) : 128 + signalNumber(status.signal);
-
-/** Whether a connection that had opened closed with no answer, as Bun says it. */
-const wasDropped = ({ reason }: HttpClientError.HttpClientError): boolean =>
-  "cause" in reason &&
-  Predicate.hasProperty(reason.cause, "code") &&
-  reason.cause.code === "ECONNRESET";
 
 const verifyBearer = (header: string | undefined, expectedToken: string): boolean => {
   if (header === undefined || !header.startsWith("Bearer ")) return false;
@@ -425,7 +416,8 @@ export class SandboxBridge extends Context.Service<
             (cause) =>
               new BridgeError({
                 message: `Could not reach sandbox bridge at ${options.url}: ${cause.message}`,
-                taken: wasDropped(cause),
+                // The connection had opened.
+                taken: errorCode(cause.cause) === "ECONNRESET",
                 cause,
               }),
           ),
@@ -434,7 +426,6 @@ export class SandboxBridge extends Context.Service<
         if (response.status !== 200) {
           const detail = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
           return yield* new BridgeError({
-            status: response.status,
             message:
               detail.length > 0
                 ? `Bridge rejected request (${response.status}): ${detail}`

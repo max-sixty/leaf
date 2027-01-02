@@ -91,7 +91,7 @@ it.layer(BridgeTestLayer, {
           })
           .pipe(Effect.flip);
         assert.instanceOf(unauthErr, BridgeError);
-        assert.strictEqual(unauthErr.status, 401);
+        assert.include(unauthErr.message, "(401)");
         assert.isFalse(yield* fs.exists(markerFile));
 
         // 2. Relative cwd is rejected with 400.
@@ -108,7 +108,7 @@ it.layer(BridgeTestLayer, {
           })
           .pipe(Effect.flip);
         assert.instanceOf(badCwdErr, BridgeError);
-        assert.strictEqual(badCwdErr.status, 400);
+        assert.include(badCwdErr.message, "(400)");
 
         // 3. True incremental streaming: chunk 1 arrives BEFORE gate opens for chunk 2!
         const gatePath = at("stream.gate");
@@ -317,9 +317,9 @@ process.exit(7);
 import { BunServices } from ${JSON.stringify(bunMod)};
 import { Effect, Layer } from ${JSON.stringify(effectMod)};
 import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
-import { LiveBridgeClientLayer } from ${JSON.stringify(liveLayerMod)};
+import { LiveBridgeLayer } from ${JSON.stringify(liveLayerMod)};
 
-const layer = LiveBridgeClientLayer.pipe(Layer.provideMerge(BunServices.layer));
+const layer = LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 const runOne = (args: ReadonlyArray<string>) =>
   SandboxBridge.use((b) =>
@@ -343,7 +343,7 @@ const runOne = (args: ReadonlyArray<string>) =>
         .pipe(Effect.result);
       return exit._tag === "Success"
         ? { ok: true, code: exit.success, out, err }
-        : { ok: false, status: exit.failure.status, message: exit.failure.message };
+        : { ok: false, message: exit.failure.message };
     }),
   ).pipe(Effect.provide(layer));
 
@@ -388,7 +388,7 @@ process.stdout.write(JSON.stringify(res) + "\\n");
         assert.strictEqual(seenUrls.length, 1);
         assert.strictEqual(seenUrls[0], `${server.url}/run`);
 
-        // 2. Proxy 403 refusal surfaces cleanly as BridgeError with status 403.
+        // 2. Proxy 403 refusal surfaces cleanly as a BridgeError that names it.
         refuseNext = true;
         const refusedRaw = yield* spawner.string(
           ChildProcess.make(process.execPath, ["--no-install", clientScript], {
@@ -399,11 +399,10 @@ process.stdout.write(JSON.stringify(res) + "\\n");
         );
         const refusedJson = JSON.parse(refusedRaw.trim()) as {
           ok: boolean;
-          status?: number;
           message?: string;
         };
         assert.strictEqual(refusedJson.ok, false);
-        assert.strictEqual(refusedJson.status, 403);
+        assert.include(refusedJson.message, "(403)");
         assert.strictEqual(seenUrls.length, 2);
 
         // 3. Killing a proxied client mid-stream aborts the upstream request and kills the bridge child.
@@ -417,9 +416,9 @@ import * as fs from "node:fs";
 import { BunServices } from ${JSON.stringify(bunMod)};
 import { Effect, Layer } from ${JSON.stringify(effectMod)};
 import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
-import { LiveBridgeClientLayer } from ${JSON.stringify(liveLayerMod)};
+import { LiveBridgeLayer } from ${JSON.stringify(liveLayerMod)};
 
-const layer = LiveBridgeClientLayer.pipe(Layer.provideMerge(BunServices.layer));
+const layer = LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 await Effect.runPromise(
   SandboxBridge.use((b) =>
@@ -470,9 +469,9 @@ await Effect.runPromise(
       assert.isFalse(yield* bridge.hasLiveSessions(key));
       assert.deepStrictEqual(yield* BRIDGE_SESSION.glob(home.sessionsDir), []);
 
-      // The process that opens the session again registers beside the closed one.
-      yield* bridge.ensureSession(key, "resumed", DEAD_PID);
+      // A session can be open in two processes, and one closing leaves the other's.
       yield* bridge.ensureSession(key, "resumed", process.pid);
+      yield* bridge.ensureSession(key, "resumed", DEAD_PID);
       assert.isTrue(yield* bridge.hasLiveSessions(key));
       assert.lengthOf(yield* BRIDGE_SESSION.glob(home.sessionsDir), 1);
     }),

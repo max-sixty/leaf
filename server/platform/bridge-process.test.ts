@@ -7,13 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, type Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import {
-  type AddressInfo,
-  connect,
-  createServer,
-  type Server,
-  type Socket,
-} from "node:net";
+import { type AddressInfo, connect, createServer, type Server } from "node:net";
 import { Claims } from "../agents/claims";
 import { collectStreamText } from "../commands/cli-test-helpers";
 import { readEvents } from "../records/events";
@@ -76,7 +70,7 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     const stdout = yield* collectStreamText(child.stdout);
     return { exitCode: Number(yield* child.exitCode), stdout };
   }, Effect.timeout("15 seconds"));
-  return { env, leaf, runHeldOpen };
+  return { env, leaf, port: Number(bridge?.["port"]), runHeldOpen };
 });
 
 describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", () => {
@@ -139,7 +133,7 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
     inDirectory(agentsLayer, (dir, state) =>
       Effect.gen(function* () {
         const pageDir = yield* activatedPage(dir);
-        const { env, leaf } = yield* bridged(state);
+        const { env, leaf, port } = yield* bridged(state);
         const posted = readEvents(pageDir).pipe(
           Effect.map(
             (all) => all.filter((event) => event["text"] === "Said once").length,
@@ -153,20 +147,13 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
         const proxy = yield* Effect.acquireRelease(
           Effect.callback<Server>((resume) => {
             const server = createServer((caller) => {
-              let bridge: Socket | undefined;
-              caller.on("error", () => {});
-              caller.on("data", (sent) => {
-                if (bridge !== undefined) return void bridge.write(sent);
-                requests += 1;
-                const port = Number(
-                  /^POST http:..[^:]+:(\d+)/.exec(sent.toString())![1],
-                );
-                bridge = connect(port, "127.0.0.1", () => bridge!.write(sent));
-                bridge.once("data", async (answer) => {
-                  if (answers) caller.write(answer);
-                  while ((await inPage(posted)) < requests) await Bun.sleep(5);
-                  caller.destroy();
-                });
+              requests += 1;
+              const bridge = connect(port, "127.0.0.1");
+              caller.on("error", () => {}).pipe(bridge);
+              bridge.once("data", async (answer) => {
+                if (answers) caller.write(answer);
+                while ((await inPage(posted)) < requests) await Bun.sleep(5);
+                caller.destroy();
               });
             }).listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
           }),

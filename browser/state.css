@@ -77,6 +77,12 @@
     --lf-top-covered: var(--lf-top-start);
     --lf-landing-room: 0px;
   }
+  /* What sticks at the foot of such a box stands clear of Leaf's panel already, which
+     stands at the window's. The box itself may reach the window's foot, as a playground's
+     settings do, so it still reads the room. */
+  [data-lf-scrolls]:not([data-lf-scrolls="across"]) > * {
+    --lf-foot-room: 0px;
+  }
 
   /* Paper takes no input, so what a widget injects to be worked goes: the control, and
      the box that holds controls. Here the document and every declared shadow tree read

@@ -8,7 +8,7 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
-import { sizeObserver } from "../lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
   isLocationWithin,
   focusDestination,
@@ -447,13 +447,15 @@ export const createField = Effect.fnUntraced(function* (
     (get) => pageWaits(get) !== null && !(shows(get) && get(reading).lead.length),
   );
   const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
-  // The agent's status where it asks the user to act (state/status-copy.ts, `asks`) and
-  // nothing in the panel has said it whole for `NOTICE_MS`, as while folded, under a draft,
-  // or in a field whose one line cuts it short. The wait lets a notice pass, and a lost
-  // connection come back. Leaf's menu says it too, and so does an open thread whose own
-  // word is all that Leaf says in the status. An updated Leaf's server answers nothing this
-  // page reads, which the status takes for a page offline, so while the reload it needs is
-  // owed the peek offers that instead.
+  // Whether the agent's status has asked the user to act for `NOTICE_MS` (state/
+  // status-copy.ts, `asks`). From then on the user can read it whole in one of two
+  // places: the page's field, or the peek wherever the field doesn't have it, as while
+  // folded or under a draft, or is too narrow for it. A notice or selected words pass in
+  // the field without moving the status to the peek. The wait lets a lost connection come
+  // back. Leaf's menu says it too, and so does an open thread whose own word is all that
+  // Leaf says in the status. An updated Leaf's server answers nothing this page reads,
+  // which the status takes for a page offline, so while the reload it needs is owed the
+  // peek offers that instead.
   const openThreadSays = (said: Words | undefined, get: AtomRead) => {
     const thread = panel.thread(get);
     const word = thread && threadLeading(thread, get(agentAtom))?.word;
@@ -468,32 +470,49 @@ export const createField = Effect.fnUntraced(function* (
       !openThreadSays(summaryParts[0], get)
     );
   };
-  const fieldSaysStatus = (get: AtomRead) =>
-    shows(get) && get(reading).says === "status" && pageWaits(get) === null;
-  const statusUnsaidAtom = lasting((get) => statusAsks(get) && !fieldSaysStatus(get));
-  const statusInFieldAtom = lasting((get) => statusAsks(get) && fieldSaysStatus(get));
+  const fieldHasStatus = (get: AtomRead) =>
+    shows(get) &&
+    ["status", "notice", "selection"].includes(get(reading).says) &&
+    !panel.top(get)?.thread &&
+    pageWaits(get) === null;
+  const statusStandsAtom = lasting(statusAsks);
   const statusLineAtom = Atom.make((get) =>
-    get(statusInFieldAtom) ? wordsText(get(reading).words) : null,
+    fieldHasStatus(get) && get(reading).says === "status"
+      ? wordsText(get(reading).words)
+      : null,
   );
-  // Whether the field is too narrow for the status, which the peek then says in its place
-  // (`face`). The words are gone from the field from then on, so what they need is kept
-  // from when they were cut, and they come back once the field has that room.
+  // The line last found too wide for the field, and the width the field needs for it. The
+  // line leaves the field once it is cut (`face`), so this outlives each time the field
+  // says something else, and the line comes back only where it fits.
+  let cut: { line: string; needs: number } | null = null;
   const statusCutAtom = Atom.make((get): boolean => {
-    const editor = get(statusLineAtom) !== null && fieldEditor(PAGE_BOX);
-    if (!editor) return false;
-    let needs: number | null = null;
-    const sized = sizeObserver(() => {
+    if (!get(statusStandsAtom)) return false;
+    const line = get(statusLineAtom);
+    if (line === null) return cut !== null;
+    const sized = sizeObserver(([entry]) => {
+      const editor = entry!.target;
       const words = editor.querySelector(".lf-compose-placeholder-words");
-      if (needs !== null) {
-        if (editor.clientWidth < needs) return;
-        needs = null;
-      } else if (words && words.scrollWidth > words.clientWidth)
-        needs = editor.clientWidth - words.clientWidth + words.scrollWidth;
-      get.setSelf(needs !== null);
+      if (cut?.line !== line)
+        cut =
+          words && words.scrollWidth > words.clientWidth
+            ? {
+                line,
+                needs: editor.clientWidth - words.clientWidth + words.scrollWidth,
+              }
+            : null;
+      else if (editor.clientWidth >= cut.needs) cut = null;
+      get.setSelf(cut !== null);
     });
-    sized.observe(editor);
-    get.addFinalizer(() => sized.disconnect());
-    return false;
+    // The field may be drawn only after this reading, as when a thread over it closes.
+    const drawn = nextRender(() => {
+      const editor = fieldEditor(PAGE_BOX);
+      if (editor) sized.observe(editor);
+    });
+    get.addFinalizer(() => {
+      cancelRender(drawn);
+      sized.disconnect();
+    });
+    return cut?.line === line;
   });
   // What the user did that waits to send leads it at once, where the user can't see the
   // page field's words and no message of the open thread says so, as none does for a
@@ -504,7 +523,9 @@ export const createField = Effect.fnUntraced(function* (
       thread?.workflows.flatMap(({ unsent, message }) => (unsent ? [message] : [])),
     );
     const rest =
-      get(statusUnsaidAtom) || get(statusCutAtom) ? panelStatus(get).summaryParts : [];
+      get(statusStandsAtom) && (!fieldHasStatus(get) || get(statusCutAtom))
+        ? panelStatus(get).summaryParts
+        : [];
     const unsent =
       get(unsentAtom) &&
       !(shows(get) && !panel.top(get)?.thread) &&
@@ -729,7 +750,7 @@ export const createField = Effect.fnUntraced(function* (
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
       status: () =>
-        pageWaits(get) || statusInPeek ? [] : panelStatus(get).summaryParts,
+        statusInPeek ? null : pageWaits(get) ? [] : panelStatus(get).summaryParts,
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),
@@ -822,11 +843,7 @@ export const createField = Effect.fnUntraced(function* (
   function face(get: AtomRead) {
     const key = panel.top(get)?.thread ?? null;
     const drawn = get(drawnAtom);
-    // A staying error has the peek before the status does (panel.ts, `peekProps`).
-    const now =
-      get(statusCutAtom) && !stayingError(get)
-        ? fieldReading(key, drawn, get, true)
-        : get(reading);
+    const now = get(statusCutAtom) ? fieldReading(key, drawn, get, true) : get(reading);
     const closed = modeSays(get) !== null;
     return {
       thread: key,

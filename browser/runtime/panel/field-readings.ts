@@ -153,8 +153,8 @@ export type FieldFacts = {
   standing: () => readonly (string | Said)[];
   /** where words typed in the field go */
   destination: () => Words;
-  /** the status's words */
-  status: () => Words;
+  /** the status's words, or null while the box over the field says them */
+  status: () => Words | null;
   /** the mode's Close */
   close: () => BoxPress | null;
   /** a live multi-stop page walk's forward press */
@@ -283,6 +283,14 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     lead: "standing",
     end: "moment",
   },
+  // The box over the field says the status, so the field says where words typed in it go.
+  {
+    says: "destination",
+    field: "page",
+    claims: (f) => f.destination(),
+    lead: "standing",
+    end: "moment",
+  },
 ]);
 
 /** A notice takes precedence over the Go-to word in both the field and the folded icon. */
@@ -355,7 +363,10 @@ function endOf(
     return f.keys ? wordsText(f.destination()) : "";
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
-  const says = reading.says === "status" || (wordsText(words) && f.keys);
+  const says =
+    reading.says !== "destination" &&
+    wordsText(words) &&
+    (f.keys || reading.says === "status");
   return (
     (!f.still && stands(f.pagePress())) ||
     (!f.still && stands(f.commentPress?.())) ||

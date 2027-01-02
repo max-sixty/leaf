@@ -58,6 +58,18 @@ test("the status is the page field's own words, after where the user stands", ()
   assert.equal(readField(facts()).end, "Comment…");
 });
 
+test("while the box over the field says the status, the field says Comment… once", () => {
+  const over = (more = {}) => readField(facts({ status: () => null, ...more }));
+  for (const [reading, end] of [
+    [over(), ""],
+    [over({ keys: false }), ""],
+    [over({ pagePress: () => NEXT_QUESTION }), NEXT_QUESTION],
+  ]) {
+    assert.equal(wordsText(reading.words), "Comment…");
+    assert.equal(reading.end, end);
+  }
+});
+
 // A press none of whose keys would make it now leaves the end, unless it acts the same
 // from anywhere, as Open latest does while the caret is in a box.
 test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {

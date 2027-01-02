@@ -919,12 +919,13 @@ test("a status that asks the user to act shows wherever nothing else says it", a
   const peek = page.locator(".lf-fp-peek[data-lf-shown]");
   const shows = async (said: boolean) => {
     await settled(page);
-    await expect(peek).toHaveCount(0);
-    await page.clock.runFor(4100);
     if (said) await expect(peek).toHaveText(words);
     else await expect(peek).toHaveCount(0);
   };
   await expectPlaceholder(page, new RegExp(`^${words}`));
+  // Once it has stood this long, the peek takes it up the moment the field drops it.
+  await page.clock.runFor(4100);
+  await expect(peek).toHaveCount(0);
 
   await test.step("a draft in the field", async () => {
     await writeField(field(page), "Is this the");
@@ -1031,8 +1032,7 @@ test("a reply that waits to send says so once, and hides no status that asks", a
 
     await pressKeys(page, "Escape");
     await panelSettled(page, false);
-    await expectPlaceholder(page, new RegExp(`^Waiting to send · ${asks}`));
-    await page.clock.runFor(4100);
+    await expectPlaceholder(page, /^Waiting to send · Comment…/);
     await expect(peek).toHaveText(asks);
 
     await fromBody(page, ".");
@@ -1075,7 +1075,7 @@ test("a call waiting for the user is named whole, and once", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
+  const served = await serve(QUESTION_PAGE);
   await served.claimForCodex();
   const call = { tool: "Bash", purpose: "Push the late-fees branch to origin" };
   let part: object = { step: { kind: "awaiting_user", since: null, call } };
@@ -1100,11 +1100,29 @@ test("a call waiting for the user is named whole, and once", async ({
   };
   const named = "“Push the late-fees branch to origin” (Bash)";
   await whole(`Waiting for you in Codex to allow ${named}`);
-  await expectPlaceholder(page, /^Comment…/);
+  await expectPlaceholder(page, /^Comment… · Next question/);
+  // The box stays as the user types, clears their words and opens a thread.
+  await peek.evaluate((el) => {
+    (window as unknown as { gone: number }).gone = 0;
+    const watch = () => {
+      if (!el.isConnected || !el.hasAttribute("data-lf-shown"))
+        (window as unknown as { gone: number }).gone = 1;
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await writeField(field(page), "Why");
+  await writeField(field(page), "");
+  await pressKeys(page, "Escape");
+  await expectPlaceholder(page, /^Comment… · Next question/);
   await fromBody(page, "t");
   await expect(viewOf(page, "thread")).toContainText("Waiting for you in Codex");
   await whole(`Waiting for you in Codex to allow ${named}`);
   await pressKeys(page, "Escape");
+  await expectPlaceholder(page, /^Comment…/);
+  expect(await page.evaluate(() => (window as unknown as { gone: number }).gone)).toBe(
+    0,
+  );
   part = { step: null, refused: call };
   await appendComment(served, "And the sum?");
   await whole(`Refused in Codex: ${named} — ask for it there`);

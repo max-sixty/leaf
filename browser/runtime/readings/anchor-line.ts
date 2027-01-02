@@ -36,7 +36,7 @@ import { resolveAnchor, type ReadingPass } from "./anchor-resolution.js";
 import { pageText, type PageReading } from "./passages.js";
 import { clamp } from "../lib/rect.js";
 import { targetSegments } from "./resolved-target.js";
-import { upFrom, under } from "../lib/composed-tree.js";
+import { upFrom, isWithin } from "../lib/composed-tree.js";
 import { isElement, isText } from "../shared/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { Anchor } from "./anchor-resolution.js";
@@ -76,7 +76,8 @@ export function pointInto(
   node: Node | null | undefined,
 ) {
   let at = isElement(node) ? node : (node?.parentElement ?? null);
-  if (!target || target instanceof SVGElement || !at || !under(at, target)) return null;
+  if (!target || target instanceof SVGElement || !at || !isWithin(at, target))
+    return null;
   let line = null;
   for (; at && at !== target; at = upFrom(at)) {
     if (at instanceof SVGElement) continue;
@@ -117,7 +118,7 @@ export function livePoint(
   return target &&
     point?.isConnected &&
     point !== target &&
-    under(point, target) &&
+    isWithin(point, target) &&
     point.getClientRects().length
     ? point
     : null;

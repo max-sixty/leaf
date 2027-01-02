@@ -24,7 +24,7 @@ import {
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { actionPress, buttonAttributes } from "../../lib/controls.js";
+import { buttonView, buttonAttributes } from "../../lib/controls.js";
 import { noop } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../shared/keys.js";
 import { counted, excerptWords } from "../../shared/text-format.js";
@@ -240,7 +240,7 @@ const headView = (
     label: string,
     binding: "ArrowUp" | "ArrowDown",
   ) =>
-    actionPress(h, "symbol", "", label, { action, key: action }, (press) =>
+    buttonView(h, "symbol", "", label, { action, key: action }, (press) =>
       press.on("click", Message.Stepped({ binding })),
     );
   return h.p
@@ -257,7 +257,7 @@ const headView = (
           ]
         : null,
       shown
-        ? actionPress(
+        ? buttonView(
             h,
             "word",
             "lf-page-view-show",

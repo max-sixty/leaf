@@ -119,7 +119,9 @@ press there is no last step, so back leaves the page.
   opened from the floating panel's menu to the panel. A reply box returns to its thread,
   or to the widget with keys that the user went straight to it from. One who was on a
   question returns to its thread, where the question's keys still answer it. Send leaves
-  a box for its thread (`records/thread/landing.ts`).
+  a box for the widget with keys that the user went straight to it from, a question
+  included, with the thread's card still up beside it, else for its thread
+  (`records/thread/landing.ts`).
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on

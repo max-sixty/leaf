@@ -49,6 +49,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { pageWidgets } from "../../harness/widget-fixture.ts";
 import {
   claimPage,
   contributions,
@@ -202,6 +203,12 @@ const CHIPS = `<div style="display: flex; height: 40px; padding-top: 2px">
   <button style="flex: 1; margin: 0">Size</button>
   <button style="flex: 1; margin: 0">Clear</button></div>`;
 
+// A page's script names the parts of its picture, since an author's markup can't.
+const MARK_PARTS = `<script type="module">
+  for (const part of document.querySelectorAll("[data-part]"))
+    part.setAttribute("data-lf-part", part.dataset.part);
+</script>`;
+
 test.describe("pin seating, folding, and controls", () => {
   test.use({ watchShifts: false });
 
@@ -244,6 +251,115 @@ test.describe("pin seating, folding, and controls", () => {
       expect(rowBox.left).toBeLessThanOrEqual(shape.right + 8);
       expect(rowBox.right).toBeGreaterThan(shape.right - 40);
       expectNear(rowBox.top, shape.top, 8, { name, rowBox, shape });
+    }
+  });
+
+  test("a pin on a table row the keyboard stops on covers none of its figures", async ({
+    page,
+    serve,
+  }) => {
+    const rows = ["Alder", "Birch", "Hawthorn-hedge"].map(
+      (name, n) =>
+        `<tr data-part="row:${name}" aria-label="${name}" tabindex="0"><td>${name}</td>` +
+        [1, 2, 3, 4]
+          .map((k) => `<td style="text-align: right">${(n + 1) * k * 1234567}</td>`)
+          .join("") +
+        "</tr>",
+    );
+    const served = await serve(
+      leafPage(
+        "trees",
+        '<h1 id="t">Trees</h1><lf-trees id="trees" style="display: block">' +
+          `<table><tbody>${rows.join("")}</tbody></table></lf-trees>${MARK_PARTS}`,
+        { layout: "workspace" },
+      ),
+      {
+        files: pageWidgets(
+          {
+            "lf-trees": {
+              description: "Trees, a row each.",
+              visual: { prefixes: ["row:"] },
+            },
+          },
+          {},
+        ),
+        events: [
+          {
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "So many?",
+            anchor: { element: "trees", part: "row:Birch" },
+          },
+        ],
+      },
+    );
+    await openPage(page, served.url);
+    await resized(page, 390, 844);
+    await marginsLaidOut(page);
+    const pin = await readEdges(page.locator(".lf-margin-marker"));
+    const row = await readEdges(page.locator('[data-lf-part="row:Birch"]'));
+    expectNear(pin.top, row.top, 8, { pin, row });
+    const words = await paintedWords(page, "#trees");
+    expect(words.length).toBeGreaterThan(0);
+    expect(words.filter((word) => rectsMeet(word, pin))).toEqual([]);
+  });
+
+  test("a pin stands over a small part of a picture, centered on one it outgrows", async ({
+    page,
+    serve,
+  }) => {
+    const spots = [
+      ["spot:11", 60, 11],
+      ["spot:28", 120, 28],
+      ["spot:56", 240, 56],
+    ] as const;
+    const served = await serve(
+      leafPage(
+        "a photo",
+        '<h1 id="t">Photo</h1><lf-photo id="photo" style="display: block; position: relative">' +
+          '<canvas width="320" height="200" style="display: block"></canvas>' +
+          spots
+            .map(
+              ([part, x, size]) =>
+                `<div data-part="${part}" aria-label="${part}" style="position: absolute; left: ${x}px; top: 80px; width: ${size}px; height: ${size}px"></div>`,
+            )
+            .join("") +
+          `</lf-photo>${MARK_PARTS}`,
+        { layout: "workspace" },
+      ),
+      {
+        files: pageWidgets(
+          { "lf-photo": { description: "A photo.", visual: { prefixes: ["spot:"] } } },
+          {},
+        ),
+        events: spots.map(([part]) => ({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: `On ${part}`,
+          anchor: { element: "photo", part },
+        })),
+      },
+    );
+    await openPage(page, served.url);
+    for (const width of [1280, 390]) {
+      await resized(page, width, 844);
+      await marginsLaidOut(page);
+      const pins = await readAllEdges(page.locator(".lf-margin-marker"));
+      pins.sort((a, b) => a.left - b.left);
+      expect(pins).toHaveLength(spots.length);
+      for (const [i, [part, , size]] of spots.entries()) {
+        const spot = await readEdges(page.locator(`[data-lf-part="${part}"]`));
+        const pin = pins[i]!;
+        const seen = { part, spot, pin };
+        if (size < pin.right - pin.left)
+          expectNear(pin.left + pin.right, spot.left + spot.right, 8, seen);
+        else {
+          expect(pin.left, JSON.stringify(seen)).toBeGreaterThanOrEqual(spot.left - 3);
+          expect(pin.right, JSON.stringify(seen)).toBeLessThanOrEqual(spot.right + 3);
+        }
+      }
     }
   });
 

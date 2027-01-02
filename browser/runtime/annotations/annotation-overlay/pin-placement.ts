@@ -874,10 +874,11 @@ export function placePins(
       (count - 1) * parseFloat(style.columnGap) +
       Math.max(0, parseFloat(style.paddingRight) - inset);
     const wide = dimensions ? across(2, dimensions.style) : width;
-    // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
-    // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
-    // since the walk below reads the room around the target, which is the document's.
-    const parts = words ?? partsOf(point ?? target);
+    // A pin level with a pointed row, or by a part of a picture, keeps to that row or
+    // part, as any other pin keeps to its target, and the walk below reads the room
+    // around it, in a widget's shadow tree included.
+    const subject = point ?? target;
+    const parts = words ?? partsOf(subject);
     // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
@@ -926,7 +927,7 @@ export function placePins(
         }
       : band;
     const { still, sticky, roomBy } = roomAround(read);
-    const room = roomBy(target, band);
+    const room = roomBy(subject, band);
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =

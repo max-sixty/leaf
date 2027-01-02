@@ -261,7 +261,7 @@ const EFFECT_UI_METHODS = new Set([
 const SELECTABLE_FACE = new Map([["selectableAttributes", 2]]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with buttonAttributes, buttonFace, buttonView, setButtonAttributes, or a selectable offer's face (shared/control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with buttonAttributes, buttonFace, buttonView, or a selectable offer's face (shared/control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },

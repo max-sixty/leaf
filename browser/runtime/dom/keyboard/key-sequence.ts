@@ -2,10 +2,11 @@
  * presses the active interaction has accepted, and the immutable key-sequence reading
  * every keyboard surface draws its keys from, with `KeySequence`. */
 import type { Html } from "/vendor/effect.js";
+import { spell, spokenBinding } from "./bindings.js";
 
 // A step holds the keys that take it, several where a row's bindings are alternatives,
 // as `z` and `⌘z` both undo a stroke, and its text joins them.
-export const stepText = (keys: readonly string[]) => keys.join(" / ");
+const stepText = (keys: readonly string[]) => keys.join(" / ");
 
 /** One complete step, kept together through every presentation. */
 export type KeySequenceStep = {
@@ -14,13 +15,19 @@ export type KeySequenceStep = {
   spoken: string;
   state: "neutral" | "pressed";
 };
-export const neutralSteps = (steps: readonly string[]): KeySequenceStep[] =>
-  steps.map((text) => ({
-    text,
-    keys: [text],
-    spoken: text,
+/** The step any one of `bindings` takes, drawn as its keycaps and said as its keys. */
+export const bindingStep = (bindings: readonly string[]): KeySequenceStep => {
+  const keys = bindings.map(spell);
+  return {
+    text: stepText(keys),
+    keys,
+    spoken: stepText(bindings.map(spokenBinding)),
     state: "neutral",
-  }));
+  };
+};
+/** One step for each of `bindings`, pressed one after another. */
+export const neutralSteps = (bindings: readonly string[]) =>
+  bindings.map((binding) => bindingStep([binding]));
 
 // A pressed face means this exact step was accepted on the way to this route.
 // Stop at the first divergence because a sequence is ordered.

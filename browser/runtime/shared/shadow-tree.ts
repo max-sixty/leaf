@@ -460,6 +460,12 @@ export const skipper = (element: Element): Element | null => {
   return null;
 };
 export const skipped = (element: Element) => Boolean(skipper(element));
+/** Whether a closed box leaves `element` undrawn, rather than an `auto` one, which skips
+ *  only what stands out of view and draws it once the window comes near. */
+export const closedIn = (element: Element) => {
+  const box = skipper(element);
+  return box !== null && getComputedStyle(box).contentVisibility !== "auto";
+};
 
 // The closed boxes Leaf's travel opens (dom/widget-elements.js, `reveal`): a closed
 // `<details>`, a closed popover, a box `hidden="until-found"` (a file a diff filters

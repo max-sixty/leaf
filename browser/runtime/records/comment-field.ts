@@ -1373,7 +1373,7 @@ const CommentFieldNoDeps = Html.component({
       press && (!press.hint || advertises)
         ? { ...press, keys: advertises ? press.keys : [] }
         : null;
-    const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
+    const pressText = rest ? [rest.word, ...rest.keys.map(spell)].join(" ") : "";
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
@@ -1417,7 +1417,7 @@ const CommentFieldNoDeps = Html.component({
       empty: !holds,
       keys: ariaKeys(bindings) ?? "",
       binding: bindings[0] ?? null,
-      line: sendKey === spell("Enter") ? spell("Shift+Enter") : "",
+      line: sendKey === spell("Enter") ? "Shift+Enter" : "",
       composing: model.composing,
       session: props.draft,
     };

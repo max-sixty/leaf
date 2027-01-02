@@ -16,7 +16,7 @@ import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect.js";
 import { capitalized } from "../../lib/text-format.js";
 import { registerPageControl } from "../../base/page-controls.js";
 import { History, type HistoryService } from "../../records/history.js";
-import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import {
   readKeys,
   type KeyAddress,
@@ -27,14 +27,12 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 
 /** The presses that reach the command `id` from where the user is now, one after another,
- *  each spelled as a key chip spells it: its first key, else the keys of the doors that
+ *  each as its binding: its first key, else the keys of the doors that
  *  lead to it, as `g T` leads to Threads. Empty where none does, as while a text box
  *  keeps the command's letter for its typing. A field's end and a menu row show these. */
 export const pressesOf = (get: AtomRead, id: string): readonly string[] => {
   const listed = keyReading(get).reading.commands.find(({ at }) => at.command === id);
-  return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
-    spell,
-  );
+  return listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? []);
 };
 // The page itself, with nothing on it focused.
 const ON_THE_PAGE: KeyLocation = {

@@ -75,6 +75,7 @@ import {
   showsContents,
   stuckBox,
   drawsText,
+  drawsTextInView,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { holds, intersect, overlaps } from "../shared/rect.js";
@@ -84,6 +85,7 @@ import { isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   closedOver,
+  drawn,
   eachRenderedElement,
   isText,
   renderedOrder,
@@ -139,7 +141,7 @@ import {
   readingLine,
   scrolledSinceFocus,
 } from "./user-place.js";
-import { scrollIntoView } from "./landing-scroll.js";
+import { drawForLanding, scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
 import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
@@ -219,7 +221,7 @@ const LINE_BLOCKS = Symbol("live blocks of the line");
 const REGION_BAND = Symbol("band of the region in the window");
 const drawnPlace = (place: LiveCut | null | undefined) => {
   const node = place?.node.deref();
-  if (!place || !node?.isConnected || !drawsText(node)) return null;
+  if (!place || !node?.isConnected || !drawsTextInView(node)) return null;
   const top = () => {
     const rect = shownBox(node);
     return rect.top + place.through * rect.height + place.below;
@@ -947,10 +949,9 @@ const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  const shown = (holder: Element | null) =>
-    drawsText(holder) ||
-    holder?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  return segments.every(({ node }) => shown(renderedParent(node))) ? segments : [];
+  return segments.every(({ node }) => drawsTextInView(renderedParent(node)))
+    ? segments
+    : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
 // drawing the edge cut, the passage's drawn words, or what stands for the line's block.
@@ -980,7 +981,7 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
 function sectionOf(view: ReadingPlace) {
   const section =
     view.element && targetElement(resolveAnchor({ element: view.element }));
-  return section && drawsText(section)
+  return section && drawsTextInView(section)
     ? {
         node: section,
         top: () => shownBox(section).top,
@@ -1080,6 +1081,8 @@ export function restorePlace(
     const passage = passageOf(view, body);
     const mark = passage ?? sectionOf(view);
     const fits = rawOffsetFits(view, box);
+    const holder = mark && (isText(mark.node) ? renderedParent(mark.node) : mark.node);
+    if (holder && !drawn(holder)) drawForLanding(holder);
     // A section containing the scroller can't align its contents by its own box.
     if (mark && (passage || !isWithin(box, mark.node)))
       moveScrollerBy(

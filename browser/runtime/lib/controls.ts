@@ -2,7 +2,6 @@ export {
   buttonView,
   buttonAttributes,
   buttonFace,
-  setButtonAttributes,
   controlAttributes,
   optionsMenu,
   radioGroup,

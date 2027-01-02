@@ -1616,7 +1616,7 @@ export class MarginOverlay extends Context.Service<
         unfoldCurrentLocation(active);
         const selected = card.selection(readAtom);
         if (
-          (cause === "press" && !under(active, card.subjectNow()?.target ?? null)) ||
+          (cause === "press" && !isWithin(active, card.subjectNow()?.target ?? null)) ||
           !active ||
           active === document.body ||
           !active.isConnected ||

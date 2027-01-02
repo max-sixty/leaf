@@ -16,6 +16,7 @@ interface CoveredWords {
   readonly under: string;
   readonly words: string;
   readonly covered: string;
+  readonly pane?: true;
 }
 
 const coveredWords = (page: Page, options?: object) =>
@@ -241,4 +242,35 @@ test("Leaf's own code colors read on every ground", async ({ page, serve }) => {
   await inksIn(page, "#snippet");
   await inksIn(page, "#default-diff");
   expect(await unreadSyntax(page)).toEqual([]);
+});
+
+test("blocks that one pane draws over each other are told apart from ones it lays out", async ({
+  page,
+  serve,
+}) => {
+  const pane = (id: string, body: string) =>
+    `<lf-pane id="${id}" label="${id}"><header><h2>${id}</h2></header>${body}</lf-pane>`;
+  const served = await serve(
+    leafPage(
+      "Panes",
+      `<style>#panes { display: grid; grid-template-columns: repeat(3, 1fr) } #laid { grid-template-columns: 1fr 1fr } #laid > header { grid-column: 1 / -1 } #laid > p { grid-area: auto }</style>
+      <header><h1>Panes</h1></header><div id="panes">` +
+        pane("stacked", "<p>First words</p><ul><li>Second words</li></ul>") +
+        pane("laid", "<p>Left words</p><p>Right words</p>") +
+        pane(
+          "shut",
+          "<p>Shown words</p><dialog>Dialog words</dialog><div popover>Popover words</div><div hidden>Hidden words</div>",
+        ) +
+        "</div>",
+      { layout: "workspace" },
+    ),
+  );
+  await openPage(page, served.url);
+  expect(
+    (await coveredWords(page)).map(({ words, covered, pane }) => [
+      words,
+      covered,
+      pane,
+    ]),
+  ).toEqual([["First words", "Second words", true]]);
 });

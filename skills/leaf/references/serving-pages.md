@@ -22,6 +22,8 @@ live sample.
 - **When `$ARGUMENTS` asks for `--export`**: finish checks (`SKILL.md`, "Check and
   review"), export into the project's user-files location, and return the `file://` URL
   without starting a server or waiting. Exporting a live page does not end its session.
+- **Linked files**: a link to a bound file (`/files/ID`) needs the page's server, so a copy
+  locks it. Send the file beside the copy.
 - **Privacy**: exports strip all conversation records—threads, attachments, tasks, plan,
   and version notes—but keep everything in page markup and bound data, so remove private
   context before sharing.
@@ -142,8 +144,8 @@ minutes, which is how long a line counts, and end the task when the part is up.
 
 ## Taking up a page from another session
 
-1. Find it with `leaf page list`; closed pages are omitted though their directories
-   remain.
+1. Find it with `leaf page list`. It leaves out closed pages. Its `closed` counts those in
+   the directory it names, and one kept in a project stands in that project's `.leaf/`.
 2. Run `leaf server start <page>` before any other work. It serves the page and claims it
    from any session the user has closed, though `leaf page list` shows that session as
    `session_alive`, since a comment can still wake it. It refuses where the other session

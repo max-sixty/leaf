@@ -33,7 +33,7 @@ import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { queryAllUnder } from "../../dom/shadow.js";
 import { canvas2D } from "../../lib/canvas.js";
-import { actionPress, buttonAttributes, buttonFace } from "../../lib/controls.js";
+import { buttonView, buttonAttributes, buttonFace } from "../../lib/controls.js";
 import {
   listenEvents,
   nextPass,
@@ -637,7 +637,7 @@ const storyView = (h: H, life: PageLife, shown: Spot, held: boolean) => {
     ),
   ];
   const press = (label: string, message: typeof Message.Type) =>
-    actionPress(h, "word", "lf-page-view-show", undefined, {}, (button) =>
+    buttonView(h, "word", "lf-page-view-show", undefined, {}, (button) =>
       button.key(label).on("click", message).children(label),
     );
   return [

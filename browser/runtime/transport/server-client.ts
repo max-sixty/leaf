@@ -55,7 +55,7 @@
    catch an error merely to stamp readiness or continue accounting for pending
    attempts.
 
-   A fault that leaves part of the page not working as authored, such as the tab icon,
+   A fault that leaves part of the page not working as authored, such as
    an interaction demo that fails to load or run a command, or a code block that fails
    to highlight, reports here so the agent hears of it, not only the console. On
    leaf.page a passive session reads the published page, so the Worker answers that
@@ -474,14 +474,15 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const channel =
         config.delivery.release && !inSample
           ? yield* Effect.acquireRelease(
-              Effect.sync(
+              // Firefox refuses a channel where it refuses the site's cookies.
+              Effect.try(
                 () =>
                   new window.BroadcastChannel(
                     `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
                   ),
               ),
               (opened) => Effect.sync(() => opened.close()),
-            )
+            ).pipe(Effect.orElseSucceed(() => null))
           : null;
 
       const notify = notifications.notice;

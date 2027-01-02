@@ -40,7 +40,7 @@ import { growthIsSeen } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { drawingWidget } from "../../base/widget-roots.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import {
@@ -87,7 +87,9 @@ const partsMove = (
       (change.news.appended ||
         change.news.settled ||
         (message !== null &&
-          (change.changed.has(message) || change.folds.messages.includes(message))) ||
+          (change.changed.has(message) ||
+            change.waits.has(message) ||
+            change.folds.messages.includes(message))) ||
         Boolean(change.folds.summaries.length)) &&
       growthIsSeen(node),
   );
@@ -211,8 +213,6 @@ const PartBox = Mount.make(
       declareThreadParts(node, {
         reply: () =>
           replies ? partsReply(drawingWidget(node) ?? document, thread) : null,
-        resolution: () => null,
-        move: () => null,
         whole: (part) => part,
         controls: () => null,
       });
@@ -421,7 +421,7 @@ export const measuringParts = <R>(
     });
     const stopArrivals = followPartArrivals(
       (node) =>
-        (under(node, view) &&
+        (isWithin(node, view) &&
           node.closest<HTMLElement>("[data-lf-part-of]")?.dataset.lfPartOf) ||
         null,
       held,

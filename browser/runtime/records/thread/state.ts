@@ -1,7 +1,7 @@
 /* Thread readers select the application root, independent of panel rendering. A reader
    reads the threads through `get`, or once with `readAtom`. */
 import { applicationState, selectPart } from "../../state/semantic-state.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import type { Atom } from "/vendor/effect.js";
 import type { Immutable, SnapshotReading } from "../../base/snapshot.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { ThreadRecord } from "../../state/thread/model.js";

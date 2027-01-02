@@ -26,7 +26,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { darkPreference } from "../../base/color-scheme.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";

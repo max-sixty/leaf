@@ -79,7 +79,7 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect.js";
 import { waitsOnStep } from "../../shared/work-status.js";
 import { turns } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";

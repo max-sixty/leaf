@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Context, Effect, Latch, Layer, Queue, Stream } from "/vendor/effect-ui.js";
+import { Context, Effect, Latch, Layer, Queue, Stream } from "/vendor/effect.js";
 import { openLayer } from "./open-layer.mjs";
 import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";

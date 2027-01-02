@@ -32,7 +32,7 @@ import {
   Layer,
   Option,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
 import { REPLY_HINT } from "../../base/voice.js";

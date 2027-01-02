@@ -1,7 +1,7 @@
 /* This module owns how a binding is drawn: which leading steps of a sequence match
  * presses the active interaction has accepted, and the immutable key-sequence reading
  * every keyboard surface draws its keys from, with `KeySequence`. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 
 // A step holds the keys that take it, several where a row's bindings are alternatives,
 // as `z` and `⌘z` both undo a stroke, and its text joins them.

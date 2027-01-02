@@ -1,5 +1,5 @@
 /* An owner of the user's acts made alone, over a stand-in for every owner it may ask. */
-import { Context, Effect, Layer, Option } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer, Option } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { DocumentConfig } from "/runtime/state/context.js";
 import { ServerClock } from "/runtime/state/clock.js";

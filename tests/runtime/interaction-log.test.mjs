@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { Context, Effect, FetchHttpClient, Layer } from "/vendor/effect-ui.js";
+import { Context, Effect, FetchHttpClient, Layer } from "/vendor/effect.js";
 import { effectTest } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");

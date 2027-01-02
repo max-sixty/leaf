@@ -337,7 +337,7 @@ async function withFailedEntry(
 ) {
   const replacement = options.replacement ?? "starts";
   let documents = 0;
-  // Documents whose `effect-ui.js` load was lost. A document asks for it twice, through its
+  // Documents whose `effect.js` load was lost. A document asks for it twice, through its
   // modulepreload link and its import, so count documents rather than requests.
   const failed = new Set<number>();
   const probeHeld = Promise.withResolvers<void>();
@@ -349,7 +349,7 @@ async function withFailedEntry(
     if (req.isNavigationRequest() && req.frame() === page.mainFrame()) documents += 1;
   };
   page.on("request", onRequest);
-  const loseRoute = await page.route("**/vendor/effect-ui.js", async (route) => {
+  const loseRoute = await page.route("**/vendor/effect.js", async (route) => {
     if (documents === 1 || replacement === "fails too") {
       failed.add(documents);
       await route.abort("internetdisconnected");
@@ -1051,7 +1051,7 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
       ),
     );
     const page = await openPage(await browser.newPage(), served.baseUrl);
-    await page.route("**/vendor/effect-ui.js", (route) =>
+    await page.route("**/vendor/effect.js", (route) =>
       route.abort("internetdisconnected"),
     );
     await page.route("**/registry.json", async (route) => {
@@ -1061,7 +1061,7 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
     const notice = page.getByText(WAITING);
     await expect(notice).toHaveJSProperty("isContentEditable", false);
     await expect(page.locator("body")).toHaveJSProperty("isContentEditable", false);
-    await page.unroute("**/vendor/effect-ui.js");
+    await page.unroute("**/vendor/effect.js");
     await Promise.all([
       page.waitForNavigation({ waitUntil: "commit" }),
       notice.getByRole("button", { name: "Reload" }).click(),
@@ -2367,7 +2367,7 @@ test(
     );
     // The held load is the page's first. WebKit gives a reload the module its document
     // preloaded without a request, so a route sees nothing to hold.
-    await holdRoutes(page, "**/vendor/effect-ui.js", async (held) => {
+    await holdRoutes(page, "**/vendor/effect.js", async (held) => {
       await page.goto(served.baseUrl, { waitUntil: "commit" });
       await held;
       await expect(page.locator("#town")).toBeDisabled();

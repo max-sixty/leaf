@@ -54,7 +54,7 @@ import { type AtomRead } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-readiness.js";
 import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
-import { AtomRegistry, Command, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Command, Effect, Layer } from "/vendor/effect.js";
 import type { Caret } from "../base/saved-position.js";
 import type { SemanticRoot } from "../state/semantic-application.js";
 import type { DraftEditor, DraftRoute } from "./draft-editors.js";

@@ -22,7 +22,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   documentRuntime,
   documentRuntimeFor,

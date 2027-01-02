@@ -154,7 +154,7 @@
  * close a popup a page draws by `:target` alone. Moving it takes a navigation of
  * Leaf's own, which scrolls, takes focus and ends the traversal's signal. */
 
-import { AtomRegistry, Context, Effect, Layer, type Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer, type Scope } from "/vendor/effect.js";
 import {
   clearSelection,
   drawnEnds,

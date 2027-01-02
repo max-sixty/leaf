@@ -1,7 +1,7 @@
 /* What tests/e2e/browser/render-shift-watch.spec.ts runs inside the page: the runtime's own work
    the shift watch judges, as a press or nothing at all sets it off. The watch itself
    (tests/shift_watch.js) is the harness's. */
-import { AtomRegistry, Effect, Fiber, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Fiber, Scope } from "/vendor/effect.js";
 import {
   floatingPlacement,
   floatingSelections,

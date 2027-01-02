@@ -18,7 +18,7 @@
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
  * representation of its ink, so assistive technology never meets the layer. */
-import { Atom, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Equal, Html, Schema, UiAtom } from "/vendor/effect.js";
 import {
   drawStands,
   paintHomes,

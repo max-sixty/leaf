@@ -23,7 +23,7 @@ import {
   Effect,
   Mount,
   PubSub,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import {
   commentOnWords,

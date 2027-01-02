@@ -9,7 +9,7 @@
    `boundFile` reads what Leaf's state says of a file; `fileRequestError` turns a
    failed file request from `ReadFile` or `SaveFile` (`host/leaf-services.ts`) into
    the one sentence the editor shows. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { pageUrl, serverReachable } from "../state/context.js";
 import { LayerRefused, RequestError } from "../transport/server-client.js";
 import { applicationState } from "../state/semantic-state.js";

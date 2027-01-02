@@ -7,7 +7,7 @@
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
    and counts from `threads.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages, so the panel's reading follows the clock. */
-import type { Effect, Html } from "/vendor/effect-ui.js";
+import type { Effect, Html } from "/vendor/effect.js";
 import { leafText, voicedNodes } from "../base/voice.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";

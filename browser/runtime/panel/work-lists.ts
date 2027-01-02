@@ -18,7 +18,7 @@ import { isTask } from "../shared/work-status.js";
 import { shownView } from "./panel-nodes.js";
 import { PanelStore } from "./panel-state.js";
 import { PanelNav } from "./panel-nav.js";
-import { Atom, AtomRegistry, Option, Effect, PubSub } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Option, Effect, PubSub } from "/vendor/effect.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentText, inlineWords, runOf, type WordPart } from "../base/voice.js";

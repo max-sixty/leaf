@@ -65,7 +65,7 @@ import { LEAF_DRAWN } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { tooltipFace } from "../shared/tooltip.js";
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { kindWord, leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";

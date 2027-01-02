@@ -11,7 +11,7 @@ import {
   Schema,
   Scope,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { useBoot } from "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { observePreparations, renderingState } from "/runtime/base/rendering.js";

@@ -3,7 +3,7 @@
    them, what its entries may state, and a chosen offer's reading. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Fiber, Stream } from "/vendor/effect-ui.js";
+import { Effect, Fiber, Stream } from "/vendor/effect.js";
 import { usePageInputs } from "./page-inputs.mjs";
 
 usePageInputs();

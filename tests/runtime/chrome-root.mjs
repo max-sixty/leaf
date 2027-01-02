@@ -15,7 +15,7 @@ import {
   Layer,
   Schema,
   Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { contents } from "/runtime/lib/effect-helpers.js";

@@ -22,7 +22,7 @@ import {
   Mount,
   Schema,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../shared/tooltip.js";

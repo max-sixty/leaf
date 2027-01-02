@@ -38,7 +38,7 @@
    the focused element of the parts it holds: each draw (`followLayout`), and each step
    of a widget's walk and its end (records/walk-position.ts, `widgetPlace`), as a chart's
    keys move its point. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { eventSource } from "../../base/pointer.js";
 import { focused, shownFocus } from "../../dom/focus.js";
 import { changeCardOpenAt, removedTarget } from "../../features/margin-bars.js";

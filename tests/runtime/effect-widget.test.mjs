@@ -28,7 +28,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { useBoot } from "./boot.mjs";
 import { openLayer } from "./open-layer.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";

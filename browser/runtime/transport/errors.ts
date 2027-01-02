@@ -47,7 +47,7 @@
 
    The tab's trace records each error, with the stack it was raised from, among the
    gestures that led to it (interaction-log.js). */
-import { Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer } from "/vendor/effect.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";

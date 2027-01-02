@@ -23,14 +23,7 @@
      `peek()`, the acts, and a thread's arrival as `arrive()`. */
 import { drawnPanelIcon, panelNodes, activeView } from "./panel-nodes.js";
 import { workListsAtom } from "../state/work-list-api.js";
-import {
-  Atom,
-  AtomRegistry,
-  Context,
-  Effect,
-  Layer,
-  Option,
-} from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer, Option } from "/vendor/effect.js";
 import { sameFields } from "../base/snapshot.js";
 import { type AtomRead, readAtom, stateUntil } from "../base/state-atom.js";
 import { box as commentBox, commentOutlet } from "../annotations/composing/box.js";

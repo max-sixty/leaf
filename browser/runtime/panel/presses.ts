@@ -1,7 +1,7 @@
 /* What each press or edit in the floating panel's views does (panel-events.js): the act
    its message runs (panel-view.js, `update`), on the parts the panel was made with, which
    provides it (panel.js, `commands`), and on what the page's modules hold. */
-import { AtomRegistry, Command, Effect } from "/vendor/effect-ui.js";
+import { AtomRegistry, Command, Effect } from "/vendor/effect.js";
 import { pageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { Versions } from "../features/version.js";

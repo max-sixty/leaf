@@ -7,7 +7,7 @@
    decision took off the page still stands and reports, and reads as publishing nothing
    until the decision is taken back (`readWidgetOutput`). Consumers resolve references
    message-first, then page-second, matching `readings/references.ts`. */
-import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { AtomRead } from "../base/state-atom.js";
 import {

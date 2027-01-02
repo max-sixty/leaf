@@ -29,7 +29,7 @@
  *    application registers (`onYield`). A mode starting is an event: a box opens over
  *    Draw mode with every stroke, so no surface can tell from the modes standing whether
  *    it is shut. */
-import { Context, Layer } from "/vendor/effect-ui.js";
+import { Context, Layer } from "/vendor/effect.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { focused } from "./focus.js";
 import { retainUserIntent, type UserIntent } from "./user-intent.js";

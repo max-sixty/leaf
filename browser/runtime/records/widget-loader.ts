@@ -1,5 +1,5 @@
 /* Registry loading and dynamic widget imports. */
-import { Component, Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
+import { Component, Effect, HttpClientResponse, Schema } from "/vendor/effect.js";
 import { readAtom } from "../base/state-atom.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import { describeFailure } from "../lib/exception.js";

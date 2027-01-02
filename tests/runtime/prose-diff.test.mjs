@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Component, Effect, Exit, Scope } from "/vendor/effect.js";
 import { Announce } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";

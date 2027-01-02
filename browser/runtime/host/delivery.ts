@@ -26,7 +26,7 @@ import {
   Layer,
   Schedule,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { capitalized } from "../lib/text-format.js";
 import { runtimeAtoms } from "../state/context.js";
 import { deriveEventId } from "../shared/event-id.js";

@@ -3,7 +3,7 @@
 import { PanelNav } from "./panel-nav.js";
 import { makeSavedDraftsAtom } from "./saved-drafts.js";
 import { PanelStore } from "./panel-state.js";
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { counted } from "../lib/text-format.js";
 import { threadStateAtom } from "../records/thread/state.js";

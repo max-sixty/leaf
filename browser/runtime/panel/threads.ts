@@ -5,7 +5,7 @@ import { PanelNav } from "./panel-nav.js";
 import { inPanel, panelNodes, shownView } from "./panel-nodes.js";
 import { PanelStore } from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
-import { Atom, AtomRegistry, Equal, Option, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal, Option, Effect } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";

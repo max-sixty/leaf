@@ -19,7 +19,7 @@ globalThis.fetch = async (url, init) => {
   return new Response(null, { status: 204 });
 };
 const { Context, Effect, FetchHttpClient, HttpClient, HttpClientResponse, Layer } =
-  await import("/vendor/effect-ui.js");
+  await import("/vendor/effect.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { openLayer } = await import("./open-layer.mjs");
 const { ServerClient } = await import("/runtime/transport/server-client.js");

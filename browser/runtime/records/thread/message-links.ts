@@ -10,7 +10,7 @@
 
    A drawing's own link (`drawingLink`) goes to what it was drawn on: on the version
    shown, or on the version it was drawn on once this one no longer shows it. */
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect.js";
 import {
   fragmentId,
   fragmentOf,

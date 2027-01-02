@@ -3,7 +3,7 @@ import { PageModes } from "../../dom/page-modes.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 import { CommentBox } from "./box.js";
-import { AtomRegistry, Command, Context, Layer, Schema } from "../../../../../../vendor/effect-ui.js";
+import { AtomRegistry, Command, Context, Layer, Schema } from "../../../../../../vendor/_effect.js";
 declare const PressDraw_base: Command.Service<PressDraw, "leaf/PressDraw", {
     readonly command: string;
 }, import("../../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;

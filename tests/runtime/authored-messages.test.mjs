@@ -3,7 +3,7 @@
    its scope's Source index and closed-thread element metadata (`records/thread/messages.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Effect, Exit, Scope } from "/vendor/effect.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {

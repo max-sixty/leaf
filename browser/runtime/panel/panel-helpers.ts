@@ -20,7 +20,7 @@ import {
   Renderer,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { voicedNodes } from "../base/voice.js";
 import {
   KeySequence,

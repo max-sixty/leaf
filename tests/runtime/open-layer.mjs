@@ -1,5 +1,5 @@
 /* Services a test builds for itself, apart from the document's shared context. */
-import { Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { Context, Effect, Exit, Layer, Scope } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 /** Build `layer` over `base` in a scope of its own; `get` reads a service of it, and

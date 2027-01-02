@@ -16,7 +16,7 @@
    (`h.lazy`), so a panel paint draws again only a row whose facts changed, and the list
    and the failed save's block are keyed, so one coming or going leaves the other, and
    the user's place in it, standing. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { actionPress } from "../lib/controls.js";
 import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";

@@ -7,7 +7,7 @@
    run it, and names it by the command's address: where two commands on a page
    declare one key, the one it runs shows it and the other doesn't. The reading
    follows the user, so a control shows its keys while the user is where they work. */
-import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { runtimeAtoms } from "../../state/context.js";
 import {

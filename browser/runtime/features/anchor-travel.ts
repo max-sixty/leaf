@@ -50,7 +50,7 @@ import {
   Option,
   Scheduler,
   Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import type { EditorDestination } from "../records/draft-editors.js";
 import { selectEnds } from "../dom/native-selection.js";

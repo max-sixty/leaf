@@ -7,7 +7,7 @@
    list shares. */
 import { selectPart } from "./semantic-state.js";
 import type { Question, Task } from "./work/source.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import type { Atom } from "/vendor/effect.js";
 import { isTask } from "../shared/work-status.js";
 
 const workListsPart = selectPart((root) => root.effective.work_lists);

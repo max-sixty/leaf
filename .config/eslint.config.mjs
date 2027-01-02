@@ -1971,8 +1971,9 @@ export default [
     // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
     //
     // Bundled packages also keep the external package typing boundary: no bare `effect`
-    // imports (which packages without `node_modules` cannot resolve) and no relative
-    // imports reaching `browser/` (use `/runtime/leaf.js`, `/runtime/lib/*.js`,
+    // imports (which packages without `node_modules` cannot resolve), no import of the
+    // runtime's own copy of Effect (`/vendor/effect.js`) and no relative imports
+    // reaching `browser/` (use `/runtime/leaf.js`, `/runtime/lib/*.js`,
     // `/vendor/effect-ui.js`, or generated `../registry.js`).
     files: ["packages/*/**/*.ts"],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1982,7 +1983,7 @@ export default [
         ...publicRuntimeSyntax,
         {
           selector:
-            ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression, TSImportType)[source.value=/^effect(?:$|\\x2F)|^\\.{1,2}\\x2F(?:.*\\x2F)?browser\\x2F/]",
+            ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression, TSImportType)[source.value=/^effect(?:$|\\x2F)|^\\x2Fvendor\\x2Feffect\\.js$|^\\.{1,2}\\x2F(?:.*\\x2F)?browser\\x2F/]",
           message:
             "Packages use only the public interface (/runtime/leaf.js, /runtime/lib/*.js, /vendor/effect-ui.js) or generated ../registry.js.",
         },

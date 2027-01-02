@@ -43,7 +43,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT } from "../../base/voice.js";

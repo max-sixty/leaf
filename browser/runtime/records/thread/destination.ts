@@ -85,7 +85,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";

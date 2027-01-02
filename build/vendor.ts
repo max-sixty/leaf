@@ -138,7 +138,7 @@ export function adapt(adaptations: readonly Adaptation[]): Plugin {
 }
 
 /**
- * Takes each Effect module that Effect UI's bundle exports whole from that bundle, so the
+ * Takes each Effect module that the page's one Effect exports whole from that bundle, so the
  * inspector reads the roots the page mounted and ships only the modules the page lacks.
  */
 const sharedEffect: Plugin = {
@@ -146,7 +146,7 @@ const sharedEffect: Plugin = {
   setup(builder) {
     builder.onLoad({ filter: /\/effect\/dist\/.*\.js$/ }, async ({ path: at }) => {
       const module = (await import(at)) as object;
-      const shared = Object.entries(await import("./entries/effect-ui/entry.ts")).find(
+      const shared = Object.entries(await import("./entries/effect/entry.ts")).find(
         ([, each]) => each === module,
       );
       if (!shared) return undefined;
@@ -154,7 +154,7 @@ const sharedEffect: Plugin = {
       // Bound under names of their own, since Effect exports some reserved words.
       return {
         contents:
-          `import { ${shared[0]} as shared } from "/vendor/effect-ui.js";\n` +
+          `import { ${shared[0]} as shared } from "/vendor/effect.js";\n` +
           `const { ${names.map((name, i) => `${name}: _${i}`).join(", ")} } = shared;\n` +
           `export { ${names.map((name, i) => `_${i} as ${name}`).join(", ")} };`,
       };
@@ -480,9 +480,9 @@ const bundles = {
   // Works around Effect: a drag past a scroller's edge stops scrolling it.
   //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
   //   edits read a pointer past an edge as on it. Removed by Effect doing so (not filed).
-  "effect-ui": () => ({
-    out: `${assets}/vendor/effect-ui.js`,
-    entryPoints: [input("entries/effect-ui/entry.ts")],
+  effect: () => ({
+    out: `${assets}/vendor/effect.js`,
+    entryPoints: [input("entries/effect/entry.ts")],
     conditions: ["production"],
     adapt: [
       {
@@ -587,6 +587,13 @@ const bundles = {
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },
+  }),
+
+  // The names of it that pages and packages import, each passed on from that one copy.
+  "effect-ui": () => ({
+    out: `${assets}/vendor/effect-ui.js`,
+    entryPoints: [input("entries/effect-ui/entry.ts")],
+    external: ["/vendor/effect.js"],
   }),
 
   // The Markdown parser bundle, including its task-list extension.
@@ -703,7 +710,7 @@ const bundles = {
     out: `${assets}/vendor/effect-ui-devtools.js`,
     entryPoints: [input("entries/effect-ui-devtools/entry.mjs")],
     conditions: ["production"],
-    external: ["/vendor/effect-ui.js"],
+    external: ["/vendor/effect.js"],
     plugins: [sharedEffect],
     adapt: [
       {
@@ -1431,7 +1438,7 @@ const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
   }),
 } satisfies Record<string, () => BundleSpec>;
 
-/** One bundle's outputs, its license notices last, keyed by repository path. */
+/** One bundle's outputs, with the license notices of what it carries last, keyed by repository path. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   const {
     out,
@@ -1469,11 +1476,14 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   );
   for (const [name, bytes] of outputs)
     if (name.endsWith(".js")) checkModule(bytes.toString(), name);
+  // A bundle that only passes another's names on carries no package's code.
+  const packages = bundledPackages(result.metafile, root, inlined);
+  if (!packages.length) return outputs;
   const title = path.posix.basename(out).split(".")[0] ?? path.posix.basename(out);
   outputs.set(
     `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
-      licenseNotices(title, bundledPackages(result.metafile, root, inlined), licenses) +
+      licenseNotices(title, packages, licenses) +
         (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );
@@ -1515,8 +1525,7 @@ async function syntaxLoaders(): Promise<Buffer> {
 }
 
 /** Effect UI adaptations shared between the browser vendor build and runtime tests. */
-export const effectUiAdaptations = (): readonly Adaptation[] =>
-  bundles["effect-ui"]().adapt;
+export const effectUiAdaptations = (): readonly Adaptation[] => bundles.effect().adapt;
 
 const isThirdPartySpecifier = (specifier: string): boolean =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);

@@ -1,7 +1,7 @@
 /* What the user does in the floating panel's views (panel-view.js and the lists it
    draws): each press or edit is a message of the view's, which does what presses.js says;
    and what happened outside the view that lands the user in it. */
-import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect.js";
 import { PANEL_TABS } from "./panel-routes.js";
 
 export const TabId = Schema.Literals(PANEL_TABS);

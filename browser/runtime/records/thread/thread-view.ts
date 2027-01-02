@@ -27,7 +27,7 @@ import {
   Schema,
   Stream,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { actionPress } from "../../lib/controls.js";
 import { objectSchema } from "../../lib/effect-helpers.js";
 import { renderInline, inlineText, type Inline } from "../../lib/inline.js";

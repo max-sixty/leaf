@@ -29,7 +29,7 @@ import {
   Mount,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { counted } from "../lib/text-format.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";

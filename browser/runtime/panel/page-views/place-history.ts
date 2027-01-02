@@ -8,7 +8,7 @@
  * A part's life is that of its passages (`historyAtom`): those it holds now, wherever they
  * were before, and those it held until they were cut. What happened around a rewrite is in
  * the page's log (`pageLogAtom`). */
-import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Effect, Option } from "/vendor/effect.js";
 import type { Box as Edges } from "../../base/box.js";
 import { type ClipCache, paintClips } from "../../dom/geometry.js";
 import {

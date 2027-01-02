@@ -278,7 +278,7 @@ export const navigateToDatum = (
 export const serverClient = () => service(ServerClient);
 export const leafServicesContext = () => documentCapability("diagnostics");
 import { readAtom, type AtomRead } from "./base/state-atom.js";
-import { Context } from "/vendor/effect-ui.js";
+import { Context } from "/vendor/effect.js";
 import { History } from "./records/history.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { Versions } from "./features/version.js";

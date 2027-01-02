@@ -9,7 +9,7 @@
  * draws each frame without its document (host/widget-host.ts, `unloaded`).
  *
  * What a page's own script takes out is the page's doing, and stays out. */
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { pageSourceAtom } from "../state/page-source.js";

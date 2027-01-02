@@ -65,7 +65,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { keyWords, leafText, wordsText, type WordPart } from "../../base/voice.js";

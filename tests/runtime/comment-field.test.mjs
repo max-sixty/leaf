@@ -20,7 +20,7 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 
 const { useBoot } = await import("./boot.mjs");
 const boot = useBoot();
-const { Atom, Component, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
+const { Atom, Component, Effect, Exit, Scope } = await import("/vendor/effect.js");
 const { Story } = await import("effect/ui/testing");
 const {
   BoxPlaces,

@@ -15,7 +15,7 @@
    edge and its room (`data-lf-flipped`, `--lf-thread-reach`). A wider window opens a
    thread beside its words, and one the user chose to read in the panel there stands at
    the window's foot. */
-import { Atom, Option } from "/vendor/effect-ui.js";
+import { Atom, Option } from "/vendor/effect.js";
 import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 import { glideGoal } from "../dom/arrivals.js";
 import { carried, layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";

@@ -32,7 +32,7 @@ import {
   Stream,
   Subscription,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { pointerAt } from "../base/pointer.js";
 import { onLocationChange } from "../dom/focus.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";

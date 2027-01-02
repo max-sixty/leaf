@@ -56,7 +56,7 @@ import {
   Effect,
   Layer,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { under } from "../lib/composed-tree.js";
 import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
 import type { HistoryService } from "../records/history.js";

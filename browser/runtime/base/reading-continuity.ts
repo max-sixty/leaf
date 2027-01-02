@@ -11,7 +11,7 @@
    page shows, so an older request can't close a later absence. The atom keeps its
    value with no reader, and the document's `visibilitychange` gives it a fresh token. */
 
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { documentRuntime } from "./effect-runtime.js";
 
 const hidden = () => document.visibilityState === "hidden";

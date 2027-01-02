@@ -28,7 +28,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { kindWord } from "../readings/addressable-names.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
 import { drawnFrom, inChrome, MESSAGE_DRAWING } from "../base/ui-marks.js";

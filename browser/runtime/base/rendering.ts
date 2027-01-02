@@ -84,7 +84,7 @@
    scroll away the frame it is loading; that is why `data-lf-presented`, which such a
    host waits on before showing the frame, never waits on this reading. */
 
-import { Effect, Exit } from "/vendor/effect-ui.js";
+import { Effect, Exit } from "/vendor/effect.js";
 import {
   callbacksPending,
   nextFrame,

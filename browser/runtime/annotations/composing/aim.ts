@@ -20,7 +20,7 @@ import {
   Equal,
   Layer,
   Option,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { coarsePointer, eventSource, pointerAt } from "../../base/pointer.js";
 import {

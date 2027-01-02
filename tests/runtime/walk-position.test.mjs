@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 
-import { Effect, Fiber, Layer, Mount, Queue, Stream } from "/vendor/effect-ui.js";
+import { Effect, Fiber, Layer, Mount, Queue, Stream } from "/vendor/effect.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";

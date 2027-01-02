@@ -190,7 +190,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { scrollDrawn } from "../../dom/arrivals.js";
 import { roomChanged } from "../page-geometry.js";
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";

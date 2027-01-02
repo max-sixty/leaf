@@ -3,7 +3,7 @@
  *
  * A passage is the history's own (page-history.ts), which keeps its number as it is
  * rewritten. What a rewrite made new is what its redline shows as put in. */
-import { AsyncResult, Atom, Option } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Option } from "/vendor/effect.js";
 import { keptQuotes } from "../../readings/quote-search.js";
 import { EDGE } from "../../readings/segment-text.js";
 import { alignInlineText } from "../../shared/text-alignment.js";

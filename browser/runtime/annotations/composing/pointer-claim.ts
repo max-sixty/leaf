@@ -27,7 +27,7 @@ import {
   Layer,
   PubSub,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { eventSource, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { invalidate } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";

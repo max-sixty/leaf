@@ -21,7 +21,7 @@ async function frame() {
 }
 
 const { Context, Effect, Exit, Layer, Scope, Stream } =
-  await import("/vendor/effect-ui.js");
+  await import("/vendor/effect.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");

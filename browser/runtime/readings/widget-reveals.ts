@@ -27,7 +27,7 @@
    deadline, since travel itself ends as soon as the reader acts again
    (dom/user-intent.js). Travel goes on as the promise settles, a microtask that runs once
    the draw the answer came with has committed (readings/effect-root.js). */
-import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { widgetKey, type WidgetIdentity } from "../state/widget-output.js";
 import type { LeafInvoke } from "./widget-primitives.js";

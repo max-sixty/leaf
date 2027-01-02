@@ -18,7 +18,7 @@
    element began before its latest shows nothing, since the element has moved on, and
    neither does one an element that is no custom element announced, whose children are
    its drawer's. The agent hears of each failure of an element still in the page. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";

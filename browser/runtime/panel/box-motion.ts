@@ -38,7 +38,7 @@ import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { panelAnchoredAtom } from "./icon.js";
 import { listArrived, PanelStore } from "./panel-state.js";
 import { makeThreadPlace } from "./thread-place.js";
-import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { focused, onLocationChange } from "../dom/focus.js";

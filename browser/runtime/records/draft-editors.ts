@@ -17,7 +17,7 @@
    writing in it when the revision came; no other hidden editor is opened by this
    mechanical handoff, and a newer edit is never overwritten by it. */
 
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { randomId } from "../base/ids.js";
 import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import {

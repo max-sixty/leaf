@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/send-placement/ reads and runs inside the page: where comment surfaces stand (comment-placement.ts), and
    the placement of a floating box beside words (floating.ts, `floatingPlacement`). */
-import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect.js";
 import {
   COMMENT_GAP,
   cardMinimum,

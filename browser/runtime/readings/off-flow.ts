@@ -58,7 +58,7 @@
    of it, so a page key such as `g` or `j` acts around a surface the user is still
    in, and one that lands in it or edits in it brings it back by doing so. What does not
    act there, a scroll or a turn arriving, leaves the surface where the page put it. */
-import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { coarsePointer } from "../base/pointer.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";

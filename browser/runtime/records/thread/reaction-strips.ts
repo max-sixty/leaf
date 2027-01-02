@@ -31,7 +31,7 @@ import {
   Schema,
   Stream,
   Subscription,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, keepsFocus, registered } from "../../lib/effect-helpers.js";
 import { shownRect, whenNone } from "../../dom/geometry.js";

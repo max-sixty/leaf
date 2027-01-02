@@ -1,6 +1,6 @@
 /* What the page's views say alike of a stretch of the page: how its words changed, how
  * often, and where its past revisions open. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { alignInlineText, type TextRun } from "../../shared/text-alignment.js";
 import { pageUrl } from "../../state/context.js";
 

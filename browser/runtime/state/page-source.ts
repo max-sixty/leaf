@@ -3,7 +3,7 @@
    `pageSourceAtom` is the single source of truth for the page's authored `SourceNode[]`
    tree; `pageSourceIndexAtom` derives the `"page"` scope's id/parent/key lookup map
    from it without a separate manual index write. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect.js";
 import { createStateAtom, type AtomRead } from "../base/state-atom.js";
 import { labelWords } from "../lib/text-format.js";
 

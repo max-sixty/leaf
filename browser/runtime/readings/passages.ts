@@ -121,7 +121,7 @@
    silently discover nested widget families inside shadow roots as new top-level
    content. */
 
-import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect.js";
 import { under, upFrom } from "../lib/composed-tree.js";
 import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {

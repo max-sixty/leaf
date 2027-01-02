@@ -13,7 +13,9 @@ check tells you. The rest is under `leaf --root`:
   `browser/runtime/host/leaf-services.ts`, `browser/runtime/annotations/thread-widgets.ts`,
   and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
   exports `says`, `itemLabel`, `standIn`, `select`).
-- **Effect UI** (`/vendor/effect-ui.js`): `browser/types/public/deps/effect/dist/ui/`.
+- **Effect UI** (`/vendor/effect-ui.js`): the modules that
+  `browser/types/public/vendor/effect-ui.d.ts` names, each with its types under
+  `browser/types/public/deps/effect/dist/`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
   as `controls.ts` and `digest.ts`.

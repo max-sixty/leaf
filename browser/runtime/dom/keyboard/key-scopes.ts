@@ -26,7 +26,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { contents, nextPass, registered } from "../../lib/effect-helpers.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";

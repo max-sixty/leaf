@@ -57,7 +57,7 @@ import {
   Stream,
   Tooltip,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import type { PreviewCardTriggerElement } from "effect/ui/kit";
 import { contents, listenEvents } from "../lib/effect-helpers.js";

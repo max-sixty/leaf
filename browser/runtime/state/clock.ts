@@ -1,7 +1,7 @@
 // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { isCalendarDate } from "../shared/clock-time.js";
 import type { ServedState } from "../../types/contract.js";

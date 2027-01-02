@@ -41,7 +41,7 @@ import {
   Effect,
   FiberHandle,
   Layer,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";

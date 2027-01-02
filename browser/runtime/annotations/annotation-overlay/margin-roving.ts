@@ -49,7 +49,7 @@ import {
   Equal,
   Layer,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../shared/keys.js";
 import { under } from "../../lib/composed-tree.js";

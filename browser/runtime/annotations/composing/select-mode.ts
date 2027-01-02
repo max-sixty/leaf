@@ -14,7 +14,7 @@ import {
   captured,
   type AimTarget,
 } from "../../readings/anchor-resolution.js";
-import { Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Context, Effect, Equal, Layer } from "/vendor/effect.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";

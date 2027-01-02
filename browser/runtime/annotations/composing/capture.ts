@@ -37,7 +37,7 @@ import { PageNavigation } from "../../records/app-services.js";
 import type { Anchor, CapturedAnchor } from "../../readings/anchor-resolution.js";
 import { GO_TO_OPEN, runsIf } from "../../dom/keyboard/key-reading.js";
 import { pageCommand } from "../../dom/keyboard/key-scopes.js";
-import { Command, type Context, Effect } from "/vendor/effect-ui.js";
+import { Command, type Context, Effect } from "/vendor/effect.js";
 import type { PageReading } from "../../readings/passages.js";
 
 // Selection and control-context capture use the same durable passage producer. Words

@@ -1,6 +1,6 @@
 /* The page in miniature, as the views that map it lay it out: its picture cut into columns
  * beside which each keeps a lane of its own. */
-import { Mount, Stream } from "/vendor/effect-ui.js";
+import { Mount, Stream } from "/vendor/effect.js";
 import { observeSize } from "../../lib/effect-helpers.js";
 import type { Place, PlacePart } from "./place-history.js";
 

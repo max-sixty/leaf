@@ -23,7 +23,7 @@ import {
   Scheduler,
   Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { openDocumentLayer } from "/runtime/base/document-context.js";
 import { bindDocumentBoundary } from "/runtime/document-root.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";

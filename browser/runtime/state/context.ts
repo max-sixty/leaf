@@ -2,7 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { Context, Layer, UiAtom } from "/vendor/effect-ui.js";
+import { Context, Layer, UiAtom } from "/vendor/effect.js";
 import { selectPart } from "./semantic-state.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";

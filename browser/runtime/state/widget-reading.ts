@@ -4,7 +4,7 @@
    (`settlementOf`). */
 import { immutable } from "../base/snapshot.js";
 import type { AtomRead } from "../base/state-atom.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import type { Atom } from "/vendor/effect.js";
 import { applicationState, selectPart } from "./semantic-state.js";
 import { settlementIn, type Settlement } from "./registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";

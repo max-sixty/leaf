@@ -108,7 +108,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { pagePresented } from "../../base/page-readiness.js";
 import { widgetAt } from "../../base/widget-roots.js";
 import { dataRefusal } from "../../readings/anchor-resolution.js";
-import { Effect, Layer, Stream, type View } from "/vendor/effect-ui.js";
+import { Effect, Layer, Stream, type View } from "/vendor/effect.js";
 import { PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
 

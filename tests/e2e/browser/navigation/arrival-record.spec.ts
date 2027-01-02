@@ -1583,7 +1583,7 @@ test("a reload that startup's recovery asks for again returns the reader's place
   // after its modulepreload failed. An aborted load logs nothing, where a network
   // failure's warning in Firefox is lost whenever recovery's reload unloads the
   // document first.
-  await page.route("**/vendor/effect-ui.js", (route) =>
+  await page.route("**/vendor/effect.js", (route) =>
     documents < 2 ? refuse(route) : route.continue(),
   );
   await navSettled(page);

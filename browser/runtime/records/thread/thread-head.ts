@@ -1,7 +1,7 @@
 /* A thread's resolution, held news, sibling-thread steps and next unread reply. The card
    and floating panel place these controls on their own head lines, from the thread
    actually shown. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect.js";
 import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";

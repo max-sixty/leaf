@@ -6,7 +6,7 @@
 import { declaredRoot } from "./shadow.js";
 import { focused } from "./focus.js";
 import { invalidate, invalidation, type AtomRead } from "../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import {
   composedParentNode,
   holdingElement,

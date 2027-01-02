@@ -1,7 +1,7 @@
 /* A row of the floating panel's lists as an Effect UI view draws it: a press across the
    panel's width with its name, and the end its lists keep beside it. */
 import type { View } from "effect/ui";
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { buttonAttributes } from "../lib/controls.js";
 
 export const menuRow = <Msg, R = never>(

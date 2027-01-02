@@ -35,7 +35,7 @@
    region.
 
    Views reach this owner through records/thread/read.js. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import type { Box } from "../base/box.js";
 import {
   frameVisibility,

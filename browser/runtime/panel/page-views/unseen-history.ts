@@ -15,7 +15,7 @@
  * Records began after some pages did. Where the log holds an act of the user's from before
  * them, words as old as that with no row may have been on screen or not, so they go
  * unmarked, as does a passage no history knows, such as a widget's own words. */
-import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Effect, Option } from "/vendor/effect.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import { elementKey, ownRange } from "../../features/version-comparison.js";
 import { asDataUrl, pageImage } from "../../host/page-image.js";

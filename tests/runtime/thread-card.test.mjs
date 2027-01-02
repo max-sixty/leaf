@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Atom, Component, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Exit, Scope } from "/vendor/effect.js";
 import {
   AlreadyResolved,
   CardSource,

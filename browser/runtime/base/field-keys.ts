@@ -38,7 +38,7 @@ import {
   Mount,
   type Html,
   type HtmlSubscription,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { composingKey } from "../lib/keys.js";
 import { isHTML } from "../shared/shadow-tree.js";
 

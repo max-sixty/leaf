@@ -20,7 +20,7 @@ import {
   Option,
   Schema,
   Semaphore,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { CommandDispatch, PageNavigation } from "../records/app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { fileRequestError } from "./file-api.js";

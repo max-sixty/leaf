@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import * as Fiber from "effect/Fiber";
-import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Layer, Scope } from "/vendor/effect.js";
 import { openLayer } from "./open-layer.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";

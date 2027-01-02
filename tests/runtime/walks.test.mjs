@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { useBoot } from "./boot.mjs";
-import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { blurToReading } from "/runtime/readings/focus-return.js";

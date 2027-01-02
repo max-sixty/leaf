@@ -5,7 +5,7 @@ import { readAtom, until } from "/runtime/base/state-atom.js";
 import { recorderAtom, recorderLayer } from "/runtime/host/recorder.js";
 import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Exit, Layer, Scope } from "/vendor/effect.js";
 import { effectTest } from "./effect-test.mjs";
 
 const SERVED = {

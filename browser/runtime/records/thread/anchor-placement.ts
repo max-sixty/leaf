@@ -90,7 +90,7 @@ import {
   Layer,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   authoredScope,
   PageWalk,

@@ -47,7 +47,7 @@ import {
   Option,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";

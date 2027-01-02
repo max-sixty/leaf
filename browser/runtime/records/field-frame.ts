@@ -27,7 +27,7 @@ import {
   Schema,
   Stream,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { actionPress } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";

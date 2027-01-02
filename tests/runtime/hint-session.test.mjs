@@ -39,7 +39,7 @@ import {
   Html,
   Layer,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,

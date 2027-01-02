@@ -140,7 +140,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 
 // Page media is whatever a reference names under this directory. The name a file there

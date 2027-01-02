@@ -9,7 +9,7 @@ import {
   Mount,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { type RenderedOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { objectRef, strictRef } from "../lib/effect-helpers.js";
 import type { View } from "effect/ui";

@@ -27,7 +27,7 @@ import {
   pageDocument,
   settledAway,
 } from "../../readings/passages.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
 import type { SourceElement } from "../../state/page-source.js";

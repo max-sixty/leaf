@@ -14,7 +14,7 @@
    stops issuing it because its work landed, or the seat itself goes. Effect UI closes a
    component's Subscriptions before the Layer above it, in one task, so such a claim ends
    a microtask later, by when the owner's scope has closed if the seat is going. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect.js";
 import { holdRendering, withRenderingHold } from "../base/rendering.js";
 import { FinishDrawing } from "../readings/code-highlighting.js";
 import { attachApplicationPresentation } from "../state/semantic-state.js";

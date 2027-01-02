@@ -12,7 +12,7 @@
    press can run now, and whether the browser can copy. A copy is the page's
    diagnostics with that error alone (`pageDiagnostics`). Its events tell the panel of a
    press and a dismissal. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { readAtom } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
 import { timeOfDay } from "../state/clock.js";

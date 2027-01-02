@@ -12,7 +12,7 @@
    reports the failure to the agent as the page's error, naming the widget (`failureOf`,
    `failureContext`), which `page check` fails on. */
 import type { View } from "effect/ui";
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { describeFailure, exceptionError } from "./exception.js";
 
 type FailureRecord = { element: Element; reason: unknown };

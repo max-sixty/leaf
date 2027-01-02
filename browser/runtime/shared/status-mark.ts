@@ -4,7 +4,7 @@
    tone says whose it is (styles/tokens.css, "Leaf's own marks"), so a question that
    waits on the agent's work is the agent's blue, and amber is left for trouble. The
    words beside a mark are its surface's own. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import type {
   ServedOutcome,
   ServedQuestion,

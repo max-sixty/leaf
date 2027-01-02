@@ -17,7 +17,7 @@ import {
   type HttpClientError,
   HttpClientRequest,
   type Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { PAGE_SCOPE } from "../state/storage.js";
 
 export type LeafHttp = HttpClient.HttpClient.With<

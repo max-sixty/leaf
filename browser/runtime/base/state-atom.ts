@@ -20,7 +20,7 @@ import {
   Option,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime, syncScheduler } from "./effect-runtime.js";
 
 /** Reader accepted by Effect-native derived helpers, satisfied by both `Atom.make`'s

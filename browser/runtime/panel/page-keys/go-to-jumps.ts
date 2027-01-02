@@ -2,7 +2,7 @@
    what the window shows of the box its key would move (`pageSteps`), where that box is
    the page's own and has room for it, as a thread's own jumps stand in its box. A press
    on one does what its key does and keeps focus where it was. */
-import { Atom, Equal, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Equal, Html, Schema, UiAtom, UiSchema } from "/vendor/effect.js";
 import { pageLaidOut } from "../../readings/target-paint-geometry.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { watchScrollEnds } from "../../dom/arrivals.js";

@@ -60,7 +60,7 @@ import {
   Html,
   Layer,
   Scheduler,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { focusDestination } from "../dom/focus.js";
 import { scrollIntoView } from "./landing-scroll.js";

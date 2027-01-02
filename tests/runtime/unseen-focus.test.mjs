@@ -9,7 +9,7 @@ import { startScroll } from "../../browser/runtime/dom/scrolling.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
-import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Layer, Scope } from "/vendor/effect.js";
 
 const boot = useBoot();
 

@@ -39,7 +39,7 @@ import {
   Layer,
   ListNavigation,
   Scheduler,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { pressOf } from "../base/field-keys.js";
 import type { SavedPosition } from "../base/saved-position.js";

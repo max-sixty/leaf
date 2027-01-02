@@ -16,7 +16,7 @@
    search's prompt, such as Find…, which every search box marks as Leaf's.
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import type { ServedStep } from "../../types/contract.js";
 import { renderInline, inlineText, type Inline } from "../lib/inline.js";
 

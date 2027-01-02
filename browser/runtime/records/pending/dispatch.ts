@@ -2,7 +2,7 @@
    composition root; its callback runs after the command is drawn. */
 import { actionForWidget } from "../../state/pending/model.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
-import { Effect, Layer, type Atom } from "/vendor/effect-ui.js";
+import { Effect, Layer, type Atom } from "/vendor/effect.js";
 import { unitOf } from "../../state/registry-contract.js";
 import type { DraftPayload } from "../drafts.js";
 import type { Command, Event, PendingCommand } from "../../../types/domain.js";

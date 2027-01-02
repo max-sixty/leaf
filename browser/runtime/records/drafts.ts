@@ -60,7 +60,7 @@ import {
   Layer,
   Option,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   documentRuntime,
   unhandledKeyedRunner,

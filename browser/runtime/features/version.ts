@@ -69,7 +69,7 @@ import {
   Scheduler,
   Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
 import {

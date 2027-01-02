@@ -49,7 +49,7 @@ import {
   Schema,
   Stream,
   type Html,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import type { Box } from "../base/box.js";
 import type { ClipCache } from "../dom/geometry.js";

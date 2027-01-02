@@ -84,7 +84,7 @@ import {
   Schema,
   type Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { Faults } from "../base/effect-runtime.js";
 import { midUse } from "../dom/focus.js";
 import { describeFailure, exceptionSite, exceptionText } from "../shared/exception.js";

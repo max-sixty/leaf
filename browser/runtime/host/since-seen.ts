@@ -71,7 +71,7 @@
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
    (transport/server-client.js), neither records nor is told. */
-import { Atom, AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig } from "../state/context.js";
 import { runtimeAtoms } from "../state/context.js";

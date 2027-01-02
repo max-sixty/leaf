@@ -14,7 +14,7 @@ import {
   FiberHandle,
   type Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { ServerClient } from "../transport/server-client.js";
 import { boxLines } from "./code-lines.js";
 import { clearHighlights, highlightBlocks } from "./syntax.js";

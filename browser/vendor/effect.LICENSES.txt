@@ -1,4 +1,4 @@
-Third-party licenses for effect-ui
+Third-party licenses for effect
 
 ===== effect 4.2.3 (MIT) =====
 MIT License

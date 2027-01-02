@@ -100,7 +100,7 @@ import {
   pageExtent,
   pageLaidOut,
 } from "../../readings/target-paint-geometry.js";
-import { AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {

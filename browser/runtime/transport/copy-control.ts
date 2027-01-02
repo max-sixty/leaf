@@ -22,7 +22,7 @@ import {
   Queue,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 
 // What a copy control says from its button once a copy settles: that it copied, with
 // the words, or that it could not.

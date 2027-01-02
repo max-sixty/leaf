@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomRegistry, Effect, Fiber, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Fiber, Scope } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 const { floatingPlacement } =

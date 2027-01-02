@@ -4,7 +4,7 @@
 
    Experimental: change these freely. */
 import { isTask } from "../shared/work-status.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";

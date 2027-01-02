@@ -1,7 +1,7 @@
 /* Internal keyboard helpers for runtime owners. Public key utilities live in
    `lib/keys.js`. */
 
-import { type Html, ListNavigation } from "/vendor/effect-ui.js";
+import { type Html, ListNavigation } from "/vendor/effect.js";
 import { capitalized } from "./text-format.js";
 
 // Whether a key is pressed with no modifier, for itself rather than an input method.

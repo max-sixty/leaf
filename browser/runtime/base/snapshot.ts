@@ -15,7 +15,7 @@
  * the prior frozen value while it holds still. A selection derived from another selection
  * (`select`'s `from`) runs again only when that parent moves.
  */
-import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal } from "/vendor/effect.js";
 
 export type Immutable<T> =
   T extends ReadonlyMap<infer K, infer V>

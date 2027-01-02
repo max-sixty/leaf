@@ -25,7 +25,7 @@
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
 import type { View } from "effect/ui";
-import { Mount, RadioGroup, type Html } from "/vendor/effect-ui.js";
+import { Mount, RadioGroup, type Html } from "/vendor/effect.js";
 import { setAttrIfChanged } from "./dom-diff.js";
 import { keepsFocus, listenEvents } from "../lib/effect-helpers.js";
 import { composingKey } from "../lib/keys.js";

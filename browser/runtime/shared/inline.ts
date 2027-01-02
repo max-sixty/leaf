@@ -9,7 +9,7 @@
  * theme's inline code face wherever they are drawn. Plain-text slots (`aria-label`,
  * native `title`, search, logs) read `inlineText`. */
 import type { View } from "effect/ui";
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect.js";
 import {
   FORMULA_CLASS,
   formulasReady,

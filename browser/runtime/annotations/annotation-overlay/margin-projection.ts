@@ -188,7 +188,7 @@ import {
   Layer,
   Option,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import {
   markControl,

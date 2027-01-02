@@ -18,7 +18,7 @@
  * revision, or decides what a comparison means. `versionsOffered` controls the
  * destination and the Versions row.
  */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { registerPageControl } from "../base/page-controls.js";
 import { registered } from "../lib/effect-helpers.js";

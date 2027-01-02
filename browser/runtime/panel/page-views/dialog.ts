@@ -26,7 +26,7 @@ import {
   Schema,
   Tabs,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { inSample } from "../../base/sample-port.js";
 import type { AtomRead } from "../../base/state-atom.js";

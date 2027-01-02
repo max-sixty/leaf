@@ -7,7 +7,7 @@
    Progress stands in no range: the transcript draws a step as a face, and each face,
    the working message's included, stands among the ranges where its words were said
    (`facePlaces`). */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom } from "../../base/state-atom.js";
 import type { Thread } from "../../../types/domain.js";

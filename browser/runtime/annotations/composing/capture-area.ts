@@ -34,7 +34,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
 import { contents, noop } from "../../lib/effect-helpers.js";

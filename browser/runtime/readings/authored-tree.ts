@@ -48,7 +48,7 @@ import {
   Stream,
   Subscription,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { RenderedOccurrence } from "../base/ui-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";

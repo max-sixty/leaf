@@ -1,7 +1,7 @@
 /* A walk's stops as the strip in the floating panel's fields draws them: a pip each,
    marked by the stop's standing, or a track with a count where there are too many
    (`StopPips`). A press belongs to the stop the pip showed. */
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect.js";
 import { selectableAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { renderInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";

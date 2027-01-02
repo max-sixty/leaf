@@ -32,7 +32,7 @@
    every state received applied. A gesture's state is received before its attempt leaves
    `pending`, and a bookkeeping post's in the task that counts its `acked`, so no paint
    between them satisfies all three. */
-import { Context, Layer } from "/vendor/effect-ui.js";
+import { Context, Layer } from "/vendor/effect.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 

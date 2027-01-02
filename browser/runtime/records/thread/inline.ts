@@ -37,7 +37,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { readAtom } from "../../base/state-atom.js";
 import { ANCHORED_COMMENT_BOX_ROW } from "./selectors.js";
 import { focusDestination, focused, lastPlace } from "../../dom/focus.js";

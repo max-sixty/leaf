@@ -2,7 +2,7 @@
    the modules that ask for it, or reaches more than they may: each owner's Layer
    provides its own (`application.ts` composes them). A tag holds no code, so any module
    from `records/` up may ask for it. */
-import { Context, type Effect } from "/vendor/effect-ui.js";
+import { Context, type Effect } from "/vendor/effect.js";
 import type { Caret } from "../base/saved-position.js";
 import type { Arrive } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";

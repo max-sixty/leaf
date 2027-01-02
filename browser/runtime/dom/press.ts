@@ -11,7 +11,7 @@
    Rejected: each owner tracking presses itself, which left each to wait out a release's
    click its own way, by a timer the next press could outrun or a flag that a stopped
    release left standing. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { PRESSES } from "./control-selectors.js";
 import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";

@@ -159,8 +159,9 @@ export interface Turn {
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
-  /** The turn was cut short, by the user's interrupt or a request that failed, and the
-   *  harness shows no subagent or fork of the session's still at work. */
+  /** The turn was cut short, by the user's interrupt, a request that failed or the end of
+   *  the process that ran it, and the harness shows no subagent or fork of the session's
+   *  still at work. */
   readonly cut: boolean;
 }
 
@@ -436,7 +437,10 @@ const resolveWorkflowStatuses = (
         handling = inTurn && turn.running;
         if (!handling && owed.has(rest.task)) {
           state = "stalled";
-          reason = inTurn && turn.ended !== null ? "stopped" : "quiet";
+          // A closed turn without an id is a process's end, which ended all its turns.
+          const ended =
+            turn.ended !== null && (inTurn || (present.turn ?? null) === null);
+          reason = ended ? "stopped" : "quiet";
         }
       } else if (pickup === null) {
         sent.push(ts);

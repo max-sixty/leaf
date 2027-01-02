@@ -235,7 +235,7 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   ]);
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped" }), [
     "Stopped — ask Claude to go on",
-    "Stopped 5m ago. Answers and comments are saved. Claude’s own window may say why. Ask Claude to go on.",
+    "Stopped 5m ago. Answers and comments are saved. A comment here starts Claude again. Its own window may say why it stopped. Ask Claude to go on.",
   ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
     "Not heard from Claude yet",

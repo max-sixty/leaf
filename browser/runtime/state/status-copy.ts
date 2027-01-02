@@ -228,11 +228,13 @@ function statusWords({
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
-  // What the agent had in hand ended with its turn, by an interrupt or a failed request,
-  // and nothing goes on with it until the user says so. Only the agent's window says which.
+  // What the agent had in hand ended with its turn, by an interrupt, a failed request or
+  // the end of its process, as where the user's connection to the machine it ran on
+  // dropped. Nothing goes on with it until the user says so, here or in the agent's
+  // window, and only that window says which, where it is still open.
   if (presence === "here" && left) {
     const act = `ask ${agent} to go on`;
-    const why = `${saved} ${capitalized(agent)}’s own window may say why.`;
+    const why = `${saved} A comment here starts ${agent} again. Its own window may say why it stopped.`;
     return [
       `Stopped — ${act}`,
       `${dated}. ${why} ${capitalized(act)}.`,

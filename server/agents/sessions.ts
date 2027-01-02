@@ -84,8 +84,8 @@ export const isTurnClosed = (
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
 
-/** Whether `record`'s latest turn closed cut short, by the user's interrupt or a request
- *  that failed. */
+/** Whether `record`'s latest turn closed cut short, by the user's interrupt, a request
+ *  that failed or the end of the process that ran it. */
 export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
   record?.turn.kind === "closed" && record.turn.cut === true;
 
@@ -193,7 +193,8 @@ const closedTurnFor = (
       ? { kind: "closed", id: turn.id, openedAt: turn.openedAt, closedAt: at }
       : { kind: "closed", id: null, openedAt: null, closedAt: at };
 
-/** `record` as its process leaves it: what that process had started has stopped. */
+/** `record` as its process leaves it: what that process had started has stopped, however
+ *  it ended, since a lost connection and a closed window end it alike. */
 const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
   ...record,
   beganAt: at,
@@ -202,6 +203,7 @@ const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
     id: null,
     openedAt: record.turn.kind === "unstarted" ? null : record.turn.openedAt,
     closedAt: at,
+    cut: true as const,
   },
 });
 

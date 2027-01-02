@@ -423,10 +423,20 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           let line = `${pageDir} has new input, ${arrives}.`;
           const quoted = quotedInput(events, inputs);
           if (quoted.length > 0) {
-            if (live !== null && live.state === "idle" && isTurnCut(holder?.session)) {
-              line +=
-                " The user is waiting on the page for your answer, whatever you were" +
-                " stopped doing in the terminal.";
+            const turn = holder?.session?.turn;
+            if (live?.state === "idle" && turn?.kind === "closed" && turn.cut) {
+              const { closedAt } = turn;
+              // Claude Code tells the model that the user hasn't written since a stop,
+              // until they type in the terminal, and not to go on with what they stopped.
+              // Input from before the stop can't answer it, so only later input says so.
+              line += inputs.some(({ ts }) =>
+                DateTime.isGreaterThan(DateTime.makeUnsafe(ts), closedAt),
+              )
+                ? " The user acted on the page after you were stopped, and that counts as" +
+                  " their next message here: a note that they have not written since the" +
+                  " stop sees only what they type in the terminal."
+                : " The user is waiting on the page for your answer, whatever you were" +
+                  " stopped doing in the terminal.";
             }
             line += ` ${quoted}`;
           }

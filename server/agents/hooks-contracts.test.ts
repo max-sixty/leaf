@@ -1669,6 +1669,12 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* say(page, "and the docs?");
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.lengthOf(nudged, 2);
+            // What they write after a stop answers it, as what came before can't.
+            assert.include(
+              nudged[1],
+              "The user acted on the page after you were stopped, and that counts as " +
+                "their next message here",
+            );
           }).pipe(
             inSession(stateHome, {
               session: "s-srv",

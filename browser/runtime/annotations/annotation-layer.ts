@@ -37,7 +37,7 @@
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
    million. */
-import { Command, Effect } from "/vendor/effect-ui.js";
+import { Command, Effect } from "/vendor/effect.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { annotationsHiddenAtom } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";

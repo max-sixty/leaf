@@ -42,8 +42,8 @@
  * that has held a page. An organization can also refuse the module whole
  * (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
- * (`announce`), is missing: the watch stands down, and the page's server messages the idle
- * session, naming the command that hands the input over (`Wake.inputLine`).
+ * (`announce`), is missing: every watch but a resume's stands down, and the page's server
+ * messages the idle session, naming the command that hands the input over (`Wake.inputLine`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.
@@ -94,8 +94,8 @@
  * to any other file, Leaf's server included, leaves the instance and its follower
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
- * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
- * registrations keep the watch between turns, the one launch Claude Code makes itself.
+ * It neither watches nor wakes the session: `hooks.json`'s background Stop, prompt and
+ * resume registrations keep the watch between turns, the one launch Claude Code makes itself.
  * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
  * broken launcher fails the module's own hooks at the same events, which pause Leaf.
  * A watch here would wake with a prompt, which
@@ -608,7 +608,7 @@ async function deliver(
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
-  ending: { readonly turn_cut?: true } = {},
+  ending: { readonly turn_cut?: true; readonly ended_at?: number } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
@@ -1164,7 +1164,14 @@ export const register: Register = (on, options) => {
       undefined,
       [],
       during,
-      answered || e.reason === "aborted" ? {} : { turn_cut: true },
+      // A turn cut short says when, since a prompt queued behind it makes the session
+      // busy again at once.
+      answered
+        ? {}
+        : {
+            ended_at: Date.now() / 1000,
+            ...(e.reason === "aborted" ? {} : { turn_cut: true }),
+          },
     );
     const completed = await next(e);
     rename($);

@@ -96,6 +96,8 @@ Leaf asks this of page code:
   `c`, which comments on the frame. To keep `c` there, call `preventDefault()` from a
   listener on an element or the frame's `document`, or on its `window` if added before the
   frame loads.
+- **Count a double click on a toggle once**: Leaf drops the second click of a double click
+  on the page's own toggle (`aria-pressed`, `aria-checked`).
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as

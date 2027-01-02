@@ -9,6 +9,7 @@ import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
   appendComment,
+  boxOf,
   dispatchTouch,
   drawOver,
   modeExit,
@@ -20,11 +21,13 @@ import {
   panelField,
   pasteImage,
   pastePngFromClipboard,
+  saveSource,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import {
   leafPage,
@@ -38,6 +41,7 @@ import {
   addressCode,
   contentFrameOf,
   expectDesignMode,
+  expectNearObject,
   expectPanelSays,
   holdRoutes,
   oneFrame,
@@ -691,6 +695,50 @@ test("a step from an enlarged image to one that cannot show still steps", async 
   await expect(place).toHaveText("1/2");
   await expect(viewer.locator("img.pswp__img")).toHaveAttribute("alt", "Drawn");
 });
+
+test(
+  "an enlarged image follows the page's revision at its zoom and place",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const old = solidSvg(3000, 2000, "#c90");
+    const next = solidSvg(3000, 2000, "#088");
+    const smaller = solidSvg(1500, 1000, "#808");
+    const files = Object.fromEntries(
+      [old, next, smaller].map((data) => [mediaPath(data).slice(1), data]),
+    );
+    const source = (data: string, linked = false) => {
+      const image = `<img src="${mediaPath(data)}" alt="The notice">`;
+      const shown = linked ? `<a href="${mediaPath(data)}">${image}</a>` : image;
+      return leafPage("Notice", `<h1>Notice</h1><p>${shown}</p>`);
+    };
+    const served = await serve(source(old), { files });
+    await openPage(page, served.baseUrl);
+    await page.getByAltText("The notice").click();
+    const shown = page.locator(".lf-media-viewer .pswp__img");
+    await expect(shown).toBeVisible();
+    await page.keyboard.press("z");
+    await expect.poll(async () => (await boxOf(shown)).width).toBe(3000);
+
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => (await boxOf(shown)).x).toBe(-980);
+    const at = await boxOf(shown);
+    await saveSource(served, page, source(next));
+    await expect(shown).toHaveAttribute("src", new RegExp(mediaPath(next)));
+    expect(await boxOf(shown)).toEqual(at);
+
+    // A file of another size, in a link, which the page draws anew.
+    await page.keyboard.press("z");
+    await expect(
+      page.getByRole("button", { name: "Zoom to actual size" }),
+    ).toBeVisible();
+    const fit = await boxOf(shown);
+    await saveSource(served, page, source(smaller, true));
+    await expect(shown).toHaveAttribute("src", new RegExp(mediaPath(smaller)));
+    expectNearObject(await boxOf(shown), fit, 1);
+    await page.keyboard.press("z");
+    await expect.poll(async () => (await boxOf(shown)).width).toBe(1500);
+  },
+);
 
 test("replacing a preview retires its pending decode", async ({ page, serve }) => {
   const links = Object.entries(SHOT_SRC)

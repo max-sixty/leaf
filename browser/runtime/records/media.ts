@@ -63,6 +63,11 @@
    never stands empty between two images, and a later press drops a step whose image
    hasn't shown.
 
+   A revision can change the image on screen, as when the user watches a picture they
+   asked the agent to redraw. The viewer follows it (`StandingImage`), caption included,
+   once the page has loaded the new file, in the same PhotoSwipe at the same zoom and
+   place (`revise`). An image that a revision takes off the page stays on screen.
+
    Each image the viewer shows takes a PhotoSwipe of its own, rather than a slide in
    one PhotoSwipe that holds the whole walk. A slide needs its image's size before it
    shows, which the viewer learns only by decoding the image, since an SVG may state
@@ -78,6 +83,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, isAuthoredNode, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
+import { sameControl } from "../readings/control-name.js";
 import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { claimReachStop, placeable, releaseReachStop } from "../dom/focus-targets.js";
@@ -105,6 +111,7 @@ import {
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
+  eventInvalidation,
   followKeys,
   invalidateKeys,
   readAtom,
@@ -127,6 +134,7 @@ import {
   Command as UiCommand,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   ListNavigation,
@@ -352,7 +360,7 @@ const imageOf = (
         !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
     },
     item: {
-      from,
+      from: standingFor(from),
       canvas: source instanceof HTMLCanvasElement ? source : null,
     },
   };
@@ -391,6 +399,26 @@ const stepsFrom = (from: Element) => {
   return from.isConnected && !all.includes(from) ? [from] : all;
 };
 
+// What opens the image `from` opened, each time it is asked for: `from` while the page
+// holds it, else the one of its name, else the one new image where `from` is the one
+// gone, as a changed link is drawn anew (records/source-revision.js). Otherwise it is
+// `from`, which a revision took off the page.
+const standingFor = (from: Element) => {
+  const named = sameControl(from);
+  let at = from;
+  let steps = stepsFrom(from);
+  return () => {
+    at = named() ?? at;
+    const now = stepsFrom(at);
+    if (!at.isConnected && steps.filter((el) => !el.isConnected).length === 1) {
+      const [fresh, another] = now.filter((el) => !steps.includes(el));
+      if (fresh && !another) at = fresh;
+    }
+    if (at.isConnected) steps = now;
+    return at;
+  };
+};
+
 // The images a step from `from` reaches, read again each time what the walk reads where
 // `from` stands changes (readings/passages.js, `followDrawn`), for the place, the keys
 // and the step alike.
@@ -407,7 +435,8 @@ const galleryOf = weakFamily((from: Element) =>
 // ---------------------------------------------------------------------------
 
 type ViewerItem = {
-  readonly from: Element;
+  // What opens the image, as the page has it now, or had it last.
+  readonly from: () => Element;
   readonly canvas: HTMLCanvasElement | null;
 };
 // The live nodes of the opening that stands, which stay out of it: where the user stood,
@@ -446,13 +475,27 @@ export const viewerOpening = Atom.make<ViewerOpening | null>(null).pipe(Atom.kee
 
 const galleryPlaceOf = Atom.family((step: number) =>
   Atom.make((get): Place => {
-    const from = get(viewerNodes).items[step]?.from;
+    const from = get(viewerNodes).items[step]?.from();
     if (!from) return NO_PLACE;
     const gallery = get(galleryOf(from));
     return { at: gallery.indexOf(from) + 1, of: gallery.length };
   }).pipe(Atom.withEquality<Place>((a, b) => a.at === b.at && a.of === b.of)),
 );
 const GalleryPlace = UiAtom.family(galleryPlaceOf, { name: "MediaViewer.place" });
+
+// The image a step shows, as the page has it now, or null where the page has it no more.
+// An image names its new file only once that file has loaded.
+const standingImageOf = Atom.family((step: number) =>
+  Atom.make((get): Image | null => {
+    const from = get(viewerNodes).items[step]?.from();
+    followDrawn(get, document.body);
+    if (!from?.isConnected) return null;
+    const picture = from instanceof HTMLImageElement ? from : from.querySelector("img");
+    if (picture) get(eventInvalidation(picture, "load"));
+    return imageOf(from)?.image ?? null;
+  }).pipe(Atom.withEquality<Image | null>(Equal.equals)),
+);
+const StandingImage = UiAtom.family(standingImageOf, { name: "MediaViewer.standing" });
 
 // Open the viewer on `opened`, the user standing on `stood`, each opening a viewer of its
 // own.
@@ -520,6 +563,8 @@ const MediaViewerModel = Schema.Struct({
   closing: Schema.Boolean,
 });
 type Model = typeof MediaViewerModel.Type;
+// Whether `shown` is the image on screen as a revision has left it, rather than another.
+const revises = (shown: Shown, on: Shown) => shown.step === on.step && on.size !== null;
 // The zoom an image starts from, and one that can't show keeps.
 const UNZOOMED: Model["zoom"] = {
   enlarged: false,
@@ -569,15 +614,14 @@ const StepImage = UiCommand.make(
   },
   ({ fromStep, by }) =>
     Effect.sync(() => {
-      const { items } = readAtom(viewerNodes);
-      const from = items[fromStep]!.from;
+      const from = itemAt(fromStep)!.from();
       const gallery = stepsFrom(from);
       const at = gallery.indexOf(from);
       const to = gallery[ListNavigation.step(at, gallery.length - 1, by)];
       if (!to || to === from) return Component.noop;
       const opened = imageOf(to);
       if (!opened) return Component.noop;
-      let step = items.length;
+      let step = 0;
       documentRuntime.registry.update(viewerNodes, (nodes) => {
         step = nodes.items.length;
         return { ...nodes, items: [...nodes.items, opened.item] };
@@ -603,10 +647,10 @@ const DismissViewer = UiCommand.make(
   },
   ({ shownStep, comments }) => {
     const { stood, items } = readAtom(viewerNodes);
-    const land = items[shownStep]!.from;
+    const land = items[shownStep]!.from();
     // Only a user who stood on the image the viewer opened on, and has stepped to
     // another, goes to the one on screen instead.
-    const left = stood === items[0]!.from && land !== stood;
+    const left = stood === items[0]!.from() && land !== stood;
     return handOn(readAtom, DialogRef, () => {
       const shown =
         comments &&
@@ -628,6 +672,29 @@ const zoomable = (slide: PhotoSwipe["currSlide"]) =>
     (slide.zoomLevels.initial < 1 ||
       Math.abs(slide.currZoomLevel - slide.zoomLevels.initial) > 0.01),
   );
+
+// Put a revision's file in the picture on screen, which stays the element it was, under
+// whatever the user is doing there. It keeps its fit, or else the width and place it has
+// on screen, though the new file may be another size.
+const revise = (
+  slide: NonNullable<PhotoSwipe["currSlide"]>,
+  { url, alt, size }: Inspected,
+) => {
+  const { width, height } = size;
+  const fits = slide.currZoomLevel === slide.zoomLevels.initial;
+  const scale = slide.width / width;
+  const shown = slide.content.element!;
+  setAttrIfChanged(shown, "src", url);
+  setAttrIfChanged(shown, "alt", alt);
+  if (slide.width === width && slide.height === height) return;
+  Object.assign(slide, { width, height });
+  if (fits) return slide.resize();
+  slide.calculateSize();
+  slide.currentResolution *= scale;
+  slide.setZoomLevel(slide.currZoomLevel * scale);
+  slide.panTo(slide.pan.x, slide.pan.y);
+  slide.updateContentSize(true);
+};
 
 // PhotoSwipe, loaded for the first image a viewer shows. Held, so the Mount that shows
 // an image has it before the next frame.
@@ -758,20 +825,20 @@ const Prepare = Mount.makeStream(
 // viewer has drawn for it, and tell the viewer how it stands zoomed. `zoom` counts the
 // presses of zoom asked of it. PhotoSwipe's styles stand in the viewer, since the
 // authored head is replaced on revision.
+const InspectSchema = Schema.Struct({
+  url: Schema.String,
+  alt: Schema.String,
+  size: SizeSchema,
+  zoom: Schema.Number,
+});
+type Inspected = typeof InspectSchema.Type;
 const Inspect = Mount.makeStream(
   "MediaViewer.inspect",
-  {
-    args: {
-      url: Schema.String,
-      alt: Schema.String,
-      size: SizeSchema,
-      zoom: Schema.Number,
-    },
-  },
+  { args: InspectSchema.fields },
   (
     node: HTMLElement,
-    { url, alt, size }: { url: string; alt: string; size: typeof SizeSchema.Type },
-    changes: Stream.Stream<{ zoom: number }>,
+    { url, alt, size, zoom }: Inspected,
+    changes: Stream.Stream<Inspected>,
   ) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
@@ -873,11 +940,16 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
+        let presses = zoom;
         yield* changes.pipe(
           Stream.drop(1),
-          Stream.runForEach(() =>
+          Stream.runForEach((next) =>
             Effect.sync(() => {
-              if (zoomable(pswp.currSlide)) pswp.toggleZoom();
+              const slide = pswp.currSlide;
+              if (slide) revise(slide, next);
+              if (next.zoom === presses) return;
+              presses = next.zoom;
+              if (zoomable(slide)) pswp.toggleZoom();
             }),
           ),
         );
@@ -1004,6 +1076,10 @@ const MediaViewer = Html.component({
       provider: GalleryPlace,
       select: (model: Model) => model.shown.step,
     },
+    standing: {
+      provider: StandingImage,
+      select: (model: Model) => model.asked.step,
+    },
   },
 }).make({
   // An opening shows its image's head at once, the user on Close.
@@ -1034,12 +1110,19 @@ const MediaViewer = Html.component({
         }),
       ),
     Asked: ($, { step, image }) => $.evolve({ asked: { step, image } }),
-    Prepared: ($, { shown, place }) =>
-      $.evolve({
+    Prepared: ($, { shown, place }) => {
+      const on = $.model.shown;
+      if (revises(shown, on))
+        return $.evolve({
+          shown,
+          said: shown.url === on.url ? $.model.said : "Image updated",
+        });
+      return $.evolve({
         shown,
         zoom: UNZOOMED,
         said: shown.step ? stepSaid(place, shown.image) : $.model.said,
-      }),
+      });
+    },
     Zoomed: ($, { enlarged, zoomable, pannable, scale }) =>
       $.evolve({
         zoom: { enlarged, zoomable, pannable, scale, asked: $.model.zoom.asked },
@@ -1064,12 +1147,15 @@ const MediaViewer = Html.component({
   view: (h, model) => {
     const { at, of } = h.reads.place;
     const steps = of > 1;
+    const { asked, shown } = model;
+    const last = shown.step === asked.step ? shown : asked;
+    const request = { step: asked.step, image: h.reads.standing ?? last.image };
     // Its controls name the keys that press them where the keyboard runs them.
     return ScopeKeys(h, {
       key: "keyed",
       props: { scope: VIEWER_KEYS },
       view: (keys) =>
-        viewerView(h, keys, model, h.props.opening.key, { at, of, steps }),
+        viewerView(h, keys, model, request, h.props.opening.key, { at, of, steps }),
     });
   },
 });
@@ -1090,6 +1176,7 @@ const viewerView = (
   h: Html.H<Msg>,
   keys: ScopeKeysParts,
   model: Model,
+  request: Model["asked"],
   key: number,
   { at, of, steps }: { at: number; of: number; steps: boolean },
 ) => {
@@ -1307,9 +1394,7 @@ const viewerView = (
       // Where the next image decodes, while the one on screen stands.
       model.closing
         ? null
-        : h.span
-            .class("lf-media-viewer-probe")
-            .onMount(Prepare({ request: model.asked })),
+        : h.span.class("lf-media-viewer-probe").onMount(Prepare({ request })),
       // The image's own PhotoSwipe, which stands over the dialog's box.
       model.closing || shown.url === null || !shown.size
         ? null

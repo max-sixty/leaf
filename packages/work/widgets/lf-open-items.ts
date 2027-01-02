@@ -672,21 +672,21 @@ const OpenItems = Html.component({
       );
 
     // A section's heading draws its symbol once. A row draws a mark only for what the
-    // heading doesn't say: a task's state, a failed or dropped result, or the kind of a
-    // dismissed item.
+    // heading doesn't say: a task that runs, waits on someone or is held, a failed or
+    // dropped result, or the kind of a dismissed item.
     const kindMark = (kind: Category) =>
       h.span
         .class("lf-oi-mark")
         .attr("data-lf-oi-kind", kind)
         .attr("aria-hidden", "true")
         .children(categoryMark(h, kind));
-    const statusMark = (standing: StatusMark) =>
-      h.span
-        .class("lf-oi-mark")
-        .attr("aria-hidden", "true")
-        .children(statusSvg(h, standing));
-    const endedMark = (standing: StatusMark | undefined) =>
-      standing === "failed" || standing === "dropped" ? statusMark(standing) : null;
+    const statusMark = (standing: StatusMark | undefined) =>
+      !standing || standing === "waiting" || standing === "later" || standing === "done"
+        ? null
+        : h.span
+            .class("lf-oi-mark")
+            .attr("aria-hidden", "true")
+            .children(statusSvg(h, standing));
     type Mark = ReturnType<typeof kindMark> | null;
 
     const titleLink = (
@@ -993,8 +993,8 @@ const OpenItems = Html.component({
                       h,
                       "symbol",
                       "lf-oi-symbol-press",
-                      undefined,
-                      { key: `undo:${item.id}`, action: "undo" },
+                      `Undo: ${item.label}`,
+                      { key: `undo:${item.id}`, name: "Undo", action: "undo" },
                       (press) =>
                         press
                           .attr("data-lf-oi-focus", `${item.id}-act`)
@@ -1008,7 +1008,7 @@ const OpenItems = Html.component({
                           ),
                     )
                   : null,
-                statusMark(task?.standing ?? "running"),
+                statusMark(task?.standing),
               ),
             ),
             ...unclaimedTasks.map((task) => {
@@ -1171,7 +1171,7 @@ const OpenItems = Html.component({
                     item.label,
                     focusAfter(doneKeys, activeAuthoredDone.length + idx, "dismissed"),
                   ),
-                  endedMark(task?.standing),
+                  statusMark(task?.standing),
                 ),
               ),
               ...activeDoneRecords.map((rec, idx) => {
@@ -1181,7 +1181,7 @@ const OpenItems = Html.component({
                   state: "done",
                   kind: "done",
                   tone: rec.standing === "failed" ? "failed" : undefined,
-                  mark: endedMark(rec.standing),
+                  mark: statusMark(rec.standing),
                   head: rec.linked
                     ? titleLink(rec.title, msg, { muted: true })
                     : h.span
@@ -1276,7 +1276,7 @@ const OpenItems = Html.component({
                         state: "dismissed",
                         kind: "done",
                         tone: rec.standing === "failed" ? "failed" : undefined,
-                        mark: endedMark(rec.standing) ?? kindMark("done"),
+                        mark: statusMark(rec.standing) ?? kindMark("done"),
                         head: [
                           h.span
                             .class("lf-oi-item-title")

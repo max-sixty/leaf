@@ -14,6 +14,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
+import { eventually } from "../agents/test-helpers";
 import { runProcess } from "../commands/cli-test-helpers";
 import { HARNESS_IDENTITY_ENV_VARS } from "../platform/env";
 import { writeStub } from "../platform/launcher-test-helpers";
@@ -327,7 +328,7 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
       agents.push({ ...s, pid, status: s.acted });
       yield* fs.writeFileString(
         path.join(registry, `${pid}.json`),
-        JSON.stringify({ statusUpdatedAt: s.acted }),
+        JSON.stringify({ statusUpdatedAt: Number(s.acted) || 1 }),
       );
     }
     yield* fs.writeFileString(agentsPath, JSON.stringify(agents));
@@ -341,11 +342,15 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
     readonly value: Record<string, unknown>;
   }>(storedPath);
 
-  const startWatch = (extraEnv?: Readonly<Record<string, string | undefined>>) =>
+  const startWatch = (
+    extraEnv?: Readonly<Record<string, string | undefined>>,
+    pause:
+      | string
+      | undefined = "async () => { console.log('pass'); await input.next(); }",
+  ) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const scriptsDir = yield* fleetScriptsDir;
-      const pause = "async () => { console.log('pass'); await input.next(); }";
       const stdinQueue = yield* Queue.unbounded<Uint8Array, Cause.Done>();
       const handle = yield* spawner.spawn(
         ChildProcess.make(
@@ -1360,6 +1365,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-1",
           name: "Fix the bench",
           cwd: "/w/bench",
+          state: "idle",
+          since: "1970-01-01T00:00:01.200Z",
           acted: 1200,
         },
         {
@@ -1367,6 +1374,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-2",
           name: "Work",
           cwd: "/w/w",
+          state: "working",
+          since: null,
           acted: "busy",
         },
         {
@@ -1424,16 +1433,50 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       yield* later.passed;
 
       const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
-      const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
+      const session = (acted: number) => ({
+        harness: "claude-code",
+        session: "s1",
+        name: "s1",
+        cwd: "",
+        state: "idle",
+        since: `1970-01-01T00:00:00.00${acted}Z`,
+        changes: [],
+      });
       const models = written[0]?.[1]["models"] as Record<string, unknown>;
       assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);
       assert.deepStrictEqual(models["antigravity"], [
         { id: "gemini-4-neon-high", name: "Gemini Neon (High)" },
       ]);
       assert.deepStrictEqual(written, [
-        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }], models }],
+        [dataSet, { agent: "s1", sessions: [session(1)], models }],
+        [dataSet, { agent: "s1", sessions: [session(2)], models }],
         [dataSet, { agent: null, sessions: [], models }],
       ]);
+    },
+  );
+
+  inTempDir(
+    "watch writes what a Claude Code session is doing as its registry changes",
+    function* ({ dir }) {
+      const listed = yield* makeListedFixture(dir);
+      const shows = (state: string) =>
+        eventually(
+          listed.readStored.pipe(
+            Effect.map((stored) => {
+              const sessions = stored.at(-1)?.value["sessions"] as
+                | readonly { readonly state?: string }[]
+                | undefined;
+              return sessions?.[0]?.state === state || undefined;
+            }),
+          ),
+        );
+      listed.state.sessions = [listed.makeSession("s1", null, "busy")];
+      yield* listed.write;
+      yield* listed.startWatch({}, "undefined");
+      yield* shows("working");
+      listed.state.sessions = [listed.makeSession("s1", null, "waiting")];
+      yield* listed.write;
+      yield* shows("awaiting_user");
     },
   );
 

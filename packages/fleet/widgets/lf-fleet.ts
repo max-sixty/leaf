@@ -70,10 +70,12 @@
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
  * harness keeps an ended session's conversation.
  *
- * Sessions without a page, a band folded at the foot of the sidebar, lists the
- * machine's running agent sessions that hold no page Fleet lists, from the
+ * The machine's running agent sessions that hold no page Fleet lists come from the
  * `fleet-sessions` data that `scripts/sessions.ts` keeps from each harness's own list
- * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
+ * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Where the list
+ * says what a session is doing, its row has the mark and the place a page's row would
+ * have for that (`unpagedEntries`). The rest stand in Sessions without a page, a band
+ * folded at the foot of the sidebar. Ask for a
  * page, which stands on the row where other rows show their `···`, records the `ask`
  * action naming the session, which asks for the agent's attention as End session does:
  * Fleet's agent messages that session to open a page.
@@ -196,6 +198,9 @@ import {
   requestNeedsUser,
   type RowSubtitle,
   rowSubtitle,
+  sessionName,
+  sessionsWithoutPage,
+  unpagedEntries,
   rowTooltipDetail,
   nextSweepStop,
   type WorkStatus,
@@ -716,7 +721,7 @@ type RailReading = {
  *  slot (`syncRailOrder`, held while the reader is in the sidebar), the agent's order it
  *  draws (the one held as they entered the sidebar, or else the latest), and the
  *  sections, visible pages and shown page those make. The machine's running sessions
- *  fill Sessions without a page once the pages have loaded. */
+ *  that hold no page join them once the pages have loaded. */
 function railOf(
   { model, props, reads }: RailReading,
   parked: ParkedMap = readParked(props.state),
@@ -725,16 +730,18 @@ function railOf(
   const answers = props.answers?.value;
   const held = heldFor(model);
   const latest = agentOrder(props.order?.value);
-  const listed = railEntries(pages, launchedSessions(props.state, answers), latest);
-  const entries = held ? withGone(listed, held.entries) : listed;
+  const paged = railEntries(pages, launchedSessions(props.state, answers), latest);
   const sessions = reads.pages ? runningSessions(props) : [];
   const agent = props.sessions?.value?.agent ?? null;
-  const requests = fleetRequests(
-    props.state,
-    answers,
-    reads.threads,
-    entries.map(({ session }) => session),
-  );
+  const holding = paged.map(({ session }) => session);
+  const requests = fleetRequests(props.state, answers, reads.threads, holding);
+  const unpaged = sessionsWithoutPage(sessions, [
+    agent,
+    ...holding,
+    ...requests.map(({ session }) => session),
+  ]);
+  const listed = [...paged, ...unpagedEntries(unpaged)];
+  const entries = held ? withGone(listed, held.entries) : listed;
   const synced = syncRailOrder(
     entries,
     parked,
@@ -1485,11 +1492,11 @@ function renderSession(
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
         ends: endPress(h, entry, options, ending),
-        page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
+        page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0]!,
         attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
         held: options.held,
         says: entryPlaceParts(entry).join(" · "),
-        meta: pageMetaParts(pages[0]),
+        meta: pageMetaParts(pages[0]!),
         standing,
         acts: (popId) => entryActs(h, popId, entry, options, ending),
       },
@@ -1499,16 +1506,16 @@ function renderSession(
   ];
 }
 
-const sessionName = (session: FleetSession) => session.name || "Untitled session";
-
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
- *  by its name over its harness and where it works, and Ask for a page until the user has
- *  asked. A press on the row then opens the agent's answer. The row's tooltip gives its
- *  words whole and each branch the session has changed. */
+ *  by its name over what it is doing (`entry`), or else its harness and where it works,
+ *  and Ask for a page until the user has asked. A press on the row then opens the agent's
+ *  answer. The row's tooltip gives its words whole and each branch the session has
+ *  changed. */
 function renderUnpaged(
   h: Html.H<FleetMessage>,
   session: FleetSession,
   options: RowOptions,
+  entry?: RailEntry,
 ) {
   const { readonly, requests } = options;
   const about = sessionKey(session);
@@ -1516,9 +1523,13 @@ function renderUnpaged(
   const asking = requests.find((one) => one.verb === "ask" && one.about === about);
   const thread = asking?.thread;
   const place = sessionPlace(session);
+  const standing = entry?.standing;
+  const waits = standing?.mark === "awaiting_user";
   const subtitle: RowSubtitle = asking
     ? requestLine(asking, "Page requested")
-    : { text: place, voice: "interface", tone: "default", dated: false };
+    : entry && standing?.mark !== "idle"
+      ? rowSubtitle(entry, options.group)
+      : { text: place, voice: "interface", tone: "default", dated: false };
   const tip = {
     side: "inline-end",
     name,
@@ -1530,11 +1541,12 @@ function renderUnpaged(
     disabled: readonly,
   } as const;
   const lines = rowLines(h, {
-    mark: null,
+    mark: standing?.mark ?? null,
     title: name,
     unread: { count: 0, userTurn: false },
+    counters: priorityCounters([], entry ?? null),
     subtitle,
-    ts: asking?.asked ?? null,
+    ts: asking?.asked ?? standing?.ts ?? null,
     changes: session.changes,
   });
   return h.div
@@ -1549,7 +1561,7 @@ function renderUnpaged(
             rowPress(
               h,
               about,
-              false,
+              waits,
               FleetMessage.OpenAnswer({ thread }),
               lines,
               readonly,
@@ -1558,9 +1570,10 @@ function renderUnpaged(
           )
         : h.div
             .class("lf-fleet-row")
+            .attr("data-lf-attention", waits ? "1" : undefined)
             .attr("title", asking ? `${name}\n${place}` : undefined)
             .children(lines),
-      asking
+      asking || standing?.mark === "detached"
         ? null
         : actionPress(
             h,
@@ -1962,7 +1975,7 @@ export const Fleet = Html.component({
       // A session's own row shows its first page.
       const session = entries.find(({ key }) => key === first);
       return $.evolve(
-        showing($.model, session?.pages[0].page_key ?? first, { focus: true }),
+        showing($.model, session?.pages[0]?.page_key ?? first, { focus: true }),
       );
     },
     SetGroup: ($, { group }) =>
@@ -2027,12 +2040,13 @@ export const Fleet = Html.component({
     // session (`scripts/end.ts`).
     EndSession: ($, { key }) => {
       const entry = railOf($).entries.find((each) => each.key === key);
-      if (!entry) return $.model;
+      const [page] = entry?.pages ?? [];
+      if (!entry || !page) return $.model;
       const { title, pages } = entry;
       return $.run(
         DateRequest.make({
           subject: key,
-          spec: { verb: "end", detail: { page_key: pages[0].page_key, title } },
+          spec: { verb: "end", detail: { page_key: page.page_key, title } },
           says:
             pages.length > 1
               ? `Asked to end ${title} and its ${pages.length} pages`
@@ -2459,9 +2473,10 @@ export const Fleet = Html.component({
                 ) ?? waitingTitle(entry.pages))
               : null),
         };
+        if (entry.unpaged) return [renderUnpaged(h, entry.unpaged, rowOptions, entry)];
         return entry.pages.length > 1
           ? renderSession(h, entry, options)
-          : [renderPageRow(h, entry.pages[0], { entry, options }, rowOptions)];
+          : [renderPageRow(h, entry.pages[0]!, { entry, options }, rowOptions)];
       };
       return h.div
         .key(section.id)

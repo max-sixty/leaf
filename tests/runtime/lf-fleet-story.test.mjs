@@ -1082,6 +1082,34 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     assert.equal(s.model.sweep, null);
   });
 
+  // A session without a page stands where its page's row would, by what it is doing.
+  const at = (state) => running(state, `Is ${state}`, { state, since: NOW });
+  const doing = {
+    agent: null,
+    sessions: [at("awaiting_user"), at("working"), at("idle")],
+  };
+  sceneTest(Fleet, fleetProps({ sessions: doing }), (s) => {
+    setupFleetScene(s, { pages: [] });
+    s.shared(FleetKept, { ...defaultFleetKept, quietOpen: true });
+    for (const [state, place] of [
+      ["awaiting_user", /^Needs attention.*Waiting for you in Claude Code/],
+      ["working", /^Running.*Working/],
+      ["idle", /^Quiet.*Claude Code · aviary/],
+    ]) {
+      const band = Locator.make(`${state} band`, (root) =>
+        Locator.elements(root).filter(
+          (node) =>
+            (node.attrs.class ?? "").includes("lf-fleet-band ") &&
+            Locator.textOf(node).includes(`Is ${state}`),
+        ),
+      );
+      s.expect(band).toHaveText(place);
+      s.expect(
+        Locator.inside(band, Locator.className("lf-fleet-mark")),
+      ).toHaveAttribute("data-lf-mark-kind", state === "working" ? "running" : state);
+    }
+  });
+
   // 2. Sessions without a page: folded band, search filter, and AskForPage, which keeps
   //    the search and takes its button away until the request is settled.
   const sessions = {

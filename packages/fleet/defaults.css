@@ -446,7 +446,7 @@ lf-fleet {
   }
 
   /* The second line starts where the title does, and so does the title of a session
-   * without a page, which has no standing to mark. */
+   * without a page whose harness says nothing of what it is doing. */
   .lf-fleet-row-sub,
   .lf-fleet-row-main[data-lf-unmarked] {
     padding-inline-start: calc(var(--lf-fleet-lead) + var(--lf-sp-2));

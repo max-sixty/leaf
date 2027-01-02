@@ -129,7 +129,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did, and a new session starts in its harness unless the user picks another. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu. `models` holds, by harness, the models it offers a new session, as it names them, which New session offers.",
+        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `state` is what Claude Code shows the session doing, `awaiting_user` at a question or permission prompt in its window, and `since` when that began; the other harnesses' lists don't say. `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did, and a new session starts in its harness unless the user picks another. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, where a page's row would stand for their `state`, or under Sessions without a page where they have none, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu. `models` holds, by harness, the models it offers a new session, as it names them, which New session offers.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.ts watch`, as the fleet package's instructions say, rather than by hand."
         },
@@ -155,6 +155,12 @@
                     "type": "string"
                   },
                   "cwd": {
+                    "type": ["string", "null"]
+                  },
+                  "state": {
+                    "enum": ["working", "awaiting_user", "idle"]
+                  },
+                  "since": {
                     "type": ["string", "null"]
                   },
                   "changes": {

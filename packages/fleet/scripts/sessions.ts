@@ -5,10 +5,11 @@
  * Run through `leaf package run fleet sessions.ts COMMAND`:
  *
  * - `list` prints `{"sessions": [{"harness", "session", "name", "cwd", "acted"}]}`, where
- *   `session` is the session's id in its harness and `acted` is "busy" while a Claude Code
- *   session works, and otherwise when its harness last saw it act, or null. It leaves out
- *   the session running the script: Fleet's agent runs it, and Fleet shows no row of its
- *   own page.
+ *   `session` is the session's id in its harness, a Claude Code session also has its
+ *   `state` and `since` as `fleet-sessions` does, and `acted` is "busy" while a Claude
+ *   Code session works, and otherwise when its harness last saw it act, or null. It leaves
+ *   out the session running the script: Fleet's agent runs it, and Fleet shows no row of
+ *   its own page.
  * - `watch PAGE` writes the running sessions as PAGE's `fleet-sessions` data whenever they
  *   change, with what each has changed (`lib/changes.ts`) in place of `acted`, until a
  *   later `watch PAGE` takes over. It includes the session running the script, named as
@@ -19,7 +20,8 @@
  *   keeps the list it has until a later reading works. It exits with the error where its
  *   first reading fails, or `RETRIES` more in a row after one that failed.
  *   It writes the models each harness offers a new session too, read when it starts and
- *   hourly after that.
+ *   hourly after that. Between readings it follows Claude Code's registry, so what a
+ *   session there is doing, and its start and end, show within about a second.
  * - `send HARNESS SESSION` sends the message on standard input into a running session. It
  *   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
  *   exiting 1.
@@ -44,6 +46,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { connect } from "node:net";
@@ -96,6 +99,8 @@ List the machine's running agent sessions for Fleet, or message one.
 // How many milliseconds `watch` waits between readings. Each reading starts `claude` and
 // the Codex App Server, which costs processor time.
 const POLL = 60_000;
+// How many milliseconds apart `watch` looks for a change in Claude Code's registry.
+const TICK = 500;
 // How many more readings in a row `watch` makes after one that failed. An app too busy to
 // answer once usually answers within minutes, when a list that old costs the user little,
 // and exiting costs Fleet's agent a reading of its whole conversation.
@@ -114,6 +119,8 @@ type Session = Readonly<{
   session: string;
   name: string;
   cwd: string | null;
+  state?: "working" | "awaiting_user" | "idle";
+  since?: string | null;
   acted: string | number | null;
 }>;
 
@@ -123,6 +130,16 @@ const claudeCodeRegistry = () => join(claudeHome(), "sessions");
 /** What the registry records of the session at `pid`. */
 const claudeCodeRecord = (pid: number) =>
   JSON.parse(readFileSync(join(claudeCodeRegistry(), `${pid}.json`), "utf8"));
+
+/** When each of the registry's files was last written. */
+function claudeCodeStamp(): string {
+  const registry = claudeCodeRegistry();
+  return (isDirectory(registry) ? readdirSync(registry) : [])
+    .map((name) => statSync(join(registry, name), { throwIfNoEntry: false })?.mtimeMs)
+    .join();
+}
+
+const STATES = { busy: "working", waiting: "awaiting_user" } as const;
 
 const claudeCodeSessions = (env: Environment): readonly Session[] =>
   Bun.which("claude", { PATH: env["PATH"] ?? "" })
@@ -141,6 +158,10 @@ const claudeCodeSessions = (env: Environment): readonly Session[] =>
                 session: entry.sessionId,
                 name: entry.name || "",
                 cwd: entry.cwd ?? null,
+                state: STATES[entry.status as keyof typeof STATES] ?? "idle",
+                since: record.statusUpdatedAt
+                  ? new Date(record.statusUpdatedAt).toISOString()
+                  : null,
                 // `claude agents` doesn't date the status, so it hides a turn that began
                 // and ended between two readings.
                 acted:
@@ -256,13 +277,15 @@ async function offeredModels(): Promise<Models> {
   return models;
 }
 
-/** Every running session, in the harnesses' order and then by name. */
-async function runningSessions(): Promise<readonly Session[]> {
+/** Every running session, in the harnesses' order and then by name. `others` are those of
+ *  the harnesses but Claude Code, where they needn't be read. */
+async function runningSessions(
+  others?: readonly Session[],
+): Promise<readonly Session[]> {
   const env = launchEnvironment();
   const found = [
     ...claudeCodeSessions(env),
-    ...(await codexSessions(env)),
-    ...(await antigravitySessions()),
+    ...(others ?? [...(await codexSessions(env)), ...(await antigravitySessions())]),
   ];
   const by = ({ harness, name, session }: Session) =>
     [harness, name.toLowerCase(), session].join("\0");
@@ -302,11 +325,21 @@ function placesOf(cwd: string | null, named: Named | undefined): readonly Place[
   }
 }
 
+/** Wait for `POLL`, calling `follow` first and each time Claude Code's registry changes. */
+async function following(follow: () => Promise<void>): Promise<void> {
+  let last: string | undefined;
+  for (const end = Date.now() + POLL; Date.now() < end; await Bun.sleep(TICK)) {
+    const stamp = claudeCodeStamp();
+    if (stamp !== last) await follow();
+    last = stamp;
+  }
+}
+
 /** Keep the Fleet page at `page`'s list of sessions until a later watcher takes over,
- *  calling `pause` between readings. */
+ *  calling `pause` between readings, which can have Claude Code's alone read again. */
 export async function watch(
   page: string,
-  pause: () => Promise<unknown> = () => Bun.sleep(POLL),
+  pause: (follow: () => Promise<void>) => Promise<unknown> = following,
 ): Promise<void> {
   // The file naming the process that keeps the page's list. A later watcher takes over
   // rather than exiting, since this one may run an older copy of this script.
@@ -320,6 +353,30 @@ export async function watch(
   let held: DataFleetSessions | undefined;
   let models: Models = {};
   let readings = 0;
+  let changed = new Map<string, DataFleetSessions["sessions"][number]["changes"]>();
+  let others: readonly Session[] = [];
+  const keeping = () => readFileSync(keeper, "utf8") === mine;
+  const write = (sessions: readonly Session[]) => {
+    const own = ownSessions();
+    const value: DataFleetSessions = {
+      agent: sessions.find(({ session }) => own.has(session))?.session ?? null,
+      sessions: sessions.map(({ acted: _, ...session }) => ({
+        ...session,
+        changes: changed.get(session.session) ?? [],
+      })),
+      models,
+    };
+    if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
+    held = value;
+  };
+  // What a session has changed waits for the next whole reading, as does an error.
+  const follow = async () => {
+    try {
+      if (held && keeping()) write(await runningSessions(others));
+    } catch (error) {
+      if (!(error instanceof FleetError)) throw error;
+    }
+  };
   const update = async () => {
     if (readings++ % MODELS_EVERY === 0) models = await offeredModels();
     const { own: fleet, pages } = fleetListing(page);
@@ -341,19 +398,14 @@ export async function watch(
       [...where.values()].flat(),
       new Set(moved.flatMap(({ session }) => where.get(session)!.map(placeKey))),
     );
-    const own = ownSessions();
-    const value: DataFleetSessions = {
-      agent: sessions.find(({ session }) => own.has(session))?.session ?? null,
-      sessions: sessions.map(({ acted: _, ...session }) => ({
-        ...session,
-        changes: where
-          .get(session.session)!
-          .flatMap((place) => found.get(placeKey(place)) ?? []),
-      })),
-      models,
-    };
-    if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
-    held = value;
+    changed = new Map(
+      [...where].map(([session, places]) => [
+        session,
+        places.flatMap((place) => found.get(placeKey(place)) ?? []),
+      ]),
+    );
+    others = sessions.filter(({ harness }) => harness !== "claude-code");
+    write(sessions);
     const settled = rows.filter(
       (row) =>
         !sessions.some(({ session }) => session === row) ||
@@ -365,14 +417,14 @@ export async function watch(
   };
   // None until a reading works, so that a wrong page or a harness signed out shows at once.
   let retries = 0;
-  while (readFileSync(keeper, "utf8") === mine) {
+  while (keeping()) {
     try {
       await update();
       retries = RETRIES;
     } catch (error) {
       if (!(error instanceof FleetError) || retries-- === 0) throw error;
     }
-    await pause();
+    await pause(follow);
   }
   console.log("A later `sessions.ts watch` keeps this page's list now.");
 }

@@ -14,7 +14,8 @@ const Message = UiSchema.TaggedEnum({
   Picked: { id: Schema.String, name: Schema.String },
 });
 
-const part = (value, from, to) => `${((value - from) / (to - from)) * 100}%`;
+const part = (value, from, to) =>
+  `${(((value - from) / (to - from)) * 100).toFixed(2)}%`;
 /** The multiples of `step` between `from` and `to`. */
 const marks = (from, to, step) => {
   const first = Math.ceil(from / step);

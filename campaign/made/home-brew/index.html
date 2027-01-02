@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pale ale bitterness</title>
+<meta name="description" content="Change the hops, strength and batch size of a pale ale and see how bitter and dark it would be beside three known beers.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/beer.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>How bitter will your pale ale be?</h1>
+  <p>The sliders start on an example, not your beer. Set them to your last brew, with the alpha % from your hop packets, and mark it. Then change things until the bitterness comes down.</p>
+</header>
+
+<lf-playground id="recipe" label="Which pale ale recipe should I write up?">
+  <figure id="beers">
+    <figcaption id="verdict" aria-live="polite"></figcaption>
+    <div id="rows"></div>
+    <div id="scale" aria-hidden="true"></div>
+    <p id="advice"></p>
+  </figure>
+
+  <form id="settings">
+    <fieldset class="hop one" id="hop-one">
+      <legend><i></i><span id="name-one"></span></legend>
+      <label for="oz1">Amount <b><output for="oz1">1.5</output> oz <small id="g1"></small></b></label>
+      <input type="range" id="oz1" name="oz1" min="0" max="3" step="0.25" value="1.5">
+      <label for="min1">Time in the boil <b><output for="min1">60</output> min</b></label>
+      <input type="range" id="min1" name="min1" min="0" max="60" step="5" value="60">
+    </fieldset>
+    <fieldset class="hop two" id="hop-two">
+      <legend><i></i><span id="name-two"></span></legend>
+      <label for="oz2">Amount <b><output for="oz2">1</output> oz <small id="g2"></small></b></label>
+      <input type="range" id="oz2" name="oz2" min="0" max="3" step="0.25" value="1">
+      <label for="min2">Time in the boil <b><output for="min2">15</output> min</b></label>
+      <input type="range" id="min2" name="min2" min="0" max="60" step="5" value="15">
+    </fieldset>
+    <fieldset class="beer" id="beer">
+      <legend>The beer</legend>
+      <label for="abv">Strength <b><output for="abv">5.5</output>% alcohol</b></label>
+      <input type="range" id="abv" name="abv" min="3.5" max="7.5" step="0.1" value="5.5">
+      <label for="gal">Batch size <b><output for="gal">5</output> gal <small id="l"></small></b></label>
+      <input type="range" id="gal" name="gal" min="1" max="12" step="0.5" value="5">
+    </fieldset>
+    <details id="packets">
+      <summary>Match your hops and malt</summary>
+      <p>Alpha acid is printed on the hop packet. It matters as much as the amount.</p>
+      <div class="grid">
+        <label for="hop1">First hop <input type="text" id="hop1" name="hop1" value="Centennial" maxlength="24" required></label>
+        <label for="aa1">Alpha, % <input type="number" id="aa1" name="aa1" value="10" min="1" max="25" step="0.1" required></label>
+        <label for="hop2">Second hop <input type="text" id="hop2" name="hop2" value="Cascade" maxlength="24" required></label>
+        <label for="aa2">Alpha, % <input type="number" id="aa2" name="aa2" value="5.5" min="1" max="25" step="0.1" required></label>
+      </div>
+      <label for="crystal">Crystal malt, share of grain <b><output for="crystal">10</output>%</b></label>
+      <input type="range" id="crystal" name="crystal" min="0" max="20" step="1" value="10">
+      <p>More crystal malt makes a darker beer. The rest is pale malt.</p>
+    </details>
+    <input type="hidden" id="lastbrew" name="lastbrew" value="">
+    <footer>
+      <button type="button" id="mark">Mark as my last brew</button>
+      <button type="reset">Reset</button>
+      <button id="send">Write up this recipe</button>
+      <p>The last button sends me these settings. I'll put the full recipe on this page: grain, hop times and brew-day steps.</p>
+      <p class="sum">You'll send: <output name="summary" id="summary"></output></p>
+    </footer>
+  </form>
+</lf-playground>
+
+<details id="basis">
+  <summary>Where the numbers come from, and how far to trust them</summary>
+  <div class="lf-scroll">
+  <table id="known">
+    <thead><tr><th>Beer</th><th>Bitterness</th><th>Color</th><th>Alcohol</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr id="known-heineken"><th>Heineken</th><td>23 IBU</td><td>3.6 SRM</td><td>5.0%</td><td><a href="https://www.diffordsguide.com/beer-wine-spirits/2004/heineken-lager-beer">Difford's Guide</a>, color converted from 7 EBC</td></tr>
+      <tr id="known-sierra"><th>Sierra Nevada Pale Ale</th><td>38 IBU</td><td>10 SRM</td><td>5.6%</td><td><a href="https://sierranevada.com/beer/pale-ale/">The brewery</a>; color from <a href="https://byo.com/?p=9977">a clone recipe</a></td></tr>
+      <tr id="known-guinness"><th>Guinness Draught</th><td>45 IBU</td><td>36 SRM</td><td>4.2%</td><td><a href="https://byo.com/recipes/guinness-draught-clone/">A clone recipe</a>; <a href="https://www.beerandbrewing.com/review/guinness-draught">one review</a> says 40 IBU</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>I took these figures from search summaries and couldn't open the pages themselves. Only Sierra Nevada's bitterness and alcohol come from the brewer.</p>
+  <ul>
+    <li id="basis-ibu"><strong>Your bitterness</strong> uses the <a href="https://byo.com/articles/ibu/">Tinseth formula</a>. It is an estimate, best for comparing one recipe with another. It assumes you boil the full batch with pellet or whole hops. If you boil a smaller, stronger pot and top it up with water, the real figure is lower.</li>
+    <li id="basis-late"><strong>Hops added at 0 minutes</strong> count as nothing in the formula. In practice they add some bitterness if the beer stays hot.</li>
+    <li id="basis-color"><strong>Your color</strong> uses the <a href="https://www.brewersfriend.com/srm-calculator">Morey formula</a> with pale malt at 2 °L and crystal malt at 40 °L. Screen colors are approximate.</li>
+    <li id="basis-grain"><strong>Your grain</strong> grows with strength and batch size, assuming you get 70% of its sugar and the yeast ferments 75% of that. So batch size leaves the color alone, and dilutes a fixed amount of hops.</li>
+    <li id="basis-range"><strong>The usual pale ale range</strong>, 30 to 50 IBU, is from the <a href="https://www.bjcp.org/style/2021/18/18B/">BJCP style guide</a>.</li>
+  </ul>
+</details>
+</main>
+</body>
+</html>

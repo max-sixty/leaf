@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>January heating planner</title>
+<meta name="description" content="Set when the heating comes on, how warm and in which rooms, and see January's temperatures and gas cost for a made-up three-bed house.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header class="top">
+<h1>Plan January’s heating for a three-bed house</h1>
+<p>Change the times, temperatures and rooms. The house is made up, so trust the difference between two schedules more than the pounds.</p>
+</header>
+<lf-playground id="heating" label="Which heating schedule do you want?">
+<div class="tools">
+<div class="presets" role="group" aria-label="Schedules to try"><span>Try</span><button type="button" id="preset-start" commandfor="heating" command="--set" value="weekday-morning=true&amp;weekday-morning-from=06:30&amp;weekday-morning-to=08:30&amp;weekday-morning-temp=21&amp;weekday-morning-rooms=living&amp;weekday-morning-rooms=kitchen&amp;weekday-morning-rooms=hall&amp;weekday-morning-rooms=bath&amp;weekday-morning-rooms=bed1&amp;weekday-morning-rooms=bed2&amp;weekday-morning-rooms=bed3&amp;weekday-daytime=false&amp;weekday-daytime-from=12:00&amp;weekday-daytime-to=14:00&amp;weekday-daytime-temp=21&amp;weekday-daytime-rooms=living&amp;weekday-daytime-rooms=kitchen&amp;weekday-evening=true&amp;weekday-evening-from=16:30&amp;weekday-evening-to=22:30&amp;weekday-evening-temp=21&amp;weekday-evening-rooms=living&amp;weekday-evening-rooms=kitchen&amp;weekday-evening-rooms=hall&amp;weekday-evening-rooms=bath&amp;weekday-evening-rooms=bed1&amp;weekday-evening-rooms=bed2&amp;weekday-evening-rooms=bed3&amp;weekend-morning=true&amp;weekend-morning-from=07:30&amp;weekend-morning-to=10:30&amp;weekend-morning-temp=21&amp;weekend-morning-rooms=living&amp;weekend-morning-rooms=kitchen&amp;weekend-morning-rooms=hall&amp;weekend-morning-rooms=bath&amp;weekend-morning-rooms=bed1&amp;weekend-morning-rooms=bed2&amp;weekend-morning-rooms=bed3&amp;weekend-daytime=true&amp;weekend-daytime-from=10:30&amp;weekend-daytime-to=17:00&amp;weekend-daytime-temp=21&amp;weekend-daytime-rooms=living&amp;weekend-daytime-rooms=kitchen&amp;weekend-daytime-rooms=hall&amp;weekend-evening=true&amp;weekend-evening-from=17:00&amp;weekend-evening-to=23:00&amp;weekend-evening-temp=21&amp;weekend-evening-rooms=living&amp;weekend-evening-rooms=kitchen&amp;weekend-evening-rooms=hall&amp;weekend-evening-rooms=bath&amp;weekend-evening-rooms=bed1&amp;weekend-evening-rooms=bed2&amp;weekend-evening-rooms=bed3&amp;floor=12">Starting schedule</button><button type="button" id="preset-used" commandfor="heating" command="--set" value="weekday-morning=true&amp;weekday-morning-from=06:30&amp;weekday-morning-to=08:00&amp;weekday-morning-temp=19&amp;weekday-morning-rooms=kitchen&amp;weekday-morning-rooms=bath&amp;weekday-daytime=false&amp;weekday-daytime-from=12:00&amp;weekday-daytime-to=14:00&amp;weekday-daytime-temp=19&amp;weekday-daytime-rooms=living&amp;weekday-daytime-rooms=kitchen&amp;weekday-evening=true&amp;weekday-evening-from=17:00&amp;weekday-evening-to=22:00&amp;weekday-evening-temp=19&amp;weekday-evening-rooms=living&amp;weekday-evening-rooms=kitchen&amp;weekend-morning=true&amp;weekend-morning-from=07:30&amp;weekend-morning-to=10:00&amp;weekend-morning-temp=19&amp;weekend-morning-rooms=kitchen&amp;weekend-morning-rooms=bath&amp;weekend-daytime=true&amp;weekend-daytime-from=10:00&amp;weekend-daytime-to=17:00&amp;weekend-daytime-temp=19&amp;weekend-daytime-rooms=living&amp;weekend-daytime-rooms=kitchen&amp;weekend-evening=true&amp;weekend-evening-from=17:00&amp;weekend-evening-to=22:30&amp;weekend-evening-temp=19&amp;weekend-evening-rooms=living&amp;floor=12">Only rooms in use, 19°</button><button type="button" id="preset-all" commandfor="heating" command="--set" value="weekday-morning=true&amp;weekday-morning-from=06:30&amp;weekday-morning-to=09:00&amp;weekday-morning-temp=21&amp;weekday-morning-rooms=living&amp;weekday-morning-rooms=kitchen&amp;weekday-morning-rooms=hall&amp;weekday-morning-rooms=bath&amp;weekday-morning-rooms=bed1&amp;weekday-morning-rooms=bed2&amp;weekday-morning-rooms=bed3&amp;weekday-daytime=true&amp;weekday-daytime-from=09:00&amp;weekday-daytime-to=16:30&amp;weekday-daytime-temp=21&amp;weekday-daytime-rooms=living&amp;weekday-daytime-rooms=kitchen&amp;weekday-daytime-rooms=hall&amp;weekday-daytime-rooms=bath&amp;weekday-daytime-rooms=bed1&amp;weekday-daytime-rooms=bed2&amp;weekday-daytime-rooms=bed3&amp;weekday-evening=true&amp;weekday-evening-from=16:30&amp;weekday-evening-to=22:30&amp;weekday-evening-temp=21&amp;weekday-evening-rooms=living&amp;weekday-evening-rooms=kitchen&amp;weekday-evening-rooms=hall&amp;weekday-evening-rooms=bath&amp;weekday-evening-rooms=bed1&amp;weekday-evening-rooms=bed2&amp;weekday-evening-rooms=bed3&amp;weekend-morning=true&amp;weekend-morning-from=07:30&amp;weekend-morning-to=09:00&amp;weekend-morning-temp=21&amp;weekend-morning-rooms=living&amp;weekend-morning-rooms=kitchen&amp;weekend-morning-rooms=hall&amp;weekend-morning-rooms=bath&amp;weekend-morning-rooms=bed1&amp;weekend-morning-rooms=bed2&amp;weekend-morning-rooms=bed3&amp;weekend-daytime=true&amp;weekend-daytime-from=09:00&amp;weekend-daytime-to=16:30&amp;weekend-daytime-temp=21&amp;weekend-daytime-rooms=living&amp;weekend-daytime-rooms=kitchen&amp;weekend-daytime-rooms=hall&amp;weekend-daytime-rooms=bath&amp;weekend-daytime-rooms=bed1&amp;weekend-daytime-rooms=bed2&amp;weekend-daytime-rooms=bed3&amp;weekend-evening=true&amp;weekend-evening-from=16:30&amp;weekend-evening-to=22:30&amp;weekend-evening-temp=21&amp;weekend-evening-rooms=living&amp;weekend-evening-rooms=kitchen&amp;weekend-evening-rooms=hall&amp;weekend-evening-rooms=bath&amp;weekend-evening-rooms=bed1&amp;weekend-evening-rooms=bed2&amp;weekend-evening-rooms=bed3&amp;floor=12">Every room, all day, 21°</button></div>
+<form id="view" aria-label="What the charts show">
+<label>Room drawn <select id="room" name="room"><option value="living" selected>Living room</option><option value="kitchen">Kitchen</option><option value="hall">Hall</option><option value="bath">Bathroom</option><option value="bed1">Bedroom 1</option><option value="bed2">Bedroom 2</option><option value="bed3">Bedroom 3</option></select></label>
+<label>Weather outside <select id="weather" name="weather"><option value="mild">Mild, 6 to 11°</option><option value="typical" selected>Typical, 1 to 7°</option><option value="cold">Cold snap, −4 to 2°</option></select></label>
+<label>Gas, p per kWh <input type="number" id="price" name="price" value="10.96" min="1" max="50" step="0.01" required></label>
+</form>
+</div>
+<form id="schedule">
+<div class="bar"><p class="month"><strong id="month"></strong> <span>of gas heating in January</span></p><p class="versus" id="versus"></p><button id="send">Send this schedule</button></div>
+<ul class="key" aria-label="Chart key"><li><i class="k-room"></i><span id="key-room"></span></li><li><i class="k-target"></i>What it’s set to</li><li><i class="k-other"></i>Other rooms</li><li><i class="k-out"></i>Outside</li><li><i class="k-gas"></i>Gas cost each hour</li></ul>
+<div class="days">
+<section class="day" id="weekday" aria-labelledby="weekday-h">
+<header><h2 id="weekday-h">Weekday</h2><p class="daycost" id="weekday-cost"></p></header>
+<div class="plot" id="weekday-plot"></div>
+<div class="periods">
+<fieldset class="period" id="weekday-morning-row">
+<legend class="sr">Weekday morning</legend>
+<div class="when"><label class="onoff"><input type="checkbox" id="weekday-morning" name="weekday-morning" checked> Morning</label>
+<span class="span"><input type="time" id="weekday-morning-from" name="weekday-morning-from" value="06:30" step="300" required aria-label="Weekday morning, comes on"> to <input type="time" id="weekday-morning-to" name="weekday-morning-to" value="08:30" step="300" required aria-label="Weekday morning, goes off"></span>
+<span class="temp"><input type="number" id="weekday-morning-temp" name="weekday-morning-temp" value="21" min="10" max="25" step="0.5" required aria-label="Weekday morning, temperature in °C"> °C</span>
+<span class="pcost" id="weekday-morning-cost"></span></div>
+<div class="rooms" role="group" aria-label="Weekday morning, rooms"><label id="weekday-morning-living"><input type="checkbox" name="weekday-morning-rooms" value="living" checked><span>Living</span></label><label id="weekday-morning-kitchen"><input type="checkbox" name="weekday-morning-rooms" value="kitchen" checked><span>Kitchen</span></label><label id="weekday-morning-hall"><input type="checkbox" name="weekday-morning-rooms" value="hall" checked><span>Hall</span></label><label id="weekday-morning-bath"><input type="checkbox" name="weekday-morning-rooms" value="bath" checked><span>Bath</span></label><label id="weekday-morning-bed1"><input type="checkbox" name="weekday-morning-rooms" value="bed1" checked><span>Bed 1</span></label><label id="weekday-morning-bed2"><input type="checkbox" name="weekday-morning-rooms" value="bed2" checked><span>Bed 2</span></label><label id="weekday-morning-bed3"><input type="checkbox" name="weekday-morning-rooms" value="bed3" checked><span>Bed 3</span></label></div>
+<p class="result" id="weekday-morning-result"></p>
+</fieldset>
+<fieldset class="period" id="weekday-daytime-row">
+<legend class="sr">Weekday daytime</legend>
+<div class="when"><label class="onoff"><input type="checkbox" id="weekday-daytime" name="weekday-daytime"> Daytime</label>
+<span class="span"><input type="time" id="weekday-daytime-from" name="weekday-daytime-from" value="12:00" step="300" required aria-label="Weekday daytime, comes on"> to <input type="time" id="weekday-daytime-to" name="weekday-daytime-to" value="14:00" step="300" required aria-label="Weekday daytime, goes off"></span>
+<span class="temp"><input type="number" id="weekday-daytime-temp" name="weekday-daytime-temp" value="21" min="10" max="25" step="0.5" required aria-label="Weekday daytime, temperature in °C"> °C</span>
+<span class="pcost" id="weekday-daytime-cost"></span></div>
+<div class="rooms" role="group" aria-label="Weekday daytime, rooms"><label id="weekday-daytime-living"><input type="checkbox" name="weekday-daytime-rooms" value="living" checked><span>Living</span></label><label id="weekday-daytime-kitchen"><input type="checkbox" name="weekday-daytime-rooms" value="kitchen" checked><span>Kitchen</span></label><label id="weekday-daytime-hall"><input type="checkbox" name="weekday-daytime-rooms" value="hall"><span>Hall</span></label><label id="weekday-daytime-bath"><input type="checkbox" name="weekday-daytime-rooms" value="bath"><span>Bath</span></label><label id="weekday-daytime-bed1"><input type="checkbox" name="weekday-daytime-rooms" value="bed1"><span>Bed 1</span></label><label id="weekday-daytime-bed2"><input type="checkbox" name="weekday-daytime-rooms" value="bed2"><span>Bed 2</span></label><label id="weekday-daytime-bed3"><input type="checkbox" name="weekday-daytime-rooms" value="bed3"><span>Bed 3</span></label></div>
+<p class="result" id="weekday-daytime-result"></p>
+</fieldset>
+<fieldset class="period" id="weekday-evening-row">
+<legend class="sr">Weekday evening</legend>
+<div class="when"><label class="onoff"><input type="checkbox" id="weekday-evening" name="weekday-evening" checked> Evening</label>
+<span class="span"><input type="time" id="weekday-evening-from" name="weekday-evening-from" value="16:30" step="300" required aria-label="Weekday evening, comes on"> to <input type="time" id="weekday-evening-to" name="weekday-evening-to" value="22:30" step="300" required aria-label="Weekday evening, goes off"></span>
+<span class="temp"><input type="number" id="weekday-evening-temp" name="weekday-evening-temp" value="21" min="10" max="25" step="0.5" required aria-label="Weekday evening, temperature in °C"> °C</span>
+<span class="pcost" id="weekday-evening-cost"></span></div>
+<div class="rooms" role="group" aria-label="Weekday evening, rooms"><label id="weekday-evening-living"><input type="checkbox" name="weekday-evening-rooms" value="living" checked><span>Living</span></label><label id="weekday-evening-kitchen"><input type="checkbox" name="weekday-evening-rooms" value="kitchen" checked><span>Kitchen</span></label><label id="weekday-evening-hall"><input type="checkbox" name="weekday-evening-rooms" value="hall" checked><span>Hall</span></label><label id="weekday-evening-bath"><input type="checkbox" name="weekday-evening-rooms" value="bath" checked><span>Bath</span></label><label id="weekday-evening-bed1"><input type="checkbox" name="weekday-evening-rooms" value="bed1" checked><span>Bed 1</span></label><label id="weekday-evening-bed2"><input type="checkbox" name="weekday-evening-rooms" value="bed2" checked><span>Bed 2</span></label><label id="weekday-evening-bed3"><input type="checkbox" name="weekday-evening-rooms" value="bed3" checked><span>Bed 3</span></label></div>
+<p class="result" id="weekday-evening-result"></p>
+</fieldset>
+</div></section>
+<section class="day" id="weekend" aria-labelledby="weekend-h">
+<header><h2 id="weekend-h">Weekend</h2><p class="daycost" id="weekend-cost"></p></header>
+<div class="plot" id="weekend-plot"></div>
+<div class="periods">
+<fieldset class="period" id="weekend-morning-row">
+<legend class="sr">Weekend morning</legend>
+<div class="when"><label class="onoff"><input type="checkbox" id="weekend-morning" name="weekend-morning" checked> Morning</label>
+<span class="span"><input type="time" id="weekend-morning-from" name="weekend-morning-from" value="07:30" step="300" required aria-label="Weekend morning, comes on"> to <input type="time" id="weekend-morning-to" name="weekend-morning-to" value="10:30" step="300" required aria-label="Weekend morning, goes off"></span>
+<span class="temp"><input type="number" id="weekend-morning-temp" name="weekend-morning-temp" value="21" min="10" max="25" step="0.5" required aria-label="Weekend morning, temperature in °C"> °C</span>
+<span class="pcost" id="weekend-morning-cost"></span></div>
+<div class="rooms" role="group" aria-label="Weekend morning, rooms"><label id="weekend-morning-living"><input type="checkbox" name="weekend-morning-rooms" value="living" checked><span>Living</span></label><label id="weekend-morning-kitchen"><input type="checkbox" name="weekend-morning-rooms" value="kitchen" checked><span>Kitchen</span></label><label id="weekend-morning-hall"><input type="checkbox" name="weekend-morning-rooms" value="hall" checked><span>Hall</span></label><label id="weekend-morning-bath"><input type="checkbox" name="weekend-morning-rooms" value="bath" checked><span>Bath</span></label><label id="weekend-morning-bed1"><input type="checkbox" name="weekend-morning-rooms" value="bed1" checked><span>Bed 1</span></label><label id="weekend-morning-bed2"><input type="checkbox" name="weekend-morning-rooms" value="bed2" checked><span>Bed 2</span></label><label id="weekend-morning-bed3"><input type="checkbox" name="weekend-morning-rooms" value="bed3" checked><span>Bed 3</span></label></div>
+<p class="result" id="weekend-morning-result"></p>
+</fieldset>
+<fieldset class="period" id="weekend-daytime-row">
+<legend class="sr">Weekend daytime</legend>
+<div class="when"><label class="onoff"><input type="checkbox" id="weekend-daytime" name="weekend-daytime" checked> Daytime</label>
+<span class="span"><input type="time" id="weekend-daytime-from" name="weekend-daytime-from" value="10:30" step="300" required aria-label="Weekend daytime, comes on"> to <input type="time" id="weekend-daytime-to" name="weekend-daytime-to" value="17:00" step="300" required aria-label="Weekend daytime, goes off"></span>
+<span class="temp"><input type="number" id="weekend-daytime-temp" name="weekend-daytime-temp" value="21" min="10" max="25" step="0.5" required aria-label="Weekend daytime, temperature in °C"> °C</span>
+<span class="pcost" id="weekend-daytime-cost"></span></div>
+<div class="rooms" role="group" aria-label="Weekend daytime, rooms"><label id="weekend-daytime-living"><input type="checkbox" name="weekend-daytime-rooms" value="living" checked><span>Living</span></label><label id="weekend-daytime-kitchen"><input type="checkbox" name="weekend-daytime-rooms" value="kitchen" checked><span>Kitchen</span></label><label id="weekend-daytime-hall"><input type="checkbox" name="weekend-daytime-rooms" value="hall" checked><span>Hall</span></label><label id="weekend-daytime-bath"><input type="checkbox" name="weekend-daytime-rooms" value="bath"><span>Bath</span></label><label id="weekend-daytime-bed1"><input type="checkbox" name="weekend-daytime-rooms" value="bed1"><span>Bed 1</span></label><label id="weekend-daytime-bed2"><input type="checkbox" name="weekend-daytime-rooms" value="bed2"><span>Bed 2</span></label><label id="weekend-daytime-bed3"><input type="checkbox" name="weekend-daytime-rooms" value="bed3"><span>Bed 3</span></label></div>
+<p class="result" id="weekend-daytime-result"></p>
+</fieldset>
+<fieldset class="period" id="weekend-evening-row">
+<legend class="sr">Weekend evening</legend>
+<div class="when"><label class="onoff"><input type="checkbox" id="weekend-evening" name="weekend-evening" checked> Evening</label>
+<span class="span"><input type="time" id="weekend-evening-from" name="weekend-evening-from" value="17:00" step="300" required aria-label="Weekend evening, comes on"> to <input type="time" id="weekend-evening-to" name="weekend-evening-to" value="23:00" step="300" required aria-label="Weekend evening, goes off"></span>
+<span class="temp"><input type="number" id="weekend-evening-temp" name="weekend-evening-temp" value="21" min="10" max="25" step="0.5" required aria-label="Weekend evening, temperature in °C"> °C</span>
+<span class="pcost" id="weekend-evening-cost"></span></div>
+<div class="rooms" role="group" aria-label="Weekend evening, rooms"><label id="weekend-evening-living"><input type="checkbox" name="weekend-evening-rooms" value="living" checked><span>Living</span></label><label id="weekend-evening-kitchen"><input type="checkbox" name="weekend-evening-rooms" value="kitchen" checked><span>Kitchen</span></label><label id="weekend-evening-hall"><input type="checkbox" name="weekend-evening-rooms" value="hall" checked><span>Hall</span></label><label id="weekend-evening-bath"><input type="checkbox" name="weekend-evening-rooms" value="bath" checked><span>Bath</span></label><label id="weekend-evening-bed1"><input type="checkbox" name="weekend-evening-rooms" value="bed1" checked><span>Bed 1</span></label><label id="weekend-evening-bed2"><input type="checkbox" name="weekend-evening-rooms" value="bed2" checked><span>Bed 2</span></label><label id="weekend-evening-bed3"><input type="checkbox" name="weekend-evening-rooms" value="bed3" checked><span>Bed 3</span></label></div>
+<p class="result" id="weekend-evening-result"></p>
+</fieldset>
+</div></section>
+</div>
+<section class="rest" id="rest">
+<div class="extra">
+<p id="floor-row"><label for="floor">At all other times, keep every room above</label> <input type="number" id="floor" name="floor" value="12" min="5" max="18" step="0.5" required> °C <span class="hint" id="floor-cost"></span></p>
+<p id="notes-row"><label for="notes">Anything I should know? <span class="hint">Who’s home when, or what thermostat you have</span></label><textarea id="notes" name="notes" rows="2"></textarea></p>
+</div>
+<div class="sending"><h2>What you’re sending</h2>
+<output name="summary" id="summary"></output>
+<p class="hint">I’ll reply with the settings to key in. Heating different rooms at different times needs smart radiator valves. If you don’t have them, I’ll give you one setting for each radiator instead.</p></div>
+</section>
+</form>
+</lf-playground>
+<details id="hourly"><summary>Every room’s temperature, hour by hour</summary><div id="hourly-tables"></div></details>
+<details id="assumptions"><summary>How the house works, and what’s left out</summary>
+<div class="prose">
+<p>I made this house up. Every room has air that warms quickly, walls and floors that warm slowly, and a radiator with a limit. Heat leaks outside and through the walls between rooms, so an unheated bedroom takes some warmth from the room below.</p>
+<div class="lf-scroll"><table id="house"><thead><tr><th>Room</th><th>Floor area</th><th>Heat lost per °C colder outside</th><th>Biggest radiator output</th></tr></thead><tbody id="house-rows"></tbody></table></div>
+<ul>
+<li>The boiler turns 88% of its gas into heat in the rooms.</li>
+<li>January 2027 has 21 weekdays and 10 weekend days. Each chart shows a day that follows others just like it, in the same weather. Bank holidays count as weekdays.</li>
+<li>The coldest time is 07:00 and the warmest 15:00. “Typical” is rounded from the Met Office’s UK January averages for 1991 to 2020, a low of 1.2° and a high of 6.7°.</li>
+<li>The gas price starts at 10.96p per kWh, <a href="https://www.uswitch.com/gas-electricity/guides/price-cap">Uswitch’s figure for the January to March 2027 price cap</a>. I saw it in a search result and couldn’t open Ofgem’s page to confirm it, so use the rate on your bill.</li>
+<li>Hot water, the daily standing charge and the electricity for the pump aren’t counted. Changing these times wouldn’t alter the standing charge.</li>
+<li>Damp isn’t modelled. Rooms kept cold for weeks can get condensation and mould.</li>
+</ul>
+</div></details>
+</main>
+</body>
+</html>

@@ -27,7 +27,7 @@ import {
 } from "/runtime/check-api.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { at as element, place, type Place } from "./locate.js";
-import { drawnPage, memo } from "./open-roots.js";
+import { drawnPage, memo, openRoots } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
@@ -169,9 +169,9 @@ export function outOfReach() {
     past,
     widest: overflowCulprits(drawnPage(), []),
   };
-  const cut = misplacements()
-    .found.filter(({ code }) => code === "clipped-out" || code === "clipped-content")
-    .map(({ place: _place, ...found }) => found);
+  const cut = misplacements().found.filter(
+    ({ code }) => code === "clipped-out" || code === "clipped-content",
+  );
   return scrolls ? [scrolls, ...cut] : cut;
 }
 
@@ -500,9 +500,10 @@ type Misplacement =
       built?: boolean;
       host?: string;
       container?: string;
+      away?: boolean;
     }
   | { marginContent: string }
-  | { across: number; down: number; built?: boolean };
+  | { across: number; down: number; built?: boolean; away?: boolean };
 
 type MisplacementFinding = Misplacement & {
   code: string;
@@ -765,6 +766,13 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // Across the page, box by box, which names the one box a container lost. Down the
   // page, and the words a box holds itself, are its content's reading after this loop.
   //
+  // What the user loses is words, a control or a declared drawing (--lf-drawing): a
+  // wordless box past a clip is drawn so, as a bar filled by sliding it, a cropped
+  // picture or a tint run out to an edge is. Where the edge cuts through no block holding
+  // them, one width can't say whether the layout lost them or a control puts them away,
+  // as a carousel does its next slide, so the finding says so (`away`) and the widths
+  // together decide (readings.ts, `lostByLayout`).
+  //
   // The nearest container and no further, because past it what an outer box sees is
   // that container's own edges, and the container answers the same question on its
   // own turn of the loop. The root scrollport is also where a float carried off the
@@ -776,7 +784,7 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   const windowScrolls = !windowHides();
   const scrolls = (box: Element, s: CSSStyleDeclaration): boolean =>
     box === pageScroller ? windowScrolls : userScrollport(s.overflowX);
-  const lost = new Map<Element, [number, Element]>();
+  const lost = new Map<Element, [number, Element, boolean]>();
   // Up the containing blocks rather than the markup, since those are the boxes that
   // hold this one: an absolutely-placed box hangs off the nearest ancestor that
   // establishes one, and a static box it happens to be written inside clips it not at
@@ -795,6 +803,37 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         ? null
         : el.parentElement;
   };
+  const blockOf: (el: Element) => Element = memo((el) => {
+    const over = /^(inline|contents)$/.test(styleOf(el).display)
+      ? renderedParent(el)
+      : null;
+    return over ? blockOf(over) : el;
+  });
+  // Each line of words, control and declared drawing in `el`, with the element holding it
+  // and the block it is laid out in.
+  const wordBoxes = memo((el) =>
+    openRoots(el).flatMap((root) => {
+      const found: { box: DOMRect; holder: Element; block: Element }[] = [];
+      const walk = document.createTreeWalker(
+        root,
+        NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+      );
+      for (let node: Node | null = root; node; node = walk.nextNode()) {
+        const holder = node instanceof Element ? node : renderedParent(node);
+        if (!holder || !visible(holder)) continue;
+        if (node instanceof Text && node.data.trim())
+          for (const box of contentsRects(node))
+            found.push({ box, holder, block: blockOf(holder) });
+        else if (
+          node instanceof Element &&
+          (node.matches("button, input, select, textarea") ||
+            styleOf(node).getPropertyValue("--lf-drawing").trim() === "1")
+        )
+          found.push({ box: rectOf(node), holder: node, block: node });
+      }
+      return found;
+    }),
+  );
   const nearestClip: (
     el: Element,
   ) => [Element, NonNullable<ReturnType<typeof shownBand>>] | null = memo((el) => {
@@ -840,15 +879,21 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
       );
     if (pastClip(b) <= 1) continue;
     const past = pastClip(contentBounds(el, b));
-    if (past > 1) lost.set(el, [past, a]);
+    if (past <= 1) continue;
+    const hidden = wordBoxes(el).filter(({ box }) => pastClip(box) > 1);
+    const away = hidden.every(({ block }) => {
+      const { left, right } = rectOf(block);
+      return pastClip({ left: right, right: left }) >= 0;
+    });
+    if (hidden.length) lost.set(el, [past, a, away]);
   }
-  for (const [el, [past, a]] of lost) {
+  for (const [el, [past, a, away]] of lost) {
     // Out of the same container, because that is what makes the outer box's report
     // the inner one's too. Suppressing on containment alone let a box lost 3px out
     // of one container hide the one hung off it and lost 400px out of another.
     if ([...lost].some(([o, [, its]]) => o !== el && its === a && o.contains(el)))
       continue;
-    report(el, "clipped-out", { past, container: at(a) });
+    report(el, "clipped-out", { past, container: at(a), ...(away ? { away } : {}) });
   }
   // And what a box cuts off of its own content, on an axis it neither scrolls nor
   // marks, read from its scroll extent: lines and words have no box of their own for
@@ -867,6 +912,22 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // lost, so the container's own reading adds only what no box of it carried, such as a
   // run of words that does not wrap.
   const named = new Set([...lost.values()].map(([, a]) => a));
+  // The words, controls and drawings `el` itself clips that stand past its edge.
+  const hiddenBy = (el: Element) => {
+    const band = bandOf(el);
+    return !band
+      ? []
+      : wordBoxes(el).filter(
+          ({ box, holder }) =>
+            (holder === el || (!bandOf(holder) && nearestClip(holder)?.[0] === el)) &&
+            Math.max(
+              box.right - band.right,
+              band.left - box.left,
+              box.bottom - band.bottom,
+              band.top - box.top,
+            ) > 1,
+        );
+  };
   for (const el of descendants) {
     if (!pageBox(el) || !visible(el) || el.matches(TEXT_BOX)) continue;
     const s = styleOf(el);
@@ -886,7 +947,25 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
       sealed.down && s.webkitLineClamp === "none"
         ? cut(el.scrollHeight, el.clientHeight)
         : 0;
-    if (across || down) report(el, "clipped-content", { across, down, ...built(el) });
+    if (!across && !down) continue;
+    const hidden = hiddenBy(el);
+    // Across, only the words the box holds itself, which no box of it carried.
+    const own = hidden.some(({ holder }) => holder === el);
+    if (!(down ? hidden.length : own)) continue;
+    const band = bandOf(el)!;
+    const away = hidden.every(({ block }) => {
+      const b = rectOf(block);
+      return (
+        Math.min(b.right, band.right) <= Math.max(b.left, band.left) ||
+        Math.min(b.bottom, band.bottom) <= Math.max(b.top, band.top)
+      );
+    });
+    report(el, "clipped-content", {
+      across: own ? across : 0,
+      down,
+      ...(away ? { away } : {}),
+      ...built(el),
+    });
   }
   // One finding per fault where two elements share a name, as their words would be.
   const seen = new Set<string>();

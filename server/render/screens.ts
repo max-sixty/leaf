@@ -28,6 +28,7 @@ import {
   finishAtTop,
   settleAt,
   SWEEP_WIDTHS,
+  lostByLayout,
 } from "./readings";
 import type { RenderReading } from "./version";
 
@@ -366,16 +367,25 @@ export const saveBothWidths = (page: Playwright.Page, pageDir: string) =>
 const settleAtPhoneWidth = (page: Playwright.Page) =>
   settleAt(page, PHONE.width, page.viewportSize()?.height ?? RENDER_VIEWPORT.height);
 
-/** Return `outOfReach` findings of the loaded page at a phone's width. */
-export const outOfReachOnAPhone = (page: Playwright.Page) =>
+/** What the loaded page puts out of reach at the width it stands at. */
+export const readOutOfReach = (page: Playwright.Page) =>
+  evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(page, "outOfReach");
+
+/** What the loaded page puts out of reach at a phone's width, given what it did at the
+ *  desktop's. */
+export const outOfReachOnAPhone = (
+  page: Playwright.Page,
+  atDesktop: ReadonlyArray<Readonly<Record<string, unknown>>>,
+) =>
   Effect.gen(function* () {
     const width = PHONE.width;
     yield* settleAtPhoneWidth(page);
-    const records = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "outOfReach");
+    const records = lostByLayout([yield* readOutOfReach(page), atDesktop])[0]!;
     return records.map((record) =>
-      readProbeFinding(record, { widths: [width, width] }),
+      readProbeFinding(record, {
+        widths: [width, width],
+        dropKeys: ["place", "away"],
+      }),
     );
   });
 

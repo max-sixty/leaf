@@ -576,7 +576,8 @@ test("the render check reports a box its container clips away", async ({
   const source = LONG_PAGE.replace(
     "</main>",
     "<div id='clipping' style='width: 300px; overflow: hidden'>" +
-      "<div id='eaten' style='width: 420px'>Nobody sees the end of this.</div></div>" +
+      "<div id='eaten' style='width: 420px'>Nobody sees the end of this line, which runs on past " +
+      "the box.</div></div>" +
       "<div id='scrolling' style='width: 300px; overflow-x: auto; padding-bottom: 15px'>" +
       "<div id='reachable' style='width: 420px'>This one scrolls into view.</div></div>" +
       "<div id='holding' style='width: 300px; height: 40px; overflow: hidden'>" +
@@ -600,7 +601,7 @@ test("the render check reports a box its container clips away", async ({
       "<div id='over-by-three' style='width: 303px'>Three pixels over this one." +
       "<div id='inner-box' style='position: relative; width: 200px; height: 40px; overflow: hidden'>" +
       "<div id='over-by-far' style='position: absolute; left: 0; width: 600px'>Four " +
-      "hundred over that one.</div></div></div></div>" +
+      "hundred over that one, and a line long enough to reach its edge.</div></div></div></div>" +
       "<div id='html-drawing' style='--lf-drawing: 1; width: 120px; overflow: hidden'>" +
       "<div id='drawing-pixels' style='width: 300px; height: 30px; background: coral'>" +
       "</div><lf-test-drawing-control id='clipped-drawing'></lf-test-drawing-control>" +
@@ -609,7 +610,7 @@ test("the render check reports a box its container clips away", async ({
       "<div id='outside-viewport' style='--lf-drawing: 1; width: 180px; overflow: hidden'>" +
       "<div style='width: 300px; height: 30px; background: coral'></div></div></div>" +
       `<pre id='capped-log' style='max-height: 6rem'>${logLines}</pre>` +
-      "<div id='short-box' style='height: 3rem; overflow: hidden'>" +
+      "<div id='short-box' style='height: 4.5rem; overflow: hidden'>" +
       "<p>First of three.</p><p>Second of three.</p><p>Third of three.</p></div>" +
       "<div id='unwrapped' style='width: 120px; overflow: hidden; white-space: nowrap'>" +
       "A label written longer than its box</div>" +

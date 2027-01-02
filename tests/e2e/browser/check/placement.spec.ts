@@ -235,7 +235,7 @@ test("the width sweep reads each width settled, not partway through a transition
   expect(findings).toEqual([]);
 });
 
-test("blank padding may cross the content edge or a clip, and paint and words may not", async ({
+test("blank padding may cross the content edge, and paint and words may not; a clip may cut paint", async ({
   page,
   serve,
 }) => {
@@ -261,7 +261,6 @@ test("blank padding may cross the content edge or a clip, and paint and words ma
   );
   await openPage(page, served.url);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-out <div id=held-tint>",
     "clipped-out <p id=child>",
     "past-column <div id=bordered>",
     "past-column <div id=indented>",
@@ -334,6 +333,36 @@ customElements.define('stage-row', class extends HTMLElement {
     "<div id=own>": false,
     "<div> in <stage-row id=stages>": true,
   });
+});
+
+// Words past a clip are lost where some width shows them or an edge cuts their block. A
+// carousel's other slides are past it at every width, and a picture or a fill has none.
+test("the check tells words a narrow window loses from a crop and a carousel", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const slides = (style: string) =>
+    ["First", "Second", "Third"]
+      .map((n) => `<div style="${style}">${n} slide.</div>`)
+      .join("");
+  const served = await serve(
+    leafPage(
+      "Crops and cuts",
+      `<h1>Crops and cuts</h1>
+<div id="bar" style="overflow: hidden; height: 12px"><div style="height: 12px; background: teal; transform: translateX(-40%)"></div></div>
+<div id="crop" style="overflow: hidden; width: 200px; height: 90px"><svg viewBox="0 0 2 1" style="display: block; max-width: none; width: 400px; margin: -50px 0 0 -150px"><rect width="2" height="1"/></svg></div>
+<div id="across" style="overflow: hidden"><div style="display: flex">${slides("flex: 0 0 100%")}</div></div>
+<div id="down" style="overflow: hidden; height: 60px">${slides("height: 60px")}</div>
+<div id="box" style="overflow: hidden"><div id="sales" style="display: flex; width: 660px">
+<div style="flex: 0 0 410px">West</div><div>$412 <button>Export</button></div></div></div>
+<div id="rows" style="overflow: hidden; height: 2.5lh"><p style="margin: 0">One.<br>Two.<br>Three.</p></div>`,
+    ),
+  );
+  const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(advice.map((f) => [f.code, f.at, f.widths])).toEqual([
+    ["clipped-content", "<div id=rows>", [360, 1920]],
+    ["clipped-out", "<div id=sales>", [360, 560]],
+  ]);
 });
 
 interface ClippedControl {
@@ -460,7 +489,6 @@ ${question("sized-ask")}
   ).toBeGreaterThan(100);
   expect(placed(await misplacedBoxes(page))).toEqual([
     "clipped-out <div id=bare>",
-    "clipped-out <div id=tinted>",
     "past-column <div id=bare>",
     "past-column <div id=sized>",
     "past-column <div id=tinted>",

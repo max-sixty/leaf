@@ -1,0 +1,914 @@
+{
+ "page": "made-quiz-night.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 435,
+ "frames": 0,
+ "holds": true,
+ "controls": 15,
+ "acts": [
+  {
+   "key": "#preset-plain",
+   "name": "Plain quiz One point a question and nothing else",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 644,
+   "frames": 36,
+   "watched": 192,
+   "read": 74,
+   "worst": 7.5,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Plain quiz",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1050,
+   "frames": 39,
+   "watched": 199,
+   "read": 78.9,
+   "worst": 3.6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      14,
+      195
+     ],
+     "from": 682,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Showing night 1 of 30"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-quiz-night.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-closer",
+   "name": "Closer finish Joker, double last round, 3-point bonus",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 741,
+   "frames": 35,
+   "watched": 223,
+   "read": 90.8,
+   "worst": 7.3,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Closer finish",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 842,
+   "frames": 29,
+   "watched": 222,
+   "read": 58.7,
+   "worst": 3.9,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      201
+     ],
+     "from": 698,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Showing night 1 of 30"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-quiz-night.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-anyone",
+   "name": "Wide open Five rounds, joker, triple last round, 4-point bon",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 737,
+   "frames": 38,
+   "watched": 228,
+   "read": 103.3,
+   "worst": 13.2,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Wide open",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 894,
+   "frames": 28,
+   "watched": 211,
+   "read": 64.1,
+   "worst": 5.4,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      199
+     ],
+     "from": 736,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Showing night 1 of 30"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-quiz-night.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rounds",
+   "name": "Rounds: 5",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1290,
+   "frames": 66,
+   "watched": 268,
+   "read": 155.8,
+   "worst": 7.2,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      22,
+      871
+     ],
+     "from": 308,
+     "until": 650,
+     "for": 342,
+     "was": [
+      "9",
+      "4",
+      "4"
+     ],
+     "became": [
+      "12"
+     ],
+     "count": 3,
+     "where": [
+      "#score-agatha>td.n:5",
+      "#score-vinyl>td.n:5",
+      "#score-vinyl>td.n:9"
+     ],
+     "names": [],
+     "box": [
+      314.5,
+      1357,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      22,
+      871
+     ],
+     "from": 308,
+     "until": 507,
+     "for": 199,
+     "was": [
+      "4th",
+      "+4"
+     ],
+     "became": [
+      "3rd"
+     ],
+     "count": 2,
+     "where": [
+      "#score-tequila>td.n:1",
+      "#score-offside>td.n:7>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      16,
+      1405.5,
+      53,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      22,
+      871
+     ],
+     "from": 507,
+     "until": 650,
+     "for": 143,
+     "was": [
+      "+4"
+     ],
+     "became": [],
+     "count": 1,
+     "where": [
+      "#score-offside>td.n:8>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      463,
+      1530,
+      31,
+      14.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-002-preview-plays.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#question-points",
+   "name": "Points per question: 1",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1434,
+   "frames": 64,
+   "watched": 243,
+   "read": 164.2,
+   "worst": 10.9,
+   "found": []
+  },
+  {
+   "key": "#last-round",
+   "name": "Last round counts",
+   "setting": "Choices",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1218,
+   "frames": 55,
+   "watched": 242,
+   "read": 127,
+   "worst": 6.9,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      13,
+      195
+     ],
+     "from": 233,
+     "until": null,
+     "by": [
+      0,
+      -10
+     ],
+     "others": 6,
+     "most": 10,
+     "why": {
+      "inner": "183 → 193",
+      "rest": "2304 → 2276"
+     },
+     "box": [
+      30,
+      601.5,
+      330,
+      44
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-quiz-night.chromium.touch.phone-003-aim-moves.jpg",
+     "drew": [
+      12.37,
+      12.37
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#set-joker",
+   "name": "Joker for each table",
+   "setting": "Choices",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 674,
+   "frames": 37,
+   "watched": 253,
+   "read": 98.5,
+   "worst": 14.5,
+   "found": []
+  },
+  {
+   "key": "#bottom-half-bonus",
+   "name": "Bottom-half bonus, each round: 4",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1459,
+   "frames": 64,
+   "watched": 240,
+   "read": 163.7,
+   "worst": 7.5,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      13,
+      843
+     ],
+     "from": 312,
+     "until": 493,
+     "for": 181,
+     "was": [
+      "73"
+     ],
+     "became": [
+      "74"
+     ],
+     "count": 1,
+     "where": [
+      "#odds-round-three>dd.now:1"
+     ],
+     "names": [],
+     "box": [
+      205,
+      444.5,
+      169,
+      37.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-004-preview-plays.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      13,
+      843
+     ],
+     "from": 312,
+     "until": 628,
+     "for": 316,
+     "was": [
+      "5",
+      "7th"
+     ],
+     "became": [
+      "4",
+      "6th"
+     ],
+     "count": 2,
+     "where": [
+      "#odds-last-round>dd.now:1",
+      "#score-barflies>td.n:1"
+     ],
+     "names": [],
+     "box": [
+      16,
+      573,
+      169,
+      37.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-004-preview-plays.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#night",
+   "name": "Showing night 1 of 30",
+   "setting": "View",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1354,
+   "frames": 60,
+   "watched": 256,
+   "read": 171,
+   "worst": 7.5,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 321,
+     "until": 435,
+     "for": 114,
+     "was": [
+      "1st",
+      "32",
+      "32"
+     ],
+     "became": [
+      "2nd",
+      "28",
+      "28"
+     ],
+     "count": 15,
+     "where": [
+      "#score-suspects>td.n:1",
+      "#score-suspects>td.n:4",
+      "#score-suspects>td.n:5",
+      "#score-suspects>td.n:8"
+     ],
+     "names": [],
+     "box": [
+      16,
+      1309,
+      53,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 321,
+     "until": 514,
+     "for": 193,
+     "was": [
+      "36",
+      "36",
+      "4th"
+     ],
+     "became": [
+      "40",
+      "28",
+      "8th"
+     ],
+     "count": 8,
+     "where": [
+      "#score-suspects>td.n:10",
+      "#score-agatha>td.n:5",
+      "#score-crisps>td.n:1",
+      "#score-crisps>td.n:10"
+     ],
+     "names": [],
+     "box": [
+      548.5,
+      1309,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 321,
+     "until": 636,
+     "for": 315,
+     "was": [
+      "28",
+      "20",
+      "+7"
+     ],
+     "became": [
+      "24",
+      "32",
+      "32"
+     ],
+     "count": 5,
+     "where": [
+      "#score-agatha>td.n:10",
+      "#score-rascals>td.n:3",
+      "#score-rascals>td.n:4>span.bonus:1",
+      "#score-crisps>td.n:5"
+     ],
+     "names": [],
+     "box": [
+      548.5,
+      1405.5,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 321,
+     "until": 786,
+     "for": 465,
+     "was": [
+      "20",
+      "5th",
+      "28"
+     ],
+     "became": [
+      "24",
+      "3rd",
+      "20"
+     ],
+     "count": 3,
+     "where": [
+      "#score-crisps>td.n:4",
+      "#score-tequila>td.n:1",
+      "#score-offside>td.n:5"
+     ],
+     "names": [],
+     "box": [
+      267.5,
+      1647.5,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 435,
+     "until": 786,
+     "for": 351,
+     "was": [
+      "36",
+      "16",
+      "28"
+     ],
+     "became": [
+      "24",
+      "12",
+      "12"
+     ],
+     "count": 6,
+     "where": [
+      "#score-suspects>td.n:3",
+      "#score-crisps>td.n:9",
+      "#score-barflies>td.n:8",
+      "#score-barflies>td.n:11"
+     ],
+     "names": [],
+     "box": [
+      221,
+      1309,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 435,
+     "until": 514,
+     "for": 79,
+     "was": [
+      "36",
+      "36",
+      "28"
+     ],
+     "became": [
+      "28",
+      "28",
+      "24"
+     ],
+     "count": 11,
+     "where": [
+      "#score-suspects>td.n:6",
+      "#score-rascals>td.n:6",
+      "#score-rascals>td.n:8",
+      "#score-tequila>td.n:7"
+     ],
+     "names": [],
+     "box": [
+      361.5,
+      1309,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 435,
+     "until": 636,
+     "for": 201,
+     "was": [
+      "32",
+      "24",
+      "32"
+     ],
+     "became": [
+      "24",
+      "32",
+      "28"
+     ],
+     "count": 13,
+     "where": [
+      "#score-agatha>td.n:6",
+      "#score-tequila>td.n:8",
+      "#score-offside>td.n:4",
+      "#score-offside>td.n:7"
+     ],
+     "names": [],
+     "box": [
+      361.5,
+      1405.5,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 514,
+     "until": 786,
+     "for": 272,
+     "was": [
+      "32",
+      "20",
+      "16"
+     ],
+     "became": [
+      "36",
+      "28",
+      "28"
+     ],
+     "count": 7,
+     "where": [
+      "#score-suspects>td.n:9",
+      "#score-rascals>td.n:9",
+      "#score-crisps>td.n:3",
+      "#score-crisps>td.n:4>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      501.5,
+      1309,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 514,
+     "until": 636,
+     "for": 122,
+     "was": [
+      "2nd",
+      "28",
+      "5th"
+     ],
+     "became": [
+      "5th",
+      "20",
+      "7th"
+     ],
+     "count": 9,
+     "where": [
+      "#score-agatha>td.n:1",
+      "#score-agatha>td.n:9",
+      "#score-rascals>td.n:1",
+      "#score-crisps>td.n:10>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      16,
+      1405.5,
+      53,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      19,
+      941
+     ],
+     "from": 636,
+     "until": 786,
+     "for": 150,
+     "was": [
+      "24",
+      "32",
+      "28"
+     ],
+     "became": [
+      "28",
+      "28",
+      "36"
+     ],
+     "count": 12,
+     "where": [
+      "#score-suspects>td.n:4",
+      "#score-suspects>td.n:7",
+      "#score-agatha>td.n:8",
+      "#score-rascals>td.n:4"
+     ],
+     "names": [],
+     "box": [
+      267.5,
+      1309,
+      47,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.chromium.touch.phone-001-preview-plays.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#method>summary:1",
+   "name": "How the nights are made up",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 818,
+   "frames": 36,
+   "watched": 236,
+   "read": 84,
+   "worst": 5.7,
+   "found": []
+  },
+  {
+   "key": "#rules-form>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 669,
+   "frames": 37,
+   "watched": 238,
+   "read": 85.3,
+   "worst": 4.7,
+   "found": []
+  },
+  {
+   "key": "#rules-form>footer:1>button.lf-btn:1",
+   "name": "Send these rules to print",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 691,
+   "frames": 36,
+   "watched": 193,
+   "read": 78.1,
+   "worst": 7,
+   "found": []
+  }
+ ],
+ "seconds": 17,
+ "perControl": 968
+}

@@ -1,0 +1,1509 @@
+{
+ "page": "made-support-chat.chromium.mouse.desktop",
+ "route": "mouse",
+ "engine": "chromium",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 562,
+ "frames": 0,
+ "holds": true,
+ "controls": 57,
+ "acts": [
+  {
+   "key": "#preset-existing",
+   "name": "Existing",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1316,
+   "frames": 61,
+   "watched": 386,
+   "read": 197.6,
+   "worst": 6.2,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:2",
+   "name": "Preview Existing",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2293,
+   "frames": 74,
+   "watched": 395,
+   "read": 237.8,
+   "worst": 13.9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1435,
+      1606
+     ],
+     "from": 1296,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      208.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-above",
+   "name": "Tucked above",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1192,
+   "frames": 62,
+   "watched": 386,
+   "read": 189.3,
+   "worst": 7.9,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:4",
+   "name": "Preview Tucked above",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1842,
+   "frames": 70,
+   "watched": 395,
+   "read": 206.7,
+   "worst": 8.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      987,
+      1167
+     ],
+     "from": 848,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      208.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-beside",
+   "name": "In the row",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1131,
+   "frames": 63,
+   "watched": 386,
+   "read": 169.4,
+   "worst": 4.3,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:6",
+   "name": "Preview In the row",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1790,
+   "frames": 72,
+   "watched": 395,
+   "read": 189.5,
+   "worst": 6.9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      953,
+      1126
+     ],
+     "from": 805,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      248.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-edge",
+   "name": "Side tab",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1168,
+   "frames": 63,
+   "watched": 386,
+   "read": 174.1,
+   "worst": 6.3,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:8",
+   "name": "Preview Side tab",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1805,
+   "frames": 69,
+   "watched": 395,
+   "read": 189.7,
+   "worst": 10.6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      966,
+      1136
+     ],
+     "from": 812,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      248.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#place-corner",
+   "name": "Bottom right",
+   "setting": "Where it sits",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1152,
+   "frames": 62,
+   "watched": 386,
+   "read": 158.5,
+   "worst": 6.1,
+   "found": []
+  },
+  {
+   "key": "#set-place>button.lf-symbol-action:1",
+   "name": "Preview Bottom right",
+   "setting": "Where it sits",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2063,
+   "frames": 71,
+   "watched": 397,
+   "read": 215.4,
+   "worst": 7.9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1225,
+      1405
+     ],
+     "from": 1073,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      348.5,
+      384,
+      188
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#place-above",
+   "name": "Above the button",
+   "setting": "Where it sits",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1198,
+   "frames": 64,
+   "watched": 386,
+   "read": 220.5,
+   "worst": 8.9,
+   "found": []
+  },
+  {
+   "key": "#set-place>button.lf-symbol-action:2",
+   "name": "Preview Above the button",
+   "setting": "Where it sits",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2283,
+   "frames": 70,
+   "watched": 397,
+   "read": 228.2,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1435,
+      1623
+     ],
+     "from": 1225,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      384.5,
+      384,
+      188
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#place-beside",
+   "name": "Beside the button",
+   "setting": "Where it sits",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1143,
+   "frames": 65,
+   "watched": 386,
+   "read": 201.2,
+   "worst": 6.9,
+   "found": []
+  },
+  {
+   "key": "#set-place>button.lf-symbol-action:3",
+   "name": "Preview Beside the button",
+   "setting": "Where it sits",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2176,
+   "frames": 72,
+   "watched": 397,
+   "read": 249.7,
+   "worst": 9.3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1303,
+      1486
+     ],
+     "from": 1152,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      420.5,
+      384,
+      188
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#place-left",
+   "name": "Bottom left",
+   "setting": "Where it sits",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1182,
+   "frames": 64,
+   "watched": 386,
+   "read": 210.2,
+   "worst": 8.9,
+   "found": []
+  },
+  {
+   "key": "#set-place>button.lf-symbol-action:4",
+   "name": "Preview Bottom left",
+   "setting": "Where it sits",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2665,
+   "frames": 71,
+   "watched": 397,
+   "read": 319.5,
+   "worst": 15.2,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1155,
+      1383
+     ],
+     "from": 2190,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      292.5,
+      384,
+      188
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#place-edge",
+   "name": "Right edge",
+   "setting": "Where it sits",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1199,
+   "frames": 64,
+   "watched": 386,
+   "read": 171.5,
+   "worst": 5.9,
+   "found": []
+  },
+  {
+   "key": "#set-place>button.lf-symbol-action:5",
+   "name": "Preview Right edge",
+   "setting": "Where it sits",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2226,
+   "frames": 71,
+   "watched": 397,
+   "read": 218.5,
+   "worst": 8.5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1387,
+      1567
+     ],
+     "from": 1143,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      292.5,
+      384,
+      188
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#size-small",
+   "name": "Small",
+   "setting": "Size when closed",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1068,
+   "frames": 64,
+   "watched": 386,
+   "read": 190.1,
+   "worst": 8.1,
+   "found": []
+  },
+  {
+   "key": "#set-size>button.lf-symbol-action:1",
+   "name": "Preview Small",
+   "setting": "Size when closed",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1807,
+   "frames": 70,
+   "watched": 395,
+   "read": 219.3,
+   "worst": 6.5,
+   "found": []
+  },
+  {
+   "key": "#size-medium",
+   "name": "Medium",
+   "setting": "Size when closed",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1226,
+   "frames": 62,
+   "watched": 386,
+   "read": 201.4,
+   "worst": 6.7,
+   "found": []
+  },
+  {
+   "key": "#set-size>button.lf-symbol-action:2",
+   "name": "Preview Medium",
+   "setting": "Size when closed",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1768,
+   "frames": 104,
+   "watched": 386,
+   "read": 392.1,
+   "worst": 11.3,
+   "found": []
+  },
+  {
+   "key": "#size-large",
+   "name": "Large",
+   "setting": "Size when closed",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1150,
+   "frames": 63,
+   "watched": 386,
+   "read": 226.3,
+   "worst": 15.4,
+   "found": []
+  },
+  {
+   "key": "#set-size>button.lf-symbol-action:3",
+   "name": "Preview Large",
+   "setting": "Size when closed",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1770,
+   "frames": 106,
+   "watched": 386,
+   "read": 322,
+   "worst": 7.5,
+   "found": []
+  },
+  {
+   "key": "#size-words",
+   "name": "With words",
+   "setting": "Size when closed",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1177,
+   "frames": 62,
+   "watched": 386,
+   "read": 203.1,
+   "worst": 9.7,
+   "found": []
+  },
+  {
+   "key": "#set-size>button.lf-symbol-action:4",
+   "name": "Preview With words",
+   "setting": "Size when closed",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1772,
+   "frames": 101,
+   "watched": 386,
+   "read": 329.8,
+   "worst": 8.5,
+   "found": []
+  },
+  {
+   "key": "#face-none",
+   "name": "No face",
+   "setting": "Face",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1169,
+   "frames": 61,
+   "watched": 386,
+   "read": 215.3,
+   "worst": 7.3,
+   "found": []
+  },
+  {
+   "key": "#set-face>button.lf-symbol-action:1",
+   "name": "Preview No face",
+   "setting": "Face",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2416,
+   "frames": 101,
+   "watched": 393,
+   "read": 318.2,
+   "worst": 8.4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "left",
+     "press": [
+      900,
+      1082
+     ],
+     "from": 2015,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      584.5,
+      384,
+      121.5
+     ],
+     "asked": true,
+     "share": 0.06,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-002-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#face-open",
+   "name": "Only when open",
+   "setting": "Face",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1196,
+   "frames": 64,
+   "watched": 386,
+   "read": 215.2,
+   "worst": 9.4,
+   "found": []
+  },
+  {
+   "key": "#set-face>button.lf-symbol-action:2",
+   "name": "Preview Only when open",
+   "setting": "Face",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2105,
+   "frames": 80,
+   "watched": 393,
+   "read": 279.1,
+   "worst": 8.9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1170,
+      1374
+     ],
+     "from": 1029,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      620.5,
+      384,
+      121.5
+     ],
+     "asked": true,
+     "share": 0.06,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#face-both",
+   "name": "Always",
+   "setting": "Face",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1193,
+   "frames": 63,
+   "watched": 386,
+   "read": 194.2,
+   "worst": 11.7,
+   "found": []
+  },
+  {
+   "key": "#set-face>button.lf-symbol-action:3",
+   "name": "Preview Always",
+   "setting": "Face",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1876,
+   "frames": 72,
+   "watched": 393,
+   "read": 248.4,
+   "worst": 16.8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1011,
+      1212
+     ],
+     "from": 805,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      596.5,
+      384,
+      121.5
+     ],
+     "asked": true,
+     "share": 0.06,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#messages-bubbles",
+   "name": "Filled bubbles",
+   "setting": "Messages when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1246,
+   "frames": 62,
+   "watched": 386,
+   "read": 172.5,
+   "worst": 6.9,
+   "found": []
+  },
+  {
+   "key": "#set-messages>button.lf-symbol-action:1",
+   "name": "Preview Filled bubbles",
+   "setting": "Messages when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1832,
+   "frames": 77,
+   "watched": 393,
+   "read": 196.7,
+   "worst": 6.1,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      986,
+      1174
+     ],
+     "from": 729,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      547.5,
+      384,
+      170.5
+     ],
+     "asked": true,
+     "share": 0.08,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#messages-outline",
+   "name": "Outlined boxes",
+   "setting": "Messages when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1167,
+   "frames": 62,
+   "watched": 386,
+   "read": 210.7,
+   "worst": 7.5,
+   "found": []
+  },
+  {
+   "key": "#set-messages>button.lf-symbol-action:2",
+   "name": "Preview Outlined boxes",
+   "setting": "Messages when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1826,
+   "frames": 76,
+   "watched": 393,
+   "read": 220.7,
+   "worst": 8.4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      966,
+      1148
+     ],
+     "from": 690,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      583.5,
+      384,
+      170.5
+     ],
+     "asked": true,
+     "share": 0.08,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#messages-plain",
+   "name": "Plain text",
+   "setting": "Messages when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1183,
+   "frames": 62,
+   "watched": 386,
+   "read": 164.9,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#set-messages>button.lf-symbol-action:3",
+   "name": "Preview Plain text",
+   "setting": "Messages when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1809,
+   "frames": 80,
+   "watched": 393,
+   "read": 214.1,
+   "worst": 5.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      950,
+      1133
+     ],
+     "from": 621,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      547.5,
+      384,
+      170.5
+     ],
+     "asked": true,
+     "share": 0.08,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#times-every",
+   "name": "Under each message",
+   "setting": "Times when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1221,
+   "frames": 66,
+   "watched": 386,
+   "read": 186.3,
+   "worst": 8.1,
+   "found": []
+  },
+  {
+   "key": "#set-times>button.lf-symbol-action:1",
+   "name": "Preview Under each message",
+   "setting": "Times when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1890,
+   "frames": 69,
+   "watched": 395,
+   "read": 195.9,
+   "worst": 9.5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1036,
+      1219
+     ],
+     "from": 896,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      527,
+      384,
+      191.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#times-turn",
+   "name": "Under each turn",
+   "setting": "Times when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1133,
+   "frames": 65,
+   "watched": 386,
+   "read": 207.5,
+   "worst": 7.7,
+   "found": []
+  },
+  {
+   "key": "#set-times>button.lf-symbol-action:2",
+   "name": "Preview Under each turn",
+   "setting": "Times when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2057,
+   "frames": 72,
+   "watched": 395,
+   "read": 224.9,
+   "worst": 6.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1200,
+      1381
+     ],
+     "from": 998,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      563,
+      384,
+      191.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#times-inside",
+   "name": "Inside the message",
+   "setting": "Times when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1197,
+   "frames": 64,
+   "watched": 386,
+   "read": 192,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#set-times>button.lf-symbol-action:3",
+   "name": "Preview Inside the message",
+   "setting": "Times when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2195,
+   "frames": 70,
+   "watched": 395,
+   "read": 271.7,
+   "worst": 36.8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1338,
+      1521
+     ],
+     "from": 1211,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      527,
+      384,
+      191.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#times-gaps",
+   "name": "Only after a pause",
+   "setting": "Times when open",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1142,
+   "frames": 64,
+   "watched": 386,
+   "read": 184.1,
+   "worst": 5.1,
+   "found": []
+  },
+  {
+   "key": "#set-times>button.lf-symbol-action:4",
+   "name": "Preview Only after a pause",
+   "setting": "Times when open",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2174,
+   "frames": 70,
+   "watched": 395,
+   "read": 210.8,
+   "worst": 10.3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1338,
+      1516
+     ],
+     "from": 1190,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      563,
+      384,
+      191.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-support-chat.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#chat-closed",
+   "name": "Closed",
+   "setting": "Chat",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1167,
+   "frames": 64,
+   "watched": 386,
+   "read": 193.4,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#chat-open",
+   "name": "Open",
+   "setting": "Chat",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1131,
+   "frames": 64,
+   "watched": 386,
+   "read": 190.2,
+   "worst": 7.6,
+   "found": []
+  },
+  {
+   "key": "#screens-both",
+   "name": "Both",
+   "setting": "Screens",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1121,
+   "frames": 67,
+   "watched": 386,
+   "read": 209.3,
+   "worst": 7.7,
+   "found": []
+  },
+  {
+   "key": "#screens-laptop",
+   "name": "Laptop",
+   "setting": "Screens",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1165,
+   "frames": 63,
+   "watched": 386,
+   "read": 176.4,
+   "worst": 4.8,
+   "found": []
+  },
+  {
+   "key": "#screens-phone",
+   "name": "Phone",
+   "setting": "Screens",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1114,
+   "frames": 62,
+   "watched": 386,
+   "read": 167.2,
+   "worst": 5.9,
+   "found": []
+  },
+  {
+   "key": "#proposed-phone-shut",
+   "name": "Close the chat",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1088,
+   "frames": 63,
+   "watched": 385,
+   "read": 161,
+   "worst": 7.1,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      202,
+      379
+     ],
+     "from": 431,
+     "until": null,
+     "on": "none",
+     "by": [
+      0,
+      0
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-support-chat.chromium.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      13.09,
+      13.09
+     ]
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      202,
+      379
+     ],
+     "from": 431,
+     "until": null,
+     "to": "Chat with us",
+     "had": "Phone",
+     "says": "focus went somewhere else",
+     "picture": "made-support-chat.chromium.mouse.desktop-004-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#proposed-phone-launcher",
+   "name": "Chat with us",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1078,
+   "frames": 63,
+   "watched": 385,
+   "read": 155.5,
+   "worst": 6.4,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      203,
+      366
+     ],
+     "from": 411,
+     "until": null,
+     "on": "none",
+     "by": [
+      0,
+      0
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-support-chat.chromium.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      101.6,
+      101.6
+     ]
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      366
+     ],
+     "from": 411,
+     "until": null,
+     "to": "Close the chat",
+     "had": "Chat with us",
+     "says": "focus went somewhere else",
+     "picture": "made-support-chat.chromium.mouse.desktop-004-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#existing-phone-shut",
+   "name": "Close the chat",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1075,
+   "frames": 64,
+   "watched": 385,
+   "read": 169.9,
+   "worst": 5.4,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      202,
+      369
+     ],
+     "from": 410,
+     "until": null,
+     "on": "none",
+     "by": [
+      0,
+      0
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-support-chat.chromium.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      13.13,
+      13.13
+     ]
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      202,
+      369
+     ],
+     "from": 410,
+     "until": null,
+     "to": "Chat with us",
+     "had": "Close the chat",
+     "says": "focus went somewhere else",
+     "picture": "made-support-chat.chromium.mouse.desktop-004-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#existing-phone-launcher",
+   "name": "Chat with us",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1146,
+   "frames": 63,
+   "watched": 385,
+   "read": 152.1,
+   "worst": 5.2,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      205,
+      368
+     ],
+     "from": 413,
+     "until": null,
+     "on": "none",
+     "by": [
+      0,
+      0
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-support-chat.chromium.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      105.76,
+      105.76
+     ]
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      205,
+      368
+     ],
+     "from": 413,
+     "until": null,
+     "to": "Close the chat",
+     "had": "Chat with us",
+     "says": "focus went somewhere else",
+     "picture": "made-support-chat.chromium.mouse.desktop-004-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#chat-box>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1791,
+   "frames": 103,
+   "watched": 387,
+   "read": 269.4,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      902,
+      1068
+     ],
+     "from": 666,
+     "until": 905,
+     "for": 239,
+     "by": "Reset",
+     "face": "lf-ui lf-preview",
+     "box": [
+      1359,
+      739,
+      51.5,
+      34
+     ],
+     "asked": false,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Preview Only after a pause"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-support-chat.chromium.mouse.desktop-005-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#build",
+   "name": "Build this one",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1116,
+   "frames": 62,
+   "watched": 385,
+   "read": 198.2,
+   "worst": 8.2,
+   "found": []
+  }
+ ],
+ "seconds": 95,
+ "perControl": 1519
+}

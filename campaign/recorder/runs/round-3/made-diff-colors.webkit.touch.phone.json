@@ -1,0 +1,608 @@
+{
+ "page": "made-diff-colors.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 310,
+ "frames": 0,
+ "holds": false,
+ "controls": 22,
+ "acts": [
+  {
+   "key": "#preset-existing",
+   "name": "Existing",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 536,
+   "frames": 23,
+   "watched": 229,
+   "read": 58,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#choices>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Existing",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 860,
+   "frames": 13,
+   "watched": 234,
+   "read": 29,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      14
+     ],
+     "from": 517,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Full color vision",
+      "Can’t see green",
+      "Can’t see red",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-diff-colors.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-safe",
+   "name": "Orange, blue and signs My suggestion",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 820,
+   "frames": 24,
+   "watched": 230,
+   "read": 79,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#choices>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Orange, blue and signs",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 750,
+   "frames": 22,
+   "watched": 235,
+   "read": 50,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      13
+     ],
+     "from": 404,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Full color vision",
+      "Can’t see green",
+      "Can’t see red",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-diff-colors.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#colors-red-green",
+   "name": "Red and green",
+   "setting": "Colors, removed and added",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 571,
+   "frames": 20,
+   "watched": 230,
+   "read": 90,
+   "worst": 40,
+   "found": []
+  },
+  {
+   "key": "#colors-red-blue",
+   "name": "Red and blue",
+   "setting": "Colors, removed and added",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 585,
+   "frames": 22,
+   "watched": 230,
+   "read": 86,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#colors-orange-blue",
+   "name": "Orange and blue",
+   "setting": "Colors, removed and added",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 527,
+   "frames": 22,
+   "watched": 230,
+   "read": 60,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#colors-yellow-purple",
+   "name": "Yellow and purple",
+   "setting": "Colors, removed and added",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 503,
+   "frames": 18,
+   "watched": 230,
+   "read": 47,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      8
+     ],
+     "from": 117,
+     "until": 171,
+     "for": 54,
+     "was": [
+      "30,460.5,105.5,34"
+     ],
+     "became": [
+      "30,323.5,105.5,34"
+     ],
+     "count": 15,
+     "where": [
+      "#preset-existing",
+      "#choices>fieldset:1>button.lf-symbol-action:2",
+      "#preset-safe",
+      "#choices>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Existing",
+      "Preview Existing",
+      "Orange, blue and signs My suggestion",
+      "Preview Orange, blue and signs",
+      "Red and green",
+      "Red and blue"
+     ],
+     "box": [
+      30,
+      460.5,
+      105.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-diff-colors.webkit.touch.phone-001-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#strength",
+   "name": "Strength, 30 %",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 593,
+   "frames": 24,
+   "watched": 230,
+   "read": 58,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#signs-hide",
+   "name": "Hidden",
+   "setting": "Plus and minus signs",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 494,
+   "frames": 20,
+   "watched": 230,
+   "read": 61,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      14
+     ],
+     "from": 122,
+     "until": 180,
+     "for": 58,
+     "was": [
+      "30,301.5,105.5,34"
+     ],
+     "became": [
+      "30,153.5,105.5,34"
+     ],
+     "count": 15,
+     "where": [
+      "#preset-existing",
+      "#choices>fieldset:1>button.lf-symbol-action:2",
+      "#preset-safe",
+      "#choices>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Existing",
+      "Preview Existing",
+      "Orange, blue and signs My suggestion",
+      "Preview Orange, blue and signs",
+      "Red and green",
+      "Red and blue"
+     ],
+     "box": [
+      30,
+      301.5,
+      105.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-diff-colors.webkit.touch.phone-001-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#signs>button.lf-symbol-action:1",
+   "name": "Preview Hidden",
+   "setting": "Plus and minus signs",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 941,
+   "frames": 21,
+   "watched": 235,
+   "read": 48,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      12
+     ],
+     "from": 415,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Full color vision",
+      "Can’t see green",
+      "Can’t see red",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-diff-colors.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#signs-show",
+   "name": "Shown",
+   "setting": "Plus and minus signs",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 516,
+   "frames": 23,
+   "watched": 230,
+   "read": 53,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#signs>button.lf-symbol-action:2",
+   "name": "Preview Shown",
+   "setting": "Plus and minus signs",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 777,
+   "frames": 20,
+   "watched": 235,
+   "read": 46,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      13
+     ],
+     "from": 461,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Full color vision",
+      "Can’t see green",
+      "Can’t see red",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-diff-colors.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#extent-lines",
+   "name": "due soon Whole lines",
+   "setting": "What gets colored",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 528,
+   "frames": 23,
+   "watched": 230,
+   "read": 46,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#extent-words",
+   "name": "due soon Changed words",
+   "setting": "What gets colored",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 566,
+   "frames": 21,
+   "watched": 230,
+   "read": 44,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      9
+     ],
+     "from": 132,
+     "until": 218,
+     "for": 86,
+     "was": [
+      "30,138.5,105.5,34"
+     ],
+     "became": [
+      "30,93.5,105.5,34"
+     ],
+     "count": 15,
+     "where": [
+      "#preset-existing",
+      "#choices>fieldset:1>button.lf-symbol-action:2",
+      "#preset-safe",
+      "#choices>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Existing",
+      "Preview Existing",
+      "Orange, blue and signs My suggestion",
+      "Preview Orange, blue and signs",
+      "Red and green",
+      "Red and blue"
+     ],
+     "box": [
+      30,
+      138.5,
+      105.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-diff-colors.webkit.touch.phone-001-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#eyes-full",
+   "name": "Full color vision",
+   "setting": "Seen by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 464,
+   "frames": 22,
+   "watched": 220,
+   "read": 52,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#eyes-deutan",
+   "name": "Can’t see green",
+   "setting": "Seen by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 634,
+   "frames": 14,
+   "watched": 220,
+   "read": 43,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#eyes-protan",
+   "name": "Can’t see red",
+   "setting": "Seen by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 468,
+   "frames": 19,
+   "watched": 220,
+   "read": 49,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#theme-light",
+   "name": "Light",
+   "setting": "Theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 432,
+   "frames": 21,
+   "watched": 220,
+   "read": 54,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#theme-dark",
+   "name": "Dark",
+   "setting": "Theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 511,
+   "frames": 22,
+   "watched": 220,
+   "read": 73,
+   "worst": 28,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 514,
+   "frames": 20,
+   "watched": 230,
+   "read": 65,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-btn:1",
+   "name": "Send these settings",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 592,
+   "frames": 12,
+   "watched": 230,
+   "read": 52,
+   "worst": 18,
+   "found": []
+  }
+ ],
+ "seconds": 16.1,
+ "perControl": 599
+}

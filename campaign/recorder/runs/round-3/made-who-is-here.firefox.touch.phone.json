@@ -1,0 +1,357 @@
+{
+ "page": "made-who-is-here.firefox.touch.phone",
+ "route": "touch",
+ "engine": "firefox",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 467,
+ "frames": 0,
+ "holds": true,
+ "controls": 13,
+ "acts": [
+  {
+   "key": "#size",
+   "name": "Face size, 32 px",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1141,
+   "frames": 43,
+   "watched": 166,
+   "read": 241,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#overlap",
+   "name": "Overlap, 25 % of a face",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1066,
+   "frames": 49,
+   "watched": 166,
+   "read": 283,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#max",
+   "name": "Faces before the count, 5",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1041,
+   "frames": 53,
+   "watched": 166,
+   "read": 297,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#typing-badge",
+   "name": "Ana… Corner",
+   "setting": "Someone typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 868,
+   "frames": 38,
+   "watched": 166,
+   "read": 202,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#typing-cover",
+   "name": "Ana… Across",
+   "setting": "Someone typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 780,
+   "frames": 30,
+   "watched": 166,
+   "read": 204,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#typing-ring",
+   "name": "Ana… Ring",
+   "setting": "Someone typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 823,
+   "frames": 32,
+   "watched": 166,
+   "read": 214,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#typing-words",
+   "name": "Ana… Words",
+   "setting": "Someone typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 692,
+   "frames": 32,
+   "watched": 164,
+   "read": 163,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#view-typers>label:1",
+   "name": "Nobody",
+   "setting": "Who is typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 776,
+   "frames": 33,
+   "watched": 164,
+   "read": 179,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#view-typers>label:2",
+   "name": "One person",
+   "setting": "Who is typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 630,
+   "frames": 34,
+   "watched": 164,
+   "read": 160,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#view-typers>label:3",
+   "name": "Several",
+   "setting": "Who is typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 660,
+   "frames": 34,
+   "watched": 164,
+   "read": 149,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#view-typers>label:4",
+   "name": "Someone in the count",
+   "setting": "Who is typing",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 658,
+   "frames": 34,
+   "watched": 164,
+   "read": 167,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#faces>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1624,
+   "frames": 87,
+   "watched": 167,
+   "read": 518,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      170
+     ],
+     "from": 322,
+     "until": 909,
+     "for": 587,
+     "was": [
+      0.35
+     ],
+     "became": [
+      0.4
+     ],
+     "count": 1,
+     "where": [
+      "#fourteen-count>span.dots:2>i:1"
+     ],
+     "names": [],
+     "box": [
+      341,
+      838.5,
+      3,
+      3
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-who-is-here.firefox.touch.phone-000-preview-plays.jpg",
+     "drew": [
+      74.72,
+      0
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      170
+     ],
+     "from": 395,
+     "until": 708,
+     "for": 313,
+     "was": [
+      1
+     ],
+     "became": [
+      0.95
+     ],
+     "count": 1,
+     "where": [
+      "#fourteen-count>span.dots:2>i:2"
+     ],
+     "names": [],
+     "box": [
+      345.5,
+      838.5,
+      3,
+      3
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-who-is-here.firefox.touch.phone-000-preview-plays.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      170
+     ],
+     "from": 558,
+     "until": 858,
+     "for": 300,
+     "was": [
+      1
+     ],
+     "became": [
+      0.95
+     ],
+     "count": 1,
+     "where": [
+      "#fourteen-count>span.dots:2>i:3"
+     ],
+     "names": [],
+     "box": [
+      350.5,
+      838.5,
+      3,
+      3
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-who-is-here.firefox.touch.phone-000-preview-plays.jpg",
+     "drew": [
+      0,
+      71.73
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#faces>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this row",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1143,
+   "frames": 59,
+   "watched": 167,
+   "read": 311,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "preview-held",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      8,
+      182
+     ],
+     "from": 157,
+     "until": 772,
+     "for": 615,
+     "was": [
+      0.35
+     ],
+     "became": [
+      0.4
+     ],
+     "count": 1,
+     "where": [
+      "#fourteen-count>span.dots:2>i:3"
+     ],
+     "names": [],
+     "box": [
+      350.5,
+      838.5,
+      3,
+      3
+     ],
+     "says": "the preview differs only while the press lasts",
+     "picture": "made-who-is-here.firefox.touch.phone-001-preview-held.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  }
+ ],
+ "seconds": 13.4,
+ "perControl": 916
+}

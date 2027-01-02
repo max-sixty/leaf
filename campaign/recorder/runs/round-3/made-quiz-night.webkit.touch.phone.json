@@ -1,0 +1,369 @@
+{
+ "page": "made-quiz-night.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 435,
+ "frames": 0,
+ "holds": false,
+ "controls": 15,
+ "acts": [
+  {
+   "key": "#preset-plain",
+   "name": "Plain quiz One point a question and nothing else",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 515,
+   "frames": 20,
+   "watched": 192,
+   "read": 40,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Plain quiz",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1147,
+   "frames": 14,
+   "watched": 199,
+   "read": 29,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      10
+     ],
+     "from": 1013,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Showing night 1 of 30"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-quiz-night.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-closer",
+   "name": "Closer finish Joker, double last round, 3-point bonus",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 794,
+   "frames": 8,
+   "watched": 222,
+   "read": 62,
+   "worst": 31,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Closer finish",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1276,
+   "frames": 17,
+   "watched": 222,
+   "read": 41,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      8
+     ],
+     "from": 1021,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Showing night 1 of 30"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-quiz-night.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-anyone",
+   "name": "Wide open Five rounds, joker, triple last round, 4-point bon",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 627,
+   "frames": 22,
+   "watched": 228,
+   "read": 55,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Wide open",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1059,
+   "frames": 12,
+   "watched": 211,
+   "read": 31,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      8
+     ],
+     "from": 930,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Showing night 1 of 30"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-quiz-night.webkit.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rounds",
+   "name": "Rounds: 5",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 438,
+   "frames": 26,
+   "watched": 204,
+   "read": 59,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#question-points",
+   "name": "Points per question: 1",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 584,
+   "frames": 20,
+   "watched": 204,
+   "read": 44,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#last-round",
+   "name": "Last round counts",
+   "setting": "Choices",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1152,
+   "frames": 41,
+   "watched": 204,
+   "read": 99,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      10
+     ],
+     "from": 66,
+     "until": 94,
+     "for": 28,
+     "was": [
+      "30,277.5,118,34"
+     ],
+     "became": [
+      "30,267.5,118,34"
+     ],
+     "count": 14,
+     "where": [
+      "#preset-plain",
+      "#rules-form>fieldset:1>button.lf-symbol-action:2",
+      "#preset-closer",
+      "#rules-form>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Plain quiz One point a question and nothing else",
+      "Preview Plain quiz",
+      "Closer finish Joker, double last round, 3-point bonus",
+      "Preview Closer finish",
+      "Wide open Five rounds, joker, triple last round, 4-point bon",
+      "Preview Wide open"
+     ],
+     "box": [
+      30,
+      277.5,
+      118,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-quiz-night.webkit.touch.phone-001-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-joker",
+   "name": "Joker for each table",
+   "setting": "Choices",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 636,
+   "frames": 22,
+   "watched": 217,
+   "read": 55,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#bottom-half-bonus",
+   "name": "Bottom-half bonus, each round: 4",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 588,
+   "frames": 24,
+   "watched": 201,
+   "read": 42,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#night",
+   "name": "Showing night 1 of 30",
+   "setting": "View",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 403,
+   "frames": 21,
+   "watched": 201,
+   "read": 37,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#method>summary:1",
+   "name": "How the nights are made up",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 676,
+   "frames": 21,
+   "watched": 201,
+   "read": 38,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#rules-form>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 514,
+   "frames": 25,
+   "watched": 211,
+   "read": 39,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#rules-form>footer:1>button.lf-btn:1",
+   "name": "Send these rules to print",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 545,
+   "frames": 13,
+   "watched": 193,
+   "read": 32,
+   "worst": 7,
+   "found": []
+  }
+ ],
+ "seconds": 13.6,
+ "perControl": 730
+}

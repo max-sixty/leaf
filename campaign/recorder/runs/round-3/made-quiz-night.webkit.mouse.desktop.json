@@ -1,0 +1,923 @@
+{
+ "page": "made-quiz-night.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 435,
+ "frames": 0,
+ "holds": true,
+ "controls": 15,
+ "acts": [
+  {
+   "key": "#preset-plain",
+   "name": "Plain quiz One point a question and nothing else",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1111,
+   "frames": 58,
+   "watched": 192,
+   "read": 102,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Plain quiz",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2022,
+   "frames": 65,
+   "watched": 199,
+   "read": 141,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1091,
+      1276
+     ],
+     "from": 835,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      638,
+      278.5,
+      384,
+      228
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-quiz-night.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-closer",
+   "name": "Closer finish Joker, double last round, 3-point bonus",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1384,
+   "frames": 60,
+   "watched": 223,
+   "read": 123,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Closer finish",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1972,
+   "frames": 65,
+   "watched": 222,
+   "read": 129,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1104,
+      1289
+     ],
+     "from": 885,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      638,
+      318.5,
+      384,
+      228
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-quiz-night.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-anyone",
+   "name": "Wide open Five rounds, joker, triple last round, 4-point bon",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1206,
+   "frames": 60,
+   "watched": 228,
+   "read": 122,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#rules-form>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Wide open",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2024,
+   "frames": 68,
+   "watched": 211,
+   "read": 136,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1155,
+      1344
+     ],
+     "from": 864,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      638,
+      358.5,
+      384,
+      228
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-quiz-night.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rounds",
+   "name": "Rounds: 5",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2921,
+   "frames": 121,
+   "watched": 288,
+   "read": 254,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      906,
+      2208
+     ],
+     "from": 1240,
+     "until": 1730,
+     "for": 490,
+     "was": [
+      "9",
+      "4",
+      "4"
+     ],
+     "became": [
+      "12"
+     ],
+     "count": 3,
+     "where": [
+      "#score-agatha>td.n:5",
+      "#score-vinyl>td.n:5",
+      "#score-vinyl>td.n:9"
+     ],
+     "names": [],
+     "box": [
+      468,
+      992,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      906,
+      2208
+     ],
+     "from": 1240,
+     "until": 1489,
+     "for": 249,
+     "was": [
+      "4th",
+      "+4"
+     ],
+     "became": [
+      "3rd"
+     ],
+     "count": 2,
+     "where": [
+      "#score-tequila>td.n:1",
+      "#score-offside>td.n:7>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      124,
+      1040.5,
+      61.5,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      906,
+      2208
+     ],
+     "from": 1489,
+     "until": 2083,
+     "for": 594,
+     "was": [
+      "5"
+     ],
+     "became": [],
+     "count": 1,
+     "where": [
+      "#score-barflies>td.n:6"
+     ],
+     "names": [],
+     "box": [
+      522,
+      1282.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      906,
+      2208
+     ],
+     "from": 1489,
+     "until": 1730,
+     "for": 241,
+     "was": [
+      "+4"
+     ],
+     "became": [],
+     "count": 1,
+     "where": [
+      "#score-offside>td.n:8>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      638,
+      1117,
+      38,
+      14.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-002-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      906,
+      2208
+     ],
+     "from": 1730,
+     "until": 2083,
+     "for": 353,
+     "was": [
+      "4th"
+     ],
+     "became": [
+      "6th"
+     ],
+     "count": 1,
+     "where": [
+      "#score-rascals>td.n:1"
+     ],
+     "names": [],
+     "box": [
+      124,
+      1185.5,
+      61.5,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#question-points",
+   "name": "Points per question: 1",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2562,
+   "frames": 114,
+   "watched": 257,
+   "read": 248,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#last-round",
+   "name": "Last round counts",
+   "setting": "Choices",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1505,
+   "frames": 76,
+   "watched": 255,
+   "read": 170,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-joker",
+   "name": "Joker for each table",
+   "setting": "Choices",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1244,
+   "frames": 60,
+   "watched": 267,
+   "read": 123,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#bottom-half-bonus",
+   "name": "Bottom-half bonus, each round: 4",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2686,
+   "frames": 118,
+   "watched": 254,
+   "read": 254,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      890,
+      2012
+     ],
+     "from": 1227,
+     "until": 1471,
+     "for": 244,
+     "was": [
+      "73"
+     ],
+     "became": [
+      "74"
+     ],
+     "count": 1,
+     "where": [
+      "#odds-round-three>dd.now:1"
+     ],
+     "names": [],
+     "box": [
+      349.5,
+      282,
+      205.5,
+      37.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-003-preview-plays.jpg",
+     "drew": [
+      3.57,
+      0
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      890,
+      2012
+     ],
+     "from": 1471,
+     "until": 1879,
+     "for": 408,
+     "was": [
+      "1",
+      "7th"
+     ],
+     "became": [
+      "2",
+      "8th"
+     ],
+     "count": 2,
+     "where": [
+      "#score-rascals>td.n:13",
+      "#score-vinyl>td.n:1"
+     ],
+     "names": [],
+     "box": [
+      902.5,
+      1040.5,
+      103.5,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#night",
+   "name": "Showing night 1 of 30",
+   "setting": "View",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2679,
+   "frames": 116,
+   "watched": 271,
+   "read": 278,
+   "worst": 28,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1189,
+     "until": 1377,
+     "for": 188,
+     "was": [
+      "32",
+      "32",
+      "36"
+     ],
+     "became": [
+      "28",
+      "28",
+      "40"
+     ],
+     "count": 14,
+     "where": [
+      "#score-suspects>td.n:4",
+      "#score-suspects>td.n:5",
+      "#score-suspects>td.n:8",
+      "#score-suspects>td.n:9"
+     ],
+     "names": [],
+     "box": [
+      414,
+      943.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1189,
+     "until": 1508,
+     "for": 319,
+     "was": [
+      "36",
+      "36",
+      "36"
+     ],
+     "became": [
+      "28",
+      "40",
+      "28"
+     ],
+     "count": 9,
+     "where": [
+      "#score-suspects>td.n:10",
+      "#score-suspects>td.n:11",
+      "#score-agatha>td.n:5",
+      "#score-crisps>td.n:11"
+     ],
+     "names": [],
+     "box": [
+      737.5,
+      943.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1189,
+     "until": 1671,
+     "for": 482,
+     "was": [
+      "28",
+      "268",
+      "20"
+     ],
+     "became": [
+      "24",
+      "264",
+      "32"
+     ],
+     "count": 9,
+     "where": [
+      "#score-agatha>td.n:11",
+      "#score-agatha>td.n:12",
+      "#score-rascals>td.n:3",
+      "#score-rascals>td.n:4>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      791.5,
+      1040.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1189,
+     "until": 1877,
+     "for": 688,
+     "was": [
+      "20",
+      "6th",
+      "232"
+     ],
+     "became": [
+      "24",
+      "7th",
+      "240"
+     ],
+     "count": 5,
+     "where": [
+      "#score-crisps>td.n:4",
+      "#score-barflies>td.n:1",
+      "#score-barflies>td.n:12",
+      "#score-offside>td.n:5"
+     ],
+     "names": [],
+     "box": [
+      414,
+      1234,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1377,
+     "until": 1877,
+     "for": 500,
+     "was": [
+      "36",
+      "16",
+      "28"
+     ],
+     "became": [
+      "24",
+      "12",
+      "12"
+     ],
+     "count": 6,
+     "where": [
+      "#score-suspects>td.n:3",
+      "#score-crisps>td.n:9",
+      "#score-barflies>td.n:8",
+      "#score-vinyl>td.n:1"
+     ],
+     "names": [],
+     "box": [
+      360,
+      943.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1377,
+     "until": 1508,
+     "for": 131,
+     "was": [
+      "36",
+      "36",
+      "28"
+     ],
+     "became": [
+      "28",
+      "28",
+      "24"
+     ],
+     "count": 11,
+     "where": [
+      "#score-suspects>td.n:6",
+      "#score-rascals>td.n:6",
+      "#score-rascals>td.n:8",
+      "#score-tequila>td.n:7"
+     ],
+     "names": [],
+     "box": [
+      522,
+      943.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1377,
+     "until": 1671,
+     "for": 294,
+     "was": [
+      "32",
+      "24",
+      "16"
+     ],
+     "became": [
+      "24",
+      "32",
+      "24"
+     ],
+     "count": 14,
+     "where": [
+      "#score-agatha>td.n:6",
+      "#score-tequila>td.n:8",
+      "#score-barflies>td.n:4",
+      "#score-barflies>td.n:5>span.bonus:1"
+     ],
+     "names": [],
+     "box": [
+      522,
+      1040.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1508,
+     "until": 1877,
+     "for": 369,
+     "was": [
+      "32",
+      "20",
+      "36"
+     ],
+     "became": [
+      "36",
+      "28",
+      "28"
+     ],
+     "count": 8,
+     "where": [
+      "#score-suspects>td.n:9",
+      "#score-rascals>td.n:9",
+      "#score-tequila>td.n:4",
+      "#score-crisps>td.n:3"
+     ],
+     "names": [],
+     "box": [
+      684,
+      943.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1508,
+     "until": 1671,
+     "for": 163,
+     "was": [
+      "28",
+      "4th",
+      "28"
+     ],
+     "became": [
+      "20",
+      "7th",
+      "40"
+     ],
+     "count": 11,
+     "where": [
+      "#score-agatha>td.n:9",
+      "#score-tequila>td.n:1",
+      "#score-tequila>td.n:6",
+      "#score-crisps>td.n:1"
+     ],
+     "names": [],
+     "box": [
+      684,
+      1040.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      887,
+      2006
+     ],
+     "from": 1671,
+     "until": 1877,
+     "for": 206,
+     "was": [
+      "24",
+      "32",
+      "288"
+     ],
+     "became": [
+      "28",
+      "28",
+      "304"
+     ],
+     "count": 15,
+     "where": [
+      "#score-suspects>td.n:4",
+      "#score-suspects>td.n:7",
+      "#score-suspects>td.n:12",
+      "#score-agatha>td.n:8"
+     ],
+     "names": [],
+     "box": [
+      414,
+      943.5,
+      54,
+      48.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-quiz-night.webkit.mouse.desktop-001-preview-plays.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#method>summary:1",
+   "name": "How the nights are made up",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1887,
+   "frames": 102,
+   "watched": 248,
+   "read": 201,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#rules-form>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1873,
+   "frames": 103,
+   "watched": 252,
+   "read": 198,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#rules-form>footer:1>button.lf-btn:1",
+   "name": "Send these rules to print",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1240,
+   "frames": 55,
+   "watched": 193,
+   "read": 106,
+   "worst": 11,
+   "found": []
+  }
+ ],
+ "seconds": 30.8,
+ "perControl": 1888
+}

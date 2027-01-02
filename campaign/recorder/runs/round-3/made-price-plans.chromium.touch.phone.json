@@ -1,0 +1,1143 @@
+{
+ "page": "made-price-plans.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 228,
+ "frames": 0,
+ "holds": true,
+ "controls": 30,
+ "acts": [
+  {
+   "key": "#layout-columns",
+   "name": "Columns",
+   "setting": "Plans in",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 640,
+   "frames": 36,
+   "watched": 163,
+   "read": 60.3,
+   "worst": 7.6,
+   "found": []
+  },
+  {
+   "key": "#layout>button.lf-symbol-action:1",
+   "name": "Preview Columns",
+   "setting": "Plans in",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 750,
+   "frames": 39,
+   "watched": 168,
+   "read": 58.9,
+   "worst": 3.2,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      14,
+      195
+     ],
+     "from": 420,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      14,
+      195
+     ],
+     "from": 420,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#layout-rows",
+   "name": "Rows",
+   "setting": "Plans in",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 706,
+   "frames": 36,
+   "watched": 164,
+   "read": 63.4,
+   "worst": 5.6,
+   "found": []
+  },
+  {
+   "key": "#layout>button.lf-symbol-action:2",
+   "name": "Preview Rows",
+   "setting": "Plans in",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 832,
+   "frames": 36,
+   "watched": 169,
+   "read": 63.8,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      12,
+      192
+     ],
+     "from": 500,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      12,
+      192
+     ],
+     "from": 500,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pick-solo",
+   "name": "Solo",
+   "setting": "Plan picked out",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 671,
+   "frames": 37,
+   "watched": 164,
+   "read": 74.2,
+   "worst": 11.2,
+   "found": []
+  },
+  {
+   "key": "#pick>button.lf-symbol-action:1",
+   "name": "Preview Solo",
+   "setting": "Plan picked out",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 774,
+   "frames": 39,
+   "watched": 171,
+   "read": 66.8,
+   "worst": 4.1,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      198
+     ],
+     "from": 443,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      198
+     ],
+     "from": 443,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pick-team",
+   "name": "Team",
+   "setting": "Plan picked out",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 633,
+   "frames": 36,
+   "watched": 164,
+   "read": 63.2,
+   "worst": 2.7,
+   "found": []
+  },
+  {
+   "key": "#pick>button.lf-symbol-action:2",
+   "name": "Preview Team",
+   "setting": "Plan picked out",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 740,
+   "frames": 38,
+   "watched": 171,
+   "read": 64.7,
+   "worst": 3.6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      201
+     ],
+     "from": 425,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      201
+     ],
+     "from": 425,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pick-company",
+   "name": "Company",
+   "setting": "Plan picked out",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 647,
+   "frames": 37,
+   "watched": 164,
+   "read": 71,
+   "worst": 6.1,
+   "found": []
+  },
+  {
+   "key": "#pick>button.lf-symbol-action:3",
+   "name": "Preview Company",
+   "setting": "Plan picked out",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 777,
+   "frames": 38,
+   "watched": 171,
+   "read": 71.9,
+   "worst": 4.6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 454,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 454,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-label",
+   "name": "Label",
+   "setting": "Picked out by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 628,
+   "frames": 35,
+   "watched": 164,
+   "read": 60.7,
+   "worst": 2.8,
+   "found": []
+  },
+  {
+   "key": "#mark>button.lf-symbol-action:1",
+   "name": "Preview Label",
+   "setting": "Picked out by",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 829,
+   "frames": 40,
+   "watched": 171,
+   "read": 71.7,
+   "worst": 5.3,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      20,
+      203
+     ],
+     "from": 467,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      20,
+      203
+     ],
+     "from": 467,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-color",
+   "name": "Color",
+   "setting": "Picked out by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 676,
+   "frames": 37,
+   "watched": 164,
+   "read": 68.1,
+   "worst": 5.3,
+   "found": []
+  },
+  {
+   "key": "#mark>button.lf-symbol-action:2",
+   "name": "Preview Color",
+   "setting": "Picked out by",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 739,
+   "frames": 40,
+   "watched": 171,
+   "read": 62.4,
+   "worst": 2.4,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      20,
+      202
+     ],
+     "from": 405,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      20,
+      202
+     ],
+     "from": 405,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-size",
+   "name": "Size",
+   "setting": "Picked out by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 703,
+   "frames": 37,
+   "watched": 164,
+   "read": 64.5,
+   "worst": 3.6,
+   "found": []
+  },
+  {
+   "key": "#mark>button.lf-symbol-action:3",
+   "name": "Preview Size",
+   "setting": "Picked out by",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 797,
+   "frames": 38,
+   "watched": 171,
+   "read": 68.2,
+   "worst": 3.2,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 477,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 477,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#price-monthly",
+   "name": "Monthly",
+   "setting": "Price first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 691,
+   "frames": 37,
+   "watched": 164,
+   "read": 71.4,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#price>button.lf-symbol-action:1",
+   "name": "Preview Monthly",
+   "setting": "Price first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 744,
+   "frames": 39,
+   "watched": 169,
+   "read": 67.1,
+   "worst": 3.2,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      198
+     ],
+     "from": 380,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      242.5,
+      374,
+      175.5
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      198
+     ],
+     "from": 380,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      242.5,
+      374,
+      175.5
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#price-yearly",
+   "name": "Yearly",
+   "setting": "Price first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 711,
+   "frames": 37,
+   "watched": 164,
+   "read": 75.5,
+   "worst": 8.1,
+   "found": []
+  },
+  {
+   "key": "#price>button.lf-symbol-action:2",
+   "name": "Preview Yearly",
+   "setting": "Price first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 721,
+   "frames": 38,
+   "watched": 169,
+   "read": 72.3,
+   "worst": 3.6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      197
+     ],
+     "from": 383,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      242.5,
+      374,
+      175.5
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      197
+     ],
+     "from": 383,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      242.5,
+      374,
+      175.5
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#features-3",
+   "name": "3",
+   "setting": "Features each",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 684,
+   "frames": 37,
+   "watched": 164,
+   "read": 74.5,
+   "worst": 8.7,
+   "found": []
+  },
+  {
+   "key": "#features>button.lf-symbol-action:1",
+   "name": "Preview 3",
+   "setting": "Features each",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 746,
+   "frames": 37,
+   "watched": 171,
+   "read": 66.2,
+   "worst": 2.7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      199
+     ],
+     "from": 407,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      199
+     ],
+     "from": 407,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#features-5",
+   "name": "5",
+   "setting": "Features each",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 659,
+   "frames": 36,
+   "watched": 164,
+   "read": 68.7,
+   "worst": 4.1,
+   "found": []
+  },
+  {
+   "key": "#features>button.lf-symbol-action:2",
+   "name": "Preview 5",
+   "setting": "Features each",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 794,
+   "frames": 38,
+   "watched": 171,
+   "read": 72.5,
+   "worst": 3.6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      201
+     ],
+     "from": 475,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      201
+     ],
+     "from": 475,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#features-8",
+   "name": "8",
+   "setting": "Features each",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 646,
+   "frames": 37,
+   "watched": 164,
+   "read": 79.8,
+   "worst": 5.8,
+   "found": []
+  },
+  {
+   "key": "#features>button.lf-symbol-action:3",
+   "name": "Preview 8",
+   "setting": "Features each",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 843,
+   "frames": 39,
+   "watched": 171,
+   "read": 79.2,
+   "worst": 3.5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      197
+     ],
+     "from": 509,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-price-plans.chromium.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      197
+     ],
+     "from": 509,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.chromium.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#screen-computer",
+   "name": "Computer",
+   "setting": "Visitor’s screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 629,
+   "frames": 37,
+   "watched": 164,
+   "read": 86.3,
+   "worst": 7.5,
+   "found": []
+  },
+  {
+   "key": "#screen-phone",
+   "name": "Phone",
+   "setting": "Visitor’s screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 648,
+   "frames": 35,
+   "watched": 164,
+   "read": 66.1,
+   "worst": 4.4,
+   "found": []
+  },
+  {
+   "key": "#pricing>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 680,
+   "frames": 36,
+   "watched": 164,
+   "read": 70.4,
+   "worst": 3.9,
+   "found": []
+  },
+  {
+   "key": "#pricing>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this one to publish",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 682,
+   "frames": 36,
+   "watched": 164,
+   "read": 76.6,
+   "worst": 5.7,
+   "found": []
+  }
+ ],
+ "seconds": 27.1,
+ "perControl": 714
+}

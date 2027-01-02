@@ -1,0 +1,1046 @@
+{
+ "page": "made-tab-bar.firefox.touch.phone",
+ "route": "touch",
+ "engine": "firefox",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 689,
+ "frames": 0,
+ "holds": true,
+ "controls": 42,
+ "acts": [
+  {
+   "key": "#preset-named",
+   "name": "Named Every item says what it is, and the current one has a ",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 684,
+   "frames": 37,
+   "watched": 451,
+   "read": 107,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#bar-choice>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Named",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 847,
+   "frames": 25,
+   "watched": 458,
+   "read": 74,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      173
+     ],
+     "from": 668,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "A few",
+      "A lot",
+      "None"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-tab-bar.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      173
+     ],
+     "from": 668,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.18,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-words",
+   "name": "Words only No icon to misread, and the bar stays low",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 954,
+   "frames": 32,
+   "watched": 452,
+   "read": 170,
+   "worst": 35,
+   "found": []
+  },
+  {
+   "key": "#bar-choice>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Words only",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 895,
+   "frames": 24,
+   "watched": 454,
+   "read": 93,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      169
+     ],
+     "from": 709,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "A few",
+      "A lot",
+      "None"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-tab-bar.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      169
+     ],
+     "from": 709,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.18,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-existing",
+   "name": "Existing Icons, a colour change and a dot",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 735,
+   "frames": 34,
+   "watched": 447,
+   "read": 119,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bar-choice>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Existing",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 926,
+   "frames": 25,
+   "watched": 458,
+   "read": 80,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      183
+     ],
+     "from": 758,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "A few",
+      "A lot",
+      "None"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-tab-bar.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      183
+     ],
+     "from": 758,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.18,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#names-both",
+   "name": "Icon and label",
+   "setting": "Names",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 705,
+   "frames": 35,
+   "watched": 451,
+   "read": 103,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-names>button.lf-symbol-action:1",
+   "name": "Preview Icon and label",
+   "setting": "Names",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 933,
+   "frames": 24,
+   "watched": 458,
+   "read": 73,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      173
+     ],
+     "from": 781,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      332.5,
+      374,
+      86
+     ],
+     "asked": true,
+     "share": 0.17,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#names-labels",
+   "name": "Labels alone",
+   "setting": "Names",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 753,
+   "frames": 33,
+   "watched": 451,
+   "read": 115,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#set-names>button.lf-symbol-action:2",
+   "name": "Preview Labels alone",
+   "setting": "Names",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 956,
+   "frames": 26,
+   "watched": 458,
+   "read": 107,
+   "worst": 22,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      177
+     ],
+     "from": 812,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      332.5,
+      374,
+      86
+     ],
+     "asked": true,
+     "share": 0.17,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#names-icons",
+   "name": "Icons alone",
+   "setting": "Names",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 747,
+   "frames": 32,
+   "watched": 451,
+   "read": 111,
+   "worst": 36,
+   "found": []
+  },
+  {
+   "key": "#set-names>button.lf-symbol-action:3",
+   "name": "Preview Icons alone",
+   "setting": "Names",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 913,
+   "frames": 26,
+   "watched": 458,
+   "read": 113,
+   "worst": 25,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      12,
+      186
+     ],
+     "from": 724,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      332.5,
+      374,
+      86
+     ],
+     "asked": true,
+     "share": 0.17,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-pill",
+   "name": "Pill",
+   "setting": "Current item",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 764,
+   "frames": 29,
+   "watched": 451,
+   "read": 144,
+   "worst": 24,
+   "found": []
+  },
+  {
+   "key": "#set-mark>button.lf-symbol-action:1",
+   "name": "Preview Pill",
+   "setting": "Current item",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1191,
+   "frames": 26,
+   "watched": 461,
+   "read": 99,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      174
+     ],
+     "from": 1031,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-line",
+   "name": "Line",
+   "setting": "Current item",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 707,
+   "frames": 34,
+   "watched": 452,
+   "read": 108,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#set-mark>button.lf-symbol-action:2",
+   "name": "Preview Line",
+   "setting": "Current item",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 963,
+   "frames": 23,
+   "watched": 460,
+   "read": 88,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      187
+     ],
+     "from": 815,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-solid",
+   "name": "Solid",
+   "setting": "Current item",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 657,
+   "frames": 32,
+   "watched": 451,
+   "read": 115,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#set-mark>button.lf-symbol-action:3",
+   "name": "Preview Solid",
+   "setting": "Current item",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1068,
+   "frames": 26,
+   "watched": 460,
+   "read": 102,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      181
+     ],
+     "from": 903,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-colour",
+   "name": "Colour",
+   "setting": "Current item",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 740,
+   "frames": 36,
+   "watched": 451,
+   "read": 116,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#set-mark>button.lf-symbol-action:4",
+   "name": "Preview Colour",
+   "setting": "Current item",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1002,
+   "frames": 26,
+   "watched": 460,
+   "read": 101,
+   "worst": 25,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      170
+     ],
+     "from": 844,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#count-number",
+   "name": "Number",
+   "setting": "Count",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 741,
+   "frames": 33,
+   "watched": 451,
+   "read": 116,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-count>button.lf-symbol-action:1",
+   "name": "Preview Number",
+   "setting": "Count",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 823,
+   "frames": 24,
+   "watched": 458,
+   "read": 85,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      170
+     ],
+     "from": 662,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#count-inline",
+   "name": "Beside",
+   "setting": "Count",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 740,
+   "frames": 36,
+   "watched": 451,
+   "read": 106,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-count>button.lf-symbol-action:2",
+   "name": "Preview Beside",
+   "setting": "Count",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 938,
+   "frames": 23,
+   "watched": 454,
+   "read": 124,
+   "worst": 25,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      11,
+      177
+     ],
+     "from": 741,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#count-dot",
+   "name": "Dot",
+   "setting": "Count",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 707,
+   "frames": 35,
+   "watched": 447,
+   "read": 101,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-count>button.lf-symbol-action:3",
+   "name": "Preview Dot",
+   "setting": "Count",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 898,
+   "frames": 26,
+   "watched": 458,
+   "read": 92,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      168
+     ],
+     "from": 748,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      346,
+      374,
+      72
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-tab-bar.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#height",
+   "name": "Bar height, 50 px",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1201,
+   "frames": 38,
+   "watched": 451,
+   "read": 172,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#news-few",
+   "name": "A few",
+   "setting": "New items",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 642,
+   "frames": 35,
+   "watched": 451,
+   "read": 113,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#news-lots",
+   "name": "A lot",
+   "setting": "New items",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 719,
+   "frames": 33,
+   "watched": 451,
+   "read": 142,
+   "worst": 43,
+   "found": []
+  },
+  {
+   "key": "#news-none",
+   "name": "None",
+   "setting": "New items",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 729,
+   "frames": 33,
+   "watched": 451,
+   "read": 118,
+   "worst": 24,
+   "found": []
+  },
+  {
+   "key": "#p-tab-today",
+   "name": "Today",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 755,
+   "frames": 38,
+   "watched": 445,
+   "read": 112,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#p-tab-plots",
+   "name": "Plots",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 708,
+   "frames": 34,
+   "watched": 445,
+   "read": 117,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#p-tab-swaps",
+   "name": "Swaps",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 644,
+   "frames": 31,
+   "watched": 445,
+   "read": 109,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#p-tab-rota",
+   "name": "Rota",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 652,
+   "frames": 34,
+   "watched": 445,
+   "read": 80,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#p-tab-chat",
+   "name": "Chat",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 623,
+   "frames": 32,
+   "watched": 445,
+   "read": 86,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#e-tab-today",
+   "name": "Today",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 819,
+   "frames": 32,
+   "watched": 445,
+   "read": 105,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#e-tab-plots",
+   "name": "Plots",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 666,
+   "frames": 33,
+   "watched": 445,
+   "read": 92,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#e-tab-swaps",
+   "name": "Swaps",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 701,
+   "frames": 33,
+   "watched": 445,
+   "read": 125,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#e-tab-rota",
+   "name": "Rota",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 689,
+   "frames": 34,
+   "watched": 445,
+   "read": 109,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#e-tab-chat",
+   "name": "Chat",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 666,
+   "frames": 34,
+   "watched": 445,
+   "read": 105,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#bar-choice>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 634,
+   "frames": 35,
+   "watched": 446,
+   "read": 107,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#bar-choice>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this bar",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 728,
+   "frames": 29,
+   "watched": 446,
+   "read": 179,
+   "worst": 20,
+   "found": []
+  }
+ ],
+ "seconds": 40.1,
+ "perControl": 799
+}

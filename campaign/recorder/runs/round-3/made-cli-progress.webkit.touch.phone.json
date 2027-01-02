@@ -1,0 +1,441 @@
+{
+ "page": "made-cli-progress.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 120,
+ "frames": 0,
+ "holds": false,
+ "controls": 22,
+ "acts": [
+  {
+   "key": "#preset-quiet",
+   "name": "Quiet",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 659,
+   "frames": 21,
+   "watched": 114,
+   "read": 49,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#preset-bar",
+   "name": "Steady bar",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 503,
+   "frames": 23,
+   "watched": 114,
+   "read": 43,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#preset-log",
+   "name": "Full log",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 564,
+   "frames": 23,
+   "watched": 173,
+   "read": 46,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#progress-bar",
+   "name": "Bar",
+   "setting": "While it copies",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 494,
+   "frames": 18,
+   "watched": 169,
+   "read": 40,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#progress-spinner",
+   "name": "Spinner",
+   "setting": "While it copies",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 479,
+   "frames": 20,
+   "watched": 118,
+   "read": 46,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#progress-lines",
+   "name": "Line per file",
+   "setting": "While it copies",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 551,
+   "frames": 24,
+   "watched": 169,
+   "read": 44,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#times-off",
+   "name": "Hide",
+   "setting": "Times",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 607,
+   "frames": 20,
+   "watched": 167,
+   "read": 46,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      11
+     ],
+     "from": 176,
+     "until": 270,
+     "for": 94,
+     "was": [
+      "30,460.5,65,34"
+     ],
+     "became": [
+      "30,342.5,65,34"
+     ],
+     "count": 13,
+     "where": [
+      "#preset-quiet",
+      "#preset-bar",
+      "#preset-log",
+      "#progress-bar"
+     ],
+     "names": [
+      "Quiet",
+      "Steady bar",
+      "Full log",
+      "Bar",
+      "Spinner",
+      "Line per file"
+     ],
+     "box": [
+      30,
+      460.5,
+      65,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-cli-progress.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#times-on",
+   "name": "Show",
+   "setting": "Times",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 533,
+   "frames": 18,
+   "watched": 167,
+   "read": 47,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      6
+     ],
+     "from": 142,
+     "until": 207,
+     "for": 65,
+     "was": [
+      "30,460.5,65,34"
+     ],
+     "became": [
+      "30,342.5,65,34"
+     ],
+     "count": 13,
+     "where": [
+      "#preset-quiet",
+      "#preset-bar",
+      "#preset-log",
+      "#progress-bar"
+     ],
+     "names": [
+      "Quiet",
+      "Steady bar",
+      "Full log",
+      "Bar",
+      "Spinner",
+      "Line per file"
+     ],
+     "box": [
+      30,
+      460.5,
+      65,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-cli-progress.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#color-none",
+   "name": "None",
+   "setting": "Color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 691,
+   "frames": 21,
+   "watched": 163,
+   "read": 45,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#color-some",
+   "name": "Some",
+   "setting": "Color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 466,
+   "frames": 22,
+   "watched": 163,
+   "read": 40,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#color-full",
+   "name": "Full",
+   "setting": "Color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 476,
+   "frames": 22,
+   "watched": 163,
+   "read": 40,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#end-nothing",
+   "name": "Nothing",
+   "setting": "At the end",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 706,
+   "frames": 20,
+   "watched": 183,
+   "read": 66,
+   "worst": 37,
+   "found": []
+  },
+  {
+   "key": "#end-line",
+   "name": "One line",
+   "setting": "At the end",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 461,
+   "frames": 18,
+   "watched": 180,
+   "read": 35,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#end-totals",
+   "name": "Totals",
+   "setting": "At the end",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 495,
+   "frames": 23,
+   "watched": 182,
+   "read": 49,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#run",
+   "name": "Run the copy",
+   "setting": "View",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1332,
+   "frames": 42,
+   "watched": 254,
+   "read": 84,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#moment",
+   "name": "Point in the copy",
+   "setting": "View",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 474,
+   "frames": 20,
+   "watched": 178,
+   "read": 42,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#scene-ok",
+   "name": "All copy",
+   "setting": "What happens",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 436,
+   "frames": 23,
+   "watched": 163,
+   "read": 40,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#scene-fail",
+   "name": "Two fail",
+   "setting": "What happens",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 451,
+   "frames": 23,
+   "watched": 165,
+   "read": 56,
+   "worst": 28,
+   "found": []
+  },
+  {
+   "key": "#ground-dark",
+   "name": "Dark",
+   "setting": "Terminal",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 626,
+   "frames": 22,
+   "watched": 164,
+   "read": 52,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#ground-light",
+   "name": "Light",
+   "setting": "Terminal",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 463,
+   "frames": 23,
+   "watched": 164,
+   "read": 44,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 468,
+   "frames": 23,
+   "watched": 182,
+   "read": 32,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-btn:1",
+   "name": "Build this output",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 917,
+   "frames": 8,
+   "watched": 119,
+   "read": 23,
+   "worst": 14,
+   "found": []
+  }
+ ],
+ "seconds": 14.4,
+ "perControl": 584
+}

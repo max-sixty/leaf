@@ -1,0 +1,779 @@
+{
+ "page": "made-price-plans.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 228,
+ "frames": 0,
+ "holds": true,
+ "controls": 30,
+ "acts": [
+  {
+   "key": "#layout-columns",
+   "name": "Columns",
+   "setting": "Plans in",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1178,
+   "frames": 69,
+   "watched": 163,
+   "read": 115,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#layout>button.lf-symbol-action:1",
+   "name": "Preview Columns",
+   "setting": "Plans in",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1788,
+   "frames": 102,
+   "watched": 168,
+   "read": 160,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      934,
+      1116
+     ],
+     "from": 166,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      295,
+      384,
+      218.5
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#layout-rows",
+   "name": "Rows",
+   "setting": "Plans in",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1219,
+   "frames": 61,
+   "watched": 164,
+   "read": 163,
+   "worst": 26,
+   "found": []
+  },
+  {
+   "key": "#layout>button.lf-symbol-action:2",
+   "name": "Preview Rows",
+   "setting": "Plans in",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1803,
+   "frames": 99,
+   "watched": 169,
+   "read": 146,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      926,
+      1118
+     ],
+     "from": 188,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      295,
+      384,
+      218.5
+     ],
+     "asked": true,
+     "share": 0.12,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pick-solo",
+   "name": "Solo",
+   "setting": "Plan picked out",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1139,
+   "frames": 67,
+   "watched": 164,
+   "read": 110,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#pick>button.lf-symbol-action:1",
+   "name": "Preview Solo",
+   "setting": "Plan picked out",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1769,
+   "frames": 95,
+   "watched": 171,
+   "read": 135,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      920,
+      1097
+     ],
+     "from": 234,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      381.5,
+      384,
+      219.5
+     ],
+     "asked": true,
+     "share": 0.12,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pick-team",
+   "name": "Team",
+   "setting": "Plan picked out",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1084,
+   "frames": 64,
+   "watched": 164,
+   "read": 97,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#pick>button.lf-symbol-action:2",
+   "name": "Preview Team",
+   "setting": "Plan picked out",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1761,
+   "frames": 98,
+   "watched": 171,
+   "read": 136,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      922,
+      1100
+     ],
+     "from": 210,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      381.5,
+      384,
+      219.5
+     ],
+     "asked": true,
+     "share": 0.12,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pick-company",
+   "name": "Company",
+   "setting": "Plan picked out",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1064,
+   "frames": 63,
+   "watched": 164,
+   "read": 106,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#pick>button.lf-symbol-action:3",
+   "name": "Preview Company",
+   "setting": "Plan picked out",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1792,
+   "frames": 98,
+   "watched": 171,
+   "read": 134,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      931,
+      1111
+     ],
+     "from": 220,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      417.5,
+      384,
+      219.5
+     ],
+     "asked": true,
+     "share": 0.12,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-label",
+   "name": "Label",
+   "setting": "Picked out by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1066,
+   "frames": 65,
+   "watched": 164,
+   "read": 109,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#mark>button.lf-symbol-action:1",
+   "name": "Preview Label",
+   "setting": "Picked out by",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1780,
+   "frames": 97,
+   "watched": 171,
+   "read": 169,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      924,
+      1105
+     ],
+     "from": 221,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      387.5,
+      384,
+      140
+     ],
+     "asked": true,
+     "share": 0.08,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-color",
+   "name": "Color",
+   "setting": "Picked out by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1142,
+   "frames": 64,
+   "watched": 164,
+   "read": 120,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#mark>button.lf-symbol-action:2",
+   "name": "Preview Color",
+   "setting": "Picked out by",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1788,
+   "frames": 93,
+   "watched": 171,
+   "read": 159,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      938,
+      1120
+     ],
+     "from": 299,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      387.5,
+      384,
+      140
+     ],
+     "asked": true,
+     "share": 0.08,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mark-size",
+   "name": "Size",
+   "setting": "Picked out by",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1157,
+   "frames": 63,
+   "watched": 164,
+   "read": 130,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#mark>button.lf-symbol-action:3",
+   "name": "Preview Size",
+   "setting": "Picked out by",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1788,
+   "frames": 93,
+   "watched": 171,
+   "read": 163,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      941,
+      1122
+     ],
+     "from": 307,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      387.5,
+      384,
+      140
+     ],
+     "asked": true,
+     "share": 0.08,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#price-monthly",
+   "name": "Monthly",
+   "setting": "Price first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1033,
+   "frames": 63,
+   "watched": 164,
+   "read": 96,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#price>button.lf-symbol-action:1",
+   "name": "Preview Monthly",
+   "setting": "Price first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1763,
+   "frames": 97,
+   "watched": 169,
+   "read": 162,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      916,
+      1093
+     ],
+     "from": 210,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      483,
+      384,
+      131
+     ],
+     "asked": true,
+     "share": 0.07,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#price-yearly",
+   "name": "Yearly",
+   "setting": "Price first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1188,
+   "frames": 66,
+   "watched": 164,
+   "read": 133,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#price>button.lf-symbol-action:2",
+   "name": "Preview Yearly",
+   "setting": "Price first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1803,
+   "frames": 99,
+   "watched": 169,
+   "read": 160,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      954,
+      1131
+     ],
+     "from": 219,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      483,
+      384,
+      131
+     ],
+     "asked": true,
+     "share": 0.07,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#features-3",
+   "name": "3",
+   "setting": "Features each",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1033,
+   "frames": 63,
+   "watched": 164,
+   "read": 102,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#features>button.lf-symbol-action:1",
+   "name": "Preview 3",
+   "setting": "Features each",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1812,
+   "frames": 99,
+   "watched": 171,
+   "read": 181,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      939,
+      1122
+     ],
+     "from": 242,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      481,
+      384,
+      236
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#features-5",
+   "name": "5",
+   "setting": "Features each",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1190,
+   "frames": 65,
+   "watched": 164,
+   "read": 131,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#features>button.lf-symbol-action:2",
+   "name": "Preview 5",
+   "setting": "Features each",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1819,
+   "frames": 96,
+   "watched": 171,
+   "read": 166,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      936,
+      1119
+     ],
+     "from": 281,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      481,
+      384,
+      236
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#features-8",
+   "name": "8",
+   "setting": "Features each",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1193,
+   "frames": 63,
+   "watched": 164,
+   "read": 130,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#features>button.lf-symbol-action:3",
+   "name": "Preview 8",
+   "setting": "Features each",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1832,
+   "frames": 98,
+   "watched": 171,
+   "read": 162,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      963,
+      1145
+     ],
+     "from": 301,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      680,
+      481,
+      384,
+      236
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-price-plans.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#screen-computer",
+   "name": "Computer",
+   "setting": "Visitor’s screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1107,
+   "frames": 66,
+   "watched": 164,
+   "read": 126,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#screen-phone",
+   "name": "Phone",
+   "setting": "Visitor’s screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1112,
+   "frames": 64,
+   "watched": 164,
+   "read": 131,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#pricing>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1815,
+   "frames": 101,
+   "watched": 166,
+   "read": 180,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#pricing>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this one to publish",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1202,
+   "frames": 67,
+   "watched": 164,
+   "read": 328,
+   "worst": 15,
+   "found": []
+  }
+ ],
+ "seconds": 49.1,
+ "perControl": 1441
+}

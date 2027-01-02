@@ -1,0 +1,974 @@
+{
+ "page": "made-empty-inbox.firefox.touch.phone",
+ "route": "touch",
+ "engine": "firefox",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 227,
+ "frames": 0,
+ "holds": true,
+ "controls": 36,
+ "acts": [
+  {
+   "key": "#preset-words",
+   "name": "Just say so Two quiet lines, no picture and no button",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 762,
+   "frames": 36,
+   "watched": 160,
+   "read": 113,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:2",
+   "name": "Preview Just say so",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 827,
+   "frames": 38,
+   "watched": 167,
+   "read": 81,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      10,
+      180
+     ],
+     "from": 470,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-onward",
+   "name": "Say so, then lead on Shows that nothing is broken, and leads",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 651,
+   "frames": 33,
+   "watched": 160,
+   "read": 72,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:4",
+   "name": "Preview Say so, then lead on",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 756,
+   "frames": 35,
+   "watched": 167,
+   "read": 70,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      170
+     ],
+     "from": 413,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-moment",
+   "name": "Make a moment of it A big sunrise, and nothing more to do",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 662,
+   "frames": 34,
+   "watched": 160,
+   "read": 69,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#presets>button.lf-symbol-action:6",
+   "name": "Preview Make a moment of it",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 832,
+   "frames": 35,
+   "watched": 167,
+   "read": 85,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      172
+     ],
+     "from": 464,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#words-caught-up",
+   "name": "You’re all caught up",
+   "setting": "What it says",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 805,
+   "frames": 33,
+   "watched": 160,
+   "read": 80,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#words>button.lf-symbol-action:1",
+   "name": "Preview You’re all caught up",
+   "setting": "What it says",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 714,
+   "frames": 24,
+   "watched": 169,
+   "read": 63,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      170
+     ],
+     "from": 563,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#words-none-unread",
+   "name": "No unread mail",
+   "setting": "What it says",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 648,
+   "frames": 35,
+   "watched": 160,
+   "read": 78,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#words>button.lf-symbol-action:2",
+   "name": "Preview No unread mail",
+   "setting": "What it says",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 825,
+   "frames": 36,
+   "watched": 169,
+   "read": 80,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      169
+     ],
+     "from": 488,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#words-all-done",
+   "name": "That’s everything",
+   "setting": "What it says",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 744,
+   "frames": 35,
+   "watched": 160,
+   "read": 76,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#words>button.lf-symbol-action:3",
+   "name": "Preview That’s everything",
+   "setting": "What it says",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 849,
+   "frames": 36,
+   "watched": 169,
+   "read": 74,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      174
+     ],
+     "from": 498,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#words-own",
+   "name": "My own words",
+   "setting": "What it says",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 632,
+   "frames": 33,
+   "watched": 160,
+   "read": 59,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#words>button.lf-symbol-action:4",
+   "name": "Preview My own words",
+   "setting": "What it says",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 908,
+   "frames": 36,
+   "watched": 168,
+   "read": 83,
+   "worst": 22,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      11,
+      176
+     ],
+     "from": 547,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#own-heading",
+   "name": "Your heading",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1045,
+   "frames": 52,
+   "watched": 159,
+   "read": 85,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#own-line",
+   "name": "Your line under it",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 980,
+   "frames": 51,
+   "watched": 160,
+   "read": 104,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      4,
+      168
+     ],
+     "from": 540,
+     "until": null,
+     "by": [
+      0,
+      -61
+     ],
+     "others": 6,
+     "most": 62,
+     "why": {
+      "inner": "308 → 369.5"
+     },
+     "box": [
+      30,
+      624,
+      330,
+      44
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-empty-inbox.firefox.touch.phone-001-aim-moves.jpg",
+     "drew": [
+      0.53,
+      0.53
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#picture-none",
+   "name": "None",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 699,
+   "frames": 32,
+   "watched": 160,
+   "read": 67,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#picture>button.lf-symbol-action:1",
+   "name": "Preview None",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 744,
+   "frames": 34,
+   "watched": 167,
+   "read": 63,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      169
+     ],
+     "from": 404,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#picture-envelope",
+   "name": "Envelope",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 604,
+   "frames": 34,
+   "watched": 160,
+   "read": 56,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#picture>button.lf-symbol-action:2",
+   "name": "Preview Envelope",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 758,
+   "frames": 34,
+   "watched": 167,
+   "read": 67,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      167
+     ],
+     "from": 422,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#picture-sunrise",
+   "name": "Sunrise",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 629,
+   "frames": 36,
+   "watched": 160,
+   "read": 68,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#picture>button.lf-symbol-action:3",
+   "name": "Preview Sunrise",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 783,
+   "frames": 33,
+   "watched": 167,
+   "read": 81,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      168
+     ],
+     "from": 462,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#size-small",
+   "name": "Small",
+   "setting": "Size, words and picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 701,
+   "frames": 33,
+   "watched": 160,
+   "read": 77,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#size>button.lf-symbol-action:1",
+   "name": "Preview Small",
+   "setting": "Size, words and picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 792,
+   "frames": 35,
+   "watched": 167,
+   "read": 79,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      173
+     ],
+     "from": 457,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#size-medium",
+   "name": "Medium",
+   "setting": "Size, words and picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 619,
+   "frames": 36,
+   "watched": 160,
+   "read": 73,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#size>button.lf-symbol-action:2",
+   "name": "Preview Medium",
+   "setting": "Size, words and picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 820,
+   "frames": 37,
+   "watched": 167,
+   "read": 82,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      174
+     ],
+     "from": 476,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#size-large",
+   "name": "Large",
+   "setting": "Size, words and picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 604,
+   "frames": 33,
+   "watched": 160,
+   "read": 61,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#size>button.lf-symbol-action:3",
+   "name": "Preview Large",
+   "setting": "Size, words and picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 729,
+   "frames": 35,
+   "watched": 167,
+   "read": 58,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      167
+     ],
+     "from": 413,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      190.5,
+      374,
+      227.5
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#next-nothing",
+   "name": "Nothing",
+   "setting": "Something to do next",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 666,
+   "frames": 35,
+   "watched": 160,
+   "read": 57,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#next>button.lf-symbol-action:1",
+   "name": "Preview Nothing",
+   "setting": "Something to do next",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 732,
+   "frames": 35,
+   "watched": 167,
+   "read": 73,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      171
+     ],
+     "from": 397,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#next-read",
+   "name": "Show read mail",
+   "setting": "Something to do next",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 610,
+   "frames": 35,
+   "watched": 160,
+   "read": 89,
+   "worst": 23,
+   "found": []
+  },
+  {
+   "key": "#next>button.lf-symbol-action:2",
+   "name": "Preview Show read mail",
+   "setting": "Something to do next",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 766,
+   "frames": 35,
+   "watched": 167,
+   "read": 80,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      168
+     ],
+     "from": 424,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#next-write",
+   "name": "Write a message",
+   "setting": "Something to do next",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 673,
+   "frames": 32,
+   "watched": 160,
+   "read": 71,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#next>button.lf-symbol-action:3",
+   "name": "Preview Write a message",
+   "setting": "Something to do next",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 744,
+   "frames": 35,
+   "watched": 167,
+   "read": 87,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      174
+     ],
+     "from": 406,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-empty-inbox.firefox.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#empty-inbox>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 711,
+   "frames": 35,
+   "watched": 160,
+   "read": 65,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#empty-inbox>form:1>footer:1>button.lf-btn:1",
+   "name": "Put this version in",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 685,
+   "frames": 33,
+   "watched": 160,
+   "read": 121,
+   "worst": 11,
+   "found": []
+  }
+ ],
+ "seconds": 33.7,
+ "perControl": 742
+}

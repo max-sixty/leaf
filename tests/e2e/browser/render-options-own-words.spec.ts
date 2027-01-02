@@ -450,13 +450,13 @@ test("Done takes along the words left in the field", async ({ page, serve }) => 
     { value: ["job-heater"], words: ["Oil the gate"] },
   ]);
 
-  // The words still stand beside the picks, so taking Done back drafts no second copy.
+  // One press took the words and sent the answer, so one undo leaves both as they were.
   await undo(page);
   await roundTrip(page);
   await expectQuestionsAnswered(page, "0/3");
-  await expect(own).toContainText("Oil the gate");
-  await expect(field).toHaveJSProperty("value", "");
-  expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
+  await expect(page.locator("#job-heater")).toHaveAttribute("selected", "");
+  await expect(own).toHaveCount(0);
+  await expect(field).toHaveJSProperty("value", "Oil the gate");
 
   // Dropping them after Done gives them back to the field they were written in, once.
   await group.getByRole("button", { name: "Done" }).click();

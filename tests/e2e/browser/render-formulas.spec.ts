@@ -1,6 +1,7 @@
 /** A formula's LaTeX, typeset as MathML the browser draws, reads as its source. */
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import type * as Anchors from "../../in_page/anchors.ts";
 import {
   openPanelThread,
@@ -96,6 +97,68 @@ test(
     expect(await anchors.call("selectedPassage", page)).toBeNull();
   },
 );
+
+// The fonts Linux tests run on (`tests/fonts.conf`) hold none that Leaf takes for maths.
+test(
+  "a computer with no maths font downloads Leaf's for a formula alone",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const downloads: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(".woff2")) downloads.push(request.url());
+    });
+    const plain = await serve(leafPage("Plain", "<h1>Proof</h1><p>None yet.</p>"));
+    await openPage(page, plain.url);
+    expect(downloads).toEqual([]);
+
+    const formula = await serve(
+      leafPage(
+        "Formula",
+        '<h1>Proof</h1><pre><code class="language-math">' +
+          "\\underbrace{a + b + c + d + e}_{n}</code></pre>",
+      ),
+    );
+    await openPage(page, formula.url);
+    expect(downloads).toHaveLength(1);
+    // Only WebKit sizes a brace's box as it draws the brace.
+    if (page.context().browser()!.browserType().name() !== "webkit") return;
+    const share = await page.evaluate(() => {
+      const root = document.querySelector("pre code > span")!.shadowRoot!;
+      const width = (selector: string) =>
+        root.querySelector(selector)!.getBoundingClientRect().width;
+      return width("munder > mo") / width("munder > mrow");
+    });
+    expect(share).toBeGreaterThan(0.8);
+  },
+);
+
+test("only an exported page with a formula carries the maths font", async ({
+  isolatedSession,
+  serve,
+}) => {
+  const font = fs
+    .readFileSync(path.join(REPO_ROOT, "browser/vendor/stix-two-math.woff2"))
+    .toString("base64");
+  const carries = async (body: string, ...flags: string[]) => {
+    const served = await serve(leafPage("Export", `<h1>Cost</h1>${body}`));
+    const out = path.join(isolatedSession.dir, "export.html");
+    await served.run(["page", "export", served.pageDir, "--out", out, ...flags]);
+    const html = fs.readFileSync(out, "utf8");
+    const packed = /data-lf-export>([^<]+)</.exec(html)?.[1];
+    return (
+      packed ? gunzipSync(Buffer.from(packed, "base64")).toString() : html
+    ).includes(font);
+  };
+  const plain = "<p>Ten dollars.</p>";
+  const formula = '<p><code class="language-math">\\sqrt{x}</code></p>';
+  const markdown =
+    '<lf-text-document id="notes" label="Notes" preview="markdown">' +
+    "<pre>Takes $`\\sqrt{x}`$ days.</pre></lf-text-document>";
+  expect(await carries(plain)).toBe(false);
+  expect(await carries(formula)).toBe(true);
+  expect(await carries(plain, "--runtime")).toBe(false);
+  expect(await carries(markdown, "--runtime")).toBe(true);
+});
 
 test(
   "a comment on one term of a formula names the term",

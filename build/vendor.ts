@@ -1033,16 +1033,20 @@ const bundles = {
               "utf8",
             ).trim()})`,
           ],
-          // Temml names the maths fonts of a Mac and of Android by their PostScript
-          // names, which no browser finds on Linux. The sans one comes last, so that
-          // Chromium takes the Latin Modern of a TeX installation, its `math`, first.
-          [
-            "'STIXTwoMath-Regular', 'NotoSansMath-Regular', math;",
-            `"STIX Two Math", 'STIXTwoMath-Regular', 'NotoSansMath-Regular', math, "Noto Sans Math";`,
-          ],
         ],
       },
     ],
+  }),
+
+  // The maths font a formula falls back on where the computer has none
+  // (`runtime/shared/formulas.ts`), a file of its own so that only that computer
+  // downloads it. The one name its license reserves is TM Math.
+  "stix-two-math": () => ({
+    out: `${assets}/vendor/stix-two-math.woff2`,
+    entryPoints: [
+      "@fontsource/stix-two-math/files/stix-two-math-math-400-normal.woff2",
+    ],
+    loader: { ".woff2": "copy" },
   }),
 
   // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js).
@@ -1873,6 +1877,7 @@ export function vendorTypePaths(): Record<string, string[]> {
   const paths: Record<string, string[]> = {};
   for (const create of Object.values(bundles)) {
     const { out, entryPoints } = create();
+    if (!out.endsWith(".js")) continue;
     if (Array.isArray(entryPoints)) {
       paths[`/vendor/${path.basename(out)}`] = [...entryPoints];
       continue;

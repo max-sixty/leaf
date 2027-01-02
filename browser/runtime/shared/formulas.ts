@@ -8,7 +8,12 @@
    root with no `<slot>`, so quotes, search, and copy-paste still read the source. Temml's
    sheet stands in each formula's shadow root while its `@font-face` rules go into the
    document (Chromium reads font faces only from the document). Temml loads lazily on the
-   first formula, so pages with no math pay zero bytes. */
+   first formula, so pages with no math pay zero bytes.
+
+   A browser can stretch a bracket, a brace or a root only with a maths font. A computer
+   without one downloads Leaf's with Temml, and a formula stays as its source until both
+   are in, so it changes its look and size once. */
+import { resourceAddress } from "./runtime-resource.js";
 import { inBaseLayer } from "../lib/base-layer.js";
 import { setAttrIfChanged } from "./dom-diff.js";
 import { WEBKIT } from "./webkit.js";
@@ -72,6 +77,38 @@ math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
   min-width: 100%;
 }`;
 
+// Every formula's font: Windows' maths font, a Mac's or TeX's, where the computer has
+// one, and otherwise Leaf's. Each goes by the names `local()` takes, which are its full
+// and PostScript names and, in WebKit on Linux, its family. Noto Sans Math is left out
+// because the copies Linux ships can lack what stretches a bracket. The installed fonts
+// are sources of the face rather than names in `font-family`, where Firefox downloads a
+// later face to stretch a bracket even with an earlier font installed. `math` follows
+// for a download that failed.
+const MATH_FACE = "LeafMath";
+const INSTALLED = [
+  "Cambria Math",
+  "STIX Two Math",
+  "STIXTwoMath-Regular",
+  "Latin Modern Math",
+  "LatinModernMath-Regular",
+];
+
+const adoptOnPage = (rules: string) => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(inBaseLayer(rules));
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+};
+
+/** Resolves once formulas have their font, or its download has failed. */
+const mathFontReady = async () => {
+  const sources = INSTALLED.map((name) => `local("${name}")`);
+  // An interactive export leaves the font out where its page holds no formula.
+  const address = resourceAddress(document)("/vendor/stix-two-math.woff2");
+  if (address) sources.push(`url("${address}") format("woff2")`);
+  adoptOnPage(`@font-face { font-family: ${MATH_FACE}; src: ${sources.join(", ")}; }`);
+  await document.fonts.load(`1em ${MATH_FACE}`).catch(() => {});
+};
+
 let loadedTemml: {
   renderer: typeof Temml;
   sheet: CSSStyleSheet;
@@ -87,16 +124,17 @@ export const formulasReady = () => loadedTemml !== null;
 export const loadFormulas = (
   onLoadError?: (err: unknown) => void,
 ): Promise<boolean> => {
-  const ready = (temmlReady ??= import("/vendor/temml.esm.js")
-    .then(({ default: renderer, styles }) => {
+  const ready = (temmlReady ??= Promise.all([
+    import("/vendor/temml.esm.js"),
+    mathFontReady(),
+  ])
+    .then(([{ default: renderer, styles }]) => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(styles + NUMBERS);
+      sheet.replaceSync(`${styles}${NUMBERS}math { font-family: ${MATH_FACE}, math; }`);
       const faces = [...sheet.cssRules]
         .filter((rule) => rule instanceof window.CSSFontFaceRule)
         .map((rule) => rule.cssText);
-      const page = new CSSStyleSheet();
-      page.replaceSync(inBaseLayer([...faces, WRAPPING].join("\n")));
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, page];
+      adoptOnPage([...faces, WRAPPING].join("\n"));
       loadedTemml = { renderer, sheet };
       return true;
     })

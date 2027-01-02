@@ -70,6 +70,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { layerRoot } from "../shared/runtime-resource.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
 import {
@@ -127,13 +128,7 @@ import {
   stageWidgetDescriptors,
 } from "../records/widget-descriptors.js";
 import { warmWidgetModules } from "../records/widget-loader.js";
-import {
-  LIVE_ROOT,
-  PAGE_ROOT,
-  layerRoot,
-  pageUrl,
-  runtimeAtoms,
-} from "../state/context.js";
+import { LIVE_ROOT, PAGE_ROOT, pageUrl, runtimeAtoms } from "../state/context.js";
 import { Clock } from "../state/clock.js";
 import { servedReloadDigest } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";

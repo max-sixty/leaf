@@ -4,6 +4,7 @@
    publication. */
 import { Context, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
+import { offlinePayload, resourceAddress } from "../shared/runtime-resource.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
 
@@ -27,18 +28,6 @@ export type DocumentConfigShape = Readonly<{
   scopedMediaUrl: (href: string) => string;
   offlineState: any;
 }>;
-
-// Where a delivered document's captured layer is addressed. The entry names an
-// immutable address for what the document runs, which a page server shares among
-// revisions that differ only in their document; the registry probe may instead name
-// the mutable page root so startup can detect a newer layer. Empty where nothing
-// declared an entry.
-export const layerRoot = (doc: Document | DocumentFragment | Element) => {
-  const entry: HTMLScriptElement | null = doc.querySelector(
-    "script[data-lf-runtime][data-lf-entry]",
-  );
-  return entry?.dataset.lfEntry?.replace(/leaf\.js$/, "") ?? "";
-};
 
 export function shareUrl(root: string) {
   const url = new URL(root);
@@ -76,22 +65,15 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     doc.body?.getAttribute(name) as Allocations[A] | null;
   const annotationMode: Allocations["data-annotations"] =
     allocation("data-annotations") ?? "overlay";
-  const servedLayerRoot = layerRoot(doc);
-  const offlinePayload = offlineMarker
-    ? JSON.parse(offlineMarker.textContent || "null")
-    : null;
-  const offlineInteractive = offlinePayload !== null;
+  const offline = offlinePayload(doc);
+  const offlineInteractive = offline !== null;
   const pageUrl = (path: string) => new URL(path, pageRoot ?? undefined).href;
+  const addressOf = resourceAddress(doc, offline);
   const runtimeResource = (path: string) => {
-    if (!offlineInteractive)
-      return servedLayerRoot
-        ? new URL(`.${path}`, new URL(servedLayerRoot, doc.baseURI)).href
-        : path;
-    const located = new URL(path, doc.baseURI);
-    const resource = offlinePayload.resources[located.pathname];
-    if (typeof resource !== "string")
+    const address = addressOf(path);
+    if (address === undefined)
       throw new Error(`Leaf's interactive export is missing ${path}`);
-    return resource + located.hash;
+    return address;
   };
   const scopedMediaUrl = (href: string) =>
     offlineInteractive
@@ -110,8 +92,8 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     scopedMediaUrl,
     // No server keeps a copy's time, so it runs on its reader's own clock rather than from
     // the moment it was saved.
-    offlineState: offlinePayload && {
-      ...offlinePayload.state,
+    offlineState: offline && {
+      ...offline.state,
       now: new Date().toISOString(),
     },
   });

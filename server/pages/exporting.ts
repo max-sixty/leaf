@@ -493,6 +493,31 @@ const pageFileFetchScript = (resources: Readonly<Record<string, string>>): strin
   );
 };
 
+/** The maths font Leaf ships for a computer with none (`browser/runtime/shared/formulas.ts`). */
+const MATH_FONT = "/vendor/stix-two-math.woff2";
+
+// A formula's class in HTML, and Markdown's fence and dollars for one. A page that only
+// shows one of these as words carries the font without need, and one whose script builds
+// the class goes without.
+const FORMULA_MARK = /\blanguage-math\b|(?:`{3}|~{3})\s*math\b|\$`/;
+
+/** Whether the page's document, state, data or files write a formula. */
+const holdsFormula = (
+  document: SourceDocument,
+  state: ServedState,
+  resources: ReadonlyMap<string, ServingResource>,
+): boolean =>
+  FORMULA_MARK.test(document.html) ||
+  FORMULA_MARK.test(JSON.stringify(state)) ||
+  [...resources].some(
+    ([path, { data }]) =>
+      path.startsWith("/page/") &&
+      Result.match(decodeUtf8Strict(data), {
+        onFailure: () => false,
+        onSuccess: (text) => FORMULA_MARK.test(text),
+      }),
+  );
+
 const composeOffline = (options: {
   readonly executing: ExecutingArtifact;
   readonly document: SourceDocument;
@@ -517,6 +542,7 @@ const composeOffline = (options: {
     ...executing.resources,
     ...dataResources,
   ]);
+  if (!holdsFormula(document, state, resources)) resources.delete(MATH_FONT);
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {

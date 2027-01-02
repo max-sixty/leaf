@@ -2687,7 +2687,7 @@ function letters(h, reading, plan) {
         mail.length
           ? h.p
               .class("where")
-              .children("Edit any letter’s wording before handing them over.")
+              .children("Edit any letter’s wording before you hand it over.")
           : sent
             ? null
             : h.p

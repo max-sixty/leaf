@@ -372,13 +372,13 @@ const CONTROL_SHAPES: Readonly<
     ],
   ],
   // A tab's face reads its name and its summary as one run across the two passage cells
-  // its module writes them in, which no quote spans, so the anchor names the tab alone.
+  // its module writes them in, and the quote runs over both.
   queue: [
     '<lf-tab id="first" label="Primary" summary="pages"><p>Primary evidence.</p></lf-tab><lf-tab id="second" label="Backup" summary="pages"><p>Backup evidence.</p></lf-tab>',
     "[role=tab] .lf-tab-summary",
     [
-      ["Primary pages", null],
-      ["Backup pages", null],
+      ["Primary pages", "Primary pages"],
+      ["Backup pages", "Backup pages"],
     ],
   ],
 };

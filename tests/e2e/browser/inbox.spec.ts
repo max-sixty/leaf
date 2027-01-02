@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
-import { openPage, tabOnto } from "../harness/waits.ts";
+import { openPage, resized, tabOnto } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 test.use({ watchShifts: false });
@@ -347,6 +347,16 @@ test("the question stays in place as its page is shown in full", async ({
     await page.getByRole("button", { name: press }).click();
     await expect(frame.locator("#dec-backoff")).toBeVisible({ visible: shows });
     await expect.poll(async () => Math.abs((await top()) - stood)).toBeLessThan(2);
+    // The place is the user's own, so the window's new width keeps it.
+    const width = shows ? 1000 : 1280;
+    await resized(page, width, 900);
+    await frame.locator("html").evaluate(async (_, wide) => {
+      const drawn = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      while (innerWidth !== wide) await drawn();
+      await drawn();
+      await drawn();
+    }, width);
+    expect(Math.abs((await top()) - stood)).toBeLessThan(2);
   }
 });
 

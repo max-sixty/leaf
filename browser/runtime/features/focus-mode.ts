@@ -18,7 +18,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { setAttrIfChanged, syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import { isTask } from "../shared/work-status.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
-import { holdPlaceOf } from "../readings/user-place.js";
+import { returnTo } from "../readings/scroll-containers.js";
 import { drawn } from "../records/thread/destination.js";
 import { threadList } from "../records/thread/state.js";
 import { workAtom } from "../records/work/place.js";
@@ -112,18 +112,18 @@ export const focusModeLayer = ({
         const shown = slice === document.body ? null : slice;
         const alone = expanded ? null : shown;
         // The question stays where the user reads it as the page comes up around it and
-        // goes again.
+        // goes again. Their press chose that place in the page, so a later resize keeps
+        // it, as it wouldn't one a hold restores (readings/user-place.js).
         const turned = expanded !== root.hasAttribute("data-lf-focus-expanded");
-        const keep =
-          turned && shown?.hasAttribute("data-lf-focus-slice")
-            ? holdPlaceOf(shown)
-            : null;
+        const held =
+          turned && shown?.hasAttribute("data-lf-focus-slice") ? shown : null;
+        const top = held?.getBoundingClientRect().top ?? 0;
         setAttrIfChanged(root, "data-lf-focus", target);
         setAttrIfChanged(root, "data-lf-focus-expanded", expanded ? "1" : null);
         markSlice(shown);
         markHidden(new Map((alone ? outside(alone) : []).map((el) => [el, "1"])));
         if (alone) reveal(alone, () => true);
-        keep?.();
+        if (held) returnTo(held, "top", top);
         setAttrIfChanged(root, "data-lf-focus-due", null);
       };
       yield* Effect.addFinalizer(() => Effect.sync(() => mark(UNFOCUSED, null)));

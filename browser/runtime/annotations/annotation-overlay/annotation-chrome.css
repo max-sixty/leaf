@@ -461,8 +461,7 @@
      content until placement exhausts the room; every intervening holder can then
      shrink. */
   .lf-margin-preview-list,
-  .lf-margin-thread,
-  .lf-margin-thread-body {
+  .lf-margin-thread {
     display: flex;
     flex-direction: column;
     min-height: 0;

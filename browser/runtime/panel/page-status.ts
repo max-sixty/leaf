@@ -8,8 +8,7 @@
  *
  * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
  * status has told the user in its Model and tells each change through a Command; it
- * draws the mark the tab's tone is read off, whose Mount loads the icon and paints the
- * tab.
+ * draws the mark the tab's tone is read off, whose Mount paints the tab.
  */
 import {
   Atom,
@@ -17,7 +16,6 @@ import {
   Effect,
   Equal,
   Html,
-  HttpClientResponse,
   Mount,
   Schema,
   Stream,
@@ -26,6 +24,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/status-copy.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
+import { leafIconSvg } from "../shared/svg-shapes.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
@@ -33,7 +32,6 @@ import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { startupFailedAtom } from "../readings/presentation.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Errors } from "../transport/errors.js";
-import { ServerClient } from "../transport/server-client.js";
 
 // ---------- status ----------
 // The status with its words (`statusModel`). It is derived where it is read, so a
@@ -61,9 +59,6 @@ export const statusEntryAtom: Atom.Atom<StatusEntry> = Atom.make(computeStatus).
 // off the icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
-//
-// The mark is Leaf's icon.svg, and all the runtime does to it is paint its
-// `lf-tone` parts.
 const tabLink = Object.assign(document.createElement("link"), {
   rel: "icon",
   type: "image/svg+xml",
@@ -71,62 +66,25 @@ const tabLink = Object.assign(document.createElement("link"), {
 });
 tabLink.dataset.lfRuntime = "";
 document.head.append(tabLink);
-// The mark with one color written over it. A style element appended last outranks the
-// file's own rules, the dark-scheme block included, since a media query carries no
-// specificity of its own. So this knows nothing about the icon beyond that class.
-function iconUrl(mark: Element, color: string) {
-  const svg = mark.cloneNode(true) as Element;
-  const style = svg.ownerDocument.createElementNS(
-    "http://www.w3.org/2000/svg",
-    "style",
-  );
-  style.textContent = `.lf-tone { fill: ${color} }`;
-  svg.append(style);
-  return (
-    "data:image/svg+xml," +
-    encodeURIComponent(new XMLSerializer().serializeToString(svg))
-  );
-}
-// Loads the icon once and paints the tab in the color the mark it stands on wears for
-// each tone the view draws on it. A tone drawn before the icon arrives is painted as it
-// does. The href is written only on change: an unchanged reading must not hand the
-// browser its icon again at each clock tick (host/state-feed.js, `TICK_MS`). It has the
-// component read the status it mounted with.
+// Paints the tab in the color the mark it stands on wears for each tone the view draws on
+// it. The href is written only on change: an unchanged reading must not hand the browser
+// its icon again at each clock tick (host/state-feed.js, `TICK_MS`). It has the component
+// read the status it mounted with.
 const Message = UiSchema.TaggedEnum({ Read: {}, Stood: {} });
 const PaintTab = Mount.make(
   "PageStatus.tab",
   { args: { tone: Schema.String } },
   (mark: HTMLElement, _first, changes) =>
-    Effect.gen(function* () {
-      const { http } = yield* ServerClient;
-      const svg = yield* Effect.scoped(
-        http.get(runtimeResource("/icon.svg")).pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap((response) => response.text),
-        ),
-      );
-      const icon = new DOMParser().parseFromString(
-        svg,
-        "image/svg+xml",
-      ).documentElement;
-      yield* Stream.runForEach(changes, () =>
-        Effect.sync(() =>
-          setAttrIfChanged(
-            tabLink,
-            "href",
-            iconUrl(icon, getComputedStyle(mark).backgroundColor),
-          ),
-        ),
-      );
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.gen(function* () {
-          (yield* ServerClient).reportPageError(error, "tab icon failed to load");
-        }),
-      ),
-      Effect.forkScoped,
-      Effect.as(Message.Read()),
-    ),
+    Stream.runForEach(changes, () =>
+      Effect.sync(() => {
+        const icon = leafIconSvg(getComputedStyle(mark).color);
+        setAttrIfChanged(
+          tabLink,
+          "href",
+          `data:image/svg+xml,${encodeURIComponent(icon)}`,
+        );
+      }),
+    ).pipe(Effect.forkScoped, Effect.as(Message.Read())),
 );
 
 // What the page's status stands at once it has stood long enough to be news, which most

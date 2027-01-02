@@ -174,7 +174,7 @@ const Props = Schema.Struct({
   value: Schema.optional(InputReading<Recording>()),
 });
 type Props = typeof Props.Type;
-const idOf = (props: Props) => props.id ?? props.attrs?.id ?? "";
+const idOf = (props: Props) => props.id ?? props.attrs.id ?? "";
 const NO_CHILDREN: readonly SourceNode[] = [];
 const recordingOf = (props: Props) =>
   props.value?.value
@@ -1414,14 +1414,14 @@ export const Trace = Html.component({
       model.image,
       model.canvas,
     ]);
-    const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
+    const label = props.attrs["aria-label"]?.trim() || props.attrs.label?.trim();
     return renderHost(h, (root) =>
       root
         .attrs(
           label
             ? {
                 "aria-label": label,
-                ...(!props.attrs?.role && { role: "region" as const }),
+                ...(!props.attrs.role && { role: "region" as const }),
               }
             : {},
         )

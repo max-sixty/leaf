@@ -1041,10 +1041,11 @@ describe("render/check end-to-end (real browsers)", () => {
                   },
                 },
               };
+              reg["lf-output-proof"].content = "markup";
               reg["lf-output-proof"].outputs = { count: { contract: "count" } };
               reg["lf-output-proof"].attributes.properties.output = { type: "string" };
               reg["lf-output-proof"].example =
-                `<lf-output-proof id="proof" output='${JSON.stringify(value)}'>Output example.</lf-output-proof>`;
+                `<lf-group id="ask" label="Is it so?"><lf-output-proof id="proof" output='${JSON.stringify(value)}'>Output example.</lf-output-proof></lf-group>`;
               yield* fs.writeFileString(regPath, JSON.stringify(reg, null, 2));
             });
 

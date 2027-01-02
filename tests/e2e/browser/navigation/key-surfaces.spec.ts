@@ -108,14 +108,13 @@ test("a coarse pointer keeps useful status without keyboard hints", async ({
   await expect(press.locator("kbd")).toHaveCount(0);
   await expect(badge).toHaveCount(0);
 
-  // Tapping a text input on a phone clears the field-end control until focus leaves it.
+  // The control stands while the caret is in a field of the page.
   const addOption = page.locator("#live-question leaf-text");
   await addOption.tap();
   await expect(addOption).toBeFocused();
-  await expect(press).toHaveCount(0);
-  await page.locator("h1").tap();
   await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
   await expect(press.locator("kbd")).toHaveCount(0);
+  await page.locator("h1").tap();
 
   // The page is still whole underneath: hints still find what the page shows.
   await page.keyboard.press("s");

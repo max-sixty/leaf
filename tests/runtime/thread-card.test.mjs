@@ -39,12 +39,6 @@ const boot = useBoot();
 const { mountChrome } = boot;
 const { mountCard, serveThreads } = seatedThreads(boot);
 
-// The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
-const cardCommands = {
-  reply: { actions: {} },
-  reaction: { actions: {} },
-  resolution: {},
-};
 // The user's comment `text` opening the thread `id` about the element `section` names.
 const opening = (id, section, text = "Why this?") => ({
   id,
@@ -65,7 +59,7 @@ test("a thread card keeps the user on its resolution control as the thread resol
   const [thread] = serveThreads("card-settle", [
     { messages: [opening("settle", "card-settle")] },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   try {
     await turns();
     const button = card.host.querySelector(".lf-resolve");
@@ -102,7 +96,7 @@ test("a thread card names its thread by the opening of its name, not its whole f
     const [thread] = serveThreads("card-name", [
       { messages: [opening("named", "card-name", words)], ...fields },
     ]);
-    const card = mountCard(thread.id, cardCommands);
+    const card = mountCard(thread.id);
     try {
       await turns();
       const node = card.host.querySelector(".lf-page-thread");
@@ -127,7 +121,7 @@ test("a thread card's quote follows a renamed heading once placement places it a
   const [thread] = serveThreads("quoted-part", [
     { messages: [opening("renamed", "quoted-part")] },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   const label = () => card.host.querySelector(".lf-quote-label")?.textContent ?? "";
   try {
     await turns();
@@ -153,7 +147,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
       anchor: { element: "quoted-words", quote: "Alpha" },
     },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   const status = () => card.host.querySelector(".lf-anchor-status")?.textContent ?? "";
   try {
     placeAgain();
@@ -204,7 +198,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
       ],
     },
   ]);
-  let card = mountCard(thread.id, cardCommands);
+  let card = mountCard(thread.id);
   const toggle = () => card.host.querySelector('[data-lf-summary-toggle="s1"]');
   const open = () => toggle().getAttribute("aria-expanded") === "true";
   const covered = () => card.host.querySelector('[data-lf-message="f2"]');
@@ -219,7 +213,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     assert.equal(document.activeElement, toggle(), "the press lands on the toggle");
     // The thread's next card shows the fold as the user left it.
     card.end();
-    card = mountCard(thread.id, cardCommands);
+    card = mountCard(thread.id);
     await turns();
     assert.equal(open(), true);
     toggle().click();
@@ -243,14 +237,6 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     document.body.replaceChildren();
   }
 });
-
-const previewCommands = {
-  reply: { actions: {} },
-  reaction: { actions: {} },
-  resolution: {},
-  openThread() {},
-  showTask() {},
-};
 
 // The opening a card records and the reading that puts its thread in the card, as the
 // thread's destinations do where a card can stand (records/thread/destination.js).
@@ -332,7 +318,7 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   const [thread] = serveThreads("card-rewrite", [
     { messages: [opening("rewritten", "card-rewrite", "Original words")] },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   try {
     await turns();
     void openRewriteAt(
@@ -382,7 +368,6 @@ test("a thread preview mounts with nothing shown and no keys before any conversa
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: () => null,
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -414,7 +399,6 @@ test("the card's selection tracks open, switch without transient null, canonical
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: () => control,
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -503,7 +487,6 @@ test("what the card shows follows it as it opens, hangs from another control and
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: (get) => get(controlAtom.atom),
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -561,7 +544,6 @@ test("a card opened again as the last one fades stands live once shown, beside i
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: (get) => get(controlAtom.atom),
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},

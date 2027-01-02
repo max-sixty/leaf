@@ -180,7 +180,7 @@
  * something to go back to. The row's end shows the presses standing there: external
  * actions as clickable controls (`data-lf-control`), with key caps where keys apply,
  * `Comment…`/`Reply…` with `c` while `c` enters the field (`pressReading`), and under a
- * finger `Comment…` alone after the status. The menu's rows carry every other key and `?`
+ * finger or with quick keyboard shortcuts off `Comment…` alone after the status. The menu's rows carry every other key and `?`
  * opens the full reference, which the user chose over a hint or two in the line over the
  * field, to keep the panel quietest. A row shows its key only where it runs from where
  * focus stands, as the row's end does, so no row shows one while the user types in the
@@ -268,7 +268,7 @@ import {
 import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -596,7 +596,7 @@ const panelCore = Effect.gen(function* () {
         panel.expandRow();
         nav.clearPanelRow();
       } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
-      if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();
+      if (panel.top(read)?.thread && isWithin(node, boxElement(read))) nav.closePanel();
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
@@ -650,7 +650,8 @@ const panelCore = Effect.gen(function* () {
     // leaves the user where they are, such as in a half-typed reply.
     const keepFocus = (event: MouseEvent) => {
       const pressed = event.target instanceof Node ? event.target : null;
-      if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
+      if (!isWithin(closestAcross(pressed, PRESS_FOCUSES), host))
+        event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     const standing = box.standBox(at);
@@ -695,7 +696,7 @@ const panelCore = Effect.gen(function* () {
         const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
-        void keep?.(
+        keep?.(
           () => (panel.peek().opening === drawnOpening ? shownView() : null),
           () =>
             leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")

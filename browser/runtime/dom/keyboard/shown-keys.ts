@@ -10,6 +10,7 @@
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { runtimeAtoms } from "../../state/context.js";
+import { heldInPress } from "../press.js";
 import {
   advertisesKeys,
   ariaKeys,
@@ -58,11 +59,13 @@ export const Keyboard = UiAtom.share(keyboard, { name: "Keyboard" });
 // A script can end a mode and move the user twice, and Effect UI draws what is pending
 // before a view hears each move, so what shows the keys follows the reading a script
 // leaves and none of the ones between.
-const shown = Atom.make((get) => {
+const settled = Atom.make((get) => {
   get.subscribe(keyboard, () => queueMicrotask(() => get.setSelf(get.once(keyboard))));
   return get.once(keyboard);
 });
-/** The keyboard's reading as the last script left it, for what shows the keys. */
+const shown = heldInPress(settled);
+/** The keyboard's reading as the last script left it, or as a press under way found it,
+ *  for what shows the keys. */
 export const keyReading = (get: AtomRead) => get(shown);
 
 /** Whether a binding of `current` reaches an element: one an `around` scope takes reaches
@@ -180,10 +183,11 @@ export const AdvertisesKeys = UiAtom.share(
   Atom.make((get) => advertisesKeys(get)),
   { name: "AdvertisesKeys" },
 );
-/** Whether the user points with a finger. */
-export const UnderFinger = UiAtom.share(
-  Atom.make((get) => underFinger(get)),
-  { name: "UnderFinger" },
+/** Whether a field names what it takes by its word alone, as to a finger or with quick
+ *  keyboard shortcuts off, since no letter enters it. */
+export const NamesByWord = UiAtom.share(
+  Atom.make((get) => underFinger(get) || !get(quickShortcutsAtom)),
+  { name: "NamesByWord" },
 );
 
 /** The keys a scope's elements show. `scope` names the scope on the element its commands

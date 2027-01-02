@@ -3140,6 +3140,28 @@ test("a table in a note keeps its words whole and a long note stays within a pho
   expect(await rootOverflow(page)).toBe(0);
 });
 
+test("a printed note covers none of its file's lines", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "A note on paper",
+      `<lf-diff id="patch"><pre>${singleLineFiles("app.py")}</pre>` +
+        '<lf-diff-note id="note" file="app.py" side="new" at="1">Explain it.</lf-diff-note></lf-diff>',
+    ),
+  );
+  await openPage(page, served.url);
+  await waitDiffsRendered(page, 1);
+  await page.emulateMedia({ media: "print" });
+  const covered = await page.locator("lf-diff [data-line]").evaluateAll(
+    (lines) =>
+      lines.filter((line) => {
+        const { left, top, width, height } = line.getBoundingClientRect();
+        const over = document.elementFromPoint(left + width / 2, top + height / 2);
+        return over?.closest(".lf-code-note");
+      }).length,
+  );
+  expect(covered).toBe(0);
+});
+
 test("author notes follow source lines and survive a source refresh", async ({
   isolatedSession,
   page,

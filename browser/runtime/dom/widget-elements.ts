@@ -192,6 +192,18 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
   return { ready, pending };
 }
 
+/** Reveals `el`, then runs `go` while `intent` holds: at once, or where something has yet
+ *  to draw what the reveal opened, once it has. */
+export function revealThen(el: Element | null, intent: () => boolean, go: () => void) {
+  const { ready, pending } = reveal(el, intent);
+  const act = () => {
+    if (intent()) go();
+  };
+  if (pending) void ready.then(act, () => {});
+  else act();
+  return ready;
+}
+
 // A container that takes a gesture on its whole box has to tell one aimed at itself from
 // one aimed at what it holds or what holds it. This is the second: the nearest thing
 // between `node` and `container` that has a use for the gesture, else a press around the
@@ -353,7 +365,7 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // A drag that ends on a control is that selection's mouseup, not a press: the
 // user was reaching for the words, and a control whose label is one of the
 // page's own words is exactly where they reach. Here rather than in each widget,
-// because `offerAttributes` is what made the thing pressable — the same reason the
+// because `controlAttributes` is what made the thing pressable — the same reason the
 // markers live there. A keyboard activation (detail 0) is never a drag.
 //
 // The question is whether *this* click's mouseup is where the selection stopped, so

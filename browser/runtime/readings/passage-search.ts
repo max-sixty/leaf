@@ -17,29 +17,44 @@ import {
 } from "../shared/shadow-tree.js";
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/text-format.js";
-import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import { spanIn, wholePage } from "./passages.js";
 import type { PageReading, Segment } from "./passages.js";
-import { EDGE, neighborhood, spanOf, unparted } from "./segment-text.js";
+import { copiesOf } from "./quote-search.js";
+import { firstPassing, neighborhood, spanOf, unparted } from "./segment-text.js";
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-// Search finds a word however its letters are written, as the browser's own find does:
-// in either case, in full or half width, and with or without its accents or vowel
-// points. The collator says which marks only accent a letter, since a Hindi vowel sign
-// is a letter of its own. A kana's voicing mark makes another letter, which only the
-// Japanese reader's find, and no collator, says.
-const letters = new Intl.Collator("und", { sensitivity: "base" });
+// Search finds a word however its letters are written, as the browser's own find does.
+// The platform's collator says which letters are one: in either case, in full or half
+// width, with or without accents or vowel points, and in any script's digits. It also
+// says which characters are no letter at all, such as the tatweel that stretches an
+// Arabic word or a soft hyphen, while a Hindi vowel sign is a letter of its own. Its
+// `usage: "search"` is made for whole words: asked of one letter, it reads 국 as 구 and,
+// in Safari, a Thai vowel as nothing. The collator reads a small, voiced or katakana kana
+// as the plain one, which no reader's find does for all three, so kana stay as written.
+// It reads in English for everyone: "und" means the browser's own language, and Korean's
+// order takes thousands of Chinese characters for one letter.
+const letters = new Intl.Collator("en", { sensitivity: "base" });
+const KANA = /[\p{sc=Hira}\p{sc=Kana}\u3099\u309a]/u;
+// The first letter met of each that the collator reads as one, in its order, and ""
+// for what is no letter. ASCII comes first, since `foldLetters` takes it as it is.
+const met = [""];
+function firstMet(letter: string) {
+  const at = firstPassing(met, (other) => letters.compare(other, letter) >= 0);
+  const other = met[at];
+  if (other !== undefined && !letters.compare(other, letter)) return other;
+  met.splice(at, 0, letter);
+  return letter;
+}
+for (let code = 32; code < 127; code++) firstMet(String.fromCharCode(code));
 const MARKED = /\P{ASCII}\p{M}*|\p{ASCII}\p{M}+/gu;
 const folds = new Map<string, string>();
 function foldLetter(written: string) {
   let folded = folds.get(written);
   if (folded === undefined) {
-    folded = written
-      .normalize("NFKD")
-      .replace(/(?![\u3099\u309a])\p{M}/gu, (mark) =>
-        letters.compare("a", `a${mark}`) ? mark : "",
-      )
+    // Lowercase first, so that ẞ is read as ß, whose capitals are SS.
+    folded = Array.from(written.toLowerCase().normalize("NFKD"), (letter) =>
+      KANA.test(letter) ? letter : firstMet(letter),
+    )
+      .join("")
       .normalize("NFC")
       .toUpperCase();
     folds.set(written, folded);
@@ -47,7 +62,7 @@ function foldLetter(written: string) {
   return folded;
 }
 
-type Folded = { text: string; places: number[] };
+type Folded = { raw: string; places: number[] };
 // Words as search compares them, and where the letter behind each character starts.
 function foldLetters(raw: string): Folded {
   const places: number[] = [];
@@ -65,7 +80,7 @@ function foldLetters(raw: string): Folded {
     read = index + written.length;
   }
   plain(raw.length);
-  return { text: parts.join(""), places };
+  return { raw: parts.join(""), places };
 }
 const foldedReadings = new WeakMap<PageReading, Folded>();
 function foldReading(reading: PageReading) {
@@ -181,37 +196,24 @@ function searchableWords() {
 // (quote-search.js), and no match crossing a wall — so choosing a result
 // produces exactly the kind of segments capture and resolution use.
 function findText(text: PageReading, query: string): Segment[][] {
-  const words = foldLetters(query).text.split(COLLAPSE).filter(Boolean);
-  if (!words.length) return [];
   const found: Segment[][] = [];
-  // A gap is whitespace and edges in any order, as one character class: a nested
-  // quantifier such as `(?:[ws]+|edge)+` tries every split of a whitespace run, so a
-  // word followed by a long run, and not by the next word, takes time exponential in
-  // the run's length.
-  const pattern = new RegExp(
-    words
-      .map((w) => [...w].map(escape).join(`${EDGE}*`))
-      .join(`[${COLLAPSE_CHARS}${EDGE}]+`),
-    "gu",
-  );
   const searchable = searchableWords();
-  const { text: folded, places } = foldReading(text);
-  for (let match; (match = pattern.exec(folded));) {
-    const from = places[match.index] as number;
+  const folded = foldReading(text);
+  const { places } = folded;
+  let past = 0;
+  for (const copy of copiesOf(folded, foldLetters(query).raw)) {
+    // A copy overlapping a match found is passed over, and one overlapping a match
+    // rejected is not.
+    if (copy.from < past) continue;
+    const from = places[copy.from] as number;
     // A letter written as several, or with marks after it, is found whole.
-    let end = match.index + match[0].length;
+    let end = copy.to;
     while (places[end] === places[end - 1]) end++;
     const to = places[end] ?? text.raw.length;
     const segments = spanOf(text, from, to);
-    if (unparted(text, from, to) && segments.every(searchable)) {
-      pattern.lastIndex = end;
-      found.push(segments);
-      // A rejected match must not consume the beginning of a reachable one.
-    } else {
-      const start = folded.slice(match.index, match.index + 2);
-      const point = start[Symbol.iterator]().next();
-      if (!point.done) pattern.lastIndex = match.index + point.value.length;
-    }
+    if (!unparted(text, from, to) || !segments.every(searchable)) continue;
+    past = end;
+    found.push(segments);
   }
   return found;
 }

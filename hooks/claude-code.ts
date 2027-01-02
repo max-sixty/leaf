@@ -94,8 +94,8 @@
  * to any other file, Leaf's server included, leaves the instance and its follower
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
- * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
- * registrations keep the watch between turns, the one launch Claude Code makes itself.
+ * It neither watches nor wakes the session: `hooks.json`'s background Stop, prompt and
+ * resume registrations keep the watch between turns, the one launch Claude Code makes itself.
  * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
  * broken launcher fails the module's own hooks at the same events, which pause Leaf.
  * A watch here would wake with a prompt, which

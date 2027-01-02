@@ -20,6 +20,7 @@ interface LivePageListing {
       readonly kind: "working" | "background" | "awaiting_user";
       readonly since: string | null;
     } | null;
+    readonly turn_ended?: string | null;
   };
   readonly questions: readonly { readonly id: string }[];
   readonly unread_threads: readonly { readonly last_unread: string }[];
@@ -107,6 +108,13 @@ export function sessionStep(pages: readonly LivePageListing[]) {
   const steps = pages.flatMap((page) => page.activity.step ?? []);
   return steps.find(({ kind }) => kind === "awaiting_user") ?? steps[0] ?? null;
 }
+
+/** When the last turn of the session holding `pages` ended, where its harness shows it
+ *  doing nothing since, or null. */
+export const idleSince = (pages: readonly LivePageListing[]): string | null =>
+  sessionStep(pages) === null
+    ? (pages.find((page) => page.activity.turn_ended)?.activity.turn_ended ?? null)
+    : null;
 
 /** The session holding a page, or null where none does. */
 export const holder = (page: LivePageListing): string | null =>

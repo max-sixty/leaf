@@ -167,6 +167,8 @@ import {
   agentOrder,
   agentGoals,
   agentReason,
+  atStake,
+  LEFT_BEHIND,
   buildRailSections,
   dedupedUnreadThreads,
   entryPlaceParts,
@@ -974,10 +976,14 @@ type RowLines = {
   readonly subtitle: RowSubtitle | null;
   readonly ts: string | null;
   readonly changes?: FleetSession["changes"];
+  /** What ending the session would leave (`atStake`), on a finished session's row. */
+  readonly stake?: string | null;
+  readonly idle?: boolean | undefined;
 };
 
 /** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
- *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
+ *  session has changed that hasn't landed (`changes`), or its age where that is nothing or
+ *  the session is idle, or what ending the session would leave (`stake`).
  *  A page's row beneath its session's (`beneath`) draws no mark and is one line, whose
  *  subtitle, what the user asked of the page, stands after its title. How many lines a
  *  row has goes by its place alone, so nothing a row comes to say moves the rows under
@@ -991,9 +997,11 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
     subtitle,
     ts,
     changes = [],
+    stake = null,
+    idle = false,
   } = row;
   const age = liveAge(h, ts);
-  const open = changes.filter(({ landed }) => !landed);
+  const open = changes.filter(({ state }) => state !== "landed");
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
   const words =
@@ -1022,11 +1030,15 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
           .class("lf-fleet-row-sub")
           .children(
             words,
-            added > 0 || removed > 0
-              ? h.span.class("lf-fleet-sub-end").children(lineCounts(h, added, removed))
-              : subtitle?.dated
-                ? null
-                : age?.attr("class", "lf-fleet-sub-end"),
+            stake
+              ? h.span.class("lf-fleet-sub-end lf-fleet-stake").children(stake)
+              : !idle && (added > 0 || removed > 0)
+                ? h.span
+                    .class("lf-fleet-sub-end")
+                    .children(lineCounts(h, added, removed))
+                : subtitle?.dated
+                  ? null
+                  : age?.attr("class", "lf-fleet-sub-end"),
           ),
   ];
 }
@@ -1066,6 +1078,10 @@ function menuHead(
               h.span
                 .attr("data-lf-voice", standing.voice)
                 .children(
+                  standing.idle
+                    ? h.span.attr("data-lf-voice", "leaf").children("Idle")
+                    : null,
+                  standing.idle ? " · " : null,
                   standing.text,
                   standing.dated ? [" ", liveAge(h, standing.ts)] : null,
                 ),
@@ -1079,7 +1095,7 @@ function menuHead(
  *  directory where HEAD is detached. */
 function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
   const listed = changes.filter(
-    ({ added, removed, landed }) => landed || added > 0 || removed > 0,
+    ({ added, removed, state }) => state !== "unchanged" || added > 0 || removed > 0,
   );
   if (listed.length === 0) return null;
   const several = new Set(listed.map(({ repository }) => repository)).size > 1;
@@ -1089,7 +1105,7 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
     .attr("role", "list")
     .attr("aria-label", "Changes")
     .children(
-      listed.map(({ path, repository, branch, added, removed, landed }) => {
+      listed.map(({ path, repository, branch, added, removed, state }) => {
         const own = branch ?? path?.split("/").at(-1) ?? "";
         const name = several ? `${repository} · ${own}` : own;
         return h.div
@@ -1100,9 +1116,17 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
               .class("lf-fleet-pop-change-name")
               .onMount(TitleWhereCut({}))
               .children(name),
-            landed
+            state === "landed"
               ? h.span.class("lf-fleet-landed").children("landed")
-              : lineCounts(h, added, removed),
+              : state === "unchanged"
+                ? lineCounts(h, added, removed)
+                : h.span
+                    .class("lf-fleet-landed")
+                    .children(
+                      LEFT_BEHIND[state].toLowerCase(),
+                      " ",
+                      h.span.children(lineCounts(h, added, removed)),
+                    ),
           );
       }),
     );
@@ -1284,7 +1308,7 @@ function drawRow(
     readonly page: FleetPage;
     readonly attention: boolean;
     readonly held: boolean | undefined;
-    /** What the tooltip says under the row's title, before its age. */
+    /** What the tooltip says under the row's title, before its stake and age. */
     readonly says: string;
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
@@ -1294,9 +1318,10 @@ function drawRow(
   },
   { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, ends, page, attention, held, says } = row;
+  const { lines, place, unparks, ends, page, attention, held } = row;
   const { meta, standing, items, acts } = row;
-  const { title, changes = [] } = lines;
+  const { title, changes = [], stake } = lines;
+  const says = [row.says, stake].filter(Boolean).join(" · ");
   // Whether the row stands for a page rather than a session of several.
   const own = place !== "session";
   const active = own && selectedKey === key;
@@ -1386,9 +1411,16 @@ const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
   );
 
 /** What the session holding the entry has changed, as the machine's list says of the id
- *  its pages' listings name, since they name no harness. */
-const changesOf = (entry: RailEntry, running: readonly FleetSession[]) =>
-  running.find(({ session }) => session === entry.session)?.changes ?? [];
+ *  its pages' listings name, since they name no harness, and what of it ending the session
+ *  would leave, where it has finished. */
+function changesOf(
+  entry: RailEntry,
+  running: readonly FleetSession[],
+  finished = false,
+) {
+  const listed = running.find(({ session }) => session === entry.session);
+  return { changes: listed?.changes ?? [], stake: finished ? atStake(listed) : null };
+}
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row, which says
@@ -1423,7 +1455,10 @@ function renderPageRow(
           asked ??
           (entry ? rowSubtitle(entry.entry, group, entry.options.reason) : null),
         ts: request?.asked ?? entry?.entry.standing.ts ?? null,
-        changes: entry ? changesOf(entry.entry, options.running) : [],
+        idle: entry?.entry.standing.idle,
+        ...(entry
+          ? changesOf(entry.entry, options.running, entry.options.finished)
+          : undefined),
       },
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
@@ -1480,7 +1515,8 @@ function renderSession(
             ? requestLine(ending, "End requested")
             : rowSubtitle(entry, options.group, options.reason),
           ts: ending?.asked ?? standing.ts,
-          changes: changesOf(entry, options.running),
+          idle: standing.idle,
+          ...changesOf(entry, options.running, options.finished),
         },
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,

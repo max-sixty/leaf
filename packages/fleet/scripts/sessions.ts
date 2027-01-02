@@ -51,7 +51,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DataFleetSessions } from "../registry.js";
 import { dropRows, sessionsWithRows } from "./lib/answers.ts";
-import { Changes, type Place, placeKey } from "./lib/changes.ts";
+import { type Change, Changes, type Place, placeKey } from "./lib/changes.ts";
 import {
   canonical,
   expandHome,
@@ -302,6 +302,20 @@ function placesOf(cwd: string | null, named: Named | undefined): readonly Place[
   }
 }
 
+/** Whether files that ending a session could lose stand where Git can't read them: in a
+ *  worktree of its `places`, or in a `cwd` outside every repository. */
+const unreadable = (
+  cwd: string | null,
+  places: readonly Place[],
+  found: ReadonlyMap<string, Change>,
+  named: Named | undefined,
+): boolean =>
+  places.some(
+    (place) =>
+      !place.branch && isDirectory(place.directory) && !found.has(placeKey(place)),
+  ) ||
+  (!named && places.length === 0 && cwd !== null && isDirectory(cwd));
+
 /** Keep the Fleet page at `page`'s list of sessions until a later watcher takes over,
  *  calling `pause` between readings. */
 export async function watch(
@@ -349,6 +363,12 @@ export async function watch(
         changes: where
           .get(session.session)!
           .flatMap((place) => found.get(placeKey(place)) ?? []),
+        unreadable: unreadable(
+          session.cwd,
+          where.get(session.session)!,
+          found,
+          named.get(session.session),
+        ),
       })),
       models,
     };

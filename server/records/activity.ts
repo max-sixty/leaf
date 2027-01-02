@@ -825,6 +825,7 @@ export const canonicalActivity = (
     next_transition_at:
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
+    turn_ended: turn.ended !== null ? DateTime.formatIsoOffset(turn.ended) : null,
     refused: unanswered.length > 0 ? present.held!.call : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,

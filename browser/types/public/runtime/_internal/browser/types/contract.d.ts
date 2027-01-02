@@ -146,6 +146,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -163,6 +164,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -180,6 +182,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -197,6 +200,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
 };
 export type ServedActivity = {
@@ -215,6 +219,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -237,6 +242,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -259,6 +265,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -281,6 +288,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;

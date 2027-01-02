@@ -125,13 +125,13 @@ function hasLanded(
 }
 
 /** The lines `head`, and the files of the worktree at `path` where there is one, add and
- *  remove since `head` left `trunk`, and whether they have landed there. */
+ *  remove since `head` left `trunk`, and how far they have got. */
 function measured(
   path: string | null,
   directory: string,
   trunk: string,
   head: string,
-): Pick<Change, "added" | "removed" | "landed"> {
+): Pick<Change, "added" | "removed" | "state"> {
   const base = git(directory, "merge-base", trunk, head).trim();
   let added = 0;
   let removed = 0;
@@ -167,11 +167,16 @@ function measured(
         );
     }
   }
-  return {
-    added,
-    removed,
-    landed: !uncommitted && head !== base && hasLanded(directory, base, trunk, head),
-  };
+  const state = uncommitted
+    ? "uncommitted"
+    : head === base
+      ? "unchanged"
+      : hasLanded(directory, base, trunk, head)
+        ? "landed"
+        : git(directory, "rev-list", "-n1", head, "--not", "--remotes=origin")
+          ? "unpushed"
+          : "pushed";
+  return { added, removed, state };
 }
 
 /** The commits of the default branch and of a place's own branch on `origin`. */
@@ -200,7 +205,7 @@ export class Changes {
       const last = this.readings.get(key);
       kept.set(
         key,
-        // A branch's reading rests on its refs alone.
+        // A branch's reading rests on its refs alone, and a push moves a worktree's.
         last && (place.branch || !acted.has(key)) && this.stands(last, place)
           ? last
           : this.reading(place),
@@ -212,8 +217,8 @@ export class Changes {
     );
   }
 
-  private stands({ repository, refs }: Reading, { branch }: Place): boolean {
-    const [trunk, own] = this.refs(repository, branch);
+  private stands({ repository, refs, change }: Reading, { branch }: Place): boolean {
+    const [trunk, own] = this.refs(repository, branch ?? change?.branch ?? null);
     return trunk === refs[0] && own === refs[1];
   }
 
@@ -259,7 +264,7 @@ export class Changes {
         repository = shared;
         head = commit;
         name = ref === "HEAD" ? null : ref.replace(/^refs\/heads\//, "");
-        refs = this.refs(repository, null);
+        refs = this.refs(repository, name);
       }
       const [trunk] = refs;
       if (trunk && head) {

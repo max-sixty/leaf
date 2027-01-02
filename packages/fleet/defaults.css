@@ -1382,6 +1382,10 @@ lf-fleet .lf-fleet-sub-end {
   transition: opacity var(--lf-motion-disclosure);
 }
 
+lf-fleet .lf-fleet-stake {
+  color: var(--lf-warn-ink);
+}
+
 lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-rail-head,
 lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-ribbon {
   padding-inline-start: calc(2.75rem + var(--lf-sp-2));

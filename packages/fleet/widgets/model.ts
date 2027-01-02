@@ -15,7 +15,10 @@
  * holds (`sessionWorkStatus`). A page says what the agent has in hand there or what has
  * stalled there (`pageWorkStatus`), beside its questions and threads, and nothing of its
  * session: a finished page of a busy session shows no ring. Where a session holds one
- * page, their one row says both.
+ * page, their one row says both. The halo is the harness's word that the session works: an
+ * agent can say it has something in hand and end its turn, to wait for a test run or
+ * because it stopped, so that row keeps the agent's words beside the mark of an idle
+ * session (`idleSince`).
  *
  * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
  * 2026): the listing settles an entry's band. Needs attention holds the entries that need
@@ -122,6 +125,7 @@ import {
   type Finished,
   bySession,
   holder,
+  idleSince,
   promptTitle,
   sessionStep,
   sessionWaiting,
@@ -156,13 +160,15 @@ export type StatusMark =
 
 /** Where a page or session stands, in words, and whose words they are. `ts` is since
  *  when, or null where nothing dates it, and `dated` words read with that age after
- *  them, as "Claude went quiet 20m ago". */
+ *  them, as "Claude went quiet 20m ago". `idle` is whether the harness shows the session
+ *  idle, since `ts`, though its agent still says it is at work. */
 export type WorkStatus = Readonly<{
   mark: StatusMark;
   text: string;
   voice: "agent" | "leaf";
   dated: boolean;
   ts: string | null;
+  idle?: boolean;
 }>;
 
 export type FleetPage = ServedLivePage &
@@ -379,7 +385,8 @@ const lastMoved = ({ ts }: Pick<WorkStatus, "ts">) => (ts ? Date.parse(ts) : 0);
 /** Where the session holding `pages` stands, `step` being what its harness shows it doing:
  *  at a question in its agent's window, else its newest stall on any page, else its
  *  newest work, where what the agent says of an item comes before Leaf's word that it
- *  works, and else whether it awaits the user. A page no session holds says so. */
+ *  works, marked as work only while its harness shows it working, and else whether it
+ *  awaits the user. A page no session holds says so. */
 function sessionWorkStatus(
   pages: readonly [FleetPage, ...FleetPage[]],
   step: ReturnType<typeof sessionStep>,
@@ -404,7 +411,14 @@ function sessionWorkStatus(
   const working = at("running");
   if (step) working.push(leafSaid("running", "Working", step.since));
   const [work] = working;
-  if (work) return working.find(({ voice }) => voice === "agent") ?? work;
+  if (work) {
+    const said = working.find(({ voice }) => voice === "agent") ?? work;
+    const idle = idleSince(pages);
+    if (idle === null) return said;
+    return said.voice === "agent"
+      ? { ...said, mark: "idle", ts: idle, idle: true }
+      : leafSaid("idle", "Idle", idle);
+  }
   if (pages.some((page) => page.questions.length > 0)) {
     return leafSaid("waiting_me", agent ? `${agent} awaits` : "Waiting on me", ts);
   }
@@ -1245,7 +1259,8 @@ export function rowSubtitle(
   if (reason !== null) {
     return { text: reason, voice: "agent", tone: "default", dated: false };
   }
-  if (mark === "running") return { text, voice, tone: "default", dated };
+  if (mark === "running" || standing.idle)
+    return { text, voice, tone: "default", dated };
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text
@@ -1267,16 +1282,35 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** What an entry's tooltip says of where its session works, and on what while its ring
- *  turns, which it can where the harness shows the session waiting, as while agents it
- *  started work on. */
+/** What ending a session would leave of a worktree or branch, by how far its work has got,
+ *  the work nearest to being lost first. */
+export const LEFT_BEHIND = {
+  uncommitted: "Not committed",
+  unpushed: "Not pushed",
+  pushed: "Not merged",
+} as const;
+
+/** What ending a finished session would leave, as its row says it, or null where nothing
+ *  would be: its work nearest to being lost, or that Fleet can't tell, as for a session
+ *  its harness doesn't list. */
+export function atStake(session: FleetSession | undefined): string | null {
+  const states = new Set<string>(session?.changes.map(({ state }) => state));
+  const [left] = Object.entries(LEFT_BEHIND).filter(([state]) => states.has(state));
+  if (left) return left[1];
+  return session === undefined || session.unreadable ? "Changes unknown" : null;
+}
+
+/** What an entry's tooltip says of where its session works, and on what while its agent
+ *  says it is at work, with the harness's word where that is otherwise. */
 export const entryPlaceParts = ({
   standing,
   pages: [page],
 }: Pick<RailEntry, "standing" | "pages">): readonly string[] =>
   standing.mark === "running"
     ? [...pageMetaParts(page), standing.text]
-    : pageMetaParts(page);
+    : standing.idle
+      ? [...pageMetaParts(page), standing.text, "Idle"]
+      : pageMetaParts(page);
 
 /** The line a page's row's tooltip adds to its title: what waits on the user there, after
  *  where its session works on the row that stands for its session (`entry`). The view

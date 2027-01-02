@@ -25,7 +25,7 @@
    root. */
 
 import { createStateAtom } from "../base/state-atom.js";
-import { sizeObserver } from "../lib/frame-pass.js";
+import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
   glideGoal,
@@ -181,11 +181,14 @@ document.addEventListener(
   ({ target }) => {
     const box = eventScroller(target);
     if (!box) return;
-    if (skipped(box)) return;
-    scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1);
-    if (scrollKeyLast) keyScrolled.add(box);
-    else keyScrolled.delete(box);
-    if (readerScrolls(box)) steered.set(++choices);
+    // After the event, as arrivals.js hears a scroll (`hearScrollsIn`).
+    nextRender(() => {
+      if (skipped(box)) return;
+      scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1);
+      if (scrollKeyLast) keyScrolled.add(box);
+      else keyScrolled.delete(box);
+      if (readerScrolls(box)) steered.set(++choices);
+    });
   },
   {
     capture: true,

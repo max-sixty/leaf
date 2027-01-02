@@ -1011,9 +1011,13 @@ Once a layout runs while WebKit sends a box's `scroll` event, as one does where 
 reads `scrollTop`, WebKit holds nothing in that box still again: whatever grows above the
 reader moves the page under them. A comment in WebKit's own source says so
 ([`adjustScrollPositionForAnchoring`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/scrolling/ScrollAnchoringController.cpp)).
-Leaf's own listeners read layout so on every page, and a page's script can. Recheck on a
-plain page: add `addEventListener("scroll", () => scrollY)`, scroll with the wheel past a
-box, make the box taller, and read whether the text moved.
+So Leaf's listeners for the page's scroll, a table of contents' included, read it in the
+frame's pass, after the event (`browser/runtime/dom/arrivals.ts`, `hearScrollsIn`). A
+box inside the page that Leaf keeps at its end or measures as it scrolls, such as a
+thread's messages, still loses the hold, and so does a page whose own script reads
+layout in a `scroll` listener. Recheck on a plain page: add `addEventListener("scroll",
+() => scrollY)`, scroll with the wheel past a box, make the box taller, and read whether
+the text moved.
 
 ### Scroll anchoring to a moving block in WebKit
 

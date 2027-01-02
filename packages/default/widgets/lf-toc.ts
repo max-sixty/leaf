@@ -349,8 +349,9 @@ function follow(
   let crossings: { from: number; to: number }[] = [];
   let fitted = "";
   let frame: number | undefined;
+  let reading: number | undefined;
   // The lens's pose at every scroll offset, the animation's time being the offset. It never
-  // plays: `read` sets its time at each scroll event. A `ScrollTimeline` would set it
+  // plays: `read` sets its time at each scroll. A `ScrollTimeline` would set it
   // without a script, but Firefox composites every frame while one runs, whether or not
   // the page scrolls.
   let poses: Animation | undefined;
@@ -454,6 +455,11 @@ function follow(
     cancelRender(frame);
     frame = nextRender(measure);
   };
+  // After the event, since a layout during it ends WebKit's scroll anchoring for good.
+  const scrolled = () => {
+    cancelRender(reading);
+    reading = nextRender(read);
+  };
   const heard = new AbortController();
   const { signal } = heard;
   const sizes = sizeObserver(measure);
@@ -462,7 +468,7 @@ function follow(
   // the page is presented is made again on the page as its record leaves it.
   for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
   void afterPresentation(() => signal.aborted || !fitted || measure());
-  (root ? document : scroller).addEventListener("scroll", read, {
+  (root ? document : scroller).addEventListener("scroll", scrolled, {
     passive: true,
     signal,
   });
@@ -472,6 +478,7 @@ function follow(
   return () => {
     heard.abort();
     cancelRender(frame);
+    cancelRender(reading);
     sizes.disconnect();
     poses?.cancel();
   };

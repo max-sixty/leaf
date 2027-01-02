@@ -602,6 +602,9 @@ export function stopWhereItStands(box: Element) {
   heardAt.set(box, standing(box));
   drawLater();
 }
+// A scroll's events are read in the pass of the frame that sends them, since a layout
+// during a `scroll` event ends WebKit's scroll anchoring in that box for good
+// (browser-support.md, "A layout during a scroll event in WebKit").
 const hearing = new WeakSet<Document | ShadowRoot>();
 export function hearScrollsIn(root: Document | ShadowRoot) {
   if (hearing.has(root)) return;
@@ -616,8 +619,10 @@ export function hearScrollsIn(root: Document | ShadowRoot) {
           ? target
           : null;
     if (!box) return;
-    if (type === "scroll") announceScroll(box);
-    else if (!awaitsReader(box) && !sequences.get(box)?.glide) endSequence(box);
+    nextRender(() => {
+      if (type === "scroll") announceScroll(box);
+      else if (!awaitsReader(box) && !sequences.get(box)?.glide) endSequence(box);
+    });
   };
   root.addEventListener("scroll", heard, SCROLL);
   root.addEventListener("scrollend", heard, SCROLL);

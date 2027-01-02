@@ -17,6 +17,7 @@ import {
   Semaphore,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { nextRender } from "../lib/frame-pass.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
@@ -187,11 +188,6 @@ function describe(
     }));
   if (["beforeinput", "input", "change"].includes(event.type))
     Object.assign(entry, targetValue(target));
-  if (event.type === "scroll") {
-    const scroller = target === document ? document.scrollingElement : target;
-    if (scroller instanceof Element)
-      entry.scroll = [scroller.scrollLeft, scroller.scrollTop];
-  }
   if (event.type === "selectionchange") {
     const selection = document.getSelection();
     entry.selection = selection?.toString() ?? "";
@@ -395,6 +391,16 @@ export class InteractionLog extends Context.Service<
       };
 
       const onCapture = (event: Event) => enqueue(describe(root, event));
+      // The offset is read after the event, as `hearScrollsIn` (dom/arrivals.ts) reads one.
+      const onScroll = (event: Event) => {
+        const entry = describe(root, event);
+        const [target] = event.composedPath();
+        const box = target === document ? document.scrollingElement : target;
+        nextRender(() => {
+          if (box instanceof Element) entry.scroll = [box.scrollLeft, box.scrollTop];
+          enqueue(entry);
+        });
+      };
       const onCommandInvoked = (event: CustomEvent<Record<string, unknown>>) =>
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {
@@ -445,7 +451,6 @@ export class InteractionLog extends Context.Service<
         "invalid",
         "focusin",
         "focusout",
-        "scroll",
         "selectionchange",
         "visibilitychange",
         "dragstart",
@@ -465,6 +470,7 @@ export class InteractionLog extends Context.Service<
         "close",
       ] as const)
         document.addEventListener(type, onCapture, { capture: true, signal });
+      document.addEventListener("scroll", onScroll, { capture: true, signal });
       for (const type of [
         "pageshow",
         "pagehide",

@@ -574,7 +574,7 @@ test("focused owner exposes only its complete declared controls", () => {
     expandedKey: entry.key,
     expandedOwner: "reaction",
   });
-  assert.equal(focused.hasPrimary, false);
+  assert.deepEqual(focused.direct, []);
   assert.deepEqual(choiceNames(focused.options.visible), [
     "0",
     "1",

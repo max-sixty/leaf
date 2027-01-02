@@ -402,11 +402,15 @@ test(
           .join("") +
           `<script>
             let [shown, ...rest] = document.querySelectorAll("section");
-            for (const slide of rest) slide.setAttribute("hidden", "until-found");
-            document.addEventListener("beforematch", ({ target }) => {
-              shown.setAttribute("hidden", "until-found");
-              shown = target;
-            });
+            for (const slide of rest) {
+              slide.setAttribute("hidden", "until-found");
+              slide.addEventListener("beforematch", ({ target }) => {
+                if (target !== slide) return;
+                shown.setAttribute("hidden", "until-found");
+                slide.removeAttribute("hidden");
+                shown = slide;
+              });
+            }
           </script>`,
       ),
     );

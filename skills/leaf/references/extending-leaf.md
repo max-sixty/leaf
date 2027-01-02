@@ -224,12 +224,12 @@ were written apart, as yours and Leaf's were. The holder declares an output, and
 names the holder in `for`. Use the contract that says what the value means to the user, so
 that the page's author can put another holder in its place:
 
-| What the user does                     | Contract        | Its value                     |
-| -------------------------------------- | --------------- | ----------------------------- |
-| picks one of several, or stands at one | `choice`        | which one, and all of them    |
-| sets several things                    | `values`        | each one's value, by its name |
+| What the user does                     | Contract        | Its value                      |
+| -------------------------------------- | --------------- | ------------------------------ |
+| picks one of several, or stands at one | `choice`        | which one, and all of them     |
+| sets several things                    | `values`        | each one's value, by its name  |
 | narrows a list                         | `rows`          | the ids of the rows that match |
-| writes                                 | `text-document` | the words                     |
+| writes                                 | `text-document` | the words                      |
 
 Declare one of your own only for a value that none of these fits.
 

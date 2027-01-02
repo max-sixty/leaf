@@ -98,7 +98,7 @@
     }
   },
   "lf-trail-climb": {
-    "description": "The height of a walk against the miles walked, with a mark at the place that `for` names. Pointing at the climb, dragging along it or the arrow keys ask for another.",
+    "description": "The height of a walk against the miles walked, with a mark at the place the page is looking at, which every drawing of the walk shares. Pointing at the climb, dragging along it or the arrow keys move it.",
     "attributes": {
       "required": ["id", "source"]
     },
@@ -113,7 +113,7 @@
     "example": "<lf-trail-climb id=\"climb\" source=\"walk\"></lf-trail-climb>"
   },
   "lf-trail-map": {
-    "description": "A map of a walk, with a dot at the place that the widget `for` names holds. Pointing at the trail asks that widget to go there.",
+    "description": "A map of a walk, with a dot at the place the page is looking at. Pointing at the trail moves it there.",
     "attributes": {
       "required": ["id", "source"]
     },
@@ -128,7 +128,7 @@
     "example": "<lf-trail-map id=\"map\" source=\"walk\"></lf-trail-map>"
   },
   "lf-trail-stops": {
-    "description": "The named places on a walk, with the time at each for every start that the question `starts` names offers, whose options' values are times such as `0730`. The one nearest the place that the widget `for` names holds is marked, and pointing at a row asks that widget to go there.",
+    "description": "The named places on a walk, with the time at each for every start that the question `starts` names offers, whose options' values are times such as `0730`. The one nearest the place the page is looking at is marked, and pointing at a row moves it there.",
     "attributes": {
       "required": ["id", "source", "starts"]
     },
@@ -148,7 +148,7 @@
     "example": "<lf-group id=\"when\" label=\"When?\"><lf-options id=\"start\"><lf-option id=\"at-5\" value=\"0500\">5:00</lf-option><lf-option id=\"at-7\" value=\"0700\">7:00</lf-option></lf-options></lf-group><lf-trail-stops id=\"stops\" source=\"walk\" starts=\"start\"></lf-trail-stops>"
   },
   "lf-trail-sky": {
-    "description": "A day's forecast over a walk, with a row for every start that the question `starts` names offers, whose options' values are times such as `0730`: where its hours on bare rock fall, and the time it reaches the place that the widget `for` names holds. Pointing along a row, or at the clouds over them, asks that widget to go where the walker is at that hour: over the clouds, a walker who left at the picked start, or while none is picked at the one with the worst of the thunder on the rock. A press on a row's time answers the question with that start.",
+    "description": "A day's forecast over a walk, with a row for every start that the question `starts` names offers, whose options' values are times such as `0730`: where its hours on bare rock fall, and the time it reaches the place the page is looking at. Pointing along a row, or at the clouds over them, moves that place to where the walker is at that hour: over the clouds, a walker who left at the picked start, or while none is picked at the one with the worst of the thunder on the rock. A press on a row's time answers the question with that start.",
     "attributes": {
       "required": ["id", "source", "forecast", "starts"]
     },

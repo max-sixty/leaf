@@ -542,7 +542,11 @@ export const Filter = Html.component({
     }
     const read: readonly (Omit<Entry, "digits" | "numbers"> & Pick<Row, "langs">)[] =
       directRows
-        ? [...directRows].map(([{ key, attrs }, row]) => ({ key, id: attrs.id, ...row }))
+        ? [...directRows].map(([{ key, attrs }, row]) => ({
+            key,
+            id: attrs.id,
+            ...row,
+          }))
         : sharedItems.map((item) => ({
             ...item,
             values: fields.map(({ name }) => item.attrs[slug(name)] ?? ""),

@@ -131,7 +131,7 @@ lf-charge-calendar .date {
   background: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-surface));
   color: inherit;
   font: inherit;
-  font-size: var(--lf-text-label);
+  font-size: var(--lf-text-xs);
   line-height: 1.2;
   text-align: start;
   overflow-wrap: break-word;

@@ -87,6 +87,7 @@ import {
 } from "./schemas";
 import { isTurnClosed, isTurnOpen, Sessions } from "./sessions";
 import { Thread } from "./thread";
+import { Wake } from "./wake";
 import { cmdWait } from "./watch";
 
 type Rec = Readonly<Record<string, unknown>>;
@@ -439,6 +440,7 @@ const withCodexTask = <A, E, R>(
           | Sessions
           | Presence
           | Delivery
+          | Wake
           | ChildProcessSpawner.ChildProcessSpawner
         >(),
       );
@@ -1240,6 +1242,78 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           assert.deepStrictEqual(
             yield* pickupsOf(t.pageDir),
             answered ? [] : [["queued", null, [asked.id]]],
+          );
+        }),
+      ),
+  );
+
+  it.live(
+    "says on the page why Codex gave up on a turn, and wakes it for the next comment",
+    () =>
+      withCodexTask({}, (t) =>
+        Effect.gen(function* () {
+          const failed = (turn: string, message: string) =>
+            t.rollout.write("event_msg", {
+              type: "task_complete",
+              turn_id: turn,
+              error: { message, codex_error_info: "usage_limit_exceeded" },
+            });
+          const said = readEvents(t.pageDir).pipe(
+            Effect.map((events) =>
+              events
+                .filter((e) => e.kind === "reply")
+                .map((e) => [e.responds, e.failure, e.text]),
+            ),
+          );
+          yield* t.begin();
+          yield* t.rollout.completed("user-turn");
+
+          // What a worker has in hand isn't the failing turn's.
+          const inHand = yield* t.comment("Look into the footer");
+          assert.isTrue(yield* t.adapterStep());
+          yield* t.begin("worker-turn", deliveryPointerXml(t.queued.at(-1)!));
+          yield* (yield* Delivery).cmdDeliveryRead(t.queued.at(-1)!);
+          yield* append(t.pageDir, {
+            kind: "task_status",
+            author: "agent",
+            agent: "Codex",
+            session: SESSION_ID,
+            item: inHand.id,
+            state: "running",
+            detail: "A worker is on it",
+          });
+          yield* t.rollout.completed("worker-turn");
+          yield* t.adapterStep();
+
+          // Codex gives up before it has read what its queue handed it.
+          const first = yield* t.comment();
+          assert.isTrue(yield* t.adapterStep());
+          yield* t.begin("queued-turn", deliveryPointerXml(t.queued.at(-1)!));
+          yield* failed("queued-turn", "Try again at 8 PM.");
+          assert.isFalse(yield* t.adapterStep());
+          const told = [
+            first.id,
+            "usage_limit_exceeded",
+            "Codex couldn’t answer: Try again at 8 PM. Once that’s sorted, write again here.",
+          ];
+          assert.deepStrictEqual(yield* said, [told]);
+
+          // The next comment wakes it. An adapter that restarts meanwhile reads the old
+          // failure again, which isn't this comment's.
+          const second = yield* t.comment("And now?");
+          assert.isTrue(yield* t.adapterStep());
+          t.restartAdapter();
+          assert.isFalse(yield* t.adapterStep());
+          assert.deepStrictEqual(yield* said, [told]);
+          yield* t.begin("next-turn", deliveryPointerXml(t.queued.at(-1)!));
+          yield* (yield* Delivery).cmdDeliveryRead(t.queued.at(-1)!);
+          yield* failed("next-turn", "403 Forbidden: <html><style>");
+          assert.isFalse(yield* t.adapterStep());
+          const [, again] = yield* said;
+          assert.strictEqual(again?.[0], second.id);
+          assert.include(
+            String(again?.[2]),
+            "403 Forbidden: &lt;html&gt;&lt;style&gt;",
           );
         }),
       ),

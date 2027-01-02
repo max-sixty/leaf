@@ -31,14 +31,38 @@ const decodeTurnEvent = Schema.decodeUnknownOption(
     payload: Schema.Struct({
       type: Schema.Literals(["task_started", "task_complete", "turn_aborted"]),
       turn_id: Schema.NonEmptyString,
+      error: Schema.optionalKey(Schema.Unknown),
     }),
   }),
 );
+
+const decodeTurnError = Schema.decodeUnknownOption(
+  Schema.Struct({
+    message: Schema.NonEmptyString,
+    codex_error_info: Schema.optionalKey(Schema.Unknown),
+  }),
+);
+
+/** Why Codex gave up on a turn: its own word for it, and what it told the user. */
+interface CodexTurnFailure {
+  readonly failed: string;
+  readonly why: string;
+}
+
+const turnFailure = (error: unknown): CodexTurnFailure | null =>
+  Option.match(decodeTurnError(error), {
+    onNone: () => null,
+    onSome: ({ message, codex_error_info: info }) => ({
+      failed: typeof info === "string" ? info : "unknown",
+      why: message,
+    }),
+  });
 
 interface TurnEvent {
   readonly turn: string;
   readonly starts: boolean;
   readonly cut: boolean;
+  readonly failure: CodexTurnFailure | null;
   readonly at: DateTime.Utc;
 }
 
@@ -48,12 +72,13 @@ const turnEvents = (records: ReadonlyArray<unknown>): ReadonlyArray<TurnEvent> =
     if (Option.isNone(event)) return [];
     const at = parseRfc3339Utc(event.value.timestamp);
     if (Option.isNone(at)) return [];
-    const { type, turn_id } = event.value.payload;
+    const { type, turn_id, error } = event.value.payload;
     return [
       {
         turn: turn_id,
         starts: type === "task_started",
         cut: type === "turn_aborted",
+        failure: turnFailure(error),
         at: at.value,
       },
     ];
@@ -68,11 +93,12 @@ interface CodexTurns {
   readonly closedAt: DateTime.Utc | null;
   /** Whether Codex says the turn was aborted rather than completed. */
   readonly cut: boolean;
+  readonly failure: CodexTurnFailure | null;
 }
 
 const foldTurns = (turns: CodexTurns, events: ReadonlyArray<TurnEvent>): CodexTurns => {
   const started = new Set(turns.started);
-  let { turn, openedAt, closedAt, cut } = turns;
+  let { turn, openedAt, closedAt, cut, failure } = turns;
   for (const event of events) {
     if (event.starts) {
       started.add(event.turn);
@@ -80,12 +106,22 @@ const foldTurns = (turns: CodexTurns, events: ReadonlyArray<TurnEvent>): CodexTu
       openedAt = event.at;
       closedAt = null;
       cut = false;
+      failure = null;
     } else if (event.turn === turn) {
       closedAt = event.at;
       cut = event.cut;
+      failure = event.failure;
     }
   }
-  return { sessionId: turns.sessionId, started, turn, openedAt, closedAt, cut };
+  return {
+    sessionId: turns.sessionId,
+    started,
+    turn,
+    openedAt,
+    closedAt,
+    cut,
+    failure,
+  };
 };
 
 /** A reader that keeps what it has read of each transcript for as long as it lives. */
@@ -146,6 +182,7 @@ export const makeCodexTranscripts = (fs: FileSystem.FileSystem) => {
           openedAt: null,
           closedAt: null,
           cut: false,
+          failure: null,
         },
         turnEvents(records),
       );

@@ -43,7 +43,8 @@ import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isQueueHeld, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isQueueHeld, isTurnClosed, isTurnOpen, turnIdOf } from "./sessions";
+import { Wake } from "./wake";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
@@ -120,6 +121,7 @@ export interface OffersHandle {
     | Claims
     | Presence
     | Delivery
+    | Wake
     | ChildProcessSpawner.ChildProcessSpawner
   >;
   readonly settle: Effect.Effect<
@@ -142,6 +144,7 @@ export const makeOffers = (
   const sessionId = harness.session;
   let handed: DeliveryPayload | null = null;
   let queued: { readonly atMs: number; readonly turn: string | null } | null = null;
+  let ended: string | null = null;
 
   const settle: OffersHandle["settle"] = Effect.gen(function* () {
     if (handed !== null) {
@@ -159,6 +162,22 @@ export const makeOffers = (
 
     const observed = yield* sessions.syncTranscriptTurn(sessionId);
     yield* settle;
+    if (isTurnClosed(observed) && turnIdOf(observed) !== ended) {
+      const claims = yield* Claims;
+      const wake = yield* Wake;
+      let told = true;
+      for (const { claim } of yield* claims.held(sessionId)) {
+        yield* wake.failUnanswered(claim.page).pipe(
+          Effect.catch((error) => {
+            told = false;
+            return note(
+              `Codex's failure is not on ${claim.page}: ${errorMessage(error)}`,
+            );
+          }),
+        );
+      }
+      if (told) ended = turnIdOf(observed);
+    }
     if (!waits) return false;
 
     const state = yield* sessions.readState(sessionId);
@@ -356,6 +375,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | Claims
   | Presence
   | Delivery
+  | Wake
   | PageServices
   | ServerControl
   | ChildProcessSpawner.ChildProcessSpawner

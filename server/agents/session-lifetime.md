@@ -218,7 +218,9 @@ updates that the session holding the page before took and left unanswered.
   message. In a terminal, Codex starts no queued message from the user's interrupt until
   they write there. Until then the adapter queues nothing and the page reads the session
   as `away`, which asks the user to write there, and their prompt's hook hands over what
-  waits.
+  waits. Codex starts no other turn for an update whose turn it gave up on, as at a
+  usage limit, so the adapter answers that update with what Codex said (`failAnswer`),
+  and the user's next message there starts a turn.
 - **A host that drives App Server**, as the website's container does, starts each turn
   itself (`worker/server/agent.ts`).
 - **`leaf wait`**, run by the model on any harness. It prints each delivery, and

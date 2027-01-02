@@ -22,6 +22,7 @@ import { RefusedError } from "../../platform/refusals";
 import { providing, readEnv, shellJoin } from "../../platform/util";
 import { htmlElements, isHtmlText } from "../../source/html";
 import { StateHome } from "../../storage/state-home";
+import { makeCodexTranscripts } from "../codex-transcript";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, Sessions } from "../sessions";
 import {
@@ -31,6 +32,7 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
+  type LastAnswer,
   savedTranscript,
   linesHolding,
 } from "./types";
@@ -295,6 +297,22 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
         );
       });
 
+    const readTurns = makeCodexTranscripts(fs);
+    const lastAnswer = (
+      harness: HarnessInstance,
+      _opened: DateTime.Utc,
+      closed: DateTime.Utc,
+    ): Effect.Effect<LastAnswer | null> =>
+      Effect.gen(function* () {
+        const transcript = yield* transcriptPath(harness.session);
+        const turns =
+          transcript === undefined ? undefined : yield* readTurns(transcript, null);
+        if (turns?.failure == null || turns.closedAt === null) return null;
+        return DateTime.Equivalence(turns.closedAt, closed)
+          ? { model: null, ...turns.failure }
+          : null;
+      }).pipe(Effect.orElseSucceed(() => null));
+
     const reconcileTurn = (
       harness: HarnessInstance,
       payload: HookPayload,
@@ -365,6 +383,7 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
       sessionName,
       liveTurn,
       transcriptPath,
+      lastAnswer,
       reconcileTurn,
       enteredContext,
       watcherLive,

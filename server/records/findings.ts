@@ -6,6 +6,7 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { Predicate } from "effect";
 import { shellJoin } from "../platform/util";
 import {
@@ -896,11 +897,20 @@ const CHECK_TEMPLATES = {
       `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,
   ),
   "relocated-anchor": defineTemplate(
-    (_at, v: { readonly thread: string; readonly element: string | null }) =>
-      `the words open thread ${v.thread} quotes are gone, so it ` +
-      (v.element !== null
-        ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
-        : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
+    (
+      _at,
+      v: {
+        readonly thread: string;
+        readonly element: string | null;
+        readonly quote?: string;
+      },
+    ) =>
+      v.quote !== undefined
+        ? `a revision changed the words open thread ${v.thread} quotes, so it stands on what their table cell or description says now, ${formatQuoted(excerptWords(v.quote, 80))}; only if that is no longer what it is about, move it with your next reply in it: ${PLACEMENTS}`
+        : `the words open thread ${v.thread} quotes are gone, so it ` +
+          (v.element !== null
+            ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+            : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
   ),
   "dropped-quote": defineTemplate(
     (

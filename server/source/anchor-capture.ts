@@ -11,7 +11,7 @@ import type { SourceDocument } from "./html";
 import { type Passages, collapse, pagePassages } from "./passages";
 import { type ComposedRegistry, admittedParts, visualParts } from "./registry";
 
-const ANCHOR_CONTEXT_CHARS: number = defaultKernelRegistry.$passages.context;
+export const ANCHOR_CONTEXT_CHARS: number = defaultKernelRegistry.$passages.context;
 
 export class AnchorCaptureError extends Schema.TaggedError<
   AnchorCaptureError,
@@ -20,7 +20,7 @@ export class AnchorCaptureError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-interface CapturedAnchor {
+export interface CapturedAnchor {
   readonly element: string | null;
   readonly part?: string;
   readonly quote?: string;
@@ -44,7 +44,7 @@ export interface CapturedAnchorResult {
   readonly note: AnchorCaptureNote | null;
 }
 
-interface TextSpan {
+export interface TextSpan {
   readonly start: number;
   readonly end: number;
 }
@@ -106,22 +106,26 @@ export const copies = (
   return span !== undefined ? occurrences(passages, quote, span[0], span[1]) : [];
 };
 
-const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext => {
+/** The words beside `[lo, hi)`, up to `chars` characters a side. */
+export const quoteContext = (
+  passages: Passages,
+  lo: number,
+  hi: number,
+  chars: number = ANCHOR_CONTEXT_CHARS,
+): QuoteContext => {
   let start = 0;
   let end = passages.text.length;
   for (const fence of passages.fences) {
     if (fence <= lo && fence > start) start = fence;
     if (fence >= hi && fence < end) end = fence;
   }
-  const before = passages.text.slice(start, lo).replace(/^ +| +$/g, "");
-  const after = passages.text.slice(hi, end).replace(/^ +| +$/g, "");
+  const near = (from: number, to: number) =>
+    passages.text.slice(from, to).replace(/^ +| +$/g, "");
+  const before = near(Math.max(start, lo - 2 * chars - 2), lo);
+  const after = near(hi, Math.min(end, hi + 2 * chars + 2));
   return {
-    prefix: [...before.slice(-2 * ANCHOR_CONTEXT_CHARS)]
-      .slice(-ANCHOR_CONTEXT_CHARS)
-      .join(""),
-    suffix: [...after.slice(0, 2 * ANCHOR_CONTEXT_CHARS)]
-      .slice(0, ANCHOR_CONTEXT_CHARS)
-      .join(""),
+    prefix: [...before.slice(-2 * chars)].slice(-chars).join(""),
+    suffix: [...after.slice(0, 2 * chars)].slice(0, chars).join(""),
   };
 };
 

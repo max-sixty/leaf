@@ -98,17 +98,19 @@ column's width (`authoring-questions.md`).
 
 ## Preserve revised anchors
 
-When a revision rewrites or cuts words a thread quotes, move the thread in the reply that
-reports the change, onto the words that replaced them or that now carry its point:
+When a revision takes a thread off the words it quotes, place it in the reply that reports
+the change, on the words that replaced them or that now carry its point:
 
 ```bash
 leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
 ```
 
 `leaf page check` and your answers name each thread whose words a change to the page, or
-to a file it draws, may have dropped. Where nothing on the page carries its subject any
-more, `--detach` leaves the thread open in the panel. Resolving it to clear a broken
-anchor would hide it from the user, and it keeps the old anchor if they reopen it.
+to a file it draws, may have dropped. One that stayed on its table cell, as where a
+figure changed, needs moving only if that isn't what it is about now. Where nothing on
+the page carries its subject any more, `--detach` leaves the thread open in the panel.
+Resolving it to clear a broken anchor would hide it from the user, and it keeps the old
+anchor if they reopen it.
 
 ## Keeping a thread current
 

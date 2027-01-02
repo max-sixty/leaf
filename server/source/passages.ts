@@ -252,6 +252,13 @@ export interface PassageBlock {
   readonly says: string;
 }
 
+/** A block's element and the span of its words in the reading. */
+export interface PassagePlace {
+  readonly node: HtmlElement;
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface Passages {
   readonly text: string;
   readonly owner: ReadonlyArray<ReadonlyArray<string>>;
@@ -263,11 +270,15 @@ export interface Passages {
   readonly gone: ReadonlyMap<string, string>;
   readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly breaks: ReadonlySet<number>;
+  /** Where each run of words starts, such as an inline element's, flush or not. */
+  readonly edges: ReadonlySet<number>;
   readonly spans: ReadonlyMap<string, readonly [number, number]>;
   /** Top-level closed `<details>` body spans (excluding `<summary>`), in document order. */
   readonly closedDetails: ReadonlyArray<readonly [number, number]>;
   /** The page's blocks in reading order, one before those inside it. */
   readonly blocks: ReadonlyArray<PassageBlock>;
+  /** The elements those blocks are, and any other that stands apart, in the same order. */
+  readonly places: ReadonlyArray<PassagePlace>;
   readonly said: (identity: string) => string;
 }
 
@@ -323,6 +334,7 @@ export const pagePassages = (
   const fences = new Set<number>();
   const walls = new Set<number>();
   const breaks = new Set<number>();
+  const edges = new Set<number>();
   const retired = new Map<string, string>();
   const gone = new Map<string, string>();
   const enclosing = new Map<string, ReadonlyArray<string>>();
@@ -354,6 +366,7 @@ export const pagePassages = (
     }
     const start = owner.length;
     if (brk) breaks.add(start);
+    edges.add(start);
     if (
       last !== undefined &&
       (brk ||
@@ -535,8 +548,14 @@ export const pagePassages = (
     gone,
     enclosing,
     breaks,
+    edges,
     spans: finalSpans,
     closedDetails,
+    places: blocks.map(({ context, start, end }) => ({
+      node: context.node,
+      start,
+      end,
+    })),
     get blocks() {
       return blocks.flatMap(({ context: { node, wid, ids }, start, end }) => {
         const words = (ownRuns.get(node) ?? []).map((run) => run.trim()).join("\n");

@@ -1128,6 +1128,48 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
   );
 
   pageTest(
+    "keeps a comment on a table's figure on its cell, and answers it there without placing it",
+    function* () {
+      const figures = (eating: string, kids: string) =>
+        PAGE.replace(
+          "<h2>Plan</h2>",
+          `<h2>Plan</h2><table id="costs"><tr><th>Category</th><th>Over</th></tr>` +
+            `<tr><td>Eating out</td><td>£${eating}</td></tr>` +
+            `<tr><td>Kids</td><td>£${kids}</td></tr></table>`,
+        );
+      const p = yield* makeTestPage({ html: figures("680", "382") });
+      const quoted = { element: "costs", quote: "680" };
+      const sides = { prefix: "gory Over Eating out £", suffix: "Kids £382" };
+      const cell = { element: "costs", quote: "£761" };
+      const said = (kind: string, anchor: object) =>
+        p.user({ kind, revision: 1, text: "So much?", anchor });
+      const asked = yield* said("comment", { ...quoted, ...sides });
+
+      // Kids now has the old figure.
+      yield* p.writeHtml(figures("761", "680"));
+      expect(yield* p.checkRelocated()).toEqual([{ thread: asked.id, ...cell }]);
+      expect((yield* p.activate()).created).toBe(true);
+      const [rep] = yield* p.reply(asked.id, { done: true, text: "Yes, 47% over." });
+      expect(rep.anchor).toBeUndefined();
+
+      // The user was still typing on the first revision as the second went live.
+      const late = yield* said("comment", { ...quoted, ...sides });
+      const threads = buildThreads(yield* p.readLog(), { within: new Map() });
+      for (const { id } of [asked, late]) {
+        expect(threads.get(id)?.anchor).toMatchObject(cell);
+        expect(threads.get(id)?.root.anchor).toMatchObject(quoted);
+      }
+      expect(yield* p.checkRelocated()).toContainEqual({ thread: late.id, ...cell });
+
+      // A figure that stays is no news, whatever changes beside it.
+      yield* p.reply(asked.id, { done: true, text: "Checked.", quote: "£761" });
+      yield* p.reply(late.id, { done: true, text: "Checked.", quote: "£761" });
+      yield* p.writeHtml(figures("761", "90"));
+      expect(yield* p.checkRelocated()).toEqual([]);
+    },
+  );
+
+  pageTest(
     "moves a formatted-label quote to its section, leaves decision-hidden threads untouched, and names moved sections in about",
     function* () {
       const labels =

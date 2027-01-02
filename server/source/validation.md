@@ -157,10 +157,10 @@ Every answer under a live sample's address carries the sandbox its frame has
 ## Passages
 
 A quote is found by the browser, in the page it draws (`resolveAnchor` in
-`browser/runtime/readings/anchor-resolution.ts`). Where the words appear once, the
-thread stands on them. Where they appear several times, the words stored on either side
-pick the copy. Where that settles nothing, the thread stands on its element, or in
-Threads if it has none.
+`browser/runtime/readings/anchor-resolution.ts`). The words stored on either side pick the
+copy. Where they pick none, as once a revision changes them, a sole copy is it, unless it
+is part of a longer word or number. Where that settles nothing, the thread stands on its
+element, or in Threads if it has none.
 
 Leaf also reads the page's words from its files (`passages.ts`), and that reading is
 only evidence, since it can differ from what a widget draws. It is used to:
@@ -171,9 +171,9 @@ only evidence, since it can differ from what a widget draws. It is used to:
   is refused, naming the elements that hold it, since the agent can quote more of the
   words it means. If they don't hold it, the quote is taken as given, since a script may
   draw it, and the agent gets a note (`anchor-capture.ts`);
-- move a thread as a revision activates. An open thread goes to its element when the
-  files held its quote before and no longer do, and is detached when the element has
-  gone too (`revisionMoves` in `records/source-checks.ts`);
+- move a thread as a revision activates, since only the page before and after it says
+  whether a copy of the words is the passage the thread is on
+  ([events.md, "Revisions"](../records/events.md#revisions), `moved`);
 - tell the agent about a selection in data. A change to data makes no revision and moves
   no thread. An anchor with an `identity` follows its subject from one value to the next
   ([events.md, "Anchors"](../records/events.md#anchors)). When the new value no longer

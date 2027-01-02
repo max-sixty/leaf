@@ -36,6 +36,7 @@ import { collapse, valueCopies } from "../source/passages";
 import {
   type RevisionArtifact,
   type RevisionCache,
+  latestRevision,
   loadRevision,
   pageFilePath,
   sheetDrops,
@@ -53,26 +54,37 @@ export const movedThreadEntries = Effect.fn("warnings.movedThreadEntries")(funct
   after: number,
   checked: SourceCheck,
 ): Effect.fn.Return<
-  ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
+  ReadonlyArray<{
+    readonly thread: string;
+    readonly element: string | null;
+    readonly quote?: string;
+  }>,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const names = threadNames(events);
-  const placed = new Map<
-    string,
-    { readonly event: EventRecord; readonly anchor: ServedAnchor | null }
-  >();
+  type Placed = {
+    readonly anchor: ServedAnchor | null;
+    /** Whether a revision after `after` took the thread off the words it was on. */
+    readonly off: boolean;
+  };
+  const placed = new Map<string, Placed>();
+  const move = (tid: string, anchor: ServedAnchor | null, heard: boolean) => {
+    const last = placed.get(tid);
+    const off =
+      last?.off === true || !anchor?.quote || anchor.quote !== last?.anchor?.quote;
+    placed.set(tid, { anchor, off: !heard && off });
+  };
   for (const event of events) {
     if (event.kind === "comment" && event.anchor !== undefined) {
-      placed.set(event.id, { event, anchor: event.anchor });
+      placed.set(event.id, { anchor: event.anchor, off: false });
     } else if (event.kind === "reply" && Object.hasOwn(event, "anchor")) {
       const tid = names.get(event.id);
-      if (tid !== undefined) placed.set(tid, { event, anchor: event.anchor ?? null });
+      if (tid !== undefined)
+        placed.set(tid, { anchor: event.anchor ?? null, off: false });
     }
-    if (event.moved !== undefined) {
-      for (const [tid, anchor] of Object.entries(event.moved)) {
-        placed.set(tid, { event, anchor });
-      }
+    for (const [tid, anchor] of Object.entries(event.moved ?? {})) {
+      move(tid, anchor, (latestRevision(events.slice(0, event.seq)) ?? 0) <= after);
     }
   }
   const checkedMoves = yield* revisionMoves(
@@ -81,30 +93,14 @@ export const movedThreadEntries = Effect.fn("warnings.movedThreadEntries")(funct
     checked.reading,
     checked.revision,
   );
+  for (const [tid, anchor] of Object.entries(checkedMoves)) move(tid, anchor, false);
   const threads = buildThreads(events, checked.reading);
-  const combined = new Map<string, ServedAnchor | null>();
-  for (const [tid, { event, anchor }] of placed) {
-    const rev = event.revision ?? 0;
-    const thread = threads.get(tid);
-    if (
-      rev > after &&
-      event.moved !== undefined &&
-      Object.hasOwn(event.moved, tid) &&
-      !Object.hasOwn(checkedMoves, tid) &&
-      thread !== undefined &&
-      thread.resolved === null
-    ) {
-      combined.set(tid, anchor);
-    }
-  }
-  for (const [tid, anchor] of Object.entries(checkedMoves)) {
-    combined.set(tid, anchor);
-  }
-  return [...combined.entries()].map(([thread, anchor]) => ({
-    thread,
-    element:
-      anchor !== null && Predicate.isString(anchor.element) ? anchor.element : null,
-  }));
+  return [...placed].flatMap(([thread, { anchor, off }]) => {
+    const now = threads.get(thread);
+    if (!off || now === undefined || now.resolved !== null) return [];
+    const element = Predicate.isString(anchor?.element) ? anchor.element : null;
+    return [{ thread, element, ...(anchor?.quote ? { quote: anchor.quote } : {}) }];
+  });
 });
 
 /**

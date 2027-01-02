@@ -13,6 +13,7 @@
    change can have moved, so only they are searched for again. */
 
 import { isWithin } from "../lib/composed-tree.js";
+import { WORD_REACH, wholeWords } from "../shared/whole-words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import {
   EDGE,
@@ -120,6 +121,17 @@ function candidates<S extends RawSegment>(
   });
 }
 
+// The candidates that stand as words of their own, which is all the quote can be where
+// nothing stored says which copy it is.
+const wholeCandidates: typeof candidates = (reading, copies, within) =>
+  candidates(reading, copies, within).filter(({ from, to }) =>
+    wholeWords(
+      reading.raw.slice(Math.max(0, from - WORD_REACH), from),
+      reading.raw.slice(from, to),
+      reading.raw.slice(to, to + WORD_REACH),
+    ),
+  );
+
 /** The text nodes the page reads where a change landed, one run of them with no other
  *  text between, and those it reads on each side, nearest first, out to as many letters
  *  as asked or the reading's edge. */
@@ -222,10 +234,13 @@ export function keptQuotes() {
       reading: SearchableReading<S>,
       quote: string,
       within?: Element | null,
-    ) => candidates(reading, copiesIn(reading, quote), within).length,
+    ) => wholeCandidates(reading, copiesIn(reading, quote), within).length,
     /** The segments of the copy an anchor names, or none: the only one whose stored
-     *  sides both hold, or where none do, a sole copy, whatever stands beside it. Where
-     *  several do, no copy is named: document order is no identity. */
+     *  sides both hold, or where none do, a sole copy, whatever stands beside it, unless
+     *  it is part of a longer word or number. Where several do, no copy is named: document
+     *  order is no identity. A sole copy can be another passage's words once a revision
+     *  changes these, and only the page before and after it says so: the server moves the
+     *  thread then (server/source/passage-moves.ts). */
     findQuote<S extends RawSegment>(
       reading: SearchableReading<S>,
       quote: string,
@@ -246,14 +261,17 @@ export function keptQuotes() {
           spelling.endsWith(ahead, first) && spelling.startsWith(behind, end),
       );
       const told: Copy[] = [];
-      for (const copy of candidates(reading, agreeing, within))
+      const stored = prefix !== undefined || suffix !== undefined;
+      for (const copy of stored ? candidates(reading, agreeing, within) : [])
         if (
           holds(reading, copy.from, prefix, true) &&
           holds(reading, copy.to, suffix, false) &&
           told.push(copy) > 1
         )
           return [];
-      const [copy, other] = told.length ? told : candidates(reading, copies, within);
+      const [copy, other] = told.length
+        ? told
+        : wholeCandidates(reading, copies, within);
       return copy && !other ? spanOf(reading, copy.from, copy.to) : [];
     },
     /** The kept quotes a change can have moved, each to be asked again: it took the text

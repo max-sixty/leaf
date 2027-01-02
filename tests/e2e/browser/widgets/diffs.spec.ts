@@ -3553,7 +3553,7 @@ test("comments on code open with their starts beside the line numbers", async ({
   const end = await on("booking)", first);
   const short = await on("failed += 1", "failed += 1");
   // Narrower than the code's box, and wider than what the numbers leave of it.
-  const wide = await on(first.slice(4, 44), first);
+  const wide = await on(first.slice(13, 53), first);
   await resized(page, 390, 700);
   await openPage(page, served.url);
   // Each opens from where the one before it left the code.
@@ -3562,7 +3562,7 @@ test("comments on code open with their starts beside the line numbers", async ({
     [middle],
     [short, "failed"],
     [end],
-    [wide, "warning"],
+    [wide, "booking %s"],
     [end],
     [lines, "failed"],
   ] as const) {

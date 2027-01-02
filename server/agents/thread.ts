@@ -858,7 +858,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                       checked,
                     );
                     const rewritten = moved.filter(
-                      (m) => m.thread === threadId && m.element !== null,
+                      (m) =>
+                        m.thread === threadId &&
+                        m.element !== null &&
+                        m.quote === undefined,
                     );
                     if (rewritten.length > 0) {
                       return yield* refusedFromFindings(

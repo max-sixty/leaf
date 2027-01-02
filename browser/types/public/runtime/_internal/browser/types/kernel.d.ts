@@ -9,6 +9,7 @@ export interface EventMap {
         "kind": "comment";
         "seq": number;
         "revision": number;
+        "moved"?: Exclude<EventMap["activation"]["moved"], undefined>;
         "text": string;
         "emoji"?: string;
         "anchor"?: {
@@ -116,6 +117,7 @@ export interface EventMap {
         "kind": "comment";
         "seq": number;
         "revision": number;
+        "moved"?: Exclude<EventMap["activation"]["moved"], undefined>;
         "text"?: string;
         "emoji": string;
         "anchor"?: {
@@ -223,6 +225,7 @@ export interface EventMap {
         "kind": "comment";
         "seq": number;
         "revision": number;
+        "moved"?: Exclude<EventMap["activation"]["moved"], undefined>;
         "text"?: string;
         "emoji"?: string;
         "anchor"?: {
@@ -576,9 +579,7 @@ export interface EventMap {
         "seq": number;
         "revision": number;
         "moved"?: {
-            [key: string]: {
-                "element": string;
-            } | null;
+            [key: string]: Exclude<EventMap["comment"]["anchor"], undefined> | null;
         };
         "activation": string;
         "replaced"?: {
@@ -736,6 +737,7 @@ export interface BrowserCommandMap {
     "comment": {
         "kind": "comment";
         "revision": number;
+        "moved"?: Exclude<EventMap["activation"]["moved"], undefined>;
         "text": string;
         "emoji"?: string;
         "anchor"?: {
@@ -820,6 +822,7 @@ export interface BrowserCommandMap {
     } | {
         "kind": "comment";
         "revision": number;
+        "moved"?: Exclude<EventMap["activation"]["moved"], undefined>;
         "text"?: string;
         "emoji": string;
         "anchor"?: {
@@ -904,6 +907,7 @@ export interface BrowserCommandMap {
     } | {
         "kind": "comment";
         "revision": number;
+        "moved"?: Exclude<EventMap["activation"]["moved"], undefined>;
         "text"?: string;
         "emoji"?: string;
         "anchor"?: {

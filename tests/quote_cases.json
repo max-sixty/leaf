@@ -3,30 +3,61 @@
   "cases": [
     {
       "id": "a copy a fence parts is passed by, and the next starts past it",
-      "markup": "<p id=\"s\">A<span contenteditable=\"true\">AAA</span></p>",
+      "markup": "<p id=\"s\">ha <span contenteditable=\"true\">ha ha ha</span></p>",
       "anchor": {
         "element": "s",
-        "quote": "AA"
+        "quote": "ha ha"
       },
-      "before": 2
+      "before": 4
     },
     {
       "id": "copies that overlap are one, the first",
-      "markup": "<p id=\"s\">aaa</p>",
+      "markup": "<p id=\"s\">ha ha ha</p>",
       "anchor": {
         "element": "s",
-        "quote": "aa"
+        "quote": "ha ha"
       },
       "before": 0
     },
     {
       "id": "two copies past each other are two",
-      "markup": "<p id=\"s\">aaaa</p>",
+      "markup": "<p id=\"s\">ha ha ha ha</p>",
       "anchor": {
         "element": "s",
-        "quote": "aa"
+        "quote": "ha ha"
       },
       "before": null
+    },
+    {
+      "id": "part of a longer number is no copy",
+      "markup": "<p id=\"s\">£1,680 over</p>",
+      "anchor": {
+        "element": "s",
+        "quote": "680",
+        "prefix": "£",
+        "suffix": "under"
+      },
+      "before": null
+    },
+    {
+      "id": "part of a longer word leaves the copy that is a word of its own",
+      "markup": "<p id=\"s\">shipping to ship</p>",
+      "anchor": {
+        "element": "s",
+        "quote": "ship"
+      },
+      "before": 10
+    },
+    {
+      "id": "the words beside a copy tell it apart, part of a word or not",
+      "markup": "<p id=\"s\">£1,680 over</p>",
+      "anchor": {
+        "element": "s",
+        "quote": "680",
+        "prefix": "£1,",
+        "suffix": "over"
+      },
+      "before": 3
     },
     {
       "id": "the words beside a copy tell it apart",

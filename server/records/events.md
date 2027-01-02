@@ -193,12 +193,22 @@ it:
   ("Widget answers").
 - **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
   of as this revision rewrote the draft or marked it `invalidated` ("Widget answers").
-- **`moved`**, where the revision leaves each open thread whose words or part it
-  dropped: on the thread's element where that survives, and otherwise nowhere, which
-  detaches the thread. It never picks other words: only the agent knows what its rewrite
-  did with them, so only a reply places the thread on a new passage, and one that brings
-  the revision and places its own thread wins. A change to data makes no revision and
-  moves no thread.
+- **`moved`**, where the revision leaves each open thread whose quote the page's files no
+  longer place, or whose part or element they dropped (`passageNow` in
+  `../source/passage-moves.ts`):
+  - on the same words, where their row, block or sentence stands unchanged, and only
+    once, and their new neighbors wouldn't tell the browser so;
+  - on the whole of the table cell or description that held them, where its words changed
+    and its row and column, or its term, still name it alone, which a row number can't;
+  - otherwise on the thread's element where that survives, and nowhere where it doesn't,
+    which detaches the thread.
+
+  Which of the new words answer the old is only the agent's to say, so it never picks some
+  of them. A reply places the thread on a passage, and one that brings the revision and
+  places its own thread wins. A change to data makes no revision and moves no thread.
+
+  A comment made on an earlier revision, as one the user was typing when a new page came,
+  carries its own `moved`, which says where the live revision leaves it.
 
 ## Undo
 

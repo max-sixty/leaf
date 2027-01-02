@@ -156,10 +156,12 @@ const DRIFT_V1 = leafPage(
 </section>`,
 );
 
+// The quoted words stand in both halves of the paragraph that held them, so nothing says
+// which half the thread is about.
 const DRIFT_V2 = DRIFT_V1.replace(
-  "Cache warmup runs first.",
-  "Cache warmup is gone now.",
-).replace("lands. Retries are capped at three.", "lands. Backoff is capped at three.");
+  "Cache warmup runs first. The version stamp never lands. Retries are capped at three.",
+  "Cache warmup is gone now. The version stamp never lands.</p>\n<p>Cache warmup moved out. The version stamp never lands.",
+);
 
 // Fractional top (300.3px) with integer 16px line-height puts the seam between whole pixels on every machine.
 const MARK_SEAM_PAGE = leafPage(
@@ -1772,6 +1774,57 @@ test("the pointer stops claiming a mark it scrolled past", async ({ page, serve 
       (CSS.highlights.get("lf-mark-lit")?.size ?? 0) === 0,
     spot,
   );
+});
+
+test("a comment on a table's figure stays on its cell as the figures change", async ({
+  page,
+  serve,
+}) => {
+  const figures = (eating: string, groceries: string) =>
+    leafPage(
+      "figures",
+      `<h1 id="h">Where the money went</h1>
+<table id="costs"><thead><tr><th>Category</th><th>Against budget</th></tr></thead><tbody>
+<tr><td>Groceries</td><td>£${groceries} over</td></tr>
+<tr><td>Eating out</td><td>£${eating} over</td></tr></tbody></table>`,
+    );
+  const served = await serve(figures("680", "703"));
+  await openPage(page, served.baseUrl);
+  const at = await wordPoint(page.locator("#costs"), "680");
+  await page.mouse.dblclick(at.x, at.y);
+  await page.keyboard.press("c");
+  await expect(page.locator("leaf-text:focus")).toBeVisible();
+  await page.keyboard.type("We hardly eat out.");
+  await sending(page, "comment on a figure", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  const [id] = await commentIds(served);
+  const marked = (words: string) =>
+    expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...(CSS.highlights.get("lf-mark") ?? [])].map((range) => [
+            (range as Range).startContainer.parentElement?.closest("tr")?.cells[0]
+              ?.textContent,
+            range.toString(),
+          ]),
+        ),
+      )
+      .toEqual([["Eating out", words]]);
+  await marked("680");
+
+  // Groceries takes the old figure, first whole and then inside a longer one.
+  for (const [revision, eating, groceries] of [
+    [2, "761", "680"],
+    [3, "680", "1,761"],
+  ] as const) {
+    await served.publish(revision, figures(eating, groceries), "new figures");
+    await waitForRevision(page, revision);
+    await marked(`£${eating} over`);
+  }
+  const head = await threadHead(page, id!);
+  await expect(head.locator(".lf-thread-quote")).toHaveText("680");
+  await expect(head.locator(".lf-anchor-status")).toHaveText("Changed");
 });
 
 test("an ambiguous revised passage keeps its section until the agent moves it", async ({

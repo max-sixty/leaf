@@ -62,11 +62,11 @@ export interface FoldedThread {
 
 const placeThread = (
   thread: FoldedThread,
-  event: EventRecord,
+  revision: number,
   anchor: ServedAnchor | null,
 ): void => {
   thread.anchor = anchor;
-  thread.anchors.push([event.revision ?? 0, anchor]);
+  thread.anchors.push([revision, anchor]);
 };
 
 /** Where a thread stands on `revision`: the last place no later revision set. */
@@ -885,6 +885,7 @@ export const buildThreads = (
   const inForce = new InForce(page.within);
   const closures = new ClosureHistory();
   const threads = new Map<string, FoldedThread>();
+  let live = 0;
   const threadFor = new Map<string, FoldedThread>();
   const messages = new Map<string, FoldedMessage>();
   const saidIn = new Map<string, FoldedThread>();
@@ -951,11 +952,12 @@ export const buildThreads = (
     }
     closures.step(put, out);
 
+    if (e.activation !== undefined) live = e.revision ?? live;
     if (e.moved !== undefined) {
       for (const [movedId, anchor] of Object.entries(e.moved)) {
         const thread = threads.get(movedId);
         if (thread !== undefined) {
-          placeThread(thread, e, anchor);
+          placeThread(thread, e.revision ?? 0, anchor);
         }
       }
     }
@@ -984,6 +986,8 @@ export const buildThreads = (
         resolved: null,
         answered_by: null,
       };
+      const moved = e.moved?.[thread.id];
+      if (moved !== undefined) placeThread(thread, live, moved);
       threads.set(e.id, thread);
       threadFor.set(e.id, thread);
       if (inHistory(e, messageKinds)) {
@@ -1032,7 +1036,7 @@ export const buildThreads = (
         thread.title = e.title;
       }
       if (Object.hasOwn(e, "anchor")) {
-        placeThread(thread, e, e.anchor ?? null);
+        placeThread(thread, e.revision ?? 0, e.anchor ?? null);
       }
     }
   }

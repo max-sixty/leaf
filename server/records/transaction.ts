@@ -38,6 +38,7 @@ import {
   readLockedLog,
 } from "./events";
 import { eventRefused } from "./findings";
+import { commentMoves } from "./source-checks";
 
 /** The harness's details of a session, stored as `context` beside what it writes. */
 export const SessionContext = Context.Reference<
@@ -197,7 +198,9 @@ export const withPageTransaction = <A, E, R>(
                 const admitted = yield* Effect.fromResult(
                   admitEvents(view, log.events, events, { now, ...admitOptions }),
                 );
-                return yield* appendRecords(admitted);
+                return yield* appendRecords(
+                  yield* commentMoves(resolvedPageDir, view, log.events, admitted),
+                );
               },
             );
 

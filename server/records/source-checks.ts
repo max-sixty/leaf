@@ -15,11 +15,7 @@ import {
 import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NO_BODY, shellJoin } from "../platform/util";
-import {
-  type AnchorCaptureError,
-  captureAnchor,
-  copies,
-} from "../source/anchor-capture";
+import { type AnchorCaptureError, captureAnchor } from "../source/anchor-capture";
 import { declaredDataBindings, suppliedSources } from "../source/data";
 import {
   type SourceDocument,
@@ -29,6 +25,7 @@ import {
 import { optionalPackages, packageAdvice, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
+import { passageNow } from "../source/passage-moves";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -56,6 +53,7 @@ import {
   AdmissionReadings,
   admitEvent,
   commandError,
+  type PageView,
   createMemoryPageView,
 } from "./admission";
 import { type WorkState, answerCommand } from "./activity";
@@ -824,7 +822,25 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
       !anchor.item &&
       !anchor.detached;
 
-    let missing: boolean;
+    if (quoted && (surviving || element === null || element.length === 0)) {
+      const place = passageNow(getPrevPassages(), getCurrPassages(), {
+        element,
+        quote: anchor.quote!,
+        prefix: anchor.prefix,
+        suffix: anchor.suffix,
+      });
+      if (place !== undefined) {
+        const { quote } = place;
+        moves[thread.id] =
+          quote === undefined
+            ? element
+              ? { element }
+              : null
+            : { ...(quote === anchor.quote ? anchor : {}), ...place, quote };
+      }
+      continue;
+    }
+    let missing = element !== null && element.length > 0 && !surviving;
     if (
       surviving &&
       element !== null &&
@@ -840,18 +856,40 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
         current.registry,
       );
       missing = prevParts.has(anchor.part) && !currParts.has(anchor.part);
-    } else if (quoted && (surviving || element === null || element.length === 0)) {
-      missing =
-        copies(getPrevPassages(), anchor.quote!, element).length > 0 &&
-        copies(getCurrPassages(), anchor.quote!, element).length === 0;
-    } else {
-      missing = element !== null && element.length > 0 && !surviving;
     }
     if (missing) {
       moves[thread.id] = surviving && element !== null ? { element } : null;
     }
   }
   return moves;
+});
+
+/** The user's comments in `admitted` with where the live revision leaves the words each
+ *  quotes, for one made on an earlier revision, as while the page waited for them to
+ *  finish typing. */
+export const commentMoves = Effect.fn("sourceChecks.commentMoves")(function* (
+  pageDir: string,
+  view: PageView,
+  events: ReadonlyArray<EventRecord>,
+  admitted: ReadonlyArray<EventRecord>,
+) {
+  const live = view.revisions.at(-1) ?? 0;
+  const read = (revision: number) =>
+    view.reading(revision, view.registry(revision) ?? EMPTY_COMPOSED_REGISTRY);
+  return yield* Effect.forEach(admitted, (event) => {
+    const made = event.revision ?? live;
+    if (event.kind !== "comment" || !event.anchor?.quote || made >= live)
+      return Effect.succeed(event);
+    const between = { active: made, candidate: live, unchanged: false };
+    const log = [...events, event];
+    return revisionMoves(pageDir, log, read(live), between, read(made)).pipe(
+      Effect.map((moved): EventRecord =>
+        Object.hasOwn(moved, event.id)
+          ? { ...event, moved: { [event.id]: moved[event.id] ?? null } }
+          : event,
+      ),
+    );
+  });
 });
 
 // ============================================================================

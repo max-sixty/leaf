@@ -1,0 +1,5042 @@
+{
+ "page": "made-drum-pattern.webkit.keys.desktop",
+ "route": "keys",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 247,
+ "frames": 0,
+ "holds": true,
+ "controls": 16,
+ "acts": [
+  {
+   "key": "#play",
+   "name": "Play",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 450,
+   "frames": 19,
+   "watched": 155,
+   "read": 31,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#play",
+   "name": "Play",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1324,
+   "frames": 77,
+   "watched": 155,
+   "read": 152,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      128
+     ],
+     "from": 334,
+     "until": 498,
+     "for": 164,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      128
+     ],
+     "from": 498,
+     "until": 650,
+     "for": 152,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      128
+     ],
+     "from": 650,
+     "until": 815,
+     "for": 165,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-3",
+      "#snare-3",
+      "#kick-3"
+     ],
+     "names": [
+      "Hi-hat, 1 and: hit",
+      "Snare, 1 and: empty",
+      "Kick, 1 and: empty"
+     ],
+     "box": [
+      418,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      12.42,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      128
+     ],
+     "from": 815,
+     "until": 982,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      128
+     ],
+     "from": 982,
+     "until": 1148,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#tempo-number",
+   "name": "Speed in beats per minute",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 1914,
+   "frames": 111,
+   "watched": 155,
+   "read": 237,
+   "worst": 29,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 136,
+     "until": 301,
+     "for": 165,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      7.87,
+      3.23
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 301,
+     "until": 476,
+     "for": 175,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 476,
+     "until": 617,
+     "for": 141,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 617,
+     "until": 786,
+     "for": 169,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 786,
+     "until": 950,
+     "for": 164,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 950,
+     "until": 1121,
+     "for": 171,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1121,
+     "until": 1274,
+     "for": 153,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-14",
+      "#snare-14",
+      "#kick-14"
+     ],
+     "names": [
+      "Hi-hat, 4 e: empty",
+      "Snare, 4 e: empty",
+      "Kick, 4 e: empty"
+     ],
+     "box": [
+      1056,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      7.99,
+      2.89
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1274,
+     "until": 1434,
+     "for": 160,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-15",
+      "#snare-15",
+      "#kick-15"
+     ],
+     "names": [
+      "Hi-hat, 4 and: hit",
+      "Snare, 4 and: empty",
+      "Kick, 4 and: empty"
+     ],
+     "box": [
+      1114,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      12.58,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1434,
+     "until": 1600,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      7.87,
+      1.48
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1600,
+     "until": 1767,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-001-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#tempo-number",
+   "name": "Speed in beats per minute",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 795,
+   "frames": 44,
+   "watched": 156,
+   "read": 72,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      3,
+      174
+     ],
+     "from": 166,
+     "until": 333,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-002-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      174
+     ],
+     "from": 333,
+     "until": 503,
+     "for": 170,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-003-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#tempo",
+   "name": "Speed",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1884,
+   "frames": 109,
+   "watched": 156,
+   "read": 153,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 53,
+     "until": 184,
+     "for": 131,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.87,
+      3.23
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 184,
+     "until": 338,
+     "for": 154,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 338,
+     "until": 507,
+     "for": 169,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 507,
+     "until": 655,
+     "for": 148,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 655,
+     "until": 838,
+     "for": 183,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 838,
+     "until": 988,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 988,
+     "until": 1138,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-14",
+      "#snare-14",
+      "#kick-14"
+     ],
+     "names": [
+      "Hi-hat, 4 e: empty",
+      "Snare, 4 e: empty",
+      "Kick, 4 e: empty"
+     ],
+     "box": [
+      1056,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.99,
+      2.89
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1138,
+     "until": 1304,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-15",
+      "#snare-15",
+      "#kick-15"
+     ],
+     "names": [
+      "Hi-hat, 4 and: hit",
+      "Snare, 4 and: empty",
+      "Kick, 4 and: empty"
+     ],
+     "box": [
+      1114,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      12.58,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1304,
+     "until": 1472,
+     "for": 168,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.87,
+      1.48
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1472,
+     "until": 1640,
+     "for": 168,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1640,
+     "until": 1788,
+     "for": 148,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#tempo",
+   "name": "Speed",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 663,
+   "frames": 38,
+   "watched": 156,
+   "read": 75,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      2,
+      167
+     ],
+     "from": 73,
+     "until": 239,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-005-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      167
+     ],
+     "from": 239,
+     "until": 384,
+     "for": 145,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-006-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#swing",
+   "name": "Swing",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1880,
+   "frames": 113,
+   "watched": 156,
+   "read": 146,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 47,
+     "until": 199,
+     "for": 152,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.87,
+      3.23
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 199,
+     "until": 349,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 349,
+     "until": 516,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 516,
+     "until": 683,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 683,
+     "until": 849,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 849,
+     "until": 999,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 999,
+     "until": 1149,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-14",
+      "#snare-14",
+      "#kick-14"
+     ],
+     "names": [
+      "Hi-hat, 4 e: empty",
+      "Snare, 4 e: empty",
+      "Kick, 4 e: empty"
+     ],
+     "box": [
+      1056,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.99,
+      2.89
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1149,
+     "until": 1316,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-15",
+      "#snare-15",
+      "#kick-15"
+     ],
+     "names": [
+      "Hi-hat, 4 and: hit",
+      "Snare, 4 and: empty",
+      "Kick, 4 and: empty"
+     ],
+     "box": [
+      1114,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      12.58,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1316,
+     "until": 1485,
+     "for": 169,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.87,
+      1.48
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1485,
+     "until": 1633,
+     "for": 148,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 1633,
+     "until": 1800,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-004-paint.jpg",
+     "drew": [
+      7.93,
+      7.93
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#swing",
+   "name": "Swing",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 662,
+   "frames": 35,
+   "watched": 157,
+   "read": 62,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      4,
+      206
+     ],
+     "from": 86,
+     "until": 212,
+     "for": 126,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-005-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      206
+     ],
+     "from": 212,
+     "until": 377,
+     "for": 165,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-006-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#unit-8",
+   "name": "8ths",
+   "setting": "Swing the",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1173,
+   "frames": 69,
+   "watched": 157,
+   "read": 90,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 51,
+     "until": 201,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-007-paint.jpg",
+     "drew": [
+      7.87,
+      3.23
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 201,
+     "until": 367,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-007-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 367,
+     "until": 534,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-007-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 534,
+     "until": 684,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-007-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 684,
+     "until": 851,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-007-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 851,
+     "until": 1022,
+     "for": 171,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-007-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#unit-16",
+   "name": "16ths",
+   "setting": "Swing the",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1364,
+   "frames": 75,
+   "watched": 157,
+   "read": 152,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      2,
+      192
+     ],
+     "from": 124,
+     "until": 335,
+     "for": 211,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-008-paint.jpg",
+     "drew": [
+      7.87,
+      1.48
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      192
+     ],
+     "from": 335,
+     "until": 459,
+     "for": 124,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-009-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      192
+     ],
+     "from": 459,
+     "until": 614,
+     "for": 155,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-009-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      192
+     ],
+     "from": 614,
+     "until": 775,
+     "for": 161,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-3",
+      "#snare-3",
+      "#kick-3"
+     ],
+     "names": [
+      "Hi-hat, 1 and: hit",
+      "Snare, 1 and: empty",
+      "Kick, 1 and: empty"
+     ],
+     "box": [
+      418,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-009-paint.jpg",
+     "drew": [
+      12.42,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      192
+     ],
+     "from": 775,
+     "until": 925,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-009-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      192
+     ],
+     "from": 925,
+     "until": 1075,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-009-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#hat-1",
+   "name": "Hi-hat, 1: hit",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1287,
+   "frames": 76,
+   "watched": 157,
+   "read": 116,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 63,
+     "until": 216,
+     "for": 153,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-010-paint.jpg",
+     "drew": [
+      7.87,
+      1.48
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 216,
+     "until": 366,
+     "for": 150,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 2,
+     "where": [
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      362,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-010-paint.jpg",
+     "drew": [
+      6.36,
+      1.36
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 366,
+     "until": 530,
+     "for": 164,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-010-paint.jpg",
+     "drew": [
+      7.21,
+      2.35
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 530,
+     "until": 698,
+     "for": 168,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-3",
+      "#snare-3",
+      "#kick-3"
+     ],
+     "names": [
+      "Hi-hat, 1 and: hit",
+      "Snare, 1 and: empty",
+      "Kick, 1 and: empty"
+     ],
+     "box": [
+      418,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-010-paint.jpg",
+     "drew": [
+      12.42,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 698,
+     "until": 847,
+     "for": 149,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-010-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 847,
+     "until": 1015,
+     "for": 168,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-010-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#hat-1",
+   "name": "Hi-hat, 1: hit",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1272,
+   "frames": 73,
+   "watched": 157,
+   "read": 132,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      2,
+      124
+     ],
+     "from": 49,
+     "until": 215,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-011-paint.jpg",
+     "drew": [
+      7.87,
+      7.87
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      124
+     ],
+     "from": 215,
+     "until": 372,
+     "for": 157,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      124
+     ],
+     "from": 372,
+     "until": 533,
+     "for": 161,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      124
+     ],
+     "from": 533,
+     "until": 699,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      124
+     ],
+     "from": 699,
+     "until": 853,
+     "for": 154,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      124
+     ],
+     "from": 853,
+     "until": 999,
+     "for": 146,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-000-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-rock",
+   "name": "Basic rock",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1282,
+   "frames": 70,
+   "watched": 157,
+   "read": 132,
+   "worst": 35,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 109,
+     "until": 221,
+     "for": 112,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.87,
+      1.48
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 221,
+     "until": 386,
+     "for": 165,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 386,
+     "until": 533,
+     "for": 147,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 533,
+     "until": 699,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-3",
+      "#snare-3",
+      "#kick-3"
+     ],
+     "names": [
+      "Hi-hat, 1 and: hit",
+      "Snare, 1 and: empty",
+      "Kick, 1 and: empty"
+     ],
+     "box": [
+      418,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      12.42,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 699,
+     "until": 850,
+     "for": 151,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.65,
+      2.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 850,
+     "until": 1016,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-rock",
+   "name": "Basic rock",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1311,
+   "frames": 72,
+   "watched": 156,
+   "read": 137,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      2,
+      130
+     ],
+     "from": 65,
+     "until": 234,
+     "for": 169,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-013-paint.jpg",
+     "drew": [
+      7.87,
+      7.87
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      130
+     ],
+     "from": 234,
+     "until": 363,
+     "for": 129,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      130
+     ],
+     "from": 363,
+     "until": 530,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      130
+     ],
+     "from": 530,
+     "until": 697,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      130
+     ],
+     "from": 697,
+     "until": 863,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      130
+     ],
+     "from": 863,
+     "until": 1015,
+     "for": 152,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-four",
+   "name": "Four on the floor",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1228,
+   "frames": 68,
+   "watched": 156,
+   "read": 112,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 101,
+     "until": 199,
+     "for": 98,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-16",
+      "#snare-16",
+      "#kick-16"
+     ],
+     "names": [
+      "Hi-hat, 4 a: empty",
+      "Snare, 4 a: empty",
+      "Kick, 4 a: empty"
+     ],
+     "box": [
+      1172,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      8.27,
+      2.03
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 199,
+     "until": 366,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: empty",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.1,
+      1.36
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 366,
+     "until": 536,
+     "for": 170,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.87,
+      2.43
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 536,
+     "until": 700,
+     "for": 164,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-3",
+      "#snare-3",
+      "#kick-3"
+     ],
+     "names": [
+      "Hi-hat, 1 and: loud",
+      "Snare, 1 and: empty",
+      "Kick, 1 and: empty"
+     ],
+     "box": [
+      418,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.63,
+      3.27
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 700,
+     "until": 853,
+     "for": 153,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.36,
+      2.5
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 853,
+     "until": 1020,
+     "for": 167,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: empty",
+      "Snare, 2: hit",
+      "Kick, 2: hit"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      8.23,
+      2.54
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-four",
+   "name": "Four on the floor",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1215,
+   "frames": 63,
+   "watched": 156,
+   "read": 142,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      5,
+      131
+     ],
+     "from": 115,
+     "until": 340,
+     "for": 225,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-8",
+      "#snare-8",
+      "#kick-8"
+     ],
+     "names": [
+      "Hi-hat, 2 a: empty",
+      "Snare, 2 a: empty",
+      "Kick, 2 a: empty"
+     ],
+     "box": [
+      708,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-013-paint.jpg",
+     "drew": [
+      7.56,
+      3.03
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      131
+     ],
+     "from": 340,
+     "until": 438,
+     "for": 98,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: empty",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.9,
+      2.53
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      131
+     ],
+     "from": 438,
+     "until": 565,
+     "for": 127,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.87,
+      2.43
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      131
+     ],
+     "from": 565,
+     "until": 686,
+     "for": 121,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: loud",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: empty"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.63,
+      3.27
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      131
+     ],
+     "from": 686,
+     "until": 798,
+     "for": 112,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.36,
+      2.51
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      131
+     ],
+     "from": 798,
+     "until": 933,
+     "for": 135,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: empty",
+      "Snare, 4: hit",
+      "Kick, 4: hit"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      8.23,
+      2.54
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-shuffle",
+   "name": "Shuffle",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1000,
+   "frames": 53,
+   "watched": 157,
+   "read": 126,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 110,
+     "until": 199,
+     "for": 89,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: loud",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      60.75,
+      56.09
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 199,
+     "until": 321,
+     "for": 122,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.61,
+      2.67
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 321,
+     "until": 449,
+     "for": 128,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-3",
+      "#snare-3",
+      "#kick-3"
+     ],
+     "names": [
+      "Hi-hat, 1 and: hit",
+      "Snare, 1 and: empty",
+      "Kick, 1 and: empty"
+     ],
+     "box": [
+      418,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      12.42,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 449,
+     "until": 565,
+     "for": 116,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-4",
+      "#snare-4",
+      "#kick-4"
+     ],
+     "names": [
+      "Hi-hat, 1 a: empty",
+      "Snare, 1 a: empty",
+      "Kick, 1 a: empty"
+     ],
+     "box": [
+      476,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.62,
+      2.63
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 565,
+     "until": 700,
+     "for": 135,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: loud",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.55,
+      2.66
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-shuffle",
+   "name": "Shuffle",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1029,
+   "frames": 55,
+   "watched": 157,
+   "read": 111,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      3,
+      129
+     ],
+     "from": 83,
+     "until": 296,
+     "for": 213,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: loud",
+      "Snare, 3: empty",
+      "Kick, 3: hit"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-013-paint.jpg",
+     "drew": [
+      7.93,
+      2.58
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      129
+     ],
+     "from": 296,
+     "until": 340,
+     "for": 44,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.61,
+      2.67
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      129
+     ],
+     "from": 340,
+     "until": 427,
+     "for": 87,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: hit"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      129
+     ],
+     "from": 427,
+     "until": 534,
+     "for": 107,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.62,
+      2.63
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      129
+     ],
+     "from": 534,
+     "until": 700,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: loud",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.55,
+      2.66
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-funk",
+   "name": "Funk",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 480,
+   "frames": 22,
+   "watched": 157,
+   "read": 72,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 122,
+     "until": 211,
+     "for": 89,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      58.75,
+      60.37
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 211,
+     "until": 393,
+     "for": 182,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.93,
+      7.93
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#p-funk",
+   "name": "Funk",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 531,
+   "frames": 29,
+   "watched": 157,
+   "read": 52,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      2,
+      124
+     ],
+     "from": 66,
+     "until": 243,
+     "for": 177,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: hit",
+      "Snare, 2: loud",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-013-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-hiphop",
+   "name": "Hip-hop",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1229,
+   "frames": 69,
+   "watched": 157,
+   "read": 118,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 200,
+     "until": 364,
+     "for": 164,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: hit",
+      "Snare, 3: empty",
+      "Kick, 3: empty"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      12.43,
+      2.46
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 364,
+     "until": 518,
+     "for": 154,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-10",
+      "#snare-10",
+      "#kick-10"
+     ],
+     "names": [
+      "Hi-hat, 3 e: empty",
+      "Snare, 3 e: empty",
+      "Kick, 3 e: empty"
+     ],
+     "box": [
+      824,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 518,
+     "until": 670,
+     "for": 152,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-11",
+      "#snare-11",
+      "#kick-11"
+     ],
+     "names": [
+      "Hi-hat, 3 and: hit",
+      "Snare, 3 and: empty",
+      "Kick, 3 and: hit"
+     ],
+     "box": [
+      882,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      12.43,
+      2.93
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 670,
+     "until": 812,
+     "for": 142,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      7.65,
+      2.81
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 812,
+     "until": 980,
+     "for": 168,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: hit",
+      "Snare, 4: loud",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      11.96,
+      2.56
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-hiphop",
+   "name": "Hip-hop",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 779,
+   "frames": 46,
+   "watched": 157,
+   "read": 61,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      125
+     ],
+     "from": 218,
+     "until": 384,
+     "for": 166,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-1",
+      "#snare-1",
+      "#kick-1"
+     ],
+     "names": [
+      "Hi-hat, 1: hit",
+      "Snare, 1: empty",
+      "Kick, 1: hit"
+     ],
+     "box": [
+      302,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      11.64,
+      1.29
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      125
+     ],
+     "from": 384,
+     "until": 516,
+     "for": 132,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-2",
+      "#snare-2",
+      "#kick-2"
+     ],
+     "names": [
+      "Hi-hat, 1 e: empty",
+      "Snare, 1 e: empty",
+      "Kick, 1 e: empty"
+     ],
+     "box": [
+      360,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.93,
+      2.85
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-empty",
+   "name": "Empty bar",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 522,
+   "frames": 23,
+   "watched": 157,
+   "read": 41,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 130,
+     "until": 217,
+     "for": 87,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: empty",
+      "Snare, 2: empty",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-012-paint.jpg",
+     "drew": [
+      40.08,
+      36.52
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#p-empty",
+   "name": "Empty bar",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 529,
+   "frames": 31,
+   "watched": 156,
+   "read": 49,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      124
+     ],
+     "from": 246,
+     "until": 442,
+     "for": 196,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: empty",
+      "Snare, 3: empty",
+      "Kick, 3: empty"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-014-paint.jpg",
+     "drew": [
+      7.9,
+      2.53
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#title-field>input:1",
+   "name": "Name of the pattern",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 1309,
+   "frames": 74,
+   "watched": 156,
+   "read": 142,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 203,
+     "until": 334,
+     "for": 131,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-015-paint.jpg",
+     "drew": [
+      7.34,
+      2.53
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 334,
+     "until": 553,
+     "for": 219,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-13",
+      "#snare-13",
+      "#kick-13"
+     ],
+     "names": [
+      "Hi-hat, 4: empty",
+      "Snare, 4: empty",
+      "Kick, 4: empty"
+     ],
+     "box": [
+      998,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-015-paint.jpg",
+     "drew": [
+      7.94,
+      2.55
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#title-field>input:1",
+   "name": "Name of the pattern",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 677,
+   "frames": 36,
+   "watched": 156,
+   "read": 75,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#notes-field>textarea:1",
+   "name": "Anything else for the sheet",
+   "setting": "",
+   "tag": "textarea",
+   "type": "textarea",
+   "kind": "",
+   "layout": "",
+   "ms": 1390,
+   "frames": 79,
+   "watched": 156,
+   "read": 113,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 399,
+     "until": 602,
+     "for": 203,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-9",
+      "#snare-9",
+      "#kick-9"
+     ],
+     "names": [
+      "Hi-hat, 3: empty",
+      "Snare, 3: empty",
+      "Kick, 3: empty"
+     ],
+     "box": [
+      766,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-016-paint.jpg",
+     "drew": [
+      7.9,
+      2.53
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "arriving",
+     "from": 933,
+     "until": 1071,
+     "for": 138,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-12",
+      "#snare-12",
+      "#kick-12"
+     ],
+     "names": [
+      "Hi-hat, 3 a: empty",
+      "Snare, 3 a: empty",
+      "Kick, 3 a: empty"
+     ],
+     "box": [
+      940,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-016-paint.jpg",
+     "drew": [
+      7.34,
+      2.53
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#notes-field>textarea:1",
+   "name": "Anything else for the sheet",
+   "setting": "",
+   "tag": "textarea",
+   "type": "textarea",
+   "kind": "",
+   "layout": "",
+   "ms": 641,
+   "frames": 32,
+   "watched": 156,
+   "read": 51,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#send-button",
+   "name": "Send this pattern",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 363,
+   "frames": 19,
+   "watched": 156,
+   "read": 26,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#send-button",
+   "name": "Send this pattern",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 607,
+   "frames": 24,
+   "watched": 157,
+   "read": 50,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      2,
+      128
+     ],
+     "from": 50,
+     "until": 313,
+     "for": 263,
+     "was": [
+      "rgb(23, 29, 36)|rgba(0, 0, 0, 0)|rgb(23, 29, 36)|none|none||"
+     ],
+     "became": [
+      "rgb(23, 29, 36)|rgb(255, 240, 184)|rgb(23, 29, 36)|none|none||"
+     ],
+     "count": 3,
+     "where": [
+      "#hat-5",
+      "#snare-5",
+      "#kick-5"
+     ],
+     "names": [
+      "Hi-hat, 2: empty",
+      "Snare, 2: empty",
+      "Kick, 2: empty"
+     ],
+     "box": [
+      534,
+      312,
+      58,
+      50
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-drum-pattern.webkit.keys.desktop-017-paint.jpg",
+     "drew": [
+      7.94,
+      2.55
+     ]
+    }
+   ]
+  }
+ ],
+ "seconds": 34.6,
+ "perControl": 1026
+}

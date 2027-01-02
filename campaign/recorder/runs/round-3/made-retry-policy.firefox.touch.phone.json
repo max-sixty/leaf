@@ -1,0 +1,335 @@
+{
+ "page": "made-retry-policy.firefox.touch.phone",
+ "route": "touch",
+ "engine": "firefox",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 1787,
+ "frames": 0,
+ "holds": true,
+ "controls": 13,
+ "acts": [
+  {
+   "key": "#preset-hard",
+   "name": "Retry hard",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 691,
+   "frames": 33,
+   "watched": 79,
+   "read": 62,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#preset-none",
+   "name": "Don’t retry",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 971,
+   "frames": 28,
+   "watched": 80,
+   "read": 104,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#preset-spread",
+   "name": "Few and spread out",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1029,
+   "frames": 26,
+   "watched": 80,
+   "read": 72,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#retries",
+   "name": "Retries after the first try: 2",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1459,
+   "frames": 41,
+   "watched": 80,
+   "read": 69,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#wait",
+   "name": "Wait before the first retry: 5 s",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1457,
+   "frames": 37,
+   "watched": 80,
+   "read": 57,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#growth-same",
+   "name": "Stays the same",
+   "setting": "Each later wait",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 933,
+   "frames": 29,
+   "watched": 80,
+   "read": 46,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#growth-double",
+   "name": "Doubles",
+   "setting": "Each later wait",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 916,
+   "frames": 31,
+   "watched": 80,
+   "read": 67,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#vary",
+   "name": "Waits vary by up to ± 50 %",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1745,
+   "frames": 32,
+   "watched": 80,
+   "read": 60,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#giveup",
+   "name": "Give up 20 s after they press Pay",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1387,
+   "frames": 40,
+   "watched": 80,
+   "read": 48,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>div.lf-playground-more:1>button.lf-symbol-action:1",
+   "name": "What Agent gets",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 627,
+   "frames": 35,
+   "watched": 80,
+   "read": 66,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      182
+     ],
+     "from": 247,
+     "until": null,
+     "by": "What Agent gets",
+     "face": "lf-popover lf-playground-said",
+     "box": [
+      10,
+      553,
+      342,
+      164
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Waits vary by up to ± 75 %",
+      "Give up 45 s after they press Pay"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-retry-policy.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      182
+     ],
+     "from": 247,
+     "until": null,
+     "by": "What Agent gets",
+     "face": "lf-popover lf-playground-said",
+     "box": [
+      10,
+      553,
+      342,
+      164
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-retry-policy.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#at",
+   "name": "Follow one customer who presses Pay at 0:45",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1231,
+   "frames": 55,
+   "watched": 80,
+   "read": 115,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      16,
+      715
+     ],
+     "from": 92,
+     "until": 347,
+     "for": 255,
+     "was": [
+      "✓ Payment taken"
+     ],
+     "became": [
+      "✕ Payment failed"
+     ],
+     "count": 1,
+     "where": [
+      "#screen-end"
+     ],
+     "names": [],
+     "box": [
+      38,
+      291.5,
+      314,
+      21
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.firefox.touch.phone-002-preview-plays.jpg",
+     "drew": [
+      4.84,
+      4.84
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      16,
+      715
+     ],
+     "from": 416,
+     "until": 512,
+     "for": 96,
+     "was": [
+      "after a spinner for 10 s"
+     ],
+     "became": [
+      "after a spinner for 6.7 s"
+     ],
+     "count": 1,
+     "where": [
+      "#screen-wait"
+     ],
+     "names": [],
+     "box": [
+      38,
+      312.5,
+      314,
+      19.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.firefox.touch.phone-002-preview-plays.jpg",
+     "drew": [
+      1.34,
+      1.34
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 691,
+   "frames": 29,
+   "watched": 80,
+   "read": 47,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>button.lf-btn:1",
+   "name": "Send these settings",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 765,
+   "frames": 30,
+   "watched": 80,
+   "read": 88,
+   "worst": 10,
+   "found": []
+  }
+ ],
+ "seconds": 15.7,
+ "perControl": 1069
+}

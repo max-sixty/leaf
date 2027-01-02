@@ -1,0 +1,352 @@
+{
+ "page": "made-retry-policy.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 1787,
+ "frames": 0,
+ "holds": true,
+ "controls": 13,
+ "acts": [
+  {
+   "key": "#preset-hard",
+   "name": "Retry hard",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 628,
+   "frames": 35,
+   "watched": 79,
+   "read": 49.5,
+   "worst": 3.1,
+   "found": []
+  },
+  {
+   "key": "#preset-none",
+   "name": "Don’t retry",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 779,
+   "frames": 34,
+   "watched": 80,
+   "read": 47.7,
+   "worst": 3.2,
+   "found": []
+  },
+  {
+   "key": "#preset-spread",
+   "name": "Few and spread out",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 728,
+   "frames": 36,
+   "watched": 80,
+   "read": 60.4,
+   "worst": 6.9,
+   "found": []
+  },
+  {
+   "key": "#retries",
+   "name": "Retries after the first try: 2",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1456,
+   "frames": 65,
+   "watched": 80,
+   "read": 95,
+   "worst": 4.3,
+   "found": []
+  },
+  {
+   "key": "#wait",
+   "name": "Wait before the first retry: 5 s",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1586,
+   "frames": 68,
+   "watched": 80,
+   "read": 94.7,
+   "worst": 7.2,
+   "found": []
+  },
+  {
+   "key": "#growth-same",
+   "name": "Stays the same",
+   "setting": "Each later wait",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 936,
+   "frames": 38,
+   "watched": 80,
+   "read": 56.8,
+   "worst": 4.6,
+   "found": []
+  },
+  {
+   "key": "#growth-double",
+   "name": "Doubles",
+   "setting": "Each later wait",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 688,
+   "frames": 37,
+   "watched": 80,
+   "read": 47.2,
+   "worst": 3.2,
+   "found": []
+  },
+  {
+   "key": "#vary",
+   "name": "Waits vary by up to ± 50 %",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 981,
+   "frames": 58,
+   "watched": 80,
+   "read": 82.4,
+   "worst": 3.8,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      16,
+      269
+     ],
+     "from": 269,
+     "until": null,
+     "value": 0.5,
+     "pointer": 0.75,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-retry-policy.chromium.touch.phone-000-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#giveup",
+   "name": "Give up 20 s after they press Pay",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1830,
+   "frames": 67,
+   "watched": 80,
+   "read": 96.8,
+   "worst": 5.9,
+   "found": []
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>div.lf-playground-more:1>button.lf-symbol-action:1",
+   "name": "What Agent gets",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 630,
+   "frames": 37,
+   "watched": 80,
+   "read": 51.9,
+   "worst": 3.2,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      205
+     ],
+     "from": 257,
+     "until": null,
+     "by": "What Agent gets",
+     "face": "lf-popover lf-playground-said",
+     "box": [
+      10,
+      553,
+      342,
+      164
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Waits vary by up to ± 50 %",
+      "Give up 45 s after they press Pay"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-retry-policy.chromium.touch.phone-001-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      205
+     ],
+     "from": 257,
+     "until": null,
+     "by": "What Agent gets",
+     "face": "lf-popover lf-playground-said",
+     "box": [
+      10,
+      553,
+      342,
+      164
+     ],
+     "asked": true,
+     "share": 0.3,
+     "says": "something came to cover the preview",
+     "picture": "made-retry-policy.chromium.touch.phone-002-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#at",
+   "name": "Follow one customer who presses Pay at 0:45",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1217,
+   "frames": 68,
+   "watched": 80,
+   "read": 98.5,
+   "worst": 5.7,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      20,
+      767
+     ],
+     "from": 247,
+     "until": 446,
+     "for": 199,
+     "was": [
+      "We call the provider 3 times for them. The last one goes through."
+     ],
+     "became": [
+      "We call the provider once for them. It goes through."
+     ],
+     "count": 1,
+     "where": [
+      "#story-words"
+     ],
+     "names": [],
+     "box": [
+      24,
+      430.5,
+      342,
+      45
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.chromium.touch.phone-003-preview-plays.jpg",
+     "drew": [
+      0.06,
+      0.08
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      20,
+      767
+     ],
+     "from": 446,
+     "until": 528,
+     "for": 82,
+     "was": [
+      "after a spinner for 0.4 s"
+     ],
+     "became": [
+      "after a spinner for 25 s"
+     ],
+     "count": 1,
+     "where": [
+      "#screen-wait"
+     ],
+     "names": [],
+     "box": [
+      38,
+      317,
+      314,
+      19.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.chromium.touch.phone-003-preview-plays.jpg",
+     "drew": [
+      1.4,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 719,
+   "frames": 37,
+   "watched": 80,
+   "read": 66.5,
+   "worst": 7.6,
+   "found": []
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>button.lf-btn:1",
+   "name": "Send these settings",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 675,
+   "frames": 36,
+   "watched": 80,
+   "read": 69,
+   "worst": 6.8,
+   "found": []
+  }
+ ],
+ "seconds": 14.5,
+ "perControl": 989
+}

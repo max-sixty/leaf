@@ -1,0 +1,474 @@
+{
+ "page": "made-front-page.firefox.touch.phone",
+ "route": "touch",
+ "engine": "firefox",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 314,
+ "frames": 0,
+ "holds": true,
+ "controls": 20,
+ "acts": [
+  {
+   "key": "#preset-picture",
+   "name": "Picture first",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 839,
+   "frames": 34,
+   "watched": 113,
+   "read": 104,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#preset-headline",
+   "name": "Big type",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 758,
+   "frames": 31,
+   "watched": 113,
+   "read": 74,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#preset-busy",
+   "name": "Busy",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 718,
+   "frames": 29,
+   "watched": 130,
+   "read": 55,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#size",
+   "name": "Main headline 52 pt",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1187,
+   "frames": 37,
+   "watched": 121,
+   "read": 77,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#columns",
+   "name": "Columns 6",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1117,
+   "frames": 47,
+   "watched": 122,
+   "read": 102,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      4,
+      648
+     ],
+     "from": 363,
+     "until": 502,
+     "for": 139,
+     "was": [
+      "Owl holds up town hall clock",
+      "The town hall clock will stay stopped at twenty past four because a barn owl has moved in behind it. A repairer found the bird on Tuesday, a"
+     ],
+     "became": [],
+     "count": 3,
+     "where": [
+      "#story-owl",
+      "#story-owl>h3:1",
+      "#story-owl>p.text:1"
+     ],
+     "names": [],
+     "box": [
+      266.5,
+      598.5,
+      63.5,
+      53.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-front-page.firefox.touch.phone-000-preview-plays.jpg",
+     "drew": [
+      11.06,
+      18.2
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:1",
+   "name": "Above",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 742,
+   "frames": 31,
+   "watched": 110,
+   "read": 55,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:1",
+   "name": "Preview Above",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 817,
+   "frames": 25,
+   "watched": 110,
+   "read": 44,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      175
+     ],
+     "from": 697,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:2",
+   "name": "Below",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 667,
+   "frames": 30,
+   "watched": 99,
+   "read": 52,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:2",
+   "name": "Preview Below",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 860,
+   "frames": 27,
+   "watched": 110,
+   "read": 47,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      169
+     ],
+     "from": 725,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:3",
+   "name": "Left",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 650,
+   "frames": 30,
+   "watched": 110,
+   "read": 45,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:3",
+   "name": "Preview Left",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1049,
+   "frames": 29,
+   "watched": 118,
+   "read": 65,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      183
+     ],
+     "from": 864,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:4",
+   "name": "Middle",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 735,
+   "frames": 34,
+   "watched": 111,
+   "read": 72,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:4",
+   "name": "Preview Middle",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 765,
+   "frames": 24,
+   "watched": 118,
+   "read": 50,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      168
+     ],
+     "from": 642,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:5",
+   "name": "Right",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 676,
+   "frames": 32,
+   "watched": 111,
+   "read": 45,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:5",
+   "name": "Preview Right",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 876,
+   "frames": 24,
+   "watched": 118,
+   "read": 46,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      10,
+      173
+     ],
+     "from": 725,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#stories",
+   "name": "Small stories 6",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1104,
+   "frames": 40,
+   "watched": 117,
+   "read": 88,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-zoom>label:1",
+   "name": "Whole page",
+   "setting": "Zoom",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 589,
+   "frames": 34,
+   "watched": 104,
+   "read": 50,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#set-zoom>label:2",
+   "name": "Close enough to read",
+   "setting": "Zoom",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 603,
+   "frames": 33,
+   "watched": 104,
+   "read": 51,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#front>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 625,
+   "frames": 29,
+   "watched": 114,
+   "read": 64,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#front>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this front page",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 674,
+   "frames": 31,
+   "watched": 108,
+   "read": 120,
+   "worst": 11,
+   "found": []
+  }
+ ],
+ "seconds": 19.4,
+ "perControl": 803
+}

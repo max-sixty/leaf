@@ -406,7 +406,7 @@ export async function run(page) {
         const span = { phase: "arriving", from: 30, until: null, box: ctl.place };
         if (!ctl.clear || !ctl.inView) found.push({ kind: "focus-hidden", sure: true, ...span, inView: ctl.inView, over: ctl.over });
         const start = rec.start[ctl.key];
-        const scrolls = rec.facts.scroll.length > 1;
+        const scrolls = rec.facts.scroll?.length > 1;
         if (start && scrolls && start[1] >= 60 && start[1] + start[3] <= view.height - 110 && ctl.clear && Math.abs(start[1] - ctl.place[1]) > 12)
           found.push({ kind: "scrolls", sure: false, ...span, by: start[1] - ctl.place[1] });
         if (!ONLY || ONLY.test(ctl.name)) record({ ...ctl, kind: ctl.kind || "", stop: true }, rec, found, took);

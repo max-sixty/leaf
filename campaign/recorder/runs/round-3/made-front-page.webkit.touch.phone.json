@@ -1,0 +1,664 @@
+{
+ "page": "made-front-page.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 314,
+ "frames": 0,
+ "holds": false,
+ "controls": 20,
+ "acts": [
+  {
+   "key": "#preset-picture",
+   "name": "Picture first",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 726,
+   "frames": 22,
+   "watched": 113,
+   "read": 45,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#preset-headline",
+   "name": "Big type",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 611,
+   "frames": 17,
+   "watched": 113,
+   "read": 28,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#preset-busy",
+   "name": "Busy",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 555,
+   "frames": 19,
+   "watched": 130,
+   "read": 31,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#size",
+   "name": "Main headline 52 pt",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 502,
+   "frames": 9,
+   "watched": 120,
+   "read": 14,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#columns",
+   "name": "Columns 6",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 421,
+   "frames": 24,
+   "watched": 120,
+   "read": 34,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#set-picture>label:1",
+   "name": "Above",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 570,
+   "frames": 19,
+   "watched": 121,
+   "read": 38,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      4
+     ],
+     "from": 149,
+     "until": 233,
+     "for": 84,
+     "was": [
+      "26,460.5,81.5,62"
+     ],
+     "became": [
+      "26,331.5,81.5,62"
+     ],
+     "count": 18,
+     "where": [
+      "#preset-picture",
+      "#preset-headline",
+      "#preset-busy",
+      "#set-size"
+     ],
+     "names": [
+      "Picture first",
+      "Big type",
+      "Busy",
+      "Main headline 52 pt",
+      "Columns 6",
+      "Preview Above"
+     ],
+     "box": [
+      26,
+      460.5,
+      81.5,
+      62
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-front-page.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:1",
+   "name": "Preview Above",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1083,
+   "frames": 14,
+   "watched": 122,
+   "read": 19,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      9
+     ],
+     "from": 953,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:2",
+   "name": "Below",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 599,
+   "frames": 19,
+   "watched": 111,
+   "read": 31,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      13,
+      15
+     ],
+     "from": 181,
+     "until": 279,
+     "for": 98,
+     "was": [
+      "26,460.5,81.5,62"
+     ],
+     "became": [
+      "26,331.5,81.5,62"
+     ],
+     "count": 18,
+     "where": [
+      "#preset-picture",
+      "#preset-headline",
+      "#preset-busy",
+      "#set-size"
+     ],
+     "names": [
+      "Picture first",
+      "Big type",
+      "Busy",
+      "Main headline 52 pt",
+      "Columns 6",
+      "Above"
+     ],
+     "box": [
+      26,
+      460.5,
+      81.5,
+      62
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-front-page.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:2",
+   "name": "Preview Below",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1020,
+   "frames": 12,
+   "watched": 122,
+   "read": 34,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      15
+     ],
+     "from": 867,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:3",
+   "name": "Left",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 563,
+   "frames": 15,
+   "watched": 121,
+   "read": 28,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      10
+     ],
+     "from": 175,
+     "until": 252,
+     "for": 77,
+     "was": [
+      "26,460.5,81.5,62"
+     ],
+     "became": [
+      "26,331.5,81.5,62"
+     ],
+     "count": 18,
+     "where": [
+      "#preset-picture",
+      "#preset-headline",
+      "#preset-busy",
+      "#set-size"
+     ],
+     "names": [
+      "Picture first",
+      "Big type",
+      "Busy",
+      "Main headline 52 pt",
+      "Columns 6",
+      "Above"
+     ],
+     "box": [
+      26,
+      460.5,
+      81.5,
+      62
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-front-page.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:3",
+   "name": "Preview Left",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 907,
+   "frames": 14,
+   "watched": 131,
+   "read": 22,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      6
+     ],
+     "from": 778,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:4",
+   "name": "Middle",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 636,
+   "frames": 19,
+   "watched": 123,
+   "read": 39,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      14,
+      16
+     ],
+     "from": 168,
+     "until": 232,
+     "for": 64,
+     "was": [
+      "26,352.5,81.5,62"
+     ],
+     "became": [
+      "26,331.5,81.5,62"
+     ],
+     "count": 18,
+     "where": [
+      "#preset-picture",
+      "#preset-headline",
+      "#preset-busy",
+      "#set-size"
+     ],
+     "names": [
+      "Picture first",
+      "Big type",
+      "Busy",
+      "Main headline 52 pt",
+      "Columns 6",
+      "Above"
+     ],
+     "box": [
+      26,
+      352.5,
+      81.5,
+      62
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-front-page.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:4",
+   "name": "Preview Middle",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1034,
+   "frames": 13,
+   "watched": 126,
+   "read": 20,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      14
+     ],
+     "from": 917,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>label:5",
+   "name": "Right",
+   "setting": "Picture",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 612,
+   "frames": 19,
+   "watched": 123,
+   "read": 35,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      13,
+      14
+     ],
+     "from": 163,
+     "until": 264,
+     "for": 101,
+     "was": [
+      "26,352.5,81.5,62"
+     ],
+     "became": [
+      "26,331.5,81.5,62"
+     ],
+     "count": 18,
+     "where": [
+      "#preset-picture",
+      "#preset-headline",
+      "#preset-busy",
+      "#set-size"
+     ],
+     "names": [
+      "Picture first",
+      "Big type",
+      "Busy",
+      "Main headline 52 pt",
+      "Columns 6",
+      "Above"
+     ],
+     "box": [
+      26,
+      352.5,
+      81.5,
+      62
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-front-page.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      2.32,
+      2.32
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-picture>button.lf-symbol-action:5",
+   "name": "Preview Right",
+   "setting": "Picture",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1139,
+   "frames": 11,
+   "watched": 131,
+   "read": 24,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      10
+     ],
+     "from": 1012,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.45,
+     "says": "something came to cover the preview",
+     "picture": "made-front-page.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#stories",
+   "name": "Small stories 6",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 420,
+   "frames": 25,
+   "watched": 120,
+   "read": 47,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#set-zoom>label:1",
+   "name": "Whole page",
+   "setting": "Zoom",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 433,
+   "frames": 20,
+   "watched": 120,
+   "read": 33,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#set-zoom>label:2",
+   "name": "Close enough to read",
+   "setting": "Zoom",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 524,
+   "frames": 8,
+   "watched": 120,
+   "read": 20,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#front>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 540,
+   "frames": 21,
+   "watched": 123,
+   "read": 36,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#front>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this front page",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 547,
+   "frames": 13,
+   "watched": 108,
+   "read": 57,
+   "worst": 9,
+   "found": []
+  }
+ ],
+ "seconds": 17,
+ "perControl": 672
+}

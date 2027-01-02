@@ -1,0 +1,609 @@
+{
+ "page": "made-sign-up-errors.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 165,
+ "frames": 0,
+ "holds": true,
+ "controls": 24,
+ "acts": [
+  {
+   "key": "#when-typing",
+   "name": "While typing",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1253,
+   "frames": 62,
+   "watched": 118,
+   "read": 94,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:1",
+   "name": "Preview While typing",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2002,
+   "frames": 86,
+   "watched": 125,
+   "read": 107,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1100,
+      1298
+     ],
+     "from": 402,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      181,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#when-leaving",
+   "name": "On leaving the field",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1154,
+   "frames": 63,
+   "watched": 118,
+   "read": 95,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:2",
+   "name": "Preview On leaving the field",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1943,
+   "frames": 95,
+   "watched": 124,
+   "read": 125,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1086,
+      1272
+     ],
+     "from": 360,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      217,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#when-submit",
+   "name": "On Create account",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1132,
+   "frames": 61,
+   "watched": 117,
+   "read": 104,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:3",
+   "name": "Preview On Create account",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1964,
+   "frames": 93,
+   "watched": 123,
+   "read": 129,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1034,
+      1236
+     ],
+     "from": 311,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      253,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-rules",
+   "name": "Rules listed",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1053,
+   "frames": 62,
+   "watched": 116,
+   "read": 68,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:1",
+   "name": "Preview Rules listed",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1953,
+   "frames": 94,
+   "watched": 123,
+   "read": 100,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1080,
+      1269
+     ],
+     "from": 313,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      356,
+      384,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-bar",
+   "name": "Strength bar",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1161,
+   "frames": 62,
+   "watched": 132,
+   "read": 99,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:2",
+   "name": "Preview Strength bar",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1926,
+   "frames": 96,
+   "watched": 115,
+   "read": 124,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1071,
+      1248
+     ],
+     "from": 343,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      392,
+      384,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-both",
+   "name": "Both",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1354,
+   "frames": 61,
+   "watched": 132,
+   "read": 103,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:3",
+   "name": "Preview Both",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1941,
+   "frames": 94,
+   "watched": 139,
+   "read": 146,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1058,
+      1243
+     ],
+     "from": 314,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      392,
+      384,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-fix",
+   "name": "“Add a number”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1072,
+   "frames": 61,
+   "watched": 132,
+   "read": 144,
+   "worst": 24,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:1",
+   "name": "Preview “Add a number”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2044,
+   "frames": 97,
+   "watched": 139,
+   "read": 131,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1173,
+      1352
+     ],
+     "from": 433,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      444,
+      384,
+      75
+     ],
+     "asked": true,
+     "share": 0.05,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-rule",
+   "name": "“Must have a number”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1134,
+   "frames": 62,
+   "watched": 132,
+   "read": 85,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:2",
+   "name": "Preview “Must have a number”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1995,
+   "frames": 96,
+   "watched": 139,
+   "read": 139,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1078,
+      1258
+     ],
+     "from": 384,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      480,
+      384,
+      75
+     ],
+     "asked": true,
+     "share": 0.05,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-generic",
+   "name": "“Invalid password”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1101,
+   "frames": 62,
+   "watched": 132,
+   "read": 72,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:3",
+   "name": "Preview “Invalid password”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1912,
+   "frames": 95,
+   "watched": 139,
+   "read": 104,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1059,
+      1255
+     ],
+     "from": 307,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      652.5,
+      516,
+      384,
+      75
+     ],
+     "asked": true,
+     "share": 0.05,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#email",
+   "name": "Email",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1968,
+   "frames": 118,
+   "watched": 132,
+   "read": 123,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#password",
+   "name": "Password",
+   "setting": "",
+   "tag": "input",
+   "type": "password",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1989,
+   "frames": 118,
+   "watched": 133,
+   "read": 132,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#create",
+   "name": "Create account",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1087,
+   "frames": 61,
+   "watched": 134,
+   "read": 83,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      219,
+      409
+     ],
+     "from": 450,
+     "until": null,
+     "to": "Email",
+     "had": "Password",
+     "says": "focus went somewhere else",
+     "picture": "made-sign-up-errors.webkit.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#clear",
+   "name": "Clear and start again",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1113,
+   "frames": 62,
+   "watched": 135,
+   "read": 76,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#password-step>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1771,
+   "frames": 102,
+   "watched": 135,
+   "read": 119,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#password-step>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this version",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1300,
+   "frames": 61,
+   "watched": 117,
+   "read": 98,
+   "worst": 6,
+   "found": []
+  }
+ ],
+ "seconds": 42,
+ "perControl": 1555
+}

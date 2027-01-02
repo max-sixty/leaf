@@ -1,0 +1,812 @@
+{
+ "page": "made-recipe-card.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 268,
+ "frames": 0,
+ "holds": true,
+ "controls": 37,
+ "acts": [
+  {
+   "key": "#preset-reason",
+   "name": "Give a reason Says why to cook it, so a great recipe stands ",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1348,
+   "frames": 49,
+   "watched": 196,
+   "read": 136,
+   "worst": 35,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Give a reason",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2029,
+   "frames": 85,
+   "watched": 203,
+   "read": 161,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1142,
+      1321
+     ],
+     "from": 521,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      158,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-picture",
+   "name": "Picture first Tall photo, small name. Needs strong photos.",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1193,
+   "frames": 54,
+   "watched": 196,
+   "read": 113,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Picture first",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2048,
+   "frames": 82,
+   "watched": 203,
+   "read": 132,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1174,
+      1360
+     ],
+     "from": 538,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      158,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-tonight",
+   "name": "Can I cook it tonight? Every fact and a labelled Save. The b",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1202,
+   "frames": 52,
+   "watched": 196,
+   "read": 121,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Can I cook it tonight?",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1925,
+   "frames": 93,
+   "watched": 203,
+   "read": 126,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1071,
+      1255
+     ],
+     "from": 428,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      198,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-wide",
+   "name": "Wide",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1118,
+   "frames": 61,
+   "watched": 196,
+   "read": 109,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:1",
+   "name": "Preview Wide",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2002,
+   "frames": 84,
+   "watched": 205,
+   "read": 146,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1142,
+      1329
+     ],
+     "from": 470,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      339.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-square",
+   "name": "Square",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1100,
+   "frames": 59,
+   "watched": 196,
+   "read": 106,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:2",
+   "name": "Preview Square",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2129,
+   "frames": 79,
+   "watched": 205,
+   "read": 130,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1286,
+      1470
+     ],
+     "from": 736,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      339.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-tall",
+   "name": "Tall",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1113,
+   "frames": 61,
+   "watched": 196,
+   "read": 110,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:3",
+   "name": "Preview Tall",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2028,
+   "frames": 91,
+   "watched": 205,
+   "read": 151,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1187,
+      1367
+     ],
+     "from": 532,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      339.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-round",
+   "name": "Round",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1136,
+   "frames": 63,
+   "watched": 196,
+   "read": 103,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:4",
+   "name": "Preview Round",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1996,
+   "frames": 92,
+   "watched": 205,
+   "read": 139,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1144,
+      1343
+     ],
+     "from": 473,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      375.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#size",
+   "name": "Name size, 20 px",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2554,
+   "frames": 108,
+   "watched": 196,
+   "read": 290,
+   "worst": 37,
+   "found": []
+  },
+  {
+   "key": "#show-why",
+   "name": "Why cook it",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1098,
+   "frames": 58,
+   "watched": 196,
+   "read": 96,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#show-rating",
+   "name": "Rating",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1129,
+   "frames": 54,
+   "watched": 196,
+   "read": 116,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#show-time",
+   "name": "Time",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1119,
+   "frames": 60,
+   "watched": 196,
+   "read": 107,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#show-ingredients",
+   "name": "Ingredients",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1129,
+   "frames": 57,
+   "watched": 196,
+   "read": 106,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#show-level",
+   "name": "Difficulty",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1331,
+   "frames": 51,
+   "watched": 196,
+   "read": 108,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#save-photo",
+   "name": "On the photo",
+   "setting": "Save button",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1204,
+   "frames": 61,
+   "watched": 196,
+   "read": 145,
+   "worst": 34,
+   "found": []
+  },
+  {
+   "key": "#set-save>button.lf-symbol-action:1",
+   "name": "Preview On the photo",
+   "setting": "Save button",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2049,
+   "frames": 78,
+   "watched": 203,
+   "read": 122,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1171,
+      1363
+     ],
+     "from": 569,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      430,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#save-name",
+   "name": "By the name",
+   "setting": "Save button",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1183,
+   "frames": 57,
+   "watched": 196,
+   "read": 94,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#set-save>button.lf-symbol-action:2",
+   "name": "Preview By the name",
+   "setting": "Save button",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2273,
+   "frames": 79,
+   "watched": 203,
+   "read": 141,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1275,
+      1488
+     ],
+     "from": 640,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      430,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#save-foot",
+   "name": "At the foot",
+   "setting": "Save button",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1158,
+   "frames": 62,
+   "watched": 196,
+   "read": 110,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#set-save>button.lf-symbol-action:3",
+   "name": "Preview At the foot",
+   "setting": "Save button",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2028,
+   "frames": 90,
+   "watched": 203,
+   "read": 142,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1158,
+      1344
+     ],
+     "from": 483,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      466,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#card-gnocchi>button.save:1",
+   "name": "Save Brown butter gnocchi with crispy sage",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1039,
+   "frames": 58,
+   "watched": 196,
+   "read": 86,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#card-aubergine>button.save:1",
+   "name": "Save Sticky miso aubergine on rice",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1062,
+   "frames": 57,
+   "watched": 196,
+   "read": 85,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#card-toast>button.save:1",
+   "name": "Save Tuesday tomato toast",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1028,
+   "frames": 61,
+   "watched": 196,
+   "read": 110,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#card-prawns>button.save:1",
+   "name": "Save Chilli garlic prawns",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1127,
+   "frames": 60,
+   "watched": 196,
+   "read": 92,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#card-soup>button.save:1",
+   "name": "Save Lemon and white bean soup",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1128,
+   "frames": 59,
+   "watched": 196,
+   "read": 75,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#card-galette>button.save:1",
+   "name": "Save Blackberry galette",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1063,
+   "frames": 60,
+   "watched": 196,
+   "read": 82,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#card-leeks>button.save:1",
+   "name": "Save Charred leeks with almond romesco",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1110,
+   "frames": 60,
+   "watched": 196,
+   "read": 90,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#card-shakshuka>button.save:1",
+   "name": "Save Green shakshuka",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1044,
+   "frames": 59,
+   "watched": 196,
+   "read": 86,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#card-cake>button.save:1",
+   "name": "Save Olive oil chocolate cake",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1044,
+   "frames": 61,
+   "watched": 196,
+   "read": 90,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1840,
+   "frames": 97,
+   "watched": 198,
+   "read": 156,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this card",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1405,
+   "frames": 50,
+   "watched": 196,
+   "read": 115,
+   "worst": 17,
+   "found": []
+  }
+ ],
+ "seconds": 58.6,
+ "perControl": 1446
+}

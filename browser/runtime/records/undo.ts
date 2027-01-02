@@ -221,6 +221,7 @@ import { dragHeld } from "../dom/press.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
+  activeDraft,
   activeDraftRecord,
   clearDraft,
   commentDraft,
@@ -1139,10 +1140,14 @@ const unsentLayer = Layer.effectDiscard(
               const attempts = same.map(({ attempt }) => attempt).reverse();
               for (const { draft } of same) startSending(draft!);
               attempts.forEach(forget);
-              errors.raiseError(
-                "Not sent. Kept as a draft",
-                keepRefusedWords(attempts),
-              );
+              keepRefusedWords(attempts);
+              // Their box may be off screen as the page opens, where an error over it
+              // goes unseen, so Leaf's own field says it and leads there.
+              const { clear } = errors.raiseError("Not sent. Kept as a draft", {
+                press: RESUME_WRITING,
+              });
+              const { ctx } = same[0]!.draft!;
+              void until((get) => !activeDraft(get, ctx) || null).then(clear);
             });
         };
         run(

@@ -249,8 +249,38 @@ test.describe("kept unsent words and acts across outages", () => {
             const went = sent ? [first, second] : [first];
             expect(await commentsOf(served)).toEqual([...before, ...went]);
             expect(await draftTexts(reopened)).toEqual(sent ? [] : [second]);
-          }));
+          }),
+        );
     },
+  );
+
+  test(
+    "an answer in words its tab ended on is named as the page opens, and the press leads to it",
+    CLOSING_TAB,
+    ({ browser, serve }) =>
+      withContext(browser, async (user) => {
+        const served = await serve(
+          leafPage(
+            "Trip",
+            `<h1>Trip</h1>${"<p>A day out.</p>".repeat(60)}${choice("how", "Train", "Car")}`,
+          ),
+        );
+        const page = await openPage(await user.newPage(), served.baseUrl);
+        await loseSignal(page);
+        await page.locator("#how leaf-text").click();
+        await page.keyboard.type("By boat");
+        await page.keyboard.press("Enter");
+        await expect.poll(() => keptActs(page)).toBe(1);
+        await page.close();
+        takeBrowserErrors(page);
+        const reopened = await openPage(await user.newPage(), served.baseUrl);
+        const field = reopened.locator(".lf-fp-field");
+        await expect(field).toContainText("Not sent. Kept as a draft");
+        await field.getByRole("button", { name: "Resume writing" }).click();
+        await expect(reopened.locator("#how leaf-text")).toBeFocused();
+        await sending(reopened, "the answer", () => reopened.keyboard.press("Enter"));
+        await expect(field).not.toContainText("Not sent");
+      }),
   );
 
   test(

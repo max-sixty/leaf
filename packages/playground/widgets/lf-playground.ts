@@ -2069,7 +2069,7 @@ export const Playground = Html.component({
         attrs: {
           ...(!interactive && { disabled: true }),
           // Words for an answer that can't be sent, as in a copy, would be lost.
-          ...(!ready && written.get(node) === sending && { readonly: true }),
+          ...(!ready && sending && written.get(node) === sending && { readonly: true }),
           "data-lf-playground-would": wouldBe(node),
         },
       });

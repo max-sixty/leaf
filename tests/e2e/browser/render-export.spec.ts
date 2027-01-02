@@ -435,6 +435,8 @@ test("a copy's forms keep their words and say how to answer", async ({
         `<lf-group id="ask"><h2>Which venue?</h2><lf-playground id="venue">` +
         `<form><label id="note">Note <input type="text" name="note"></label><button>Send my answer</button></form>` +
         `<output name="summary">Book it.</output></lf-playground></lf-group>` +
+        `<lf-playground id="budget" settled><form><label>Days ` +
+        `<input type="number" name="days" value="5"></label></form></lf-playground>` +
         `<form id="food"><input type="hidden" name="year" value="2027">` +
         `<label>Diet <input name="method"></label><label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>` +
         `<form id="find"><label>Find <input name="find"></label></form>` +
@@ -470,6 +472,8 @@ test("a copy's forms keep their words and say how to answer", async ({
       for (const field of [diet, find]) await field.fill("Nut allergy");
       // An answer the playground would send is closed, since its button is.
       await expect(note).not.toBeEditable();
+      // One that sends nothing still works.
+      await page.locator("#budget input").fill("6");
       await lunch.check();
     }
     for (const field of [note, find, diet]) await field.press("Enter");

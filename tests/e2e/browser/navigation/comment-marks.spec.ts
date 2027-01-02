@@ -1084,6 +1084,31 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
   expect((await accessibleDetails(page, "#p2"))[0]).toMatch(/^1 comment on /);
 });
 
+test("a traced box that sticks in its scroller moves its ring inside as a scroll sticks it", async ({
+  page,
+  serve,
+}) => {
+  const line = "The rest of the log goes on for a line or two.";
+  const served = await serve(
+    leafPage(
+      "Log",
+      `<div id="log" style="height: 200px; overflow: auto; padding: 0 20px"><p>${line}</p>
+<p id="stuck" style="position: sticky; top: 0">Today</p>
+${Array.from({ length: 30 }, () => `<p>${line}</p>`).join("\n")}</div>`,
+    ),
+    { events: [userComment("Which day?", { element: "stuck" })] },
+  );
+  await openPage(page, served.url);
+  const stuck = page.locator("#stuck");
+  await (await commentNote(page, "#stuck")).focus();
+  await expect(stuck).toHaveAttribute("data-lf-traced", "comment");
+  await expect(stuck).not.toHaveAttribute("data-lf-flush", /inside/);
+  await page.locator("#log").evaluate((log) => log.scrollTo(0, 300));
+  await expect(stuck).toHaveAttribute("data-lf-flush", /inside/);
+  await page.locator("#log").evaluate((log) => log.scrollTo(0, 0));
+  await expect(stuck).not.toHaveAttribute("data-lf-flush", /inside/);
+});
+
 test("any focus on a note rings its block and follows it redrawn", async ({
   page,
   serve,

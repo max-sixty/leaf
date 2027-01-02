@@ -26,7 +26,7 @@
  */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { invalidate, invalidation } from "../base/state-atom.js";
-import { watchScrolls } from "../dom/arrivals.js";
+import { watchScrollEnds, watchScrolls } from "../dom/arrivals.js";
 import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../shared/widget-events.js";
@@ -38,13 +38,10 @@ export const pageMoved = invalidation();
 /** The usable reading boundary changed shape (`refreshLayout`). */
 export const roomChanged = invalidation();
 
-const pageScrolled = () => {
-  invalidate(pageMoved);
-  geometryChanged();
-};
 /** Layout moved what the page's paint and floating chrome stand on. */
 export const pageShifted = () => {
-  pageScrolled();
+  invalidate(pageMoved);
+  geometryChanged();
   invalidate(pageLaidOut);
 };
 /** The usable reading boundary changed shape, by a resize, a body width change or a
@@ -62,7 +59,11 @@ export const pageGeometryLayer = Layer.effectDiscard(
     const documentLayout = yield* DocumentLayout;
     // Scroll does not bubble: one door hears the root, nested page scrollers such as
     // boards and code blocks, and scrollers inside a widget's shadow stage.
-    yield* registered(() => watchScrolls(pageScrolled));
+    yield* registered(() => watchScrolls(() => invalidate(pageMoved)));
+    // A mark rides its box through a scroll. Only a box that sticks in a scroller can
+    // gain or lose the room for it there (dom/geometry.js, `clipsMarks`), which is read
+    // once the scroll ends.
+    yield* registered(() => watchScrollEnds(geometryChanged));
     const signal = yield* Effect.abortSignal;
     document.addEventListener(LAYOUT, pageShifted, { signal });
     addEventListener("resize", refreshLayout, { passive: true, signal });

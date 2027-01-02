@@ -1728,16 +1728,15 @@ const heldIn = (props: Props) => {
   return mine !== undefined && logged !== undefined ? { mine, logged } : null;
 };
 
-/** The model with `mine` as the user's own, to be recorded once their act is over, or
- *  once they pause where none is under way (`acting`). */
-const set = (props: Props, model: Model, mine: Settings, acting = false) =>
-  [
-    { ...model, mine, unsent: true, acted: true },
-    [
-      acting ? Command.interrupt(Pause) : Pause.make(),
-      ...hold(props, { mine, logged: model.logged }),
-    ],
-  ] as const;
+type Step = Component.Step<Model, Msg, never> & { readonly props: Props };
+
+/** `mine` becomes the user's own, to be recorded once their act is over, or once they
+ *  pause where none is under way (`acting`). */
+const set = ($: Step, model: Model, mine: Settings, acting = false) =>
+  $.set({ ...model, mine, unsent: true, acted: true }).run(
+    acting ? Command.interrupt(Pause) : Pause.make(),
+    ...hold($.props, { mine, logged: model.logged }),
+  );
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
  *  changed after sending another. */
@@ -1961,9 +1960,8 @@ export const Playground = Html.component({
       };
       if (by === "script") return { ...model, mine };
       if (same(mine, model.mine)) return model;
-      const [next, commands] = set($.props, model, mine, acting);
       // The kept frames hold the values the user has now changed.
-      return $.set({ ...next, ...letGo(model) }).run(...commands);
+      return set($, { ...model, ...letGo(model) }, mine, acting);
     },
     Paused: ($) => {
       const { props, model } = $;
@@ -2016,11 +2014,8 @@ export const Playground = Html.component({
           ...(same(now, logged) ? [] : [Pause.make()]),
         );
     },
-    LeftAlone: ($, { name, had }) => {
-      const mine = { ...only($.model.mine, (each) => each !== name), ...had };
-      const [next, commands] = set($.props, $.model, mine);
-      return $.set(next).run(...commands);
-    },
+    LeftAlone: ($, { name, had }) =>
+      set($, $.model, { ...only($.model.mine, (each) => each !== name), ...had }),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;
@@ -2028,12 +2023,11 @@ export const Playground = Html.component({
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      const [next, commands] = set(
-        props,
-        model,
+      return set(
+        $,
+        { ...model, tip: null, pictured: null },
         over(props, model, settingsWith(sets)),
       );
-      return $.set({ ...next, tip: null, pictured: null }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query, shown: true }),
     LeftPreset: ($, { query }) =>
@@ -2078,9 +2072,11 @@ export const Playground = Html.component({
           each.form === form ? [[each.name, each.start]] : [],
         ),
       );
-      const mine = over(props, model, settingsWith(starts, Object.keys(starts)));
-      const [next, commands] = set(props, model, mine);
-      return $.set(next).run(...commands);
+      return set(
+        $,
+        model,
+        over(props, model, settingsWith(starts, Object.keys(starts))),
+      );
     },
     Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;

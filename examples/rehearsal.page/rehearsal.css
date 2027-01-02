@@ -1447,9 +1447,10 @@ lf-rehearsal .post {
     grid-template-columns: 2.2rem minmax(0, 1fr) 2.2rem 3.7rem 3.7rem 44px;
     align-items: center;
     margin-inline: -0.75rem;
+    padding-inline-end: 0.5rem;
     border-block-start: 1px solid var(--faint);
 
-    & button {
+    & > button {
       --lf-ring-at: var(--lf-focus-ring-inset);
       block-size: 3.1rem;
       overflow: hidden;

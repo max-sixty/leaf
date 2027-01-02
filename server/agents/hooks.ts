@@ -255,6 +255,26 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         provide,
       );
 
+      /** A limit the user set in the conversation they cleared, such as to change nothing
+       *  yet, was said only there, and an answer on a page reads as leave to go on. */
+      const clearedNotice = Effect.fn("Hooks.clearedNotice")(function* (
+        hooked: HarnessInstance,
+        cleared: string,
+      ) {
+        const transcript = yield* harnesses.transcriptPath({
+          ...hooked,
+          session: cleared,
+        });
+        return (
+          "The user cleared the conversation this came from, so you haven't seen what " +
+          "they said there. A limit they set in it still holds, such as to change nothing " +
+          "yet: an answer on a page settles its question and doesn't lift the limit. " +
+          "Before work that an answer seems to ask for, read the user's own messages in " +
+          `that conversation (${transcript ?? `session ${cleared}`}), and where it opens ` +
+          "with this note too, in the one named there."
+        );
+      }, provide);
+
       const cmdHook: HooksService["cmdHook"] = Effect.fn("Hooks.cmdHook")(function* (
         harnessName,
         rawPayload,
@@ -353,22 +373,24 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         if (event === "SessionStart") {
           const source = payload.source ?? "";
           const context: Array<string> = [];
+          const cleared =
+            source === "clear" ? yield* readEnv("LEAF_CLEARED") : undefined;
           if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
             const untaken = yield* reconnect.serveResumed(hooked, {
               directory: payload.cwd,
               replaced:
-                source === "clear"
-                  ? yield* readEnv("LEAF_CLEARED")
-                  : source === "fork"
-                    ? yield* harnesses.movedFrom(hooked)
-                    : null,
+                cleared ??
+                (source === "fork" ? yield* harnesses.movedFrom(hooked) : null),
               startedMs: source === "resume" ? undefined : startedMs,
             });
             context.push(...untaken.map((f) => f.text));
           }
           if (source === "compact" || source === "clear") {
             const reload = yield* reloadSkill(sid);
-            if (reload !== null) context.push(reload);
+            if (reload !== null) {
+              context.push(reload);
+              if (cleared) context.push(yield* clearedNotice(hooked, cleared));
+            }
           }
           if (context.length > 0) {
             yield* emit(
@@ -507,9 +529,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
           const preview = yield* pageServices.isPreview(pageDir);
+          const service = yield* pageServices.readService(pageDir);
           pagesOut.push({
             page_key: listing.page_key,
-            url: listing.url,
+            url:
+              service === undefined
+                ? listing.url
+                : (yield* pageServices.pageLinks(listing.url, service)).userUrl,
             title: listing.title,
             threads: listing.threads,
             activity: listing.activity,

@@ -3,7 +3,7 @@
    `applyDraftsSnapshot`): the threads read the box's
    draft (`boxDraftAtom`) and the drafts list, and paint once where the change moves either,
    such as the box's drawing, and not for its words alone. The anchored comment box asks
-   them for no paint of its own. */
+   them for no paint of its own. Also which version the comment names once they arrive. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -22,8 +22,13 @@ globalThis.fetch = async (url) =>
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { openLayer } = await import("./open-layer.mjs");
 const services = openLayer(coreServicesLayer);
-const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
-  await import("/runtime/records/drafts.js");
+const {
+  Drafts,
+  anchoredCommentBoxCtx,
+  anchoredCommentBoxPayload,
+  draftsAtom,
+  loadDraft,
+} = await import("/runtime/records/drafts.js");
 const { boxDraftAtom, CommentBox } =
   await import("/runtime/annotations/composing/box.js");
 const { Atom } = await import("/vendor/effect-ui.js");
@@ -49,28 +54,30 @@ documentRuntime.registry.subscribe(threads, () => {
 });
 
 /** Another tab's generations, by context, as this document hears them at its next look.
- * @param {Record<string, {words: string, anchor: object, drawing?: object}>} drafts */
+ * @param {Record<string, {words: string, anchor: object, drawing?: object, revision?: number}>} drafts */
 const elsewhere = async (drafts) => {
   const version = served.version + 1;
   served = {
     store: "store",
     version,
     drafts: Object.fromEntries(
-      Object.entries(drafts).map(([ctx, { words, anchor, drawing = null }]) => [
-        ctx,
-        {
-          attempt: `elsewhere-${version}`,
-          text: words,
-          payload: anchoredCommentBoxPayload({
-            anchor,
-            revision: 1,
-            suggest: false,
-            about: null,
-            drawing,
-          }),
-          version,
-        },
-      ]),
+      Object.entries(drafts).map(
+        ([ctx, { words, anchor, drawing = null, revision = 1 }]) => [
+          ctx,
+          {
+            attempt: `elsewhere-${version}`,
+            text: words,
+            payload: anchoredCommentBoxPayload({
+              anchor,
+              revision,
+              suggest: false,
+              about: null,
+              drawing,
+            }),
+            version,
+          },
+        ],
+      ),
     ),
   };
   services.get(Drafts).syncDrafts({ store: "store", version });
@@ -104,4 +111,26 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   comment.dismiss();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(paints, [null]);
+});
+
+test("words another tab wrote on an older version leave an open comment on the version it opened on", async () => {
+  const anchor = { element: "remote-version" };
+  const comment = services.get(CommentBox);
+  const ctx = anchoredCommentBoxCtx(anchor);
+  const aimedAt = () => documentRuntime.registry.get(boxDraftAtom)?.revision;
+  comment.open(anchor, { focus: false, revision: 2 });
+  await elsewhere({ [ctx]: { words: "Late words", anchor, revision: 1 } });
+  assert.equal(aimedAt(), 2);
+  comment.saveWords(ctx, "Late words, written on");
+  assert.equal(loadDraft(ctx)?.payload?.revision, 2);
+  comment.dismiss();
+
+  // Another tab that has gone on to a newer version takes the comment there.
+  const next = { element: "remote-newer-version" };
+  comment.open(next, { focus: false, revision: 2 });
+  await elsewhere({
+    [anchoredCommentBoxCtx(next)]: { words: "Newer words", anchor: next, revision: 3 },
+  });
+  assert.equal(aimedAt(), 3);
+  comment.dismiss();
 });

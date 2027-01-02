@@ -8,6 +8,10 @@
  * document is its own, so a view that stands in for a widget while it loads or fails
  * draws each frame without its document (host/widget-host.ts, `unloaded`).
  *
+ * A field whose edits the user has undone holds its author's words again, so a revision
+ * that rewrites them shows there, though the browser goes on keeping the value of any
+ * field the user has typed in.
+ *
  * What a page's own script takes out is the page's doing, and stays out. */
 import { Effect } from "/vendor/effect-ui.js";
 import { UserInputs } from "../dom/user-inputs.js";
@@ -23,6 +27,11 @@ import {
 } from "./form-preservation.js";
 import { keepOnPage } from "./draft-resume.js";
 
+type Field = HTMLInputElement | HTMLTextAreaElement;
+const showsAuthored = (node: Element): node is Field =>
+  (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) &&
+  node.value === node.defaultValue;
+
 /** Keeps the words across each draw of the page. Only a revision rewrites a box the draw
  *  keeps: any other change in a box's words is a widget in it drawing itself. */
 export const KeepTypedInputs = flushSubscription(
@@ -32,9 +41,11 @@ export const KeepTypedInputs = flushSubscription(
       const inputs = yield* UserInputs;
       const notifications = yield* Notifications;
       let typed: ReturnType<typeof captureTyped> = [];
+      let authored: Field[] = [];
       let revises = false;
       return {
         before(revising: boolean) {
+          authored = revising ? [...inputs.undone].filter(showsAuthored) : [];
           typed = captureTyped(inputs);
           revises = revising;
         },
@@ -46,6 +57,8 @@ export const KeepTypedInputs = flushSubscription(
             if (now && now !== node) putControlState(now, { value: record.words });
             return keepTyped(record.words, now, inputs, node) ? [] : [record];
           });
+          for (const field of authored)
+            if (field.value !== field.defaultValue) field.value = field.defaultValue;
           keepOnPage(root, displaced, notifications);
         },
       };

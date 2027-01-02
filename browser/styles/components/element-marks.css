@@ -365,7 +365,9 @@
       clip-path: inset(0);
     }
   }
-  &:where([data-lf-flush~="open"]:not(:has(:focus-visible, leaf-text:focus))) {
+  &:where(
+    [data-lf-flush~="open"]:not(:has(:focus-visible, leaf-text:state(words-focused)))
+  ) {
     outline-style: none !important;
     border-image: linear-gradient(
         to right,

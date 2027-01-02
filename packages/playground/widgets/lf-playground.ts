@@ -2368,10 +2368,9 @@ export const Playground = Html.component({
 
     // The form that sticks and, where it is alone, the preview are what Leaf scrolls. Folded,
     // neither is, or Leaf would open the fold to keep the user's place in it.
-    const blocks = children.filter(
-      (node): node is SourceElement =>
-        typeof node !== "string" && !("hidden" in node.attrs),
-    );
+    const visible = (node: SourceNode): node is SourceElement =>
+      typeof node !== "string" && !("hidden" in node.attrs);
+    const blocks = children.filter(visible);
     const previews = blocks.filter(({ tag }) => tag !== "form");
     const scrolls = (node: SourceElement) =>
       !laidOut || folded || !blocks.includes(node)
@@ -2521,7 +2520,7 @@ export const Playground = Html.component({
                     toggled: Message.Opened({ open: folded }),
                   }),
                 ...children.map((node) =>
-                  folded && typeof node !== "string" && !("hidden" in node.attrs)
+                  folded && visible(node)
                     ? asButton(draw(node)).attr("hidden", "until-found")
                     : draw(node),
                 ),

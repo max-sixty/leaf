@@ -2185,8 +2185,8 @@ for (const tag of ["lf-options", "lf-playground"] as const)
         await sending(page, "the answer", () => press.click());
 
         const read = page.getByText(words, { exact: true }).first();
-        if (at !== "the press") await atTop();
         if (at === "another option") {
+          await atTop();
           // A press on the page's ground leaves focus on no control.
           await page.mouse.click(4, 500);
           await read.hover();
@@ -2211,6 +2211,44 @@ for (const tag of ["lf-options", "lf-playground"] as const)
       },
     );
   }
+
+for (const width of [390, 1440])
+  for (const at of ["an option", "its description", "Send"])
+    test(
+      `the shipped playground, settled, ${at === "Send" ? "folds" : "stays open"} for a pointer on ${at} (${width} px)`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const source = fs.readFileSync("examples/developer/playground.html", "utf8");
+        const served = await serve(source);
+        await page.setViewportSize({ width, height: 844 });
+        await openPage(page, served.baseUrl);
+        await page.locator("#focus-model-solid").click();
+        await sending(page, "the style", () =>
+          page.getByRole("button", { name: "Use this focus style" }).click(),
+        );
+        const option = page.locator("#focus-model-soft");
+        const words = page.locator("#focus-model .lf-playground-words");
+        const read = page.locator("#focus-model [data-lf-playground-shown]");
+        if (at !== "Send") await option.hover();
+        if (at === "its description") await words.hover();
+        await scrollSettled(page);
+        const before = (await option.boundingBox())!.y;
+
+        const asked = '<lf-playground id="focus-playground"';
+        expect(source).toContain(asked);
+        await served.publish(2, source.replace(asked, `${asked} settled`), "Built it");
+        await waitForRevision(page, 2);
+        await rendered(page);
+        await expect(page.locator("#focus-playground > .lf-settled")).toHaveAttribute(
+          "aria-expanded",
+          String(at !== "Send"),
+        );
+        if (at === "Send") return;
+        await expect(read).toContainText("Translucent 3px halo");
+        await expect(read).toBeInViewport();
+        expect(Math.abs((await option.boundingBox())!.y - before)).toBeLessThanOrEqual(2);
+      },
+    );
 
 test.describe("watched shifts", () => {
   test.use({ watchShifts: true });

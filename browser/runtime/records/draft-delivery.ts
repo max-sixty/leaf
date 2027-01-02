@@ -52,7 +52,7 @@ import {
   firstEditorForContext,
   registerDraftEditor,
 } from "./draft-editors.js";
-import type { DraftPayload, DraftReading } from "./drafts.js";
+import type { ActiveDraft, DraftPayload, DraftReading } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
 export type Discarded = {
@@ -168,7 +168,8 @@ function giveBackRefused(attempt: string) {
   if (now?.attempt === attempt || now?.parts?.some((part) => part.attempt === attempt))
     return ctx;
   if (!apart) return null;
-  giveBackWords(ctx, words.text, words.payload);
+  // The log can still take the send, and then only its own words leave the draft.
+  giveBackWords(ctx, words.text, words.payload, null, words);
   return ctx;
 }
 
@@ -248,6 +249,7 @@ export function giveBackWords(
   text: string,
   payload?: DraftPayload,
   under: string | null = null,
+  from?: ActiveDraft,
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
@@ -265,7 +267,9 @@ export function giveBackWords(
   const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
-  saveDraft(ctx, words, kept, { ahead });
+  // The draft holds the words as a part of its own only where they were put back ahead of
+  // some: words the user typed alike are theirs, and stay once the log takes these.
+  saveDraft(ctx, words, kept, { ahead, from: given ? undefined : from });
   if (reply && under !== null) clearDraft(under);
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }
@@ -411,11 +415,6 @@ export type DraftWrite =
   | Readonly<{ readonly discard: true }>
   | null;
 
-const NO_DRAFT: Atom.Writable<DraftReading | null, DraftWrite> = Atom.writable(
-  () => null,
-  () => {},
-);
-
 const draftByCtx = Atom.family((ctx: string) =>
   Atom.writable(
     (get): DraftReading | null => activeDraft(get, ctx),
@@ -433,7 +432,7 @@ const widgetDraftAtom = ({
   verb,
   unit,
 }: DraftKey): Atom.Writable<DraftReading | null, DraftWrite> =>
-  id ? draftByCtx(widgetDraft(id, verb, unit)) : NO_DRAFT;
+  draftByCtx(widgetDraft(id, verb, unit));
 
 const DraftFamily = UiAtom.family(widgetDraftAtom, { name: "leaf/Draft" });
 
@@ -459,9 +458,7 @@ export const Draft = Object.assign(DraftFamily, {
       readonly box?: () => Element | null;
     },
   ): Effect.Effect<void, never, Scope.Scope> =>
-    key.id
-      ? registered(() =>
-          registerDraftEditor(widgetDraft(key.id, key.verb, key.unit), options),
-        )
-      : Effect.void,
+    registered(() =>
+      registerDraftEditor(widgetDraft(key.id, key.verb, key.unit), options),
+    ),
 });

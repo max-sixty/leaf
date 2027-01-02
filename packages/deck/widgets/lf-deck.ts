@@ -83,9 +83,9 @@ import {
   joinInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
-import { under } from "/runtime/lib/composed-tree.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
+import { holdRevisions, layoutChanged } from "/runtime/lib/widget-events.js";
+import { isWithin } from "/runtime/lib/composed-tree.js";
 import { atLayoutPrecision } from "/runtime/lib/dom-diff.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
@@ -403,12 +403,12 @@ const WatchDeck = Mount.makeStream(
             let intent: ReturnType<typeof retainUserIntent> | undefined;
             let lastFocusedInHost: Element | null = (() => {
               const at = focused();
-              return at && under(at, host) ? at : null;
+              return at && isWithin(at, host) ? at : null;
             })();
             let lastBlock = 0;
             let handledMoveId = initial.move?.id ?? 0;
-            const noteIntent = () => {
-              intent = retainUserIntent({ source: host });
+            const noteIntent = (source: Element = host) => {
+              intent = retainUserIntent({ source });
             };
             const clearDrag = () => {
               const active = drag;
@@ -491,7 +491,7 @@ const WatchDeck = Mount.makeStream(
                   "focusin",
                   () => {
                     const at = focused();
-                    lastFocusedInHost = at && under(at, host) ? at : null;
+                    lastFocusedInHost = at && isWithin(at, host) ? at : null;
                   },
                   { signal, capture: true },
                 );
@@ -499,7 +499,7 @@ const WatchDeck = Mount.makeStream(
                   "focusout",
                   (event) => {
                     const related = event.relatedTarget;
-                    if (related instanceof Node && under(related, host)) return;
+                    if (related instanceof Node && isWithin(related, host)) return;
                     const target = event.target;
                     // Keep the last focused node when hiding/inerting the outgoing card drops
                     // DOM focus to `body` before this Mount's `changes` stream runs.
@@ -540,7 +540,10 @@ const WatchDeck = Mount.makeStream(
                 window.addEventListener(
                   "click",
                   (event) => {
+                    // A suggestion's Accept stands in the margin, for a place in the card.
+                    const at = focused();
                     if (event.composedPath().includes(host)) noteIntent();
+                    else if (at && isWithin(placeOf(get, at), host)) noteIntent(at);
                   },
                   { signal, capture: true },
                 );
@@ -613,7 +616,7 @@ const WatchDeck = Mount.makeStream(
                       drag.moving = true;
                       drag.card.style.transition = "none";
                       if (drag.card.isConnected) drag.card.setPointerCapture(drag.id);
-                      drag.release = hold(host);
+                      drag.release = holdRevisions(host);
                     }
                     const shown = dx > 0 && drag.stays ? 24 * Math.log1p(dx / 24) : dx;
                     drag.vx = (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t);
@@ -659,6 +662,16 @@ const WatchDeck = Mount.makeStream(
                       return;
                     }
                     clearDrag();
+                  },
+                  { signal },
+                );
+                // A double click's second press falls through the card that just came up
+                // (defaults.css, `data-lf-deck-settling`), and takes focus nowhere.
+                host.addEventListener(
+                  "mousedown",
+                  (event) => {
+                    if (event.target === host && event.detail > 1)
+                      event.preventDefault();
                   },
                   { signal },
                 );
@@ -722,8 +735,8 @@ const WatchDeck = Mount.makeStream(
                   const hidden = [previousCard ?? end, nextCard ? undefined : forward];
                   const inside = hidden.some(
                     (node) =>
-                      (here !== document.body && under(here, node)) ||
-                      under(place, node),
+                      (here !== document.body && isWithin(here, node)) ||
+                      isWithin(place, node),
                   );
                   const aimed = answered ? (intent?.() ?? false) : true;
                   intent = undefined;
@@ -737,10 +750,10 @@ const WatchDeck = Mount.makeStream(
                   const selection = getSelection();
                   if (
                     selection &&
-                    hidden.some((node) => under(selection.anchorNode, node))
+                    hidden.some((node) => isWithin(selection.anchorNode, node))
                   )
                     selection.removeAllRanges();
-                  if (inside && (!under(here, host) || !canMove())) {
+                  if (inside && !canMove()) {
                     if (here instanceof HTMLElement || here instanceof SVGElement)
                       here.blur();
                   }
@@ -755,8 +768,7 @@ const WatchDeck = Mount.makeStream(
                   const pips = [...host.querySelectorAll(PIP)];
                   if (here && pips.includes(here))
                     Focus.to(pips[move.next ?? pips.length - 1]!, "move");
-                  if (inside && under(here, host) && canMove())
-                    send(Msg.FocusReady({ id: move.id }));
+                  if (inside && canMove()) send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())
                     scrollIntoView(host, {
@@ -1081,7 +1093,7 @@ export const Deck = Html.component({
       ],
     };
     const backPress = (keys: WidgetKeys) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-deck-back",
@@ -1099,7 +1111,7 @@ export const Deck = Html.component({
         },
       );
     const forwardPress = (keys: WidgetKeys) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-deck-forward",
@@ -1128,7 +1140,7 @@ export const Deck = Html.component({
       const state = mark === "done" ? "Answered" : mark && inlineText(recap?.words);
       return state ? `${named} (${state})` : named;
     };
-    const summaryPress = actionPress(
+    const summaryPress = buttonView(
       h,
       "word",
       "lf-deck-summary",
@@ -1141,7 +1153,7 @@ export const Deck = Html.component({
           .children("Summary"),
     );
     const bar = (keys: WidgetKeys) =>
-      h.div.attrs(offerAttributes("div", "lf-deck-bar")).children(
+      h.div.attrs(controlAttributes("div", "lf-deck-bar")).children(
         backPress(keys),
         h.span.class("lf-deck-status").children(
           pips.children(
@@ -1157,7 +1169,7 @@ export const Deck = Html.component({
                   .attr("aria-current", current)
                   .attr("data-lf-deck-state", mark)
                   .children(pipMark);
-              return actionPress(
+              return buttonView(
                 h,
                 "inline",
                 "lf-deck-pip",
@@ -1232,7 +1244,7 @@ export const Deck = Html.component({
         : [];
     const end = h.div
       .ref(End)
-      .attrs(offerAttributes("div", "lf-deck-end"))
+      .attrs(controlAttributes("div", "lf-deck-end"))
       .attr("tabindex", "-1")
       .attr(
         "style",
@@ -1251,7 +1263,7 @@ export const Deck = Html.component({
               ? "Nothing waiting on me."
               : "",
         ),
-        actionPress(
+        buttonView(
           h,
           "word",
           "lf-deck-again",

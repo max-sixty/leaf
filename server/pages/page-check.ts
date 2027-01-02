@@ -25,7 +25,7 @@ import {
   localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
-import { readEnv } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
@@ -52,7 +52,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
-import { grantedFiles } from "../source/file-bindings";
+import { NOT_TEXT, grantedFiles, namedBindings } from "../source/file-bindings";
 import {
   dataBindings,
   type DataSourceEntry,
@@ -422,13 +422,14 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const result = yield* checkSource(canonicalDir, events);
-  const errorFiles = new Set(
-    result.errors.map((e) => `${e.code}\0${String(e.values["file"] ?? "")}`),
-  );
+  // A capture names a page's file by its address, and the linter by its place on disk.
+  const fileFault = ({ code, values }: Pick<SourceFinding, "code" | "values">) =>
+    `${code}\0${String(values["file"] ?? "").replace(canonicalDir, "")}`;
+  const errorFiles = new Set(result.errors.map(fileFault));
   const linted =
     result.registry !== null
       ? (yield* lintPagePackages(canonicalDir)).filter(
-          (f) => !errorFiles.has(`${f.code}\0${String(f.values["file"] ?? "")}`),
+          (f) => !errorFiles.has(fileFault(f)),
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
@@ -436,15 +437,21 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
     result.registry === null
       ? []
       : dataBindings(result.reading.document.lfElements, result.registry);
+  const files = yield* namedBindings(canonicalDir);
   const unsupplied = [...Map.groupBy(read, ({ source }) => source)].flatMap(
-    ([source, [first]]) =>
-      result.supplied.has(source)
-        ? []
-        : makeCheckFinding(
-            "no-data",
-            elementAt(first!.record.tag, first!.record.attrs.id ?? ""),
-            { line: first!.record.line, source },
-          ),
+    ([source, [first]]) => {
+      if (result.supplied.has(source)) return [];
+      const at = elementAt(first!.record.tag, first!.record.attrs.id ?? "");
+      const file = files.get(source);
+      if (file?.granted === true && !file.text) {
+        const again = shellJoin("leaf", "file", "bind", "PAGE", source, file.path);
+        return makeCheckFinding("unreadable-data", at, {
+          source,
+          error: `${NOT_TEXT} Once it is, \`${again}\` lets the page show it`,
+        });
+      }
+      return makeCheckFinding("no-data", at, { line: first!.record.line, source });
+    },
   );
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),

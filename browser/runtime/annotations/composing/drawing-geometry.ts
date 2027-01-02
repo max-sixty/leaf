@@ -4,7 +4,7 @@
  * reflow as a transform. */
 import { elementFrame } from "../../dom/element-frame.js";
 import { leafSurface } from "../../readings/passages.js";
-import { under, upFrom } from "../../lib/composed-tree.js";
+import { isWithin, upFrom } from "../../lib/composed-tree.js";
 import { shadowHost } from "../../shared/shadow-host.js";
 import { builtIn } from "../../shared/shadow-tree.js";
 import { DRAWING } from "../../shared/shown-box.js";
@@ -22,7 +22,7 @@ const contentChildren = (root: ParentNode) =>
 export function captureDrawingFrame(target: Element, hit: Element | null) {
   let source = hit;
   while (source && !source.matches(DRAWING)) source = upFrom(source);
-  if (!source || !under(source, target)) return undefined;
+  if (!source || !isWithin(source, target)) return undefined;
   const path = [];
   for (let node = source; node !== target;) {
     const parent = node.parentNode;

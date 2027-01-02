@@ -69,6 +69,8 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           "leaf page try /p script.js",
           "leaf page media /p ~/secret",
           "leaf page init --package ~/secret /p",
+          "leaf page claim /another",
+          "leaf server start /p --host 0.0.0.0",
           "leaf page publish /p --replace ~/secret 0",
           `${reply} < ~/secret`,
           "leaf page list | jq -n --rawfile x /secret '$x'",

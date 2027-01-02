@@ -128,17 +128,21 @@ function wordsOf(box: Element) {
   return labelWords(words);
 }
 
-// `accTitle` names the drawing for a reader who can't see it. Pele writes it as the
-// drawing's `<title>`, which the browser also shows as a tooltip over every part of the
-// drawing that has none of its own, saying a name the caption or heading beside it
-// usually says already. The same words as `aria-label` name it with no tooltip.
-function nameWithoutTooltip(drawing: Element) {
-  const id = drawing.getAttribute("aria-labelledby");
-  const title = id ? drawing.querySelector(`:scope > title#${CSS.escape(id)}`) : null;
-  if (!title) return;
-  drawing.setAttribute("aria-label", title.textContent ?? "");
-  drawing.removeAttribute("aria-labelledby");
-  title.remove();
+// `accTitle` and `accDescr` name and describe the drawing for a reader who can't see it.
+// Mermaid's grammar takes them in most kinds of diagram, but a mindmap, a block and a
+// sankey diagram refuse them, and a kanban and a C4 diagram draw them as words. So they
+// are read here for every kind, and Pele never sees them. Pele would also write the name
+// as the drawing's `<title>`, a tooltip over every part of it that usually repeats the
+// caption or heading beside it.
+const SPOKEN = /^[ \t]*acc(Title|Descr)[ \t]*(?::([^\n]*)|\{([^}]*)\})[^\n]*(?:\n|$)/gm;
+/** The Mermaid source Pele draws, and what its author says of the drawing. */
+export function spokenWords(source: string) {
+  const words: { Title?: string; Descr?: string } = {};
+  const drawn = source.replace(SPOKEN, (_, name: "Title" | "Descr", line, block) => {
+    words[name] = labelWords(line ?? block);
+    return "";
+  });
+  return { drawn, title: words.Title, description: words.Descr };
 }
 
 /** The room a drawing was laid out for, and the width it came to. */
@@ -174,11 +178,13 @@ function installDrawing(
   node: HTMLElement,
   type: string,
   { svg: markup, height }: { svg: string; height: number },
+  { title, description }: ReturnType<typeof spokenWords>,
 ) {
   node.innerHTML = markup;
   const svg = node.querySelector(":scope > svg");
   if (!svg) throw new Error("Pele returned no SVG");
-  nameWithoutTooltip(svg);
+  if (title) svg.setAttribute("aria-label", title);
+  if (description) svg.setAttribute("aria-description", description);
 
   node.style.setProperty("--lf-diagram-height", `${height}px`);
   node.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
@@ -262,7 +268,8 @@ const Paint = Mount.makeStream(
           Stream.switchMap(({ source }) =>
             Stream.unwrap(
               Effect.sync(() => {
-                const normal = pele.parse(source);
+                const spoken = spokenWords(source);
+                const normal = pele.parse(spoken.drawn);
                 const natural = pele.render(normal, options);
                 let compact: typeof normal | undefined;
                 let drawn: Drawn | null = null;
@@ -276,13 +283,14 @@ const Paint = Mount.makeStream(
                     const sized = { ...options, maxWidth: width };
                     drawing = pele.render(normal, sized);
                     if (drawing.width > width) {
-                      compact ??= pele.parse(source, { config: COMPACT });
+                      compact ??= pele.parse(spoken.drawn, { config: COMPACT });
                       const narrower = pele.render(compact, sized);
                       if (narrower.width < drawing.width) drawing = narrower;
                     }
                   }
                   drawn = { room: width, width: drawing.width };
-                  if (drawing.svg !== shown) installDrawing(node, normal.type, drawing);
+                  if (drawing.svg !== shown)
+                    installDrawing(node, normal.type, drawing, spoken);
                   shown = drawing.svg;
                   if (reported) return;
                   reported = true;

@@ -25,6 +25,7 @@ import {
 } from "../platform/file-lock";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import { providing, randomHex } from "../platform/util";
+import type { TurnCut } from "../records/served-readings";
 import {
   canonicalPath,
   installedProtocol,
@@ -85,10 +86,15 @@ export const isTurnClosed = (
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
 
-/** Whether `record`'s latest turn closed cut short, by the user's interrupt or a request
- *  that failed. */
+/** How `record`'s latest turn was cut short, or null where it wasn't. */
+export const turnCutOf = (
+  record: SessionLifecycle | null | undefined,
+): TurnCut | null =>
+  record?.turn.kind === "closed" ? (record.turn.cut ?? null) : null;
+
+/** Whether `record`'s latest turn closed cut short. */
 export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
-  record?.turn.kind === "closed" && record.turn.cut === true;
+  turnCutOf(record) !== null;
 
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
@@ -194,8 +200,9 @@ const closedTurnFor = (
       ? { kind: "closed", id: turn.id, openedAt: turn.openedAt, closedAt: at }
       : { kind: "closed", id: null, openedAt: null, closedAt: at };
 
-/** `record` as its process leaves it: what that process had started has stopped. */
-const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
+/** `record` as its process leaves it: what that process had started has stopped. A turn
+ *  it `died` in failed. */
+const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc, died = false) => ({
   ...record,
   beganAt: at,
   turn: {
@@ -203,6 +210,7 @@ const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
     id: null,
     openedAt: record.turn.kind === "unstarted" ? null : record.turn.openedAt,
     closedAt: at,
+    ...(died && isTurnOpen(record) && { cut: "failed" as const }),
   },
 });
 
@@ -311,7 +319,7 @@ export interface SessionsService {
       readonly turnId?: string | undefined;
       readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
-      readonly cut?: boolean | undefined;
+      readonly cut?: TurnCut | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
@@ -322,6 +330,8 @@ export interface SessionsService {
       readonly owner?: SessionOwner | undefined;
       /** Where the harness has its saved conversation as it ends. */
       readonly transcriptPath?: string | undefined;
+      /** Its process died, rather than saying it ended. */
+      readonly died?: boolean | undefined;
     },
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeUp: (
@@ -543,7 +553,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
-          readonly cut?: boolean | undefined;
+          readonly cut?: TurnCut | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
@@ -589,7 +599,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               ...record,
               turn: {
                 ...closedTurnFor(record.turn, at),
-                ...(options.cut && { cut: true as const }),
+                ...(options.cut && { cut: options.cut }),
               },
             },
             nextRevision,
@@ -755,7 +765,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
-          readonly cut?: boolean | undefined;
+          readonly cut?: TurnCut | undefined;
         },
       ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
@@ -813,6 +823,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly endedAt?: DateTime.Utc | undefined;
           readonly owner?: SessionOwner | undefined;
           readonly transcriptPath?: string | undefined;
+          readonly died?: boolean | undefined;
         },
       ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
@@ -841,7 +852,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               const at = yield* DateTime.now;
               yield* writeLifecycleLocked({
                 ...(record.owner.kind === "conversation"
-                  ? { ...leftByProcess(record, at), owner: { kind: "conversation" } }
+                  ? {
+                      ...leftByProcess(record, at, options?.died),
+                      owner: { kind: "conversation" },
+                    }
                   : { ...record, turn: closedTurnFor(record.turn, at) }),
                 ...(options?.transcriptPath
                   ? { transcriptPath: options.transcriptPath }
@@ -1195,7 +1209,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turnId: parsed.turn,
                 running: false,
                 observedAt: parsed.closedAt,
-                cut: parsed.cut,
+                cut: parsed.cut ? "interrupted" : undefined,
               });
             }
             return current;

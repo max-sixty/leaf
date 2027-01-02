@@ -42,6 +42,7 @@ import {
   ServedWorkflow,
   Strings,
   ThreadsCountSchema,
+  TurnCut,
   UnreadThreadSchema,
   definitions,
   doc,
@@ -352,7 +353,7 @@ const ServedReading = named(
         Schema.Struct({
           state: Schema.Literals(["busy", "awaiting_user", "idle"]),
           since: Schema.String,
-          cut: Schema.optionalKey(Schema.Literal(true)),
+          cut: Schema.optionalKey(TurnCut),
         }),
       ),
       "What the claimant's harness says of its turn now (`Harness.live_turn`), or null.",
@@ -380,8 +381,8 @@ const ServedReading = named(
       "When the claimant's current turn closed, or null while it is open or nothing claims the page.",
     ),
     turn_cut: doc(
-      Schema.Boolean,
-      "Whether that turn was cut short, by the user's interrupt or a request that failed.",
+      Schema.NullOr(TurnCut),
+      "How that turn was cut short: `interrupted` by the user, or `failed`, as where a request did or its process died. Null where it wasn't.",
     ),
     turn_opened: doc(
       NullableString,

@@ -230,7 +230,7 @@ function sessionDoing(pages: Session["pages"]): string {
 function agentDoing(activity: ServedLivePage["activity"]): string {
   const doing =
     activity.state === "stalled"
-      ? "owes work but has gone quiet"
+      ? "has stopped or gone quiet"
       : activity.state === "running"
         ? "has it in hand"
         : activity.state === "waiting"

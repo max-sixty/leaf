@@ -6,7 +6,7 @@
  * Uses Effect `Cache` bounded at 2 seconds (`PRESENCE_CACHE_TTL`) on top of
  * `Harnesses`'s 1s-TTL readers, suitable for long-lived page servers.
  */
-import type { ServedDoing } from "../records/served-readings";
+import type { ServedDoing, TurnCut } from "../records/served-readings";
 import {
   Cache,
   Context,
@@ -77,7 +77,7 @@ import type {
 import {
   Sessions,
   isSessionLive,
-  isTurnCut,
+  turnCutOf,
   turnIdOf,
   unansweredWake,
   wakeOpening,
@@ -249,7 +249,7 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, Served
   readonly claim_session: string | null;
   readonly turn: string | null;
   readonly turn_closed: string | null;
-  readonly turn_cut: boolean;
+  readonly turn_cut: TurnCut | null;
   readonly turn_opened: string | null;
   readonly session_began: string | null;
   readonly claimed_at: string | null;
@@ -698,7 +698,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             claim_session: resolved?.claim.id ?? null,
             turn,
             turn_closed: turnClosed,
-            turn_cut: isTurnCut(session) || live.live_turn?.cut === true,
+            turn_cut: turnCutOf(session) ?? live.live_turn?.cut ?? null,
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

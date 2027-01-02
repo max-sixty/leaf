@@ -34,6 +34,7 @@ import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HARNESS_CACHE_TTL } from "./harnesses/types";
 import { Presence } from "./presence";
+import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 import { cmdWait } from "./watch";
@@ -1154,6 +1155,47 @@ const testClaimAndServerHandoff = Effect.fnUntraced(function* ({
 });
 
 describe("agents/activity-contracts", () => {
+  it.effect("a turn that failed or died stops its session, and Escape doesn't", () =>
+    withAgentEnv(
+      { prefix: "leaf-act-failed-", sid: "s", clock: "2026-12-01T10:00:00Z" },
+      ({ dir, path }) =>
+        Effect.gen(function* () {
+          const home = yield* StateHome;
+          const atWork = Effect.fnUntraced(function* (sid: string) {
+            const page = yield* initPage(path.join(dir, sid));
+            yield* claimSession(page, { id: sid });
+            // As New session does, before Claude Code has named the turn.
+            if (sid === "tasked")
+              yield* declareWork(page, "Starting", { session: sid });
+            yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "p" });
+            return page;
+          });
+          const stopped = { state: "stalled", reason: "stopped" };
+
+          const escaped = yield* atWork("escaped");
+          yield* hook("claude-code", "Interrupt", "escaped", { prompt_id: "p" });
+          expectFields(yield* actOf(escaped), { state: "idle", reason: null });
+
+          for (const sid of ["bare", "tasked"]) {
+            const page = yield* atWork(sid);
+            yield* hook("claude-code", "Stop", sid, { prompt_id: "p", turn_cut: true });
+            const activity = yield* actOf(page);
+            expectFields(activity, stopped);
+            for (const task of activity.own_tasks) expectFields(task, stopped);
+          }
+
+          const killed = yield* atWork("killed");
+          yield* SESSION_LIFECYCLE.write(home.sessionFile("killed", LIFECYCLE_SUFFIX), {
+            ...(yield* Sessions.use((s) => s.readLifecycle("killed")))!,
+            owner: { kind: "conversation", pid: DEAD_PID },
+            transcriptPath: path.join(killed, "index.html"),
+          });
+          yield* Wake.use((w) => w.wakePendingPage(killed));
+          expectFields(yield* actOf(killed), stopped);
+        }),
+    ),
+  );
+
   it.effect(
     "presence between waits, next-input-wakes hierarchy, live/dead pid, and process-free publication",
     () =>

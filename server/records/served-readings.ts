@@ -250,6 +250,11 @@ export const ServedCall = named(
 );
 export type ServedCall = typeof ServedCall.Type;
 
+/** How a turn ended before it was over: the user `interrupted` it, or it `failed`, as
+ *  where a request did or its process died. */
+export const TurnCut = Schema.Literals(["interrupted", "failed"]);
+export type TurnCut = typeof TurnCut.Type;
+
 export const ServedStep = named(
   "Step",
   Schema.Struct({

@@ -7,7 +7,7 @@
  * state (`SESSION_STATE`) decode timestamps directly to `DateTime.Utc`.
  */
 import { Schema } from "effect";
-import { ServedCall } from "../records/served-readings";
+import { ServedCall, TurnCut } from "../records/served-readings";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord, tolerantOptional } from "../storage/records";
@@ -75,8 +75,7 @@ const TurnStateSchema = Schema.Union([
     id: Schema.NullOr(Schema.String),
     openedAt: Schema.NullOr(AwareDateTimeUtc),
     closedAt: AwareDateTimeUtc,
-    /** Cut short, by the user's interrupt or a request that failed. */
-    cut: Schema.optionalKey(Schema.Literal(true)),
+    cut: Schema.optionalKey(TurnCut),
   }),
 ]);
 export type TurnState = typeof TurnStateSchema.Type;
@@ -261,7 +260,7 @@ const LiveTurnSchema = Schema.Struct({
   state: Schema.Literals(["busy", "awaiting_user", "idle"]),
   since: Schema.NonEmptyString,
   /** The turn was cut short, from a harness whose hooks don't say so. */
-  cut: Schema.optionalKey(Schema.Literal(true)),
+  cut: Schema.optionalKey(TurnCut),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

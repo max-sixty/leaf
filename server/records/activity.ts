@@ -118,6 +118,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
     readonly refused_turn?: string | null;
@@ -736,15 +737,16 @@ export const canonicalActivity = (
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
   // A session still taking a step may yet come back to what its last turn left. One that
-  // takes input is reminded of it, unless the turn was cut short: nothing then goes on
-  // with it until the user says so.
+  // takes input is reminded of it, unless the turn was cut short or its request failed:
+  // nothing then goes on with it until the user says so.
+  const unreminded = turn.cut || present.failure != null;
   const left = answers.filter(
     (item) =>
       turn.step === null &&
       item.state === "stalled" &&
       (item.reason === "quiet"
         ? silent
-        : presence !== "here" || (turn.cut && item.reason === "stopped")),
+        : presence !== "here" || (unreminded && item.reason === "stopped")),
   );
   const taskStopped = ownTasks.some((task) => task.reason === "stopped");
 
@@ -836,6 +838,7 @@ export const canonicalActivity = (
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     refused: unanswered.length > 0 ? present.held!.call : null,
+    failure: reason === "stopped" ? (present.failure ?? null) : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

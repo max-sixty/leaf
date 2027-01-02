@@ -232,6 +232,8 @@ export interface LiveFacts {
   readonly live_turn: LiveTurn | null;
   /** What the agent said of the call its open turn is making. */
   readonly doing: ServedDoing | null;
+  /** What the harness told the user of the request that ended the last turn. */
+  readonly failure: string | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
   /** Whether a process has the session open, so that a wake it couldn't take is sent
@@ -326,6 +328,7 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.session_alive,
       facts.live_turn,
       facts.doing,
+      facts.failure,
       facts.session_name,
       facts.input_wakes,
       facts.held,
@@ -592,6 +595,19 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           activeHarness !== null && turn?.kind === "open"
             ? yield* harnesses.doing(activeHarness, turn.openedAt)
             : null;
+        // A prompt Claude Code drops at a usage limit opens a turn that no hook closes and
+        // no answer follows, so what it said then stands before that turn.
+        const session = active?.session ?? null;
+        const over =
+          turn?.kind === "closed" && isTurnCut(session)
+            ? { from: turn.openedAt, to: turn.closedAt }
+            : turn?.kind === "open" && liveTurn?.state === "idle"
+              ? { from: session!.beganAt, to: yield* DateTime.now }
+              : null;
+        const last =
+          activeHarness !== null && over !== null && over.from !== null
+            ? yield* harnesses.lastAnswer(activeHarness, over.from, over.to)
+            : null;
 
         const [listening, sessionState, sessionName, inputWakes, open] =
           yield* Effect.all(
@@ -649,6 +665,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: servedTurn,
           doing,
+          failure: last?.why ?? null,
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),

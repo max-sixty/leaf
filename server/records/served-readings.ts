@@ -298,6 +298,10 @@ const CompactActivityBase = {
     Schema.optionalKey(Schema.NullOr(ServedCall)),
     "The call the harness refused in the last turn, while that turn owes an answer, or null.",
   ),
+  failure: doc(
+    Schema.optionalKey(Schema.NullOr(Schema.String)),
+    "While `stopped`, what the harness told the user in its own window of the request that failed, such as a usage limit and when it resets, or null.",
+  ),
 };
 
 const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>

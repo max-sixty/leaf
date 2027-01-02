@@ -327,6 +327,48 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* lease.release;
   }
 
+  // At a usage limit the page says what Claude Code says of it, and goes on saying it once
+  // Claude Code has dropped a prompt: that one's turn no hook closes.
+  const limited = "s-limited";
+  const limitPage = yield* initPage(path.join(dir, limited));
+  yield* claimSession(limitPage, { id: limited });
+  const transcript = path.join(dir, `${limited}.jsonl`);
+  const limitLease = yield* holdLease(home.sessionLeasePath(limited, "wait"));
+  const prompt = { transcript_path: transcript };
+  yield* appendComment(limitPage, "Tighten the lede.");
+  yield* hook("claude-code", "UserPromptSubmit", limited, prompt);
+  const limit = {
+    type: "assistant",
+    timestamp: DateTime.formatIso(yield* DateTime.now),
+    isApiErrorMessage: true,
+    error: "rate_limit",
+    message: {
+      model: "<synthetic>",
+      content: [{ type: "text", text: "You've hit your limit · resets 2pm" }],
+    },
+  };
+  yield* writeJsonFile(transcript, limit);
+  yield* hook("claude-code", "Stop", limited, { turn_cut: true });
+  const stopped = {
+    presence: "here",
+    state: "stalled",
+    reason: "stopped",
+    failure: "You've hit your limit · resets 2pm",
+  } as const;
+  expectFields(yield* actOf(limitPage), stopped);
+  yield* appendComment(limitPage, "And the headline.");
+  yield* hook("claude-code", "UserPromptSubmit", limited, prompt);
+  yield* setReg(limited, "idle");
+  expectFields(yield* actOf(limitPage), stopped);
+  // The user's interrupt of a later turn isn't put down to the limit.
+  yield* setReg(limited, "busy");
+  yield* TestClock.adjust("1 minute");
+  yield* hook("claude-code", "UserPromptSubmit", limited, prompt);
+  yield* hook("claude-code", "Interrupt", limited);
+  yield* setReg(limited, "idle");
+  expectFields(yield* actOf(limitPage), { ...stopped, failure: null });
+  yield* limitLease.release;
+
   // A dialog names its call, even a subagent's once the turn that started it has ended. A
   // refusal stands on what its turn left, until that is answered or withdrawn.
   {

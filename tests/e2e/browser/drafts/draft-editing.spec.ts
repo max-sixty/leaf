@@ -2276,6 +2276,37 @@ test("Enter on a code block in a draft copies that code", async ({ page, serve }
   );
 });
 
+test("a draft in another format shows its marks, opens from its corner and copies without the fence", async ({
+  page,
+  serve,
+}) => {
+  const rst =
+    "Call :meth:`~app.run` with ``Host``, as `Procfile_` says::\n\n    run()\n";
+  await serveDraft(
+    serve,
+    page,
+    "Draft in reStructuredText",
+    oneDraft("Draft in reStructuredText", "note", `\`\`\`rst\n${rst}\`\`\``),
+  );
+  await allowClipboard(page.context());
+  const draft = page.locator("#note");
+  const block = draft.locator(".lf-draft-body pre");
+  expect(await block.textContent()).toBe(rst);
+  const copy = draft.getByRole("button", { name: "Copy draft" });
+  // The pointer comes to the toolbar over the block, whose own Copy would cover Edit.
+  await block.hover();
+  expect(await copiedText(copy)).toBe(rst);
+  await block.hover();
+  const editor = await openEdit(page, "note");
+  await writeField(editor, `\`\`\`rst\n${rst}Then stop.\n\`\`\``);
+  await sending(page, "the save", () => page.keyboard.press("ControlOrMeta+s"));
+  await expect(block).toContainText("Then stop.");
+  await draft.focus();
+  expect(await copiedText(copy, () => page.keyboard.press("Enter"))).toBe(
+    `${rst}Then stop.\n`,
+  );
+});
+
 test(
   "first draft save and refusal keep the local editor controls",
   { tag: "@firefox" },

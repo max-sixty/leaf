@@ -1,5 +1,10 @@
 /* lf-draft: one Markdown source, read as prose and edited in place.
  *
+ * Words in another format, such as reStructuredText, are written as one fenced code block
+ * (registry.json), which draws and edits them as they stand. The draft is then that
+ * block's box: its toolbar takes the corner the block's own Copy would, and its Copy
+ * gives the block's words without the fence (`soleCode`).
+ *
  * The body record and edit log hold the complete source. The shared declared-format
  * renderer supplies safe Markdown in the light DOM, where comments and revision
  * comparison can read it. Plain mouse clicks stay in reading mode so native word
@@ -144,6 +149,8 @@ const DrawnWords = Schema.Struct({
   nodes: Schema.declare((value): value is readonly SourceNode[] =>
     Array.isArray(value),
   ),
+  // What Copy copies of them: the words, less the fence of a draft that is one code block.
+  copied: Schema.String,
 });
 // What an edit began from, kept beside its words until they are sent: the saved words
 // then (`over`), and the agent's changes that those left out (`unmerged`).
@@ -332,25 +339,43 @@ const TextField = Html.customElement({
   properties: { value: Schema.String, readOnly: Schema.Boolean },
 });
 
+// The code block a draft's words are, where they are one and nothing else.
+const soleCode = (nodes: readonly SourceNode[]) => {
+  const [block, ...others] = nodes.filter(
+    (node) => typeof node !== "string" || !isBlank(node),
+  );
+  return block && !others.length && typeof block !== "string" && block.code
+    ? block
+    : null;
+};
+
 // Source's keys start from the draft's id, so a code block's Copy finds this draft's
 // block and no other draft's (readings/block-attributes.js, `blockAnchor`).
 const drawnWords = (
   saved: string,
   from: string | readonly SourceNode[],
-): typeof DrawnWords.Type => ({
-  saved,
-  nodes: markdownSource(saved, from),
-});
+): typeof DrawnWords.Type => {
+  const nodes = markdownSource(saved, from);
+  const code = soleCode(nodes) && markdownBodyFragment(saved).querySelector("pre");
+  return { saved, nodes, copied: code ? code.textContent : saved };
+};
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
 // when the words change (`h.lazy`), so the draft's other redraws leave it alone.
-const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type) =>
-  h.div
+const drawBody = (
+  h: Html.H<DraftMsg>,
+  { saved, nodes }: typeof DrawnWords.Type,
+  exhibit: boolean,
+) => {
+  // Drawn without `code`, a sole block gets no Copy of its own over the draft's toolbar.
+  const sole = exhibit ? null : soleCode(nodes);
+  return h.div
     .key("body")
     .ref(BodyRef)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
-    .children(renderSource(h, nodes));
+    .children(renderSource(h, sole ? [{ ...sole, code: undefined }] : nodes));
+};
 
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
 // watch, local editor undo history, and pointer-discard fold.
@@ -1208,7 +1233,7 @@ export const Draft = Html.component({
     props.readonly ? [] : draftSubscriptions(model, props.id ?? ""),
   view: (h, model) => {
     const { saved, available, fresh } = readingOf(h.props.state);
-    const body = h.lazy(drawBody, model.drawn);
+    const body = h.lazy(drawBody, model.drawn, !!h.props.readonly);
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
@@ -1345,7 +1370,10 @@ export const Draft = Html.component({
                   // Copy stands last, so Tab from the editor reaches Save first. It
                   // copies the words the box shows, the open editor's as of its typing's
                   // last rest, which leaving the editor settles.
-                  copyMark(h, { noun: "draft", value: model.held ?? saved }),
+                  copyMark(h, {
+                    noun: "draft",
+                    value: model.held ?? model.drawn.copied,
+                  }),
                 ),
               // Its own element, so its fade-out never shows Edit and Copy.
               h.span

@@ -526,7 +526,8 @@ input[data-lf-voice="leaf"]::placeholder {
    compositor does by itself: animating a shape inside the SVG, or a box that wears a
    mask, redraws the page on the thread that takes the user's keys. It changes in steps,
    since each change is a frame to composite, and all the halos change together
-   (host/halo-time.js). At its faintest it still tells work from an idle mark. */
+   (host/halo-time.js). At its faintest it still tells work from an idle mark, and at its
+   strongest a dot standing on it stays clear of it. */
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
   opacity: 0.5;
@@ -538,7 +539,7 @@ svg[data-lf-symbol="activity"],
     opacity: 0.35;
   }
   50% {
-    opacity: 0.7;
+    opacity: 0.5;
   }
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,

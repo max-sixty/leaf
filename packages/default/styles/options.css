@@ -525,7 +525,7 @@ lf-options > [part~="write"] > [part~="circle"] {
 lf-options > [part~="write"] {
   box-sizing: border-box;
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
-  /* Less the field's own padding, which a press near the words reaches them in. */
+  /* Subtract `.lf-compose-field`'s default 8px/10px padding (`response.css`). */
   padding-block: calc(var(--lf-option-pad) - 8px);
   padding-inline-start: calc(
     var(--lf-option-pad-inline) + var(--lf-option-lead) - 10px
@@ -538,10 +538,6 @@ lf-options > [part~="write"] {
   background: var(--lf-card);
   color: var(--lf-ink);
   font: inherit;
-  & .lf-compose-field {
-    --lf-compose-pad-block: 8px;
-    --lf-compose-pad-inline-start: 10px;
-  }
   &::before {
     position: absolute;
     inset-block-start: calc(

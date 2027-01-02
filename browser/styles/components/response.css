@@ -38,20 +38,10 @@ leaf-composition-field,
   initial-value: 0px;
 }
 .lf-compose-field {
-  /* A box with a frame of its own, as a floating comment box, a package's field and the
-     reply box of a package's reader are, is the frame of the card it stands for, cut to a
-     reply box around its words: they stand where the card's would, as far inside its edge
-     as its frame and padding reach, and a press anywhere in the box reaches them. So every
-     such box is as tall as a card's reply box and the panel's field holding the caret, and
-     the card a comment box's Send opens grows out of it with no word moving. The user
-     chose this over a box a field's height tall, shorter than the reply box of the card it
-     becomes. */
-  --lf-compose-pad-block: calc(
-    (var(--lf-control-height) - 1lh) / 2 - 1px + var(--lf-thread-frame)
-  );
-  --lf-compose-pad-inline-start: calc(
-    var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame)
-  );
+  /* `packages/default/styles/options.css` (`[part~="write"]`) subtracts these default
+     8px/10px insets so an unframed option field aligns with option rows. */
+  --lf-compose-pad-block: 8px;
+  --lf-compose-pad-inline-start: 10px;
   --lf-compose-pad-inline-end: var(--lf-compose-pad-inline-start);
   --lf-field-row: 1lh;
   --lf-compose-action-h: var(--lf-symbol-action-face);
@@ -77,6 +67,20 @@ leaf-composition-field,
   grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-width: 0;
+}
+/* A field that draws its own frame, as a floating comment box, a package's field and the
+   reply box of a package's reader do, keeps its words as far inside its edge as a card's
+   frame and padding reach, and a press anywhere in it reaches them. So each is as tall as
+   a card's reply box and the panel's field holding the caret, and the card a comment
+   box's Send opens grows out of it with no word moving. The user chose this over a box a
+   field's height tall, shorter than the reply box of the card it becomes. */
+.lf-compose-field[data-lf-focus-face] {
+  --lf-compose-pad-block: calc(
+    (var(--lf-control-height) - 1lh) / 2 - 1px + var(--lf-thread-frame)
+  );
+  --lf-compose-pad-inline-start: calc(
+    var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame)
+  );
 }
 .lf-compose-field > leaf-text {
   grid-area: 1 / 1;

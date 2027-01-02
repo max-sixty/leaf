@@ -83,12 +83,13 @@ sequenceDiagram
         <section id="sessions">
           <h2>Private sessions</h2>
           <p id="sessions-activation" class="gist">
-            The first mutation on a page routes it to the visitor’s private session
-            Durable Object and starts their Leaf container. While the container sleeps,
-            the Durable Object serves the saved private document, revisions, and state
-            directly without waking the container. A container sleeps once its visitor
-            has done nothing for ten minutes and its agent isn’t working, even with the
-            page open in front of them.
+            Putting the cursor in a text box starts the visitor’s Leaf container, and
+            the first mutation on a page routes it to their private session Durable
+            Object. While the container sleeps, the Durable Object serves the saved
+            private document, revisions, and state directly without waking the
+            container. A container sleeps once its visitor has done nothing for ten
+            minutes and its agent isn’t working, even with the page open in front of
+            them.
           </p>
           <p id="sessions-scope">
             Each private session belongs to one browser identity, page protocol, and

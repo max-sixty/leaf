@@ -110,7 +110,6 @@ const InboxMessage = UiSchema.TaggedEnum({
   DismissSearch: {},
   ToggleParkedBand: {},
   ParkDecision: { decision: InboxDecision },
-  FrameReturn: {},
 });
 type InboxMessage = typeof InboxMessage.Type;
 
@@ -136,7 +135,7 @@ const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
   }),
 );
 
-const StageMount = makeInboxStageMount<InboxMessage>(() => InboxMessage.FrameReturn());
+const StageMount = makeInboxStageMount<InboxMessage>(() => InboxMessage.BackToQueue());
 
 const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   name: "inbox-filter",
@@ -280,8 +279,17 @@ export const Inbox = Html.component({
           );
     },
 
-    BackToQueue: ($) =>
-      $.evolve({ view: "queue", expanded: false }).run(FocusQueue.make({})),
+    // The user comes back to the question they left, or to the one after it once it has
+    // left the queue.
+    BackToQueue: ($) => {
+      const { open, walk } = partitionOf($);
+      const shown = walk.find((d) => d.key === $.model.shown?.key);
+      return $.evolve({
+        selectedKey: (shown ?? nextOpen(open, $.model))?.key ?? null,
+        view: "queue",
+        expanded: false,
+      }).run(FocusQueue.make({}));
+    },
 
     ToggleExpanded: ($) => $.evolve({ expanded: !$.model.expanded }),
 
@@ -338,17 +346,6 @@ export const Inbox = Html.component({
             : `Unparked ${decision.title}`,
         }),
       );
-    },
-
-    FrameReturn: ($) => {
-      const { open } = partitionOf($);
-      const layout = layoutOf($.props, $.reads.kept);
-      const shown = open.find((d) => d.key === $.model.shown?.key);
-      return $.evolve({
-        selectedKey: (shown ?? nextOpen(open, $.model))?.key ?? null,
-        view: layout === "queue" ? "queue" : viewOf($.model, layout),
-        expanded: false,
-      }).run(FocusQueue.make({}));
     },
   },
 

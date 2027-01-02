@@ -128,7 +128,7 @@ const withKeys = (scene, kept = defaultKept) => {
   ackMounts(scene);
 };
 
-// ---------- 1. Story: layout, stepping, off-queue Next, Park/Unpark, FrameReturn ----------
+// ---------- 1. Story: layout, stepping, off-queue Next, Park/Unpark, BackToQueue ----------
 
 test("split layout cold-opens first decision, SetLayout persists via Kept, and Step clamps across open/parked", () => {
   storyTest(Inbox, makeProps({ layout: "split" }), (s) => {
@@ -196,7 +196,7 @@ test("split layout cold-opens first decision, SetLayout persists via Kept, and S
   );
 });
 
-test("answering or withdrawing keeps active pane open until OpenNext preserves queue order or FrameReturn returns", () => {
+test("answering or withdrawing keeps active pane open until OpenNext preserves queue order or BackToQueue returns", () => {
   storyTest(Inbox, makeProps({ layout: "queue" }), (s) => {
     s.shared(InboxKept, defaultKept);
     s.shared(LivePages, PAGES);
@@ -219,10 +219,18 @@ test("answering or withdrawing keeps active pane open until OpenNext preserves q
     assert.equal(s.model.shown?.key, TIMEOUT.key);
     assert.equal(s.model.focusSeq, seq1 + 1);
 
-    // FrameReturn in queue mode returns to queue focused on TIMEOUT.
-    s.send({ _tag: "FrameReturn" });
+    // BackToQueue returns to the queue at the shown TIMEOUT, and at the question after a
+    // shown one that has left it.
+    s.send({ _tag: "BackToQueue" });
     resolveFocusQueue(s);
     assert.equal(s.model.view, "queue");
+    assert.equal(s.model.selectedKey, TIMEOUT.key);
+
+    s.shared(LivePages, PAGES);
+    s.send({ _tag: "OpenDecision", decision: BACKOFF }).expectNone();
+    s.shared(LivePages, withoutBackoff);
+    s.send({ _tag: "BackToQueue" });
+    resolveFocusQueue(s);
     assert.equal(s.model.selectedKey, TIMEOUT.key);
 
     // When all questions leave, OpenNext returns to empty queue and focuses it.
@@ -492,7 +500,6 @@ test("Story.explore: focusSeq monotonicity, afterShownKey, and park invariants h
       { _tag: "DismissSearch" },
       { _tag: "ToggleParkedBand" },
       { _tag: "ParkDecision", decision: BACKOFF },
-      { _tag: "FrameReturn" },
     ],
     commands: [
       [{ name: "Inbox.FocusQueue" }, { success: () => [Component.noop] }],

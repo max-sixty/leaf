@@ -67,7 +67,7 @@ const setupStatefulPageDeclaration = Effect.fnUntraced(function* (
   yield* fs.makeDirectory(widgetsDir, { recursive: true });
   yield* fs.writeFileString(
     pathService.join(widgetsDir, `${tag}.js`),
-    "export function upgrade() {}\n",
+    "export default null;\n",
   );
   declaration.attributes.properties["value"] = { type: "string" };
   declaration.verbs = {

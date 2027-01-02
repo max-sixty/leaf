@@ -2812,7 +2812,7 @@ it.layer(PageServerTestLayer, {
               },
             },
           }),
-          "widgets/lf-local-draft.js": "export function upgrade() {}\n",
+          "widgets/lf-local-draft.js": "export default null;\n",
           "vendor/effect-ui.js": "// the package's own Effect UI",
         });
 

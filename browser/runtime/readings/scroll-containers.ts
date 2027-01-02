@@ -7,11 +7,13 @@
    moves with every scroll that moves its anchor (`carriersOf`). */
 import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { isElement, renderedParent } from "../shared/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
 import {
   overflowStyle,
   scrollLimit,
+  scrollMoves,
   userScrollsAcross,
   userScrollsDown,
 } from "../shared/scroll-range.js";
@@ -144,6 +146,20 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
   }
   return innermost ?? pageScroller;
 };
+/** Whether a box inside `surface` can still move the way `event`'s wheel turns. */
+export function wheelTakenWithin(surface: Element, event: WheelEvent) {
+  const [at] = event.composedPath();
+  if (!(at instanceof Element)) return false;
+  const down = wheelAxis(event) === "top";
+  for (const box of scrollChainOf(at, down ? userScrollsDown : userScrollsAcross)) {
+    if (!isWithin(box, surface)) return false;
+    const to = down
+      ? { top: box.scrollTop + 2 * Math.sign(event.deltaY) }
+      : { left: box.scrollLeft + 2 * Math.sign(event.deltaX) };
+    if (scrollMoves(box, to)) return true;
+  }
+  return false;
+}
 // Whether `touch-action` lets a finger on `at` scroll `box` along `axis`, as a drag
 // handle's, Draw mode's or a sideways slider's doesn't. The browser asks each box out to
 // the one that would scroll. A range input takes a sideways drag whatever its

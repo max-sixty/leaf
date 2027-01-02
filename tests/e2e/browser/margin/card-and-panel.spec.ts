@@ -89,39 +89,47 @@ async function openMessageEdit(browser: Browser, serve: ServeFixture) {
 
 test(
   "the wheel over the panel's open view leaves the page where it is",
-  { tag: "@webkit" },
-  async ({ page, serve, browserName }) => {
-    test.skip(
-      browserName === "firefox",
-      "Playwright's Firefox wheel passes overscroll-behavior by",
-    );
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
     const served = await serve(LONG_PAGE);
     const short = await appendComment(served, "Which job comes first?");
     const long = await appendComment(served, "Every job, in order. ".repeat(200));
     await openPage(page, served.url);
     const view = page.locator(".lf-fp-view");
-    const atEnd = () =>
-      view.evaluate(
-        (node) => node.scrollHeight - node.clientHeight - node.scrollTop < 1,
-      );
-    for (const [turn, thread] of [short, long].entries()) {
+    const scrolled = () => page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    for (const thread of [short, long]) {
       await openPanelThread(page, thread);
       await panelSettled(page, true, "thread");
       await scrollSettled(page);
-      await view.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-      await expect.poll(atEnd).toBe(true);
-      const box = (await view.boundingBox())!;
-      await page.mouse.move(box.x + 80, box.y + 20);
-      await page.mouse.wheel(0, 300);
-      // The page hears this wheel after that one, and moves by it alone.
+      const at = await scrolled();
+      // From the top, one turn reaches the long thread's end and the next go past it.
+      await view.evaluate((node) => node.scrollTo(0, 0));
+      for (const part of [".lf-fp-view", ".lf-fp-head", ".lf-fp-field"]) {
+        const box = (await page.locator(part).boundingBox())!;
+        await page.mouse.move(box.x + 80, box.y + box.height / 2);
+        for (const turn of [20_000, 300, 300, -20_000, -300, -300]) {
+          await page.mouse.wheel(0, turn);
+          await scrollSettled(page);
+        }
+        // A glide: small turns, each before the last has settled.
+        for (let turn = 0; turn < 60; turn += 1)
+          await page.mouse.wheel(0, turn < 30 ? 120 : -120);
+        await scrollSettled(page);
+        expect(await scrolled()).toBe(at);
+      }
+      // The page hears this wheel after those, and moves by it alone.
       await page.mouse.move(20, 300);
       await page.mouse.wheel(0, 100);
-      await expect
-        .poll(() => page.evaluate(() => window.scrollY))
-        .toBe(100 * (turn + 1));
-      await scrollSettled(page);
-      expect(await page.evaluate(() => window.scrollY)).toBe(100 * (turn + 1));
+      await expect.poll(scrolled).toBe(at + 100);
     }
+    await openPanelThread(page, long);
+    await panelSettled(page, true, "thread");
+    await view.evaluate((node) => node.scrollTo(0, 0));
+    const box = (await view.boundingBox())!;
+    await page.mouse.move(box.x + 80, box.y + 20);
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBe(200);
   },
 );
 

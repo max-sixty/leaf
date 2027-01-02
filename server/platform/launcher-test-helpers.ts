@@ -1,4 +1,7 @@
 /** What the tests that run `bin/leaf` share: a clean environment, stubs, registrations. */
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { assert } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import antigravityHooks from "../../hooks.json";
@@ -45,6 +48,33 @@ export const writeBunStub = (filePath: string, body: string, version = "1.5.0") 
     filePath,
     `case "$*" in --version | *"--print Bun.version") echo "${version}"; exit 0 ;; esac\n${body}`,
   );
+
+const checkout = path.resolve(import.meta.dirname, "../..");
+
+/** Install this checkout's Leaf at `root`, as a harness does. */
+export const copyInto = (root: string) => {
+  const parts = [
+    ".codex-plugin",
+    "bin",
+    "browser",
+    "hooks",
+    "packages",
+    "server",
+    "skills",
+  ];
+  for (const part of parts) {
+    fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
+  }
+  // A pull request's CI has bundled the checkout in place (`ci.yaml`), and a harness
+  // installs what is committed.
+  const platform = path.join(root, "server/platform");
+  if (fs.existsSync(path.join(platform, "start.js.jsc"))) {
+    fs.rmSync(path.join(platform, "start.js.jsc"));
+    const args = ["show", "HEAD:server/platform/start.js"];
+    const { stdout } = spawnSync("git", args, { cwd: checkout });
+    fs.writeFileSync(path.join(platform, "start.js"), stdout);
+  }
+};
 
 /** A plugin folder holding the launcher and a stand-in for the program it starts. */
 export const copyLauncher = Effect.fn(function* (

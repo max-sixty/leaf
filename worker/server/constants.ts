@@ -14,9 +14,10 @@ export const SITE_ORIGIN = "https://leaf.page";
 export const WEBSITE_AGENT = "Agent";
 
 /** What a visitor reads where a limit refuses them: as the answer to a comment the page
- * took, or as why the page took nothing. */
+ * took, as why the page took nothing, or in place of a file or a live sample they only
+ * opened the page to read. */
 export const RATE_LIMITED =
-  "This public demo is busy right now. Wait a minute, then send it again.";
+  "This public demo is busy right now. Wait a minute, then try again.";
 
 /** HTTP port the website container server listens on inside the container. */
 export const PORT = 8080;

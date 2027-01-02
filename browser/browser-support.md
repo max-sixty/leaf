@@ -665,8 +665,8 @@ toggling their parent's `display`, with and without
 
 Where laying out the sheet changes what an `@container` rule answers, and the rule gives an
 element another `display` or a `::before` or `::after`, Firefox 162 prints nothing of that
-element. So on its paper the rows of an `lf-table` always stack, whatever the sheet's width
-(`packages/table/defaults.css`). Recheck by printing
+element. So the rows of an `lf-table` stack only on a screen, and print as a table at any
+width (`packages/table/defaults.css`). Recheck by printing
 `div { container-type: inline-size } @container (width > 1px) { p { display: flex } }`
 with a `<p>` in the `<div>`; its words print once the gap closes.
 
@@ -858,6 +858,20 @@ listener calls `setTimeout(() => {}, 250)`, and read the time from `pointerup` t
 The gap closes once that is the same without the timer. For the dropped click, have the
 `:hover` rule of a box holding the `div` show a hidden button, and see whether the first
 tap clicks.
+
+### A caret left behind by a growing box
+
+An iPhone draws the caret in the layer its text field paints in, and draws it again only
+once the caret's place in the window, or its color, has changed. A box held at its end or
+its foot grows the other way as the user types, and carries the drawn caret with it while
+the caret's place in the window stays as it was. So a comment box that widened to the left
+showed the caret before the letters just typed, and the floating panel's box showed it a
+line up after a blank line. What was typed still went in at the right place. Each edit
+therefore changes the caret's color by less than the eye sees
+(`annotations/composing/text-field.ts`, `#redrawCaret`). Seen in iOS 26.1 on a simulated
+iPhone, and in Firefox on an iPhone. Recheck there with `#redrawCaret` taken out, since
+Playwright's WebKit draws its caret another way: press Return twice in the floating
+panel's box. The gap has closed once the caret stands on the last line.
 
 ### Selecting words inside a button by mouse in WebKit
 

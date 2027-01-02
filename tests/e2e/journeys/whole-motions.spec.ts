@@ -1,5 +1,5 @@
-/** A change moves whole or not at all (`browser/AGENTS.md`, "Motion is brief and keeps the
- *  user oriented"). This presses every key a worked example answers from rest, goes through
+/** Where one part of a change travels, no part beside it jumps (`browser/AGENTS.md`,
+ *  "Motion is brief and keeps the user oriented"). This presses every key a worked example answers from rest, goes through
  *  its threads and questions finishing each, and enters one of each kind of control, and
  *  lists each part that jumped to its place beside one that moved there
  *  (`dev/scripts/jumps.js`). Nobody has to have looked at a motion, or to have thought of
@@ -58,6 +58,65 @@ const focusedKind = (page: Page) =>
     if (!at?.matches("button, summary, [role]") || at.matches("a")) return null;
     return [at.localName, at.getAttribute("role"), ...at.classList].join(" ");
   });
+
+/** Read, frame by frame, a row whose first part closes over 100ms as the part after it
+ *  slides into its place, or jumps there. Each frame is its time, how many inputs the page
+ *  had seen, and how far through the closing it drew. */
+const readRow = (
+  page: Page,
+  frames: readonly (readonly [at: number, inputs: number, ms: number])[],
+  jumps = false,
+) =>
+  page.evaluate(
+    ({ frames, jumps }) => {
+      document.body.innerHTML = `<div style="display: flex"><i style="flex: none; height: 9px"></i><b style="flex: none; width: 9px; height: 9px"></b></div>`;
+      const closing = document.querySelector("i")!;
+      let read: (at: number, inputs: number) => void = () => undefined;
+      const { lfFrames, lfJumps } = window as unknown as JumpsWindow & {
+        lfFrames: { each(reader: typeof read): () => void };
+      };
+      lfFrames.each = (reader) => {
+        read = reader;
+        return () => undefined;
+      };
+      closing.style.width = "30px";
+      lfJumps.begin();
+      closing.style.width = "0";
+      const motion = closing.animate({ width: ["30px", "0px"] }, 100);
+      for (const [at, inputs, ms] of frames) {
+        motion.currentTime = ms;
+        // Out of the closing part's flow, so it goes the whole way in one frame.
+        if (jumps && ms) closing.style.position = "absolute";
+        read(at, inputs);
+      }
+      return lfJumps.end().map(({ by }) => by);
+    },
+    { frames, jumps },
+  );
+
+test("a slide is no jump where the key is let go or a frame is late", async ({
+  page,
+}) => {
+  await page.goto("about:blank");
+  await page.evaluate(JUMPS);
+  const whole = [0, 30, 60, 90, 100];
+  await test.step("a part that jumps is found", async () => {
+    const frames = whole.map((ms) => [ms, 1, ms] as const);
+    expect(await readRow(page, frames, true)).toEqual([[-30, 0]]);
+    expect(await readRow(page, frames)).toEqual([]);
+  });
+  await test.step("the key is let go part-way", async () => {
+    const frames = whole.map((ms) => [ms, ms > 30 ? 2 : 1, ms] as const);
+    expect(await readRow(page, frames)).toEqual([]);
+  });
+  await test.step("the motion ends before the next frame", async () => {
+    const frames = [
+      [0, 1, 0],
+      [400, 1, 100],
+    ] as const;
+    expect(await readRow(page, frames)).toEqual([]);
+  });
+});
 
 for (const example of ["ship-review", "catch-up", "review-a-plan"])
   test(`no part of ${example} jumps beside one that moves`, async ({ page, serve }) => {

@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { boxOf, center } from "../../harness/actions.ts";
+import { boxOf, center, commentOn } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -330,24 +330,26 @@ test(
   },
 );
 
-test("a turn that glides brings the question's mark along", async ({ page, serve }) => {
-  const served = await serve(INCIDENT_REPORT);
+test("a turn that glides brings a margin marker along", async ({ page, serve }) => {
+  const served = await serve(INCIDENT_REPORT, {
+    events: [commentOn("incident-fix-gist")],
+  });
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1440, 900);
 
-  await page.locator("#incident-fix-ask").evaluate((ask) => {
+  await page.locator("#incident-fix-gist").evaluate((gist) => {
     scrollBy({
-      top: ask.getBoundingClientRect().top - innerHeight * 0.3,
+      top: gist.getBoundingClientRect().top - innerHeight * 0.3,
       behavior: "instant",
     });
   });
   await rendered(page);
-  const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
+  const mark = '[data-lf-margin-for="incident-fix-gist"] .lf-margin-marker';
   const beside = async () => {
-    const ask = await top(page, "#incident-fix-ask");
+    const gist = await top(page, "#incident-fix-gist");
     await rendered(page);
-    return (await top(page, mark)) - ask;
+    return (await top(page, mark)) - gist;
   };
 
   const stood = await beside();
@@ -362,7 +364,9 @@ for (const motion of ["reduce", "no-preference"] as const) {
     `Skim holds the reading when a margin mark moves up (${motion})`,
     { tag: "@firefox" },
     async ({ page, serve }) => {
-      const served = await serve(incidentWithRows());
+      const served = await serve(incidentWithRows(), {
+        events: [commentOn("incident-fix-gist")],
+      });
       await openPage(page, served.url);
       await page.emulateMedia({ reducedMotion: motion });
       await resized(page, 1440, 900);
@@ -399,7 +403,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       }
 
       const mark = page.locator(
-        '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker',
+        '[data-lf-margin-for="incident-fix-gist"] .lf-margin-marker',
       );
       if (motion === "reduce") {
         await mark.click();
@@ -409,12 +413,9 @@ for (const motion of ["reduce", "no-preference"] as const) {
         await expect(mark).toBeFocused();
         await page.keyboard.press("Enter");
       }
-      const question = page.getByRole("group", {
-        name: "How should 4.3 change the cache key?",
-        exact: true,
-      });
-      await expect(question).toBeFocused();
-      await expect(question).toBeInViewport();
+      const card = page.locator(".lf-margin-preview");
+      await expect(card).toBeVisible();
+      await expect(card).toBeInViewport();
     },
   );
 }

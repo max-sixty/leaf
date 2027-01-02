@@ -1011,7 +1011,7 @@ const reading = (
             at &&
             at !== host &&
             host.contains(at) &&
-            !at.closest("form") &&
+            !((at as Control).form ?? at.closest("form")) &&
             // A sample whose page has nothing focused holds no one there.
             (args.sampleFocused || !at.matches("lf-sample iframe")),
           );
@@ -2409,6 +2409,9 @@ export const Playground = Html.component({
         option: option.node.key,
         turn: nextTurn(),
       });
+      // Pressing one takes focus from another, which ends no aim but its own.
+      const leave = () =>
+        option.node.key === tip?.option ? Message.AimedInfo({ tip: null }) : undefined;
       return h.button
         .key(`${INFO}:${option.node.key}`)
         .class(buttonFace("symbol", INFO))
@@ -2424,15 +2427,14 @@ export const Playground = Html.component({
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : Message.AimedInfo({ tip: aim() }),
         )
-        .on("pointerleave", () => Message.AimedInfo({ tip: null }))
+        .on("pointerleave", leave)
         .on("focus", ({ focusVisible }) =>
           focusVisible ? Message.AimedInfo({ tip: aim() }) : undefined,
         )
-        .on("blur", () => Message.AimedInfo({ tip: null }))
+        .on("blur", leave)
         .on("click", () => Message.PressedInfo({ tip: aim() }));
     };
-    // An option that says the pointer or the keys are on it. Pressing one takes focus from
-    // another, which ends no aim but its own.
+    // An option that says the pointer or the keys are on it, by the same rule.
     const drawOption = (node: SourceElement) => {
       const here = Message.AimedOption({ option: node.key });
       const points = ({ pointerType }: { pointerType: string }) =>

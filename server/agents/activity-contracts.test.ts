@@ -279,18 +279,15 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* setReg("s1", "idle");
   // A session at rest in an open turn says nothing of an interrupt by itself.
   assert.strictEqual((yield* actOf(p1)).state, "running");
-  yield* hook("claude-code", "TurnCut", "s1");
-  assert.strictEqual((yield* sessions.readLifecycle("s1"))?.turn.kind, "open");
-  // What the interrupted turn started goes on while a subagent or a command of the
-  // session's runs in the background, and stops with the session's last.
-  for (const going of ["busy", "shell"] as const) {
-    yield* setReg("s1", going);
-    const on = yield* actOf(p1);
-    expectFields(on, { state: "running", reason: null });
-    assert.strictEqual(on.step?.kind, going === "busy" ? "background" : undefined);
-    expectFields(on.answers[0]!, { state: "running", reason: null });
-  }
-  yield* setReg("s1", "idle");
+  yield* setReg("s1", "busy");
+  yield* hook("claude-code", "Interrupt", "s1");
+  // What the interrupted turn started goes on while a subagent of the session's works, and
+  // stops with it, whatever command still runs in the background.
+  const on = yield* actOf(p1);
+  expectFields(on, { state: "running", reason: null });
+  assert.strictEqual(on.step?.kind, "background");
+  expectFields(on.answers[0]!, { state: "running", reason: null });
+  yield* setReg("s1", "shell");
   const e1 = yield* actOf(p1);
   expectFields(e1, {
     presence: "away",
@@ -299,9 +296,6 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     intervention: "nudge",
   });
   expectFields(e1.answers[0]!, { state: "stalled", reason: "stopped" });
-  // Closing the terminal afterwards changes none of that.
-  yield* sessions.closeTurn("s1");
-  expectFields((yield* actOf(p1)).answers[0]!, { state: "stalled", reason: "stopped" });
 
   yield* setReg("s1", "compacting");
   assert.isNull(

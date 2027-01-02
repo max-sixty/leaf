@@ -1,0 +1,14 @@
+# Where each release keeps its files. Every deploy uploads them here as a version
+# (`wrangler-deploy.sh`), which Cloudflare serves at an address of its own, and
+# leaf.page's Worker reads them there once it runs another release (`releaseOrigin` in
+# `src/routing.ts`). Cloudflare drops a version after 30 days and an address once 1,000
+# newer ones exist. Production and the dev environment share this Worker. It holds no
+# code, and nothing is ever deployed to its own address.
+name = "leaf-website-releases"
+account_id = "ece2539b9b32ab59dd74aa6b6285e5db"
+compatibility_date = "2026-09-01"
+workers_dev = false
+preview_urls = true
+
+[assets]
+directory = "../.tmp/site-assets"

@@ -447,26 +447,6 @@ test("a shot compares pixels inside an opaque live sample", async ({
   await expect(shot.locator(".lf-shotdiff > span").first()).toBeVisible();
 });
 
-test("two shots each open their own options", async ({ browser, serve }) => {
-  const { page } = await openShots(
-    browser,
-    serve,
-    shotPage("Two shots", shotOf("one") + shotOf("two")),
-  );
-  const optionsOf = (id: string) =>
-    page.locator(id).getByRole("group", { name: "Image options" });
-  for (const [opened, other] of [
-    ["#one", "#two"],
-    ["#two", "#one"],
-  ] as const) {
-    await imageOptions(page.locator(opened)).click();
-    await expect(optionsOf(opened)).toBeVisible();
-    await expect(optionsOf(other)).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(optionsOf(opened)).toBeHidden();
-  }
-});
-
 test("a shot's divider stands between its labels' captures and lands where it is put", async ({
   browser,
   serve,

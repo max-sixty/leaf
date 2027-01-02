@@ -377,16 +377,6 @@ describe("product-site delivery", () => {
       page: `/api/samples/${sampleId}~${objectId}`,
     });
     expect(pages.idFromName).toHaveBeenCalledExactlyOnceWith(containerId(sessionId));
-    // Its address names its container, so a browser that refuses the cookie shows it too.
-    const unnamed = await worker.fetch(
-      new Request("https://leaf.page/examples/triage-board/api/samples", {
-        method: "POST",
-        body: JSON.stringify({ template: "practice" }),
-      }),
-      env,
-      ctx,
-    );
-    expect(unnamed.status).toBe(200);
 
     const paths = [
       ["GET", `${sample}/`],
@@ -453,6 +443,17 @@ describe("product-site delivery", () => {
     expect(pages.get.mock.calls.every(([value]) => value === id)).toBe(true);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
+
+    // Its address names its container, so a browser that refuses the cookie shows it too.
+    const unnamed = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/samples", {
+        method: "POST",
+        body: JSON.stringify({ template: "practice" }),
+      }),
+      env,
+      ctx,
+    );
+    expect(unnamed.status).toBe(200);
   });
 
   it("answers a request for a service worker's script with one that removes itself", async () => {

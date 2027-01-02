@@ -29,6 +29,7 @@
    DOM position would incorrectly place the user after every question and thread.
 
    The page's walks start from this reading of where the user is (walks.ts). */
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { focused } from "../dom/focus.js";
@@ -177,6 +178,26 @@ export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   );
   return drawn[0] ?? null;
 }
+
+/** Whether the thread has passed on from the question an id names: it is answered, and a
+ *  later message of the thread asks the user another that waits on them. Their next digit
+ *  is then for that one, though they are still where they gave the answer, so a drawing of
+ *  the answered question leaves its digits to the thread around it (`/runtime/leaf.js`,
+ *  `withKeys`). Until then they change the answer or clear it. The question's card in
+ *  Questions, which the user opens to come back to it, keeps them. */
+export const QuestionPassed = UiAtom.family(
+  Atom.family((question: string) =>
+    Atom.make((get) => {
+      const item = readWork(get).byId.get(question);
+      if (item?.state !== "ended" || item.thread === null) return false;
+      const thread = threadNamed(item.thread, get(threadStateAtom));
+      return threadAskedQuestions(thread).some(
+        ({ message }) => message !== item.message,
+      );
+    }),
+  ),
+  { name: "QuestionPassed" },
+);
 
 function placeFrom(
   get: AtomRead,

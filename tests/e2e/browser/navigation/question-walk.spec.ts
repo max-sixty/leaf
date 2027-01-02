@@ -1947,6 +1947,56 @@ test("a question in a reply is where the user stands once answered", async ({
   );
 });
 
+for (const multiple of [false, true])
+  test(`a digit goes to the thread's next question from ${multiple ? "Done" : "the one answered"}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(QUESTION_THREAD_PAGE);
+    const root = await panelComment(served, "Which store should we use?", {
+      element: "lead",
+    });
+    const ask = (text: string, id: string, attributes = "") =>
+      served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent: "Claude",
+        revision: 1,
+        parent: root,
+        responds: root,
+        text:
+          `${text}\n\n<lf-options id="${id}"${attributes}>` +
+          `<lf-option id="${id}-a">First</lf-option>` +
+          `<lf-option id="${id}-b">Second</lf-option></lf-options>`,
+      });
+    await ask("Which store?", "store", multiple ? " multiple" : "");
+    await openPage(page, served.url);
+    await openPanelThread(page, root);
+    const store = page.locator("#store-a");
+    if (multiple) {
+      await store.click();
+      await page.locator("#store").getByRole("button", { name: /^Done/ }).click();
+    } else {
+      await store.locator(".lf-pick").focus();
+      await page.keyboard.press("1");
+    }
+    await roundTrip(page);
+    await expect(store).toHaveAttribute("selected", "");
+
+    await ask("That's built. Shall I merge it?", "merge");
+    const merge = page.locator("#merge-a");
+    await expect(merge).toBeVisible();
+    await page.keyboard.press("1");
+    await roundTrip(page);
+    await expect(merge).toHaveAttribute("selected", "");
+    await expect(store).toHaveAttribute("selected", "");
+
+    // A click still changes the earlier answer.
+    await page.locator("#store-b").click();
+    await roundTrip(page);
+    await expect(page.locator("#store-b")).toHaveAttribute("selected", "");
+  });
+
 test("a thread takes the digits of the questions it asks in turn", async ({
   page,
   serve,

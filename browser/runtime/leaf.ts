@@ -73,6 +73,7 @@ import {
   widgetProps,
 } from "./readings/widget-primitives.js";
 import type { WidgetField } from "./records/comment-field.js";
+import { QuestionPassed } from "./records/current-target.js";
 import { AnswerDigits } from "./records/questions/digits.js";
 import { growthMovesReading } from "./records/thread/deferred-updates.js";
 import { viewMembers } from "./records/views.js";
@@ -447,6 +448,32 @@ const HostKeyScope = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
+// The scope of the widget's question on the widget's element, unless its thread has passed
+// on to another question (`QuestionPassed`).
+const HostQuestionScope = Html.component({
+  name: "HostQuestionScope",
+  props: Schema.Struct({ question: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    passed: {
+      provider: QuestionPassed,
+      select: (_model, { question }) => question,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    contents(h, [
+      !h.reads.passed &&
+        HostKeyScope(h, {
+          key: "scope",
+          props: { keyScope: questionScope(h.props.question) },
+        }),
+    ]),
+});
+
 const keyRow = <Msg>(row: RenderedRow<Msg>): KeyRow => {
   const description = inlineText(row.description);
   return {
@@ -517,8 +544,8 @@ export function withKeys<
     readonly id?: string;
     readonly readonly?: boolean;
   };
-  const question =
-    answers.length && asking && !readonly ? questionScope(`widget:${asking}`) : null;
+  const asks = answers.length && asking && !readonly ? `widget:${asking}` : null;
+  const question = asks && questionScope(asks);
   return ScopeKeys(h, {
     key: `keys:${own}`,
     // The keys stand around the widget's own drawing, so a failure there is the
@@ -541,7 +568,7 @@ export function withKeys<
             props: { question, of: name, title, answers: answers.map(keyRow) },
             onEmit: pressed,
           }),
-        question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
+        asks && HostQuestionScope(h, { key: "question", props: { question: asks } }),
         // A view may give several nodes as an array, which stand in its place in order.
         ...([
           view({

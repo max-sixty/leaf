@@ -139,7 +139,8 @@ forward and Shift steps it back, wrapping at either end. A walk with nothing to 
 through says so in the panel (`notice`), or that its list can't be had while the server
 is offline, so its letter is live on every page; `h` alone waits for a comparison. A
 question's answers take its widget's digits, and they answer it wherever the
-user is in the question.
+user is in the question. Once it is answered they change or clear the answer, until its
+thread asks another question, which then takes them (`QuestionPassed`).
 
 An act that puts away the stop the user is on, as `r` does a thread, goes on to the next
 stop of the walk they are in, and with no walk standing leaves the page where it is

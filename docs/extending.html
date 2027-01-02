@@ -1123,6 +1123,22 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               A published output lasts only while the page is open. What the user
               decides belongs in <a href="#records">a verb</a>.
             </p>
+            <p id="data-between-owner">
+              Where the user can change one value in several widgets, one of them often
+              owns it. The others read it through <code>for</code>, and a press in one
+              asks the owner to change it, with <code>Invoke</code> in the module or
+              <code>commandfor</code> on a button. In
+              <a href="/examples/cheap-flight/">a choice of flights</a> the list owns
+              the pick that four other widgets follow, and in
+              <a href="/examples/checkout-incident/">a checkout incident</a> one chart
+              owns the stretch of time.
+            </p>
+            <p id="data-between-atom">
+              Widgets that draw one thing together can share an Effect atom, which none
+              of them owns. The map, climb, list of places and forecast on
+              <a href="/examples/half-dome/">the Half Dome page</a> share the place on
+              the walk so, and any of them can be taken off the page.
+            </p>
           </section></lf-tab
         >
         <lf-tab id="css" label="CSS"
@@ -1628,8 +1644,13 @@ export default Map satisfies WidgetComponent;</code></pre>
                 </h3>
                 <p>Review unified diffs with file and line threads.</p>
                 <details class="package-uses">
-                  <summary>9 examples</summary>
+                  <summary>10 examples</summary>
                   <ul class="package-examples">
+                    <li>
+                      <a href="/examples/checkout-incident/"
+                        >What broke checkout at 14:07?</a
+                      >
+                    </li>
                     <li>
                       <a href="/examples/live-progress/"
                         >Follow a release: checkout v2</a
@@ -1715,8 +1736,13 @@ export default Map satisfies WidgetComponent;</code></pre>
                   system's live readings as figures, bars and sparklines.
                 </p>
                 <details class="package-uses">
-                  <summary>1 example</summary>
+                  <summary>2 examples</summary>
                   <ul class="package-examples">
+                    <li>
+                      <a href="/examples/checkout-incident/"
+                        >What broke checkout at 14:07?</a
+                      >
+                    </li>
                     <li>
                       <a href="/examples/orders-store/">Orders store dashboard</a>
                     </li>
@@ -1907,11 +1933,16 @@ export default Map satisfies WidgetComponent;</code></pre>
                   send the answers together.
                 </p>
                 <details class="package-uses">
-                  <summary>1 example</summary>
+                  <summary>2 examples</summary>
                   <ul class="package-examples">
                     <li>
                       <a href="/examples/table/"
                         >Accessibility findings on the booking form</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/subscriptions/"
+                        >What are you still paying for?</a
                       >
                     </li>
                   </ul>

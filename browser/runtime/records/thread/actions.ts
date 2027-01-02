@@ -6,7 +6,7 @@
    admission path, so a stale or unavailable command returns null. A new comment
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
-import { AtomRegistry, Context, Effect } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect } from "/vendor/effect.js";
 import { randomId } from "../../base/ids.js";
 import { deriveEventId } from "../../shared/event-id.js";
 import { runtimeAtoms } from "../../state/context.js";

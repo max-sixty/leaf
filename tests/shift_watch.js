@@ -1196,7 +1196,7 @@ export function watchShifts({
         "marginBlockStart",
         "paddingBlockStart",
       ].includes(property) &&
-      /^-?[\d.]+px$/.test(value)
+      /^-?[\d.]+(?:e[-+]?\d+)?px$/.test(value)
     )
       return {
         left: property.endsWith("Left") || property === "left" ? parseFloat(value) : 0,
@@ -2833,6 +2833,12 @@ export function watchShifts({
     // are judged net of that move, which the plane credit already takes away.
     let placed = 0,
       placedOwner = null;
+    // The reply row a send uncovers, null where it uncovers none. The sent message can
+    // start over the row its words left and come up off it as it grows
+    // (records/thread/answers.ts, `settleSent`), so the port grows by what it uncovers
+    // too, and stands on that row's foot.
+    let uncovers = null;
+    const foot = (at) => boxAt(uncovers, at)?.bottom ?? -Infinity;
     const placement = (node) =>
       placedOwner && ancestryAt(node, last).includes(placedOwner) ? placed : 0;
     // `node`'s box on screen at `at`, net of its placement.
@@ -2844,7 +2850,7 @@ export function watchShifts({
           left: rect.left,
           right: rect.right,
           top: rect.top - by,
-          bottom: rect.bottom - by,
+          bottom: Math.max(rect.bottom, foot(at)) - by,
         }
       );
     };
@@ -2899,6 +2905,23 @@ export function watchShifts({
             placed += term.amount;
             placedOwner = term.owner;
           }
+      // The reply, with what the surface pads it by. A card's wrapper draws no box.
+      const row = [
+        ...(source
+          .closest(":has(.lf-thread-reply)")
+          ?.querySelectorAll(":scope > :has(.lf-thread-reply), .lf-thread-reply") ??
+          []),
+      ].find((el) => boxAt(el, first)?.height);
+      // How much of the row the thread's turns stand over.
+      const over = (at) => {
+        const turns = boxAt(source, at),
+          under = boxAt(row, at);
+        return under && under.left < turns.right && turns.left < under.right
+          ? Math.max(0, turns.bottom - under.top)
+          : 0;
+      };
+      const uncovered = Math.max(0, over(first) - over(last));
+      uncovers = uncovered ? row : null;
       const rise =
         placed || around.every(({ at }) => paintAt(port, at)?.rises)
           ? headRise(port)
@@ -2997,8 +3020,8 @@ export function watchShifts({
         !(onPage
           ? around.every(({ at, on }) => growsUnder(on, source, at))
           : stable(port, true) ||
-            footGrowth(port, grown, true) ||
-            (rise && rise + drop(port) < grown + 1))
+            footGrowth(port, grown + uncovered, true) ||
+            (rise && rise + drop(port) < grown + uncovered + 1))
       )
         return [];
       // The boxes standing on their foot with a rising port, each risen and grown
@@ -3024,8 +3047,10 @@ export function watchShifts({
         {
           source,
           port,
-          bottom: prior.bottom,
-          by: grown,
+          // What follows the turns starts where they stood over it, and moves by what
+          // they uncover of it too.
+          bottom: prior.bottom - over(first),
+          by: grown + uncovered,
           rise,
           placed: placement(port),
           placedOwner,
@@ -3134,13 +3159,16 @@ export function watchShifts({
     // Compare each fragment in its retained layout coordinates. A carried container
     // cannot excuse an extra move or repacking by one of its descendants. A text's
     // words may change as it is carried, as a message's state does, so its fragment's
-    // end is its own; where it starts is not.
+    // end is its own; where it starts is not. A region that grows at its end keeps that
+    // growth as it is carried, so its foot is its own too.
     const priorBox = boxAt(node, first),
       nextBox = boxAt(node, last);
     const edges =
       node.nodeType === Node.TEXT_NODE
         ? ["left", "top", "bottom"]
-        : ["left", "right", "top", "bottom"];
+        : paintAt(node, first).reflow === "append"
+          ? ["left", "right", "top"]
+          : ["left", "right", "top", "bottom"];
     const carry = { left: 0, top: by - rise };
     return edges.every((edge) => {
       const axis = edge === "left" || edge === "right" ? "left" : "top";

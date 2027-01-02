@@ -64,7 +64,8 @@ export type { ServedWorkflow };
 // ============================================================================
 
 const WORKING_GRACE = Duration.minutes(15);
-const PICKUP_GRACE = Duration.minutes(2);
+/** How long an update may wait for a turn to take it in before it counts as stalled. */
+export const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
 export const AWAITING_USER = "awaiting_user";
 

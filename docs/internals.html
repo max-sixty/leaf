@@ -6585,7 +6585,9 @@ flowchart TD
           <section id="browser-startup">
             <h2>Loading the runtime</h2>
             <p id="browser-startup-lede">
-              The runtime draws the page from the source the server delivers.
+              The runtime draws the page from the source the server delivers. A small
+              script that loads ahead of it shows a copy of that source, so the user can
+              read while the runtime loads.
               <a href="#loading-stages">Page loading</a> distinguishes usable controls
               from the arrival of the widgets.
             </p>
@@ -6594,8 +6596,9 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: The runtime draws the page from its source
-  accDescr: The server delivers the page's body inside a template, which shows nothing. The runtime loads the registry, captures each widget's authored values from the template and applies the saved state the document carries. It then draws the page and Leaf's controls together, and each widget as its module arrives.
-  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Capture["Load registry&lt;br/&gt;Capture authored values"]
+  accDescr: The server delivers the page's body inside a template, which shows nothing. A small script shows a copy of it to read and scroll. The runtime loads the registry, captures each widget's authored values from the template and applies the saved state the document carries. It then draws the page and Leaf's controls together, and each widget as its module arrives.
+  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Early["Show a copy&lt;br/&gt;Read and scroll"]
+  Early --&gt; Capture["Load registry&lt;br/&gt;Capture authored values"]
   Capture --&gt; Apply["Apply the saved state&lt;br/&gt;the page carries"]
   Apply --&gt; Draw["Draw page and controls&lt;br/&gt;Import widget modules"]
 </pre>
@@ -6628,14 +6631,16 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: The page draws with its saved state
-  accDescr: The page's document carries its saved state. The runtime applies that state and then draws the page, which the user can read and scroll. Each widget shows its saved choices as its module arrives, and comments are ready once the page's widgets are drawn.
-  Document["Page arrives&lt;br/&gt;with its saved state"] --&gt; Draw["Draw page&lt;br/&gt;Read and scroll"]
+  accDescr: The page's words show first, to read and scroll. The page's document carries its saved state, which the runtime applies before it draws the page. Each widget shows its saved choices as its module arrives, and comments are ready once the page's widgets are drawn.
+  Document["Page arrives&lt;br/&gt;with its saved state"] --&gt; Words["Words show&lt;br/&gt;Read and scroll"]
+  Words --&gt; Draw["Draw page&lt;br/&gt;Select, press and type"]
   Draw --&gt; Widgets["Widgets drawn&lt;br/&gt;Saved choices, threads&lt;br/&gt;and comments ready"]
 </pre>
                 </lf-diagram>
                 <figcaption>
                   <span id="loading-document"
-                    >The page and the panel appear together, once the runtime has
+                    >The words show first, where the drawn page will have them. The
+                    panel and the page’s controls work once the runtime has
                     started.</span
                   >
                   <span id="loading-state"
@@ -6644,6 +6649,12 @@ flowchart TD
                   >
                 </figcaption>
               </figure>
+              <p id="loading-place">
+                A page opened at a place in it, such as a linked section or a thread,
+                shows nothing until the runtime takes the user there. So does one that
+                its tab has shown before, where Leaf puts back the open tabs and the
+                user’s place.
+              </p>
               <p id="loading-order">
                 Each later change comes from the server as it happens. A copy of the
                 page that the browser stored, which it reopens to restore a tab, carries

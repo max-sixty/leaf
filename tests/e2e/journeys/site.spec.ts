@@ -1036,6 +1036,7 @@ test("a document on a dead release asks for one replacement", async ({
   };
 
   await page.route("**/leaf.js", answer);
+  await page.route("**/first-paint.js", answer);
   await page.route("**/registry.json", answer);
   await page.route(url, answer);
   await page.route(`${url}?*`, answer);
@@ -1056,7 +1057,7 @@ test("a document on a dead release asks for one replacement", async ({
     const failed = failedLoad(problem);
     if (!failed) return false;
     const pathname = new URL(failed).pathname;
-    return pathname.endsWith("/leaf.js") || pathname.endsWith("/registry.json");
+    return /\/(leaf\.js|first-paint\.js|registry\.json)$/.test(pathname);
   });
 });
 

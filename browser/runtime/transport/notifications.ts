@@ -336,8 +336,7 @@ export class Notifications extends Context.Service<
           if (background) news = shown;
           const stand = Effect.gen(function* () {
             yield* Effect.sleep(NOTICE_MS);
-            if (!(press || holds)) return;
-            if (background && !pressPointed()) return;
+            if (!(background ? pressPointed() : press || holds)) return;
             setAtom(seat, { ...reading, held: true });
             yield* background ? Effect.raceFirst(nextInput, pointerLeaves) : nextInput;
           });

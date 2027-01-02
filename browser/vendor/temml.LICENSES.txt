@@ -1,6 +1,8 @@
 Third-party licenses for temml
 
 ===== temml 0.14.1 (MIT) =====
+Source: https://github.com/ronkok/Temml
+
 The MIT License (MIT)
 
 Copyright (c) 2020 Ron Kok

@@ -425,7 +425,6 @@ test("paper names every open item and leaves out what acts on one", async ({
 
   await page.emulateMedia({ media: "print" });
   // A name is a press of its own where the item has other presses beside it.
-  for (const name of await names.all())
-    await expect(name).toBeVisible();
+  for (const name of await names.all()) await expect(name).toBeVisible();
   await expect(take.filter({ visible: true })).toHaveCount(0);
 });

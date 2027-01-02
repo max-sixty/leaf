@@ -61,6 +61,7 @@ import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
 import type { SessionState } from "./schemas";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
+import { permissionAnswer, planSentBack, writesPlanPage } from "./plan-mode";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
@@ -263,6 +264,15 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const payload = options?.normalized
           ? rawPayload
           : yield* harnesses.normalizeHookPayload(harnessName, rawPayload);
+        const emit = options?.emit ?? defaultEmitStdout;
+        // Claude writes a page before it serves and so claims it.
+        if (
+          payload.hook_event_name === "PermissionRequest" &&
+          (yield* writesPlanPage(payload))
+        ) {
+          yield* emit(permissionAnswer({ behavior: "allow" }));
+          return;
+        }
         if (options?.unclaimed) return;
 
         const startedMs = yield* Clock.currentTimeMillis;
@@ -291,8 +301,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const event = payload.hook_event_name ?? "";
         if (event.length === 0) return;
 
-        const emit = options?.emit ?? defaultEmitStdout;
-
         if (moved && event !== "UserPromptSubmit") {
           yield* reconnect.moveServers(hooked);
         }
@@ -307,6 +315,14 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
           if (spec.deliveryAck === "transcript") {
             yield* confirmTranscript(hooked, payload);
+          }
+          return;
+        }
+
+        if (event === "PermissionRequest" && payload.tool_name === "ExitPlanMode") {
+          const message = yield* Effect.scoped(planSentBack(hooked));
+          if (message !== null) {
+            yield* emit(permissionAnswer({ behavior: "deny", message }));
           }
           return;
         }

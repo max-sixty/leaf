@@ -208,6 +208,14 @@ you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to.
 `leaf page close <page>` once the user is done (`references/page-checkpoints.md`,
 "Ending").
 
+## While planning
+
+In Claude Code's plan mode you can make a page in the default pages directory, since that
+changes nothing in the project. End your turn while a choice on it waits for the user.
+Once their choices are settled, add a last question whose one option is “Send it back”
+and, in the same turn, ask to leave plan mode. They approve in the terminal, or press that
+to hand you their comments.
+
 ## Respond to input
 
 User input arrives as a delivery whose `handling` clauses state how to answer and which

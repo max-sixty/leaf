@@ -548,27 +548,30 @@ withHooks("agents/hook-registration", (it) => {
     }),
   );
 
-  it.effect("Codex's hooks keep the turn of a session that holds no page", () =>
-    Effect.gen(function* () {
-      const session = "holds-nothing";
-      const hooks = yield* Hooks;
-      const sessions = yield* Sessions;
-      for (const [event, turn, kind] of [
-        ["UserPromptSubmit", "turn-1", "open"],
-        ["PostToolUse", "turn-1", "open"],
-        ["Stop", "turn-1", "closed"],
-        ["UserPromptSubmit", "turn-2", "open"],
-        ["Interrupt", "turn-2", "closed"],
-      ] as const) {
-        yield* hooks.cmdHook("codex", {
-          hook_event_name: event,
-          session_id: session,
-          turn_id: turn,
-        });
-        const { turn: kept } = (yield* sessions.readLifecycle(session))!;
-        assert.deepInclude(kept, { kind, id: turn }, event);
-      }
-    }),
+  it.effect.each(["codex", "pi"] as const)(
+    "%s's hooks keep the turn of a session that holds no page, and whether it was cut short",
+    (harness) =>
+      Effect.gen(function* () {
+        const session = "holds-nothing";
+        const hooks = yield* Hooks;
+        const sessions = yield* Sessions;
+        for (const [event, turn, kind, cut] of [
+          ["UserPromptSubmit", "turn-1", "open"],
+          ["PostToolUse", "turn-1", "open"],
+          ["Stop", "turn-1", "closed"],
+          ["UserPromptSubmit", "turn-2", "open"],
+          ["Interrupt", "turn-2", "closed", true],
+        ] as const) {
+          yield* hooks.cmdHook(harness, {
+            hook_event_name: event,
+            session_id: session,
+            turn_id: turn,
+          });
+          const { turn: kept } = (yield* sessions.readLifecycle(session))!;
+          assert.deepInclude(kept, { kind, id: turn }, event);
+          assert.strictEqual("cut" in kept, cut === true, event);
+        }
+      }),
   );
 
   // A dispatched desktop chat begins with tool input, not a user prompt. Only a native

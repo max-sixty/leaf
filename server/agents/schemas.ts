@@ -325,6 +325,7 @@ export const DeliveryReadResultSchema = Schema.Struct({
 });
 
 const CompletionRecordSchema = Schema.Struct({
+  do: Schema.Literals(["complete", "abort"]),
   request: Schema.Record(Schema.String, Schema.Unknown),
   deadline: Schema.Finite,
   reply: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),

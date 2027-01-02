@@ -31,6 +31,7 @@ import {
   ServedLlmResponse,
   ServedMediaResponse,
   ServedRefusal,
+  ServedInterruptResponse,
   ServedSampleReleaseResponse,
   ServedSampleResponse,
   ServedStateOrDelta,
@@ -129,6 +130,7 @@ export const API_ENDPOINTS = {
     response: ServedConnectionResponse,
   },
   "POST /api/llm": { request: LlmRequestSchema, response: ServedLlmResponse },
+  "POST /api/interrupt": { response: ServedInterruptResponse },
   "POST /api/samples": { request: SamplePostSchema, response: ServedSampleResponse },
   "POST /api/samples/:segment/api/release": { response: ServedSampleReleaseResponse },
 } as const;

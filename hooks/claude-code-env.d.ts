@@ -52,6 +52,9 @@ declare module "claude-code" {
       stat(path: string): Promise<{ readonly size: number }>;
       remove(path: string): Promise<void>;
     };
+    readonly turn: {
+      abort(input: { readonly turnId: string }): Promise<void>;
+    };
     readonly session: {
       id(): Promise<string>;
       cwd(): Promise<string>;
@@ -182,6 +185,7 @@ declare module "claude-code" {
   }
 
   export interface TurnStartEvent {
+    readonly turnId: string;
     readonly agentId?: string;
     readonly [field: string]: unknown;
   }

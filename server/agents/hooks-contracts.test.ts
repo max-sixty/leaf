@@ -1652,8 +1652,9 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.deepStrictEqual(nudged, [
               `leaf wake: ${page} has new input, which arrives with this message. ` +
-                "The user is waiting on the page for your answer, whatever you were stopped " +
-                "doing in the terminal. The user wrote “which ships first?”",
+                "The user is waiting on the page for your answer. Your last turn was stopped " +
+                "before it finished: take that work up again only if what they wrote asks for " +
+                "it. The user wrote “which ships first?”",
             ]);
 
             // Stopped again before it takes the comment, it waits for the user's next.

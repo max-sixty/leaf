@@ -164,6 +164,7 @@ export const admitEvent = Effect.fnUntraced(function* (
     wakeRetryAt: () => Effect.succeed(null),
     nameAdmittedThread: () => Effect.void,
     titleUntitledThreads: () => Effect.succeed(false),
+    interrupt: () => Effect.succeed(false),
   });
   const [status, body] = yield* underState(
     state,

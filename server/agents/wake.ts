@@ -423,10 +423,11 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           let line = `${pageDir} has new input, ${arrives}.`;
           const quoted = quotedInput(events, inputs);
           if (quoted.length > 0) {
-            if (live !== null && live.state === "idle" && isTurnCut(holder?.session)) {
+            if (live !== null && isTurnCut(holder?.session)) {
               line +=
-                " The user is waiting on the page for your answer, whatever you were" +
-                " stopped doing in the terminal.";
+                " The user is waiting on the page for your answer. Your last turn was" +
+                " stopped before it finished: take that work up again only if what they" +
+                " wrote asks for it.";
             }
             line += ` ${quoted}`;
           }

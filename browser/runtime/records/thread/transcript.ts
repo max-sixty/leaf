@@ -84,6 +84,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
 import { counted } from "../../lib/text-format.js";
 import { focusDestination } from "../../dom/focus.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
@@ -106,6 +107,7 @@ import { SaidTime } from "../../state/said-time.js";
 import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { Notifications } from "../../transport/notifications.js";
 import { contents, keepsFocus, objectSchema, Press } from "../../lib/effect-helpers.js";
 import {
@@ -1516,6 +1518,8 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   // A fold's press, which `open`s or closes it.
   ClickedFoldToggle: { id: Schema.String, open: Schema.Boolean },
   ClickedNewReply: {},
+  // A press to end the agent's running turn, which hands it what waits here.
+  ClickedInterrupt: { at: Schema.String },
   // The browser's find, or Leaf's travel, reached a message a closed fold covers.
   MatchedFold: { id: Schema.String },
 });
@@ -1545,6 +1549,25 @@ const LandOnFoldToggle = Command.make(
     }),
 );
 
+// Ends the agent's turn as Esc does in its terminal; the update that waits then starts
+// the next one.
+class Interrupt extends Command.Service<Interrupt>()("ThreadMessages.interrupt") {}
+const interruptLayer = Interrupt.toLayer(
+  Effect.gen(function* () {
+    const { requestJson } = yield* ServerClient;
+    const errors = yield* Errors;
+    return () =>
+      requestJson("POST /api/interrupt", { what: "interrupt" }).pipe(
+        Effect.orElseSucceed(() => ({ interrupted: false })),
+        Effect.andThen(({ interrupted }) =>
+          Effect.sync(() => {
+            if (!interrupted) errors.raiseError("The agent couldn’t be interrupted");
+          }),
+        ),
+      );
+  }),
+);
+
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the
 // work runs, as a title being generated is.
@@ -1553,6 +1576,7 @@ export function faceView<M>(
   face: FaceRow,
   arrived: boolean,
   surface: string,
+  interrupt?: View.Child<M>,
 ) {
   const words = h.div.class("lf-thread-working-words");
   return h.div
@@ -1579,6 +1603,7 @@ export function faceView<M>(
                     : null,
                 )
             : null,
+          face.condition ? (interrupt ?? null) : null,
         ),
       (face.feedback
         ? words.onMount(
@@ -1660,23 +1685,29 @@ const ThreadFolds = UiAtom.family(foldsAtom, { name: "ThreadFolds" });
 const fold = (thread: string, folds: Folds, id: string, open: boolean) =>
   ThreadFolds.set(thread, { ...folds, [id]: open });
 
-export const ThreadMessages = Html.component({
+const ThreadMessagesNoDeps = Html.component({
   name: "ThreadMessages",
   props: ThreadMessagesPropsSchema,
-  model: Schema.Struct({ id: Schema.Number }),
+  // `interrupted` is the line whose Interrupt was pressed, which offers it once.
+  model: Schema.Struct({
+    id: Schema.Number,
+    interrupted: Schema.NullOr(Schema.String),
+  }),
   message: ThreadMessagesMessage,
   events: ThreadMessagesEvent,
   reads: {
     folds: { provider: ThreadFolds, select: (_model, props) => props.thread },
   },
 }).make({
-  init: () => ({ id: ++nextTranscript }),
+  init: () => ({ id: ++nextTranscript, interrupted: null }),
   update: {
     ClickedFoldToggle: ($, { id, open }) =>
       $.run(fold($.props.thread, $.reads.folds, id, open)).run(
         LandOnFoldToggle.make({ id }),
       ),
     ClickedNewReply: ($) => $.emit(ThreadMessagesEvent.PressedNewReply()),
+    ClickedInterrupt: ($, { at }) =>
+      $.evolve({ interrupted: () => at }).run(Interrupt.make()),
     MatchedFold: ($, { id }) => $.run(fold($.props.thread, $.reads.folds, id, true)),
   },
   view: (h, model) => {
@@ -1707,7 +1738,19 @@ export const ThreadMessages = Html.component({
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(
       rows.map((row) => {
-        if (row.kind === "face") return faceView(h, row, arrived, surface);
+        if (row.kind === "face")
+          return faceView(
+            h,
+            row,
+            arrived,
+            surface,
+            actionPress(h, "inline", undefined, undefined, {}, (press) =>
+              press
+                .attr("disabled", model.interrupted === row.id ? "" : undefined)
+                .on("click", ThreadMessagesMessage.ClickedInterrupt({ at: row.id }))
+                .children("Interrupt"),
+            ),
+          );
         if (row.kind === "summary")
           return summaryView(
             h,
@@ -1778,3 +1821,4 @@ export const ThreadMessages = Html.component({
     );
   },
 });
+export const ThreadMessages = Component.provide(ThreadMessagesNoDeps, [interruptLayer]);

@@ -3,6 +3,7 @@
  */
 import { Context, Effect, FileSystem, Layer, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
+import { Completions } from "../agents/completions";
 import type { LiveFacts } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { ThreadTitles } from "../agents/thread-titles";
@@ -29,6 +30,10 @@ export interface WakeNotifierService {
     eventId: string,
   ) => Effect.Effect<void>;
   readonly titleUntitledThreads: (pageDir: string) => Effect.Effect<boolean>;
+  /** End the running turn of the session that holds the page, as Esc does in its
+   *  terminal: whether one ended. What waits on the page then wakes the session
+   *  (`watch.ts`, `shouldWake`). */
+  readonly interrupt: (pageDir: string) => Effect.Effect<boolean>;
 }
 
 export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierService>()(
@@ -40,6 +45,7 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
     | Wake
     | ThreadTitles
     | Claims
+    | Completions
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
@@ -51,6 +57,7 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
       const wake = yield* Wake;
       const threadTitles = yield* ThreadTitles;
       const claims = yield* Claims;
+      const completions = yield* Completions;
       const provideTxn = yield* providing(
         FileSystem.FileSystem,
         Path.Path,
@@ -119,6 +126,18 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
         titleUntitledThreads: (pageDir) =>
           threadTitles.titleUntitledThreads(pageDir).pipe(
             Effect.provideService(Scope.Scope, layerScope),
+            Effect.orElseSucceed(() => false),
+          ),
+
+        interrupt: (pageDir) =>
+          claims.holder(pageDir).pipe(
+            Effect.flatMap((holder) =>
+              holder === null
+                ? Effect.succeed(false)
+                : completions
+                    .ask(holder.claim.id, {}, "10 seconds", "abort")
+                    .pipe(Effect.map((reply) => reply["failed"] === undefined)),
+            ),
             Effect.orElseSucceed(() => false),
           ),
       });

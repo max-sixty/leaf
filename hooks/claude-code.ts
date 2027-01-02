@@ -315,6 +315,8 @@ let questionsInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
 let turning: ReturnType<typeof turnOf> | undefined;
+// The turn that runs, by the id an abort names it with.
+let turnId: string | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
@@ -902,6 +904,10 @@ async function perform(
       return timed($, () => spawnFork($, instruction.request as SpawnForkRequest));
     case "complete":
       return timed($, () => complete($, instruction.request as ModelCompleteRequest));
+    case "abort":
+      if (turnId === undefined) return { failed: "no turn is running" };
+      await $.turn.abort({ turnId });
+      return {};
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
@@ -1119,6 +1125,7 @@ export const register: Register = (on, options) => {
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
     turning = turnOf($);
+    turnId = e.turnId;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1136,7 +1143,7 @@ export const register: Register = (on, options) => {
       return completed;
     }
     const during = turning;
-    turning = undefined;
+    turning = turnId = undefined;
     // The hook takes its place before anything is awaited, since Claude Code goes on at
     // once to a prompt queued behind the turn.
     const stopped = deliver(

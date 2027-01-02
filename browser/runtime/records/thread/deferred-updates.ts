@@ -366,6 +366,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
             (promised(id) && (news.replies > 0 || ends(id)))),
       )) &&
     said.isSubsetOf(visible) &&
+    (news.replies > 0 || !news.messages) &&
     !settled &&
     !changed.size &&
     !news.summaries &&
@@ -770,7 +771,8 @@ export function answerApart(drawn: ShownThread, reading: ThreadReading, agent: s
     keptOpen: drawn.keptOpen,
   });
   const change = threadChange(drawn, shown);
-  const rest = change?.answers ? threadChange(shown, reading) : null;
+  const rest =
+    change?.answers && change.news.replies ? threadChange(shown, reading) : null;
   return change && rest && { shown, change, rest };
 }
 

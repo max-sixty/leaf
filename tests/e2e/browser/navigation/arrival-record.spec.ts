@@ -47,7 +47,7 @@ import {
   consumeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
-import { LINE_END } from "../aim/helpers.ts";
+import { altClick, COMMENT_FIELD, LINE_END } from "../aim/helpers.ts";
 import { executableRevision } from "../projection/helpers.ts";
 import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
@@ -526,6 +526,27 @@ test("a reload keeps focus on a control in a comment box", async ({ page, serve 
   await reloadSettled(page);
   await expect(undoBtn).toBeFocused();
 });
+
+test(
+  "a reload, or Back, from a comment box holding nothing reports no error",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(LONG_PAGE)).url);
+    const openEmptyBox = async () => {
+      await altClick(page.locator("#p3"));
+      await expect(page.locator(COMMENT_FIELD)).toBeFocused();
+    };
+    const error = page.locator('[data-lf-says="error"]');
+    await openEmptyBox();
+    await reloadSettled(page);
+    await expect(error).toHaveCount(0);
+    await openEmptyBox();
+    await page.goto("about:blank");
+    await page.goBack();
+    await waitUntilReady(page);
+    await expect(error).toHaveCount(0);
+  },
+);
 
 test("a reload keeps focus on the send beside an answer being written", async ({
   page,

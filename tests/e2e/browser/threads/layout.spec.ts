@@ -562,6 +562,34 @@ test("a head's words take its controls' room while they hide", async ({
   });
 });
 
+test("a message that a key lands on keeps its words clear of its controls", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    text: "Should it wait?",
+    question: true,
+    anchor: { element: "lede" },
+  });
+  const page = await openPage(
+    await browser.newPage({ viewport: { width: 1440, height: 900 } }),
+    served.url,
+  );
+  await page.keyboard.press("q");
+  const message = page.locator(".lf-margin-preview .lf-msg");
+  await expect(message).toBeFocused();
+  await expect(message.locator(".lf-msg-head")).toContainText("Waiting on me");
+  const copy = message.locator(".lf-msg-copy");
+  await expect(copy).toHaveCSS("opacity", "0");
+  await message.hover();
+  await expect(copy).toHaveCSS("opacity", "1");
+});
+
 test("a margin message copy keeps its edge when send motion ends", async ({
   page,
   serve,

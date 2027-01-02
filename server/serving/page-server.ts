@@ -201,7 +201,12 @@ const resolveNamedLayer = Effect.fnUntraced(function* (
   return info?.identity;
 });
 
-/** Stamp default `Cache-Control`, `X-Content-Type-Options: nosniff`, and optional host headers. */
+/**
+ * Stamp default `Cache-Control`, `X-Content-Type-Options: nosniff`, and optional host
+ * headers. On a page served over plain HTTP, a browser looks up the host of each link as
+ * the page opens, which tells the DNS server what the page links to, so
+ * `X-DNS-Prefetch-Control` turns that off.
+ */
 export const stampStandardHeaders = (
   response: HttpServerResponse.HttpServerResponse,
   extraHeaders?: Readonly<Record<string, string>>,
@@ -211,6 +216,7 @@ export const stampStandardHeaders = (
     out = HttpServerResponse.setHeader(out, "Cache-Control", CACHE_CONTROL);
   }
   out = HttpServerResponse.setHeader(out, "X-Content-Type-Options", "nosniff");
+  out = HttpServerResponse.setHeader(out, "X-DNS-Prefetch-Control", "off");
   return extraHeaders !== undefined
     ? HttpServerResponse.setHeaders(out, extraHeaders)
     : out;

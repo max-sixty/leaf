@@ -294,6 +294,7 @@ it.layer(PageServerTestLayer, {
         expect(docRes.headers.get("leaf-server")).toBe(server.serverId);
         expect(docRes.headers.get("leaf-runtime")).toBeTruthy();
         expect(docRes.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(docRes.headers.get("x-dns-prefetch-control")).toBe("off");
         const setCookies = docRes.headers.getSetCookie();
         expect(setCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
         const docHtml = yield* Effect.promise(() => docRes.text());

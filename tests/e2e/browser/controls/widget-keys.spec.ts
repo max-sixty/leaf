@@ -133,6 +133,15 @@ test(
       await pressed(`${++count}`);
     });
 
+    await test.step("Leaf's icon, pressed", async () => {
+      await probe.focus();
+      await page.locator(".lf-fp-icon").click();
+      await expect(page.locator(".lf-fp-view")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-fp-view")).toBeHidden();
+      await pressed(`${++count}`);
+    });
+
     // With a thread about the widget, `c` opens that thread's reply box, which steps back
     // to the thread first.
     await probe.focus();

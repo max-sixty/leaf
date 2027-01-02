@@ -8,7 +8,7 @@
 import { scrollIntoView } from "/runtime/leaf.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { union } from "/runtime/lib/rect.js";
-import { changesBetween, type Look, lookAt, MOST } from "./pictures.js";
+import { areaOf, changesBetween, type Look, lookAt, MOST } from "./pictures.js";
 
 /** Follows what the user sets in `host`, until `signal`. */
 export const followChanges = (host: HTMLElement, signal: AbortSignal) => {
@@ -41,20 +41,21 @@ export const followChanges = (host: HTMLElement, signal: AbortSignal) => {
     const foot = deck()!.getBoundingClientRect().top;
     const showing = ({ top, bottom }: { top: number; bottom: number }) =>
       Math.min(bottom + corner, foot) - Math.max(top + corner, 0);
-    const all = union(changes.map(({ then }) => then));
-    // Something of it shows, and half of it all, or of the room there is.
-    if (
-      !all ||
-      (changes.some(({ then }) => showing(then) > 0) &&
-        showing(all) >= Math.min(all.bottom - all.top, foot) / 2)
-    )
-      return;
-    const range = document.createRange();
-    range.setStartBefore(changes[0]!.node);
-    range.setEndAfter(changes.at(-1)!.node);
-    // As much of it as fits, from its start.
+    const [largest] = changes.toSorted((a, b) => areaOf(b.then) - areaOf(a.then));
+    if (!largest) return;
+    const all = union(changes.map(({ then }) => then))!;
+    // One shows, at least half as tall as the largest would.
+    const least = Math.min(largest.then.bottom - largest.then.top, foot) / 2;
+    if (changes.some(({ then }) => showing(then) >= least)) return;
+    // All of them where they fit, or else the largest, as the ⓘ's picture has it.
     const fits = all.bottom - all.top <= foot;
+    const range = document.createRange();
+    range.setStartBefore((fits ? changes[0]! : largest).node);
+    range.setEndAfter((fits ? changes.at(-1)! : largest).node);
     scrollIntoView(range, { block: fits ? "nearest" : "start" });
+    // No further than the settings stay at the window's foot.
+    const past = innerHeight - deck()!.getBoundingClientRect().bottom;
+    if (past > 0) window.scrollBy({ top: -past, behavior: "instant" });
     nextFrame(() => (scrolled = -Infinity));
   };
   const capture = { capture: true, signal };

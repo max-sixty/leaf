@@ -508,13 +508,13 @@ test(
   <label id="foot"><input type="checkbox" name="foot"> Blue foot</label>
   <label id="tall"><input type="checkbox" name="tall"> Tall picture</label>
 </fieldset><footer><button>Print it</button></footer></form>
-<div><h2 id="heading">Spring fair</h2><div id="picture"></div><div class="room"></div><p id="by">By the river</p></div></lf-playground>`,
+<div><h2 id="heading">Spring fair</h2><small id="count">1 foot</small><div id="picture"></div><div class="room"></div><p id="by">By the river, past the boathouse, where the coaches stop and the band plays until the lanterns are lit</p></div></lf-playground>`,
         {
           head:
             "<style>.room { block-size: 1500px } #picture { block-size: 80px; background: gold }" +
             " #poster:has([name=tall]:checked) #picture { block-size: 200px }" +
             " #poster:has([name=ink]:checked) #heading," +
-            " #poster:has([name=foot]:checked) #by { color: rgb(0, 0, 255) }</style>",
+            " #poster:has([name=foot]:checked) :is(#by, #count) { color: rgb(0, 0, 255) }</style>",
         },
       ),
     );
@@ -538,6 +538,7 @@ test(
     await expect(page.locator("#heading")).toHaveCSS("color", "rgb(0, 0, 255)");
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBe(0);
+    // Of two changes too far apart to show at once, it goes to the larger.
     await press("#foot");
     await expect
       .poll(async () => {

@@ -1681,7 +1681,7 @@ function renderLine(
     .attr("aria-label", "Waiting on you")
     .on("pointerenter", FleetMessage.Pointed({ at: null }))
     .children(
-      left > 0
+      nextInLine({ now, later }, shown, off)
         ? keys
             .control(h.button, "fleet.line")
             .attrs(buttonAttributes("word", "lf-fleet-line-on"))
@@ -1691,9 +1691,11 @@ function renderLine(
             .children(
               here && !again
                 ? "Not now"
-                : !here && now.length === 0
-                  ? "What you put off"
-                  : "Next",
+                : now.length > 0
+                  ? "Next"
+                  : here && off[here.key]!.turn > 0
+                    ? "Hold until it changes"
+                    : "What you put off",
             )
         : null,
       here
@@ -2027,18 +2029,19 @@ export const Fleet = Html.component({
       ),
     GoOn: ($) => {
       const { line, here, off, selectedKey } = railOf($);
-      const turn = Math.max(0, ...Object.values(off).map((one) => one.turn)) + 1;
-      const after = here
-        ? railOf($, {
-            ...off,
-            [here.key]: { says: here.says, unread: here.unread, turn },
-          }).line
-        : line;
-      const next = nextInLine(after, selectedKey);
-      if (!next) return $.model;
+      const held =
+        here && stillOff(here, off) && (!line.now.length || !off[here.key]!.turn);
+      const last = Math.max(0, ...Object.values(off).map((one) => one.turn));
+      const turn = held ? 0 : last + 1;
+      const then = here
+        ? { ...off, [here.key]: { says: here.says, unread: here.unread, turn } }
+        : off;
+      const next = nextInLine(railOf($, then).line, selectedKey, then);
+      const records = here ? [recordPutOff(here, turn)] : [];
+      if (!next) return $.run(...records);
       const { pageKey, target, thread, key: at } = next;
       return $.evolve(showing($, pageKey, { target, thread, focus: true, at })).run(
-        ...(here ? [recordPutOff(here, turn)] : []),
+        ...records,
         showRow(pageKey),
       );
     },

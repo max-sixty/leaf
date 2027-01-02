@@ -2692,6 +2692,8 @@ img[data-lf-media-zoom] {
   text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
+  /* The stronger fill, of the open tab and of an accent pill. */
+  --lf-row-accent: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
 }
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
@@ -2736,7 +2738,7 @@ img[data-lf-media-zoom] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
     isolation: isolate;
-    background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    background-color: var(--lf-row-accent);
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
     --lf-muted: var(--lf-ink);
@@ -2792,7 +2794,8 @@ img[data-lf-media-zoom] {
 /* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside colored status
    marks: borderless with rounded corners, neutral fill for the current item, neutral
    hover, and instant tonal press, so status dots and badges carry all color without
-   competing against an accent stripe or wash. */
+   competing against an accent stripe or wash. Its current item takes the accent's fill
+   (`data-lf-pill="accent"`) where the list has to show that it holds the keys. */
 .lf-row[data-lf-pill] {
   border-radius: var(--lf-r);
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
@@ -2802,8 +2805,11 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 11%, var(--lf-surface)),
     color-mix(in srgb, var(--lf-ink) 14%, var(--lf-surface))
   );
-  /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
-     qualifiers such as subtitles and timestamps step up. */
+  &[data-lf-pill="accent"] {
+    background-color: var(--lf-row-accent);
+  }
+  /* The muted ink holds 4.5:1 on paper, not on these stronger fills, so qualifiers such
+     as subtitles and timestamps step up. */
   --lf-muted: var(--lf-ink);
   --lf-offer-hover: transparent;
   @media (forced-colors: active) {

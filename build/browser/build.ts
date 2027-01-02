@@ -54,6 +54,10 @@ import { leafIconSvg } from "../../browser/runtime/shared/svg-shapes.ts";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 /** The type check's configurations and the declarations of the bundles it reads. */
 const typeRoot = "browser/types";
+/** A reader of the written file is told where its shapes come from; the tab's copy is not. */
+const ICON_NOTE = `<!-- Generated from the panel icon's shapes (LEAF_SHAPES in
+     runtime/shared/svg-shapes.ts) by \`pnpm run build:browser\`. -->
+`;
 
 const isEnoent = (error: unknown): boolean =>
   typeof error === "object" &&
@@ -259,7 +263,7 @@ async function main(args: readonly string[]): Promise<void> {
 
   const outputs = new Map<string, Buffer>([
     [baselineName, Buffer.from(baseline)],
-    ["browser/icon.svg", Buffer.from(leafIconSvg())],
+    ["browser/icon.svg", Buffer.from(ICON_NOTE + leafIconSvg())],
   ]);
   for (const producer of [
     styleOutputs,

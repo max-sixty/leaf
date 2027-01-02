@@ -36,10 +36,8 @@ async function waitForTabTone(page: Page, want: string, why: string): Promise<st
           "image/svg+xml",
         ).documentElement
       : null;
-    const sheets = svg ? [...svg.querySelectorAll("style")] : [];
-    const lastSheet = sheets.at(-1)?.textContent ?? "";
-    const tone =
-      sheets.length > 1 ? (/fill: ([^}]+) \}/.exec(lastSheet)?.[1] ?? null) : null;
+    const sheet = svg?.querySelector("style")?.textContent ?? "";
+    const tone = /fill: ([^}]+) \}/.exec(sheet)?.[1] ?? null;
     const dot = getComputedStyle(el).color;
     if (target === null) return [judged, tone, dot];
     return judged === target && tone === dot ? tone : null;

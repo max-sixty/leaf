@@ -27,7 +27,7 @@ import { Leases } from "../platform/leases";
 import { ExitStatusError, type SourceFinding } from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
-import { openWatchFeed } from "../serving/page-inputs";
+import { IDLE_LOOK_INTERVAL, openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { settingsPath, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
@@ -62,7 +62,7 @@ import {
 import { HookTransport, turnOpenedOf } from "./hook-transport";
 import { recordFollower } from "./page-ops";
 import type { SessionState } from "./schemas";
-import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
+import { type LivePageListing, Presence } from "./presence";
 import {
   awaitSentBack,
   permissionAnswer,
@@ -651,6 +651,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const feed = yield* openWatchFeed({
               extraDirs: [home.claimsHome],
               files: [home.sessionFiles(sid)],
+              lookEvery: IDLE_LOOK_INTERVAL,
             });
 
             while (options?.maxPasses === undefined || passes < options.maxPasses) {
@@ -770,7 +771,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return;
               }
 
-              changed = yield* feed.awaitChange(PRESENCE_CACHE_TTL);
+              changed = yield* feed.awaitChange(IDLE_LOOK_INTERVAL);
             }
           }),
         );

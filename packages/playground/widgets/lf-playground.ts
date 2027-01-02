@@ -50,16 +50,16 @@ import {
   alreadyShown,
   authoredPage,
   declare,
+  contentLabel,
   drawnFrom,
   heldSecret,
   onPress,
-  named as nameWords,
   PresentCopy,
   type readAtom,
-  says as wordsOf,
+  passageText as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
-import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
+import { buttonView, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { labelledBy } from "/runtime/lib/composed-tree.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -331,7 +331,7 @@ const UNNAMING = "small, select, [aria-hidden=true]";
 function calledBy(get: typeof readAtom, node: Node): string {
   if (node instanceof Text) return node.data;
   if (!(node instanceof Element) || node.matches(UNNAMING)) return "";
-  const said = inlineText(nameWords(get, node));
+  const said = inlineText(contentLabel(get, node));
   return said && node.querySelector(UNNAMING)
     ? [...node.childNodes].map((child) => calledBy(get, child)).join("")
     : said;
@@ -2214,7 +2214,7 @@ export const Playground = Html.component({
         .key(node.key)
         .class("lf-playground-more")
         .children(
-          actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
+          buttonView(h, "symbol", undefined, name, { action: "more" }, (press) =>
             press.attrs({ popovertarget: id, "aria-expanded": "false" }),
           ),
           h.div
@@ -2230,7 +2230,7 @@ export const Playground = Html.component({
             .children(
               h.header.children(
                 h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   undefined,
@@ -2239,7 +2239,7 @@ export const Playground = Html.component({
                   (press) =>
                     press.onMount(PresentCopy({ value: saidBeside, noun: "text" })),
                 ),
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   undefined,

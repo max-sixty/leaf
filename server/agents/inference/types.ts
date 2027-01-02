@@ -181,12 +181,14 @@ export const parseAndValidateAnswer = (
   return validateAnswer(value, schema, host);
 };
 
-/** Whether a Codex turn error says that OpenAI refused the request because a spending
- * limit was reached: the API key's, its project's or its organization's. */
+/** Whether a Codex turn error says that OpenAI refused the request because no money is
+ * left for it: a spending limit was reached, the API key's, its project's or its
+ * organization's, or the account's quota is used up (`insufficient_quota`). */
 export const isSpendLimitReached = (error: unknown): boolean =>
   Predicate.isObject(error) &&
   typeof error["codexErrorInfo"] === "string" &&
-  error["codexErrorInfo"].endsWith("SpendLimitExceeded");
+  (error["codexErrorInfo"].endsWith("SpendLimitExceeded") ||
+    error["codexErrorInfo"] === "usageLimitExceeded");
 
 /** Whether a Codex turn error object indicates HTTP 429 rate limiting. */
 export const isCodexRateLimited = (error: unknown): boolean => {

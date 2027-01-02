@@ -74,6 +74,20 @@ describe("render/check end-to-end (real browsers)", () => {
           assert.strictEqual(clean.exitCode, 0, clean.stdout + clean.stderr);
           const cleanReport = JSON.parse(clean.stdout);
           assert.strictEqual(cleanReport.status, 0);
+          assert.deepStrictEqual(
+            cleanReport.findings.map((f: { severity: string; text: string }) => [
+              f.severity,
+              f.text,
+            ]),
+            [
+              [
+                "warning",
+                "the text in <h1 id=title> and 1 more element uses the browser's default" +
+                  ' font family; if that was unintended, see "Style the page" in' +
+                  " page-authoring.md",
+              ],
+            ],
+          );
           assert.strictEqual(cleanReport.browser.browser, "Chrome");
           assert.deepStrictEqual(cleanReport.browser.asked, [
             "page code",
@@ -150,7 +164,7 @@ describe("render/check end-to-end (real browsers)", () => {
 
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
-            '<!doctype html><html lang="en"><head><title>Two</title></head>' +
+            '<!doctype html><html lang="en" style="font-family: sans-serif"><head><title>Two</title></head>' +
               '<body><main><h1 id="title">Two</h1></main><body class="x"></body></html>',
           );
           const twice = yield* runMainCli(["page", "check", pageDir], { env });
@@ -274,7 +288,7 @@ describe("render/check end-to-end (real browsers)", () => {
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
             `<!doctype html>
-<html lang="en">
+<html lang="en" style="font-family: sans-serif">
 <head><title>Hook Test</title></head>
 <body><main class="layout-column"><h1 id="h">Hook Test</h1><p id="p">Body.</p></main></body>
 </html>

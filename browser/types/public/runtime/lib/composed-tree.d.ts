@@ -8,7 +8,7 @@ export declare const upFrom: (node: Node | null | undefined) => Element | null;
  *  out until one is. Null when detached or outside `root`. */
 export declare const hostIn: <N extends Node>(node: N | null | undefined, root: Node) => N | Element | null;
 /** Whether `node` is inside `root`, or `root` itself, climbing across shadow boundaries. */
-export declare const under: (node: Node | null | undefined, root: Node | null | undefined) => boolean;
+export declare const isWithin: (node: Node | null | undefined, root: Node | null | undefined) => boolean;
 /** The elements an element's `aria-labelledby` names, found by id in its tree: a
  *  control's label, or the tab that names a tab panel. Not its `ariaLabelledByElements`:
  *  Firefox's content process crashes once the page and an isolated world, such as

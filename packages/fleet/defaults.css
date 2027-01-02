@@ -633,8 +633,9 @@ lf-fleet {
       padding-inline-end: 0;
     }
 
-    /* Requests and Summary have no ··· to keep clear of. */
-    :is(.lf-fleet-request, .lf-fleet-summary-row, .lf-fleet-unpaged) > .lf-fleet-row {
+    /* Requests, Summary and what a search found have no ··· to keep clear of. */
+    :is(.lf-fleet-request, .lf-fleet-summary-row, .lf-fleet-unpaged, .lf-fleet-result)
+      > .lf-fleet-row {
       padding-inline-end: var(--lf-sp-2);
     }
 

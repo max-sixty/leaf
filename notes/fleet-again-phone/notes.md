@@ -73,7 +73,7 @@
 
 # Visit 8 (train home, 4 min)
 - CALL 4, 13:43 (29 rows, 2 drags). Moving: script timing, PDF bookmarks, benchmark. Stuck: analytics, menu, Hyphenation ("told to go on; idle at 2 of 5"). Safe: AVIF, leap seconds. WRONG 3: benchmark, bookmarks, and Hyphenation, which has been working for 15 s: its dot pulses while its words say idle.
-- MEMORY f (publishing without the PyPI password), 13:42:43: "pypi password" -> only Ask Fleet; "publishing" -> it. 9 s with the page. Merged. Right. Six of six found, two by Ask Fleet, one of those on the second try; in all six my first words found nothing.
+- MEMORY f (publishing without the PyPI password), 13:42:43: "pypi password" -> only Ask Fleet; "publishing" -> it. 9 s with the page. Merged. Right. Six of six found, three by Ask Fleet, one of those on the second try; in all six my first words found nothing.
 - Changelog and stubs answered, 2 taps each. 5 put off left. Left 13:43.
 
 # Evening, at the laptop, 13:44 (half an hour)

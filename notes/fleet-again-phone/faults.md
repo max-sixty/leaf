@@ -12,7 +12,7 @@ Pictures: 1, 2.
 ## Find finds nothing for the first words I remember
 
 Steps: Find, with the words I have: tide tables faster, flaky windows tests, pdf fonts size, front page heavy, pypi password, dark mode.
-Saw: only Ask Fleet, six times of six, though dropping one word found three of them. The field shows about nine letters on a phone. The list then stays filtered at the next visit, three of three.
+Saw: only Ask Fleet, six times of six, though dropping one word found two of them and another word a third. The field shows about nine letters on a phone. The list then stays filtered at the next visit, three of three.
 main: worse. Ended pages are not searched and there is no Ask Fleet.
 Cause: holdsWords wants every word (model.ts:769-775).
 Picture: 5.

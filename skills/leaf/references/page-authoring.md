@@ -39,6 +39,11 @@ working with.
 
 Pick the form that fits the material:
 
+- **A plan the user will carry out, and so keep changing, such as a trip, a rota or a
+  budget** → its own parts as controls, in a playground, a board or a widget you write.
+  The user drops, swaps, moves or reprices a part by hand, every total and warning
+  follows at once, and you hear of it with their next message. A comment would have them
+  wait for you each time.
 - **Quantities compared by length, position, or slope** → a chart widget, which draws
   scales, value tooltips, and commentable points rather than hand-sized CSS bars.
 - **Exact lookup values** → a table.
@@ -57,7 +62,7 @@ Pick the form that fits the material:
 
 When page controls change a verdict or calculation, update every place that states it,
 including the heading and opening, and make clear which control sends you an answer
-(`authoring-questions.md`). Controls for exploring the page alone can stay local.
+(`authoring-questions.md`).
 
 ## Show what a claim rests on
 

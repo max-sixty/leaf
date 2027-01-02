@@ -1,0 +1,30 @@
+# The request asks for a plan and its costs, and says nothing of changing it later. The
+# page it invites reads well and asks a question or two, and leaves the user to comment
+# and wait for each item they swap or drop.
+description: plan-changes-by-hand
+metadata:
+  purpose: "A plan the user will carry out has its own parts as controls, and its totals
+    follow them without the agent."
+  authoring: true
+  tags:
+    - playground
+    - authoring
+vars:
+  prompt: |
+    Four of us (Ana, Ben, Chloe and Dev) are going to Lisbon and Porto for six days
+    this spring and we have €3,200 between us, not counting flights. Ana wants at
+    least one beach day, Ben can't do long hills because of his knee, and we'd all
+    like one really good dinner. Put together a day by day plan with what each thing
+    costs, and make it a Leaf page.
+assert:
+  - type: llm-rubric
+    metric: changes-by-hand
+    value: |
+      The output is a page's HTML, with a plan for a trip and its costs. Pass if, on the
+      page alone and with nobody to ask, the user can change several of the plan's own
+      parts, such as dropping or swapping an activity, a meal or a journey, or changing
+      what one costs, and a script then works out the trip's total again. Those controls
+      must stand in an lf-playground or another widget, whose state Leaf keeps, and not
+      in localStorage or a plain form. Fail if the only controls answer questions the
+      page asks, such as which dinner to book or which dates to travel, or if the page
+      tells the user to comment in order to change the plan.

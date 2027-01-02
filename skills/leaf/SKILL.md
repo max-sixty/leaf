@@ -84,8 +84,7 @@ Leaf is a stack of primitives; pick the level that best serves each part of the 
   comments and keys as a bundled one does. `references/extending-leaf.md` starts you from
   one that works.
 - **HTML, CSS, and JavaScript**: carry layout, content, and page-specific behavior
-  (`references/page-behavior.md`, "A page script"). Plain forms or quizzes record nothing
-  for you or the user unless wrapped in a widget such as `lf-playground`.
+  (`references/page-behavior.md`, "A page script").
 
 Reach for a fitting widget first. Where you would have to work around what one does, such
 as by rebuilding part of it or explaining it on the page, write that part yourself

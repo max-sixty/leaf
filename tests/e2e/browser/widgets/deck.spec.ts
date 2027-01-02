@@ -591,6 +591,24 @@ test("by keyboard, the Forward control hands over to the step back in", async ({
   ).toBeFocused();
 });
 
+test("an answer given in the margin, or by a double click, keeps the keyboard in the deck", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(SUGGESTION_DECK_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "note-card");
+  await page.getByRole("button", { name: /^Accept/ }).click();
+  await openCard(page, "store-ask");
+  await expect(page.locator("#store-ask")).toBeFocused();
+
+  await openPage(page, (await serve(DECK_PAGE)).url);
+  await page.locator("#store-yes").getByText("Yes").dblclick();
+  await openCard(page, "beta-ask");
+  await waitForLanded(page);
+  await expect(page.locator("#beta-ask")).toBeFocused();
+});
+
 test("answering never flickers focus onto the outer deck", async ({ page, serve }) => {
   const served = await serve(DECK_PAGE);
   await openPage(page, served.url);

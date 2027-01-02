@@ -24,6 +24,7 @@ import { upFrom } from "../lib/composed-tree.js";
 import { holdingElement, isHTML, isElement, isSVG } from "../shared/shadow-tree.js";
 import {
   contentsRects,
+  DRAWING,
   draws,
   eachShownPart,
   elementBox,
@@ -1002,18 +1003,15 @@ export function readMarkRoom(boxes: Element[]) {
 // after it (`neighborWithin`), as between rows. Words that start at the box's edge, with
 // no padding or frame between, would touch marks standing on it, so there (`words`) the
 // marks keep their gap at the sides, where no neighbor stands. The start side says it
-// for both, since words line up at the start and end anywhere. `inside bordered` tells the
-// brackets that the aim's veil stops short of the box's edge, at its border.
+// for both, since words line up at the start and end anywhere.
 function flushAt(box: Element, clips: ClipCache) {
   const room = bandRoom(box);
+  if (room <= 0) return insideAt(box);
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
+  if (clipsMarks(box, marked, scale, clips)) return insideAt(box);
   const style = getComputedStyle(box);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
-  if (room <= 0 || clipsMarks(box, marked, scale, clips))
-    return px("border-top-width") + px("border-bottom-width") > 0
-      ? "inside bordered"
-      : "inside";
   // An inline box stands among its line's words, and a kind that stands marks on the
   // edge has no gap to give up.
   if (style.display.startsWith("inline") || px("--lf-kind-gap") <= 0) return null;
@@ -1026,6 +1024,43 @@ function flushAt(box: Element, clips: ClipCache) {
     holdsWords(box)
     ? "words"
     : "edge";
+}
+// How marks inside the edge of `box` are drawn: `open`, as brackets in a border image,
+// where nothing would hide one. CSS draws none on a table or its parts, and a drawing
+// covers its own, as does what a box holds (`coversEdge`). Brackets on a box `bordered`
+// above and below are as deep as its border, since they take its place.
+function insideAt(box: Element) {
+  const style = getComputedStyle(box);
+  if (
+    style.display.startsWith("table") ||
+    box.matches(DRAWING) ||
+    coversEdge(box, box.getBoundingClientRect())
+  )
+    return "inside";
+  const bordered = [style.borderTopWidth, style.borderBottomWidth].every(
+    (width) => Number.parseFloat(width) > 0,
+  );
+  return bordered ? "inside open bordered" : "inside open";
+}
+// A computed color that paints nothing.
+const CLEAR = /^rgba\(.*, 0\)$|\/ 0\)$/;
+// Whether `holder` holds a drawing, or a box with a ground of its own, that reaches
+// `edge`, the box a mark stands on, as a board's cards reach their column's.
+function coversEdge(holder: Element, edge: DOMRect): boolean {
+  return [...holder.children].some((child) => {
+    const style = getComputedStyle(child);
+    if (style.display !== "contents") {
+      const its = child.getBoundingClientRect();
+      const within =
+        its.left >= edge.left + 1 &&
+        its.right <= edge.right - 1 &&
+        its.top >= edge.top + 1 &&
+        its.bottom <= edge.bottom - 1;
+      if (within || !hasArea(its)) return false;
+      if (child.matches(DRAWING) || !CLEAR.test(style.backgroundColor)) return true;
+    }
+    return coversEdge(child, edge);
+  });
 }
 // Whether `box` holds words, reading no further than the first.
 function holdsWords(box: Element) {

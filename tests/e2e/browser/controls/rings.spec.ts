@@ -886,13 +886,14 @@ test(
   async ({ page, serve }) => {
     const body = `<h1>Inside</h1>
 <label id="packed"><input type="checkbox"> Show the costs</label>
-<div style="overflow: auto"><p id="clipped">Words that fill a box that scrolls.</p></div>`;
+<div style="overflow: auto"><p id="clipped">Words that fill a box that scrolls.</p></div>
+<div style="overflow: auto"><div id="covered"><p>Words on a ground that covers their box.</p></div></div>`;
     const head = `<style>
-  #packed, #clipped { margin: 0; background: black; color: black; }
+  #packed, #clipped, #covered p { margin: 0; background: black; color: black; }
 </style>`;
     await openPage(page, (await serve(leafPage("Inside", body, { head }))).url);
     const ground = parseRgb(await tokenColor(page, "--lf-surface"));
-    for (const ident of ["packed", "clipped"]) {
+    for (const ident of ["packed", "clipped", "covered"]) {
       await test.step(`#${ident}`, async () => {
         const box = page.locator(`#${ident}`);
         await box.hover({ position: { x: 40, y: 8 } });
@@ -901,7 +902,8 @@ test(
         await rendered(page);
         const mark = (await readMark(box))!;
         expect(mark.offset).toBeLessThan(0);
-        expect(mark.brackets).toBe(true);
+        // What the last holds would hide brackets on its edge.
+        expect(mark.brackets).toBe(ident !== "covered");
         // Down the box between its ends, where the page would show through a cut.
         const { x, y, width, height } = (await box.boundingBox())!;
         const top = Math.ceil(y);

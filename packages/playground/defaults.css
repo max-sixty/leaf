@@ -249,6 +249,19 @@ lf-playground fieldset:has(> label > [type="radio"]:user-invalid)::before {
   text-align: end;
 }
 
+/* The presets the user keeps, each named by its settings, which can be many. */
+.lf-playground-kept {
+  display: flex;
+  flex-wrap: wrap;
+  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
+
+  & > button {
+    block-size: auto;
+    text-align: start;
+    white-space: normal;
+  }
+}
+
 /* ---------- Leaf's layout (`controls`) ----------
  *
  * The first form holds the choices: a bar over the preview (`top`) or a column beside it

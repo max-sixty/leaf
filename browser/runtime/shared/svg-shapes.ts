@@ -151,6 +151,7 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
       "M3 5.25h8.5M9.25 3l2.25 2.25L9.25 7.5M13 10.75H4.5M6.75 8.5 4.5 10.75 6.75 13",
     ),
   ],
+  bookmark: [path("M4.5 3h7v10L8 10.25 4.5 13z")],
   camera: [
     path("M2.75 5h2.5l1-1.75h3.5l1 1.75h2.5v7.75H2.75z"),
     circle({ cx: "8", cy: "8.75", r: "2" }),

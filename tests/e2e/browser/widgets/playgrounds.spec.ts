@@ -2258,6 +2258,122 @@ test("a preset under the pointer or the keys shows the settings and the preview 
     });
 });
 
+test("settings the user keeps come back whole, over a reload and a new version", async ({
+  page,
+  serve,
+}) => {
+  // A script picks a size for each style, and works out a field of its own from both.
+  const html = (heading: string) =>
+    leafPage(
+      "Kept settings",
+      `<h1>${heading}</h1><lf-group id="card-q" label="Which card?"><lf-playground id="card" controls="rail"><form>
+<fieldset><fieldset><legend>Style</legend><label><input type="radio" name="style" value="plain" checked> Plain <small>No frame</small></label><label><input type="radio" name="style" value="framed"> <b aria-hidden="true">▢</b> Framed <small>A thin line</small></label></fieldset>
+<fieldset><legend>Mood</legend><label><input type="radio" name="mood" value="calm"> Calm</label><label><input type="radio" name="mood" value="loud"> Loud</label></fieldset>
+<label for="size">Size, <output for="size"></output> px<input id="size" type="range" name="size" min="10" max="30" value="12"></label>
+<label><input type="checkbox" name="photo" checked> Photo</label></fieldset>
+<input type="hidden" name="area" value="0">
+<footer><button>Use this card</button><button type="reset">Reset</button></footer></form>
+<p>Card at <output for="size"></output></p></lf-playground></lf-group>
+<script>
+  const [form] = document.querySelector("#card").children;
+  form.addEventListener("input", ({ target }) => {
+    if (target.name === "style") form.size.value = target.value === "framed" ? 20 : 12;
+    form.area.value = form.size.value ** 2;
+  });
+</script>`,
+      { layout: "workspace" },
+    );
+  const served = await openLive(serve, page, html("Cards"));
+  const pg = page.locator("#card");
+  const keep = btn(pg, "Keep these settings");
+  const kept = pg.getByRole("group", { name: "Kept settings" }).getByRole("button");
+  const held = () =>
+    pg
+      .locator("form")
+      .evaluate((form) =>
+        new URLSearchParams(
+          [...new FormData(form as HTMLFormElement)].map(([name, value]) => [
+            name,
+            String(value),
+          ]),
+        ).toString(),
+      );
+  const pick = (name: string) => pg.getByRole("radio", { name }).click();
+  await expect(kept).toHaveCount(0);
+
+  await pick("Framed");
+  await pg.getByRole("slider").focus();
+  for (let size = 20; size < 26; size++) await page.keyboard.press("ArrowRight");
+  await sending(page, "the first kept", () => keep.click());
+  await expect(kept).toHaveText(["Framed · Size, 26 px"]);
+  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  const first = "style=framed&size=26&photo=on&area=676";
+  expect(await held()).toBe(first);
+
+  await pick("Plain");
+  await pick("Loud");
+  await pg.getByRole("checkbox").click();
+  await expect(keep).toHaveAttribute("aria-pressed", "false");
+  await sending(page, "the second kept", () => keep.click());
+  await expect(kept).toHaveText(["Framed · Size, 26 px", "Loud · Photo off"]);
+  const second = "style=plain&mood=loud&size=12&area=144";
+
+  // Pointing at one shows it, and leaves the form as it is.
+  await kept.first().hover();
+  await expect(pg.locator(":scope > p")).toHaveText("Card at 26");
+  expect(await held()).toBe(second);
+  await page.mouse.move(0, 0);
+  await expect(pg.locator(":scope > p")).toHaveText("Card at 12");
+
+  // The size the first was kept at stands over the one the script gives its style, and the
+  // mood it had none of is unpicked.
+  await sending(page, "the first again", () => kept.first().click());
+  expect(await held()).toBe(first);
+  await expect(kept.first()).toHaveAttribute("aria-pressed", "true");
+
+  await reloadReady(page);
+  await saveSource(served, page, html("New cards"));
+  await expect(page.getByRole("heading", { name: "New cards" })).toBeVisible();
+  expect(await held()).toBe(first);
+  await tabOnto(kept.last());
+  await sending(page, "the second again", () => page.keyboard.press("Enter"));
+  expect(await held()).toBe(second);
+
+  // Pressed on a kept one, the button takes it away, which Undo takes back.
+  await sending(page, "one taken away", () => keep.click());
+  await expect(kept).toHaveText(["Framed · Size, 26 px"]);
+  expect(await held()).toBe(second);
+  await undo(page);
+  await expect(kept).toHaveCount(2);
+
+  await sending(page, "the card", () => btn(pg, "Use this card").click());
+  expect((await lastAction(served)).detail).toEqual({
+    values: { style: "plain", mood: "loud", size: 12, photo: false, area: "144" },
+    changed: ["mood", "photo", "area"],
+  });
+  await expect(kept.last()).toHaveAttribute("data-lf-playground-sent", "");
+});
+
+test("an author's own button keeps the settings, and holds what it keeps beside it", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Own layout",
+    `<lf-group id="own-q" label="Which ink?"><lf-playground id="own"><form>
+<label><input type="radio" name="ink" value="red" checked> Red</label><label><input type="radio" name="ink" value="blue"> Blue</label>
+<p><button type="button" commandfor="own" command="--keep">Keep</button></p><button>Use it</button></form></lf-playground></lf-group>
+<lf-group id="bare-q" label="Which paper?"><lf-playground id="bare"><form>
+<label><input type="radio" name="paper" value="thin" checked> Thin</label><button>Use this paper</button></form></lf-playground></lf-group>`,
+  );
+  await page.getByRole("radio", { name: "Blue" }).click();
+  await sending(page, "the ink", () => btn(page, "Keep", true).click());
+  await expect(btn(page.locator("#own p"), "Blue", true)).toBeVisible();
+  await expect(page.locator("#bare").getByRole("button")).toHaveCount(1);
+});
+
 test("a preset under the pointer is neither sent nor left over an undo", async ({
   page,
   serve,

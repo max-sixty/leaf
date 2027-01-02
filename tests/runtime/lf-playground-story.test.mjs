@@ -105,6 +105,7 @@ const read = (
     fields: Object.entries(start).map(([name, value]) => ({
       name,
       kind: kinds[name] ?? "text",
+      says: `${name} ${set[name] ?? value}`,
       options: options[name] ?? [],
       value: name in set ? set[name] : value,
       start: value,

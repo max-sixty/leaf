@@ -16,7 +16,7 @@ import {
   formatLocalIsoFromMs,
   localNowIso,
 } from "../../../../server/platform/refusals.ts";
-import { shellQuote } from "../../../../server/platform/util.ts";
+import { shellJoin } from "../../../../server/platform/util.ts";
 import { checkFlag, requireValue } from "../errors.ts";
 import { resolvePath } from "../paths.ts";
 import {
@@ -384,7 +384,7 @@ export const writeToolGate = (
   fsSync.mkdirSync(config, { recursive: true });
   const gate = path.join(config, "tool-gate.mjs");
   fsSync.copyFileSync(fileURLToPath(new URL("tool-gate.mjs", import.meta.url)), gate);
-  const command = [process.execPath, gate, ...directories].map(shellQuote).join(" ");
+  const command = shellJoin(process.execPath, gate, ...directories);
   fsSync.writeFileSync(
     path.join(config, "hooks.json"),
     JSON.stringify({

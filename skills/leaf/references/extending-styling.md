@@ -1,8 +1,6 @@
 # Styling widgets, themes, and Leaf's chrome
 
-Rules for widget sizing, scrolling, sticky headers, motion, themes, tokens, and Leaf's
-chrome. See [`extending-leaf.md`](extending-leaf.md) for packages, declarations, widget
-components, state, data, and keyboard commands.
+[`extending-leaf.md`](extending-leaf.md) covers the rest of a package.
 
 ## Scrolling, sizing, and motion
 
@@ -69,6 +67,9 @@ components, state, data, and keyboard commands.
   `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
   `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
 
+- **Paper** holds only what shows of a box that scrolls, and no check draws the page
+  printed. Under `@media print`, give the box `overflow: visible` and an `auto` height,
+  and the widget around it too.
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
 - **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`, which stops for a
@@ -82,9 +83,9 @@ components, state, data, and keyboard commands.
 
 A theme sets role tokens on `:root`, and Leaf derives others from them, such as
 `--lf-card` and `--lf-muted`. The roles are `color-scheme`, `--lf-paper` and `--lf-ink`,
-with `--lf-accent` for links and what is current, and `--lf-ok` for what is the user's:
-what they picked, what waits on them, and the focus ring. Write each color as
-`light-dark(…)` where the theme has a dark version. `body` needs
+with `--lf-accent` for links and what is current, and `--lf-ok`, with `--lf-ok-ink` for
+its words, for what is the user's: what they picked, what waits on them, and the focus
+ring. Write each color as `light-dark(…)` where the theme has a dark version. `body` needs
 `background: var(--lf-surface)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
 `--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
 quotations unless the page lists `reading` or `ui` first (copy from
@@ -151,6 +152,9 @@ To give all of them a color of your own, set `--lf-box-paper` on `:root`. The th
 and Leaf's dialogs take it as their `--lf-paper`, and the fields that widgets draw stand
 on it too. Leaf's ink has to read on it, near black in the light scheme and near white
 in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
+
+Each box's edge is drawn in its `box-shadow`. A theme that removes shadows gives each
+part a `border` in `chrome.css` instead, or the page's words seem to run on into the box.
 
 Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
 Reach the page around it as `html.dark & [part~="panel"]`. One-answer marks, outlined

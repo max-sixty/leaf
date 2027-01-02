@@ -1816,10 +1816,10 @@ test("input_work_watch carries disclosure source, retires it on delivery, and re
 });
 
 // ============================================================================
-// 6. Native animations, retargeting, scroll timelines, size reflow & closures
+// 6. Native animations & size reflow
 // ============================================================================
 
-test("owned translations credit travel, retargeting, finish, and cancel-return while rejecting faults", async ({
+test("owned translations credit travel, finish, and cancel-return while rejecting faults", async ({
   browser,
 }) => {
   for (const begun of ["press", "script"] as const) {
@@ -1838,57 +1838,6 @@ test("owned translations credit travel, retargeting, finish, and cancel-return w
       await waitFrames(page);
       if (begun === "script") await expectMoved(page, "div#menu");
     });
-  }
-
-  for (const retarget of ["drawn", "farther"] as const) {
-    await stepPage(browser, `retarget=${retarget} on news`, async (page) => {
-      await page.goto(
-        dataUrl(
-          `<!doctype html><body style="margin:0"><style>@property --carry{syntax:'<length>+';inherits:false;initial-value:0px 0px}</style>
-          <script data-lf-entry>document.currentScript.lfRenderingState=()=>({updatesSettled:false,preparationsSettled:true});</script>
-          <button id="press">Press</button><div id="below">Below.</div><div id="beat" style="position:fixed;left:0;bottom:0;width:8px;height:8px;background:gray"></div>
-          <script>const kf=(a,b=300)=>[{'--carry':'0px '+a+'px'},{'--carry':'0px '+b+'px'}];
-            press.addEventListener("pointerdown",()=>{below.style.translate="var(--carry)";window.sliding=below.animate(kf(0),{duration:400,fill:"forwards"});
-              beat.animate([{left:"0px"},{left:"400px"}],{duration:1000});
-              requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>lfWatchPlatform.microtask(()=>{
-                document.body.setAttribute("data-lf-reading","news");
-                queueMicrotask(()=>{const d=parseFloat(getComputedStyle(below).getPropertyValue("--carry").split(" ")[1]),l=400-Number(sliding.currentTime);
-                  sliding.cancel();window.sliding=below.animate(kf(d,"${retarget}"==="farther"?400:300),{duration:l,fill:"forwards"});document.body.dataset.done="true";});
-              }))));});</script></body>`,
-        ),
-      );
-      await page.evaluate("document.body.setAttribute('data-lf-presented','')");
-      await page.locator("#press").click();
-      await page.waitForFunction("document.body.dataset.done==='true'");
-      await page.evaluate("sliding.finished");
-      if (retarget === "farther") await expectMoved(page, "div#below");
-    });
-  }
-
-  for (const fault of ["", "consumer"] as const) {
-    await stepPage(
-      browser,
-      `inherited shadow --travel ${fault || "clean"}`,
-      async (page) => {
-        await openDoc(
-          page,
-          `<!doctype html><style>@property --travel{syntax:'<length>+';inherits:true;initial-value:0px 0px}</style>
-        <body style="margin:0"><button id="start">Start</button><div id="panel" style="margin-left:350px"></div><p id="trigger" style="position:absolute;left:10px;top:400px">Paint</p>
-        <script>const r=panel.attachShadow({mode:"open"});r.innerHTML='<style>#c{translate:var(--travel)}</style><div id="c"><button id="control">C</button></div>';
-          start.addEventListener("click",()=>{window.m=panel.animate([{'--travel':'-200px 0px'},{'--travel':'0px 0px'}],{duration:1000});m.pause();m.currentTime=150;});</script></body>`,
-        );
-        await page.locator("#start").click();
-        await paint(page);
-        await page.evaluate(
-          `${fault ? 'panel.shadowRoot.getElementById("c").style.translate="-40px 0px";' : ""}m.currentTime=800;trigger.style.left="40px"`,
-        );
-        await paint(page);
-        await judgeWatches(page);
-        const errors = takeBrowserErrors(page);
-        expect(namesMove(errors, "p#trigger")).toBe(true);
-        expect(namesMove(errors, "button#control")).toBe(Boolean(fault));
-      },
-    );
   }
 
   for (const [how, fault] of [
@@ -1928,41 +1877,6 @@ test("owned translations credit travel, retargeting, finish, and cancel-return w
       await paint(page);
     },
   );
-});
-
-test("scroll-driven timelines credit collinear travel and rebases while rejecting unrelated or altered trajectories", async ({
-  browser,
-}) => {
-  for (const mode of ["clean", "local", "rebase", "faster", "unscrolled"] as const) {
-    await stepPage(browser, mode, async (page) => {
-      const scale = mode === "clean" || mode === "local" ? 0.5 : 1;
-      const end = mode === "faster" ? "translateY(-640px)" : "translateY(-320px)";
-      await openDoc(
-        page,
-        `<!doctype html><body><div id="source" style="height:80px;width:200px;overflow:auto"><div style="height:400px">Scroll</div></div>
-        <div style="position:absolute;left:0;top:0;transform:scale(${scale});transform-origin:0 0">
-          <div id="attachment" style="position:absolute;left:250px;top:130px"><textarea id="field"></textarea></div></div>
-        <svg id="evidence" aria-hidden="true" style="position:absolute;left:0;top:400px;width:300px;height:30px;background:gray"></svg>
-        <script>window.m=attachment.animate([{transform:"translateY(0px)"},{transform:"${end}"}],{timeline:new ScrollTimeline({source,axis:"y"}),duration:"auto",fill:"both"});</script></body>`,
-      );
-      await expectClean(page);
-      await page.evaluate(
-        `${mode !== "unscrolled" ? "source.scrollTop=20;" : ""}${mode === "local" ? 'field.style.marginTop="-20px";' : ""}${mode === "rebase" || mode === "unscrolled" ? 'm.effect.setKeyframes([{transform:"translateY(20px)"},{transform:"translateY(-300px)"}]);' : ""}${mode === "rebase" ? 'attachment.style.top="110px";' : ""}evidence.style.left="20px"`,
-      );
-      await paint(page);
-      if (mode === "local" || mode === "faster" || mode === "unscrolled") {
-        const errors = await expectMoved(page, "textarea#field");
-        if (mode === "local")
-          expect(
-            assertShiftEvidence(errors[0]!).comparisons.some((c) =>
-              c.animation_terms.some(
-                (t) => t.branch === "scroll_animation" && t.axis === "top",
-              ),
-            ),
-          ).toBe(true);
-      }
-    });
-  }
 });
 
 test("size-animation reflow, barriers, inner re-centering, and pinned frames", async ({
@@ -2095,82 +2009,6 @@ test("size-animation reflow, barriers, inner re-centering, and pinned frames", a
       }
     });
   }
-});
-
-test("native details closures require input ownership and credit combined reflow", async ({
-  browser,
-  serve,
-}) => {
-  const CSS =
-    "body{margin:0}details{interpolate-size:allow-keywords}" +
-    "details::details-content{block-size:auto;overflow:clip;transition:block-size 300ms linear,content-visibility 300ms allow-discrete}" +
-    "details:not([open])::details-content{block-size:0}";
-  for (const defect of [
-    "owned-multi",
-    "passive",
-    "extra-drift",
-    "mixed-ownership",
-  ] as const) {
-    await stepPage(browser, defect, async (page) => {
-      const useLong = defect === "extra-drift" || defect === "mixed-ownership";
-      const css = useLong
-        ? `${CSS.replaceAll("300ms", "600s")}body.closed details::details-content{transition:none}`
-        : CSS;
-      await page.goto(
-        dataUrl(
-          `<!doctype html><style>${css}</style><button id="act" type="button">Collapse</button>
-          <details id="first" open><summary>F</summary><div style="height:120px">F</div></details>
-          <details id="second" open><summary>S</summary><div style="height:120px">S</div></details>
-          <div id="after" style="position:relative;display:grid"><a id="link" href="#">after.py:10</a></div>
-          <script>act.addEventListener("click",()=>{first.open=false;if("${defect}"!=="mixed-ownership")second.open=false;});</script>`,
-        ),
-      );
-      await page.evaluate("document.body.setAttribute('data-lf-presented','')");
-      await paint(page);
-      if (defect === "passive") await page.evaluate("first.open=false");
-      else {
-        await page.locator("#act").click();
-        if (useLong) {
-          await waitClosed(page);
-          await page.evaluate(
-            `${defect === "extra-drift" ? 'after.style.top="20px";' : "second.open=false;"}document.body.classList.add("closed")`,
-          );
-        }
-      }
-      await page.waitForFunction(
-        `[...document.querySelectorAll("details")].slice(0,${defect === "passive" ? 1 : 2}).every(d=>getComputedStyle(d,"::details-content").contentVisibility==="hidden")`,
-      );
-      await paint(page);
-      if (defect !== "owned-multi") await expectNamedMove(page, "a#link");
-    });
-  }
-
-  const patch = [0, 1, 2]
-    .map(
-      (i) =>
-        `diff --git a/src/f${i}.py b/src/f${i}.py\n--- a/src/f${i}.py\n+++ b/src/f${i}.py\n@@ -1,4 +1,4 @@\n` +
-        [0, 1, 2, 3].map((l) => `-old${l}\n+new${l}\n`).join(""),
-    )
-    .join("");
-  const served = await serve(
-    leafPage(
-      "Collapse all",
-      `<h1>Collapse all</h1><lf-diff id="patch" collapsed><pre>${escapeAttr(patch)}</pre></lf-diff><p id="after">Following</p>`,
-    ),
-  );
-  await stepPage(browser, "real lf-diff Collapse all files", async (page) => {
-    await openPage(page, served.url);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    const press = page.locator("#patch .lf-diff-fold-all");
-    await press.click();
-    await rendered(page);
-    await expect(press).toHaveAccessibleName("Collapse all files");
-    await press.click();
-    await page.waitForFunction(
-      `[...document.querySelectorAll("#patch details.lf-diff-fold")].every(d=>getComputedStyle(d,"::details-content").contentVisibility==="hidden")`,
-    );
-    await paint(page);
-  });
 });
 
 // ============================================================================

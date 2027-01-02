@@ -277,7 +277,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 187,
+      "chars": 370,
       "opening": "Saved quietly (\`sent: false\`) without asking for a",
       "when": [
         {
@@ -676,7 +676,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 767,
+      "chars": 898,
       "opening": "This answers a page question and opens a task on you.",
       "when": [
         {
@@ -714,6 +714,32 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         {
           "required": [
             "command",
+          ],
+        },
+      ],
+    },
+    "c39": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 260,
+      "opening": "If their words leave this question open, answer any",
+      "when": [
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+          "properties": {
+            "detail": {
+              "required": [
+                "words",
+              ],
+            },
+          },
+          "required": [
+            "detail",
           ],
         },
       ],

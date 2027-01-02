@@ -506,7 +506,7 @@ test("Board buildFaces computes offered destinations and movable state for choic
       // `rail` has one option for Doing ("next"), two for Soon ("soon"), and none for
       // Done ("later"): only Doing is offered, while Soon and Done stay unoffered.
       s.childEmit(railSlot.component, "rail", {
-        _tag: "ChoiceChanged",
+        _tag: "CardChoice",
         card: "rail",
         choice: choice(""),
       });
@@ -522,7 +522,7 @@ test("Board buildFaces computes offered destinations and movable state for choic
       // `pager` in Todo has two options for Doing and two for Done, so no other column
       // uniquely takes it: `movable` is false and every destination stays unoffered.
       s.childEmit(pagerSlot.component, "pager", {
-        _tag: "ChoiceChanged",
+        _tag: "CardChoice",
         card: "pager",
         choice: allAmbiguous(""),
       });
@@ -538,7 +538,7 @@ test("Board buildFaces computes offered destinations and movable state for choic
       // Once `pager` stands in Doing, Todo (undecided) is uniquely reachable so
       // `movable` turns true and only Todo is offered.
       s.childEmit(pagerSlot.component, "pager", {
-        _tag: "ChoiceChanged",
+        _tag: "CardChoice",
         card: "pager",
         choice: allAmbiguous("next"),
       });

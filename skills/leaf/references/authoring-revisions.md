@@ -50,10 +50,10 @@ work is still to come.
 
 Follow a widget answer's `handling` clause for page updates and settling, fold decided
 suggestions into prose, keep element `id`s stable, and preserve the meaning of user
-decisions. Whenever later work or a thread changes a fact, status, or recommendation in an
-answered question, update it there too, settled or not; an anchored thread unfolds a
-settled question beside it. To ask again about a decision, mark the element `invalidated`
-(registry `$invalidated`).
+decisions. Whenever later work or a thread changes a fact, status, or recommendation you
+wrote in an answered question, update it there too, settled or not; an anchored thread
+unfolds a settled question beside it. To ask again about a decision, mark the element
+`invalidated` (registry `$invalidated`).
 
 ## Make changes easy to find
 

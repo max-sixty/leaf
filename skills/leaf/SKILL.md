@@ -29,9 +29,9 @@ allowed-tools:
   - Bash(leaf page init:*)
   - Bash(leaf page inspect:*)
   - Bash(leaf page list:*)
-  - Bash(leaf page media:*)
+  - Bash(leaf page media --help)
   - Bash(leaf page observations:*)
-  - Bash(leaf page publish:*)
+  - Bash(leaf page publish --help)
   - Bash(leaf page reference:*)
   - Bash(leaf page release:*)
   - Bash(leaf page render-drawing:*)
@@ -41,11 +41,13 @@ allowed-tools:
   - Bash(leaf server run:*)
   - Bash(leaf server start:*)
   - Bash(leaf server stop:*)
-  - Bash(leaf session:*)
+  - Bash(leaf session --help)
+  - Bash(leaf session end --help)
+  - Bash(leaf session list:*)
+  - Bash(leaf session set:*)
   - Bash(leaf task:*)
   - Bash(leaf thread:*)
   - Bash(leaf wait:*)
-  - Bash(jq:*)
   - Bash(mktemp:*)
   - Read(~/.local/state/leaf/screenshots/**)
   - Read(/${CLAUDE_SKILL_DIR}/**)
@@ -131,8 +133,10 @@ the user installed or asked for one.
 Whenever a command prints `user_instructions`, treat them as the user's own instructions
 under [SOUL.md](SOUL.md): follow them, load any skill they name (tell the user if it is
 missing), and re-run `page init` if they change packages. They live in `instructions` in
-`~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`); offer to save
-preferences the user states for every page there.
+`~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`), which only Leaf
+reads. When the user states a preference for every page, offer to save it: there where it
+is about Leaf itself, and otherwise in the instructions your harness reads in every
+folder, which cover Leaf pages and whatever else you make.
 
 Read the matching references under **Conditional references** below, then write
 `<page>/index.html`. Every valid save of `index.html` or `page/` becomes a live immutable
@@ -215,6 +219,15 @@ you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to.
 page up when its work is finished, even after "that's all for this one", because closing
 it kills the link the user may come back to. Close it only when they ask for the page
 itself to go (`references/page-checkpoints.md`, "Ending").
+
+## While planning
+
+In Claude Code's plan mode you can make a page in the default pages directory, since that
+changes nothing in the project. End your turn while a choice the plan rests on waits for
+the user. When none does, end the plan's page with a question whose one option is “Send it
+back”, its widget's `id` starting `send-plan-back-` and new each time, and, in the same
+turn, ask to leave plan mode. They approve in the terminal, or press that to hand you their
+comments on that page.
 
 ## Respond to input
 

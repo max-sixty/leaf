@@ -743,9 +743,11 @@ const bundles = {
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
   //
-  // Works around rrweb 2.4.2: it reads `contentDocument` of every frame, and WebKit logs a
-  // console error for each read of a sandboxed frame without `allow-same-origin`, such as
-  // a live sample's. That read returns null anyway, so the edit takes the null unread.
+  // Works around rrweb 2.4.2: it reads the document of every frame as it loads. In Chromium
+  // that breaks a page of this origin, whose scripts then find that its root element is no
+  // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
+  // stops it, so the edits leave every frame's document unread. One of this origin records
+  // empty, without its `srcdoc`, which may hold a password.
   //
   // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
   // question lays out all that `content-visibility` has left alone, so a long diff froze as
@@ -774,28 +776,17 @@ const bundles = {
             "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
             "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
           ],
-          [
-            '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
-            "!!frameDocument(iframe)",
-          ],
-          [
-            'target.hasAttribute("src") && target.contentDocument)',
-            'target.hasAttribute("src") && frameDocument(target))',
-          ],
-          [
-            "if (!n.contentDocument) attributes.rr_src",
-            "if (!frameDocument(n)) attributes.rr_src",
-          ],
+          ["!!iframe.contentDocument && !iframe.matches(", "!iframe.matches("],
+          ['target.hasAttribute("src") && target.contentDocument)', "false)"],
+          ["if (!n.contentDocument) attributes.rr_src", "attributes.rr_src"],
           [
             'if (!target.contentDocument) attributeName = "rr_src"',
-            'if (!frameDocument(target)) attributeName = "rr_src"',
+            'if (true) attributeName = "rr_src"',
           ],
+          ["onceIframeLoaded(n, () => {", "if (false) onceIframeLoaded(n, () => {"],
           [
             "export { record };",
-            "function frameDocument(frame) {\n" +
-              "  return frame.matches('[sandbox]:not([sandbox~=\"allow-same-origin\" i])') ? null : frame.contentDocument;\n" +
-              "}\n" +
-              "let closedRootOf = () => null;\n" +
+            "let closedRootOf = () => null;\n" +
               "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
               "export { record, readClosedRoots };",
           ],
@@ -999,9 +990,11 @@ const bundles = {
 
   // Share one Shiki engine between code blocks and Pierre, loading grammars only for
   // languages the page draws. Static imports share embedded grammars; the runtime's
-  // loader map (`syntaxLoaders`) names each registry language's entry point.
+  // loader map (`syntaxLoaders`) names each registry language's entry point. The npm
+  // package of grammars leaves out the licence of those it copies from VS Code.
   syntax: () => ({
     out: `${assets}/vendor/syntax.esm.js`,
+    notice: input("entries/syntax/vscode-grammars.LICENSE.txt"),
     entryPoints: {
       "syntax.esm": input("entries/syntax/entry.mjs"),
       ...Object.fromEntries(

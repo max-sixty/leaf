@@ -58,7 +58,7 @@ Pick the form that fits the material:
   their boxes and fit a phone.
 - **File changes** → a diff package widget (`leaf package list`), including its prose
   diff for Markdown, rather than `<pre>` or hand-written `<ins>`/`<del>`.
-- **A short text the user wants improved** → the text itself, with your changes marked in
+- **A text the user wants improved** → the text itself, with your changes marked in
   place as suggestions (`authoring-revisions.md`, "Revisions and user-owned words"), so
   that they read it once and take or refuse each change. Show whole alternatives only
   where its direction is open, as when they want it rethought.

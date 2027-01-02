@@ -841,9 +841,12 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
       );
       missing = prevParts.has(anchor.part) && !currParts.has(anchor.part);
     } else if (quoted && (surviving || element === null || element.length === 0)) {
-      missing =
-        copies(getPrevPassages(), anchor.quote!, element).length > 0 &&
-        copies(getCurrPassages(), anchor.quote!, element).length === 0;
+      const stand = (reading: ReturnType<typeof getCurrPassages>) =>
+        (anchor.passages ?? [anchor]).some(
+          ({ quote, element }) =>
+            quote && copies(reading, quote, element ?? null).length > 0,
+        );
+      missing = stand(getPrevPassages()) && !stand(getCurrPassages());
     } else {
       missing = element !== null && element.length > 0 && !surviving;
     }

@@ -104,6 +104,11 @@ agent's command writes them only where Leaf's reading of the file finds the quot
 `../source/validation.md`, "Passages", says how a quote is found and where the thread
 stands when it isn't.
 
+A selection over hidden words, such as a drag down a filtered list, holds no one passage
+of the page. Its `quote` is the words the user selected, without the hidden ones, and
+`passages` holds an anchor for each run of them, such as each row. The thread stands on
+every one of them the page still holds.
+
 An anchor on something other than authored words uses other fields:
 
 - **`item`** is the key of one item a widget draws from data, within its element, and
@@ -123,14 +128,14 @@ An anchor on something other than authored words uses other fields:
 - **`part`** names a declared part of a picture.
 - **`shown`** is what the user saw, which the browser records for the agent. It
   identifies nothing: the thread stands by the fields above. Its fields are read as the
-  user begins the comment. `label` is what the page calls an item or part, such as “The
-  copper box”, which their comment box shows. `excerpt` is an item's words, where they
-  quoted none, or the words they selected, where `quote` holds more: a typeset formula's
-  whole LaTeX, or the rows a filter hides between two they dragged across. A label and an
-  item's words are cut at 500 characters. An item's words leave out hidden ones and what
-  a widget inside draws, and are left off where the user can edit them in place. On a
-  photo, canvas or video, `excerpt` ends with where they pressed, in its own pixels from
-  its top left corner, as `Pressed at (412, 88) of 1200 × 800 on revision 3`. A draft
+  user begins the comment, the words cut at 500 characters. `label` is what the page
+  calls an item or part, such as “The copper box”, which their comment box shows.
+  `excerpt` is an item's words, where they quoted none, or the words they selected
+  inside an open shadow tree, as drawn, where `quote` holds all the tree stands for, as
+  a typeset formula's LaTeX. An item's words leave out hidden ones and what a widget
+  inside draws, and are left off where the user can edit them in place. On a photo,
+  canvas or video, `excerpt` ends with where they pressed, in its own pixels from its
+  top left corner, as `Pressed at (412, 88) of 1200 × 800 on revision 3`. A draft
   returned to keeps `shown`, so it can be older than the event's `revision` and the
   `source_revision` beside it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the

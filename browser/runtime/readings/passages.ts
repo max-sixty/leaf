@@ -1392,11 +1392,36 @@ const drawnHere = () => {
     return drawn;
   };
 };
-/** The segments the page draws now, as a drag across a filtered list paints them. */
-export const drawnSegments = <S extends RawSegment>(segments: readonly S[]): S[] => {
+/** What the page draws now of a selection's segments, as the runs the selection paints.
+ *  Hidden words break it, as a filter's hidden rows break a drag down its list, and the
+ *  elements beside the hidden one, such as the other rows, each hold a run of their own
+ *  (`piece`), so each run stays one passage however the page sorts them. */
+export function drawnRuns(segments: readonly Segment[]) {
   const draws = drawnHere();
-  return segments.filter(({ node }) => draws(node));
-};
+  const hidden = new Set(segments.filter(({ node }) => !draws(node)));
+  if (!hidden.size) return [{ piece: null, segments: [...segments] }];
+  const broken = new Set<Element | null>();
+  for (const { node } of hidden) {
+    let box = upFrom(node);
+    while (box && !draws(box)) box = upFrom(box);
+    broken.add(box);
+  }
+  const pieceOf = (node: Node) => {
+    let piece: Node | null = node;
+    while (piece && !broken.has(upFrom(piece))) piece = upFrom(piece);
+    return piece;
+  };
+  const runs: { piece: Element | null; segments: Segment[] }[] = [];
+  let last: Node | null | undefined;
+  for (const segment of segments) {
+    const piece = hidden.has(segment) ? undefined : pieceOf(segment.node);
+    if (piece !== undefined && piece === last) runs.at(-1)!.segments.push(segment);
+    else if (piece !== undefined)
+      runs.push({ piece: isElement(piece) ? piece : null, segments: [segment] });
+    last = piece;
+  }
+  return runs;
+}
 /** Whether the page draws what `element` holds now, by what the browser computes: the
  * nearest box at or over it (`display: contents` makes none) is drawn
  * (`checkVisibility`) and shows what it holds rather than skipping it

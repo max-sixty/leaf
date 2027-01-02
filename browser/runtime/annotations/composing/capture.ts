@@ -13,11 +13,9 @@ import {
   wordsInTree,
 } from "../../dom/native-selection.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
-import { COLLAPSE } from "../../state/kernel-facts.js";
+import { COLLAPSE, SHOWN_WORDS } from "../../state/kernel-facts.js";
 import {
-  drawnSegments,
   pageSelection,
-  quoteFrom,
   segmentBlock,
   segmentsIn,
   spanIn,
@@ -25,7 +23,8 @@ import {
 } from "../../readings/passages.js";
 import { pointAt } from "../../readings/segment-text.js";
 import { sentenceUnits, textUnits } from "../../shared/text-alignment.js";
-import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
+import { excerptWords } from "../../shared/text-format.js";
+import { anchorForSelection, anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -40,18 +39,13 @@ import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { Command, type Context, Effect } from "/vendor/effect-ui.js";
 import type { PageReading } from "../../readings/passages.js";
 
-// Selection and control-context capture use the same durable passage producer. A quote is
-// one run of the page's words, so it can hold more than the user selected: the rest of a
-// typeset formula, or the rows a filter hides between two they dragged across. The anchor
-// then also shows the words they selected (`shown`, server/records/events.md).
+// Selection and control-context capture use the same durable passage producer. Words
+// selected inside a typeset formula quote all of it, so the anchor also shows which they
+// were (`shown`, server/records/events.md).
 export const selectionAnchor = (sel: Selection): CapturedAnchor | null => {
-  const range = pageRange(sel);
-  const anchor = anchorForRange(range);
-  if (!anchor?.quote) return anchor;
-  const excerpt = wordsInTree(sel) || quoteFrom(drawnSegments(segmentsIn(range)));
-  return excerpt && excerpt !== anchor.quote
-    ? { ...anchor, shown: { excerpt } }
-    : anchor;
+  const anchor = anchorForSelection(pageRange(sel));
+  const excerpt = anchor?.quote && excerptWords(wordsInTree(sel), SHOWN_WORDS);
+  return anchor && excerpt ? { ...anchor, shown: { excerpt } } : anchor;
 };
 
 export type Quoted = Anchor & { quote: string };

@@ -20,6 +20,7 @@ import {
   resolvedPassage,
   targetElement,
   passageGeometry,
+  targetSegments,
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
@@ -35,6 +36,7 @@ import {
   closedOver,
   closestAcross,
   isElement,
+  renderedOrdering,
   viewHolder,
 } from "../shared/shadow-tree.js";
 import {
@@ -70,6 +72,7 @@ import {
   DATUM,
   elementById,
   excerpt,
+  drawnRuns,
   findQuote,
   followDrawn,
   followLayout,
@@ -698,6 +701,21 @@ export type CapturedAnchor = Anchor;
 // `node`, without walking the reading again to find them.
 export const anchorForRange = (range: Range) =>
   anchorForPassage(segmentsIn(range), range.commonAncestorContainer);
+/** The anchor of what a selection paints. Where hidden words stand among its own, as the
+ *  rows a filter hides do, no one passage of the page holds the words selected, so the
+ *  quote is those words alone and `passages` anchors each run of them (`drawnRuns`). */
+export function anchorForSelection(range: Range): CapturedAnchor | null {
+  const node = range.commonAncestorContainer;
+  const runs = drawnRuns(segmentsIn(range)).filter((run) => run.segments.some(says));
+  const [only] = runs;
+  if (runs.length < 2) return anchorForPassage(only?.segments ?? [], node);
+  const selected = spokenOf(runs.flatMap(({ segments }) => segments));
+  const passages = runs.flatMap(({ piece, segments }) => {
+    const passage = anchorForPassage(segments, node, piece);
+    return passage?.quote ? [{ ...passage, quote: passage.quote }] : [];
+  });
+  return { element: sectionOf(selected, node), quote: quoteFrom(selected), passages };
+}
 // The passage is the selection's words: a drag from a paragraph's end into a
 // document's first line holds the newline between them, which is neither's word.
 const says = ({ node: text, start, end }: Segment) =>
@@ -705,13 +723,12 @@ const says = ({ node: text, start, end }: Segment) =>
 // Whether a capture of the range quotes words, answered without reading the context
 // a capture reads around them.
 export const rangeHoldsWords = (range: Range) => segmentsIn(range).some(says);
-export function anchorForPassage(
-  selected: Segment[],
-  node: Node,
-): CapturedAnchor | null {
+const spokenOf = (selected: Segment[]) => {
   const from = selected.findIndex(says);
-  const to = selected.findLastIndex(says);
-  const segments = from < 0 ? [] : selected.slice(from, to + 1);
+  return from < 0 ? [] : selected.slice(from, selected.findLastIndex(says) + 1);
+};
+// The id of the element that holds a passage, or null under none.
+function sectionOf(segments: readonly Segment[], node: Node) {
   // The words, not the range, say which element holds the passage: a triple-click in
   // Chromium, or a drag past an item's last word, ends the range at the next item's
   // start, whose common ancestor is the list. Named by the list, a passage a revision
@@ -724,6 +741,15 @@ export function anchorForPassage(
       ? node
       : upFrom(node);
   while (holder && lastText && !under(lastText, holder)) holder = upFrom(holder);
+  const addressable = closestAcross(holder, ADDRESSABLE);
+  return addressable && builtIn(addressable, "id");
+}
+export function anchorForPassage(
+  selected: Segment[],
+  node: Node,
+  piece: Element | null = null,
+): CapturedAnchor | null {
+  const segments = spokenOf(selected);
   // The neighbors come from the same indexed reading the search uses and stop at its
   // fences, so a selection's context holds none of the words a module draws beside it,
   // which the module may rewrite or rearrange.
@@ -752,8 +778,7 @@ export function anchorForPassage(
       ? anchorForDatum(last, { from: firstKey })
       : null;
   if (projected && !quote) return projected;
-  const addressable = closestAcross(holder, ADDRESSABLE);
-  const section = addressable && builtIn(addressable, "id");
+  const section = sectionOf(segments, node);
   if (!quote) return section === null ? null : { element: section };
   // Other words on both sides of a part's edge stand in no one reading, and no copy of
   // them is found again, since every part is a passage cell of its own (passages.js,
@@ -773,11 +798,28 @@ export function anchorForPassage(
       ? runReading(first, last)
       : pageText();
   const base = projected || { element: section };
-  const context = passageContext(reading, segments, units, (context) => {
+  const find = (context: { prefix?: string; suffix?: string }) => {
     const resolved = resolveAnchor({ ...base, quote, ...context });
     return resolved?.exact && resolved.kind === "passage" ? resolved.segments : [];
-  });
-  return { ...base, quote, ...context };
+  };
+  // Part of a row a sort can move is told apart by the rest of its row where that is
+  // enough, leaving out the side that meets the row's edge, since a later sort, or a
+  // change to a hidden row, changes what stands beyond it.
+  if (piece && !projected) {
+    const sides = (context: { prefix?: string; suffix?: string }) => ({
+      ...(context.prefix && { prefix: context.prefix }),
+      ...(context.suffix && { suffix: context.suffix }),
+    });
+    const { detached, ...near } = passageContext(
+      pageText(piece),
+      segments,
+      units,
+      (context) => find(sides(context)),
+    );
+    if (!detached && (near.prefix || near.suffix))
+      return { ...base, quote, ...sides(near) };
+  }
+  return { ...base, quote, ...passageContext(reading, segments, units, find) };
 }
 
 // Design names the authored interface, including an agent-authored widget in a Leaf
@@ -1276,6 +1318,17 @@ function quoteInData(
     : null;
 }
 
+// The segments of each passage a selection over hidden words names that the page still
+// holds, in the order the page has them now, which a sort may have changed.
+const standingPassages = (passages: readonly Anchor[], pass: ReadingPass) => {
+  const order = renderedOrdering();
+  return passages
+    .map((passage) => targetSegments(resolveAnchor(passage, pass)))
+    .filter((segments) => segments.length > 0)
+    .sort(([a], [b]) => order(a!.node, b!.node))
+    .flat();
+};
+
 /** Where `anchor` stands on the page now. `pass` shares what it reads with the other
  *  anchors a pass places (`readingPass`). */
 export function resolveAnchor(
@@ -1434,7 +1487,9 @@ export function resolveAnchor(
   // An element the page doesn't hold, as one a revision dropped, leaves its words
   // nowhere to be looked for.
   if (anchor.element && !section) return null;
-  const segments = findQuote(pageText(), anchor.quote, anchor, section);
+  const segments = anchor.passages
+    ? standingPassages(anchor.passages, pass)
+    : findQuote(pageText(), anchor.quote, anchor, section);
   const [first] = segments;
   // Words the page doesn't show once, and no context picks a copy of, stand on their
   // element, as a dropped part stands on its visual, until they stand there once

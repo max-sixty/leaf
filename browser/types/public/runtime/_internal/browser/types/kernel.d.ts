@@ -24,6 +24,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -42,6 +55,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -60,6 +86,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -131,6 +170,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -149,6 +201,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -167,6 +232,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -238,6 +316,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -256,6 +347,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -274,6 +378,19 @@ export interface EventMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -751,6 +868,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -769,6 +899,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -787,6 +930,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -835,6 +991,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -853,6 +1022,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -871,6 +1053,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -919,6 +1114,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -937,6 +1145,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;
@@ -955,6 +1176,19 @@ export interface BrowserCommandMap {
             "prefix"?: string;
             "suffix"?: string;
             "detached"?: true;
+            "passages"?: ReadonlyArray<{
+                "element"?: string | null;
+                "quote": string;
+                "item"?: string;
+                "from"?: string;
+                "source"?: string;
+                "source_revision"?: string;
+                "value"?: string;
+                "identity"?: string;
+                "prefix"?: string;
+                "suffix"?: string;
+                "detached"?: true;
+            }>;
             "name"?: string;
             "shown"?: {
                 "label"?: string;

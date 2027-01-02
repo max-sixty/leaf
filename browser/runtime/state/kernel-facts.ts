@@ -66,11 +66,10 @@ export const PAGE_PROTOCOL = kernel.$events.protocol;
 // The schema admission holds a comment's drawing to, which bounds a draft
 // (`annotations/composing/drawing-record.js`).
 export const drawingSchema = kernel.$events.kinds.comment.record.properties.drawing;
-// Where a comment cuts an item's label and words (`anchor.shown`). Words the user
-// selected are kept whole.
+// How long the words are that a comment keeps of what the user saw (`anchor.shown`).
 export const SHOWN_WORDS =
   kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties
-    .label.maxLength;
+    .excerpt.maxLength;
 
 // Marks an anchored comment box's draft payload apart from a widget's own payload.
 export const DRAFT_FORMAT = "leaf-draft";

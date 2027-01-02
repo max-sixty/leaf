@@ -771,12 +771,37 @@
                 "prefix": { "type": "string" },
                 "suffix": { "type": "string" },
                 "detached": { "const": true },
+                "passages": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "element": { "type": ["string", "null"] },
+                      "quote": { "type": "string", "minLength": 1 },
+                      "item": { "type": "string", "minLength": 1 },
+                      "from": { "type": "string", "minLength": 1 },
+                      "source": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                      "source_revision": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16}$"
+                      },
+                      "value": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+                      "identity": { "type": "string", "minLength": 1 },
+                      "prefix": { "type": "string" },
+                      "suffix": { "type": "string" },
+                      "detached": { "const": true }
+                    },
+                    "required": ["quote"],
+                    "additionalProperties": false
+                  }
+                },
                 "name": { "type": "string" },
                 "shown": {
                   "type": "object",
                   "properties": {
                     "label": { "type": "string", "minLength": 1, "maxLength": 500 },
-                    "excerpt": { "type": "string", "minLength": 1 }
+                    "excerpt": { "type": "string", "minLength": 1, "maxLength": 500 }
                   },
                   "additionalProperties": false
                 }
@@ -804,6 +829,7 @@
                 "from": ["item", "quote"],
                 "name": ["element"],
                 "detached": ["quote"],
+                "passages": ["quote"],
                 "part": ["element"],
                 "shown": ["element"]
               },

@@ -763,37 +763,62 @@ test("a filter reads a table and a list as the author wrote them", async ({
   await expect(fruit.getByText("Yellow")).toBeVisible();
 });
 
-test("a comment across a filter's rows says which of them the user saw", async ({
-  page,
-  serve,
-}) => {
-  const rows = ["Oak desk", "Pine shelf", "Oak chair", "Pine door", "Oak stool"];
-  const served = await serve(
-    leafPage(
-      "Stock",
-      `<lf-filter id="stock"><ul>${rows.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
-    ),
-  );
-  await openPage(page, served.url);
-  await page.getByRole("searchbox").fill("oak");
-  await expect(page.getByText("Pine shelf")).toBeHidden();
-  const from = await wordBox(page.getByText("Oak desk"), "Oak");
-  const to = await wordBox(page.getByText("Oak stool"), "stool");
-  await select(
-    page,
-    [from.x + 1, from.y + from.height / 2],
-    [to.right + 1, to.y + to.height / 2],
-  );
-  await page.keyboard.press("c");
-  await page.keyboard.type("Sell these");
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(async () => (await served.readEvents()).at(-1))
-    .toMatchObject({
-      text: "Sell these",
-      anchor: {
-        quote: rows.join(" "),
-        shown: { excerpt: "Oak desk Oak chair Oak stool" },
-      },
-    });
-});
+test(
+  "a comment across a filter's rows stays on the rows the user saw",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const stock = (rows: readonly string[]) =>
+      leafPage(
+        "Stock",
+        `<lf-filter id="stock"><ul>${rows.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
+      );
+    const served = await serve(
+      stock(["Oak desk", "Pine shelf", "Oak chair", "Pine door", "Oak stool"]),
+    );
+    const marked = () =>
+      page.evaluate(() =>
+        [...(CSS.highlights.get("lf-mark") ?? [])].map((range) => range.toString()),
+      );
+    await openPage(page, served.baseUrl);
+    await page.getByRole("searchbox").fill("oak");
+    await expect(page.getByText("Pine shelf")).toBeHidden();
+    const from = await wordBox(page.getByText("Oak desk"), "Oak");
+    const to = await wordBox(page.getByText("Oak stool"), "Oak");
+    await select(
+      page,
+      [from.x + 1, from.y + from.height / 2],
+      [to.right + 1, to.y + to.height / 2],
+    );
+    await page.keyboard.press("c");
+    await page.keyboard.type("Sell these");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(async () => (await served.readEvents()).at(-1))
+      .toMatchObject({
+        text: "Sell these",
+        anchor: { quote: "Oak desk Oak chair Oak" },
+      });
+
+    await page.getByRole("searchbox").fill("");
+    await expect(page.getByText("Pine shelf")).toBeVisible();
+    await expect.poll(marked).toEqual(["Oak desk", "Oak chair", "Oak"]);
+
+    // The rows the filter hid, rewritten as the page stands, and then all of them sorted
+    // the other way, as the page opens.
+    await served.publish(
+      2,
+      stock(["Oak desk", "Elm shelf", "Oak chair", "Elm door", "Oak stool"]),
+      "Correct the wood",
+    );
+    await expect(page.getByText("Elm door")).toBeVisible();
+    await expect.poll(marked).toEqual(["Oak desk", "Oak chair", "Oak"]);
+    await page.goto("about:blank");
+    await served.publish(
+      3,
+      stock(["Oak stool", "Elm door", "Oak chair", "Elm shelf", "Oak desk"]),
+      "Sort the other way",
+    );
+    await openPage(page, served.baseUrl);
+    await expect.poll(marked).toEqual(["Oak", "Oak chair", "Oak desk"]);
+  },
+);

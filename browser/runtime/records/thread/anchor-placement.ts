@@ -301,7 +301,8 @@ function createAnchorPlacement(
       ...all.map((thread) => [thread.id, thread.anchor] as const),
       ...drafts,
     ]) {
-      if (anchor?.quote) file(byQuote, anchor.quote, id);
+      for (const { quote } of anchor?.passages ?? [anchor ?? {}])
+        if (quote) file(byQuote, quote, id);
       if (anchor?.element) file(bySection, anchor.element, id);
     }
     walk.quotes.trackQuotes(byQuote.keys());

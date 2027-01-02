@@ -3,7 +3,8 @@
 // Anchors are shallow records of primitive coordinates. When an emitter identifies a
 // subject, source_revision and item describe the observed rendering; identity names
 // the subject across replacements. `shown`, which isn't primitive, is what the user saw
-// there and names nothing. Every other field still distinguishes coordinates:
+// there and names nothing, and `passages` are the coordinates of each run a selection
+// over hidden words holds. Every other field still distinguishes coordinates:
 // a whole visual is not its part, and one quoted passage is not another.
 //
 // `anchorKey` is that identity as one string, the primitive fields in key order, so
@@ -19,7 +20,8 @@ export const anchorKey = (anchor: Anchor | null | undefined) => {
     Object.entries(anchor ?? {})
       .filter(
         ([key, value]) =>
-          PRIMITIVE.has(typeof value) && !(identified && RENDERING.has(key)),
+          (PRIMITIVE.has(typeof value) || key === "passages") &&
+          !(identified && RENDERING.has(key)),
       )
       .sort(([left], [right]) => left.localeCompare(right)),
   );

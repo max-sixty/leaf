@@ -1027,8 +1027,9 @@ function flushAt(box: Element, clips: ClipCache) {
 }
 // How marks inside the edge of `box` are drawn: `open`, as brackets in a border image,
 // where nothing would hide one. CSS draws none on a table or its parts, and a drawing
-// covers its own, as does what a box holds (`coversEdge`). Brackets on a box `bordered`
-// above and below are as deep as its border, since they take its place.
+// covers its own, as does what a box holds (`coversEdge`). The image takes the place of
+// the box's border, so it says whether there is one above or below (`ruled`), or both
+// (`framed`).
 function insideAt(box: Element) {
   const style = getComputedStyle(box);
   if (
@@ -1037,30 +1038,31 @@ function insideAt(box: Element) {
     coversEdge(box, box.getBoundingClientRect())
   )
     return "inside";
-  const bordered = [style.borderTopWidth, style.borderBottomWidth].every(
+  const rules = [style.borderTopWidth, style.borderBottomWidth].filter(
     (width) => Number.parseFloat(width) > 0,
   );
-  return bordered ? "inside open bordered" : "inside open";
+  return ["inside open", "inside open ruled", "inside open ruled framed"][
+    rules.length
+  ]!;
 }
 // A computed color that paints nothing.
 const CLEAR = /^rgba\(.*, 0\)$|\/ 0\)$/;
-// Whether `holder` holds a drawing, or a box with a ground of its own, that reaches
-// `edge`, the box a mark stands on, as a board's cards reach their column's.
+// Whether `holder` holds a drawing, or a box with a ground of its own, that runs from side
+// to side of `edge`, the box a mark stands on, or from its top to its foot, as a board's
+// cards do in their column. A badge in its corner covers no bracket.
 function coversEdge(holder: Element, edge: DOMRect): boolean {
-  return [...holder.children].some((child) => {
+  for (const child of holder.children) {
     const style = getComputedStyle(child);
     if (style.display !== "contents") {
       const its = child.getBoundingClientRect();
-      const within =
-        its.left >= edge.left + 1 &&
-        its.right <= edge.right - 1 &&
-        its.top >= edge.top + 1 &&
-        its.bottom <= edge.bottom - 1;
-      if (within || !hasArea(its)) return false;
+      const across = its.left < edge.left + 1 && its.right > edge.right - 1;
+      const down = its.top < edge.top + 1 && its.bottom > edge.bottom - 1;
+      if (!hasArea(its) || !(across || down)) continue;
       if (child.matches(DRAWING) || !CLEAR.test(style.backgroundColor)) return true;
     }
-    return coversEdge(child, edge);
-  });
+    if (coversEdge(child, edge)) return true;
+  }
+  return false;
 }
 // Whether `box` holds words, reading no further than the first.
 function holdsWords(box: Element) {

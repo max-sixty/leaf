@@ -355,8 +355,9 @@
      whole, or brackets in a border image on the box's edge where nothing would cover
      them there (`open`, dom/geometry.js, `insideAt`). The image takes the place of the
      box's border while the mark shows. The aim's veil starts inside a border, so on a
-     `bordered` box the image is as deep as the border and carries the veil on between
-     the lips. A box that wears the ring of a control focused in it keeps its outline. */
+     `ruled` box the image carries it on between the lips, no deeper than the border of a
+     `framed` one, where it would tint the veil twice. A box that wears the ring of a
+     control focused in it keeps its outline. */
   &:where([data-lf-flush~="inside"]) {
     clip-path: none;
     &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
@@ -368,15 +369,15 @@
     border-image: linear-gradient(
         to right,
         var(--lf-band-ink) 8px,
-        var(--lf-band-between, #0000) 8px calc(100% - 8px),
+        var(--lf-band-between, transparent) 8px calc(100% - 8px),
         var(--lf-band-ink) calc(100% - 8px)
       )
       1 / var(--lf-band-w) !important;
-    &:where([data-lf-flush~="bordered"]) {
+    &:where([data-lf-flush~="framed"]) {
       border-image-width: 1 var(--lf-band-w) !important;
-      &:where([data-lf-aimed]) {
-        --lf-band-between: var(--lf-mark);
-      }
+    }
+    &:where([data-lf-aimed][data-lf-flush~="ruled"]) {
+      --lf-band-between: var(--lf-mark);
     }
   }
 }

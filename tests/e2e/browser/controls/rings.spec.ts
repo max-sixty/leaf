@@ -881,15 +881,19 @@ test(
 );
 
 test(
-  "a mark inside a box's edge cuts nothing out of the box",
+  "a mark inside a box's edge leaves no line between its brackets",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const body = `<h1>Inside</h1>
-<label id="packed"><input type="checkbox"> Show the costs</label>
+<div style="--lf-radio-group: 1"><fieldset>
+  <label id="packed"><input type="radio" name="light"> Glow by day</label>
+  <label><input type="radio" name="light" checked> Halo</label>
+</fieldset></div>
 <div style="overflow: auto"><p id="clipped">Words that fill a box that scrolls.</p></div>
 <div style="overflow: auto"><div id="covered"><p>Words on a ground that covers their box.</p></div></div>`;
     const head = `<style>
   #packed, #clipped, #covered p { margin: 0; background: black; color: black; }
+  #clipped { border: 1px solid black; }
 </style>`;
     await openPage(page, (await serve(leafPage("Inside", body, { head }))).url);
     const ground = parseRgb(await tokenColor(page, "--lf-surface"));
@@ -902,9 +906,11 @@ test(
         await rendered(page);
         const mark = (await readMark(box))!;
         expect(mark.offset).toBeLessThan(0);
-        // What the last holds would hide brackets on its edge.
-        expect(mark.brackets).toBe(ident !== "covered");
-        // Down the box between its ends, where the page would show through a cut.
+        // What the last holds would hide brackets on its edge, so its mark is closed.
+        const open = ident !== "covered";
+        expect(mark.brackets).toBe(open);
+        // Down the box between its ends, where the page would show through a cut, and a
+        // border would stop the aim's fill short.
         const { x, y, width, height } = (await box.boundingBox())!;
         const top = Math.ceil(y);
         const shot = await page.screenshot({
@@ -922,8 +928,11 @@ test(
           1,
           Math.floor(y + height) - top,
         ]);
-        for (const pixel of pixels)
+        const fill = pixels[Math.floor(pixels.length / 2)]!;
+        for (const pixel of pixels) {
           expect(cielabApart(pixel, ground)).toBeGreaterThan(SEEN_APART);
+          if (open) expect(cielabApart(pixel, fill)).toBeLessThan(SEEN_APART);
+        }
       });
     }
   },

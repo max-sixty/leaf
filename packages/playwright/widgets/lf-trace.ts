@@ -53,6 +53,7 @@ import {
 import {
   actionPress,
   offerAttributes,
+  optionsMenu,
   buttonAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
@@ -814,7 +815,6 @@ type Drawing = {
 
 function drawOptions(
   { h, props, model, reading, stand, readonly }: Drawing,
-  id: string,
   {
     zoomOut,
     zoomIn,
@@ -832,10 +832,8 @@ function drawOptions(
       .attrs(offerAttributes("a", name))
       .attrs({ target: "_blank", rel: "noopener noreferrer", href })
       .children(label);
-  return h.div
-    .attrs(offerAttributes("div", "lf-trace-options lf-popover"))
-    .attrs({ id, popover: "auto", role: "group", "aria-label": "Recording options" })
-    .children(
+  return optionsMenu(h, "Recording options", (box) =>
+    box.children(
       h.label.attrs(offerAttributes("label", "lf-trace-option")).children(
         h.span.children("Speed"),
         h.select
@@ -889,12 +887,12 @@ function drawOptions(
         link("lf-trace-full-image", "Open full-size image", scopedMediaUrl(full.url)),
       reading.viewerUrl &&
         link("lf-trace-viewer", "Open in Playwright", reading.viewerUrl),
-    );
+    ),
+  ).class("lf-trace-more");
 }
 
 function drawToolbar(drawing: Drawing) {
   const { h, model, stand, readonly } = drawing;
-  const optionsId = h.id("options");
   const { scope, time } = stand;
   const view = windowOf(scope, model);
   const has = scope.points.length;
@@ -927,15 +925,7 @@ function drawToolbar(drawing: Drawing) {
         .class("lf-trace-position")
         .attr("style", `min-inline-size: ${clock(view.duration).length}ch`)
         .children(has ? clock(time) : "No recorded points"),
-      actionPress(
-        h,
-        "symbol",
-        "lf-trace-more",
-        "Recording options",
-        { key: "options", action: "more" },
-        (button) => button.attr("popovertarget", optionsId),
-      ),
-      drawOptions(drawing, optionsId, { zoomOut, zoomIn, whole }),
+      drawOptions(drawing, { zoomOut, zoomIn, whole }),
     );
   return {
     bar,

@@ -16,6 +16,7 @@ import {
 import { homeDir, sendUnixSocket, settledFileStamp } from "../../platform/fs-ops";
 import { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
+import { claudeCodeHooksSilent } from "../../platform/sandbox";
 import { providing, readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
 import type { ServedDoing } from "../../records/served-readings";
@@ -869,13 +870,6 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         return parseClaudeEnteredLines(lines);
       });
 
-    const hooksSilent = (): Effect.Effect<boolean> =>
-      Effect.gen(function* () {
-        const delivers = yield* readEnv("LEAF_DELIVERS");
-        const claudePid = yield* readEnv("CLAUDE_PID");
-        return delivers === undefined || delivers !== claudePid;
-      });
-
     const retitle = (
       sessionId: string,
       questions: number,
@@ -908,7 +902,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
       normalizeHookPayload,
       reconcileTurn,
       enteredContext,
-      hooksSilent,
+      hooksSilent: () => claudeCodeHooksSilent,
       standsAside,
       processRuns: processRunsByPid(processPid, proc),
       inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",

@@ -98,20 +98,17 @@ user's access.
 
 Where plugins' hooks are off (`disableAllHooks`, or an organization's
 `allowManagedHooksOnly`), nothing bridges the command, and `leaf` says so. Installing,
-reloading or restarting won't help, so tell the user. Leaf works once the hooks are on
-again. To keep them off, the user can have `leaf` run outside the sandbox instead, by
-typing `/sandbox exclude leaf *` for this project, or in `~/.claude/settings.json` for
-every project. Every `leaf` command then runs with the user's access, after Claude Code's
-usual permission checks. A Bash call that runs another command too, such as `cd x && leaf
-page list` or a pipe into `jq`, stays in the sandbox, so give `leaf` calls of its own.
+reloading or restarting won't help. If the user turned the hooks off, Leaf works once they
+turn them on again. If their organization did, or its managed settings keep the sandbox
+from `127.0.0.1`, promise no setting that fixes it. Give the user a request to pass on,
+which whoever manages the computer can weigh:
 
-```json
-{ "sandbox": { "excludedCommands": ["leaf *"] } }
-```
-
-Where the user's organization manages the hooks or the sandbox, the choice is the
-organization's, so offer the user no setting of their own. Say what to ask whoever manages
-the computer for: `leaf *` in the managed `sandbox.excludedCommands`.
+- **What Leaf needs:** its hooks to run in Claude Code, and sandboxed commands to reach
+  `127.0.0.1`, which is how the hooks run `leaf` outside the sandbox.
+- **What that gives:** every `leaf` command, and Leaf's hooks, run with the user's own
+  access to files and the network. Any sandboxed command can run `leaf` this way, and reach
+  any other server on the computer. Leaf keeps its pages' records in the user's home
+  folder, and serves pages to the user's own browser from `127.0.0.1`.
 
 **Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
 commands through its `run` tool with the user's access. To approve the tool without asking,

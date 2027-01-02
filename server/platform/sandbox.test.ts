@@ -55,13 +55,23 @@ describe("platform/sandbox", () => {
         assert.include(claude!, "(SANDBOX_RUNTIME=1), so it needs Leaf's hooks");
         assert.include(claude!, "skills/leaf/references/harnesses.md");
 
-        // With Leaf's hooks module running, which names the file in LEAF_RAN.
-        const hooked = yield* sandboxRefusal(eperm).pipe(
-          Effect.provide(
-            withEnv({ SANDBOX_RUNTIME: "1", LEAF_RAN: "/tmp/leaf-ran-s" }),
-          ),
-        );
-        assert.include(hooked!, "(SANDBOX_RUNTIME=1), so rerun it as a Bash command");
+        // Where Leaf's hooks serve this session, and where they serve the one around it.
+        for (const [CLAUDE_PID, remedy] of [
+          ["7", "so rerun it as a Bash command"],
+          ["8", "so it needs Leaf's hooks"],
+        ] as const) {
+          const worded = yield* sandboxRefusal(eperm).pipe(
+            Effect.provide(
+              withEnv({
+                SANDBOX_RUNTIME: "1",
+                LEAF_RAN: "/tmp/leaf-ran-s",
+                LEAF_DELIVERS: "7",
+                CLAUDE_PID,
+              }),
+            ),
+          );
+          assert.include(worded!, remedy);
+        }
 
         // Codex sandbox on EROFS
         const codex = yield* sandboxRefusal(erofs).pipe(

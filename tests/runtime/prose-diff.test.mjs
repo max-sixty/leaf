@@ -43,7 +43,7 @@ const reading = (text) => (text === null ? undefined : { value: text, origin: nu
  * drew.
  * @param {Parameters<typeof reading>[0]} before @param {Parameters<typeof reading>[0]} after
  * @param {Record<string, string>} [attrs] */
-async function drawDiff(before, after, attrs) {
+async function drawDiff(before, after, attrs = {}) {
   const host = document.createElement("lf-prose-diff");
   document.body.append(host);
   const scope = Scope.makeUnsafe();
@@ -70,6 +70,7 @@ async function drawDiff(before, after, attrs) {
     /** @param {string | null} nextBefore @param {string | null} nextAfter */
     revise: async (nextBefore, nextAfter) => {
       root.setProps({
+        attrs,
         beforeText: reading(nextBefore),
         afterText: reading(nextAfter),
       });

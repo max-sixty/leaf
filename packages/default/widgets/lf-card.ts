@@ -315,7 +315,7 @@ export const Card = Html.component({
               ),
             )
           : null,
-        words(h, h.props.children ?? [], h.props.attrs?.for),
+        words(h, h.props.children ?? [], h.props.attrs.for),
         face?.destinations.length
           ? h.div
               .key("destinations")

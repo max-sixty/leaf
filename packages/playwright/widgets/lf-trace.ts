@@ -174,7 +174,7 @@ const Props = Schema.Struct({
   value: Schema.optional(InputReading<Recording>()),
 });
 type Props = typeof Props.Type;
-const idOf = (props: Props) => props.id ?? props.attrs?.id ?? "";
+const idOf = (props: Props) => props.id ?? props.attrs.id ?? "";
 const NO_CHILDREN: readonly SourceNode[] = [];
 const recordingOf = (props: Props) =>
   props.value?.value
@@ -214,6 +214,12 @@ const withPlace = (model: Model, place: Partial<Place>): Model => ({
 });
 const paused = (model: Model): Model =>
   model.playing ? { ...model, playing: false, failed: null } : model;
+
+// Whether the reader waits on the `pending` picture. While a recording plays, the last
+// picture stands until the next has decoded, and `aria-busy` coming and going with each
+// would lay out every mark of the timeline again.
+const waits = (model: Model, pending: Picture | null | undefined) =>
+  Boolean(pending) && !model.playing && model.width !== 0;
 
 function standOf(reading: Reading, model: Model) {
   const scope = reading.scopeOf(model.scope);
@@ -956,7 +962,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
     h.div
       .key("images")
       .class("lf-trace-images")
-      .attr("aria-busy", pending && model.width !== 0 ? "true" : undefined)
+      .attr("aria-busy", waits(model, pending) ? "true" : undefined)
       .children(
         withKeys(h, { title: "In a captured image", rows }, (keys) =>
           keys.scope(viewport).children(
@@ -1408,14 +1414,14 @@ export const Trace = Html.component({
       model.image,
       model.canvas,
     ]);
-    const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
+    const label = props.attrs["aria-label"]?.trim() || props.attrs.label?.trim();
     return renderHost(h, (root) =>
       root
         .attrs(
           label
             ? {
                 "aria-label": label,
-                ...(!props.attrs?.role && { role: "region" as const }),
+                ...(!props.attrs.role && { role: "region" as const }),
               }
             : {},
         )
@@ -1429,8 +1435,7 @@ export const Trace = Html.component({
               at: "host",
             },
             () => [
-              stand?.pending &&
-                model.width !== 0 &&
+              waits(model, stand?.pending) &&
                 Tell(h, { key: "busy", props: { busy: true } }),
               body,
             ],

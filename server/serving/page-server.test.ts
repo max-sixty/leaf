@@ -305,18 +305,26 @@ it.layer(PageServerTestLayer, {
 
         const cookieHeader = `${server.cookieName}=${server.token}`;
 
-        // Framed loopback sets Partitioned cookie
+        // Framed loopback sets a Partitioned cookie, and the Lax one Safari keeps
         const framedRes = yield* server.fetch(server.url, {
           headers: {
             Accept: "text/html",
             "Sec-Fetch-Dest": "iframe",
           },
         });
-        expect(
-          framedRes.headers
-            .getSetCookie()
-            .some((c) => c.includes("Partitioned") && c.includes("SameSite=None")),
-        ).toBe(true);
+        const framedCookies = framedRes.headers.getSetCookie();
+        expect(framedCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
+        const partitioned = framedCookies.find(
+          (c) => c.includes("Partitioned") && c.includes("SameSite=None"),
+        );
+        expect(partitioned).toBeDefined();
+        const framedFetch = yield* server.fetch(
+          `${server.origin}${server.pageRoot}/api/state`,
+          {
+            headers: { Cookie: partitioned!.split(";", 1)[0]! },
+          },
+        );
+        expect(framedFetch.status).toBe(200);
 
         // Loopback X-Forwarded-Proto: https sets __Secure- cookies
         const proxiedRes = yield* server.fetch(server.url, {

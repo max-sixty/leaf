@@ -78,8 +78,13 @@ export function openPages(
         new Promise<HTMLElement>((resolve) => {
           const view = document.createElement("iframe");
           view.inert = true;
-          view.onload = () =>
+          view.onload = () => {
+            // The page's own copy of a script says what it can't draw.
+            view.contentWindow!.addEventListener("error", (event) =>
+              event.preventDefault(),
+            );
             resolve(view.contentDocument!.getElementById(host.id) as HTMLElement);
+          };
           view.srcdoc = source;
           frame.prepend(view);
         }),

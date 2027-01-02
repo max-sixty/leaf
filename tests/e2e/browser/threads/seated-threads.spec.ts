@@ -619,13 +619,15 @@ test("growth is seen only below where scroll anchoring holds", async ({
     { length: 60 },
     (_, n) => `<p id="p${n}">Paragraph ${n} of the reading.</p>`,
   ).join("");
-  const served = await serve(leafPage("anchoring gap", paragraphs));
+  // The browser holds still what stands below the scroll padding a page states.
+  const landing = 24;
+  const served = await serve(
+    leafPage("anchoring gap", paragraphs, {
+      head: `<style>html { scroll-padding-top: ${landing}px; }</style>`,
+    }),
+  );
   await openPage(page, served.url);
   await resized(page, 1280, 800);
-  const landing = await page.evaluate(() =>
-    Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
-  );
-  expect(landing).toBeGreaterThan(0);
   const grown = page.locator("#p20");
   const gap = await threadsSeatedThreads.call("growthAt", grown, landing / 2);
   expect(gap.seen).toBe(false);

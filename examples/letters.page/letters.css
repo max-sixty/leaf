@@ -1171,7 +1171,6 @@ lf-correspondence .bring.on {
   lf-correspondence .bar {
     position: sticky;
     top: var(--top-outer);
-    --lf-head-inset: 0px;
     z-index: 2;
     display: flex;
     align-items: center;

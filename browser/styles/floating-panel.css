@@ -1543,7 +1543,6 @@
   .lf-fp-view {
     --lf-top: 0px;
     --lf-top-covered: 0px;
-    --lf-landing-room: 0px;
     --lf-rows-bleed: var(--lf-thread-pad);
     --lf-rows-foot: 6px;
     grid-area: 1 / 1;

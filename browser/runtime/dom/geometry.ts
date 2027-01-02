@@ -724,9 +724,13 @@ export function pastKept(
       break;
     }
   if (past === at) return at;
-  const ring = getComputedStyle(holder).getPropertyValue("--lf-focus-region-room");
-  return past + inward * (Number.parseFloat(ring) || 0);
+  return past + inward * landingClearance(holder);
 }
+// The room a landing keeps between what it lands and whatever stands over it there
+// (`--lf-landing-room`, tokens.css), the same under the window's edge, a pane's, a header
+// a widget declares and one a page keeps in sight without declaring it.
+export const landingClearance = (at: Element) =>
+  Number.parseFloat(getComputedStyle(at).getPropertyValue("--lf-landing-room")) || 0;
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
 export function sticks(
   sticky: Element,
@@ -889,12 +893,13 @@ function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
   const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
+  const declared = Number.isNaN(top) ? padding.top : top;
   const root = scroller === document.documentElement;
   const cover = (root && footCover(style, coverBoxes(null, { rest: true }))) || 0;
   const insets = {
     ...padding,
     top:
-      (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
+      Math.max(padding.top, declared + landingClearance(scroller)) +
       (root ? unpaintedHeaders() : 0),
     bottom: Math.max(padding.bottom, cover),
   };

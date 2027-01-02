@@ -196,8 +196,7 @@ lf-draft > pre {
     align-self: start;
     justify-self: end;
     position: sticky;
-    --lf-head-inset: max(4px, var(--lf-landing-room));
-    top: calc(var(--lf-top) + var(--lf-head-inset));
+    top: calc(var(--lf-top) + var(--lf-landing-room));
     z-index: 2;
     /* 5px inside the outer edges, past the 1px border (4px); negative
        block margins sum with `--lf-draft-bar` to zero so row 1 never grows, even on an
@@ -276,7 +275,6 @@ lf-draft > pre {
     }
     .lf-draft-tools {
       position: absolute;
-      --lf-head-inset: initial;
       inset-block: auto 0;
       inset-inline-end: 4px;
       margin: 0;

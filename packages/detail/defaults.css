@@ -20,7 +20,6 @@ html[data-lf-interactive] lf-dial[inert]::before {
 .lf-dial-bar {
   position: sticky;
   top: var(--lf-top);
-  --lf-head-inset: var(--lf-sp-1);
   z-index: 2;
   margin-block: calc(var(--lf-block-gap) - var(--lf-sp-1));
   padding-block: var(--lf-sp-1);

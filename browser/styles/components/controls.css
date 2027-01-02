@@ -3080,7 +3080,6 @@ img[data-lf-media-zoom] {
   }
 }
 .lf-rows-group > .lf-rows-head {
-  --lf-head-inset: 0px;
   grid-column: 1 / -1;
   position: sticky;
   top: var(--lf-rows-slot);

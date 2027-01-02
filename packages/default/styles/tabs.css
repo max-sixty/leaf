@@ -123,7 +123,6 @@ lf-tabs[data-lf-views] > lf-tab {
       position: sticky;
       top: var(--lf-top);
       z-index: 2;
-      --lf-head-inset: 8px;
       gap: 2px;
       flex-wrap: wrap;
       padding: 8px var(--lf-tabstrip-pad) 0;
@@ -258,7 +257,6 @@ lf-tabs[data-lf-views] > lf-tab {
         scroll-padding-block: 4rem;
         --lf-top: 0px;
         --lf-top-covered: 0px;
-        --lf-head-inset: initial;
         --lf-holds-height: 1;
       }
       & > .lf-tabstrip:not(:popover-open) {

@@ -424,7 +424,6 @@
     }
     :scope > .lf-diff-body[data-lf-pinned] .lf-diff-file > details > summary {
       position: sticky;
-      --lf-head-inset: 0px;
       --lf-top: var(--lf-diff-top-outer);
       top: var(--lf-top, 0px);
       /* Stand over the line numbers (2) that scroll under the pinned name. */
@@ -435,7 +434,6 @@
     :scope > .lf-diff-body[data-lf-pinned] .lf-diff-file-actions {
       position: sticky;
       top: calc(var(--lf-top, 0px) + var(--lf-diff-action-top) - 1px);
-      --lf-head-inset: calc(var(--lf-diff-action-top) - 1px);
     }
   }
   /* The path is evidence — a file's name in the file's own face — so it takes the

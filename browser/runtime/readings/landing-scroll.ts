@@ -121,6 +121,7 @@ import {
   clippedPlace,
   fixedInWindow,
   landingBand,
+  landingClearance,
   pastKept,
   placeBox,
   placeHolder,
@@ -234,13 +235,8 @@ const untilClear = (move: () => boolean) => void (move() && move());
 // side list's run of a group's label and a tab keeps the room the tab's ring needs
 // (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
 export function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
-  if (!(where instanceof Range)) {
-    const style = getComputedStyle(where);
-    const read = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
-    const margin = read(`scroll-margin-${side.toLowerCase()}`);
-    // Its scroll margin has the ring's room only once it has focus (element-marks.css).
-    return side === "Top" ? Math.max(margin, read("--lf-landing-clear")) : margin;
-  }
+  if (!(where instanceof Range))
+    return Number.parseFloat(getComputedStyle(where)[`scrollMargin${side}`]) || 0;
   const edge = (node: Node, at: number) => {
     const element = [node.childNodes[at], node, node.parentElement].find(
       (part) => part instanceof Element,
@@ -392,7 +388,8 @@ export function fitsRun(start: Destination, end: Element) {
 // header (element-marks.css), takes nothing from the box: the user must see all of it.
 function marginBox(where: Destination, box: DOMRect) {
   const margin = (side: MarginSide) => Math.max(0, scrollMargin(where, side));
-  const top = margin("Top");
+  const holder = placeHolder(where);
+  const top = margin("Top") + (holder ? landingClearance(holder) : 0);
   const left = margin("Left");
   return new DOMRect(
     box.left - left,

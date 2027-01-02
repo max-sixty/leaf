@@ -549,47 +549,23 @@
   --lf-ring-at: 0px;
   outline-style: solid !important;
 }
-/* The room a landing keeps above what it lands on (`--lf-landing-clear`, base.css). The
-   runtime's landing reads it (readings/landing-scroll.js). It must not depend on where the
-   user is: arriving changes what has focus and which question the user is in, so the place
-   would move under the landing, and a key pressed again there would scroll the page away
-   and back. It adds two parts:
-   - The sticky headers over part of the scroller, such as a framed tab set's strip or a
-     diff's file header: the slot (`--lf-top`, base.css) less what the scroller's band
-     covers whole (`--lf-top-covered`), which its `scroll-padding` clears. Beside a page
-     tab strip rather than under it, this is negative by the strip's height.
-   - Room for the widest ring or mark drawn outside a box. In a scrolling pane it is all
-     that keeps the mark's top edge from being cut off under the pane's header rule.
-     What stands in a header that sticks at its scroller's top (`--lf-head-inset: 0px` in
-     its sticky rule) stands above where the band starts, so it takes back the room the
-     band leaves (`--lf-landing-room`, tokens.css) instead. Otherwise each Tab there would
-     creep the page, and a key would center a name in a page tab strip.
-
-   The browser's own scroll to a target reads `scroll-margin`, which also moves where a box
-   of the page's own snaps (`scroll-snap-align`). So a box keeps only the headers' part
-   there, and the ring's too once it has focus. A larger margin that the page gives a box
-   replaces these. They cover the headers a page declares, which is all the browser's
-   scroll can clear; the runtime's landing also finds those it doesn't (dom/geometry.js,
-   `pastKept`). */
+/* The sticky headers over part of a scroller, such as a framed tab set's strip or a
+   diff's file header, which the browser's own scroll to a target clears by this margin:
+   the slot (`--lf-top`, base.css) less what the scroller's band covers whole
+   (`--lf-top-covered`), which its `scroll-padding` clears. Beside a page tab strip rather
+   than under it, this is negative by the strip's height. The room below a header is the
+   landing's own (`--lf-landing-room`, dom/geometry.js), and stated nowhere here: a margin
+   that held it would move where a page's own box snaps (`scroll-snap-align`), and every
+   box in a stuck header would have to take it back. */
 :where(*) {
-  --lf-landing-clear: calc(
-    var(--lf-top) - var(--lf-top-covered, var(--lf-top)) +
-      var(
-        --lf-head-inset,
-        calc(var(--lf-focus-ring-landing) + var(--lf-landing-room, 0px))
-      ) -
-      var(--lf-landing-room, 0px)
-  );
-  scroll-margin-top: min(
-    var(--lf-landing-clear),
-    max(0px, var(--lf-top) - var(--lf-top-covered, var(--lf-top)))
-  );
+  scroll-margin-top: calc(var(--lf-top) - var(--lf-top-covered, var(--lf-top)));
 }
-/* A focused control keeps its ring's room at every edge: a link Tab brings in from a wide
-   table's end would stand flush with it, its ring cut off. At no weight, like the ring. */
+/* A focused control keeps its ring's room at its sides and foot: a link Tab brings in from
+   a wide table's end would stand flush with it, its ring cut off. At no weight, like the
+   ring. */
 :where(:focus) {
-  scroll-margin: var(--lf-landing-clear) var(--lf-focus-ring-landing)
-    var(--lf-focus-ring-landing);
+  scroll-margin-inline: var(--lf-focus-ring-landing);
+  scroll-margin-bottom: var(--lf-focus-ring-landing);
 }
 /* A frame's claim holds for its own children: the reset stands in the reading face's
  * layer (code-face.css, prose-face.css), the lowest of the tier, so every frame's declaration outranks

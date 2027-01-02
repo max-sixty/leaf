@@ -754,7 +754,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-command-reference-results {
     --lf-top: 0px;
     --lf-top-covered: 0px;
-    --lf-landing-room: 0px;
     --lf-rows-bleed: calc(var(--lf-dialog-inset) - var(--lf-row-pad));
     min-height: 0;
     overflow: auto;

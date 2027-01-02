@@ -12,7 +12,9 @@
    The shared drag guard (`reachedForWords`) distinguishes a click from the mouseup
    ending an active text selection by comparing the selection's focus end with the
    release. It does not suppress a press merely because an older selection contains the
-   control or because the pointer landed beside selected text.
+   control or because the pointer landed beside selected text. What a double-click's
+   first click did before its second selected words is taken back by
+   `records/pending/first-click.js`, so a widget needs no rule of its own for one.
 
    Paint that promises a gesture — the pointer hand above all — hangs on how a press is
    spelled, the value the constructors write into `data-lf-offer`, never on a control
@@ -479,27 +481,47 @@ function reachedForWords(el: Element) {
   return focus !== null && renderedUnder(focus, el);
 }
 
+/** The innermost control a click landed on. A native control inside chrome a widget made,
+ *  such as a fold's toggle in a thread card that wears `data-lf-offer`, is its own press:
+ *  asked of the card, a selection anywhere in the card's words deadened every button in
+ *  it. */
+export const pressedControl = (click: MouseEvent) =>
+  click
+    .composedPath()
+    .find(
+      (node): node is Element =>
+        node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
+    ) ?? null;
+
+// Whether a pointer's click on `control` was for its words.
+const forWordsOf = (control: Element, click: MouseEvent) =>
+  !(control.matches(STARTS_NO_SELECTION) && releases.kept()?.found) &&
+  // A triple-click's third click selects its words' whole block, whose ends can stand
+  // outside the control.
+  (reachedForWords(control) || (click.detail > 2 && onSelection(click) === true));
+
+/** Whether a pointer's click ended a press that selected words, in a control or not. A
+ *  double-click beside every word selects the nearest, which the user didn't point at. */
+export function selectedWords(click: MouseEvent) {
+  const control = pressedControl(click);
+  if (control) return forWordsOf(control, click);
+  const release = releases.kept();
+  const focus = release?.focus === undefined ? selectionFocus() : release.focus;
+  return (
+    focus !== null &&
+    !release?.found &&
+    (endedDrag(click) || onSelection(click) !== false)
+  );
+}
+
 document.addEventListener(
   "click",
   (ev) => {
     // A drag is a pointer's; the keyboard's own activation of the control is not one and
     // is read the one way every press claim reads it (base/pointer.js).
     if (pressIsKeyboardActivation(ev)) return;
-    // The question goes to the innermost control the press landed on. A native control
-    // inside chrome a widget made, such as a fold's toggle in a thread card that wears
-    // `data-lf-offer`, is its own press: asked of the card, a selection anywhere in the
-    // card's words deadened every button in it.
-    const control = ev
-      .composedPath()
-      .find(
-        (node): node is Element =>
-          node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
-      );
-    if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
-      return;
-    // A triple-click's third click selects its words' whole block, whose ends can stand
-    // outside the control.
-    if (reachedForWords(control) || (ev.detail > 2 && onSelection(ev))) {
+    const control = pressedControl(ev);
+    if (control && forWordsOf(control, ev)) {
       ev.stopPropagation();
       ev.preventDefault();
     }

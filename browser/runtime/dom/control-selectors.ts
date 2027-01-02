@@ -130,11 +130,19 @@ const unroled = (tags: string[]) => tags.map((tag) => `${tag}:not([role])`);
 const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(",");
 export const SPACE_SCROLLS = [LINKS, ...unroled(["label"])].join(",");
 export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
-const SWITCHES = [
-  ...unroled(["summary", "input[type='checkbox']", "input[type='color']"]),
+const ON_OFF = [
+  ...unroled(["summary", "input[type='checkbox']"]),
   "[role='checkbox']",
   "[role='switch']",
 ];
+const SWITCHES = [...ON_OFF, ...unroled(["input[type='color']"])];
+// The controls a second press puts back as they were before the first.
+export const TOGGLES = [
+  ...ON_OFF,
+  "[role='menuitemcheckbox']",
+  "[aria-pressed]",
+  "[aria-expanded]",
+].join(",");
 export const PLAIN_PRESSES = [
   LINKS,
   ...SWITCHES,

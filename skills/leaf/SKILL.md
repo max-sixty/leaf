@@ -264,6 +264,12 @@ instead of joining them.
 Settle an answer the user gave in chat or another thread before starting the work it
 triggers (`references/authoring-revisions.md`, "Honor user state").
 
+When Claude Code refuses a call the user asked for on the page, it offers the call only
+in Claude's own window, which the page can't show, and takes no yes on the page. Answer
+their message at once: what is and isn't done, and "In Claude's window, type: push main
+to origin". Add `--task "<title>" --on-hold "your “push main to origin” in Claude's window"`;
+end it when the call goes through.
+
 Keep the page and its threads current as work moves on. Reread the whole page and bring
 all of it up to date for where the work stands now rather than patching old sentences:
 open work and open questions fill the column, and finished work they have read shrinks to

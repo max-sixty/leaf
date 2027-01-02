@@ -120,11 +120,11 @@ import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
-  KeyReading,
+  KeyCommand,
   readKeys,
   runsIf,
   sameAddress,
-  type KeyCommand,
+  type KeyReading,
   type KeyRow,
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
@@ -447,8 +447,8 @@ const CommandReferenceProps = Schema.Struct({
 });
 // What the keyboard lists where the reference opened, with quick shortcuts on and off.
 const Standing = Schema.Struct({
-  on: KeyReading.fields.commands,
-  off: KeyReading.fields.commands,
+  on: Schema.Array(KeyCommand),
+  off: Schema.Array(KeyCommand),
 });
 const CommandReferenceModel = Schema.Struct({
   // What it lists, read once the place it opened on has drawn (`Read`), before the

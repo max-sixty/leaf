@@ -29,7 +29,9 @@ reloads the page, which clears script variables but keeps reading position, draf
 focus, and the state of each `<details>`, form control, hidden inputs included, and
 `<video>` or `<audio>` with `controls`, that keeps its `id` in your markup. That state
 is back before your script runs, and each form control the reader set then sends
-`input`, so draw from them. A playground keeps a hidden input only as a named field of a
+`input`, so draw from them. Where one form edits several items in turn, keep which item is
+picked the same way, in a control with an `id`: held in a variable, it is lost, and the
+reader's edit of one item comes back on another. A playground keeps a hidden input only as a named field of a
 form inside it, as its instructions say.
 
 ## A page script

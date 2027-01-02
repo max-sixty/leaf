@@ -49,9 +49,8 @@ export const anyOpenThread = (get: AtomRead) =>
 export const NO_OPEN_THREADS = "No open threads";
 export const THREADS_OFFLINE = "Threads couldn’t be loaded";
 
-// The thread a name names in `state`: its key, its id, one of its messages' ids, or this
-// tab's attempt at one (`threadNames`), as the publisher indexed them when the threads
-// arrived.
+// The thread a name names in `state`, its id or one of its messages' (`threadNames`), as
+// the publisher indexed them when the threads arrived.
 export function threadNamed(name: string, state: ThreadState) {
   const { collection, named } = state;
   const at = named.get(name);

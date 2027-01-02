@@ -471,7 +471,7 @@ lf-shot::before,
   inline-size: var(--lf-shot-frame-width);
   aspect-ratio: var(--lf-shot-ratio);
   user-select: none;
-  transition: --lf-shot-position var(--lf-motion-fold) var(--lf-motion-ease);
+  transition: --lf-shot-position var(--lf-motion-fold) ease-out;
 }
 /* A drag or a key has the divider in hand, so it keeps up. */
 .lf-shotcomparison[data-lf-dragged] {
@@ -538,7 +538,7 @@ lf-shot::before,
 }
 .lf-shot-divider-handle {
   position: absolute;
-  left: var(--lf-shot-position);
+  inset-inline-start: var(--lf-shot-position);
   top: 50%;
   transform: translate(-50%, -50%);
   display: flex;
@@ -557,6 +557,9 @@ lf-shot::before,
   touch-action: pan-y;
   z-index: 3;
   --lf-ring-at: var(--lf-focus-ring-gap);
+}
+.lf-shotcomparison:dir(rtl) .lf-shot-divider-handle {
+  transform: translate(50%, -50%);
 }
 .lf-shotcomparison:where([data-lf-position="0"]) .lf-shot-divider-handle,
 .lf-shotcomparison:where([data-lf-position="100"]) .lf-shot-divider-handle {

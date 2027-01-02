@@ -590,6 +590,10 @@ test(
     await expect(comparison).toHaveAttribute("data-lf-position", "60");
     expect(await drawnAt()).toEqual([60, 60, 60]);
     await page.mouse.up();
+
+    // Read from right to left, the handle still stands on the line.
+    await page.evaluate(() => (document.documentElement.dir = "rtl"));
+    expect((await drawnAt()).slice(1)).toEqual([40, 40]);
   },
 );
 

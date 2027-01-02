@@ -54,6 +54,7 @@ interface BundleSpec extends Omit<BuildOptions, "entryPoints" | "metafile" | "wr
   readonly adapt?: readonly Adaptation[];
   readonly inlined?: readonly string[];
   readonly notice?: string;
+  readonly licenses?: Readonly<Record<string, string>>;
 }
 
 interface BrowserRegistryFile {
@@ -363,12 +364,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
   },
 ];
 
+// rrweb ships its license at the root of its repository alone.
+const rrwebLicenses = Object.fromEntries(
+  ["@rrweb/record", "@rrweb/replay", "@rrweb/types", "@rrweb/utils"]
+    .concat("rrweb", "rrweb-snapshot")
+    .map((name) => [name, input("entries/rrweb/LICENSE.txt")]),
+);
+
 /**
  * Each bundle, by name. A row's `out` is its first output, which names the bundle's
  * license notices. A row gives esbuild its entry points, and may add `adapt`ations and
  * esbuild options, name in `inlined` the packages a prebuilt input carries inside it,
- * which no input names (`bundledPackages`), and in `notice` the license file of an
- * input no package ships.
+ * which no input names (`bundledPackages`), in `notice` the license file of an input no
+ * package ships, and in `licenses` the license file of each package that ships none.
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
@@ -699,6 +707,70 @@ const bundles = {
     banner: { js: `/*! PhotoSwipe ${version("photoswipe")} — MIT — photoswipe.com */` },
   }),
 
+  // What the page drew, recorded as it changes (runtime/host/recorder.ts), and played by
+  // the player in `entries/rrweb/player.ts` (runtime/panel/page-views/playback.ts). The
+  // recorder loads with every page a local Leaf serves, once it has shown, and the player
+  // only as a playback opens.
+  //
+  // Works around rrweb 2.4.2: a closed shadow root is recorded as an empty host. Leaf's
+  // comment field keeps its words in one (annotations/composing/text-field.ts), which the
+  // edit reads through `readClosedRoots`.
+  //
+  // Works around rrweb 2.4.2: a field the user emptied is recorded with its `value`
+  // attribute, unmasked, since only a field with words in it is masked. The edit records
+  // what the field holds, so a secret the page wrote there stays out.
+  //
+  // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
+  // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
+  // the page's own.
+  "rrweb-record": () => ({
+    out: `${assets}/vendor/rrweb-record.esm.js`,
+    entryPoints: [input("entries/rrweb/record.ts")],
+    inlined: ["rrweb", "@rrweb/utils", "rrweb-snapshot", "base64-arraybuffer"],
+    licenses: rrwebLicenses,
+    banner: { js: `/*! rrweb ${version("@rrweb/record")} — MIT — rrweb.io */` },
+    adapt: [
+      {
+        file: /@rrweb\/record\/dist\/record\.js$/,
+        edits: [
+          [
+            'return getUntaintedAccessor("Element", n, "shadowRoot");',
+            'return getUntaintedAccessor("Element", n, "shadowRoot") ?? closedRootOf(n);',
+          ],
+          [
+            'attributes.type !== "button" && value) attributes.value',
+            'attributes.type !== "button" && (value || attributes.value)) attributes.value',
+          ],
+          ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "export { record };",
+            "let closedRootOf = () => null;\n" +
+              "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
+              "export { record, readClosedRoots };",
+          ],
+        ],
+      },
+    ],
+  }),
+  "rrweb-replay": () => ({
+    out: `${assets}/vendor/rrweb-replay.esm.js`,
+    entryPoints: [input("entries/rrweb/player.ts")],
+    loader: { ".css": "text" },
+    inlined: [
+      "rrweb",
+      "@rrweb/utils",
+      "rrweb-snapshot",
+      "@xstate/fsm",
+      "base64-arraybuffer",
+      "mitt",
+      "nanoid",
+      "picocolors",
+      "postcss",
+    ],
+    licenses: rrwebLicenses,
+    banner: { js: `/*! rrweb ${version("@rrweb/replay")} — MIT — rrweb.io */` },
+  }),
+
   // Pele owns Mermaid parsing and rendering. Keep every diagram family in one
   // optional module, so offline exports share the browser's complete vocabulary
   // without fetching per-family chunks. The widget imports it only when it draws.
@@ -918,6 +990,13 @@ const bundles = {
               input("entries/temml/leaf-math-script.woff2.base64"),
               "utf8",
             ).trim()})`,
+          ],
+          // Temml names the maths fonts of a Mac and of Android by their PostScript
+          // names, which no browser finds on Linux. The sans one comes last, so that
+          // Chromium takes the Latin Modern of a TeX installation, its `math`, first.
+          [
+            "'STIXTwoMath-Regular', 'NotoSansMath-Regular', math;",
+            `"STIX Two Math", 'STIXTwoMath-Regular', 'NotoSansMath-Regular', math, "Noto Sans Math";`,
           ],
         ],
       },
@@ -1317,6 +1396,7 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
     adapt: adaptations = [],
     inlined,
     notice,
+    licenses,
     plugins = [],
     ...options
   } = spec;
@@ -1351,7 +1431,7 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   outputs.set(
     `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
-      licenseNotices(title, bundledPackages(result.metafile, root, inlined)) +
+      licenseNotices(title, bundledPackages(result.metafile, root, inlined), licenses) +
         (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );

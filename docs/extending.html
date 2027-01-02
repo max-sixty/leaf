@@ -452,10 +452,10 @@ leaf package check packages/signoff --render</code></pre>
               <dd>
                 The module: what the widget draws, and what a press does.
                 <code>package check</code> type-checks it, and Leaf strips the types
-                before a browser loads it. For editor diagnostics, work in the package’s
-                directory: link Leaf there with
-                <code>ln -sfn "$(leaf --root)" .leaf</code>, leave the link out of Git,
-                and add a <code>tsconfig.json</code> that extends
+                before a browser loads it. For editor diagnostics, link an uncommitted
+                <code>.leaf</code> symlink to <code>leaf --root</code> (<code
+                  >ln -sfn "$(leaf --root)" .leaf</code
+                >) and add a <code>tsconfig.json</code> that extends
                 <code>./.leaf/browser/types/tsconfig.package.json</code>.
               </dd>
               <dt><code>defaults.css</code></dt>

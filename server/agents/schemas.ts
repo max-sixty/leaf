@@ -75,7 +75,7 @@ const TurnStateSchema = Schema.Union([
     id: Schema.NullOr(Schema.String),
     openedAt: Schema.NullOr(AwareDateTimeUtc),
     closedAt: AwareDateTimeUtc,
-    /** Cut short, by the user's interrupt or a request that failed. */
+    /** Cut short, by the user's interrupt, a request that failed or its process's end. */
     cut: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);

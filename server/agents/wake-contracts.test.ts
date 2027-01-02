@@ -865,10 +865,11 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* fs.writeFileString(saved, "{}\n");
           yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved, dir);
           const taken = yield* appendComment(page, "Taken by the turn.");
+          const unbegun = yield* appendComment(page, "Taken, and not begun.");
           yield* withPageTransaction(page, {}, (t) =>
             delivery
-              .recordPickup(t, [taken], { phase: "opened", session: sid })
-              .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
+              .recordPickup(t, [taken, unbegun], { phase: "opened", session: sid })
+              .pipe(Effect.andThen(delivery.recordAck(t, unbegun.seq))),
           );
 
           yield* withPageTransaction(page, {}, (t) =>
@@ -886,14 +887,21 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               page,
               yield* readEvents(page),
             );
-            return reading.work.answers.map(({ state, reason }) => [state, reason]);
+            const { activity, answers } = reading.work;
+            return [activity, ...answers].map(({ state, reason }) => [state, reason]);
           });
-          assert.deepStrictEqual(yield* inHand, [["running", null]]);
+          assert.deepStrictEqual((yield* inHand).slice(0, 2), [
+            ["running", null],
+            ["running", null],
+          ]);
 
           yield* TestClock.adjust("1 second");
           yield* sessions.endHarnessInstance(sid);
-          // What the process had in hand stopped with it.
-          assert.deepStrictEqual(yield* inHand, [["stalled", "stopped"]]);
+          // What the process had in hand stopped with it, and the page says so.
+          assert.deepStrictEqual(
+            yield* inHand,
+            ["the page", taken, unbegun].map(() => ["stalled", "stopped"]),
+          );
           const holder = yield* claims.holder(page);
           assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
           // Another conversation may serve the page now, which takes it.

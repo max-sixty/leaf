@@ -835,7 +835,7 @@ const nameSeatedReply = async (tab: Tab): Promise<Goals> => {
 };
 
 const agentSeatedReply = (tab: Tab): Promise<number> =>
-  tab.written(["thread", "reply", tab.directory, "c0", "--text", tab.words]);
+  tab.written(["thread", "reply", tab.directory, "c0", "--done", "--text", tab.words]);
 
 const nameStatus = async (tab: Tab): Promise<Goals> => {
   tab.task ||= await created(

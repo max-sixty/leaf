@@ -601,6 +601,9 @@ export const mergeSourceAttrs = (
     ...(node.view && { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" }),
     ...node.attrs,
   };
+  // An authored `style` would otherwise replace the one Leaf paints.
+  if (node.marks?.style && node.attrs.style)
+    merged.style = `${node.marks.style} ${node.attrs.style}`;
   if (overrideAttrs) {
     for (const [name, value] of Object.entries(overrideAttrs)) {
       if (value === false || value === null || value === undefined) delete merged[name];

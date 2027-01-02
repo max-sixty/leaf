@@ -40,6 +40,7 @@ import {
   type ThreadStructure,
   coordinateKey,
   eventCoordinate,
+  pickedMembers,
   retractions,
   threadNames,
   threadWidgets,
@@ -62,7 +63,8 @@ export class StateProjection {
   readonly ranks: ReadonlyMap<string, string>;
   /** The user's latest actions that this layer's declarations no longer take. */
   readonly stopped: ReadonlyArray<EventMap["action"]>;
-  /** The user's latest moves into a place this document no longer holds. */
+  /** The user's latest moves into a place, and picks of a member, that this document no
+   *  longer holds, each as the log has it. */
   readonly unplaced: ReadonlyArray<EventMap["action"]>;
 
   private _actionsByOwner?: Map<string, Array<ProjectedEntry>>;
@@ -225,6 +227,10 @@ export const stateProjection = (
     if (cls === undefined) stopped.push(winner);
     else if (standing.has(winner.id)) {
       actions.set(key, { coordinate, event: winner, spec: cls.spec });
+      const held = inForce.inside.get(winner.widget);
+      if (held !== undefined && pickedMembers(cls.event).some((id) => !held.has(id))) {
+        unplaced.push(cls.event);
+      }
     } else if (!ordered(cls).has(String(winner.detail["value"]))) {
       unplaced.push(winner);
     }

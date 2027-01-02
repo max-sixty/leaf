@@ -239,12 +239,13 @@ const testQuestionAndOwedRef = Effect.fnUntraced(function* ({
   const earlier = yield* recordPageDelivery(owedPage);
   yield* delivery.receiveDelivery(earlier);
   const ref = yield* deliveredRef(owedPage, q.id);
+  const said = yield* say(owedPage, "agent", "Looking.", { parent: q.id });
 
   const postBeside = (runEnv: Record<string, string | undefined>, sid: string) =>
     Effect.gen(function* () {
       const before = (yield* queuedAgentLines(sid)).length;
       const rec = yield* cliOk(
-        ["thread", "reply", owedPage, q.id, "--text", "B"],
+        ["thread", "reply", owedPage, said.id, "--text", "B"],
         runEnv,
       );
       assert.notProperty(rec, "findings");
@@ -266,7 +267,7 @@ const testQuestionAndOwedRef = Effect.fnUntraced(function* ({
 
   assert.include(
     yield* postBeside(env, "s1"),
-    `\`leaf thread reply ${ref}\` answers it`,
+    `\`leaf thread reply ${ref}\` answers it, with \`--no-reply\` if this message already said it`,
   );
 
   yield* claimForSession(owedPage, "s2", dir);
@@ -710,17 +711,13 @@ const testFailureProgressAndExtraAddress = Effect.fnUntraced(function* ({
     formatted.id,
   );
 
-  // Proactive progress by message id writes no start and leaves original start intact.
+  // Progress by message id is progress on the update it names, as by its reference.
   const proactive = yield* thread.postReply(
     p2,
     { parent: c2.id },
     { text: "Proactive", progress: true },
   );
-  assert.notProperty(proactive, "start");
-  assert.strictEqual(
-    new TaskReading(yield* readEvents(p2)).starts.get(c2.id)?.id,
-    formatted.id,
-  );
+  assert.strictEqual((proactive["start"] as { item: string }).item, c2.id);
 
   yield* fs.writeFileString(idx2, `${orig2}<!-- pending edit -->`);
   yield* thread.postAnswer(ref2, { text: "Verifying the store.", progress: true });

@@ -234,6 +234,7 @@ withHooks("agents/hook-registration", (it) => {
         "hooks/scripts/background-watch.ts",
         "hooks/scripts/session-client.ts",
         "server/platform/env.ts",
+        "server/platform/session-paths.ts",
       ]) {
         yield* writeFile(
           pathService.join(broken, file),

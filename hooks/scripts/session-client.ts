@@ -9,26 +9,25 @@
  * back after the process dies: the watch it then asks for revives them. Ending this
  * process ends what it asked for.
  *
- * Loads nothing of Leaf's but constants, since its size is paid in every session.
+ * Loads nothing of Leaf's but names and paths, since its size is paid in every session.
  */
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../server/platform/env.ts";
+import {
+  sessionClaimsIn,
+  sessionProcessIn,
+  stateRoot,
+} from "../../server/platform/session-paths.ts";
 
 const ROOT = realpathSync(path.resolve(import.meta.dirname, "../.."));
-const HOME = path.join(
-  process.env["XDG_STATE_HOME"] || path.join(homedir(), ".local/state"),
-  "leaf",
-);
+const HOME = stateRoot(process.env["XDG_STATE_HOME"], homedir());
 /** The longest wait before asking again, where the session's process dies each time. */
 const RETRY_AT_MOST_MS = 30_000;
 
 type Ended = { exit: number; error?: string };
-
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** Run the command in `args` with the hook's `payload`, giving `onLine` what it prints. */
 export async function runInSession(
@@ -37,22 +36,17 @@ export async function runInSession(
   onLine: (line: string) => void,
 ): Promise<Ended> {
   const session = String(JSON.parse(payload).session_id ?? "");
-  const key = sha256(session).slice(0, 32);
   const body = JSON.stringify({
     harness: args[args.indexOf("--harness") + 1],
     mode: args.includes("--pages") ? "pages" : "watch",
     payload: JSON.parse(payload),
     env: process.env,
   });
-  const record = path.join(
-    HOME,
-    "sessions",
-    `${key}.process.${sha256(ROOT).slice(0, 12)}`,
-  );
+  const record = sessionProcessIn(HOME, session, ROOT);
 
   let drops = 0;
   // `Claims` keeps a link here for each page the session holds.
-  while (filesIn(path.join(HOME, "claims", key)) > 0) {
+  while (filesIn(sessionClaimsIn(HOME, session)) > 0) {
     const asked = performance.now();
     const ended = await ask(record, body, onLine);
     if (ended) return ended;

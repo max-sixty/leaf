@@ -133,9 +133,10 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
     );
   });
 
-  // The commit can't say whether uncommitted code is still what an earlier process runs, so
-  // each page such a checkout starts to serve takes a new one.
-  const shares = first === undefined || runtime.dirty !== true;
+  // Nothing tells whether uncommitted code is still what an earlier process runs, so the
+  // process of a checkout that has some does only what it was started for.
+  const shares = runtime.dirty !== true;
+  let takesHook = shares || first === undefined;
   // One start at a time reads who has the lease and takes it, so that several pages moving
   // to changed code together end in one process.
   const taking = fileLock.withLock(`${leasePath}.lock`, () =>
@@ -180,6 +181,8 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
         const serving = yield* Effect.forkIn(serve(asked), scope);
         return yield* HttpServerResponse.json(yield* Fiber.join(serving));
       }
+      if (!takesHook) return HttpServerResponse.empty({ status: 410 });
+      takesHook = shares;
       const asked = yield* HttpServerRequest.schemaBodyJson(HookRequestSchema);
       return HttpServerResponse.stream(
         Stream.unwrap(Effect.as(inUse, hookFrames(hooks, asked))).pipe(

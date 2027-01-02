@@ -370,9 +370,10 @@ pages served.
 There is one such process for each session and copy of Leaf, and it holds the session's
 `process.<copy>` lease, which gives its address. A page goes to the process of the
 session that holds it as its server starts, and stays there if another session claims it.
-A page that no session holds has a process of its own, as do `leaf server run` and each
-page that a checkout with uncommitted changes serves. Codex's adapter runs apart, since it
-starts the servers again when their process dies.
+A page that no session holds has a process of its own, as does `leaf server run`. Under a
+checkout with uncommitted changes, each page, follower and watch has one, so that each
+runs the code as it is when it starts. Codex's adapter runs apart, since it starts the
+servers again when their process dies.
 
 The process ends once it serves no page and runs no follower or watch. Where it dies, the
 pages it served go down together. The program that stands for the watch starts it again,

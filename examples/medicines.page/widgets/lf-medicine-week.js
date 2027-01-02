@@ -2402,6 +2402,7 @@ function fridge(ui) {
   const { h, page } = ui;
   const { data, medicines } = page;
   const { patient } = data;
+  const weighed = page.weights.latest ?? page.weights.baseline;
   const stopped = medicines.filter((m) => m.status === "out" || m.paused);
   const first = medicines.filter((m) => m.first && m.status !== "out");
   const rows = data.times
@@ -2502,7 +2503,13 @@ function fridge(ui) {
           ),
           h.p
             .class("conditions")
-            .children(h.b.children(`${patient.stay}.`), ` ${patient.conditions}.`),
+            .children(
+              h.b.children(`${patient.stay}.`),
+              ` ${patient.conditions}.`,
+              weighed
+                ? ` Weight ${weighed.kg.toFixed(1)} kg on ${dayDate(weighed.day)}.`
+                : "",
+            ),
           h.table.children(
             rows.map(({ time, here }) =>
               h.tbody.key(time.id).children(

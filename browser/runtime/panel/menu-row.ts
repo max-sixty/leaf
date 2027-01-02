@@ -1,5 +1,5 @@
 /* A row of the floating panel's lists as an Effect UI view draws it: a press across the
-   panel's width with its name, and the end its lists keep beside it. */
+   panel's width with its name, and what stands at its end. */
 import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import { buttonAttributes } from "../lib/controls.js";
@@ -13,7 +13,5 @@ export const menuRow = <Msg, R = never>(
     .attrs(buttonAttributes("row", "lf-fp-item"))
     .children(
       h.span.class("lf-fp-label lf-row-main").children(label),
-      end !== undefined
-        ? h.span.class("lf-fp-end lf-row-end").children(end)
-        : h.span.class("lf-fp-end lf-row-end"),
+      end === undefined ? null : h.span.class("lf-fp-end lf-row-end").children(end),
     );

@@ -147,6 +147,22 @@ export async function pagePlace(
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }
 
+/** Time, the page's history with the story of its latest thread. */
+export async function pageTime(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await pageAbout(page);
+  await page
+    .locator(".lf-about-dialog")
+    .getByRole("button", { name: "Time", exact: true })
+    .click();
+  await ctx
+    .expect(page.getByRole("group", { name: "The page’s history" }))
+    .toBeVisible();
+  await page.locator(".lf-page-views .lf-dialog-title").hover();
+}
+
 /** Life with the page's first passage held, as the keyboard reaches it. */
 export async function pageLife(
   page: Playwright.Page,

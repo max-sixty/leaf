@@ -33,9 +33,21 @@ Choose each figure by what the reader will look for in it. Quantities they compa
 length, position or slope, such as how long each step took, go in a chart widget. It
 draws the scale, which says what a length or a gap stands for, and the reader can point at
 a mark to read its value or comment on it. Bars you size yourself leave all of that to
-you. A table suits looking up exact figures, and a diagram package lays out a network.
-Draw a schematic whose layout carries the meaning in `svg.lf-drawing`, which follows the
-page’s theme.
+you. A table suits looking up exact figures.
+
+A drawing answers what its reader asked with no help from the words around it, and holds
+all of that answer. Say in each box what the thing does as well as its name, and on each
+arrow what passes along it. Put in the drawing the facts a choice turns on, such as what
+each design costs. Give each kind of thing a color, such as each team, or what happens by
+itself, and say in the drawing what a color or a dashed line stands for.
+
+Place the boxes yourself in `svg.lf-drawing`, which follows the page’s theme, wherever
+their places can say something: the usual path on one straight line with the exceptions to
+its sides, a decision's outcomes in one row, and what one team or machine holds inside its
+box. Fit it in one window of 1280 by 800. A diagram package places the boxes for you,
+mostly in a tall stack, and lays them out again for a phone. Use one for calls in order,
+or for a network too large to place by hand. Your own drawing scrolls sideways on a phone,
+so for a reader on one, say the same in a list that takes its place there.
 
 Show a change to a file in a diff package's widget (`leaf package list`), not in a
 `<pre>` or `<ins>` and `<del>` of your own. For a Markdown document, use the one that

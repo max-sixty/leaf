@@ -377,9 +377,18 @@ export const visibleFocus = () => shownFocus(readAtom);
 
 /** The document in `node`, a frame Leaf hears keys in (panel/page-keys/controller.ts), or
  *  null. The browser keeps the document of another site's frame, or of a sandboxed one,
- *  to itself, and the keys pressed there with it. */
-export const frameDocument = (node: Element | null) =>
-  isHTML(node, "iframe") ? node.contentDocument : null;
+ *  to itself, and the keys pressed there with it. The frame's attributes are asked first,
+ *  since WebKit logs an error to the console at each reading it refuses. */
+export const frameDocument = (node: Element | null) => {
+  if (!isHTML(node, "iframe") || window.origin === "null") return null;
+  const { sandbox, src } = node;
+  if (node.hasAttribute("sandbox") && !sandbox.contains("allow-same-origin"))
+    return null;
+  const inPage = node.hasAttribute("srcdoc") || !src;
+  return inPage || URL.parse(src)?.origin === window.origin
+    ? node.contentDocument
+    : null;
+};
 /** The control that answers the user's keys: the one focused, inside such a frame too. */
 export const keyControl = (get: AtomRead) => {
   get(focusMoved);

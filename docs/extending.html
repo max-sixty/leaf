@@ -696,13 +696,11 @@ leaf package check packages/signoff --render</code></pre>
             </table>
             <p id="record-members">
               In <code>state</code>, the module reads the <code>value</code> a verb
-              recorded, which is <code>null</code> before the user picks one. Where they
-              can pick any number of elements, it is <code>[]</code> before they answer,
-              so they have answered only once <code>action</code> is set too. For a
-              move, <code>value</code> maps each list’s id to its elements’ ids in
-              order. A verb with no <code>record</code> has a
-              <code>detail</code> instead, and its <code>action</code> is
-              <code>null</code> until the user acts.
+              recorded. Until <code>action</code> is set too, the user hasn’t answered,
+              whatever <code>value</code> holds, since it starts from what the page’s
+              author wrote. For a move, <code>value</code> maps each list’s id to its
+              elements’ ids in order. A verb with no <code>record</code> has a
+              <code>detail</code> instead.
             </p>
             <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
@@ -730,7 +728,8 @@ leaf package check packages/signoff --render</code></pre>
               Any use of the verb that <code>question</code> names answers the question.
               Where picking or moving nothing is a valid answer, draw a button that
               records an empty list. To let the user take an answer back to nothing,
-              record <code>{ value: null }</code>, and the question asks again.
+              record <code>{ value: null }</code>, and the question asks again, with
+              <code>action</code> set and <code>value</code> <code>null</code>.
             </p>
             <p id="record-done">
               To wait until the user presses Done, record what they pick with another
@@ -740,6 +739,117 @@ leaf package check packages/signoff --render</code></pre>
               on an answer the user is changing, and the question asks again until the
               next Done. <code>$.run</code> takes both actions, in order.
             </p>
+            <details id="checklist">
+              <summary>Example: a checklist with Done</summary>
+              <pre id="checklist-registry"><code class="language-json">{
+  "lf-checklist": {
+    "description": "Pick any number of items, then Done.",
+    "attributes": { "required": ["id"] },
+    "content": "members",
+    "verbs": {
+      "tick": { "record": { "kind": "attribute", "attr": "selected" } },
+      "decide": { "record": { "kind": "attribute", "attr": "selected" } }
+    },
+    "question": "decide",
+    "example": "&lt;lf-group id=\"trip\"&gt;&lt;h3&gt;What should we pack?&lt;/h3&gt;&lt;lf-checklist id=\"pack\"&gt;&lt;lf-item id=\"tent\"&gt;Tent&lt;/lf-item&gt;&lt;lf-item id=\"stove\" selected&gt;Stove&lt;/lf-item&gt;&lt;/lf-checklist&gt;&lt;/lf-group&gt;"
+  },
+  "lf-item": {
+    "description": "One item of a checklist.",
+    "owners": ["lf-checklist"],
+    "attributes": {
+      "properties": { "selected": { "type": "boolean" } },
+      "required": ["id"]
+    }
+  }
+}</code></pre>
+              <pre
+                id="checklist-module"
+              ><code class="language-ts">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  renderHost,
+  sourceText,
+  type WidgetComponent,
+  widgetContract,
+} from "/runtime/leaf.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import type { LfChecklist } from "../registry.js";
+
+const { props, RecordAction } = widgetContract&lt;LfChecklist&gt;();
+const Props = Schema.Struct(props);
+type Props = typeof Props.Type;
+
+const Message = UiSchema.TaggedEnum({ Ticked: { id: Schema.String }, Done: {} });
+
+const ticked = ({ state }: Props) =&gt; state?.tick?.value ?? [];
+// Clearing the answer records null, so an answer needs a value as well as an action.
+const answered = ({ state }: Props) =&gt;
+  Boolean(state?.decide?.action &amp;&amp; state.decide.value);
+const items = ({ children }: Props) =&gt;
+  (children ?? []).flatMap((child) =&gt; (typeof child === "string" ? [] : [child]));
+const nameOf = (props: Props, id: string) =&gt;
+  items(props)
+    .filter((item) =&gt; item.attrs.id === id)
+    .map((item) =&gt; sourceText(item).trim())
+    .join();
+
+const Checklist = Html.component({
+  name: "Checklist",
+  props: Props,
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () =&gt; ({}),
+  update: {
+    Ticked: ($, { id }) =&gt; {
+      if (!$.props.state?.decide?.available) return $.model;
+      const was = ticked($.props);
+      const has = was.includes(id);
+      const tick = RecordAction.make({
+        verb: "tick",
+        detail: { value: has ? was.filter((other) =&gt; other !== id) : [...was, id] },
+        summary: `${has ? "Unticked" : "Ticked"} ${nameOf($.props, id)}`,
+      });
+      const reopen = RecordAction.make({
+        verb: "decide",
+        detail: { value: null },
+        summary: "Took back the answer",
+      });
+      return answered($.props) ? $.run(reopen, tick) : $.run(tick);
+    },
+    Done: ($) =&gt; {
+      if (!$.props.state?.decide?.available || answered($.props)) return $.model;
+      const value = ticked($.props);
+      const summary = value.map((id) =&gt; nameOf($.props, id)).join(", ") || "Nothing";
+      return $.run(RecordAction.make({ verb: "decide", detail: { value }, summary }));
+    },
+  },
+  view: (h) =&gt; {
+    const off = h.props.state?.decide?.available ? "false" : "true";
+    return renderHost(h, (root) =&gt;
+      root.children(
+        items(h.props).map((item) =&gt; {
+          const id = item.attrs.id ?? "";
+          return h.label.key(id).children(
+            h.input
+              .attr("type", "checkbox")
+              .attr("aria-disabled", off)
+              .checked(ticked(h.props).includes(id))
+              .on("change", Message.Ticked({ id })),
+            sourceText(item),
+          );
+        }),
+        h.button
+          .attrs(buttonAttributes("commit"))
+          .attr("aria-disabled", off)
+          .on("click", Message.Done())
+          .children(answered(h.props) ? "Sent" : "Done"),
+      ),
+    );
+  },
+});
+
+export default Checklist satisfies WidgetComponent;</code></pre>
+            </details>
             <p id="record-quiet">
               Leaf saves what any other verb records without telling the agent at once.
               The agent reads where the user left it with the next thing they send. For

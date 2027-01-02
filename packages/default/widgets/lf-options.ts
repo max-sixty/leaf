@@ -473,7 +473,7 @@ const groupKeys = (
         ? [
             {
               id: "option.write",
-              answer: true,
+              answer: "aside" as const,
               title: ELSE,
               description: joinInline(ownWords(props).map(ownName), ", "),
               when: choosing,
@@ -485,7 +485,7 @@ const groupKeys = (
         ? [
             {
               id: "option.done",
-              answer: true,
+              answer: "aside" as const,
               title: "Done",
               when: available(props.state),
               message: OptionsMessage.PressedDone(),

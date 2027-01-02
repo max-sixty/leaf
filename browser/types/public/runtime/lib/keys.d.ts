@@ -15,15 +15,20 @@ export declare const rowWalkKeys: <Msg>(id: string, noun: string, message: (bind
     message: Msg;
 }[];
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
- *  one that has none. An answer's number is the first in its title, whatever words stand
- *  around it, as in “3 nights” or “Every 2 hours”. An answer whose number is one digit
- *  has that digit, and beside it one with any other number has none, as 10 on a scale of
- *  0 to 10 or 1½ beside 1 and 2, so a digit never gives another amount than the one it
- *  names. Where no answer's number is one digit, as in 10, 25, 50, a number counts as
- *  words. One named in words has the digit among its `keys`, or else the next after the
- *  highest above it, or, where an answer below has that one or a lower, the next after the
- *  highest of all. A number reads the same in the digits of any script. */
+ *  one that has none.
+ *
+ *  Where every answer but those the widget adds (`aside`) begins with an amount, a digit
+ *  gives that whole amount or nothing: of ½, 1, 1½ and 2 tablets, 1 and 2 give 1 and 2,
+ *  and no digit gives 10, 25 or 50. A range is no amount, nor is a clock time or a digit
+ *  that runs into letters, as in 2FA.
+ *
+ *  Elsewhere an answer named by one digit has it, and beside it one named by a longer
+ *  number has none. Where no answer is named by a digit, a number counts as words. One
+ *  named in words has the digit among its `keys`, or else the next after the highest above
+ *  it, or, where an answer below has that one or a lower, the next after the highest of
+ *  all. A number reads the same in the digits of any script. */
 export declare const answerDigits: (answers: readonly {
     readonly title: string;
     readonly keys?: readonly string[];
+    readonly aside?: boolean | undefined;
 }[]) => (string | undefined)[];

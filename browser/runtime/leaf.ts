@@ -403,8 +403,9 @@ export type RenderedRow<Msg> = {
    *  (lib/keys.ts, `answerDigits`), which gives it wherever the
    *  user is in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
-   *  stands. */
-  readonly answer?: boolean | undefined;
+   *  stands. `"aside"` is one the widget adds beside the author's, as "Something else"
+   *  is, so it says nothing of whether they are amounts. */
+  readonly answer?: boolean | "aside" | undefined;
 };
 
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
@@ -538,7 +539,15 @@ export function withKeys<
         question &&
           AnswerDigits(h, {
             key: "digits",
-            props: { question, of: name, title, answers: answers.map(keyRow) },
+            props: {
+              question,
+              of: name,
+              title,
+              answers: answers.map((row) => ({
+                ...keyRow(row),
+                aside: row.answer === "aside",
+              })),
+            },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),

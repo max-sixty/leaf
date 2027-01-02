@@ -315,7 +315,10 @@ so that they work as the page opens and after a press on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`. Its digit works anywhere in
 the question. An answer whose title is a digit has that one, and one in words the next,
-unless its `keys` hold a digit, as `["3"]` for "3 out of 10". Draw it with `keys.badge`.
+unless its `keys` hold a digit, as `["3"]` for "Three". Where every title begins with an
+amount, as "½ tablet" or "10 mg", a digit gives that whole amount or nothing; mark an
+answer your widget adds beside them, such as Done, `answer: "aside"`. Draw each with
+`keys.badge`.
 Class a recommended answer's name `lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the

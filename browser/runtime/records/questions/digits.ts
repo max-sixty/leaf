@@ -10,16 +10,18 @@ import { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { answerDigits } from "../../lib/keys.js";
 
-const Answers = Schema.Array(KeyRow);
+const Answers = Schema.Array(
+  Schema.Struct({ ...KeyRow.fields, aside: Schema.optional(Schema.Boolean) }),
+);
 
 const Digits = Schema.Record(Schema.String, Schema.String);
 
 // The digit of each command that has one, those in `held` keeping theirs.
 const numbered = (answers: typeof Answers.Type, held: typeof Digits.Type) => {
   const digits = answerDigits(
-    answers.map(({ command, title, keys }) => {
+    answers.map(({ command, title, keys, aside }) => {
       const kept = held[command];
-      return { title, keys: kept === undefined ? keys : [...keys, kept] };
+      return { title, aside, keys: kept === undefined ? keys : [...keys, kept] };
     }),
   );
   return Object.fromEntries(
@@ -56,7 +58,7 @@ export const AnswerDigits = Html.component({
   },
   view: (h, digits) => {
     const { question, of, title, answers } = h.props;
-    const rows = answers.map((answer) => {
+    const rows = answers.map(({ aside: _, ...answer }) => {
       const digit = digits[answer.command];
       return { ...answer, keys: digit === undefined ? [] : [digit] };
     });

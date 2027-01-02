@@ -33,42 +33,47 @@ test("beside an answer named by a digit, no digit picks another number, and word
     );
 });
 
-test("an answer's number is the first in its title, whatever words stand round it", () => {
-  for (const [titles, digits] of /** @type {const} */ ([
-    [
-      ["½ tablet", "1 tablet", "1½ tablets", "2 tablets"],
-      ["", "1", "", "2"],
-    ],
-    [
-      ["1 tablet", "1 ½ tablets", "1/2 tablet", "2.5 tablets"],
-      ["1", "", "", ""],
-    ],
-    [
-      ["3 nights", "4 nights", "5 nights", "10 nights"],
-      ["3", "4", "5", ""],
-    ],
-    [
-      ["Every 2 hours", "Every 4 hours", "As needed"],
-      ["2", "4", "5"],
-    ],
-    [
-      ["每2小时", "每4小时"],
-      ["2", "4"],
-    ],
-    [
-      ["−1", "0", "1"],
-      ["", "0", "1"],
-    ],
-    [
-      ["10 mg", "25 mg", "50 mg"],
-      ["1", "2", "3"],
-    ],
-    [
-      ["Ask GPT-4", "Stay on lz4", "Roll back to v1.2"],
-      ["1", "2", "3"],
-    ],
-  ]))
-    assert.deepEqual(of(...titles), digits, titles.join(", "));
+test("where every answer begins with an amount, a digit picks that whole amount or nothing", () => {
+  const all = (/** @type {readonly (readonly [string, string])[]} */ ...rows) => {
+    const titles = rows.map(([title]) => title);
+    assert.deepEqual(
+      of(...titles),
+      rows.map(([, digit]) => digit),
+      titles.join(", "),
+    );
+  };
+  all(["½ tablet", ""], ["1 tablet", "1"], ["1½ tablets", ""], ["2 tablets", "2"]);
+  all(["1 ½ cups", ""], ["1/2 cup", ""], ["2.5 cups", ""], ["1 cup", "1"]);
+  all(["0.5 mg", ""], ["1.0 mg", "1"], ["1.5 mg", ""], ["2.0 mg", "2"]);
+  all(["3 nights", "3"], ["4 nights", "4"], ["10 nights", ""], ["1 000 nights", ""]);
+  all(["−1", ""], ["$1", "1"], ["5%", "5"], ["1 pack", ""]);
+  all(["2小时", "2"], ["4小时", "4"]);
+  all(["10 mg", ""], ["25 mg", ""], ["50 mg", ""]);
+  assert.deepEqual(
+    answerDigits([
+      { title: "½ tablet" },
+      { title: "1 tablet" },
+      { title: "Something else", aside: true },
+    ]),
+    [undefined, "1", undefined],
+  );
+  assert.deepEqual(answerDigits([{ title: "Something else", aside: true }]), ["1"]);
+});
+
+test("where an answer begins with no amount, digits go by place", () => {
+  for (const titles of [
+    ["Keep the 2 files separate", "Merge them", "Delete both"],
+    ["React 18", "React 19", "Vue 3"],
+    ["9 am", "10 am", "11 am"],
+    ["7:30", "8:00", "9:15"],
+    ["After 1 minute", "After 5 minutes", "After an hour"],
+    ["2–4 weeks", "4-6 weeks", "6 to 8 weeks"],
+    ["2FA", "4K", "3D"],
+    ["v2", "v3", "v4"],
+    ["2-step sign-in", "3 steps", "4 steps"],
+    ["2 tablets", "4 tablets", "As needed"],
+  ])
+    assert.deepEqual(of(...titles), ["1", "2", "3"], titles.join(", "));
 });
 
 test("an answer in words has the digit among its keys, unless another is named by it", () => {
@@ -76,10 +81,6 @@ test("an answer in words has the digit among its keys, unless another is named b
     title,
     keys,
   });
-  assert.deepEqual(
-    answerDigits([keyed("3 out of 10", "3"), keyed("4 out of 10", "F4", "4")]),
-    ["3", "4"],
-  );
   assert.deepEqual(answerDigits([keyed("اثنان", "٢"), keyed("三", "３")]), ["2", "3"]);
   assert.deepEqual(answerDigits([keyed("Three", "3"), keyed("3")]), ["1", "3"]);
 });

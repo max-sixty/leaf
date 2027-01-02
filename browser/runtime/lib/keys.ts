@@ -50,29 +50,56 @@ export const rowWalkKeys = <Msg>(
   }));
 
 const DIGIT = /^\d$/u;
-// The first number in a title, whole: with its sign, its fraction and the digits a mark or
-// a space parts, as in −1, 1½, 1 ½, 1/2, 2.5, 7:30 and 1 000. A number in a name, as in lz4,
-// v1.2 or GPT-4, is none; only scripts with capitals part words by spaces, so 每2小时 has its 2.
-const NUMBER = /(?<![\p{LC}\p{N}][-.,:/⁄]?)[-−]?\p{N}+(?:[\s.,:/⁄]\p{N}+)*/u;
+const isNumber = (title: string) => title !== "" && !Number.isNaN(Number(title));
+
+// A title that begins with an amount, as in “½ tablet”, “1.0 mg”, “$5” or “2小时”.
+// Only a script with capitals parts words by spaces, so there alone letters that follow at
+// once make the digits part of a name.
+const AMOUNT =
+  /^((?:[-−]|\p{Sc}\s?)*)(\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?(?:\s?\p{No}|(?:\s\d+)?[/⁄]\d+)?|\p{No})(?![\p{LC}\p{N}]|[\s.,:/⁄]\p{N}|[-‐‑]|\s?[–—~]\s?\p{N}|\s(?:-|to|or)\s\p{N}|\s[ap]\.?m\b)/iu;
+// The digit that names the amount `title` begins with, as 1 does “1.0 mg”, or "" where
+// none does, or undefined where the title begins with no amount.
+const amountDigit = (title: string) => {
+  const [, sign, number] = AMOUNT.exec(title) ?? [];
+  if (number === undefined) return undefined;
+  const whole = number.replace(/[.,]0{1,2}$/u, "");
+  return DIGIT.test(whole) && !/[-−]/u.test(sign!) ? whole : "";
+};
 
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
- *  one that has none. An answer's number is the first in its title, whatever words stand
- *  around it, as in “3 nights” or “Every 2 hours”. An answer whose number is one digit
- *  has that digit, and beside it one with any other number has none, as 10 on a scale of
- *  0 to 10 or 1½ beside 1 and 2, so a digit never gives another amount than the one it
- *  names. Where no answer's number is one digit, as in 10, 25, 50, a number counts as
- *  words. One named in words has the digit among its `keys`, or else the next after the
- *  highest above it, or, where an answer below has that one or a lower, the next after the
- *  highest of all. A number reads the same in the digits of any script. */
+ *  one that has none.
+ *
+ *  Where every answer but those the widget adds (`aside`) begins with an amount, a digit
+ *  gives that whole amount or nothing: of ½, 1, 1½ and 2 tablets, 1 and 2 give 1 and 2,
+ *  and no digit gives 10, 25 or 50. A range is no amount, nor is a clock time or a digit
+ *  that runs into letters, as in 2FA.
+ *
+ *  Elsewhere an answer named by one digit has it, and beside it one named by a longer
+ *  number has none. Where no answer is named by a digit, a number counts as words. One
+ *  named in words has the digit among its `keys`, or else the next after the highest above
+ *  it, or, where an answer below has that one or a lower, the next after the highest of
+ *  all. A number reads the same in the digits of any script. */
 export const answerDigits = (
-  answers: readonly { readonly title: string; readonly keys?: readonly string[] }[],
+  answers: readonly {
+    readonly title: string;
+    readonly keys?: readonly string[];
+    readonly aside?: boolean | undefined;
+  }[],
 ): (string | undefined)[] => {
-  const named = answers.map(({ title }) => NUMBER.exec(latinDigits(title))?.[0]);
-  const numbers = named.some((number) => number && DIGIT.test(number)) ? named : [];
-  const own = answers.map(
-    ({ keys = [] }, at) =>
-      numbers[at] ??
-      keys.map(latinDigits).find((key) => DIGIT.test(key) && !numbers.includes(key)),
+  const titles = answers.map(({ title }) => latinDigits(title.trim()));
+  const amounts = titles.map((title, at) =>
+    answers[at]!.aside ? "" : amountDigit(title),
+  );
+  if (answers.some(({ aside }) => !aside) && !amounts.includes(undefined))
+    return amounts.map((digit, at) =>
+      digit && amounts.indexOf(digit) === at ? digit : undefined,
+    );
+  const digitNamed = titles.some((title) => DIGIT.test(title));
+  const numbers = titles.map((title) => digitNamed && isNumber(title));
+  const own = answers.map(({ keys = [] }, at) =>
+    numbers[at]
+      ? titles[at]!
+      : keys.map(latinDigits).find((key) => DIGIT.test(key) && !titles.includes(key)),
   );
   let highest = 0;
   const inPlace = own.map((named, at) => {

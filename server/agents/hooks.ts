@@ -78,13 +78,15 @@ import {
 import { Wake } from "./wake";
 import { watchBetweenTurns } from "./watch";
 
-/** A call as the page names it: its tool, and the agent's own few words for what it is
- * for, where the tool takes some. Never its command. */
+/** A call as the page names it: its tool, and for Bash the agent's own few words for what
+ * the command is for. Never the command, nor another tool's `description`, which can be
+ * what it sends, such as an issue's body. */
 const callOf = ({ tool_name, tool_input }: HookPayload) => ({
   tool: tool_name ?? "a tool",
-  ...(Predicate.isString(tool_input?.["description"]) && {
-    purpose: tool_input["description"],
-  }),
+  ...(tool_name === "Bash" &&
+    Predicate.isString(tool_input?.["description"]) && {
+      purpose: tool_input["description"],
+    }),
 });
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */

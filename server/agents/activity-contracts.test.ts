@@ -364,6 +364,10 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     const answered = { parent: sum.id, responds: sum.id, text: "Four." };
     yield* appendEvent(page, { kind: "reply", author: "agent", ...answered });
     assert.deepStrictEqual(yield* reading, [call, [push.id]]);
+    // What another tool calls a description can be what it sends.
+    const filing = { ...payload, tool_name: "mcp__tracker__create" };
+    yield* hook("claude-code", "PermissionDenied", sid, filing);
+    assert.deepStrictEqual(yield* reading, [{ tool: filing.tool_name }, [push.id]]);
     // The user withdraws it.
     yield* appendEvent(page, { kind: "undo", author: "user", undoes: push.id });
     assert.deepStrictEqual(yield* reading, [null, []]);

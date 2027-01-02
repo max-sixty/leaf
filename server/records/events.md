@@ -518,8 +518,8 @@ leaves `seen` out of what it serves.
   takes no part in turns. Where it is addressed to work the agent owes, it also carries
   `start`, so the message and the status line stay one fact. The agent's next message in
   the thread replaces it. If the user has written in the thread since, another progress
-  message doesn't replace it, and only an answer or other full message does
-  (`progressCompletions`). It also stops showing once its start or its session has
+  message leaves both standing in the record, and only an answer or other full message
+  ends them (`progressCompletions`). The thread shows the latest alone, at its foot. It also stops showing once its start or its session has
   ended, provided no earlier message of the user's still waits for an answer.
 - **Moves.** An agent's reply may move its thread with an `anchor`, or detach it with a
   null one, so the move and the words explaining it are one event. A thread whose

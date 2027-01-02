@@ -4,6 +4,7 @@ import type { Locator } from "playwright/test";
 import type * as ControlName from "../../../dev/in_page/control_name.ts";
 import {
   boxOf,
+  cursorAt,
   expectCommentNotes,
   openPanelThread,
   writeField,
@@ -189,7 +190,11 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
           [r.left + Math.min(8, r.width / 2), r.top + Math.min(8, r.height / 2)],
           [r.left + r.width / 2, r.top + r.height / 2],
         ];
-        for (const [x, y] of spots) {
+        // Firefox tells the page of a pointer in whole pixels, so at a part of one the
+        // page and this test can read two elements.
+        for (const [x, y] of spots.map(
+          ([x, y]) => [Math.round(x), Math.round(y)] as const,
+        )) {
           let at: Element | null = document.elementFromPoint(x, y);
           for (
             let inner = at?.shadowRoot?.elementFromPoint(x, y);
@@ -246,18 +251,14 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
       const label = await controlName.call("named", target);
       const before = await renderAim.call("pageMarkup", page);
       await page.mouse.move(point[0], point[1]);
-      const resting = (await renderAim.call("cursorAt", page, point[0], point[1]))
-        .cursor;
+      const resting = await cursorAt(page, ...point);
       await page.keyboard.down("Alt");
       const promised = await aimedId(page);
-      const armed = await renderAim.call("cursorAt", page, point[0], point[1]);
-      const expected = armed.control
-        ? [resting, "default"]
-        : [promised ? "pointer" : "default"];
+      const armed = await cursorAt(page, ...point);
       expect(
-        expected,
-        `holding ⌥ over ${label} in ${name} promised ${String(promised)} and pointed a ${String(armed.cursor)} cursor at it`,
-      ).toContain(armed.cursor);
+        armed,
+        `holding ⌥ over ${label} in ${name} promised ${String(promised)} and pointed a ${armed} cursor at it`,
+      ).toBe(promised ? "pointer" : resting);
 
       const alreadyMarked = Boolean(
         promised &&

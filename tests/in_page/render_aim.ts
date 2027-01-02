@@ -18,7 +18,6 @@ import {
 } from "/runtime/check-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { upFrom } from "/runtime/lib/composed-tree.js";
 import { anchorLabel, readAtom, retainUserIntent } from "/runtime/leaf.js";
 import { quoteRange } from "../../dev/in_page/quotes.js";
 import { bringBack } from "./anchored_box.js";
@@ -43,27 +42,6 @@ export function chipTops(box: Element, by: number, frames: number) {
         .filter(([, top]) => top > foot && top < innerHeight - 120),
     );
   });
-}
-
-/** What the arm says about the next press at `x`, `y`, in the one property on screen
- *  before the box is read: the cursor of the deepest element there, where the aim
- *  stands its hand, and whether that element is in a control, which keeps a cursor of
- *  its own (annotations/page-geometry.ts). */
-export function cursorAt(
-  x: number,
-  y: number,
-): { cursor: string | null; control: boolean } {
-  let el = document.elementFromPoint(x, y);
-  for (
-    let inner = el?.shadowRoot?.elementFromPoint(x, y);
-    el && inner && inner !== el;
-  ) {
-    el = inner;
-    inner = el.shadowRoot?.elementFromPoint(x, y);
-  }
-  let control = false;
-  for (let at = el; at && !control; at = upFrom(at)) control = at.matches(WORKS);
-  return { cursor: el ? getComputedStyle(el).cursor : null, control };
 }
 
 /** The page as a press leaves it, against the layer over it, where an effect nobody

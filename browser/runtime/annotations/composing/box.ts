@@ -68,7 +68,7 @@ import {
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
-import { elementById, pageSelection } from "../../readings/passages.js";
+import { elementById, pageSelection, textNodesUnder } from "../../readings/passages.js";
 import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import { deriveEventId } from "../../shared/event-id.js";
 import {
@@ -400,6 +400,29 @@ export const targetAt = (get: AtomRead, anchor: Anchor | null) => {
   if (!found) return null;
   return anchor?.quote ? lightSeat(targetPlace(found)) : targetElement(found);
 };
+/** The undecided suggested change whose proposed words `anchor` quotes, and nothing around
+ *  them: a Suggest on them answers it, in the user's words. One on the words it would
+ *  strike stays a comment, since those aren't what the change says. CANDIDATE, not to
+ *  land. */
+const changeAt = (anchor: Anchor | null) => {
+  if (document.documentElement.dataset["lfCandidate"] === "none") return null;
+  const host = (anchor?.element ? elementById(anchor.element) : null)?.closest(
+    "lf-suggestion:not([data-lf-state])",
+  );
+  const slot = host && proposedSlot(host);
+  if (!slot || !anchor?.quote) return null;
+  const words = slotWords(slot);
+  const accept = Reflect.get(host, "accept") as (words: string) => void;
+  return words.includes(anchor.quote) ? { words, accept } : null;
+};
+const proposedSlot = (host: Element) =>
+  host.querySelector(":scope > lf-new") ?? host.querySelector(":scope > lf-old");
+const slotWords = (slot: Element) =>
+  textNodesUnder(slot)
+    .map(({ node, start, end }) => node.data.slice(start, end))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
 /** The row inside `target` the gesture that opened the box pointed at, where it stands. */
 export const pointIn = (get: AtomRead, target: Element | null) =>
   livePoint(target, get(box.atom).on?.point ?? null);
@@ -838,6 +861,13 @@ const make = Effect.gen(function* () {
     const draft = draftNow(get);
     if (!draft) return;
     const { anchor, revision, suggest, about } = structuredClone(draft);
+    const change = suggest && raw.trim() ? changeAt(anchor) : null;
+    if (change) {
+      shut();
+      clearDraft(anchoredCommentBoxCtx(anchor));
+      change.accept(change.words.replace(anchor!.quote!, () => raw.trim()));
+      return;
+    }
     const drawing = draft.drawing && sentDrawing(structuredClone(draft.drawing));
     const holds = alternate ? anchor?.element : null;
     const ctx = anchoredCommentBoxCtx(anchor);
@@ -907,6 +937,23 @@ const make = Effect.gen(function* () {
     if (!get(box.atom).on && from && (at === from || at === document.body))
       blurToReading(from);
   };
+
+  // Change, on a suggested change, opens the box on the words it proposes, to rewrite.
+  yield* registered(() => {
+    const begin = (event: Event) => {
+      const host = event.target as Element;
+      const slot = proposedSlot(host);
+      if (!slot) return;
+      const range = document.createRange();
+      range.selectNodeContents(slot);
+      const anchor = anchorForRange(range);
+      if (!anchor) return;
+      open(anchor);
+      if (!draftNow(get)?.suggest) toggleSuggest();
+    };
+    document.addEventListener("lf-say-it", begin);
+    return () => document.removeEventListener("lf-say-it", begin);
+  });
 
   return {
     shown,

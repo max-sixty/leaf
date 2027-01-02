@@ -38,11 +38,14 @@ import {
   Html,
   Mount,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Draft,
+  Focus,
   type WidgetComponent,
   type WidgetMeta,
   renderHost,
@@ -53,8 +56,10 @@ import {
   SourceNodes,
   UndoAction,
   widgetContract,
+  WidgetField,
   withKeys,
 } from "/runtime/leaf.js";
+import { offerAttributes } from "/runtime/lib/controls.js";
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
@@ -67,10 +72,17 @@ import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages
 import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
+/** CANDIDATE, not to land: which way to say it `?candidate=` turned on (prepaint.ts).
+ *  `box` is the comment box's Suggest alone, `button` adds Change, which opens that box,
+ *  and `place` has Change write in the text. */
+const sayingIt = (way: "box" | "button" | "place") =>
+  document.documentElement.dataset["lfCandidate"] === way;
+
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
 type Outcome = typeof OutcomeSchema.Type;
 // An answer: a decision, or the Undo that withdraws the one in force.
-const AnswerSchema = Schema.Literals(["accept", "reject", "undo"]);
+// `change` opens the place the user writes their own words in, which then accept it.
+const AnswerSchema = Schema.Literals(["accept", "reject", "change", "undo"]);
 type Answer = typeof AnswerSchema.Type;
 // The command an answer is, which its margin entry answers too.
 const commandOf = (answer: Answer) => `suggestion.${answer}`;
@@ -79,6 +91,7 @@ type TextSegment = ReturnType<typeof textNodesUnder>[number];
 const WORDS: Record<Answer, string> = {
   accept: "Accept",
   reject: "Reject",
+  change: "Change",
   undo: "Undo",
 };
 
@@ -86,7 +99,13 @@ const WORDS: Record<Answer, string> = {
 // the suggestion is undecided, else the Undo of the decision in force while it can be
 // withdrawn.
 const offeredFor = (outcome: Outcome | null, undoable: boolean): Answer[] =>
-  outcome ? (undoable ? ["undo"] : []) : ["accept", "reject"];
+  outcome
+    ? undoable
+      ? ["undo"]
+      : []
+    : sayingIt("button") || sayingIt("place")
+      ? ["accept", "reject", "change"]
+      : ["accept", "reject"];
 
 // A suggestion's `<lf-old>` or `<lf-new>` slot in its Source.
 const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
@@ -115,6 +134,20 @@ const changeSubject = (
   return before || after || id;
 };
 
+// The words the change proposes, which the user's own start from: the new ones, or the
+// ones a deletion would take away.
+const proposed = (children: readonly SourceNode[], get: AtomRead) => {
+  const slot = slotIn(children, "lf-new") ?? slotIn(children, "lf-old");
+  return slot ? inlineText(named(get, slot)) : "";
+};
+// The user's words with the spaces the proposed ones stand between, as ` quietly` has.
+const spaced = (children: readonly SourceNode[], words: string) => {
+  const slot = slotIn(children, "lf-new") ?? slotIn(children, "lf-old");
+  const [first, last] = [slot?.children[0], slot?.children.at(-1)];
+  const before = typeof first === "string" && /^\s/.test(first) ? " " : "";
+  const after = typeof last === "string" && /\s$/.test(last) ? " " : "";
+  return `${before}${words.trim()}${after}`;
+};
 const { props: suggestionProps, RecordAction } = widgetContract<LfSuggestion>();
 const SuggestionProps = Schema.Struct(suggestionProps);
 
@@ -123,9 +156,13 @@ const SuggestionProps = Schema.Struct(suggestionProps);
 const outcomeOf = (state: (typeof SuggestionProps.Type)["state"]): Outcome | null =>
   state?.decide?.detail.outcome ?? null;
 
-const FACE: Record<Outcome, Pick<EntryInput, "action" | "tone" | "rank">> = {
+const FACE: Record<
+  Exclude<Answer, "undo">,
+  Pick<EntryInput, "action" | "tone" | "rank">
+> = {
   accept: { action: "accept", tone: "positive", rank: "primary" },
   reject: { action: "reject", tone: "negative", rank: "secondary" },
+  change: { action: "edit", tone: "neutral", rank: "reading" },
 };
 
 // ---------- word-level emphasis ----------
@@ -261,7 +298,14 @@ function toRanges(
 // ---------- Component & Mount ----------
 
 const SuggestionMessage = UiSchema.TaggedEnum({
-  Decided: { outcome: OutcomeSchema, label: Schema.String },
+  // `wording` is what the user wrote in place of the proposal they accept.
+  Decided: {
+    outcome: OutcomeSchema,
+    label: Schema.String,
+    wording: Schema.optional(Schema.String),
+  },
+  Sent: {},
+  Began: { words: Schema.String },
   Undid: {},
   // A key asked for an answer, which the mount presses as its margin entry.
   Asked: { answer: AnswerSchema },
@@ -327,14 +371,22 @@ const SuggestionMount = Mount.makeStream(
 
         const focusKey = () => (current.outcome ? "undo" : "accept");
 
-        const triggerDecide = (outcome: Outcome) => {
+        const triggerDecide = (outcome: Outcome, wording?: string) => {
           if (current.outcome || !current.available) return false;
           // Clear any page selection inside the suggestion before moving or retiring its
           // words; otherwise reconciliation can reconstruct the range and reopen Comment.
           getSelection()?.removeAllRanges();
           decidedHere = true;
-          send(SuggestionMessage.Decided({ outcome, label: label() }));
+          send(SuggestionMessage.Decided({ outcome, label: label(), wording }));
           return true;
+        };
+        const beginChange = () => {
+          if (current.outcome || !current.available) return;
+          if (sayingIt("place"))
+            send(
+              SuggestionMessage.Began({ words: proposed(current.children, readAtom) }),
+            );
+          else host.dispatchEvent(new CustomEvent("lf-say-it", { bubbles: true }));
         };
 
         const triggerUndo = () => {
@@ -362,7 +414,7 @@ const SuggestionMount = Mount.makeStream(
             keys: current.keys.undo,
             showsKeys: current.showsKeys,
           });
-          const decisionEntry = (kind: Outcome): EntryInput => ({
+          const decisionEntry = (kind: Exclude<Answer, "undo">): EntryInput => ({
             key: kind,
             ...FACE[kind],
             label: WORDS[kind],
@@ -437,6 +489,7 @@ const SuggestionMount = Mount.makeStream(
         const press = (activation: string) => {
           if (activation === "accept" || activation === "reject")
             pendingFocus = triggerDecide(activation);
+          else if (activation === "change") beginChange();
           else if (activation === "undo") pendingFocus = triggerUndo();
         };
 
@@ -466,8 +519,11 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // "Accept all" (`features/question-view.ts`) accepts each suggestion by this.
-        Reflect.set(host, "accept", () => triggerDecide("accept"));
+        // "Accept all" (`features/question-view.ts`) accepts each suggestion by this, and
+        // the comment box's Suggest accepts one in the user's words.
+        Reflect.set(host, "accept", (wording?: string) =>
+          triggerDecide("accept", wording),
+        );
 
         ensureOffer();
         const drawn = Atom.make((get) => {
@@ -545,23 +601,55 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
+const draftOf = (id: string | undefined) => ({ id: id ?? "", verb: "decide" });
+const WritingCell = Renderer.ref<HTMLElement>("Suggestion.writing");
+
 export const Suggestion = Html.component({
   name: "Suggestion",
   props: SuggestionProps,
   model: Schema.Struct({ asked: Asked }),
   message: SuggestionMessage,
-  reads: { showsKeys: AdvertisesKeys },
+  reads: {
+    showsKeys: AdvertisesKeys,
+    unsent: { provider: Draft, select: (_model, props) => draftOf(props.id) },
+  },
 }).make({
   init: () => ({ asked: null }),
   update: {
-    Decided: ($, { outcome, label }) => {
+    Began: ($, { words }) =>
+      ($.reads.unsent ? $ : $.run(Draft.set(draftOf($.props.id), words))).run(
+        Focus.make({ ref: WritingCell, selector: "leaf-text", cause: "move" }),
+      ),
+    Sent: ($) => {
+      const state = $.props.state;
+      const words = $.reads.unsent?.text.trim();
+      if (!words || outcomeOf(state) || !state?.decide?.available) return $.model;
+      const attempt = $.reads.unsent?.attempt;
+      return $.run(
+        RecordAction.make({
+          verb: "decide",
+          detail: {
+            outcome: "accept",
+            wording: spaced($.props.children ?? [], words),
+          },
+          summary: `In your words: ${words}`,
+          ...(attempt && { attempt }),
+        }),
+      );
+    },
+    Decided: ($, { outcome, label, wording }) => {
       const state = $.props.state;
       if (outcomeOf(state) || !state?.decide?.available) return $.model;
       return $.run(
         RecordAction.make({
           verb: "decide",
-          detail: { outcome },
-          summary: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
+          detail: {
+            outcome,
+            ...(wording && { wording: spaced($.props.children ?? [], wording) }),
+          },
+          summary: wording
+            ? `In your words: ${wording}`
+            : `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
         }),
       );
     },
@@ -581,6 +669,20 @@ export const Suggestion = Html.component({
     const available = Boolean(decide?.available);
     const undoable = Boolean(decide?.undoable);
     const children = h.props.children ?? [];
+    const cut = slotIn(children, "lf-old");
+    const wording = state?.decide?.detail.wording;
+    const writing = sayingIt("place") && !decided && h.reads.unsent !== null;
+    // A slot's children with the user's words in place of its own: inside the one block
+    // it holds, such as a paragraph, where it holds one.
+    const reworded = (slot: SourceElement, words: string) => {
+      const standing = slot.children.filter(
+        (node) => typeof node !== "string" || node.trim(),
+      );
+      const [only] = standing;
+      return standing.length === 1 && only && typeof only !== "string"
+        ? renderSource(h, only, { children: [words] })
+        : words;
+    };
     const answers = offeredFor(outcome, undoable).map((answer) => ({
       id: commandOf(answer),
       title: WORDS[answer],
@@ -605,6 +707,7 @@ export const Suggestion = Html.component({
               keys: {
                 accept: keys.keys(commandOf("accept")),
                 reject: keys.keys(commandOf("reject")),
+                change: keys.keys(commandOf("change")),
                 undo: keys.keys(commandOf("undo")),
               },
               showsKeys: h.reads.showsKeys,
@@ -612,6 +715,12 @@ export const Suggestion = Html.component({
           )
           .children(
             children.map((node) => {
+              if (typeof node !== "string" && node.tag === "lf-new" && writing)
+                return renderSource(h, node, { children: [], attrs: { hidden: "" } });
+              if (typeof node !== "string" && node.tag === "lf-new" && wording)
+                return renderSource(h, node, {
+                  children: [reworded(node, wording)],
+                });
               if (
                 typeof node !== "string" &&
                 (node.tag === "lf-old" || node.tag === "lf-new")
@@ -627,6 +736,31 @@ export const Suggestion = Html.component({
               }
               return renderSource(h, node);
             }),
+            wording && cut && !slotIn(children, "lf-new")
+              ? h.el("lf-new").key("wording").children(reworded(cut, wording))
+              : null,
+            writing
+              ? h.span
+                  .key("writing")
+                  .ref(WritingCell)
+                  .attrs(offerAttributes("span", "lf-say-it"))
+                  .children(
+                    WidgetField(h, {
+                      key: "field",
+                      props: {
+                        widget: h.props.id ?? "",
+                        verb: "decide",
+                        name: "wording",
+                        label: "Your words",
+                        hint: "Your words…",
+                        sends: "use these words",
+                        refusesMedia: "Images can’t go in a change of words",
+                        busy: !available,
+                      },
+                      onEmit: { RequestedSend: () => SuggestionMessage.Sent() },
+                    }),
+                  )
+              : null,
           ),
       ),
     );

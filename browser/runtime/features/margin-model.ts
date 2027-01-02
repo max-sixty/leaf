@@ -169,7 +169,12 @@ type ProjectionOptions = {
   folded?: boolean;
 };
 
-const RESTING_MARGIN_ENTRY_BUDGET = 2;
+// CANDIDATE, not to land: ✓, ✗ and Change side by side, where three fit beside a line.
+const RESTING_MARGIN_ENTRY_BUDGET =
+  ["button", "place"].includes(document.documentElement.dataset["lfCandidate"] ?? "") &&
+  matchMedia("(min-width: 600px)").matches
+    ? 3
+    : 2;
 // The options toggle uses the shared kind face when folded; each face retains identity.
 const TOGGLE = Object.freeze({ action: "more", label: "More options" });
 const EXPANDED_MARGIN_ENTRY_BUDGET = 6;

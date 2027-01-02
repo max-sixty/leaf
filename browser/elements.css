@@ -328,6 +328,13 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   margin: 0;
 }
 
+/* CANDIDATE `place`: the field the user's own words are written in stands where the
+ * proposed ones did, and the sentence goes on under it. */
+.lf-say-it {
+  display: block;
+  margin-block: 4px;
+  text-indent: 0;
+}
 /* A pane is one task region: an optional header, one body element, an optional footer,
  * with no generated wrappers. It is whatever element declares `reading-role:
  * pane`, whose role the runtime paints on mount (`data-lf-reading-role`,

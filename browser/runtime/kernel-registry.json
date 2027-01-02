@@ -594,7 +594,7 @@
               }
             }
           },
-          "text": "The user decided a suggestion (`accept` keeps `lf-new`, `reject` keeps `lf-old`). The page already shows the outcome as plain prose, so leave the suggestion in the markup: Questions lists what they decided, with its Undo, only while it stands there."
+          "text": "The user decided a suggestion (`accept` keeps `lf-new`, or puts the user's own `detail.wording` in its place, and `reject` keeps `lf-old`). The page already shows the outcome as plain prose, so leave the suggestion in the markup: Questions lists what they decided, with its Undo, only while it stands there."
         },
         {
           "when": {

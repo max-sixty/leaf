@@ -6,6 +6,16 @@
 // (server/serving/delivery.ts, `composeDocument`).
 (() => {
   const root = document.documentElement;
+  // CANDIDATES for saying a suggested change your own way, for the maintainer to try and
+  // not to land: `?candidate=box`, `button` or `place` turns one on for this browser, and
+  // `?candidate=none` turns it off.
+  try {
+    const asked = new URLSearchParams(location.search).get("candidate");
+    if (asked !== null) localStorage.setItem("lf-candidate", asked);
+    root.dataset["lfCandidate"] = localStorage.getItem("lf-candidate") ?? "none";
+  } catch {
+    // A sandboxed sample has no storage, and shows today's design.
+  }
   const THEME_LINK = "[rel=stylesheet][data-lf-runtime]";
   // A document reports faults only until it departs. A navigation away aborts the
   // document's requests, and those failures are the navigation's, not the page's.

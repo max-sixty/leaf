@@ -607,6 +607,10 @@ export const rewrittenBodies = (
     if (spec.record?.kind === "body" && givesAnswer(event.detail)) {
       out.set(coordinate[1], [event.verb, String(event.detail["value"])]);
     }
+    // A change accepted in the user's own words says those.
+    if (event.meaning.state?.origin === SUGGESTION && event.detail["wording"]) {
+      out.set(coordinate[0], [event.verb, String(event.detail["wording"])]);
+    }
   }
   return out;
 };

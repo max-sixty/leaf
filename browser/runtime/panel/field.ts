@@ -15,6 +15,7 @@ import {
   onLocationChange,
   pressLed,
 } from "../dom/focus.js";
+import { heldInPress } from "../dom/press.js";
 import { PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
 import {
@@ -37,7 +38,7 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
-import { readPageControls, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
@@ -115,7 +116,7 @@ import { passingWords, readField, separated } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
-import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
+import { addressOf, leaveMode, pressesOf } from "./page-keys/touch-controls.js";
 import { ledStatusNodes } from "./panel-helpers.js";
 import { turns } from "../state/thread/model.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
@@ -251,6 +252,9 @@ function activeWalk(
 // Only a step can supply the folded icon's peek.
 export const fieldWalk = (get: AtomRead, read?: Parameters<typeof activeWalk>[1]) =>
   activeWalk(get, read) ?? restingWalk(get);
+// The field's words that follow where the user is wait for a press to end.
+const shownWalkAtom = heldInPress(Atom.make((get) => fieldWalk(get)));
+const targetHintAtom = heldInPress(Atom.make(targetCommentHint));
 
 // A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
@@ -561,20 +565,13 @@ export const createField = Effect.fnUntraced(function* (
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
   function modeClose(get: AtomRead): BoxPress | null {
-    const held = keyReading(get).reading.mode;
-    const exit = held
-      ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
-      : null;
-    if (!held || !exit) return null;
-    const reading = keyReading(get).reading;
-    const ends =
-      reading?.closes && reading.mode
-        ? sameAddress(reading.closes, reading.mode.exit)
-        : false;
+    const { closes, mode } = keyReading(get).reading;
+    if (!mode) return null;
+    const ends = closes && sameAddress(closes, mode.exit);
     return {
       word: actionName("close"),
       keys: ends ? ["Escape"] : [],
-      run: () => exit.press?.(null),
+      run: leaveMode,
       hint: true,
     };
   }
@@ -617,12 +614,14 @@ export const createField = Effect.fnUntraced(function* (
   // another (browser/AGENTS.md, "The page holds still under the user's aim"). A notice's
   // press needs no such hold: it comes and goes with its words, which say why the end
   // changed (transport/notifications.js, `showNotice`).
-  const pageOfferAtom = Atom.make((get): FieldPress | null =>
-    get(reloadOwedAtom) || latestOffered(get(versionsAtom))
-      ? OPEN_LATEST
-      : walkLeads(QUESTION_WALK, get)
-        ? NEXT_QUESTION
-        : null,
+  const pageOfferAtom = heldInPress(
+    Atom.make((get): FieldPress | null =>
+      get(reloadOwedAtom) || latestOffered(get(versionsAtom))
+        ? OPEN_LATEST
+        : walkLeads(QUESTION_WALK, get)
+          ? NEXT_QUESTION
+          : null,
+    ),
   );
   const heldOfferAtom = Atom.make((get): FieldPress | null => {
     if (!get(box.boxPointedAtom)) return get(pageOfferAtom);
@@ -662,7 +661,7 @@ export const createField = Effect.fnUntraced(function* (
   // opens the comment box on that target without moving focus off it first
   // (records/comment-field.js, `StandsWhereTheUserIs`).
   const targetCommentPress = (get: AtomRead): BoxPress | null => {
-    const word = targetCommentHint(get);
+    const word = get(targetHintAtom);
     if (!word) return null;
     return {
       word,
@@ -709,7 +708,7 @@ export const createField = Effect.fnUntraced(function* (
     // that joins or leaves on its own slides the words after them a pip's width, which
     // the user chose over pips after the words, where they would jump at each step as the
     // words before them changed length (`BoxHint`, records/field-frame.js).
-    const walk = fieldWalk(get);
+    const walk = get(shownWalkAtom);
     const pips = walk ? walkStops(walk) : null;
     const fault = fieldError(get);
     // An error about a draft the field says only while no box on screen holds the draft

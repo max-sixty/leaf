@@ -107,7 +107,6 @@ const OPEN_EVENTS = new Set([
   "lf-startup-fault",
   "lf-announce",
   "lf-error",
-  "lf-node-click",
 ]);
 
 // Calls that establish an Effect or Effect UI owner lifetime. Atom subscriptions

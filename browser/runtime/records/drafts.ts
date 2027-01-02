@@ -696,10 +696,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
 
       // Keeps an entry for each generation of `ctx` the server may not hold, oldest
       // first: messages sent and unanswered, then the draft's own. Removes this
-      // document's other entries for `ctx`. A page `going`, or one whose send has missed,
-      // also keeps saved words, in case a new store replaces the one that took them, and
-      // so does one that hasn't heard from that store, as leaf.page's published page,
-      // which a user comes back to as another visitor once their browser has quit.
+      // document's other entries for `ctx`. A page `going` or hidden, or one whose send
+      // has missed, also keeps saved words, in case a new store replaces the one that took
+      // them or a reload was served before they landed, and so does one that hasn't heard
+      // from that store, as leaf.page's published page, which a user comes back to as
+      // another visitor once their browser has quit.
       const keepUnsent = (ctx: string, going = false) =>
         Effect.gen(function* () {
           const copy = copyOf(ctx);
@@ -708,7 +709,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const records: DraftRecord[] = wroteOnFrom(ctx);
           const apart = new Set(records.map(({ attempt }) => attempt));
           const keepsSaved =
-            going || registry.get(missedAtom) || store !== applied.store;
+            going ||
+            document.visibilityState === "hidden" ||
+            registry.get(missedAtom) ||
+            store !== applied.store;
           if (pending || (keepsSaved && draftHoldsWork(ctx))) records.push(record);
           const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
           for (const [i, each] of records.entries()) {
@@ -923,7 +927,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A phone can end a hidden page with no `pagehide`.
       const onVisibilityChange = () => {
         if (config.offlineInteractive || document.visibilityState !== "hidden") return;
-        for (const ctx of registry.get(copies).keys()) runBeside(keepUnsent(ctx, true));
+        for (const ctx of registry.get(copies).keys()) runBeside(keepUnsent(ctx));
         save([], true);
       };
 

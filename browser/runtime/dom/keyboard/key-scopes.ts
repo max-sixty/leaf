@@ -27,7 +27,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { contents, nextPass, registered } from "../../lib/effect-helpers.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
@@ -129,28 +129,59 @@ const RowsMessage = UiSchema.TaggedEnum({
   HeardPress: { press: KeyPress },
 });
 const owners = objectIds();
+// Files `scope` for `owner`, and says whether another owner has filed one under its name.
+const file = (owner: number, scope: KeyScope) =>
+  registry.modify(filedUnder(scope.scope), (filed) => [
+    [...filed.keys()].some((other) => other !== owner),
+    new Map(filed).set(owner, scope),
+  ]);
 // Files an owner's scope until its next one, or until the owner goes. The scope is
 // taken back a microtask later, once the next one has replaced it, so an owner keeps
 // its order among the owners of its place, which `?` lists its commands in.
 const File = Command.make(
   "Keyboard.file",
-  { args: { owner: Schema.Number, scope: KeyScope }, mode: "switch" },
-  ({ owner, scope }) =>
-    registered(() => {
-      const under = filedUnder(scope.scope);
-      const release = registry.mount(under);
-      registry.update(under, (filed) => new Map(filed).set(owner, scope));
-      return () =>
-        queueMicrotask(() => {
-          registry.update(under, (filed) =>
-            filed.get(owner) === scope
-              ? new Map([...filed].filter(([one]) => one !== owner))
-              : filed,
+  {
+    args: { owner: Schema.Number, scope: KeyScope, sole: Schema.Boolean },
+    mode: "switch",
+  },
+  ({ owner, scope, sole }) =>
+    Effect.gen(function* () {
+      let shared = false;
+      yield* registered(() => {
+        const under = filedUnder(scope.scope);
+        const release = registry.mount(under);
+        shared = file(owner, scope);
+        return () =>
+          queueMicrotask(() => {
+            registry.update(under, (filed) =>
+              filed.get(owner) === scope
+                ? new Map([...filed].filter(([one]) => one !== owner))
+                : filed,
+            );
+            release();
+          });
+      });
+      if (sole && shared) {
+        // An owner this one replaces is gone by the next pass.
+        yield* nextPass;
+        if (file(owner, scope))
+          return yield* Effect.die(
+            new Error(
+              `leaf: two of its views draw keys titled ${JSON.stringify(scope.title)}, so a key pressed in one would run in both; pass each \`withKeys\` a \`key\` of its own, such as its row's id`,
+            ),
           );
-          release();
-        });
-    }).pipe(Effect.andThen(Effect.never), Effect.scoped),
+      }
+      return yield* Effect.never;
+    }).pipe(Effect.scoped),
 );
+
+const filing = (
+  owner: number,
+  {
+    scope,
+    sole = false,
+  }: { readonly scope: KeyScope; readonly sole?: boolean | undefined },
+) => ({ owner, scope: checkedScope(scope), sole });
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of
  *  one. It draws nothing.
@@ -159,7 +190,11 @@ const File = Command.make(
  *  each value: one that can't be read fails this reporter alone. */
 export const KeyScopeRows = Component.define({
   name: "KeyScopeRows",
-  props: Schema.Struct({ scope: KeyScope }),
+  props: Schema.Struct({
+    scope: KeyScope,
+    // No other owner files under the scope's name, and one that does fails this one.
+    sole: Schema.optional(Schema.Boolean),
+  }),
   // The owner's number, under which it files its scope.
   model: Schema.Number,
   message: RowsMessage,
@@ -174,12 +209,11 @@ export const KeyScopeRows = Component.define({
 }).logic({
   init: ($) => {
     const owner = owners({});
-    return $.set(owner).run(File.make({ owner, scope: checkedScope($.props.scope) }));
+    return $.set(owner).run(File.make(filing(owner, $.props)));
   },
   onPropsChange: () => RowsMessage.Rescoped(),
   update: {
-    Rescoped: ($) =>
-      $.run(File.make({ owner: $.model, scope: checkedScope($.props.scope) })),
+    Rescoped: ($) => $.run(File.make(filing($.model, $.props))),
     HeardPress: ($, { press }) => {
       const row = pressedRow(press.to, [$.props.scope]);
       return row

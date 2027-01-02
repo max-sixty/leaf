@@ -620,47 +620,37 @@ export function parkedPages(
   );
 }
 
-function pageMatches(page: FleetPage, needle: string): boolean {
-  return (
-    page.title.toLowerCase().includes(needle) ||
-    (page.session_name ?? "").toLowerCase().includes(needle) ||
-    page.repo.toLowerCase().includes(needle) ||
-    page.worktree.toLowerCase().includes(needle) ||
-    page.agent.toLowerCase().includes(needle) ||
-    page.standing?.text.toLowerCase().includes(needle) ||
-    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
-    page.unread_threads.some((thread) =>
-      (thread.title ?? "").toLowerCase().includes(needle),
-    )
-  );
-}
+/** What a filter finds an entry by: what Fleet holds of it, its row's second line and the
+ *  agent's reason included. */
+const entryText = (entry: RailEntry, order: AgentOrder): string =>
+  [
+    entry.title,
+    entry.standing.text,
+    order[entry.key]?.why,
+    ...entry.pages.flatMap((page) => [
+      ...[page.title, page.session_name, page.repo, page.worktree, page.agent],
+      page.standing?.text,
+      ...[...page.questions, ...page.unread_threads].map(({ title }) => title),
+    ]),
+  ].join("\n");
 
-/** The entries a filter's words match, in their title, how they stand or any of their
- *  pages. */
-function filterEntries(
-  entries: readonly RailEntry[],
-  query: string,
-): readonly RailEntry[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return entries;
-  return entries.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(needle) ||
-      entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)),
-  );
-}
+const requestText = ({ title, line }: FleetRequest) => `${title}\n${line ?? ""}`;
 
-function filterRequests(
-  requests: readonly FleetRequest[],
-  query: string,
-): readonly FleetRequest[] {
-  const needle = query.trim().toLowerCase();
-  return requests.filter(
-    ({ title, line }) =>
-      title.toLowerCase().includes(needle) ||
-      (line ?? "").toLowerCase().includes(needle),
-  );
+const sessionText = (session: FleetSession) =>
+  [session.name, sessionPlace(session), session.cwd].join("\n");
+
+/** Says which of `texts`, all that a filter searches, hold the most of its words, in any
+ *  order. A word of one or two letters counts only where no longer one is typed. */
+function filterOf(query: string, texts: readonly string[]) {
+  const typed = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const long = typed.filter((word) => !/^[a-z]{1,2}$/.test(word));
+  const words = long.length > 0 ? long : typed;
+  const held = (text: string) => {
+    const searched = text.toLowerCase();
+    return words.filter((word) => searched.includes(word)).length;
+  };
+  const most = Math.max(Math.min(words.length, 1), ...texts.map(held));
+  return (text: string) => held(text) >= most;
 }
 
 /** Each unparked entry's slot: a new entry joins the end of its group, and an existing
@@ -802,10 +792,21 @@ export function buildRailSections(
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterEntries(entries, options.search);
-  const requests = filterRequests(options.requests, options.search).filter((request) =>
+  const textOf = (entry: RailEntry) => entryText(entry, options.agentOrder);
+  const joining = options.requests.filter((request) =>
     requestJoins(request, heldRequests),
   );
+  const pageless = sessionsWithoutPage(options.sessions, [
+    options.agent,
+    ...entries.map((entry) => entry.session),
+  ]);
+  const matches = filterOf(options.search, [
+    ...entries.map(textOf),
+    ...joining.map(requestText),
+    ...pageless.map(sessionText),
+  ]);
+  const filtered = entries.filter((entry) => matches(textOf(entry)));
+  const requests = joining.filter((request) => matches(requestText(request)));
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
   const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
@@ -927,11 +928,7 @@ export function buildRailSections(
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
   });
-  const unpaged = sessionsWithoutPage(
-    options.sessions,
-    [options.agent, ...entries.map((entry) => entry.session)],
-    options.search,
-  );
+  const unpaged = pageless.filter((session) => matches(sessionText(session)));
   add("sessions", "Sessions without a page", {
     sessions: unpaged,
     fold: { toggle: "sessions", count: unpaged.length },
@@ -956,24 +953,14 @@ export const sessionKey = ({
 
 /** The running sessions but those `holding` a page, the Fleet page or one Fleet lists,
  *  as each page's listing names its session (`claim_session`), in the order
- *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
- *  the session's name, where it runs or its directory. Each harness lists its sessions
- *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
- *  beside one that never opened a page. */
-function sessionsWithoutPage(
+ *  `fleet-sessions` gives them. Each harness lists its sessions apart from any Leaf, so
+ *  this shows a session whose page Fleet's Leaf can't read beside one that never opened a
+ *  page. */
+const sessionsWithoutPage = (
   sessions: readonly FleetSession[],
   holding: readonly (string | null)[],
-  search = "",
-): readonly FleetSession[] {
-  const needle = search.trim().toLowerCase();
-  return sessions.filter(
-    (session) =>
-      !holding.includes(session.session) &&
-      [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
-        text.toLowerCase().includes(needle),
-      ),
-  );
-}
+): readonly FleetSession[] =>
+  sessions.filter((session) => !holding.includes(session.session));
 
 /** The rows an entry draws, by the key each row's press goes by: a session of several
  *  pages draws its own row, by its key, over a row for each page; a one-page entry draws

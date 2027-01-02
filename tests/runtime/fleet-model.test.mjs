@@ -765,6 +765,13 @@ test("a new row places at once; another move waits while the move is held", () =
     sections(next, held.order, {}, "page one").map((s) => [s.id, keys(s)]),
     [["needs_attention", ["a"]]],
   );
+  // Its words match in any order, in the agent's reason too, and the rows that hold the
+  // most of them stand.
+  const reason = { c: { why: "Umlaut fix merged" } };
+  assert.deepEqual(
+    sections(next, held.order, reason, "page merged the umlaut").map((s) => keys(s)),
+    [["c"]],
+  );
 
   // `a` is held above its band, which its row draws muted; `b` waits below its own.
   const row = (key) => entries.find((entry) => entry.key === key);

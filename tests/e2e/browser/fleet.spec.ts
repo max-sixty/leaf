@@ -280,6 +280,16 @@ test.describe("the sidebar's line of controls", () => {
     await find.click();
     await expect(field).toHaveCount(0);
     await expect(rows).toHaveCount(12);
+
+    // Ask Fleet stays in view below more matches than the list has room for.
+    await page.setViewportSize({ width: 1440, height: 320 });
+    await find.click();
+    await page.keyboard.type("box");
+    await expect(rows).toHaveCount(12);
+    await expect(rows.last()).not.toBeInViewport();
+    await expect(page.getByRole("button", { name: "Ask Fleet “box”" })).toBeInViewport({
+      ratio: 1,
+    });
   });
 
   test(

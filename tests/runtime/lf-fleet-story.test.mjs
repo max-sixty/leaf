@@ -1905,6 +1905,28 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
 
+test("a search ends in a row that asks Fleet's chat with the words typed", () => {
+  const props = fleetProps();
+  sceneTest(Fleet, props, (s) => {
+    setupFleetScene(s, { pages: fleetPages(rawPage("a".repeat(32), "Cut the film")) });
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
+    const search = HtmlLocator.role("searchbox", { name: "Find a page" });
+    const rows = Locator.className("lf-fleet-row");
+
+    s.type(search, "film");
+    s.expect(rows).toHaveCount(2);
+    s.type(search, "no such words ");
+    s.expect(Locator.text("Nothing matches.")).toExist();
+    s.click(HtmlLocator.role("button", { name: "Ask Fleet “no such words”" }));
+    s.resolve(Focus, Component.noop);
+    s.expectExact(
+      ThreadAction.make({ action: { kind: "start", text: "no such words" } }),
+    ).resolve(ThreadAction, Component.noop);
+    ackMounts(s);
+  });
+});
+
 test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition invariants", () => {
   const p1 = "a".repeat(32);
   const p2 = "b".repeat(32);

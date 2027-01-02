@@ -135,7 +135,7 @@ where a package answers with the browser's own call instead.
 | Whether a box is at its scroll end                                                                         | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                          |
 | The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `shared/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`           |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                                    | `dom/geometry.js` `scrolledBox`                                                           |
-| What printing changes: which boxes open, what shrinks to fit, and which grounds print                      | `dom/printing.js`                                                                         |
+| What printing changes: which boxes open, what shrinks to fit, and which grounds print                      | `dom/printing.js`, by what `dom/paper-marks.js` finds                                     |
 | When a box's scroll ends and whether the browser or Leaf's write moves it                                  | `dom/arrivals.js` `watchScrollEnds`, `browserScrolls` (_lint_)                            |
 | When the page shows Leaf's own scroll write, boxes anchored to what it moved included                      | `dom/arrivals.js` `scrollDrawn`                                                           |
 | Whether the reader's input has set a box scrolling                                                         | `dom/arrivals.js` `readerScrolls`                                                         |

@@ -106,13 +106,12 @@
        legend's swatch or a tint that says which rows are free. So the page prints the
        colors it is drawn in, on the sheet's own ground. A browser prints a page that has
        both schemes in its light one, and code takes that one too (tokens.css, at
-       --lf-code-scheme). dom/printing.js finds the large dark grounds, a dark
+       --lf-code-scheme). dom/paper-marks.js finds the large dark grounds, a dark
        page's among them: there the browser saves ink as it always did, which also
        darkens light words, while the marks that stand on one are kept. */
     :root {
       --lf-code-scheme: initial !important;
     }
-    body,
     [data-lf-ground-on-paper="kept"] {
       print-color-adjust: exact;
     }
@@ -124,10 +123,11 @@
     }
 
     /* Paper can't scroll, so a box that scrolls shows all it holds: every marked scroll
-       surface, and each box of the author's that dom/printing.js finds scrolling as
-       printing starts. What it holds wraps to the sheet first. What is wider still
-       shrinks in its own box, by the scale that module measures, and the page's other
-       words keep their size. A browser that can't be measured shrinks the whole page. */
+       surface, and each box of the author's that dom/paper-marks.js finds scrolling.
+       What it holds wraps to the sheet first. What is wider still takes the room its
+       box has and shrinks there, by the scale dom/printing.js measures, and the page's
+       other words keep their size. Where no script measures it, the browser shrinks the
+       whole page. */
     .lf-scroll,
     [data-lf-scroll],
     [data-lf-scrolls],
@@ -145,10 +145,13 @@
     @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
       /* A browser shrinks the page for what overflows as it first lays out the sheet, so
          a box holds its width in until it is measured. */
-      [data-lf-opens-on-paper="held"] {
+      [data-lf-opens-on-paper="held"]:not([data-lf-scale-on-paper]) {
         overflow-x: clip !important;
       }
-      [data-lf-scale-on-paper] {
+      [data-lf-scale-on-paper]:not([data-lf-scale-on-paper=""]) {
+        inline-size: auto !important;
+        min-inline-size: 0 !important;
+        max-inline-size: none !important;
         zoom: attr(data-lf-scale-on-paper type(<number>)) !important;
       }
     }

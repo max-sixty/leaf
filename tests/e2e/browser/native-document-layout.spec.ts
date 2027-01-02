@@ -727,9 +727,20 @@ test(
         "Paper",
         `<table id="table"><thead><tr>${cells("th")}</tr></thead><tbody><tr>${cells("td")}</tr></tbody></table>
       <div style="display:grid;grid-template-columns:200px 200px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:900px;text-align:end"><span>The far end</span></p></div><p>Beside</p></div>
-      <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>`,
+      <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>
+      <div id="narrow" style="overflow-x:auto;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>`,
       ),
     );
+    // A print dialog opens once and lays the page out for each setting tried in it: the
+    // first `beforeprint` and the last `afterprint` are all the page hears of it.
+    await page.addInitScript(() => {
+      Object.assign(window, { dialog: "" });
+      for (const name of ["beforeprint", "afterprint"])
+        addEventListener(name, (event) => {
+          if ("dialog" in window && window.dialog === name)
+            event.stopImmediatePropagation();
+        });
+    });
     await openPage(page, served.url);
     const author = await page.locator("#across").getAttribute("style");
 
@@ -744,7 +755,7 @@ test(
     await expect(page.locator("#down")).toHaveCSS("height", "60px");
     const scrolled = () =>
       page.evaluate(() =>
-        ["#table", "#across", "#down"].map((selector) => {
+        ["#table", "#across", "#down", "#narrow"].map((selector) => {
           const { scrollLeft, scrollTop } = document.querySelector(selector)!;
           return [scrollLeft, scrollTop];
         }),
@@ -753,6 +764,7 @@ test(
       document.querySelector("#table")!.scrollLeft = 150;
       document.querySelector("#across")!.scrollLeft = 180;
       document.querySelector("#down")!.scrollTop = 20;
+      document.querySelector("#narrow")!.scrollLeft = 90;
     });
     const reading = await scrolled();
     expect(reading.every(([x, y]) => x! + y! >= 20)).toBe(true);
@@ -761,26 +773,43 @@ test(
     // What the sheet shows is read in its own layout, which the query's change brings: how
     // wide it is, where a browser shrinking the whole page lays out a wider one, and how
     // far the last words of the two wide boxes stand past the room they have.
-    const printed = page.evaluate(
-      () =>
-        new Promise<{ sheet: number; past: number[] }>((done) => {
-          const right = (selector: string) =>
-            document.querySelector(selector)!.getBoundingClientRect().right;
-          const read = () =>
-            done({
-              sheet: document.documentElement.clientWidth,
-              past: [
-                right("#table td:last-child") - document.documentElement.clientWidth,
-                right("#across span") - right("#across"),
-              ],
-            });
-          matchMedia("print").addEventListener("change", read, { once: true });
-        }),
-    );
-    await page.pdf({ width: "800px", height: "1000px" });
-    const { sheet, past } = await printed;
-    expect(sheet).toBe(800);
-    expect(Math.max(...past)).toBeLessThanOrEqual(1);
+    const print = async (width: number, silenced: string) => {
+      await page.evaluate((dialog) => Object.assign(window, { dialog }), silenced);
+      const printed = page.evaluate(
+        () =>
+          new Promise<{ sheet: number; past: number[]; down: number; zoom: string }>(
+            (done) => {
+              const right = (selector: string) =>
+                document.querySelector(selector)!.getBoundingClientRect().right;
+              const read = () =>
+                done({
+                  sheet: document.documentElement.clientWidth,
+                  past: [
+                    right("#table td:last-child") -
+                      document.documentElement.clientWidth,
+                    right("#across span") - right("#across"),
+                    right("#narrow span") - right("#narrow"),
+                  ],
+                  down: document.querySelector("#down")!.clientHeight,
+                  zoom: getComputedStyle(document.querySelector("#narrow")!).zoom,
+                });
+              matchMedia("print").addEventListener("change", read, { once: true });
+            },
+          ),
+      );
+      await page.pdf({ width: `${width}px`, height: "1000px" });
+      const { sheet, past, down, zoom } = await printed;
+      expect(sheet).toBe(width);
+      expect(Math.max(...past)).toBeLessThanOrEqual(1);
+      expect(down).toBeGreaterThan(60);
+      return Number(zoom);
+    };
+    const portrait = await print(600, "afterprint");
+    const landscape = await print(800, "beforeprint");
+    // The narrow box takes the sheet's room, and is measured for each sheet.
+    expect(portrait).toBeGreaterThan(0.5);
+    expect(landscape).toBeGreaterThan(portrait);
+    await expect(page.locator("[data-lf-opens-on-paper]")).toHaveCount(0);
     await expect(page.locator("#across")).toHaveAttribute("style", author!);
     await expect.poll(scrolled).toEqual(reading);
   },

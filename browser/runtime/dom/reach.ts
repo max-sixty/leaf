@@ -50,7 +50,7 @@ import { setAttrIfChanged } from "../lib/dom-diff.js";
 // by accident. Their CSS owns overflow, including changes at breakpoints; the shared rule
 // contains positioned descendants. A view's reading region wears the mark with the
 // region's name (readings/reading-regions.js).
-export const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
+const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
 
 type Surface = {
   /** Whether a mark holds the box. */

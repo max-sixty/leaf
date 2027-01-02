@@ -1,0 +1,51 @@
+/* What a page's markup doesn't say of how it prints: which of the author's boxes scroll,
+   and which grounds would flood the sheet with ink. Neither depends on the sheet, so a
+   page marks them as printing starts (dom/printing.js) and an export writes them into its
+   copy, which runs no script (`server/pages/static-export.js`).
+
+   A page prints its colors (state.css, "A browser leaves grounds"), apart from a dark
+   page's ground and a dark panel's: one that is or holds prose, where a bar, a chip or a
+   heading cell is a mark. Their ink is saved and the browser darkens their words, while
+   the marks on them keep their colors. */
+import { TEXT_BOX } from "./control-selectors.js";
+import { userScrollport } from "../shared/scroll-range.js";
+import { groundOf } from "../base/color-scheme.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { isAuthoredNode } from "../base/ui-marks.js";
+
+const { scrollSurface, scrolls } = PAGE_PAINT_ATTRIBUTE;
+/** The boxes that carry a scroll mark, which the stylesheet opens by itself. */
+export const MARKED = `.lf-scroll, [${scrollSurface}], [${scrolls}]`;
+const PROSE = ":is(h1, h2, h3, h4, h5, h6, p, li, dd, pre)";
+const PANEL = `${PROSE}, :has(${PROSE})`;
+
+/** The author's boxes that scroll and carry no scroll mark. */
+export const unmarkedScrollers = () =>
+  [...document.body.querySelectorAll(`:not(${TEXT_BOX}, ${MARKED})`)].filter((el) => {
+    const { overflowX, overflowY } = getComputedStyle(el);
+    return (
+      (userScrollport(overflowX) || userScrollport(overflowY)) && isAuthoredNode(el)
+    );
+  });
+
+/** The grounds whose ink is saved, and the marks whose color is kept. */
+export function grounds() {
+  const { documentElement: root, body } = document;
+  const judged = new Map<string, ReturnType<typeof groundOf>>();
+  const ground = (el: Element) => {
+    const color = getComputedStyle(el).backgroundColor;
+    if (!judged.has(color)) judged.set(color, groundOf(color));
+    return judged.get(color);
+  };
+  const marks = new Map<Element, "saved" | "kept">();
+  // A page that states no ground stands on the browser's, which its words say the color of.
+  const words = groundOf(getComputedStyle(body).color);
+  const sheet = ground(body) ?? ground(root) ?? (words === "light" ? "dark" : "light");
+  marks.set(body, sheet === "dark" ? "saved" : "kept");
+  for (const el of body.querySelectorAll("*")) {
+    const reads = ground(el);
+    if (reads && isAuthoredNode(el))
+      marks.set(el, reads === "dark" && el.matches(PANEL) ? "saved" : "kept");
+  }
+  return marks;
+}

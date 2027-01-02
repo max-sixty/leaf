@@ -623,7 +623,7 @@ test(
     <header id="pair-b-h">Candidate with a much longer metadata line that wraps across several rows inside a narrow pane</header>
     <div id="pair-b-b" style="height:120px">Tall body</div>
   </section>
-  <section hidden><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div></section>
+  <section class="pane" hidden><header>Dropped</header><div>Body</div></section>
 </div>
 <fieldset id="choices" class="lf-compare">
   <legend>Timing</legend>

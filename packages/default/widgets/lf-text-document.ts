@@ -1647,7 +1647,7 @@ export const TextDocument = Html.component({
       .key("view")
       .class("lf-text-document-view")
       .attr("data-lf-gen", "1")
-      .attr("hidden", drawn === undefined ? "" : undefined)
+      .attr("data-lf-undrawn", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
       .children(
         h.figcaption.children(

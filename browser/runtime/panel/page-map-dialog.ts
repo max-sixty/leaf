@@ -744,7 +744,9 @@ const groupView = (
   h.div
     .key(group.key)
     .ref(GroupRef.at(group.key))
-    .class("lf-page-map-group lf-rows-group")
+    .class(
+      shows(group, query) ? "lf-page-map-group lf-rows-group" : "lf-page-map-group",
+    )
     .attr("data-lf-map-group", group.key)
     .attr("hidden", shows(group, query) ? undefined : "")
     .attr(

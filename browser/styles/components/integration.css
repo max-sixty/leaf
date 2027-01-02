@@ -78,7 +78,7 @@
    (`0px` on fine pointers, where `--lf-target-min - --lf-mark-size` is 4px),
    balancing the outer marks against the wider gap and keeping their `::after`
    reaches inside the host's edge inset. */
-.lf-mark-bar:has(> :nth-child(2 of :not([hidden]))) {
+.lf-mark-bar:has(> .lf-mark-action ~ .lf-mark-action) {
   padding-inline-start: max(
     0px,
     (var(--lf-target-min) - var(--lf-mark-size) - 4px) / 2

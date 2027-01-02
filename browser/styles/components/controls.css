@@ -2064,20 +2064,20 @@ img[data-lf-media-zoom] {
 }
 /* A joined run: a toolbar whose marks join into one control declares `data-lf-joined`
    (control-faces.js). Each mark is square where it meets the next and stands its ring one
-   band inside its edge, and the first and last mark shown take the toolbar's rounding
-   inside its hairline. The toolbar clips nothing itself, since a finger's reach
-   (surfaces.css) stands outside its box. A mark it hides (`hidden`), or a word standing
-   before them, as a draft's refused save, is no end of the run, and the last mark is the
-   last shown, whatever stands after it, as its open tooltip's box does. */
+   band inside its edge, and the first and last mark take the toolbar's rounding inside
+   its hairline. The toolbar clips nothing itself, since a finger's reach
+   (surfaces.css) stands outside its box. The last mark
+   is the last of the marks, whatever stands after it, as its open tooltip's box does. A
+   toolbar that hides its first mark says which takes its place, as a draft's does. */
 [data-lf-joined] > .lf-mark-action {
   border-radius: 0;
   outline-offset: var(--lf-focus-ring-inset);
 }
-[data-lf-joined] > .lf-mark-action:nth-child(1 of :not([hidden])) {
+[data-lf-joined] > .lf-mark-action:nth-child(1 of .lf-mark-action) {
   border-start-start-radius: var(--lf-r-in);
   border-end-start-radius: var(--lf-r-in);
 }
-[data-lf-joined] > .lf-mark-action:nth-last-child(1 of .lf-mark-action:not([hidden])) {
+[data-lf-joined] > .lf-mark-action:nth-last-child(1 of .lf-mark-action) {
   border-start-end-radius: var(--lf-r-in);
   border-end-end-radius: var(--lf-r-in);
 }
@@ -3075,8 +3075,9 @@ img[data-lf-media-zoom] {
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 /* A band keeps one gap on both sides, so a group of one row reads as centered between its
-   bands. The first band shown meets the list's top, unless the line that stands in the
-   rows' place (`.lf-rows-empty`) is above it. A folded band leaves the gap to the band
+   bands. The first band meets the list's top, unless the line that stands in the rows'
+   place (`.lf-rows-empty`) is above it, so a list that hides a group takes this class
+   off it. A folded band leaves the gap to the band
    after it, or, where it ends the list, takes up the padding its scroller keeps there
    (`--lf-rows-foot`, as `--lf-rows-bleed` at the sides), so it meets the surface's bottom
    edge as it does the others.
@@ -3085,7 +3086,7 @@ img[data-lf-media-zoom] {
    the one being read then changes the style of no box holding the row being read, where a
    changed margin suppresses the anchoring that holds that row in place. So a list's own
    sheet says how far its bands reach, and leaves the gaps to these rules. */
-.lf-rows-group:nth-child(1 of :is(.lf-rows-empty, .lf-rows-group):not([hidden], :empty))
+.lf-rows-group:nth-child(1 of :is(.lf-rows-empty, .lf-rows-group):not(:empty))
   > .lf-rows-head:first-child {
   margin-block-start: 0;
 }

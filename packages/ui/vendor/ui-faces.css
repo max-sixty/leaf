@@ -613,22 +613,19 @@ th[scope="row"] {
    `--lf-names-focus`). Two-column tables (name and value) have only one sibling column
    to scroll past and stay unpinned so their first column is never capped at 35cqi and
    squeezed to a narrow strip on phones.
-   Every row's first cell asks the table whether its rows open with names, and
-   Chromium reads a `:has(> …)` afresh for each one that asks, so asked alone, the
-   exact question made a table's style grow with the square of its rows. It keeps a
-   `:has()` whose argument starts with a descendant combinator for the restyle, so the
-   rule asks that first, which a table without named rows fails once, and only then the
-   exact question, which keeps a table nested in a cell read for itself. An `@scope`
-   rooted on the table would also answer once, but a scope's root names a class, id or
-   attribute, never a type alone (`css-has-typed-subject`). The nested rules name
-   their cells' types in a `:where()` for the same lint. The fade asks the table whether
-   focus is in it by a style query on the container the table names, so a focus move
-   elsewhere on the page restyles none of the table
+   The table alone asks whether its rows open with names, and its cells read the answer
+   as a property (`--lf-row-names`), which a table nested in a cell states for itself. Asked
+   by each row's first cell, as `table:has(…) > * > tr > :first-child`, the question made
+   the work grow with the square of the rows: in Chromium at each restyle, and in Firefox
+   as rows come and go. The fade asks by another property whether focus is in the table,
+   so a focus move elsewhere on the page restyles none of it
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
    `css-no-has-focus` in `server/source/css-lint.ts` says why). */
-table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
-    > * > tr > th[scope="row"]:first-child ~ :where(th, td):nth-child(3)
-  ) {
+table {
+  --lf-row-names: 0;
+}
+table:has(> * > tr > th[scope="row"]:first-child ~ :where(th, td):nth-child(3)) {
+  --lf-row-names: 1;
   isolation: isolate;
   --lf-more-fade-start: 0px;
   --lf-names-clear-to: right;
@@ -639,24 +636,26 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
   &:focus-within {
     --lf-names-focus: 1;
   }
-  /* Pin the row-name column above positioned scrolling cells inside the table's own
-     stacking context so its z-index stays local. Cap non-spanning first cells below half
-     the scrollport so a long unbroken identifier wraps instead of covering the other
-     columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
-  & > * > tr > :where(th, td):first-child {
+}
+/* Pin the row-name column above positioned scrolling cells inside the table's own
+   stacking context so its z-index stays local. Cap non-spanning first cells below half
+   the scrollport so a long unbroken identifier wraps instead of covering the other
+   columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
+@container style(--lf-row-names: 1) {
+  table > * > tr > :where(th, td):first-child {
     position: sticky;
     inset-inline-start: 0;
     z-index: 1;
   }
-  & > * > tr > :where(th, td):first-child:not([colspan]) {
+  table > * > tr > :where(th, td):first-child:not([colspan]) {
     max-inline-size: var(--lf-row-names-max, min(var(--lf-wide) / 2, 35cqi));
   }
-  &[data-lf-more-before] > * > tr > :where(th, td):first-child {
+  table[data-lf-more-before] > * > tr > :where(th, td):first-child {
     background: var(--lf-surface);
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
-      &[data-lf-more-before]
+      table[data-lf-more-before]
         > *
         > tr
         > :where(th, td):first-child:not([colspan])::after {

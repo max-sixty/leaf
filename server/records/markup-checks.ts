@@ -193,6 +193,37 @@ export const inertAllocationAdvice = (
     ];
   });
 
+/**
+ * A box told to follow its end that holds one element and nothing else, where that
+ * element's tag scrolls in a box of its own from its start, as a log in `lf-text-document`
+ * does: the inner box stays on its oldest lines, and the outer one has nothing to follow.
+ */
+export const nestedEndAdvice = (
+  document: SourceDocument,
+  registry: ComposedRegistry,
+): Array<CheckFinding> => {
+  const scrollable = registry.$marks.scrollable.authored!;
+  return [...htmlElements(document.tree)].flatMap((box) => {
+    const boxAttrs = elementAttrs(box);
+    if (boxAttrs[scrollable] !== "end") return [];
+    const [inner, ...others] = box.childNodes.filter(
+      (node) => isHtmlElement(node) || (isHtmlText(node) && node.value.trim()),
+    );
+    if (!inner || others.length > 0 || !isHtmlElement(inner)) return [];
+    const attrs = elementAttrs(inner);
+    const bound =
+      attrs[scrollable] ?? elementDeclaration(registry, inner.tagName)?.scrollable;
+    if (bound !== "start") return [];
+    return [
+      makeCheckFinding("end-around-start", elementAt(box.tagName, boxAttrs.id), {
+        line: document.positionOf(box).line,
+        attr: scrollable,
+        inner: elementAt(inner.tagName, attrs.id),
+      }),
+    ];
+  });
+};
+
 const LITERAL_TEXT_TAGS: ReadonlySet<string> = new Set([
   "code",
   "pre",

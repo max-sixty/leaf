@@ -835,6 +835,12 @@ const CHECK_TEMPLATES = {
         ? "the element takes no width of its own, so put it on the block inside that needs the room"
         : "only a block inside body, other than main, takes it, so put it on the block that needs it"),
   ),
+  "end-around-start": defineTemplate(
+    (at, v: { readonly line: number; readonly attr: string; readonly inner: string }) =>
+      `${bearing(at, v.attr, v.line, jsonValue("end"))} follows nothing: ${v.inner} inside ` +
+      `it scrolls in a box of its own, which stays at its first lines. Put ` +
+      `${v.attr}="end" on ${v.inner} instead and take it off ${at}`,
+  ),
   "literal-markdown": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,

@@ -268,6 +268,7 @@ export const OptionItem = <Msg>(
     face,
     collapsed,
     filteredOut,
+    filterEdge,
   }: {
     keys: WidgetKeys;
     pick: (id: string) => Msg;
@@ -278,6 +279,7 @@ export const OptionItem = <Msg>(
     face: Face;
     collapsed: boolean;
     filteredOut: boolean;
+    filterEdge: string | undefined;
   },
 ) => {
   const { id, node } = option;
@@ -287,6 +289,7 @@ export const OptionItem = <Msg>(
     selected: face.checked || face.kept ? "" : undefined,
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
+    "data-lf-filter-edge": filterEdge,
     "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [

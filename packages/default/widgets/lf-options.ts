@@ -589,6 +589,7 @@ const pickInWords = (
 interface DrawnOption {
   readonly option: OptionEntry;
   readonly filteredOut: boolean;
+  readonly filterEdge: string | undefined;
   readonly face: Face;
 }
 
@@ -782,6 +783,14 @@ export const Options = Html.component({
     const canChoose = available(state);
     // The one answer a question keeps as it is asked again waits to be confirmed.
     const confirms = asking && !multiple;
+    // Which ends of the list a filter leaves the author's options at (options.css).
+    const shown =
+      visibleKeys && options.filter(({ node }) => visibleKeys.has(node.key));
+    const followed = offered || own.length > 0 || removed.length > 0;
+    const edgeOf = (option: OptionEntry) =>
+      [option === shown?.[0] && "start", option === shown?.at(-1) && !followed && "end"]
+        .filter(Boolean)
+        .join(" ") || undefined;
     const drawnOptions: DrawnOption[] = options.map((option, index) => {
       const kept = confirms && picked.has(option.id);
       const checked = picked.has(option.id) && !kept;
@@ -789,6 +798,7 @@ export const Options = Html.component({
       return {
         option,
         filteredOut: visibleKeys !== null && !visibleKeys.has(option.node.key),
+        filterEdge: edgeOf(option),
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
@@ -806,6 +816,7 @@ export const Options = Html.component({
     return renderHost(h, (root) =>
       root
         .ref(OptionsRoot)
+        .attr("data-lf-filter-empty", shown?.length === 0 ? "" : undefined)
         .onMount(
           ShowChoice({
             onPage: props.surface === "page",

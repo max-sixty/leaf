@@ -285,7 +285,8 @@
    *
    * A subgrid spans a fixed number of rows, so `--lf-compare-rows` counts the most
    * element children any item has, from 2 to 6 (CSS can't count text, so the registry has
-   * authors wrap it). The count reaches the items through a property and a style query,
+   * authors wrap it). A hidden item or row counts too, as its neighbors' matching rows do.
+   * The count reaches the items through a property and a style query,
    * because an item can be any element and `css-has-typed-subject` refuses a `:has()`
    * ahead of an untyped subject. Seven or more in any item set it to 0 and every item
    * keeps its normal flow, since a subgrid piles surplus children into its last row.
@@ -309,38 +310,59 @@
     min-inline-size: 0;
   }
   .lf-compare:has(
-    > :not(legend, [hidden], [data-lf-gen])
-      > :nth-child(2 of :not(template, [hidden], [data-lf-gen]))
+    > :not(legend, [data-lf-gen])
+      > :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
   ) {
     --lf-compare-rows: 2;
   }
   .lf-compare:has(
-    > :not(legend, [hidden], [data-lf-gen])
-      > :nth-child(3 of :not(template, [hidden], [data-lf-gen]))
+    > :not(legend, [data-lf-gen])
+      > :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
   ) {
     --lf-compare-rows: 3;
   }
   .lf-compare:has(
-    > :not(legend, [hidden], [data-lf-gen])
-      > :nth-child(4 of :not(template, [hidden], [data-lf-gen]))
+    > :not(legend, [data-lf-gen])
+      > :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
   ) {
     --lf-compare-rows: 4;
   }
   .lf-compare:has(
-    > :not(legend, [hidden], [data-lf-gen])
-      > :nth-child(5 of :not(template, [hidden], [data-lf-gen]))
+    > :not(legend, [data-lf-gen])
+      > :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
   ) {
     --lf-compare-rows: 5;
   }
   .lf-compare:has(
-    > :not(legend, [hidden], [data-lf-gen])
-      > :nth-child(6 of :not(template, [hidden], [data-lf-gen]))
+    > :not(legend, [data-lf-gen])
+      > :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
   ) {
     --lf-compare-rows: 6;
   }
   .lf-compare:has(
-    > :not(legend, [hidden], [data-lf-gen])
-      > :nth-child(7 of :not(template, [hidden], [data-lf-gen]))
+    > :not(legend, [data-lf-gen])
+      > :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
+      ~ :not(template, [data-lf-gen])
   ) {
     --lf-compare-rows: 0;
   }

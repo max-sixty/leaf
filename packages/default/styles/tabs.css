@@ -557,11 +557,8 @@ lf-tabs[data-lf-views] > lf-tab {
             flex-direction: column;
           }
         }
-        &
-          > lf-tab:not([hidden])
-          > :nth-child(1 of :not(script, style, template)):nth-last-child(
-            1 of :not(script, style, template)
-          ) {
+        /* The one block of a tab that passes the height on, which the query asks. */
+        & > lf-tab:not([hidden]) > :not(script, style, template) {
           flex: 1 1 0;
           margin-block: 0;
         }

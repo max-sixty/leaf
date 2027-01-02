@@ -849,6 +849,21 @@ Playwright's WebKit 2413 on January 2, 2027. Recheck on a plain page with 8,000 
 `innerHTML` on one of them with and without
 `x-tabs[flow="page"] { & > x-tab:has(> :nth-child(1 of :not(b))) { &:not([hidden]) { display: flex } } }`.
 
+### A rule that ranks rows by an attribute in WebKit
+
+As an attribute changes, WebKit looks again at every sibling, or the whole page, for a rule
+that names it in `:nth-child(n of S)`, before a `~`, or in a `:has()` of an element other
+than the one the rule draws. The rule need match nothing on the page. So where a filter
+hid each of 2,000 rows, rules that named `[hidden]` in those places held Safari for 15
+seconds. Ask for a class, or an attribute that doesn't change as rows do, and where only
+the shown ones count, have the view that hides them mark the one that matters
+(`data-lf-filter-edge`, `packages/default/widgets/lf-options.ts`). `:has(> x:not([hidden]))`
+on the element the rule draws is quick. Firefox has the same cost as rows come and go
+where a cell's rule asks its table by `:has()`, so the table writes the answer as a property
+(`browser/styles/components/prose-face.css`, `--lf-row-names`). Recheck: on a plain page of
+2,000 table rows with `.x:has(> :nth-child(2 of :not([hidden]))) { color: red }`, set
+`hidden` on each row; 2.3 seconds in WebKit 27.2, 0.03 without the rule.
+
 ### A focused field inside `:has()` in WebKit
 
 When focus moves into a shadow tree, WebKit doesn't look again at a rule that finds the

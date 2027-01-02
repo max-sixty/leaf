@@ -126,24 +126,20 @@
   .lf-margin-cluster[data-lf-place="pin"] > .lf-margin-options {
     gap: 0;
   }
+  /* At the row's end, its last entry's reach takes the place of the focus ring's room. */
+  .lf-margin-cluster[data-lf-place="pin"] {
+    --lf-pin-reach-room: calc((var(--lf-target-min) - 26px) / 2);
+    padding-right: max(0px, var(--lf-focus-ring-room) - var(--lf-pin-reach-room));
+  }
   .lf-margin-cluster[data-lf-place="pin"] .lf-margin-entry {
     --lf-margin-entry: 26px;
     position: relative;
-    --lf-pin-reach-room: calc((var(--lf-target-min) - var(--lf-margin-entry)) / 2);
     margin: var(--lf-pin-reach-room);
     min-width: var(--lf-margin-entry);
     min-height: var(--lf-margin-entry);
     &::after {
       content: "";
     }
-  }
-  /* At the row's end, its focus-ring padding already reserves part of the reach. */
-  .lf-margin-cluster[data-lf-place="pin"]
-    > .lf-margin-entry:nth-last-child(1 of :not([hidden])),
-  .lf-margin-cluster[data-lf-place="pin"]
-    > .lf-margin-options:nth-last-child(1 of :not([hidden]))
-    > .lf-margin-entry:nth-last-child(1 of :not([hidden])) {
-    margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
   }
 }
 /* Margin rows stand where the page leaves room for them, measured beside `main` by the

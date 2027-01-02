@@ -94,6 +94,7 @@ import {
   authoredAllocationErrors,
   fragmentStyleErrors,
   inertAllocationAdvice,
+  nestedEndAdvice,
   invokerErrors,
   markupFindings,
   messageScriptBodies,
@@ -170,6 +171,7 @@ const pageErrors = (
   errors.push(...invokerErrors(document, document.ids));
   errors.push(...suggestionErrors(document.lfElements));
   errors.push(...inertAllocationAdvice(document, registry));
+  errors.push(...nestedEndAdvice(document, registry));
 
   const holders = threadStructure(events).holders;
   const taken = [...document.ids].filter((id) => holders.has(id)).sort();

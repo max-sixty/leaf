@@ -861,11 +861,11 @@ lf-playground[controls="rail"] {
           var(--lf-playground-first-head) + var(--lf-playground-first-name)
         );
       }
-      &:has(> fieldset:nth-child(1 of :not([type="hidden"])) > legend) {
+      &:has(> fieldset:not(:not([type="hidden"]) ~ fieldset) > legend) {
         --lf-playground-first-head: var(--lf-playground-head);
       }
       &:has(
-        > fieldset:nth-child(1 of :not([type="hidden"]))
+        > fieldset:not(:not([type="hidden"]) ~ fieldset)
           > legend
           ~ label
           > input[type="radio"]
@@ -873,7 +873,7 @@ lf-playground[controls="rail"] {
         --lf-playground-first-head: 0px;
       }
       &:has(
-        > :is(fieldset, label):nth-child(1 of :not([type="hidden"]))
+        > :is(fieldset, label):not(:not([type="hidden"]) ~ :is(fieldset, label))
           :is(
             fieldset fieldset > legend,
             legend ~ label > input[type="radio"],

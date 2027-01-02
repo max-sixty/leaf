@@ -210,6 +210,12 @@ lf-draft > pre {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
   }
+  /* Save stands first while it shows, as Edit does before it (controls.css, "A joined
+     run"). */
+  .lf-draft-tools > [data-lf-draft-action="save"] {
+    border-start-start-radius: var(--lf-r-in);
+    border-end-start-radius: var(--lf-r-in);
+  }
   .lf-draft-saved {
     display: grid;
     place-items: center;

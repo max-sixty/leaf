@@ -142,8 +142,8 @@ lf-option {
 }
 
 /* Options that are names alone are a list, each sharing an edge with the next, and the
- * field under them is its last line. A filter hides some, so the ends are the first
- * and last that show. */
+ * field under them is its last line. A filter hides some, so the widget names the option
+ * left at either end (`data-lf-filter-edge`), or says that none is left. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
   --lf-option-pad: max(8px, (var(--lf-target-min) - 1lh) / 2 - 1px);
   &:not([settled], :has(> [part~="done"])) {
@@ -156,20 +156,15 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option + :is(lf-option, [part~="write"]) {
     margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
   }
-  &
-    > :is(lf-option, [part~="write"]):nth-child(
-      1 of lf-option:not([data-lf-filter-hidden]),
-      [part~="write"]
-    ) {
+  & > :is(lf-option, [part~="write"]):nth-child(1 of lf-option, [part~="write"]),
+  & > lf-option[data-lf-filter-edge~="start"],
+  &[data-lf-filter-empty] > :nth-child(1 of lf-option[data-lf-gen], [part~="write"]) {
     margin-block-start: 0;
     border-start-start-radius: var(--lf-r);
     border-start-end-radius: var(--lf-r);
   }
-  &
-    > :is(lf-option, [part~="write"]):nth-last-child(
-      1 of lf-option:not([data-lf-filter-hidden]),
-      [part~="write"]
-    ) {
+  & > :is(lf-option, [part~="write"]):nth-last-child(1 of lf-option, [part~="write"]),
+  & > lf-option[data-lf-filter-edge~="end"] {
     border-end-start-radius: var(--lf-r);
     border-end-end-radius: var(--lf-r);
   }

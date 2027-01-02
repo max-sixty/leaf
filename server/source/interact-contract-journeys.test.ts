@@ -159,6 +159,28 @@ describe("Authored markup journeys", () => {
       }),
     ));
 
+  it("names a log that stands alone inside a box told to follow its end", () =>
+    J.withJourneyPage("leaf-log-box-", (c) =>
+      Effect.gen(function* () {
+        const log = (id: string, attrs = "") =>
+          `<lf-text-document id="${id}" label="log"${attrs}><pre>one</pre></lf-text-document>`;
+        const res = yield* c.chk(
+          J.inMain(
+            `<div id="oldest" data-scrollable="end">${log("a")}</div>` +
+              `<div id="follows" data-scrollable="end">${log("b", ' data-scrollable="end"')}</div>` +
+              `<div id="feed" data-scrollable="end"><p>Said.</p>${log("c")}</div>` +
+              log("d", ' data-scrollable="end"'),
+          ),
+        );
+        expect(res.status).toBe(0);
+        expect(
+          J.found(res.findings, "end-around-start").map(
+            (f) => `${f.at}|${f.values["inner"]}|${f.severity}`,
+          ),
+        ).toEqual(["<div id=oldest>|<lf-text-document id=a>|warning"]);
+      }),
+    ));
+
   it("refuses an id the log already gives an event in both page markup and a message", () =>
     J.withJourneyPage("leaf-evid-", (c) =>
       Effect.gen(function* () {

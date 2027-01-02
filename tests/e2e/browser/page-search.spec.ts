@@ -133,7 +133,7 @@ test(
     const served = await serve(
       leafPage(
         "Folded",
-        "<p>A needle.</p><details><summary>More</summary><p id=\"p1\">A folded needle.</p></details>",
+        '<p>A needle.</p><details><summary>More</summary><p id="p1">A folded needle.</p></details>',
       ),
     );
     await openPage(page, served.url);

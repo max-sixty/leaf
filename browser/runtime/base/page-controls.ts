@@ -7,7 +7,8 @@
  * `data-lf-command`), another command whose keys the row shows instead where those keys
  * run (`keysOf`), as Comment on the page shows `c`, which comments on the page when
  * nothing nearer takes it, whether it is `offered` now, whether its news is `urgent` (the
- * words that say so, or null), whether it is `disabled`, and the `press` that runs it,
+ * words that say so, or null), whether it is `disabled`, whether the menu `stays` open
+ * over its press, as it does for a setting its label shows, and the `press` that runs it,
  * given the place the presentation held when the user opened it (records/history.js,
  * `readPlace`) and the key that pressed the row, as Enter in the menu's search does, or
  * null. A row that is a view of the panel's own, such as Threads, has no press: the panel
@@ -46,6 +47,7 @@ type PageControl = {
   offered?: PageControlField<boolean>;
   urgent?: PageControlField<string | null>;
   disabled?: PageControlField<boolean>;
+  stays?: PageControlField<boolean>;
   exit?: boolean;
   action?: PageControlField<string>;
   press?: (held: SavedPosition | null, binding?: string | null) => unknown;
@@ -89,6 +91,7 @@ export function readPageControls(
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,
         disabled: Boolean(read(row.disabled, get)),
+        stays: Boolean(read(row.stays, get)),
         press: row.press ?? null,
       }),
     );

@@ -907,13 +907,6 @@ export class MarginOverlay extends Context.Service<
         lastOpener = openerNow(readAtom);
       };
 
-      function unfoldOpenThreadOwner(entry: Entry, carry: boolean) {
-        // A newer gesture than the reactions' press, as a close is (`setOptionsOpen`).
-        if (openOwner() === MARGIN_REACTIONS) putAwayReactions(false);
-        optionsOpen.set(entry.key);
-        if (carry) postLanding(entry.key, "thread");
-      }
-
       // The trace round the target of the row under the pointer, else the one the user is
       // in, else the card's, with the change a Change entry there outlines. It marks
       // `surface` where the entry names one, as an entry about a part of a picture names
@@ -1796,18 +1789,13 @@ export class MarginOverlay extends Context.Service<
               if (!faces) return { state: "unavailable", changed: false };
               const { id, shown } = hangsFrom(entry, faces, accompanies);
               const withheld = rowWithheld(entry);
-              // An option the closed options hold is drawn; one past their budget isn't.
-              const drawn =
-                shown ||
-                faces.cluster.options.visible.some(
-                  (item) => item.kind === "reading" && readingId(item.choice) === id,
-                );
-              if (accompanies ? !shown && !withheld : !drawn)
-                return { state: "unavailable", changed: false };
-              if (!shown && !withheld && openKey() !== entry.key && faces.moreShown)
-                return { state: "needs-unfold", changed: false };
-              const changed = lastOpener?.entry !== entry.key || lastOpener.id !== id;
-              return { state: "ready", changed };
+              if (id === null) return { state: "unavailable", changed: false };
+              const folded =
+                !shown && !withheld && openKey() !== entry.key && faces.moreShown;
+              // A control the options fold away is drawn again as they open.
+              const changed =
+                folded || lastOpener?.entry !== entry.key || lastOpener.id !== id;
+              return { state: folded ? "folded" : "ready", changed };
             };
             const liveTarget = prevTarget?.isConnected ? prevTarget : null;
             let postBatch: (() => void) | null = null;
@@ -1856,15 +1844,17 @@ export class MarginOverlay extends Context.Service<
                       ? closePreview("page", { from: liveTarget ?? undefined })
                       : card.close();
                   return;
-                // The cluster folded over the card's thread opens to show it, carrying a user
-                // who stood on the card's entry to the thread's own.
-                case "unfold":
-                  postBatch = () =>
-                    unfoldOpenThreadOwner(decision.entry, decision.transferOpenerFocus);
-                  return;
                 case "stay":
-                case "advance":
+                case "advance": {
+                  const { entryKey, disclosed } = decision.intent;
                   card.setIntent(decision.intent, decision.landing === "card");
+                  // The options folded over the card's thread open to show it.
+                  if (disclosed && openKey() !== entryKey)
+                    setOptionsOpen(
+                      nextInventory.find(({ key }) => key === entryKey) ?? null,
+                      true,
+                      { preservePreview: true },
+                    );
                   postBatch = () => {
                     if (decision.moved)
                       retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
@@ -1881,6 +1871,7 @@ export class MarginOverlay extends Context.Service<
                     }
                   };
                   return;
+                }
               }
             });
             if (postBatch) (postBatch as () => void)();

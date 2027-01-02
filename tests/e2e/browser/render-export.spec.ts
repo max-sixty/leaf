@@ -803,6 +803,12 @@ test("an export without scripts holds every file its navigator opened", async ({
   await expect(page.getByRole("treeitem", { name: "file69.py" })).toHaveCount(1);
   for (const name of [names[0]!, names[1]!, names[59]!])
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
+  // The drawing window never comes near the last file, which keeps its syntax colors.
+  await expect(
+    page
+      .locator('[data-lf-highlight~="lf-syntax-syn-string"]')
+      .filter({ hasText: names[59]! }),
+  ).toHaveCount(1);
 });
 
 test("an export without scripts rings nothing the page put the user on", async ({

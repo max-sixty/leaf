@@ -30,6 +30,7 @@ import { withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
+  startNearWork,
   tryPlaywright,
   waitUntilReady,
 } from "../render/probes";
@@ -160,6 +161,8 @@ const drawStatic = Effect.fn("exporting.drawStatic")(
     );
     yield* tryPlaywright(() => page.goto(`${DRAWING_ORIGIN}/`, { waitUntil: "load" }));
     yield* ready;
+    // What a widget starts once its reader scrolls near, such as a diff's syntax colors.
+    yield* startNearWork(page, null, { fixedServer: true });
     while (
       (yield* tryPlaywright(() => page.evaluate(() => __leafStaticExport.unfold()))) > 0
     ) {

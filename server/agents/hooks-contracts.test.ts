@@ -1655,6 +1655,17 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
                 "The user is waiting on the page for your answer, whatever you were stopped " +
                 "doing in the terminal. The user wrote “which ships first?”",
             ]);
+
+            // Stopped again before it takes the comment, it waits for the user's next.
+            for (const turn of ["again", "and again"]) {
+              yield* Sessions.use((s) => s.promptTurn("s-srv", turn));
+              yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+              yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
+            }
+            assert.lengthOf(nudged, 1);
+            yield* say(page, "and the docs?");
+            yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
+            assert.lengthOf(nudged, 2);
           }).pipe(
             inSession(stateHome, {
               session: "s-srv",

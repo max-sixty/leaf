@@ -1292,7 +1292,7 @@ test("the reference lists the options of the group the user is in and no other's
   // A keyless label row keeps its keycap.
   await expect(
     reference.locator('[role=option][data-lf-command="aim.comment"] kbd'),
-  ).toHaveText(/^(⌥|Alt) click$/);
+  ).toHaveText(/^(⌥|Alt\+)click$/);
   await page.keyboard.press("Escape");
 });
 

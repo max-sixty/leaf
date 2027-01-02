@@ -1212,6 +1212,81 @@ test("a tally pressed from the keyboard moves on one question a press", async ({
   }
 });
 
+const PAGE_TALLY = (next: string) =>
+  ["first", "second", "third"]
+    .map(
+      (key) =>
+        `<lf-group id="${key}-decision" label="Pick the ${key}"><h2 id="${key}-h">Pick the ${key}</h2>` +
+        `<lf-options id="${key}"><lf-option id="${key}-a">Alpha</lf-option><lf-option id="${key}-b">Beta</lf-option></lf-options></lf-group>`,
+    )
+    .reduce(
+      (body, group) => body + group,
+      `<h1>Queue</h1><p><lf-tally id="left"${next}></lf-tally></p>`,
+    );
+
+test(
+  "a tally with no region counts the whole page, threads included, to its last answer",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const thread = "d5000001";
+    const served = await serve(leafPage("A tallied page", PAGE_TALLY("")), {
+      events: [
+        userComment("And dessert?", undefined, { id: thread }),
+        {
+          id: `${thread}-q`,
+          kind: "reply",
+          author: "agent",
+          agent: "Agent",
+          parent: thread,
+          responds: thread,
+          revision: 1,
+          text: 'Which?\n\n<lf-options id="dessert"><lf-option id="dessert-a">Cake</lf-option><lf-option id="dessert-b">Fruit</lf-option></lf-options>',
+        },
+      ],
+    });
+    await openPage(page, served.url);
+    const count = page.locator("#left .lf-tally-count");
+    await expect(count).toHaveText("4 left to answer");
+    for (const key of ["first", "second", "third"])
+      await page.locator(`#${key}-a .lf-pick`).click();
+    await expect(count).toHaveText("1 left to answer");
+    await page.keyboard.press("q");
+    await page.locator("#dessert-a .lf-pick").click();
+    await expect(count).toHaveText("All 4 answered");
+  },
+);
+
+test(
+  "a tally inside what it counts goes on from the last question",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    for (const counts of ["", ' for="whole"']) {
+      const served = await serve(
+        leafPage(
+          "A tallied page",
+          `<section id="whole">${PAGE_TALLY(`${counts} next`)}</section>`,
+        ),
+      );
+      await openPage(page, served.url);
+      for (const key of ["first", "second", "third", "first"]) {
+        await tabToNext(page);
+        await page.keyboard.press("Enter");
+        await expect(page.locator(`#${key}-decision`)).toBeFocused();
+      }
+      for (const key of ["second", "third", "first"]) {
+        await clickMiddle(page, nextButton(page));
+        await expect(page.locator(`#${key}-decision`)).toBeFocused();
+      }
+      // Two presses with nothing between them are two questions.
+      const box = (await nextButton(page).boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+        clickCount: 2,
+      });
+      await expect(page.locator("#third-decision")).toBeFocused();
+    }
+  },
+);
+
 test("a tally's widening count leaves Next question in place", async ({
   page,
   serve,

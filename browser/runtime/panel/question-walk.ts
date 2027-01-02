@@ -17,9 +17,9 @@
    for a mouse's press, and for `q` or a finger on the message that asks, where a card's
    Show lands too, since Reply stands beside it.
 
-   A walk can also keep to one region of the page, as a tally's Next question does
-   (`nextWithin`). Pressed from outside the region, it goes on from the seat the user last
-   went to there, else from what they see of the region.
+   A widget's own Next question steps the walk too, or as much of it as one region of the
+   page holds (`nextQuestion`). Pressed from outside that region, or from the widget
+   itself, it goes on from the seat the user last went to there, else from what they see.
 
    Experimental: change this freely. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
@@ -33,7 +33,7 @@ import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { drawnWidget } from "../readings/references.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { readingBlock } from "../readings/reading-place.js";
+import { pageReadingBlock, readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import {
   placeOf,
@@ -255,7 +255,9 @@ export const pageNavigationLayer = Layer.effect(
         }),
     });
     const questions = arriving(QUESTION_WALK);
+    // A control's press steps these, and no key goes on with them.
     const within = weakFamily((region: Element) => arriving(walkOver(region)));
+    const pressed = arriving({ ...QUESTION_WALK, keys: [] });
 
     // A question that waits says where it stands in the walk only where the user is then
     // on its own stop: one Questions doesn't hold can stand inside a stop that waits. One
@@ -279,17 +281,20 @@ export const pageNavigationLayer = Layer.effect(
       return arrived;
     }
 
-    /** Steps to the next question waiting on the user inside `region`. */
-    function nextWithin(region: Element) {
-      const inRegion = within(region);
-      const step = (from: WalkOrigin | { stop: string }) =>
-        walks.step(inRegion, 1, from);
+    function nextQuestion(region: Element | null, from: WidgetIdentity) {
+      const walk = region ? within(region) : pressed;
+      const step = (from: WalkOrigin | { stop: string }) => walks.step(walk, 1, from);
       const here = walkOrigin();
       const on = here.kind === "current-location" || here.kind === "enter";
-      if (on && isWithin(here.place, region)) return step(here);
-      if (last && readAtom(inRegion.seats!).some(({ key }) => key === last))
+      const widget = drawnWidget(from);
+      const onWidget = widget && isWithin(here.node, widget);
+      if (on && !onWidget && (!region || isWithin(here.place, region)))
+        return step(here);
+      if (last && readAtom(walk.seats!).some(({ key }) => key === last))
         return step({ stop: last });
-      const reading = readingBlock(readingRegionFor(region) ?? null, region);
+      const reading = region
+        ? readingBlock(readingRegionFor(region) ?? null, region)
+        : pageReadingBlock();
       return step(reading ? { node: reading, place: reading, kind: "view" } : here);
     }
 
@@ -297,7 +302,7 @@ export const pageNavigationLayer = Layer.effect(
       navigateToDatum: travel.navigateToDatum,
       restoreSelection: travel.restoreSelection,
       goTo,
-      nextWithin,
+      nextQuestion,
       questions,
     });
   }),

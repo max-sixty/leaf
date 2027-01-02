@@ -41,7 +41,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` |
 | **Step** | A task or question under a goal | `steps` |
 | **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” |
-| **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” |
+| **Tally** | How many questions, on the page or in a region, each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` |
 
 ## Work status and the agent's line

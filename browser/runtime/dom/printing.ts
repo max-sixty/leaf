@@ -29,6 +29,7 @@ import { registered } from "../lib/effect-helpers.js";
 import { paper } from "../lib/paper.js";
 import { syncAttrMap } from "../shared/dom-diff.js";
 import { userScrollport } from "../shared/scroll-range.js";
+import { setScroll } from "./arrivals.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { SCROLL_SURFACE } from "./reach.js";
 import { queryAllUnder } from "./shadow.js";
@@ -103,18 +104,17 @@ export const printingLayer = Layer.effectDiscard(
       markScale(new Map());
       markGround(new Map());
       // Chromium multiplies a box's scroll offset as its zoom changes back.
-      for (const { el, left, top } of opened)
-        if (el.scrollLeft !== left || el.scrollTop !== top)
-          el.scrollTo({ left, top, behavior: "instant" });
+      for (const { el, left, top } of opened) setScroll(el, { left, top });
     };
     const change = () => {
       if (!paper.matches) {
         close();
         opened = [];
+        ink = "";
         return;
       }
       // Chromium prints a page drawn dark for the user's preference in its light scheme.
-      if (opened.length && ink !== pageInk()) markGround(grounds());
+      if (ink && ink !== pageInk()) markGround(grounds());
       // A box whose contents now fit needs no more, so the innermost come first.
       const scales = new Map<Element, string>();
       for (const { el } of opened.toReversed()) {

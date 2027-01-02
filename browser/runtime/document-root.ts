@@ -469,7 +469,8 @@ const TitleWrites = (waiting: number, title: string) =>
           let printing = false;
           const hear = () => {
             if (printing || document.title === shown) return;
-            const written = scriptsTitle(waiting, labelWords(document.title));
+            const words = labelWords(document.title);
+            const written = words === title ? title : scriptsTitle(waiting, words);
             if (written === title) document.title = shown;
             else
               Queue.offerUnsafe(

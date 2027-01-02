@@ -144,7 +144,8 @@ import {
   scrollToEnd,
 } from "../dom/scrolling.js";
 import { runtimeAtoms } from "../state/context.js";
-import type { SourceIndex } from "../state/page-source.js";
+import { readPageSourceIndex } from "../state/widget-output.js";
+import { sourceHolds, type SourceIndex } from "../state/page-source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
 import { pageRange } from "../dom/native-selection.js";
@@ -1006,8 +1007,9 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
 /** What a revision folded of the words a place names, for its caller to open: the element
  *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
  *  page shows them, where nothing can open them or its widget's data holds them no more,
- *  where opening them would switch a view switcher that `before`, the source the revision
- *  replaced, has by the same `id`, and for a page left at its top. */
+ *  where opening them would switch the user from a view they can stay on, in a view
+ *  switcher that `before`, the source the revision replaced, has by the same `id`, and for
+ *  a page left at its top. */
 export function foldedPassage(view: ReadingPlace, before: SourceIndex) {
   if (!view.quote || view.start) return null;
   if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
@@ -1017,8 +1019,11 @@ export function foldedPassage(view: ReadingPlace, before: SourceIndex) {
   const holder = words ? renderedParent(words.node) : elementOf(view);
   for (let box = holder; box; box = renderedParent(box)) {
     const switcher = closings(box).includes("view") && viewHolder(box);
-    if (switcher && viewChildren(before.byId.get(switcher.id)?.children).length)
-      return null;
+    if (!switcher) continue;
+    const stood = viewChildren(before.byId.get(switcher.id)?.children);
+    const theirs = stood.find((member) => sourceHolds(before, member, view.element));
+    const gone = theirs && !readPageSourceIndex(readAtom).byId.has(theirs.attrs.id!);
+    if (stood.length && !gone) return null;
   }
   if (words) return closedOver(words.node) && { words: holder };
   const widget = awaitsDrawing(anchor, at) && holder;

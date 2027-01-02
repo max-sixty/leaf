@@ -135,6 +135,10 @@ const MOVED_TO_CLOSED_TAB = MOVED_PASSAGE_PAGE.replace(MOVED_WORDS, "").replace(
   '<p id="other-words">Other words.</p>',
   `<p>Other words.</p>${MOVED_WORDS}`,
 );
+const MOVED_AS_TABS_ARE_RENAMED = MOVED_TO_CLOSED_TAB.replaceAll(
+  "view-open",
+  "view-next",
+).replaceAll("view-closed", "view-earlier");
 const MOVED_TO_CLOSED_FOLD = MOVED_PASSAGE_PAGE.replace(
   MOVED_WORDS,
   `<details><summary>Earlier</summary>${MOVED_WORDS}</details>`,
@@ -785,12 +789,13 @@ test("a card open across a revision opens where its passage stands", async ({
 }) => {
   const drawn = MOVED_PASSAGE_PAGE.replace("Other words.", "Revised words.");
   // A revision opens a fold, or tabs it adds, round its card's passage. It leaves the user
-  // on their tab of tabs they had, and a reload opens nothing.
+  // on their tab of tabs they had while that tab stands, and a reload opens nothing.
   for (const [installation, passage, revision, stays] of [
     ["in-place", "drawn", drawn, true],
     ["in-place", "in-a-closed-fold", MOVED_TO_CLOSED_FOLD, true],
     ["in-place", "in-new-tabs", MOVED_TO_NEW_TABS, true],
     ["in-place", "in-a-closed-tab", MOVED_TO_CLOSED_TAB, false],
+    ["in-place", "in-renamed-tabs", MOVED_AS_TABS_ARE_RENAMED, true],
     ["fresh", "drawn", drawn, true],
     ["fresh", "in-a-closed-tab", MOVED_TO_CLOSED_TAB, false],
   ] as const) {

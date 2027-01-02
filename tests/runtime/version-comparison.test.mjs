@@ -307,9 +307,9 @@ test("changesSince unwraps the body source template past commented and scripted 
       ),
     );
   try {
-    assert.equal(await countChanges(), 0);
+    assert.equal((await countChanges()).length, 0);
     bodyWord = "changed body";
-    assert.equal(await countChanges(), 1);
+    assert.equal((await countChanges()).length, 1);
   } finally {
     restore();
     tree.close();

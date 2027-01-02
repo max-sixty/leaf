@@ -85,7 +85,7 @@ where a package answers with the browser's own call instead.
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                     |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                    |
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                       |
-| The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
+| The keys that would make a command's press now                                                             | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                        |
 | Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                                  |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                     |
@@ -171,6 +171,7 @@ where a package answers with the browser's own call instead.
 | Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                            |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
+| Whether anything the user did here can't get through to the log now                                        | `state/semantic-state.js` `unsentAtom`                                                    |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |

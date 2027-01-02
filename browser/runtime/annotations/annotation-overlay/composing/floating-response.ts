@@ -13,11 +13,7 @@
 import { Atom, AtomRegistry, Effect } from "/vendor/effect.js";
 import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
-import {
-  cancelRender,
-  nextRender,
-  sizeObserver,
-} from "../../../lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
 import { sameFields } from "../../../base/snapshot.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
@@ -89,9 +85,7 @@ const pointed = Atom.make((get) => get(commentBox.atom).on?.point ?? null);
 
 /** Places the floating box `boxElement` for as long as the caller's scope stands, and
  *  gives back what its view tells each subject the box draws (box.js, `standsBy`). */
-export const placeComment = Effect.fnUntraced(function* (
-  boxElement: HTMLElement,
-) {
+export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement) {
   const registry = yield* AtomRegistry.AtomRegistry;
   const get: AtomRead = (atom) => registry.get(atom);
   // What the placement reads of the box: whether it stands open and floats, no outlet
@@ -157,14 +151,11 @@ export const placeComment = Effect.fnUntraced(function* (
   // no user (box.js, `isBoxOpen`).
   const standAt = (placement: string | null) => {
     setAttrIfChanged(boxElement, "data-lf-placement", placement);
-    placed.set(
-      placement === null ? null : { by: standsBy(get), at: placement },
-    );
+    placed.set(placement === null ? null : { by: standsBy(get), at: placement });
   };
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
-  const boxField = () =>
-    input()?.closest<HTMLElement>(".lf-compose-field") ?? null;
+  const boxField = () => input()?.closest<HTMLElement>(".lf-compose-field") ?? null;
   // The browser's selected Range is a mechanical place even when its durable quote
   // is ambiguous. Keep it for its anchor, only while its original endpoints survive,
   // across the box's tenures: the box coming back to that draft, as a refused send's
@@ -172,12 +163,8 @@ export const placeComment = Effect.fnUntraced(function* (
   // a detached anchor alone cannot find again. A revision replacing them retires it;
   // semantic resolution is the only way to identify that passage again after the node
   // lifetime ends. The detached draft itself stands at the window's corner then.
-  let selectedPassage: {
-    anchor: Anchor;
-    range: Range;
-    start: Node;
-    end: Node;
-  } | null = null;
+  let selectedPassage: { anchor: Anchor; range: Range; start: Node; end: Node } | null =
+    null;
   // The box's frame as its rectangles read, shifted back by `lag`.
   const frameShifted = (lag: { x: number; y: number }): SendFrame | null => {
     if (!floats()) return null;
@@ -209,8 +196,7 @@ export const placeComment = Effect.fnUntraced(function* (
     const left = parseFloat(style.paddingLeft);
     const top = parseFloat(style.paddingTop);
     const width = field.width / scaleX + left + parseFloat(style.paddingRight);
-    const height =
-      field.height / scaleY + top + parseFloat(style.paddingBottom);
+    const height = field.height / scaleY + top + parseFloat(style.paddingBottom);
     // The reserved header and footer surround the words the user sends. Attachment
     // shelves and options disappear on Send, so their tracks are not the card's origin.
     return {
@@ -299,11 +285,7 @@ export const placeComment = Effect.fnUntraced(function* (
     solving.set(placing.pollUnsafe() === undefined || boxPositionFrame !== 0);
   };
   function scheduleBoxPosition() {
-    if (
-      boxPositionFrame ||
-      !floats() ||
-      boxElement.hasAttribute("data-lf-carried")
-    )
+    if (boxPositionFrame || !floats() || boxElement.hasAttribute("data-lf-carried"))
       return;
     solving.set(true);
     boxPositionFrame = nextRender(() => {
@@ -344,8 +326,7 @@ export const placeComment = Effect.fnUntraced(function* (
     // growth, and would scroll the page to the caret of a box that grew past the
     // window's foot.
     const typed = () => {
-      if (isOpen() && get(placed.atom) !== null && boxPosition.resized())
-        place();
+      if (isOpen() && get(placed.atom) !== null && boxPosition.resized()) place();
     };
     floating.addEventListener("input", typed);
     return () => {
@@ -461,10 +442,7 @@ export const placeComment = Effect.fnUntraced(function* (
     // An open box whose subject isn't drawn stands at the window's corner.
     const place = drawnPlace ?? windowCorner();
     const seatedOwner = drawnPlace ? owner : null;
-    const attachment = {
-      owner: seatedOwner,
-      passage: Boolean(geometry?.attachment),
-    };
+    const attachment = { owner: seatedOwner, passage: Boolean(geometry?.attachment) };
     // A box going to or from the window's corner stands afresh there.
     const changedAttachment =
       editingAttachment?.owner &&
@@ -573,9 +551,7 @@ export const placeComment = Effect.fnUntraced(function* (
       floats,
       standing: () => {
         const solved = get(solving.atom)
-          ? until((read) =>
-              read(solving.atom) ? null : read(placed.atom) !== null,
-            )
+          ? until((read) => (read(solving.atom) ? null : read(placed.atom) !== null))
           : null;
         // The CSS anchor follows a scroll of the page at the next layout.
         return scrollDrawn()?.then(() => solved ?? true) ?? solved;

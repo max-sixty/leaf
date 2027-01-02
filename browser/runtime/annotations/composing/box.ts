@@ -16,10 +16,7 @@
    hands the user into its field, and any input of theirs meanwhile ends it. On a box
    already standing it lands in the press's own task, where a phone raises its keyboard
    most reliably. */
-import {
-  windowHoldsCard,
-  windowHoldsCardWith,
-} from "../../readings/content-layout.js";
+import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import {
   Atom,
   AtomRegistry,
@@ -41,20 +38,11 @@ import {
   type StateReading,
   until,
 } from "../../base/state-atom.js";
-import {
-  isLocationWithin,
-  focusDestination,
-  focused,
-} from "../../dom/focus.js";
+import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
 import { keysLeft } from "../../readings/keys-left.js";
 import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
-import {
-  covered,
-  outOfWindow,
-  placeBox,
-  seenRect,
-} from "../../dom/geometry.js";
+import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { clearSelection } from "../../dom/native-selection.js";
@@ -185,8 +173,7 @@ const keptDraft = (get: AtomRead, ctx: string) => {
     : null;
 };
 const draftOn = (on: Passage, stored: ReturnType<typeof activeDraft>) => {
-  const kept =
-    stored && isAnchoredCommentBoxDraft(stored.payload) ? stored : null;
+  const kept = stored && isAnchoredCommentBoxDraft(stored.payload) ? stored : null;
   const payload = kept?.payload as ReturnType<typeof keptDraft> | undefined;
   const moved =
     payload &&
@@ -222,9 +209,7 @@ export const capturing = (get: AtomRead) => get(captures) > 0;
 const draftNow = (get: AtomRead) => {
   const { on } = get(box.atom);
   const draft = get(boxDraftAtom);
-  return (
-    draft && on && { ...draft, text: activeDraft(get, on.draft)?.text ?? "" }
-  );
+  return draft && on && { ...draft, text: activeDraft(get, on.draft)?.text ?? "" };
 };
 /** The drawing a passage's draft holds, box up or not. */
 export const draftDrawing = (get: AtomRead, anchor: Anchor | null) =>
@@ -240,8 +225,7 @@ export const standsBy = (get: AtomRead) => get(box.atom).on?.draft ?? null;
 export const boxHoldsWork = (get: AtomRead) => {
   const { on } = get(box.atom);
   return (
-    on !== null &&
-    (Boolean(get(boxDraftAtom)?.drawing) || holdsDraft(get, on.draft))
+    on !== null && (Boolean(get(boxDraftAtom)?.drawing) || holdsDraft(get, on.draft))
   );
 };
 
@@ -290,8 +274,7 @@ const offeredOutlet = Atom.make((get): Offered => {
     anchoredCommentBoxOutlet(get, { anchor: draft.anchor, about: draft.about });
   if (!at.on || !offer) return null;
   const was = Option.getOrNull(get.self<Offered>());
-  const judged =
-    was?.draft === at.on.draft && was.offer.outlet === offer.outlet;
+  const judged = was?.draft === at.on.draft && was.offer.outlet === offer.outlet;
   const writing = !get(arriving) && get(userInAtom(at.on.draft));
   return {
     draft: at.on.draft,
@@ -308,8 +291,7 @@ export const commentOfferAtom = Atom.make((get) => {
 }).pipe(Atom.withEquality(alike));
 /** The hold that the outlet for the open box's target offers as a second send, wherever the
  *  box stands, read through `get`, or null. */
-export const boxHold = (get: AtomRead) =>
-  get(offeredOutlet)?.offer.hold ?? null;
+export const boxHold = (get: AtomRead) => get(offeredOutlet)?.offer.hold ?? null;
 /** Whether the open comment box writes on `widget` itself, read through `get`. */
 export const boxOnWidget = (get: AtomRead, widget: string) =>
   get(box.atom).on?.draft === anchoredCommentBoxCtx({ element: widget });
@@ -317,20 +299,14 @@ export const boxOnWidget = (get: AtomRead, widget: string) =>
  *  window too narrow for a card beside the words it is the panel's row, in the page's own
  *  box's place, so a phone shows one text box whatever a comment is about. */
 export const homeWith = (get: AtomRead) =>
-  annotationMode === "overlay" && windowHoldsCardWith(get)
-    ? "floating"
-    : "panel";
+  annotationMode === "overlay" && windowHoldsCardWith(get) ? "floating" : "panel";
 /** Where the box stands: in the outlet whose element wears this id, else at its home,
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
  *  An export draws no box. */
 export const commentOutlet = Atom.make((get) =>
-  get(runtimeAtoms.hostAvailable)
-    ? (get(commentOfferAtom)?.outlet ?? homeWith(get))
-    : null,
+  get(runtimeAtoms.hostAvailable) ? (get(commentOfferAtom)?.outlet ?? homeWith(get)) : null,
 );
-export const CommentOutlet = UiAtom.share(commentOutlet, {
-  name: "CommentOutlet",
-});
+export const CommentOutlet = UiAtom.share(commentOutlet, { name: "CommentOutlet" });
 
 /** The open box's field, from when it registers as its draft's editor until it goes. */
 export const boxField = Atom.make((get): InputField | null => {
@@ -400,9 +376,7 @@ export const takingFocus = Atom.make((get) => get(arriving) || get(inField));
  *  which the panel clears for it (panel/panel.js). */
 export const entersPanel = Atom.make(
   (get) =>
-    homeWith(get) === "panel" &&
-    get(takingFocus) &&
-    get(commentOfferAtom) === null,
+    homeWith(get) === "panel" && get(takingFocus) && get(commentOfferAtom) === null,
 );
 
 // ---------------------------------------------------------------------------
@@ -428,8 +402,7 @@ export function resolveSubject(get: AtomRead, anchor: Anchor | null) {
     (targetSegments(found).length > 0 || targetElement(found));
   if (stands) return found;
   return anchor.quote && !anchor.detached && sameAnchor(anchor, boxAnchor(get))
-    ? (found ??
-        (anchor.element ? resolveAnchor({ element: anchor.element }) : null))
+    ? (found ?? (anchor.element ? resolveAnchor({ element: anchor.element }) : null))
     : null;
 }
 /** The element `anchor` stands at: for quoted words the block they are drawn in, lifted
@@ -445,9 +418,7 @@ export const boxSubject = (get: AtomRead) => {
   const anchor = boxAnchor(get);
   const found = resolveSubject(get, anchor);
   return (
-    targetRange(found) ??
-    pointIn(get, targetAt(get, anchor)) ??
-    targetElement(found)
+    targetRange(found) ?? pointIn(get, targetAt(get, anchor)) ?? targetElement(found)
   );
 };
 /** The row inside `target` the gesture that opened the box pointed at, where it stands. */
@@ -463,15 +434,9 @@ export const pointIn = (get: AtomRead, target: Element | null) =>
 const returnPlaces = (get: AtomRead, anchor: Anchor | null) => {
   if (!anchor || anchor.quote) return [];
   const drawing = anchor.part ? elementOf(anchor) : null;
-  const part =
-    drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
+  const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
   const target = targetAt(get, anchor);
-  return [
-    part,
-    target && keysLeft(get, target),
-    target,
-    visualActionAnchor(anchor),
-  ];
+  return [part, target && keysLeft(get, target), target, visualActionAnchor(anchor)];
 };
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/anchor-line.js).
@@ -547,10 +512,7 @@ const save = (draft: Draft, change: Partial<Draft> = {}) => {
 };
 /** The words selected as the open box last opened, such as a stroke's, for as long as both
  *  stand. */
-type PassedOver = {
-  readonly on: Passage | null;
-  readonly words: Quoted | null;
-};
+type PassedOver = { readonly on: Passage | null; readonly words: Quoted | null };
 export const passedOver = Atom.make((get): PassedOver => {
   const { on } = get(box.atom);
   const words = on && selectedWords(get);
@@ -572,8 +534,7 @@ const heldDraft = Atom.make((get): Held => {
 });
 // The wait an arrival makes: true once the box stands, or false where the user is no
 // longer on their way into it.
-const ready = (get: AtomRead) =>
-  get(arriving) ? get(isBoxOpen) || null : false;
+const ready = (get: AtomRead) => (get(arriving) ? get(isBoxOpen) || null : false);
 
 const make = Effect.gen(function* () {
   const registry = yield* AtomRegistry.AtomRegistry;
@@ -628,13 +589,11 @@ const make = Effect.gen(function* () {
   yield* registered(() =>
     registry.subscribe(inField, (entered) => {
       const at = get(box.atom);
-      if (entered && at.on && at.arriving)
-        boxState.set({ on: at.on, arriving: null });
+      if (entered && at.on && at.arriving) boxState.set({ on: at.on, arriving: null });
     }),
   );
   // The node the user is on while the box holds them, else null.
-  const heldAt = () =>
-    isLocationWithin(get, boxElement(get)) ? focused(get) : null;
+  const heldAt = () => (isLocationWithin(get, boxElement(get)) ? focused(get) : null);
 
   // ---------- going ----------
   // The box goes, with where a user it held goes. Its words stay the passage's draft, but
@@ -690,13 +649,8 @@ const make = Effect.gen(function* () {
     sessions.leave(on.draft);
     if (from?.ctx === on.draft) {
       const there = loadDraft(PAGE_DRAFT)?.text;
-      moveDraft(
-        on.draft,
-        PAGE_DRAFT,
-        there ? `${there}\n\n${from.text}` : from.text,
-      );
-    } else if (loadDraft(on.draft) && !draftHoldsWork(on.draft))
-      clearDraft(on.draft);
+      moveDraft(on.draft, PAGE_DRAFT, there ? `${there}\n\n${from.text}` : from.text);
+    } else if (loadDraft(on.draft) && !draftHoldsWork(on.draft)) clearDraft(on.draft);
   };
 
   // ---------- opening ----------
@@ -747,11 +701,7 @@ const make = Effect.gen(function* () {
           from.ctx,
           draft,
           from.text,
-          anchoredCommentBoxPayload({
-            ...subject,
-            suggest: false,
-            drawing: null,
-          }),
+          anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
         );
       }
       shut();
@@ -761,11 +711,7 @@ const make = Effect.gen(function* () {
       ...subject,
       draft,
       over: loadDraft(draft)?.attempt ?? null,
-      blank: anchoredCommentBoxPayload({
-        ...subject,
-        suggest: false,
-        drawing: null,
-      }),
+      blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
       point: point === undefined ? (same?.on.point ?? null) : point,
       captured: captured || (same?.on.captured ?? false),
     };
@@ -786,9 +732,7 @@ const make = Effect.gen(function* () {
     open(anchor, { captured: true });
     const ctx = anchoredCommentBoxCtx(anchor);
     if (draftNow(get)?.suggest) {
-      errors.raiseError("Images can’t go in replacement text", {
-        subject: ctx,
-      });
+      errors.raiseError("Images can’t go in replacement text", { subject: ctx });
       return Promise.resolve(false);
     }
     return sessions.upload(
@@ -796,8 +740,7 @@ const make = Effect.gen(function* () {
       Effect.acquireUseRelease(
         Effect.sync(() => registry.update(captures, (count) => count + 1)),
         () => making,
-        () =>
-          Effect.sync(() => registry.update(captures, (count) => count - 1)),
+        () => Effect.sync(() => registry.update(captures, (count) => count - 1)),
       ),
     );
   };
@@ -805,12 +748,7 @@ const make = Effect.gen(function* () {
    *  the user in its field. Any visible part of the subject is enough, since the box owns
    *  its attachment; one wholly out of view, as from a stale location, is traveled to
    *  first. */
-  const commentOn = ({
-    anchor,
-    revision,
-    element = null,
-    point = null,
-  }: Target) => {
+  const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
     // The caret of a user already writing in the field stays: focus alone, already there,
     // wouldn't put it back.
@@ -873,19 +811,14 @@ const make = Effect.gen(function* () {
   // ---------- the draft ----------
   // The draft `ctx` names as an act changes it: a field can say its last words, as an
   // input method's ending does, once its box has gone.
-  const draftAt = (ctx: string) =>
-    isOn(ctx) ? draftNow(get) : keptDraft(get, ctx);
+  const draftAt = (ctx: string) => (isOn(ctx) ? draftNow(get) : keptDraft(get, ctx));
   /** The words of the draft `ctx` as the user writes them, pictures' Markdown included. */
   const saveWords = (ctx: string, text: string) => {
     const draft = draftAt(ctx);
     if (draft) save(draft, { text });
   };
   // A put-away draft left holding nothing is settled.
-  const writeDrawing = (
-    ctx: string,
-    draft: Draft,
-    drawing: DraftDrawing | null,
-  ) => {
+  const writeDrawing = (ctx: string, draft: Draft, drawing: DraftDrawing | null) => {
     save(draft, { drawing });
     if (!isOn(ctx) && !draftHoldsWork(ctx)) clearDraft(ctx);
   };
@@ -951,9 +884,7 @@ const make = Effect.gen(function* () {
     if (field) focusDestination(field, "return");
   };
   const toggleOptions = (method: OptionsOpen["method"] = "keyboard") =>
-    get(options.atom)
-      ? closeOptions()
-      : openOptions({ focus: "first", method });
+    get(options.atom) ? closeOptions() : openOptions({ focus: "first", method });
   /** The user went outside Other responses, by a press or by focus alone (`byFocus`),
    *  which leaves them open while it is in the box. */
   const leaveOptions = (byFocus: boolean) => {
@@ -972,8 +903,7 @@ const make = Effect.gen(function* () {
     const draft = draftNow(get);
     if (!draft) return;
     const { anchor, revision, suggest, about } = structuredClone(draft);
-    const drawing =
-      draft.drawing && sentDrawing(structuredClone(draft.drawing));
+    const drawing = draft.drawing && sentDrawing(structuredClone(draft.drawing));
     const holds = alternate ? anchor?.element : null;
     const ctx = anchoredCommentBoxCtx(anchor);
     // The new card stands where the field did.
@@ -992,9 +922,7 @@ const make = Effect.gen(function* () {
         if (point) commitPoint(deriveEventId(attempt), point, wordsOf(point));
         return (
           threads.create({
-            ...(drawing
-              ? { drawing, ...(raw && { text: raw }) }
-              : { text: raw }),
+            ...(drawing ? { drawing, ...(raw && { text: raw }) } : { text: raw }),
             revision,
             attempt,
             ...(anchor && { anchor }),
@@ -1036,8 +964,7 @@ const make = Effect.gen(function* () {
         origin,
       });
       const thread = destination && closestAcross(destination, THREAD);
-      if (available() && intent() && thread)
-        intent.handoff(() => landSent(thread));
+      if (available() && intent() && thread) intent.handoff(() => landSent(thread));
     }
     // A send that lands the user nowhere, its conversation unshown or a later gesture
     // taking over, lets them go from the box it took down.

@@ -76,11 +76,7 @@ import {
   unsentStore,
 } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
-import {
-  withoutParts,
-  type JoinedPart,
-  type Parted,
-} from "../shared/draft-parts.js";
+import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { differing } from "../shared/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
@@ -99,10 +95,7 @@ import type {
 } from "../../types/contract.js";
 import { CaretSchema, type Caret } from "../base/saved-position.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
-import type {
-  NoticePress,
-  NotificationsService,
-} from "../transport/notifications.js";
+import type { NoticePress, NotificationsService } from "../transport/notifications.js";
 
 export type DraftPayload = object;
 export type ActiveDraft = {
@@ -128,10 +121,7 @@ type DraftWriteResponse = ServedDraftWriteResponse;
 type DraftsFreshness = ServedFreshnessEvent["drafts"];
 type DraftCopy = {
   record: DraftRecord;
-  pending: {
-    attempt: string | null;
-    payload?: DraftPayload | undefined;
-  } | null;
+  pending: { attempt: string | null; payload?: DraftPayload | undefined } | null;
   store: string | null;
   version: number;
   ours: ReadonlySet<string>;
@@ -228,9 +218,7 @@ type Sending = {
   apart: boolean;
   back?: () => boolean;
 };
-const sending = Atom.make<ReadonlyMap<string, Sending>>(new Map()).pipe(
-  Atom.keepAlive,
-);
+const sending = Atom.make<ReadonlyMap<string, Sending>>(new Map()).pipe(Atom.keepAlive);
 const setSending = (sent: Iterable<readonly [string, Sending]>) =>
   documentRuntime.registry.set(sending, new Map(sent));
 export const startSending = (sent: Sending) =>
@@ -240,8 +228,7 @@ export const sendingOf = (attempt: string): Readonly<Sending> | null =>
   readAtom(sending).get(attempt) ?? null;
 export const takeSending = (attempt: string) => {
   const sent = sendingOf(attempt);
-  if (sent)
-    setSending([...readAtom(sending)].filter(([each]) => each !== attempt));
+  if (sent) setSending([...readAtom(sending)].filter(([each]) => each !== attempt));
   return sent;
 };
 /** Whether the gesture being sent under `attempt` was made from a draft. */
@@ -314,9 +301,7 @@ const partsIn = (text: string, { text: was, parts }: Parted): JoinedPart[] => {
   return parts.flatMap((part) => {
     if (over ? part.end < from : part.end <= from) return [part];
     const after = over ? part.start > to : text.endsWith(was.slice(part.start));
-    return after
-      ? [{ ...part, start: part.start + by, end: part.end + by }]
-      : [];
+    return after ? [{ ...part, start: part.start + by, end: part.end + by }] : [];
   });
 };
 // A generation with its own words as one more part, over any it was joined from.
@@ -377,8 +362,7 @@ export function joinedDraftPayload(
   if (!mine) return theirs;
   if (!isAnchoredCommentBoxDraft(mine)) {
     const was: Record<string, unknown> = { ...before };
-    const changed = ([key, value]: [string, unknown]) =>
-      !alike(value, was[key]);
+    const changed = ([key, value]: [string, unknown]) => !alike(value, was[key]);
     return Object.fromEntries([
       ...Object.entries(theirs ?? {}).filter(
         (field) => field[0] in mine || changed(field),
@@ -409,9 +393,7 @@ export type DraftsService = Readonly<{
   sentBefore: ReadonlySet<string>;
 }>;
 
-export class Drafts extends Context.Service<Drafts, DraftsService>()(
-  "leaf/Drafts",
-) {
+export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Drafts") {
   static readonly layer = Layer.effect(
     Drafts,
     Effect.gen(function* () {
@@ -430,14 +412,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
       const runWrite = yield* FiberMap.runtime(writeMap)().pipe(
         Effect.map(unhandledKeyedRunner),
       );
-      const runBeside = yield* FiberSet.makeRuntime().pipe(
+      const runBeside = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
+      const runSaves = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
-      const runSaves = yield* FiberHandle.makeRuntime<
-        never,
-        never,
-        void
-      >().pipe(Effect.map(unhandledRunner));
 
       // The store this document last heard and its version then, from a reading or from a
       // write that was the only change since one. A document served without its drafts
@@ -462,8 +440,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
       ) => {
         const copy = copyOf(ctx);
         const mine = copy?.record ?? null;
-        const unsaved =
-          copy && !putAway && (copy.pending || copy.store !== store);
+        const unsaved = copy && !putAway && (copy.pending || copy.store !== store);
         const sent = mine && sendingOf(mine.attempt);
         if (unsaved && record && sent) startSending({ ...sent, apart: true });
         else if (unsaved && record && mine && !mine.settled) {
@@ -479,8 +456,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
             text !== record.text ||
             held !== (record.held ?? "") ||
             !alike(draftDrawing(payload), draftDrawing(record.payload)) ||
-            (!isAnchoredCommentBoxDraft(payload) &&
-              !alike(payload, record.payload))
+            (!isAnchoredCommentBoxDraft(payload) && !alike(payload, record.payload))
           ) {
             const joined = createDraftRecord(ctx, words, payload, held || null);
             setCopy(ctx, {
@@ -501,9 +477,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
         }
         const next: DraftRecord | null =
           record ??
-          (mine && !mine.settled
-            ? { attempt: mine.attempt, settled: true }
-            : mine);
+          (mine && !mine.settled ? { attempt: mine.attempt, settled: true } : mine);
         if (next === null) return;
         setCopy(ctx, {
           ...copy,
@@ -532,11 +506,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
       // started a store of its own, has a version that orders nothing here. Its words, or
       // its settlement, go to this store, with permission to replace a generation this
       // document knows (`replaces`). On a conflict the answer carries the newer draft.
-      const applyDraftsSnapshot = ({
-        store,
-        version,
-        drafts,
-      }: DraftsReading) => {
+      const applyDraftsSnapshot = ({ store, version, drafts }: DraftsReading) => {
         if (store !== applied.store || version > applied.version)
           applied = { store, version };
         Atom.batch(() => {
@@ -550,8 +520,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
             const at = incoming?.version ?? version;
             const copy = copyOf(ctx);
             if (copy && copy.store !== store) {
-              const over =
-                record && replaces(copy, record.attempt) ? record : null;
+              const over = record && replaces(copy, record.attempt) ? record : null;
               setCopy(ctx, {
                 ...copy,
                 pending: replacing(over),
@@ -585,15 +554,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
           runRead(readDraftsOnce);
         const held = recordOf(record);
         const own =
-          written ||
-          (settled && !held) ||
-          (held && replaces(copy, held.attempt));
+          written || (settled && !held) || (held && replaces(copy, held.attempt));
         const takesNewReply =
           held?.heldAttempt && held.heldAttempt !== copy.record.heldAttempt;
-        if (
-          !own ||
-          (settled && held && (copy.record === sent || takesNewReply))
-        )
+        if (!own || (settled && held && (copy.record === sent || takesNewReply)))
           return adopt(
             ctx,
             held,
@@ -603,11 +567,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
           );
         // A write that was the only change since the reading this document took leaves it
         // holding the next one, which its news need not have it read again.
-        if (
-          written &&
-          store === applied.store &&
-          version === applied.version + 1
-        )
+        if (written && store === applied.store && version === applied.version + 1)
           applied = { store, version };
         const landed = acknowledged && copy.record === sent;
         // The server has settled some or all of the words this wrote, as sent or discarded.
@@ -642,18 +602,14 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
         Effect.ignore,
       );
 
-      const readDraftsInLayer = () =>
-        runRead(readDraftsOnce, { onlyIfMissing: true });
+      const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
 
       // The generations of `ctx` whose words are done with, which the server refuses from
       // then on: this document's unanswered writes, and the one this goes over, so a Send of
       // that one in another tab doesn't follow its correction. Not one whose words still
       // stand here as a part, one this document is sending, nor one a page before it kept
       // or sent and it has yet to take in.
-      const writtenOver = (
-        ctx: string,
-        { ours, record, pending }: DraftCopy,
-      ) => {
+      const writtenOver = (ctx: string, { ours, record, pending }: DraftCopy) => {
         const over = pending?.attempt;
         const standing = new Set([
           record.attempt,
@@ -662,8 +618,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
           ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
         ]);
         const joined =
-          !record.settled &&
-          record.parts?.some(({ attempt }) => attempt === over);
+          !record.settled && record.parts?.some(({ attempt }) => attempt === over);
         return [...ours, ...(over && !joined ? [over] : [])].filter(
           (attempt) => !standing.has(attempt),
         );
@@ -696,8 +651,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
                 Effect.gen(function* () {
                   const readable = serverClient.admitResponse(response);
                   yield* HttpClientResponse.filterStatusOk(response);
-                  const answer =
-                    (yield* response.json) as DraftWriteResponse | null;
+                  const answer = (yield* response.json) as DraftWriteResponse | null;
                   if (!answer || typeof answer !== "object") {
                     return yield* new DraftTransferError({
                       message: "draft write returned no JSON object",
@@ -744,24 +698,17 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
           const { record, pending, store, version } = copy;
           const { attempt } = record;
           const keepsSaved =
-            going ||
-            document.visibilityState === "hidden" ||
-            store !== applied.store;
+            going || document.visibilityState === "hidden" || store !== applied.store;
           const keeps = pending || (keepsSaved && draftHoldsWork(ctx));
           // Another tab may have kept what became of the same saved words since.
           const stale = !pending && !kept.has(attempt);
           if (keeps && !(stale && (yield* browserStore.has(attempt)))) {
-            const now = yield* Effect.clockWith(
-              (clock) => clock.currentTimeMillis,
-            );
+            const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
             const entry: UnsentEntry = {
               ctx,
               record,
               pending,
-              ours: [
-                ...copy.ours,
-                ...(pending?.attempt ? [pending.attempt] : []),
-              ],
+              ours: [...copy.ours, ...(pending?.attempt ? [pending.attempt] : [])],
               store,
               version,
               at: kept.get(attempt)?.at ?? now,
@@ -801,8 +748,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
           Atom.batch(() => {
             const { store, version } = held;
             const record = activeDraftRecord(ctx);
-            const joins =
-              record && !replaces(next, record.attempt) ? record : null;
+            const joins = record && !replaces(next, record.attempt) ? record : null;
             const pending = replacing(joins ? null : held.record);
             setCopy(ctx, { ...next, pending, store, version });
             if (joins) adopt(ctx, joins, store ?? "", version);
@@ -848,8 +794,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
           yield* FiberMap.awaitEmpty(writeMap);
           const drafts = [...due];
           due.clear();
-          if (drafts.filter(writeDraftInLayer).length)
-            yield* Effect.sleep(SAVE_GAP);
+          if (drafts.filter(writeDraftInLayer).length) yield* Effect.sleep(SAVE_GAP);
         }
       });
 
@@ -878,12 +823,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
               ).pipe(Effect.orElseSucceed(() => null));
               if (!answer) return yield* keepUnsent(ctx);
               // Words written over are done with, whichever tab kept them.
-              if (
-                answer.written &&
-                over &&
-                over !== sent.attempt &&
-                !sendingOf(over)
-              )
+              if (answer.written && over && over !== sent.attempt && !sendingOf(over))
                 yield* Effect.ignore(browserStore.remove(over));
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
@@ -922,11 +862,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
       // event named where no read brought them.
       const catchUp = () => {
         flushWaiting();
-        if (
-          latestFreshness &&
-          latestFreshness.version !== 0 &&
-          behind(latestFreshness)
-        )
+        if (latestFreshness && latestFreshness.version !== 0 && behind(latestFreshness))
           readDraftsInLayer();
       };
 
@@ -965,10 +901,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
 
       // A phone can end a hidden page with no `pagehide`.
       const onVisibilityChange = () => {
-        if (config.offlineInteractive || document.visibilityState !== "hidden")
-          return;
-        for (const ctx of registry.get(copies).keys())
-          runBeside(keepUnsent(ctx));
+        if (config.offlineInteractive || document.visibilityState !== "hidden") return;
+        for (const ctx of registry.get(copies).keys()) runBeside(keepUnsent(ctx));
         save([], true);
       };
 
@@ -985,9 +919,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
         : (yield* Effect.forEach(
             yield* browserStore.keys.pipe(Effect.orElseSucceed(() => [])),
             (attempt) =>
-              browserStore
-                .get(attempt)
-                .pipe(Effect.orElseSucceed(() => Option.none())),
+              browserStore.get(attempt).pipe(Effect.orElseSucceed(() => Option.none())),
           ))
             .flatMap(Option.toArray)
             .sort((a, b) => a.at - b.at);
@@ -1021,8 +953,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()(
               if (!config.offlineInteractive) keepUnsentInLayer(ctx);
               // A generation that leaves the words as they were isn't typing.
               const untyped =
-                before?.attempt !== record.attempt &&
-                before?.text === record.text;
+                before?.attempt !== record.attempt && before?.text === record.text;
               save([ctx], record.settled || untyped);
             }
           }
@@ -1105,12 +1036,9 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
 export const widgetDraft = (widget: string, verb: string, unit?: string) => {
   if (!widget)
-    throw new Error(
-      `Draft needs the id of the widget whose "${verb}" it keeps`,
-    );
+    throw new Error(`Draft needs the id of the widget whose "${verb}" it keeps`);
   const { question = verb, verbs } = descriptorOf(widget)?.declaration ?? {};
-  const kept = (each: string) =>
-    (verbs?.[each]?.words && verbs[each].record) || null;
+  const kept = (each: string) => (verbs?.[each]?.words && verbs[each].record) || null;
   const shared = kept(verb) && sameFields(kept(verb), kept(question));
   return `${PREFIX.widget}${shared ? question : verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
 };
@@ -1118,17 +1046,14 @@ export const widgetDraft = (widget: string, verb: string, unit?: string) => {
 // opens on them and no typing replaces them, until Resume writing moves them to the box's
 // (draft-resume.js). No verb's name holds a space.
 const UNDONE = /^widget:undone \S+ /;
-export const undoneDraft = (
-  ctx: string,
-  act: { attempt?: string; id: string },
-) => ctx.replace(PREFIX.widget, `widget:undone ${act.attempt ?? act.id} `);
+export const undoneDraft = (ctx: string, act: { attempt?: string; id: string }) =>
+  ctx.replace(PREFIX.widget, `widget:undone ${act.attempt ?? act.id} `);
 /** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
 export const undoneFrom = (ctx: string) =>
   UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
 export const undoneDrafts = (ctx: string) =>
   readAtom(contexts).filter((each) => undoneFrom(each) === ctx);
-const widgetIn = (name: string) =>
-  name.slice(name.indexOf(":") + 1).split(" ", 1)[0]!;
+const widgetIn = (name: string) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0]!;
 
 type CommentAnchor = NonNullable<EventMap["comment"]["anchor"]>;
 export type AnchoredCommentBoxDraft = {
@@ -1148,9 +1073,7 @@ export type AnchoredCommentBoxDraft = {
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(
-    anchorKey(
-      anchor?.quote ? { ...anchor, excerpt: anchor.shown?.excerpt } : anchor,
-    ),
+    anchorKey(anchor?.quote ? { ...anchor, excerpt: anchor.shown?.excerpt } : anchor),
   );
 export const anchoredCommentBoxPayload = (
   fields: Omit<AnchoredCommentBoxDraft, "format" | "touched">,
@@ -1162,9 +1085,7 @@ export const anchoredCommentBoxPayload = (
 export function isAnchoredCommentBoxDraft(
   payload: object | null | undefined,
 ): payload is AnchoredCommentBoxDraft {
-  return (
-    payload != null && "format" in payload && payload.format === DRAFT_FORMAT
-  );
+  return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
 }
 // The draft a comment the log holds on a passage was written in, as the anchored comment box keeps
 // it, which taking the comment back puts its words back in (records/undo.js).
@@ -1227,9 +1148,7 @@ const keepDraft = (ctx: string, record: DraftRecord, ahead?: string) => {
     ...copy,
     record,
     pending: copy?.pending ?? replacing(copy?.record),
-    ...(ahead !== undefined && {
-      ahead: { attempt: record.attempt, words: ahead },
-    }),
+    ...(ahead !== undefined && { ahead: { attempt: record.attempt, words: ahead } }),
   });
 };
 // Every settlement is an ownership claim, whether it follows Send, Cancel or a widget
@@ -1255,8 +1174,7 @@ const createDraftRecord = (
   held?: string | null,
 ): ActiveDraft => {
   const previous = copyOf(ctx)?.record;
-  const heldAttempt =
-    held === previous?.held ? previous?.heldAttempt : undefined;
+  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
   return {
     attempt: newAttempt(),
     text,
@@ -1349,8 +1267,7 @@ export function moveDraft(
   if (!source || from === to) return null;
   // A destination already holding a reply keeps it, with the source's after it.
   const held =
-    [activeDraftRecord(to)?.held, source.held].filter(Boolean).join("\n\n") ||
-    null;
+    [activeDraftRecord(to)?.held, source.held].filter(Boolean).join("\n\n") || null;
   saveDraft(to, text, payload, { held, from: source });
   settleDraft(from, source.attempt);
   return activeDraftRecord(to)?.text ?? text;
@@ -1372,15 +1289,10 @@ const listedAtom = Atom.family((ctx: string) =>
   Atom.make((get): ListedDraft | null => {
     const subject = draftSubject(ctx);
     const record = get(copyAtom(ctx))?.record;
-    if (!subject || subject.name === null || !record || record.settled)
-      return null;
+    if (!subject || subject.name === null || !record || record.settled) return null;
     if (get(sending).has(record.attempt) || !holdsWork(record)) return null;
     const { part, name } = subject;
-    const listed = {
-      name,
-      context: ctx,
-      ...(record.held && { held: record.held }),
-    };
+    const listed = { name, context: ctx, ...(record.held && { held: record.held }) };
     if (part === "widget") return { part, ...listed, widget: widgetIn(name) };
     if (part !== "comment") return { part, ...listed };
     const about = Object.entries(record.payload ?? {}).filter(([key]) =>
@@ -1392,9 +1304,7 @@ const listedAtom = Atom.family((ctx: string) =>
 export const draftsAtom = Atom.make((get) =>
   get(contexts).flatMap((ctx) => get(listedAtom(ctx)) ?? []),
 ).pipe(Atom.withEquality(sameFields));
-const widgets = selectPart(
-  (root) => root.authoritative && root.document.authored,
-);
+const widgets = selectPart((root) => root.authoritative && root.document.authored);
 /** What holds widget `id`, the page shown or a thread's message, null where nothing does,
  *  and undefined before the page's state is known. */
 export const widgetHome = (get: AtomRead, id: string) => {
@@ -1434,16 +1344,14 @@ export const isQuoteAlone = (
 const holdsWork = (record: ActiveDraft | null) =>
   !isQuoteAlone(record) &&
   Boolean(record?.text.trim() || draftDrawing(record?.payload) || record?.held);
-export const draftHoldsWork = (ctx: string) =>
-  holdsWork(unsettledDraftRecord(ctx));
+export const draftHoldsWork = (ctx: string) => holdsWork(unsettledDraftRecord(ctx));
 /** Whether an unsettled draft (or any joined part of one) holds the attempt whose derived
  *  event id is `id`, such as a comment that came back unsent on reload (`address.ts`). */
 export const hasDraftForEvent = (id: string): boolean => {
   for (const { record } of readAtom(copies).values()) {
     if (record.settled) continue;
     if (deriveEventId(record.attempt) === id) return true;
-    if (record.parts?.some(({ attempt }) => deriveEventId(attempt) === id))
-      return true;
+    if (record.parts?.some(({ attempt }) => deriveEventId(attempt) === id)) return true;
   }
   return false;
 };
@@ -1501,8 +1409,7 @@ const findWritingPlace = (found: (ctx: string) => boolean) =>
   writingPlaces.peek().find(({ context }) => found(context)) ?? null;
 /** Where Resume writing goes. Words being sent count as none (`activeDraftRecord`). */
 export const resumeWritingPlace = () =>
-  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ??
-  currentWritingPlace();
+  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ?? currentWritingPlace();
 /** Return the saved caret for `ctx` only while it matches the active draft attempt. */
 export const savedWritingSelection = (ctx: string): Caret | null => {
   const attempt = activeDraftRecord(ctx)?.attempt;
@@ -1521,10 +1428,7 @@ const editWritingPlace = (
   if (next) writingPlaces.set(places.with(index, next));
 };
 /** Update the stored caret for an existing writing place without reordering the stack. */
-export const updateWritingSelection = (
-  ctx: string,
-  selection: Caret | null,
-) => {
+export const updateWritingSelection = (ctx: string, selection: Caret | null) => {
   const attempt = activeDraftRecord(ctx)?.attempt ?? null;
   editWritingPlace(ctx, (place) =>
     (attempt === null && place.selection === null) ||
@@ -1536,18 +1440,13 @@ export const updateWritingSelection = (
 // Keep a writing place bound when this document saves a new draft generation directly
 // over the one recorded, including when an `input` listener records before an async
 // editor event calls `saveDraft`.
-const advanceWritingAttempt = (
-  ctx: string,
-  previous: string | null,
-  attempt: string,
-) =>
+const advanceWritingAttempt = (ctx: string, previous: string | null, attempt: string) =>
   editWritingPlace(ctx, (place) =>
     place.attempt === previous ? { ...place, attempt } : null,
   );
 export const latestSavedPageDraft = (): string | null =>
-  findWritingPlace(
-    (ctx) => isSavedPageDraft(ctx) && holdsWork(activeDraftRecord(ctx)),
-  )?.context ??
+  findWritingPlace((ctx) => isSavedPageDraft(ctx) && holdsWork(activeDraftRecord(ctx)))
+    ?.context ??
   readAtom(draftsAtom).findLast(({ part }) => part === "page")?.context ??
   null;
 
@@ -1562,10 +1461,7 @@ export const RESUME_WRITING: NoticePress = {
   command: "writing.resume",
   stands: (get) => get(hasWritingPlaceAtom),
 };
-export function noticeDraftKept(
-  ctx: string,
-  notifications: NotificationsService,
-) {
+export function noticeDraftKept(ctx: string, notifications: NotificationsService) {
   notifications.notice("Draft kept", {
     stands: (get) => activeDraft(get, ctx) !== null,
     press: currentWritingPlace() && RESUME_WRITING,
@@ -1592,8 +1488,7 @@ export const keepWritingPlace = (place: Omit<WritingPlace, "attempt">) => {
 export function dropWritingPlace(ctx: string, attempt?: string) {
   const places = writingPlaces.peek();
   const matches = (place: WritingPlace) =>
-    place.context === ctx &&
-    (attempt === undefined || place.attempt === attempt);
+    place.context === ctx && (attempt === undefined || place.attempt === attempt);
   const kept = places.filter((place) => !matches(place));
   if (kept.length === places.length) return;
   if (places[0] && matches(places[0])) {

@@ -64,20 +64,10 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { elementById } from "../../readings/passages.js";
 import { exactTarget } from "../../readings/resolved-target.js";
-import {
-  CommentField,
-  type ShelfDrawing,
-} from "../../records/comment-field.js";
+import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { leaveCommand } from "../../records/dialog-opening.js";
-import {
-  OpenMethod,
-  optionsPress,
-  optionsRow,
-} from "../../records/field-options.js";
-import {
-  reactionAvailable,
-  ThreadActions,
-} from "../../records/thread/actions.js";
+import { OpenMethod, optionsPress, optionsRow } from "../../records/field-options.js";
+import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { anchorLabelWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { sourceNodeById } from "../../state/widget-output.js";
@@ -121,9 +111,8 @@ const targetName = (label: string) => label.replace(/^§\s*/, "");
 const aboutWith = (get: AtomRead, anchor: Anchor, quote: string) =>
   anchor.quote || anchor.part || !anchor.element
     ? targetName(quote)
-    : inlineText(
-        addressableLabelWith(get, sourceNodeById(get, anchor.element)),
-      ) || targetName(quote);
+    : inlineText(addressableLabelWith(get, sourceNodeById(get, anchor.element))) ||
+      targetName(quote);
 const offeredQuote = (get: AtomRead) => {
   const words = get(offeredWords);
   return words && `“${quotedWords(words)}”`;
@@ -188,9 +177,7 @@ const BoxReading = UiAtom.share(boxAtom, { name: "AnchoredCommentBox" });
 const DrawingShelf = UiAtom.share(
   Atom.make((get): ShelfDrawing | null => {
     const draft = get(boxDraftAtom);
-    const target = draft?.anchor
-      ? exactTarget(resolveAnchor(draft.anchor))
-      : null;
+    const target = draft?.anchor ? exactTarget(resolveAnchor(draft.anchor)) : null;
     return draft?.drawing ? drawingPicture(get, draft.drawing, target) : null;
   }),
   { name: "AnchoredCommentBox.drawing" },
@@ -205,11 +192,7 @@ const DrawingShelf = UiAtom.share(
  *  walked, closed, left, or answered. */
 const BoxMessage = UiSchema.TaggedEnum({
   Edited: { draft: Schema.String, value: Schema.String },
-  Sending: {
-    raw: Schema.String,
-    alternate: Schema.Boolean,
-    lands: Schema.Boolean,
-  },
+  Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
   UndidStroke: {},
   RemovedDrawing: {},
   PressedTrigger: { method: OpenMethod },
@@ -227,12 +210,9 @@ const BoxMessage = UiSchema.TaggedEnum({
  *  comment is about: the page's own box. */
 const BoxEvent = UiSchema.TaggedEnum({ WentToPage: {} });
 /** Does what the user did, but for the steps the view takes itself. */
-export class BoxAct extends Command.Service<BoxAct>()(
-  "leaf/AnchoredCommentBox.act",
-  {
-    args: { message: BoxMessage },
-  },
-) {
+export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.act", {
+  args: { message: BoxMessage },
+}) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
@@ -273,11 +253,7 @@ export class BoxAct extends Command.Service<BoxAct>()(
           case "TookOffered":
             return commentOnWords(comment, get(offeredWords));
           case "PressedReaction":
-            return reactHere(message.emoji, boxAnchor(get), {
-              threads,
-              comment,
-              get,
-            });
+            return reactHere(message.emoji, boxAnchor(get), { threads, comment, get });
           default:
             return undefined;
         }
@@ -510,12 +486,7 @@ const field = (
       blank: { text: "", payload: open.blank },
       // A floating comment box is the card's edge, which its ring stands over. The panel's
       // row draws its own.
-      ring:
-        surface === "floating"
-          ? "over"
-          : surface === "panel"
-            ? "surface"
-            : "box",
+      ring: surface === "floating" ? "over" : surface === "panel" ? "surface" : "box",
       name: "comment",
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,
@@ -592,9 +563,7 @@ const aboutLine = (h: H, about: string, offered: string | null) =>
  *  widget's outlet (`"inline"`). */
 export const AnchoredCommentBox = Html.component({
   name: "leaf/AnchoredCommentBox",
-  props: Schema.Struct({
-    surface: Schema.Literals(["floating", "panel", "inline"]),
-  }),
+  props: Schema.Struct({ surface: Schema.Literals(["floating", "panel", "inline"]) }),
   model: Schema.Null,
   message: BoxMessage,
   events: BoxEvent,
@@ -666,7 +635,7 @@ export const AnchoredCommentBox = Html.component({
                 .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
                 .attr("hidden", "")
                 .children(open.quote),
-              surface === "panel" && open.about
+              surface === "panel" && open.about 
                 ? aboutLine(h, open.about, offered)
                 : null,
               field(h, open, offer, h.reads.drawing, surface),

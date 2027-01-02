@@ -120,8 +120,8 @@ interface SummaryRow {
   readonly status: string;
   readonly notFullyIdle: boolean;
   readonly hasActiveChild: boolean;
-  /** Since when the conversation, or one it started, waits for the user's answer. */
-  readonly waitsSince: string | null;
+  /** The conversation, this or one it started, that waits for the user's answer. */
+  readonly waiting: { readonly conversation: string; readonly since: string } | null;
   readonly updated: string | null;
   readonly title: string | null;
 }
@@ -137,34 +137,52 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
   return normalized;
 };
 
-/** Field 8 of Antigravity's `CascadeTrajectorySummary`, a protobuf message: the steps that
- *  wait for the user to approve or answer in Antigravity. Nothing else it gives Leaf says
- *  so, neither its hooks nor `GetConversation`. */
-const WAITING_STEPS = 8;
-const waitsForUser = (summary: Uint8Array): boolean => {
+/** The fields of a protobuf message with their numbers, or null unless `bytes` is a whole,
+ *  well-formed one. Fixed-width values are left out. */
+const protobufFields = (
+  bytes: Uint8Array,
+): ReadonlyArray<readonly [number, number | Uint8Array]> | null => {
+  const fields: Array<readonly [number, number | Uint8Array]> = [];
   let at = 0;
   const varint = (): number => {
     let value = 0;
-    for (let place = 1; at < summary.length; place *= 128) {
-      const byte = summary[at++]!;
+    for (let place = 1; place < 2 ** 70; place *= 128) {
+      const byte = bytes[at++];
+      if (byte === undefined) return NaN;
       value += (byte & 127) * place;
-      if (byte < 128) break;
+      if (byte < 128) return value;
     }
-    return value;
+    return NaN;
   };
-  while (at < summary.length) {
+  while (at < bytes.length) {
     const tag = varint();
-    if (Math.floor(tag / 8) === WAITING_STEPS) return true;
-    const wire = tag % 8;
-    if (wire === 0) varint();
-    else if (wire === 1) at += 8;
+    const [field, wire] = [Math.floor(tag / 8), tag % 8];
+    if (!(field > 0)) return null;
+    if (wire === 0) fields.push([field, varint()]);
     else if (wire === 2) {
       const length = varint();
+      fields.push([field, bytes.subarray(at, at + length)]);
       at += length;
-    } else if (wire === 5) at += 4;
-    else return false;
+    } else if (wire === 1 || wire === 5) at += wire === 1 ? 8 : 4;
+    else return null;
+    if (!(at <= bytes.length)) return null;
   }
-  return false;
+  return fields;
+};
+
+/** Whether a conversation's `raw_summary` (Antigravity's `CascadeTrajectorySummary`) lists
+ *  a step that waits for the user to approve or answer in Antigravity. Neither its hooks
+ *  nor `GetConversation` say so. The message is undocumented, so whatever doesn't read
+ *  whole as such a step counts as no wait: `waiting_steps` (8), each with its `step` (1),
+ *  whose `status` (4) is `WAITING` (9). */
+const waitsForUser = (summary: unknown): boolean => {
+  const within = (message: unknown, field: number) =>
+    (message instanceof Uint8Array ? (protobufFields(message) ?? []) : [])
+      .filter(([number]) => number === field)
+      .map(([, value]) => value);
+  return within(summary, 8)
+    .flatMap((waiting) => within(waiting, 1))
+    .some((step) => within(step, 4).includes(9));
 };
 
 const idleHasActiveChild = (summary: SummaryRow | null): boolean =>
@@ -193,55 +211,36 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
   const pathService = yield* Path.Path;
   const dbPath = pathService.resolve(appData, "conversation_summaries.db");
   const result = yield* withReadonlySqlite(fs, dbPath, (db) => {
-    const row = db
-      .query<
-        {
-          status: unknown;
-          not_fully_idle: unknown;
-          last_modified_time: unknown;
-          title: unknown;
-        },
-        [string]
-      >(
-        "SELECT status, not_fully_idle, last_modified_time, title " +
-          "FROM conversation_summaries WHERE conversation_id = ?",
+    // Every column, since a name that Antigravity dropped would fail the whole reading.
+    const rows = db
+      .query<Readonly<Record<string, unknown>>, [string]>(
+        "SELECT * FROM conversation_summaries WHERE conversation_id = ?1 " +
+          "OR (parent_conversation_id = ?1 AND not_fully_idle != 0)",
       )
-      .get(sessionId);
-    if (row === null) return null;
-    const active = db
-      .query<
-        {
-          conversation_id: string;
-          last_modified_time: unknown;
-          raw_summary: unknown;
-        },
-        [string, string]
-      >(
-        "SELECT conversation_id, last_modified_time, raw_summary " +
-          "FROM conversation_summaries WHERE not_fully_idle != 0 " +
-          "AND (conversation_id = ? OR parent_conversation_id = ?)",
-      )
-      .all(sessionId, sessionId);
-    const waiting = active.find(
-      (each) =>
-        each.raw_summary instanceof Uint8Array && waitsForUser(each.raw_summary),
-    );
-    const rawNotIdle = row.not_fully_idle;
+      .all(sessionId);
+    const row = rows.find((each) => each["conversation_id"] === sessionId);
+    if (row === undefined) return null;
+    const waiting = rows.find((each) => waitsForUser(each["raw_summary"]));
+    const since = normalizeSummaryInstant(waiting?.["last_modified_time"]);
+    const rawNotIdle = row["not_fully_idle"];
     const notFullyIdle =
       typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
         ? Boolean(rawNotIdle)
         : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
-    const rawTitle = row.title;
+    const rawTitle = row["title"];
     const title =
       typeof rawTitle === "string" && rawTitle.trim().length > 0
         ? rawTitle.trim()
         : null;
     return {
-      status: typeof row.status === "string" ? row.status : "",
+      status: typeof row["status"] === "string" ? row["status"] : "",
       notFullyIdle,
-      hasActiveChild: active.some((each) => each.conversation_id !== sessionId),
-      waitsSince: normalizeSummaryInstant(waiting?.last_modified_time),
-      updated: normalizeSummaryInstant(row.last_modified_time),
+      hasActiveChild: rows.length > 1,
+      waiting:
+        waiting !== undefined && since !== null
+          ? { conversation: String(waiting["conversation_id"]), since }
+          : null,
+      updated: normalizeSummaryInstant(row["last_modified_time"]),
       title,
     } satisfies SummaryRow;
   });
@@ -579,32 +578,33 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         return { state: "busy", since };
       });
 
-    /** Antigravity runs no Stop hook for a turn that the user's Esc or quitting ended, so
-     *  a turn that Leaf still has open when the conversation went idle was cut short. */
+    /** A turn that Leaf still has open when the conversation went idle was cut short
+     *  (`silentInterrupt`), by the user's Esc or by quitting.
+     *  Where the process that ran the turn has `quit`, the turn is over whatever was last
+     *  written of it. */
     const idleTurn = (
       sessionId: string,
       updated: string | null | undefined,
+      quit = false,
     ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
-        if (updated === null || updated === undefined || !isRfc3339(updated)) {
-          return null;
-        }
         const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
-        const at = Option.getOrUndefined(parseRfc3339Utc(updated));
+        const opened = turn?.kind === "open" ? turn.openedAt : undefined;
+        const at = Option.getOrUndefined(parseRfc3339Utc(updated ?? ""));
         const cut =
-          turn?.kind === "open" &&
+          opened !== undefined &&
           at !== undefined &&
-          DateTime.isGreaterThanOrEqualTo(at, turn.openedAt);
-        return {
-          state: "idle",
-          since: updated,
-          ...(cut && { cut: true as const }),
-        };
+          DateTime.isGreaterThanOrEqualTo(at, opened);
+        if (quit && opened !== undefined && !cut) {
+          return { state: "idle", since: DateTime.formatIso(opened) };
+        }
+        return updated && at !== undefined
+          ? { state: "idle", since: updated, ...(cut && { cut: true as const }) }
+          : null;
       });
 
     /** The turn of a session whose owner's process has gone, before a turn of the process
-     *  that has it now makes that its owner. The turn it quit in is over, whatever was
-     *  last written of it. */
+     *  that has it now makes that its owner. */
     const turnSinceQuit = (
       sessionId: string,
       lookup: ConversationLookup,
@@ -613,16 +613,35 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         const state = lookup._tag === "found" ? lookup.conversation.state : undefined;
         const updated =
           state?.updateTime ?? (yield* Cache.get(summaryCache, sessionId))?.updated;
-        if (state?.runState === "RUN_STATE_RUNNING") {
-          return yield* busyTurn(sessionId, updated);
-        }
-        const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
-        const opened = turn?.kind === "open" ? turn.openedAt : undefined;
-        const at = Option.getOrUndefined(parseRfc3339Utc(updated ?? ""));
-        return opened !== undefined &&
-          (at === undefined || DateTime.isGreaterThan(opened, at))
-          ? { state: "idle", since: DateTime.formatIso(opened) }
-          : yield* idleTurn(sessionId, updated);
+        return state?.runState === "RUN_STATE_RUNNING"
+          ? yield* busyTurn(sessionId, updated)
+          : yield* idleTurn(sessionId, updated, true);
+      });
+
+    /** Since when Antigravity waits for the user's answer, or null once the conversation
+     *  that waited has gone on or stopped, which it says before its summary does. */
+    const waitingSince = (
+      sessionId: string,
+      lookup: ConversationLookup,
+      endpoint: AntigravityEndpoint | undefined,
+      summary: SummaryRow | null,
+    ): Effect.Effect<string | null> =>
+      Effect.gen(function* () {
+        if (summary === null || summary.waiting === null) return null;
+        const { conversation, since } = summary.waiting;
+        const asked =
+          conversation === sessionId || !hasAddress(endpoint)
+            ? lookup
+            : yield* fetchConversation(conversation, endpoint);
+        if (asked._tag !== "found") return since;
+        const { runState, updateTime } = asked.conversation.state ?? {};
+        const at = Option.getOrUndefined(parseRfc3339Utc(since));
+        const updated = Option.getOrUndefined(parseRfc3339Utc(updateTime ?? ""));
+        const wentOn =
+          at !== undefined &&
+          updated !== undefined &&
+          DateTime.isGreaterThan(updated, at);
+        return wentOn || runState !== "RUN_STATE_RUNNING" ? null : since;
       });
 
     const liveTurn = (
@@ -632,13 +651,11 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
         const pid = yield* ownerPid(sessionId);
-        if ((yield* readEndpoint(sessionId))?.pid !== pid) {
-          return yield* turnSinceQuit(sessionId, lookup);
-        }
+        const endpoint = yield* readEndpoint(sessionId);
+        if (endpoint?.pid !== pid) return yield* turnSinceQuit(sessionId, lookup);
         const summary = yield* Cache.get(summaryCache, sessionId);
-        if (summary !== null && summary.waitsSince !== null) {
-          return { state: "awaiting_user", since: summary.waitsSince };
-        }
+        const waiting = yield* waitingSince(sessionId, lookup, endpoint, summary);
+        if (waiting !== null) return { state: "awaiting_user", since: waiting };
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const state = lookup.conversation.state;
           const runState = state?.runState;

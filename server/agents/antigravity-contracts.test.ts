@@ -188,6 +188,10 @@ const stepMsg = (o: Obj) =>
   (o["injectSteps"] as Array<{ systemMessage: { systemMessage: string } }>)[0]!
     .systemMessage.systemMessage;
 
+/** A conversation's summary: its title, step count and change time, then the step (1) at
+ *  index 6 that waits (8), whose status (4) is `WAITING` (9). */
+const WAITING = Uint8Array.fromHex("0a04546573741084011a040801100242060a0220091006");
+
 const putRow = (
   dbPath: string,
   row: [string, string, string, string, number, string],
@@ -1192,12 +1196,21 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
             runState: "RUN_STATE_IDLE",
             updateTime: "2026-12-03T23:24:40.430884Z",
           };
+          let childUpdated = "2026-12-03T23:24:43Z";
           const http = mockHttp((body) => {
             const id = String(body["conversationId"] ?? "");
             fetched.push(id);
             if (id === "agy-db-cli") return { status: 404, body: "" };
             if (id === "agy-db-desk") {
               return { status: 200, body: JSON.stringify({ state: deskState }) };
+            }
+            if (id === "child-1") {
+              return {
+                status: 200,
+                body: JSON.stringify({
+                  state: { runState: "RUN_STATE_RUNNING", updateTime: childUpdated },
+                }),
+              };
             }
             if (id === "agy-other") {
               return {
@@ -1341,13 +1354,45 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               sid,
               1,
               "2026-12-03 23:24:43+00:00",
-              // Its title, step count and change time, then the step that waits (field 8).
-              Uint8Array.fromHex("0a04546573741084011a040801100242021006"),
+              WAITING,
             );
             assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
               state: "awaiting_user",
               since: "2026-12-03T23:24:43+00:00",
             });
+            // Once the conversation goes on, its summary is behind.
+            childUpdated = "2026-12-03T23:24:43.5Z";
+            yield* TestClock.adjust("2 seconds");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "busy",
+              since: deskOpen,
+            });
+            // Nothing in the undocumented message counts as a wait but a whole one.
+            childUpdated = "2026-12-03T23:24:43Z";
+            for (const other of [
+              "4000", // the field reused, holding zero
+              "4200", // an empty message
+              "42", // a cut tag
+              "42060a0220091006ff", // a cut field after the step
+              "42160a0220091006", // longer than what there is of it
+              "42060a0220081006", // a step that runs
+            ]) {
+              row(
+                "child-1",
+                "",
+                "CASCADE_RUN_STATUS_RUNNING",
+                sid,
+                1,
+                "2026-12-03 23:24:43+00:00",
+                Uint8Array.fromHex(other),
+              );
+              yield* TestClock.adjust("2 seconds");
+              assert.strictEqual(
+                (yield* harnesses.liveTurn(AGY(sid)))?.state,
+                "busy",
+                other,
+              );
+            }
             yield* TestClock.adjust("2 seconds");
             row(
               "child-1",

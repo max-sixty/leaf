@@ -460,20 +460,16 @@ describe("agents/harnesses", () => {
             status TEXT NOT NULL DEFAULT '',
             not_fully_idle INTEGER NOT NULL DEFAULT 0,
             last_modified_time TEXT NOT NULL DEFAULT '',
-            title TEXT NOT NULL DEFAULT '',
-            raw_summary BLOB
+            title TEXT NOT NULL DEFAULT ''
           )
         `);
-        initDb.run(
-          "INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, ?, ?, NULL)",
-          [
-            "agy-db",
-            "CASCADE_RUN_STATUS_RUNNING",
-            1,
-            "2026-12-24 02:00:00+00:00",
-            "Before DB Rename",
-          ],
-        );
+        initDb.run("INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, ?, ?)", [
+          "agy-db",
+          "CASCADE_RUN_STATUS_RUNNING",
+          1,
+          "2026-12-24 02:00:00+00:00",
+          "Before DB Rename",
+        ]);
         initDb.close();
 
         let agyArchived = false;
@@ -733,21 +729,17 @@ describe("agents/harnesses", () => {
             status TEXT NOT NULL DEFAULT '',
             not_fully_idle INTEGER NOT NULL DEFAULT 0,
             last_modified_time TEXT NOT NULL DEFAULT '',
-            title TEXT NOT NULL DEFAULT '',
-            raw_summary BLOB
+            title TEXT NOT NULL DEFAULT ''
           )
         `);
-        db.run(
-          "INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, ?, ?, NULL)",
-          [
-            "agy-cli",
-            "CASCADE_RUN_STATUS_IDLE",
-            1,
-            "2026-12-24 02:00:00+00:00",
-            "  CLI Summary Title  ",
-          ],
-        );
-        db.run("INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, NULL)", [
+        db.run("INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, ?, ?)", [
+          "agy-cli",
+          "CASCADE_RUN_STATUS_IDLE",
+          1,
+          "2026-12-24 02:00:00+00:00",
+          "  CLI Summary Title  ",
+        ]);
+        db.run("INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?)", [
           "agy-child",
           "agy-cli",
           "CASCADE_RUN_STATUS_RUNNING",
@@ -1067,12 +1059,11 @@ console.log(resp);
                 status TEXT NOT NULL DEFAULT '',
                 not_fully_idle INTEGER NOT NULL DEFAULT 0,
                 last_modified_time TEXT NOT NULL DEFAULT '',
-                title TEXT NOT NULL DEFAULT '',
-                raw_summary BLOB
+                title TEXT NOT NULL DEFAULT ''
               )
             `);
             db.run(
-              "INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, '2026-12-24T02:00:00Z', ?, NULL)",
+              "INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, '2026-12-24T02:00:00Z', ?)",
               row,
             );
             return { folder, dbPath, db };

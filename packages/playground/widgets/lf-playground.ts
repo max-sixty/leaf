@@ -2079,7 +2079,7 @@ export const Playground = Html.component({
           each.form === form ? [[each.name, each.start]] : [],
         ),
       );
-      const mine = over(props, model, settingsWith(starts, Object.keys(starts)));
+      const mine = over(props, model, settingsWith(starts));
       const [next, commands] = set(props, model, mine);
       return $.set(next).run(...commands);
     },

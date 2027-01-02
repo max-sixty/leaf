@@ -407,6 +407,22 @@ test("a value changed since it was sent is the user's, though the page has it to
     assert.deepEqual(s.mine, { tone: "quiet" });
   }));
 
+test("a reset after a choice was sent names what the user took back", () =>
+  story(
+    verbs({
+      tune: { tone: "loud" },
+      choose: { title: "Field note", tone: "loud" },
+    }),
+    (s) => {
+      s.send(read({ tone: "loud" }));
+      s.send(Message.WasReset({ form: 0 }));
+      s.send(read());
+      s.send(press(0));
+      record(s);
+      assert.deepEqual(record(s).detail.changed, ["tone"]);
+    },
+  ));
+
 test("a preset or a reset after a choice was sent is one change", () => {
   const reading = verbs({
     tune: { tone: "loud" },

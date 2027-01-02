@@ -1820,3 +1820,24 @@ test("an editor resized in a sample with classic scrollbars leaves the page arou
     },
   );
 });
+
+test(
+  "a link to a bound document downloads it as the user last saved it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const { paths, served } = await setupBound(serve, isolatedSession, {
+      body: '<h1>Your letter</h1><p><a href="/files/letter">Word file</a></p>',
+      files: { letter: ["Job application/Covering letter.docx", "first\0"] },
+    });
+    await openPage(page, served.baseUrl);
+    for (const words of ["first\0", "as the user left it\0"]) {
+      writeText(paths["letter"]!, words);
+      const downloading = page.waitForEvent("download");
+      await page.getByRole("link", { name: "Word file" }).click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toBe("Covering letter.docx");
+      expect(readText(await download.path())).toBe(words);
+    }
+    await expect(page.getByRole("heading", { name: "Your letter" })).toBeVisible();
+  },
+);

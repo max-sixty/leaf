@@ -24,7 +24,13 @@ import { getOrInsert } from "../platform/util";
 import { DATA_DIR } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
-import { FILE_CONTRACT, boundPaths, labels, readShown } from "./file-bindings";
+import {
+  FILE_CONTRACT,
+  NOT_TEXT,
+  boundPaths,
+  labels,
+  readShown,
+} from "./file-bindings";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -623,13 +629,19 @@ export const readData = Effect.fn("data.readData")(function* (
   return { version: dataVersion(sources), sources };
 });
 
-export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
-  const errors: Array<string> = [];
-  for (const reading of Object.values(stored.sources)) {
-    if (reading.error !== undefined) errors.push(reading.error);
-  }
-  return errors;
-};
+/**
+ * Each source that can't be read, with why. A bound file that isn't text, such as a Word
+ * document the page links, counts only where an element reads it, as one of `read` is.
+ */
+export const dataErrors = (
+  stored: StoredData,
+  read: ReadonlySet<string>,
+): ReadonlyArray<{ readonly source: string; readonly error: string }> =>
+  Object.entries(stored.sources).flatMap(([source, { error }]) =>
+    error === undefined || (error === NOT_TEXT && !read.has(source))
+      ? []
+      : [{ source, error }],
+  );
 
 /** Turn a `DataContractError` into a `RefusedError`. */
 export const dataRefused = (err: DataContractError): RefusedError =>

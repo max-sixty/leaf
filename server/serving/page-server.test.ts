@@ -27,6 +27,7 @@ import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { eventually, Workspace } from "../agents/test-helpers";
 import { relPkg } from "../commands/cli-test-helpers";
+import { type WholePageState, cmdPageState } from "../commands/page-state";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { writeFiles } from "../platform/fs-test-helpers";
@@ -42,6 +43,7 @@ import { withPageTransaction } from "../records/transaction";
 import { writeData } from "../source/data";
 import {
   FILE_BINDINGS_RECORD,
+  bindFile,
   grantedFiles,
   hostBindingsPath,
 } from "../source/file-bindings";
@@ -2006,6 +2008,42 @@ it.layer(PageServerTestLayer, {
         }),
       bindNote,
     ),
+  );
+
+  it.effect(
+    "downloads a bound document as it stands on disk, and nothing beside it",
+    () =>
+      onLivePage(
+        ({ ask, pageDir, tempRoot }) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const letter = pathService.join(tempRoot, "Anaïs's letter (2).docx");
+            for (const edit of [1, 2]) {
+              const written = Uint8Array.of(0x50, 0x4b, 0, 0xff, edit);
+              yield* fs.writeFile(letter, written);
+              if (edit === 1) yield* bindFile(pageDir, "letter", letter);
+              const got = yield* ask("/files/letter");
+              expect(got.headers.get("content-disposition")).toBe(
+                "attachment; filename*=UTF-8''Ana%C3%AFs%27s%20letter%20%282%29.docx",
+              );
+              expect(yield* bytes(got)).toEqual(written);
+            }
+            // Nothing on the page reads the document as text, so nobody hears that it isn't.
+            const state = (yield* cmdPageState(pageDir)) as WholePageState;
+            expect(state.data.errors).toEqual([]);
+
+            const status = (path: string) =>
+              ask(path).pipe(Effect.map((response) => response.status));
+            expect(yield* status("/api/files/letter/relative?path=tool.py")).toBe(404);
+            expect(yield* status("/files/tool")).toBe(404);
+
+            yield* fs.remove(letter);
+            yield* fs.symlink(pathService.join(tempRoot, "tool.py"), letter);
+            expect(yield* status("/files/letter")).toBe(404);
+          }),
+        bindNote,
+      ),
   );
 
   it.effect(

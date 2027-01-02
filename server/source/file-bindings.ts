@@ -1,6 +1,6 @@
 /**
- * Explicit page grants for editing existing local text files and exposing them
- * as `text-document` data sources.
+ * Explicit page grants for existing local files: any of them for the user to download,
+ * and the text ones to edit and to read as `text-document` data sources.
  *
  * Pure path labeling and snapshot validation stay plain TypeScript functions;
  * disk reads use Effect `FileSystem`, `Path`, and `platform/fs-ops`'s
@@ -44,6 +44,7 @@ import { HTML_NAME_RE } from "./registry";
 import { decodeUtf8Strict } from "./urls";
 
 export const FILE_CONTRACT = "text-document";
+export const NOT_TEXT = "File must be UTF-8 text.";
 /** The largest file the editor opens or saves. */
 export const MAX_EDITED_BYTES = 256 * 1024;
 const REVISION_HEX_RE = /^[0-9a-f]{64}$/;
@@ -311,7 +312,7 @@ const decodeFile = (raw: Uint8Array): Effect.Effect<string, FileBindingError> =>
     ? Effect.succeed(decoded.success)
     : Effect.fail(
         new FileBindingError({
-          message: "File must be UTF-8 text.",
+          message: NOT_TEXT,
           access: false,
         }),
       );
@@ -551,6 +552,7 @@ interface FileBindResult {
   readonly binding: string;
   readonly path: string;
   readonly label: string;
+  readonly link: string;
   readonly bytes: number;
 }
 
@@ -603,8 +605,8 @@ const regrant = Effect.fnUntraced(function* (
 });
 
 /**
- * Grant `pageDir` read/write access to one existing local UTF-8 text file by
- * its canonical path, once it reads as text.
+ * Grant `pageDir` read/write access to one existing local file by its canonical path. A
+ * file that isn't UTF-8 text, such as a Word document, can only be downloaded.
  */
 export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
   pageDir: string,
@@ -656,13 +658,13 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
               }),
           ),
         );
-        yield* decodeFile(read.bytes);
         yield* regrant(canonicalPageDir, binding, targetPath);
         const label = labels(yield* boundPaths(canonicalPageDir)).get(binding)!;
         return {
           binding,
           path: targetPath,
           label,
+          link: `/files/${binding}`,
           bytes: read.bytes.byteLength,
         };
       }),

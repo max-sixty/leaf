@@ -19,7 +19,7 @@ import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import { buildThreads, threadNames } from "../records/threads";
 import { PageServices } from "../serving/service-record";
-import { drawnReadings, readData } from "../source/data";
+import { dataBindings, dataErrors, drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
@@ -267,7 +267,12 @@ const sourceWarnings = Effect.fnUntraced(function* (
   { reading: { document }, registry, declarations, notes }: SourceCheck,
 ) {
   const pathService = yield* Path.Path;
-  const { sources } = yield* readData(pageDir, registry);
+  const data = yield* readData(pageDir, registry);
+  const read = new Set(
+    registry === null
+      ? []
+      : [...dataBindings(document.lfElements, registry)].map(({ source }) => source),
+  );
   return [
     ...notes,
     ...(yield* droppedCss(pageDir, document)),
@@ -278,10 +283,8 @@ const sourceWarnings = Effect.fnUntraced(function* (
           registry,
           pathService.join(pageDir, "page", "registry.json"),
         ).map(toStructuredFinding)),
-    ...Object.entries(sources).flatMap(([source, { error }]) =>
-      error === undefined
-        ? []
-        : [makeCheckFinding("unreadable-data", "", { source, error })],
+    ...dataErrors(data, read).map((values) =>
+      makeCheckFinding("unreadable-data", "", values),
     ),
     ...unpointableBlocks(document),
     ...(yield* otherServingLeaf(pageDir)),

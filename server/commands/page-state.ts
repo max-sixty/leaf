@@ -929,7 +929,9 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
     state: [...ctx.stateEntries],
     data: {
       dir: DATA_DIR,
-      errors: [...dataErrors(ctx.storedData)],
+      errors: dataErrors(ctx.storedData, new Set(Object.keys(dataBindings))).map(
+        ({ error }) => error,
+      ),
     },
     files: ctx.files,
     work_lists: {

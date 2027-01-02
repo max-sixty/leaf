@@ -299,6 +299,7 @@ it.layer(FileBindingsWorkspaceLayer, {
           binding: "notes",
           path: target,
           label: "notes.md",
+          link: "/files/notes",
           bytes: initialBytes.byteLength,
         });
 
@@ -491,9 +492,8 @@ it.layer(FileBindingsWorkspaceLayer, {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "file.txt");
 
-        yield* fs.writeFile(target, Uint8Array.of(0xff));
-        yield* refused(bindFile(pageDir, "notes", target));
         for (const content of [
+          Uint8Array.of(0xff),
           utf8Encoder.encode("binary\0"),
           utf8Encoder.encode("mixed\r\nnew\n"),
           utf8Encoder.encode("old\r"),

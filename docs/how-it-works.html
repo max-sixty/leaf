@@ -666,11 +666,12 @@
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
             <code>leaf file bind</code>. A script on that page can then read any file
-            you can. With <code>leaf connection bind</code> the agent can let a page
-            read any address on one HTTPS site with one of your credentials, which Leaf
-            then keeps in <code>~/.local/state/leaf</code>. A page can also ask the
-            agent’s model a question. Whoever holds the key can do the same through the
-            page.
+            you can. The same command lets the page link any other file, such as a Word
+            document, for you to download, and opens no file but that one. With
+            <code>leaf connection bind</code> the agent can let a page read any address
+            on one HTTPS site with one of your credentials, which Leaf then keeps in
+            <code>~/.local/state/leaf</code>. A page can also ask the agent’s model a
+            question. Whoever holds the key can do the same through the page.
           </p>
           <p id="access-file">
             The key is in <code>access.json</code> in <code>~/.local/state/leaf</code>.

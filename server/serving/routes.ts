@@ -21,7 +21,7 @@ import {
   keptInteractionEntries,
 } from "../records/observations";
 import { observeReader } from "../records/reader";
-import { boundPaths, readFile, saveFile } from "../source/file-bindings";
+import { boundPaths, readFile, readShown, saveFile } from "../source/file-bindings";
 import { readPageHistory } from "../source/page-history";
 import { readTurns } from "../records/turns";
 import { pageWork } from "../records/workflows";
@@ -37,6 +37,7 @@ import { stateHomeRoot } from "../storage/state-home";
 import { acceptAnswer, handOn } from "./answers";
 import { API_ENDPOINTS, ServedAnswerOrRefusal } from "./api-schemas";
 import {
+  boundFileResponse,
   relativeFileResponse,
   initialState,
   resourceResponse,
@@ -497,6 +498,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           Effect.catchIf(isAbsentError, () => Effect.undefined),
         );
         if (canonicalBound === undefined) return yield* notFound;
+        // Only text names files. One bound to be downloaded, such as a Word document,
+        // opens the way to nothing else.
+        const isText = yield* readShown(ctx.source.pageDir, boundPath, "").pipe(
+          Effect.as(true),
+          Effect.catchTag("FileBindingError", ({ access }) => Effect.succeed(access)),
+        );
+        if (!isText) return yield* notFound;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
         const canonicalCandidate = yield* canonicalPath(
           pathService.resolve(pathService.dirname(canonicalBound), rel),
@@ -520,6 +528,27 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     );
 
     // 4. Page & media asset GET routes
+    // A link to `/files/ID` downloads the file `leaf file bind` gave the page as ID. Any
+    // other name there is a file of the page's own (`page/files/`), as the last route reads it.
+    yield* router.add(
+      "GET",
+      "/files/:name",
+      Effect.gen(function* () {
+        const ctx = yield* PageRequest;
+        const name = (yield* HttpRouter.params)["name"] ?? "";
+        const bound =
+          ctx.keyed && !ctx.isSample && ctx.source.writable
+            ? (yield* boundPaths(ctx.source.pageDir)).get(name)
+            : undefined;
+        if (bound === undefined) return yield* servePageFile(`/page/files/${name}`);
+        // A link put at the path since the bind leads to a file nobody bound.
+        const canonical = yield* canonicalPath(bound).pipe(
+          Effect.catchIf(isAbsentError, () => Effect.undefined),
+        );
+        return canonical === bound ? yield* boundFileResponse(bound) : yield* notFound;
+      }),
+    );
+
     yield* router.add(
       "GET",
       "/page/*",

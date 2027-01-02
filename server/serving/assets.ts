@@ -154,6 +154,20 @@ export const relativeFileResponse = Effect.fn("assets.relativeFileResponse")(fun
   );
 });
 
+/** Serve a bound file to download under its own name, as it stands on disk now. */
+export const boundFileResponse = Effect.fn("assets.boundFileResponse")(function* (
+  diskPath: string,
+) {
+  const name = encodeURIComponent((yield* Path.Path).basename(diskPath)).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16)}`,
+  );
+  return yield* diskFileResponse(diskPath, resourceType(diskPath), {
+    "Content-Disposition": `attachment; filename*=UTF-8''${name}`,
+    "Content-Security-Policy": "sandbox",
+  });
+});
+
 /**
  * Read a document's embedded initial state answer, catching both typed
  * failures and unexpected runtime defects into `[500, { error }]` while

@@ -15,6 +15,9 @@ const FileBindResultSchema = Schema.Struct({
   label: Schema.String.annotateKey({
     description: "Browser-visible label among this page's bound files.",
   }),
+  link: Schema.String.annotateKey({
+    description: "Address an `<a href>` on the page gives to let the user download it.",
+  }),
   bytes: Schema.Int.annotateKey({
     description: "File size in bytes at the time of binding.",
   }),
@@ -39,7 +42,7 @@ const fileBindCommand = resultCommand(
       ),
     ),
     path: Argument.String("path").pipe(
-      Argument.withDescription("Existing UTF-8 text file to bind."),
+      Argument.withDescription("Existing file to bind."),
     ),
   },
   FileBindResultSchema,
@@ -53,9 +56,11 @@ const fileBindCommand = resultCommand(
       );
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
-  Command.withShortDescription("Show a text file live; `data set` stores a copy."),
+  Command.withShortDescription(
+    "Show a file live, or link it; `data set` stores a copy.",
+  ),
   Command.withDescription(
-    'Show the text file at PATH, with every later change to it, in the elements on the page that name the source ID, as in `source="ID"`.\n\n' +
+    'Show the text file at PATH, with every later change to it, in the elements on the page that name the source ID, as in `source="ID"`. A file of any kind, such as a Word document, downloads as it stands on disk, under its own name, from a link to `/files/ID`.\n\n' +
       "An element that takes JSON, or whose text must stay as it is now, needs a copy from `leaf data set` instead. An editor widget on the page can write the file.",
   ),
 );
@@ -88,7 +93,7 @@ const fileUnbindCommand = resultCommand(
 );
 
 export const fileCommand = Command.make("file").pipe(
-  Command.withShortDescription("Show and edit local text files on a page, live."),
-  Command.withDescription("Let a page read and edit local text files."),
+  Command.withShortDescription("Show, edit and link local files on a page, live."),
+  Command.withDescription("Let a page read, edit and link local files."),
   Command.withSubcommands([fileBindCommand, fileUnbindCommand]),
 );

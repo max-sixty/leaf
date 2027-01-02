@@ -55,7 +55,7 @@ In the page directory:
   `seq` from N up, or the current value where there is none. Nothing removes one, and
   no reading of the page rests on them.
 
-- `files.json` — which local text files the page may show and save, as `leaf file bind`
+- `files.json` — which local files the page may show, save and let the user download, as `leaf file bind`
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,
   outside revisions and the log. A grant on a file inside the page directory, links
   followed, is kept relative to it, so it moves with the page; one on any other file
@@ -137,7 +137,7 @@ In the state home:
   (`serving/connections.ts`). It is outside the page so that copying or publishing a
   page confers no access.
 
-- `<state-home>/file-bindings/<page-key>.json` — which text files outside the page
+- `<state-home>/file-bindings/<page-key>.json` — which files outside the page
   directory `leaf file bind` gave the page on this machine (`source/file-bindings.ts`).
   Copying or publishing a page confers none of them.
 

@@ -709,7 +709,7 @@ export const createField = Effect.fnUntraced(function* (
         message: notice.message,
         press:
           notice.press && noticeActs(notice.press, get, threadWalk)
-            ? pressReading(notice.press, get)
+            ? { ...pressReading(notice.press, get), notice: true }
             : null,
         owned: notice.press !== null || notice.opens !== null,
         news: notice.news,

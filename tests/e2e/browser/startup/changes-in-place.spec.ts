@@ -816,6 +816,26 @@ test(
   },
 );
 
+test("news passes on its time under a pointer resting on a press that isn't its own", async ({
+  page,
+  serve,
+}) => {
+  const choice =
+    '<lf-group id="bell"><h2>Keep the bell?</h2><lf-options id="bell-line"><lf-option id="keep" label="Keep"><strong>Keep it</strong></lf-option><lf-option id="cut" label="Cut"><strong>Cut it</strong></lf-option></lf-options></lf-group>';
+  const served = await serve(PAGE.replace('<p id="a">', `${choice}\n<p id="a">`));
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  const noticeMs = await floatingPanelInPage.call("noticeMs", page);
+  await page
+    .locator(".lf-fp-field .lf-compose-press", { hasText: "Next question" })
+    .hover();
+  await revise(served, BETA);
+  await waitForRevision(page, 2);
+  await expectPanelSays(page, "Page updated");
+  await page.clock.runFor(2 * noticeMs);
+  await expectPanelSays(page, "Page updated", false);
+});
+
 test(
   "the news beside the folded icon stays under a pointer resting on it",
   { tag: ["@firefox", "@webkit"] },

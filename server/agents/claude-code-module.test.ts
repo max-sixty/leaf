@@ -886,10 +886,9 @@ withClaudeCode("agents/claude-code-module", (it) => {
         yield* cc.emit("turn.start");
         yield* cc.emit("tool.call", call("ls"));
         yield* cc.emit("turn.complete", wordless);
-        expect((yield* readLaunches(dir)).map(([, p]) => p["turn_cut"])).toEqual([
-          true,
-          undefined,
-        ]);
+        // The check that follows an answered turn launches too, beside this.
+        const stops = (yield* readLaunches(dir)).filter(([argv]) => argv === HOOK);
+        expect(stops.map(([, p]) => p["turn_cut"])).toEqual([true, undefined]);
       }),
   );
 

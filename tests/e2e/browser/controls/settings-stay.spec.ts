@@ -267,5 +267,12 @@ test(
     await rendered(page);
     await scrollSettled(page);
     expect(await topOf(phone)).toBe(top);
+    // Nor does a later layout go back to the words the press moved.
+    const at = await pageAt(page);
+    await page.keyboard.press("Shift");
+    await page.setViewportSize({ width: 1435, height: 900 });
+    await rendered(page);
+    await scrollSettled(page);
+    expect(await pageAt(page)).toBe(at);
   },
 );

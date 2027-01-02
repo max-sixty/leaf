@@ -3301,7 +3301,11 @@ test("a form held back goes to the first setting without an answer and says so",
   );
   const send = btn(page, "Send it");
   const tip = page.locator(".lf-preview");
-  for (const id of ["Prints", "Maps"]) {
+  for (const [id, reducedMotion] of [
+    ["Prints", "no-preference"],
+    ["Maps", "reduce"],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion });
     await send.click();
     await expect(tip).toHaveText("Needs an answer");
     await expect(tip).toBeInViewport({ ratio: 1 });

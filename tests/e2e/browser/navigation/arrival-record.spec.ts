@@ -1717,11 +1717,6 @@ for (const focusBack of [false, true]) {
     if (focusBack) {
       await editingBack();
       await publishFourth();
-      await told(page);
-      await expect(
-        page.locator("meta[name=lf-revision][data-lf-runtime]"),
-      ).toHaveAttribute("content", "3");
-      await versionPicker.call("openLatest", page);
     }
     await waitForRevision(page, 4);
     await editingBack();

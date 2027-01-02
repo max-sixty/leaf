@@ -1290,8 +1290,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     // in between would be a command of Leaf's or nothing, and would end that return.
     const field = left?.focus;
     if (field && "id" in field)
-      currentIntent.handoff(() =>
-        focusByKey(field as FocusKey, () => null, reloadReturns),
+      void landContinuity(() =>
+        currentIntent.handoff(() =>
+          focusByKey(field as FocusKey, () => null, reloadReturns),
+        ),
       );
     // The arrival in order, all of it the restoration's work (records/history.js,
     // `run`).

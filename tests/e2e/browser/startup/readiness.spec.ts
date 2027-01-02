@@ -1467,10 +1467,10 @@ test("live revisions and arrival faults preserve words in replaced, removed, and
     });
     await reloadReady(fresh);
     const errors = await consumeBrowserErrors(fresh, "caret refused");
-    expect(errors).toHaveLength(1);
-    expect(String(errors[0]!.values["text"] ?? "")).toContain(
-      "Revision continuity failed",
-    );
+    // The caret goes back as the field is drawn, and again once the page has presented.
+    expect(errors).toHaveLength(2);
+    for (const { values } of errors)
+      expect(String(values["text"] ?? "")).toContain("Revision continuity failed");
     await expectDraft(fresh, "Name: Grace");
   });
 });
@@ -1806,16 +1806,16 @@ test("input during slow startup scripts wins over carried state and positional f
     await openLive(
       page,
       serve,
-      '<h1>Form</h1><form id="form" autocomplete="off"><p><input name="first"></p><p><input name="second"></p></form>' +
+      '<h1>Form</h1><form id="form" autocomplete="off"><p><input data-field="first"></p><p><input data-field="second"></p></form>' +
         "<script>0</script><script>if (performance.getEntriesByType('navigation')[0].type === 'reload')" +
-        " document.getElementById('form').prepend(Object.assign(document.createElement('input'), {name: 'added'}));</script>",
+        " document.getElementById('form').prepend(document.createElement('input'));</script>",
     );
-    await page.locator('[name="second"]').click();
+    await page.locator('[data-field="second"]').click();
     await reloadReady(page);
     await page.keyboard.type("x");
-    for (const name of ["added", "first", "second"]) {
-      await expect(page.locator(`[name="${name}"]`)).toHaveValue("");
-    }
+    const fields = page.locator("#form input");
+    await expect(fields).toHaveCount(3);
+    for (const field of await fields.all()) await expect(field).toHaveValue("");
   });
 });
 

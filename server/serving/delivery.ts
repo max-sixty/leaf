@@ -948,6 +948,12 @@ export const composeDocument = (options: {
     runtimeElement("meta", { charset: "utf-8" }) +
     identityMetas +
     viewportMeta +
+    // A browser otherwise looks up the host of each link as the page opens, which tells
+    // the DNS server what the page links to.
+    runtimeElement("meta", {
+      "http-equiv": "x-dns-prefetch-control",
+      content: "off",
+    }) +
     (delivery.importMap !== undefined
       ? runtimeElement("script", { type: "importmap" }, jsonScript(delivery.importMap))
       : "") +

@@ -294,13 +294,13 @@ it.layer(PageServerTestLayer, {
         expect(docRes.headers.get("leaf-server")).toBe(server.serverId);
         expect(docRes.headers.get("leaf-runtime")).toBeTruthy();
         expect(docRes.headers.get("x-content-type-options")).toBe("nosniff");
-        expect(docRes.headers.get("x-dns-prefetch-control")).toBe("off");
         const setCookies = docRes.headers.getSetCookie();
         expect(setCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
         const docHtml = yield* Effect.promise(() => docRes.text());
         expect(docHtml).toContain("data-lf-live");
         expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
         expect(docHtml).toContain("data-lf-initial-state");
+        expect(docHtml).toContain('http-equiv="x-dns-prefetch-control" content="off"');
         expect(docHtml).toContain('id="lf-drafts"');
         expect(docHtml).not.toContain("data-lf-interaction-log");
 

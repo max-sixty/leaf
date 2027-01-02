@@ -5,6 +5,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { isDependencyBundleOutput } from "../../build/dependency-outputs.mjs";
 import { decodeUtf8Strict } from "../source/urls";
 import { isWithinDir, pluginRoot, statIfExists } from "./files";
 
@@ -115,7 +116,7 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
             }
             continue;
           }
-          if (linfo.type === "File") {
+          if (linfo.type === "File" && !isDependencyBundleOutput(rel)) {
             const bytes = yield* fs.readFile(full);
             if (decodeUtf8Strict(bytes)._tag === "Failure") {
               binaryFiles.push(rel);

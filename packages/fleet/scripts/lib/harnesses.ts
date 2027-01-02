@@ -171,6 +171,7 @@ export type ListedPage = Readonly<{
   url: string | null;
   harness: string | null;
   claim_session: string | null;
+  session_cwd: string | null;
   session_alive: boolean;
 }>;
 

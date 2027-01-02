@@ -18,7 +18,7 @@ const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 
 /** A Fleet page the user pressed New session on (action `a1`), with what they picked in its
  *  box and the sessions its data lists, and a `claude` that starts background jobs unless a
- *  file named `refuse` is beside it. */
+ *  file named `refuse` is beside it, which names the one folder refused or none for all. */
 const pressed = (
   { fs, path, dir }: TempDirCtx,
   {
@@ -35,7 +35,8 @@ const pressed = (
     yield* writeFakeExe(
       binDir,
       "claude",
-      `if (existsSync(${JSON.stringify(path.join(binDir, "refuse"))})) {
+      `const refuse = ${JSON.stringify(path.join(binDir, "refuse"))};
+if (existsSync(refuse) && ["", process.cwd()].includes(readFileSync(refuse, "utf8"))) {
   console.error(${JSON.stringify(REFUSAL)});
   process.exit(1);
 } else {
@@ -199,6 +200,33 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       // It has no Codex app to start the session in, and the request's row says so.
       assert.deepInclude(yield* fleet.answer, { line: "Couldn’t start · Codex" });
       assert.deepStrictEqual(yield* readExeRuns(fleet.binDir, "claude"), []);
+    },
+  );
+
+  inTempDir(
+    "starts where Fleet's agent works when Claude Code refuses the home folder",
+    function* (ctx) {
+      const { fs, path } = ctx;
+      const shop = path.join(yield* fs.realPath(ctx.dir), "shop");
+      yield* fs.makeDirectory(shop);
+      // The page keeps its last agent's folder once that agent is gone.
+      const fleet = yield* pressed(ctx, {
+        holder: { session_cwd: shop, session_alive: false },
+      });
+      yield* fs.writeFileString(path.join(fleet.binDir, "refuse"), fleet.home);
+      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      const starts = yield* readExeRuns(fleet.binDir, "claude");
+      assert.deepStrictEqual(
+        starts.map(({ cwd }) => cwd),
+        [fleet.home, shop],
+      );
+      const { argv } = starts[1]!;
+      const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
+      assert.include(note, `You are in \`${shop}\``);
+      assert.strictEqual(argv.at(-1), PROMPT);
+      assert.deepStrictEqual(yield* fleet.answer, STARTED);
+      assert.deepStrictEqual(yield* fleet.threads, []);
     },
   );
 

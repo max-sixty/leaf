@@ -882,10 +882,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         yield* cc.emit("turn.complete", { reason });
       expect((yield* readLaunches(dir)).slice(3)).toEqual([
         [HOOK, { ...launched("Interrupt"), ended_at: expect.any(Number) }],
-        [
-          HOOK,
-          { ...launched("Stop"), turn_cut: true, ended_at: expect.any(Number) },
-        ],
+        [HOOK, { ...launched("Stop"), turn_cut: true, ended_at: expect.any(Number) }],
       ]);
 
       yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });

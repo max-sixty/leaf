@@ -425,15 +425,16 @@ export function commentAttachment({
   // An element, or a whole block's words, holds its surface from its top to its foot.
   const held = !first || passage?.whole;
   // A window too narrow for cards has no margin and turns the box into no card there, so
-  // the box stands by the selected words themselves, over the rest of their paragraph,
-  // rather than past it over whatever comes next.
-  const beside =
-    first && passage?.box && !windowHoldsCard()
-      ? { clear: passage.box, extent: passage.box, room: NO_ROOM }
+  // the box stands over or under the selected words' own lines, over the rest of their
+  // paragraph, rather than past it over whatever comes next. In a table it stands clear
+  // of their row, as in any window (`side-table`).
+  const lines =
+    first && passage?.box && !windowHoldsCard() && !near.element.matches("tr")
+      ? new DOMRect(extent.left, passage.box.top, extent.width, passage.box.height)
       : null;
   return {
     ...near,
-    ...beside,
+    ...(lines && { clear: lines, extent: lines, room: NO_ROOM }),
     contextNode: context,
     row: (first ?? extent).top,
     firstRow: held ? extent.top : first.top,

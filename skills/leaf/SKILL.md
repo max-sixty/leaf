@@ -202,6 +202,10 @@ results—do not duplicate them in chat. End each turn by what happened in it:
   <url>”
 - **You only answered or edited the page**: one short line, such as “Answered on the page.”
 
+The user may read only the latest of these messages. So until they have read what a decision
+of theirs breaks, end every one with it, whatever the turn did: “Renamed the file. Paging by
+cursor still breaks saved links to page numbers: <url>”
+
 Put follow-on questions (such as whether to commit) on the page. In Claude Code, keep
 any message sent before a tool call under 200 characters so its URL is not summarized
 away. Open the page in Claude Desktop's Browser pane (`preview_start` / `browser_repl`)

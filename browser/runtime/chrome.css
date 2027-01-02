@@ -1033,6 +1033,12 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-self: start;
     max-width: 100%;
     overflow-x: auto;
+    /* So that they stay on one line on a phone. */
+    @media (width <= 40rem) {
+      & > button {
+        padding-inline: var(--lf-sp-2);
+      }
+    }
   }
   /* Time (panel/page-views/time.ts). */
   .lf-page-views-stage:has(> .lf-time) {
@@ -1532,6 +1538,25 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & .lf-life-round::before {
       border-radius: 50%;
+    }
+  }
+  /* Playback (panel/page-views/playback.ts), whose player draws the rest itself. */
+  .lf-playback {
+    height: 100%;
+    &[data-lf-opening] {
+      visibility: hidden;
+    }
+    & > .lf-page-view-quiet {
+      flex: 1;
+      text-align: end;
+      @media (width <= 40rem) {
+        order: 1;
+        flex-basis: 100%;
+        text-align: start;
+      }
+    }
+    & > button {
+      margin-inline-start: auto;
     }
   }
   /* Unseen (panel/page-views/unseen.ts). */

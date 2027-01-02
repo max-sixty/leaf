@@ -1013,7 +1013,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       ? null
       : h.span
           .class("lf-row-lead")
-          .children(mark === null ? null : statusMark(h, mark, { step: ts })),
+          .children(mark === null ? null : statusMark(h, mark)),
     h.span
       .class("lf-row-main lf-fleet-row-main")
       .children(
@@ -1069,7 +1069,7 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-status")
             .children(
-              statusMark(h, standing.mark, { step: standing.ts }),
+              statusMark(h, standing.mark),
               h.span
                 .attr("data-lf-voice", standing.voice)
                 .children(

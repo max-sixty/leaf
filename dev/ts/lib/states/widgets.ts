@@ -208,7 +208,7 @@ export async function playgroundInfo(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  const info = page.locator("#look-evenings .lf-playground-info").nth(1);
+  const info = page.locator("#look-evenings .lf-playground-info").last();
   await info.scrollIntoViewIfNeeded();
   await info.hover();
   await ctx

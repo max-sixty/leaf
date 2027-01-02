@@ -943,6 +943,8 @@ lf-playground[controls="rail"] {
 @container (width >= 44rem) {
   lf-playground[controls="rail"] {
     grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
+    /* A picture wider than the rail would cover the preview. */
+    --lf-playground-picture-least: 0rem;
     /* No gap between the many rows the column spans. */
     gap: 0 var(--lf-sp-4);
     align-items: start;
@@ -1202,28 +1204,20 @@ lf-playground[controls="rail"] {
 
 /* ---------- the picture of an option (pictures.ts) ----------
  *
- * It opens from the option's ⓘ clear of the settings, over the edge of the preview: under
- * the choices bar (`top`), or beside a rail. */
+ * It opens under the setting its option belongs to, over the settings that follow, or
+ * over the setting where there is more room there. Beside a rail's preview it is as wide
+ * as the setting, so it covers none of the preview. In a bar or on a phone it may, and
+ * shows the part that matters as it stands. */
 lf-playground {
-  anchor-scope: --lf-playground-setting, --lf-playground-form, --lf-playground-info;
+  anchor-scope: --lf-playground-setting;
 }
 lf-playground[controls] {
-  & form {
-    anchor-name: --lf-playground-form;
-  }
-  & .lf-playground-info[data-lf-pointed] {
-    anchor-name: --lf-playground-info;
-  }
   & form fieldset {
     anchor-name: --lf-playground-setting;
   }
-  /* The picture finds only the setting aimed at and its form. */
-  &
-    :is(fieldset, form):not(
-      [data-lf-playground-aimed-at],
-      :has([data-lf-playground-aimed-at])
-    ) {
-    anchor-scope: --lf-playground-setting, --lf-playground-form;
+  /* The picture finds only the setting aimed at. */
+  & fieldset:not([data-lf-playground-aimed-at], :has([data-lf-playground-aimed-at])) {
+    anchor-scope: --lf-playground-setting;
   }
   /* It keeps its room, so that nothing shifts as the user picks. */
   & .lf-playground-info[data-lf-playground-idle] {
@@ -1232,17 +1226,19 @@ lf-playground[controls] {
 }
 lf-playground[controls] > .lf-playground-pictures {
   position: fixed;
-  --lf-playground-wide: min(24rem, 100dvw - 2 * var(--lf-sp-2));
-  position-anchor: --lf-playground-form;
-  inset: auto auto auto
-    min(
-      anchor(--lf-playground-setting left),
-      100dvw - var(--lf-playground-wide) - var(--lf-sp-2)
-    );
+  position-anchor: --lf-playground-setting;
   position-area: block-end span-all;
   position-try: most-block-size flip-block;
+  justify-self: anchor-center;
   box-sizing: border-box;
-  inline-size: var(--lf-playground-wide);
+  inline-size: min(
+    max(
+      anchor-size(inline) + 2 * var(--lf-sp-2),
+      var(--lf-playground-picture-least, 20rem)
+    ),
+    24rem,
+    100dvw - 2 * var(--lf-sp-2)
+  );
   max-block-size: calc(100% - 2 * var(--lf-sp-1));
   display: grid;
   grid-template-rows: repeat(2, minmax(0, auto));
@@ -1276,17 +1272,6 @@ lf-playground[controls] > .lf-playground-pictures {
   & small {
     color: var(--lf-muted);
     font: var(--lf-font-small);
-  }
-}
-@container (width >= 44rem) {
-  lf-playground[controls="rail"]
-    > form:first-of-type:has([data-lf-playground-aimed-at])
-    ~ .lf-playground-pictures {
-    position-anchor: --lf-playground-info;
-    inset: auto anchor(--lf-playground-form left) auto var(--lf-sp-2);
-    position-area: span-block-end span-all;
-    justify-self: end;
-    margin: 0 var(--lf-sp-2);
   }
 }
 .lf-playground-picture {

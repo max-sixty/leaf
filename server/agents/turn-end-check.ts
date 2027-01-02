@@ -138,18 +138,18 @@ export const PAGE_TEXT_CHARS = 300_000;
 const DETAILS_BUDGET_CHARS = 15_000;
 
 export const GUIDANCE = [
-  ["conversation-loop.md", "The user's **Questions** list holds"],
-  ["conversation-loop.md", "For an action you take once the user agrees"],
+  ["conversation-loop.md", "Questions holds everything waiting on the user:"],
+  ["conversation-loop.md", "Distinguish permission from user-only steps:"],
 ] as const;
 
 export const WRITING = [
-  ["threads.md", "Threads lists each thread by its title"],
-  ["conversation-loop.md", "For an action you take once the user agrees"],
-  ["authoring-questions.md", "Each option is a result the user can pick"],
-  ["threads.md", "A message is Markdown, and HTML in it draws"],
-  ["threads.md", "When a message asks the user to choose among answers"],
-  ["threads.md", "A thread shows in a narrow card"],
-  ["page-authoring.md", "Link each pull request"],
+  ["threads.md", "Give every thread you open a short"],
+  ["conversation-loop.md", "Distinguish permission from user-only steps:"],
+  ["authoring-questions.md", "Title each option by the result of choosing it"],
+  ["threads.md", "Messages are Markdown with inline HTML"],
+  ["threads.md", "When a message asks the user to choose among listable answers"],
+  ["threads.md", "Threads render in a narrow card or panel"],
+  ["page-authoring.md", "Link every pull request"],
 ] as const;
 
 const WRITER =
@@ -690,7 +690,7 @@ export const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
     item.kind === "overtaken"
       ? `\nYour guidance for it (threads.md):\n${yield* referenceParagraph(
           "threads.md",
-          "The user comes back to a thread",
+          "Keep every thread accurate from top to bottom",
         ).pipe(Effect.orDie)}`
       : "";
   const because = why ? `\n${why.trim()}` : "";

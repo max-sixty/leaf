@@ -7,9 +7,15 @@
  * live page log under `withPageTransaction`, records pickup transport evidence
  * (`recordPickup`) before advancing the ack cursor (`recordAck`), and supports
  * transcript-confirmed acks (`confirmEntered`, `awaitingAck`).
+ *
+ * Inside Leaf each event carries the texts of the clauses that say how to answer it.
+ * `presented` writes every delivery an agent reads, and gives each text once there,
+ * however many pages share it. So a delivery of only some of the pages, or an event
+ * taken from one, holds the texts of its own events and no others.
  */
 import {
   Context,
+  Data,
   type Duration,
   Effect,
   FileSystem,
@@ -94,6 +100,7 @@ import { Presence } from "./presence";
 import {
   DELIVERY,
   type DeliveryBatchRecord,
+  type DeliveryReadResultSchema,
   type DeliveryRecord,
   type SessionLifecycle,
   sameSessionStamp,
@@ -172,13 +179,10 @@ export class DeliveryRefusedError extends Schema.TaggedError<
   }
 }
 
-class PartlyReceivedError extends Schema.TaggedError<
-  PartlyReceivedError,
-  { readonly brand: unique symbol }
->()("PartlyReceivedError", {
-  reason: Schema.String,
-  batches: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-}) {
+class PartlyReceivedError extends Data.TaggedError("PartlyReceivedError")<{
+  readonly reason: string;
+  readonly batches: ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>;
+}> {
   override get message(): string {
     return this.reason;
   }
@@ -189,13 +193,13 @@ export interface DeliveryPayload {
   readonly batches: ReadonlyArray<DeliveryBatch>;
 }
 
-export interface PresentedDelivery {
+/** A delivery to show an agent: its id and some or all of its batches. */
+interface DeliveredBatches {
   readonly id: string;
-  readonly ack: "confirmed" | "required";
-  readonly acknowledge: string | null;
-  readonly cut_short?: string | undefined;
-  readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly batches: ReadonlyArray<Pick<DeliveryBatch, "page" | "events">>;
 }
+
+export type PresentedDelivery = typeof DeliveryReadResultSchema.Type;
 
 /** Fenced `<leaf-delivery>` pointer block. */
 export const deliveryPointerXml = (deliveryId: string): string =>
@@ -208,13 +212,7 @@ export const pointedDeliveryId = (text: string): string | undefined => {
 };
 
 /** Build pointer-mode hook context. */
-export const pointerContext = (delivery: {
-  readonly id: string;
-  readonly batches: ReadonlyArray<{
-    readonly page: string;
-    readonly events: ReadonlyArray<unknown>;
-  }>;
-}): string => {
+export const pointerContext = (delivery: DeliveredBatches): string => {
   const count = delivery.batches.reduce((sum, b) => sum + b.events.length, 0);
   const pages = delivery.batches.map((b) => b.page).join(", ");
   const updates = count === 1 ? "1 update" : `${count} updates`;
@@ -226,25 +224,35 @@ export const pointerContext = (delivery: {
 
 /** Wrap a delivery payload as an agent-facing object. */
 export const presented = (
-  delivery: {
-    readonly id: string;
-    readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  },
+  delivery: DeliveredBatches,
   acknowledge: string | null = null,
   options?: { readonly printed?: boolean | undefined },
-): PresentedDelivery => ({
-  id: delivery.id,
-  ack: acknowledge ? "required" : "confirmed",
-  acknowledge,
-  ...(options?.printed ? { cut_short: CUT_SHORT } : {}),
-  batches: delivery.batches,
-});
+): PresentedDelivery => {
+  const ids = new Map<string, string>();
+  const batches = delivery.batches.map((batch) => ({
+    ...batch,
+    events: batch.events.map((event) => {
+      const texts = event["handling"] as ReadonlyArray<string> | undefined;
+      if (texts === undefined) return event;
+      const handling = texts.map((text) =>
+        getOrInsert(ids, text, () => `h${ids.size + 1}`),
+      );
+      return { ...event, handling };
+    }),
+  }));
+  return {
+    id: delivery.id,
+    ack: acknowledge ? "required" : "confirmed",
+    acknowledge,
+    ...(options?.printed ? { cut_short: CUT_SHORT } : {}),
+    handling: Object.fromEntries([...ids].map(([text, id]) => [id, text])),
+    batches,
+  };
+};
 
 /** Build inline hook context. */
-export const inlineContext = (delivery: {
-  readonly id: string;
-  readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
-}): string => `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery))}`;
+export const inlineContext = (delivery: DeliveredBatches): string =>
+  `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery))}`;
 
 /** Parse an inline delivery back out of model context. */
 export const inlineDelivery = (
@@ -859,20 +867,17 @@ const buildBatchThreads = (
   return carried;
 };
 
+/** Give each event of `batch` the texts of the registry clauses that fit it. */
 export const applyHandlingClauses = (
-  batch: Omit<DeliveryBatch, "handling">,
+  batch: DeliveryBatch,
   registry: PageWorkReading["registry"],
   commandIds: ReadonlySet<string>,
-): {
-  readonly handling: Readonly<Record<string, string>>;
-  readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
-} => {
+): DeliveryBatch => {
   const digests = new Map<string, Readonly<Record<string, unknown>>>();
   for (const thread of batch.threads) {
     if (typeof thread["id"] === "string") digests.set(thread["id"], thread);
   }
-  const clauseIds = new Map<string, string>();
-  const outEvents = batch.events.map((event) => {
+  const events = batch.events.map((event) => {
     const tids = Array.isArray(event["threads"])
       ? (event["threads"] as ReadonlyArray<string>)
       : [];
@@ -886,20 +891,10 @@ export const applyHandlingClauses = (
         : {}),
       ...(digest !== undefined ? { thread: digest } : {}),
     };
-    const clauses = eventClauses(read, registry);
-    const refs = clauses.map((clause) => {
-      let id = clauseIds.get(clause.text);
-      if (id === undefined) {
-        id = `h${clauseIds.size + 1}`;
-        clauseIds.set(clause.text, id);
-      }
-      return id;
-    });
-    return refs.length > 0 ? { ...event, handling: refs } : event;
+    const handling = eventClauses(read, registry).map((clause) => clause.text);
+    return handling.length > 0 ? { ...event, handling } : event;
   });
-  const handling: Record<string, string> = {};
-  for (const [text, id] of clauseIds) handling[id] = text;
-  return { handling, events: outEvents };
+  return { ...batch, events };
 };
 
 // ============================================================================
@@ -1051,10 +1046,6 @@ export interface DeliveryService {
 const isUserThreadReply = (event: EventRecord): boolean =>
   event.kind === "reply" && event.author === "user";
 
-const batchToRecord = (
-  batch: DeliveryBatch | DeliveryBatchRecord,
-): Readonly<Record<string, unknown>> => ({ ...batch });
-
 export class Delivery extends Context.Service<Delivery, DeliveryService>()(
   "leaf/server/agents/Delivery",
 ) {
@@ -1197,20 +1188,17 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               besideLine,
             },
           );
-          const context = {
-            page: canonical,
-            ...(asking.length > 0 ? { questions: asking } : {}),
-            ...(onHold.length > 0 ? { on_hold: onHold } : {}),
-            threads: digests,
-          };
-          return {
-            ...context,
-            ...applyHandlingClauses(
-              { ...context, events: captured },
-              registry,
-              commandIds,
-            ),
-          };
+          return applyHandlingClauses(
+            {
+              page: canonical,
+              ...(asking.length > 0 ? { questions: asking } : {}),
+              ...(onHold.length > 0 ? { on_hold: onHold } : {}),
+              threads: digests,
+              events: captured,
+            },
+            registry,
+            commandIds,
+          );
         },
         withFsPathLock,
       );
@@ -1826,7 +1814,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             if (batches.length > 0) {
               return yield* new PartlyReceivedError({
                 reason: refusals[0]!,
-                batches: batches.map(batchToRecord),
+                batches,
               });
             }
             return yield* new DeliveryRefusedError({ reason: refusals[0]! });
@@ -1876,12 +1864,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         "Delivery.cmdDeliveryRead",
       )(function* (deliveryId, options) {
         if (options?.noAck) {
-          const data = yield* readDelivery(deliveryId);
           return presented(
-            {
-              id: data.id,
-              batches: data.batches.map(batchToRecord),
-            },
+            yield* readDelivery(deliveryId),
             `Acknowledge this delivery with \`leaf delivery ack ${deliveryId}\` before handling its input.`,
             { printed: true },
           );
@@ -1889,7 +1873,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const record = yield* recordedDelivery(deliveryId);
         const batches = yield* receiveDelivery(record, { reads: true }).pipe(
-          Effect.map((list) => list.map(batchToRecord)),
           Effect.catchTag("PartlyReceivedError", (err) =>
             noteFindings(
               agentFindings.deliveryPartlyAcknowledged(deliveryId, err.reason),

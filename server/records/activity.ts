@@ -287,11 +287,11 @@ export const claimantTurn = (
     kind,
     since: from !== null ? DateTime.formatIsoOffset(from) : null,
   });
-  // A dialog known by its call stands whatever ended since: a subagent's outlasts the turn.
+  // A dialog stands whatever turn has begun or ended since: a subagent's outlasts its own.
   const asked =
     present.held?.refused_turn === undefined ? present.held?.call : undefined;
   const atDialog =
-    said === AWAITING_USER && (asked || isNewest(since))
+    said === AWAITING_USER
       ? { ...taking(AWAITING_USER, since), ...(asked && { call: asked }) }
       : null;
 

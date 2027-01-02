@@ -51,3 +51,50 @@ $10.94 difference.
 - No session used a subagent. A 6-minute pause lost no cache.
 - Waking itself is cheap. A turn costs about 3 cents whatever it answers, and each answer
   about 9 cents, since comments that land during a turn already join it.
+
+## What cuts it
+
+Each change was replayed on `main` with Opus, three times a side, on the contract's first
+12 comments. Figures are means. Parts of the bill a change doesn't touch vary by about
+$0.50 between runs, so the part it targets says more than the whole.
+
+| Change                                                    | The part it targets | Whole bill     |
+| --------------------------------------------------------- | ------------------- | -------------- |
+| Check the pages after a quiet minute                      | $0.59 to $0.17      | $3.23 to $2.70 |
+| Write the progress line from the thread alone, with Haiku | $0.37 to under 1¢   | $3.23 to $2.67 |
+| Point to handling texts the conversation holds            | $0.34 to $0.20      | $3.23 to $3.09 |
+
+Sonnet writes the line for half a cent, against Opus's 3 cents for a fork, and passed all
+10 of its eval cases, where Haiku failed 3.
+
+The first two together, the line written by Sonnet, were played once on three whole jobs:
+
+| Job      | Before | After | Median wait for an answer |
+| -------- | -----: | ----: | ------------------------- |
+| Contract |  $7.08 | $4.89 | 39 s to 28 s              |
+| Report   |  $1.01 | $0.86 | 45 s to 59 s              |
+| Designs  |  $0.71 | $0.51 | 55 s to 81 s              |
+
+The report and the designs had 4 and 3 answers, too few to compare waits.
+
+## Trades
+
+Holding a comment back so that others can join it saves little, since comments that land
+during a turn already share the next one. Simulated on the contract's 30 comments:
+
+| Held for | Turns | Median wait | Slowest tenth | Saved |
+| -------- | ----: | ----------: | ------------: | ----: |
+| 0–30 s   |    30 |        25 s |               |    $0 |
+| 60 s     |    19 |        32 s |          52 s | $0.37 |
+| 90 s     |    13 |        41 s |          69 s | $0.58 |
+| 120 s    |     9 |        60 s |         107 s | $0.71 |
+| 180 s    |     6 |       105 s |         164 s | $0.82 |
+
+With comments coming twice as fast it saves nothing. Two replays that held them 90 s cost
+$2.78 and $3.20, within the noise of $3.11 to $3.35 without.
+
+How many of the eight jobs' checks each quiet period leaves:
+
+| Quiet for | 0 s | 10 s | 30 s | 60 s | 120 s | 300 s |
+| --------- | --: | ---: | ---: | ---: | ----: | ----: |
+| Checks    |  37 |   30 |   29 |   22 |    11 |    11 |

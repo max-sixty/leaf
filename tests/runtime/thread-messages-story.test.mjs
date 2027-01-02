@@ -1,20 +1,19 @@
-/* The update of `ThreadMessage` as a story (`Story`, effect/ui/testing): its rewrite
-   commands and the fold a find asks to open. The folds a thread's
-   transcript keeps are the thread's (transcript.js, `foldsAtom`), which
-   thread-card.test.mjs drives on a drawn card. */
+/* The update of `ThreadMessage` as a story (`Story`, effect/ui/testing): opening its
+   rewrite and the fold a find asks to open. The folds a thread's transcript keeps are the
+   thread's (transcript.js, `foldsAtom`), which thread-card.test.mjs drives on a drawn
+   card. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import {
   ALONE,
-  CloseAndLandRewrite,
   MessageAct,
   OpenRewrite,
   ThreadMessage,
 } from "/runtime/records/thread/transcript.js";
 
-test("ThreadMessage opens and closes its rewrite, acts on tasks and reactions, and forwards fold matches", () =>
+test("ThreadMessage opens its rewrite, acts on tasks and reactions, and forwards fold matches", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(ThreadMessage, {
       message: {
@@ -48,18 +47,6 @@ test("ThreadMessage opens and closes its rewrite, acts on tasks and reactions, a
       ],
     );
     s.resolve(OpenRewrite, Component.noop);
-
-    s.send({ _tag: "ClosedEdit", discard: true, fallbackLand: true });
-    assert.deepEqual(
-      s.pending.map(({ command }) => [command.name, command.args]),
-      [
-        [
-          "ThreadMessage.CloseAndLandRewrite",
-          { id: "m1", discard: true, fallbackLand: true },
-        ],
-      ],
-    );
-    s.resolve(CloseAndLandRewrite, Component.noop);
 
     s.send({ _tag: "ClickedTask", task: "task-1" });
     assert.deepEqual(

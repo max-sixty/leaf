@@ -476,7 +476,6 @@ const RewriteAct = Schema.Literals([
 ]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: {},
-  ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
   // send of them (`send-away` where the user has gone elsewhere since they asked for
   // it), Escape keeping it, Discard, or ↑ to the message before (message-edit.js).
@@ -523,34 +522,6 @@ export const OpenRewrite = Command.make(
   ({ id, drawing, thread }) =>
     Effect.sync(() => {
       openRewrite(id, drawing, thread);
-      return Component.noop;
-    }),
-);
-
-/** Closes message `id`'s rewrite editor and returns focus to its Edit button once the
- *  closing flush commits (or falls back to `landRewrite` on Discard or unchanged Escape). */
-export const CloseAndLandRewrite = Command.make(
-  "ThreadMessage.CloseAndLandRewrite",
-  {
-    args: {
-      id: Schema.String,
-      discard: Schema.Boolean,
-      fallbackLand: Schema.Boolean,
-    },
-  },
-  ({ id, discard, fallbackLand }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      closeRewrite(id, { discard });
-      const edit = Option.getOrNull(yield* refs.lookup(EditButtonRef));
-      if (edit) {
-        focusDestination(edit, "return");
-        return Component.noop;
-      }
-      if (fallbackLand) {
-        const node = Option.getOrNull(yield* refs.lookup(MessageRef));
-        if (node) landRewrite(node);
-      }
       return Component.noop;
     }),
 );
@@ -757,12 +728,7 @@ const RewriteEditorMount = Mount.make(
     }),
 );
 
-// An act of the rewrite (`Rewrote`, message-edit.js): what closes it through the view's
-// own close (`ClosedEdit`) comes back as that message.
-const Closing = Schema.Struct({
-  discard: Schema.Boolean,
-  fallbackLand: Schema.Boolean,
-});
+// An act of the rewrite (`Rewrote`, message-edit.js).
 class Rewriting extends Command.Service<Rewriting>()("ThreadMessage.rewriting", {
   args: {
     act: RewriteAct,
@@ -775,7 +741,6 @@ class Rewriting extends Command.Service<Rewriting>()("ThreadMessage.rewriting", 
     drawing: Schema.String,
     previous: Schema.NullOr(PreviousEditSchema),
   },
-  success: Schema.NullOr(Closing),
 }) {}
 const rewritingLayer = Rewriting.toLayer(
   Effect.gen(function* () {
@@ -786,7 +751,6 @@ const rewritingLayer = Rewriting.toLayer(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const node = Option.getOrNull(yield* refs.lookup(MessageRef));
-        let closing: typeof Closing.Type | null = null;
         const now = threadNamed(thread, registry.get(threadStateAtom));
         const ending = {
           id,
@@ -800,12 +764,10 @@ const rewritingLayer = Rewriting.toLayer(
             if (home) landSent(home);
           },
           back: () => node?.isConnected && openRewrite(id, drawing, thread, { walked }),
-          closed: (options: typeof Closing.Type) => {
-            closing = options;
-          },
         };
         if (act === "edit") saveRewrite(id, value, said, base);
         else holdShown(id, said, base, node);
+        let landing: (() => unknown) | null = null;
         if (act === "send" || act === "send-away")
           void sendRewrite(
             ending,
@@ -813,11 +775,16 @@ const rewritingLayer = Rewriting.toLayer(
             (text, options) => threadActions.edit(thread, id, text, options),
             notifications,
           );
-        else if (act === "keep") keepRewrite(ending, notifications);
-        else if (act === "discard") discardRewrite(ending, notifications);
+        else if (act === "keep") landing = keepRewrite(ending, notifications);
+        else if (act === "discard") landing = discardRewrite(ending, notifications);
         else if (act === "previous" && previous)
           openRewrite(previous.key, previous.drawing, thread, { walked: true });
-        return closing as typeof Closing.Type | null;
+        if (landing) {
+          const edit = Option.getOrNull(yield* refs.lookup(EditButtonRef));
+          if (edit) focusDestination(edit, "return");
+          else landing();
+        }
+        return Component.noop;
       });
   }),
 );
@@ -1194,14 +1161,6 @@ const ThreadMessageNoDeps = Html.component({
           )
         : $.model;
     },
-    ClosedEdit: ($, { discard, fallbackLand }) =>
-      $.run(
-        CloseAndLandRewrite.make({
-          id: $.props.message.id,
-          discard,
-          fallbackLand,
-        }),
-      ),
     Rewrote: ($, { act, value }) => {
       const { message } = $.props;
       return $.run(
@@ -1215,11 +1174,7 @@ const ThreadMessageNoDeps = Html.component({
           walked: $.reads.rewrite?.walked ?? false,
           drawing: $.props.copying?.scope ?? "",
           previous: $.props.previousEdit ?? null,
-        }).pipe(
-          Command.map((closed) =>
-            closed ? ThreadMessageMessage.ClosedEdit(closed) : Component.noop,
-          ),
-        ),
+        }),
       );
     },
     ClickedTask: ($, { task }) =>

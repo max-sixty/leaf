@@ -1354,19 +1354,19 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
   expect(boxTokens.cardRgb[0]!).toBeGreaterThan(boxTokens.cardRgb[1]!);
 });
 
-test("Leaf's boxes keep their own ground and ink on a page of any color", async ({
+test("Leaf's boxes keep their own ground, ink and font on any page", async ({
   page,
   serve,
 }) => {
-  const served = await serve(leafPage("Colors", "<h1>Colors</h1><p>Words.</p>"));
+  const served = await serve(leafPage("Looks", "<h1>Looks</h1><p>Words.</p>"));
   await openPage(page, served.url);
   await page.keyboard.press("?");
   await expect(page.locator(".lf-chrome dialog")).toBeVisible();
-  const colors = () =>
+  const looks = () =>
     page.evaluate(() => {
       const face = (at: Element) => {
-        const { color, backgroundColor } = getComputedStyle(at);
-        return { color, backgroundColor };
+        const { color, backgroundColor, fontFamily } = getComputedStyle(at);
+        return { color, backgroundColor, fontFamily };
       };
       return {
         page: face(document.body),
@@ -1380,24 +1380,30 @@ test("Leaf's boxes keep their own ground and ink on a page of any color", async 
           const box = document.querySelector(`.lf-chrome ${name}`)!;
           const probe = box.appendChild(document.createElement("span"));
           probe.style.background = "var(--lf-paper)";
-          const seen = [name, face(probe)];
+          const words = face(probe);
+          probe.style.fontFamily = "var(--lf-mono)";
+          const code = face(probe);
           probe.remove();
-          return seen;
+          return { name, words, code };
         }),
       };
     });
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    const plain = await colors();
-    const green = await page.addStyleTag({
+    const plain = await looks();
+    const style = await page.addStyleTag({
       content:
         ":root { --lf-paper: light-dark(#d5e8d8, #0c2415);" +
-        " --lf-ink: light-dark(#0b3d1c, #c9f2d4); }",
+        " --lf-ink: light-dark(#0b3d1c, #c9f2d4);" +
+        " --lf-sans: Georgia; --lf-mono: Courier; }" +
+        "body { font-family: var(--lf-sans); }",
     });
-    const tinted = await colors();
-    await green.evaluate((style) => (style as Element).remove());
-    expect(tinted.page).not.toEqual(plain.page);
-    expect({ ...tinted, page: null }).toEqual({ ...plain, page: null });
+    const styled = await looks();
+    await style.evaluate((sheet) => (sheet as Element).remove());
+    expect(styled.page.color).not.toBe(plain.page.color);
+    expect(styled.page.backgroundColor).not.toBe(plain.page.backgroundColor);
+    expect(styled.page.fontFamily).toBe("Georgia");
+    expect({ ...styled, page: null }).toEqual({ ...plain, page: null });
   }
 });
 

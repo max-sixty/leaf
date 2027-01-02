@@ -736,7 +736,7 @@ const WatchDeck = Mount.makeStream(
                     send(Msg.EndedMoving({ id: move.id }));
                   const selection = getSelection();
                   if (
-                    selection?.rangeCount &&
+                    selection &&
                     hidden.some((node) => under(selection.anchorNode, node))
                   )
                     selection.removeAllRanges();

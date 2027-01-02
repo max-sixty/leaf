@@ -14,12 +14,9 @@ lf-playground {
  * it (lib/symbols.js, `check` and `delivered`). The sheet draws it, since a page script
  * that rewrites a button's or label's words would take out an element of the widget's.
  *
- * Segmented radios and presets draw a 16px trailing-corner badge, its tick included, on
- * `::before` alone so `::after` keeps their 44px touch reach on coarse pointers and an
- * unselected pill never attaches to the previous pill's corner. The tick is painted
- * rather than cut out, since the pill's border would show through a hole. The
- * submit button uses `::before` + `::after` for its ringed edited face, extending
- * `::after` to the target minimum on touch. */
+ * Segmented radios and presets draw badge and tick on `::before` alone, so `::after` keeps
+ * their touch reach under a finger. The tick is painted rather than cut out, since the
+ * pill's border would show through a hole. */
 [data-lf-playground-sent] {
   --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' style='color-scheme:light dark' fill='none' stroke='Canvas' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
   --lf-playground-badge: 16px;
@@ -97,16 +94,12 @@ lf-playground {
     mask-position: right var(--lf-playground-tick-at) top var(--lf-playground-tick-at);
   }
 }
-/* Plain radios and checked checkboxes outside segmented groups place an opaque sent mark
- * directly over their input: solid green while checked, and green-ringed on a deselected
- * radio, matching the submit button's chosen and edited faces. An unchecked sent checkbox
- * leaves its empty box uncovered (outlined in green beside green words) so it never reads
- * as checked or floats a badge over neighboring rows. `::before` anchors to the in-flow
- * input and takes its size, or 12px where page CSS shrinks the input out of sight. Where
- * it hides the input with `position: absolute`, as on custom radio tiles, the mark falls
- * back to 12px inside the trailing top corner: a tile is often no wider than its words,
- * and a group that clips its corners would cut a mark outside it. `::after` locks onto
- * `::before` via `anchor(inside)`. */
+/* A plain radio's or tick box's mark stands on its input, and an unchecked sent box keeps
+ * its empty box uncovered, so it never reads as checked. Where page CSS shrinks the input
+ * out of sight the mark is 12px. Where it hides the input with `position: absolute`, as on
+ * custom radio tiles, the mark falls back inside the trailing top corner: a tile is often
+ * no wider than its words, and a group that clips its corners would cut a mark outside
+ * it. */
 label[data-lf-playground-sent]:not(:has(input:checked)),
 button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
   color: var(--lf-ok-ink);
@@ -171,11 +164,9 @@ label[data-lf-playground-sent]:where(
   }
 }
 /* While a preset is under the pointer or the keys, each setting stands as a press would
- * leave it, as the preview does: the mark of a selected option moves to the one it would
- * select, which wears a pressed preset's blue. What a press would leave alone keeps its
- * look, so only the difference moves as the pointer goes along the presets. The maintainer
- * chose that over fading the rest. The marks stand in for `:checked`, which only the press
- * moves. */
+ * leave it. What a press would leave alone keeps its look, so only the difference moves as
+ * the pointer goes along the presets; the maintainer chose that over fading the rest. The
+ * marks stand in for `:checked`, which only the press moves. */
 lf-playground label[data-lf-playground-would="on"] {
   border-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
@@ -241,13 +232,9 @@ lf-playground fieldset:has(> label > [type="radio"]:user-invalid)::before {
 
 /* ---------- Leaf's layout (`controls`) ----------
  *
- * The first form holds the choices: a bar over the preview (`top`) or a column beside it
- * (`rail`), which stays in view as the preview scrolls. The second sets the view, just
- * over the preview. Leaf heads each of them, and a fieldset of presets. In each form, a
- * fieldset straight in it is a section, and the fieldsets and labels in it are settings.
- *
- * The sheet draws the headings and the module names their groups in the same words
- * (`headed`, lf-playground.ts), since no CSS gives an element its accessible name. */
+ * In each form, a fieldset straight in it is a section, and the fieldsets and labels in it
+ * are settings. The sheet draws the headings and the module names their groups in the same
+ * words (`headed`, lf-playground.ts), since no CSS gives an element its accessible name. */
 :where(lf-playground[controls]) {
   margin: var(--lf-block-gap) 0;
 }
@@ -295,8 +282,6 @@ lf-playground[controls] {
     font: var(--lf-font-ui);
   }
 
-  /* The form that is sent. A setting of the view changes no answer, so the one that
-   * holds there wears the page's ink. */
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
     --lf-playground-heading: var(--lf-accent);
     --lf-playground-part: "Choices" / "";
@@ -314,7 +299,6 @@ lf-playground[controls] {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  /* Where nothing is sent, every form sets the view, and the first is headed for them all. */
   &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
     > form
     ~ form::before {
@@ -323,7 +307,6 @@ lf-playground[controls] {
   & > form > fieldset:has(> button[command="--set"]) {
     --lf-playground-part: "Presets" / "";
 
-    /* Over the heading of the form's own settings. */
     &:first-child {
       order: -1;
     }
@@ -336,7 +319,6 @@ lf-playground[controls] {
   }
 }
 
-/* The bar, the view's settings and the preview share a frame. */
 lf-playground[controls="top"] {
   --lf-block-frame: 1;
   --lf-surface: var(--lf-field);
@@ -357,7 +339,6 @@ lf-playground[controls="top"] {
     margin: var(--lf-playground-pad);
   }
 }
-/* The choices are a card beside the preview, and the view's settings stand bare over both. */
 lf-playground[controls="rail"] {
   row-gap: var(--lf-sp-3);
 
@@ -443,7 +424,6 @@ lf-playground[controls="rail"] {
   :where(fieldset > button:not([command="--set"])) {
     min-block-size: var(--lf-playground-control);
   }
-  /* The mark Leaf gives a reset button, which sizes itself by its face. */
   :where(:scope > [type="reset"]),
   :where(fieldset > [type="reset"]) {
     --lf-symbol-action-face: var(--lf-playground-control);
@@ -470,7 +450,6 @@ lf-playground[controls="rail"] {
   :where(label:has(> input[type="checkbox"])) {
     margin-inline-start: calc(-1 * max(var(--lf-sp-1), var(--lf-focus-ring-room)));
   }
-  /* The buttons of one setting stand closer than settings do. */
   :where(fieldset fieldset:has(> button):not(:has(> label > input[type="radio"]))) {
     column-gap: var(--lf-sp-2);
   }
@@ -610,7 +589,6 @@ lf-playground[controls="rail"] {
     font: var(--lf-font-small);
     text-wrap: pretty;
 
-    /* On the track's edge, as the setting's name is. */
     &:where(label ~ *) {
       margin-inline: -3px 3px;
     }
@@ -660,7 +638,6 @@ lf-playground[controls="rail"] {
         max(-1 * var(--lf-playground-info-pad) / 2, (100% - var(--lf-target-min)) / 2);
     }
   }
-  /* The buttons. */
   :where(footer) {
     display: flex;
     flex-wrap: wrap;
@@ -737,7 +714,6 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* The words the agent gets, by the button that opens them. */
 .lf-playground-said:popover-open {
   position: fixed;
   position-anchor: --lf-playground-more;
@@ -781,7 +757,6 @@ lf-playground[controls="rail"] {
   font: var(--lf-font-small);
 }
 
-/* On paper, which has no button to press, they stand under the others. */
 @media print {
   .lf-playground-said {
     position: static;
@@ -798,7 +773,6 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* The settings stay in view as the preview scrolls. */
 @media screen and (height >= 30rem) {
   @container (width > 0) {
     lf-playground[controls] {
@@ -880,7 +854,6 @@ lf-playground[controls="rail"] {
       &:has(> fieldset:nth-child(1 of :not([type="hidden"])) > legend) {
         --lf-playground-first-head: var(--lf-playground-head);
       }
-      /* One setting, whose legend is its name. */
       &:has(
         > fieldset:nth-child(1 of :not([type="hidden"]))
           > legend
@@ -996,7 +969,6 @@ lf-playground[controls="rail"] {
           var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) + 7.25rem
         );
         max-block-size: max(50dvh, var(--lf-playground-least));
-        /* The buttons stand over its lower edge too. */
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
         mask-image: none;
@@ -1037,7 +1009,6 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* A column of settings: each as wide as the column, over the buttons at its foot. */
 @container style(--lf-playground-stacks: 1) {
   lf-playground[controls] > form::before {
     margin-block-end: calc(var(--lf-sp-1) - var(--lf-sp-3));
@@ -1085,7 +1056,6 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* Settings that run on under the buttons fade into them. */
 @media screen {
   @container style(--lf-playground-stacks: 1) {
     lf-playground[controls] > form[data-lf-more-below] > footer::before {
@@ -1105,7 +1075,6 @@ lf-playground[controls="rail"] {
   @container style(--lf-full-height: 1) {
     lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
       --lf-full-height: inherit;
-      /* The preview's. Each form stands in a row of its own before or after it. */
       grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
       min-block-size: 0;
       margin-block: 0;

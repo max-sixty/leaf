@@ -1,15 +1,5 @@
-/* lf-playground: a page's own `<form>`, whose values drive a preview and can be sent.
- *
- * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
- * HTML says what each part is:
- * - The form with a submit button holds the choices. It is sent, and answers the
- *   playground's question. A playground with none is marked `settled`, which asks nothing. Any other form is a view form, which sets how the preview is seen: what is set there is recorded
- *   (`tune`), which wakes nobody, and never sent.
- * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
- *   its value is form data, as a URL's query holds it.
- * - `<output for>` shows a field, and `<output name>` is sent as the words it shows.
- * - `type="reset"`, validation, Enter and `form=` do what they do on the web, but for the
- *   box a browser says what is missing in, which Leaf's tooltip replaces (`HeldBack`).
+/* lf-playground: a page's own `<form>`, whose values drive a preview and can be sent. The
+ * registry says what an author writes in one.
  *
  * The form is the one holder of its values. `Form`, the Mount on `<lf-playground>`, reads
  * them after each of the user's acts and writes them only where the Model moved: on a
@@ -20,14 +10,10 @@
  * the last word on the first kind, and none on the second until the user acts again. They
  * are kept for the tab until the log holds them.
  *
- * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
- * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
- * and on live samples), fills `<output for>`, and records, so that Undo takes back a reset
- * too. A radio button's label and a preset hold the properties of what they set, and of
- * what the page starts on for every other field, so that a style query, which takes the
- * nearest value, draws in each the change it makes. Only the preview follows what is
- * picked: a drawing that did would change size, and move the options beside it. While the
- * user aims at a preset, the preview and the settings show what it would set. */
+ * A radio button's label and a preset hold the properties of what they set, and of what
+ * the page starts on for every other field, so that a style query, which takes the nearest
+ * value, draws in each the change it makes. Only the preview follows what is picked: a
+ * drawing that did would change size, and move the options beside it. */
 import {
   AtomRegistry,
   Command,
@@ -117,8 +103,6 @@ type Settings = typeof Settings.Type;
 // How long the user types nothing before their words are recorded, and a script sets
 // nothing where no act of theirs is under way.
 const PAUSE_MS = 1000;
-// On each submit button: whether what it sent is still current (`chosen`) or has been
-// changed since (`edited`).
 const SUBMIT_ATTR = "data-lf-playground-submit";
 // The user's acts, in which a page may set a field. A script may still be answering one of
 // `ASKS` once it is over, where typing and scrolling ask nothing of it.
@@ -183,14 +167,12 @@ const Field = Schema.Struct({
   name: Schema.String,
   kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text", "value"]),
   value: Schema.Json,
-  /** The values a list may hold, in the page's order. */
   options: Schema.Array(Schema.String),
   /** What the page gave it: its markup, or a script as the page loaded. */
   start: Schema.Json,
   /** Whether a script sets it in answer to the others, so that the value it starts on is
    *  the user's too once they give it back by hand. */
   answers: Schema.Boolean,
-  /** Which of the playground's forms holds it, and whether that is the one sent. */
   form: Schema.Number,
   sent: Schema.Boolean,
   disabled: Schema.Boolean,
@@ -264,7 +246,6 @@ function read(all: readonly Control[]): Json {
   }
 }
 
-/** Give a field's controls `value`, and say which of them moved. */
 const write = (controls: readonly Control[], value: Json) =>
   controls.filter((control, at) => {
     const own = Array.isArray(value) ? value[at] : value;
@@ -302,7 +283,6 @@ const longestIn = ({ min, max, step }: HTMLInputElement) => {
   return [min || 0, max || 100].map((end) => Number(end).toFixed(decimals)).join("\n");
 };
 
-/** A control and the options in it: all that `disabled` can take out of what is sent. */
 const withOptions = (control: Control) => [
   control,
   ...control.querySelectorAll<HTMLOptionElement | HTMLOptGroupElement>(
@@ -339,7 +319,6 @@ const authored = (controls: readonly Control[]): Json => {
     : read(copies(controls));
 };
 
-/** A preset's form data as the values of the fields it names. */
 const settingsOf = (
   query: string,
   fields: readonly Pick<Field, "name" | "kind" | "options">[],
@@ -388,7 +367,6 @@ const elementsOf = (form: HTMLFormElement) =>
     ) as HTMLFormControlsCollection),
   ].filter((each): each is Control => each.matches("input, select, textarea"));
 
-/** The controls of each field, by name. A name the sent form has is its own. */
 const fieldsIn = (host: Element) => {
   const sent = sentForm(host);
   const controls = ownIn<HTMLFormElement>(host, "form").flatMap((form) =>
@@ -412,11 +390,8 @@ const FormArgs = Schema.Struct({
   mine: Settings,
   /** Whether `mine` is as a press of the user's left it, rather than the log. */
   acted: Schema.Boolean,
-  /** The last reading the Model has taken in. */
   seen: Schema.Number,
-  /** Whether something in a live sample of the preview has focus. */
   sampleFocused: Schema.Boolean,
-  /** What was sent while the playground marks it, and whether the agent has it. */
   sent: Schema.NullOr(Values),
   delivered: Schema.Boolean,
   /** What each option of the setting whose ⓘ the user aims at sets, as form data. */
@@ -425,7 +400,6 @@ const FormArgs = Schema.Struct({
   pointed: Schema.Number,
   /** Index of the currently selected option, or -1 if none of them is selected. */
   selectedAt: Schema.Number,
-  /** What the preset the user aims at would set, which every `<output for>` shows. */
   aimed: Values,
 });
 type FormArgs = typeof FormArgs.Type;
@@ -450,7 +424,6 @@ const reading = (
       let loaded = false;
       let telling = false;
       let last: Values = {};
-      // A send that waits for the preview to let go of a preset.
       let onceUnaimed: (() => void) | null = null;
       const forms = () => ownIn<HTMLFormElement>(host, "form");
       const values = () =>
@@ -620,8 +593,6 @@ const reading = (
         layoutChanged(host);
       };
 
-      /** Put the Model's settings in the form, or `only` one, and say which controls
-       *  moved. */
       const fill = (only?: string) =>
         [...fieldsIn(host)].flatMap(([name, all]) => {
           if (only !== undefined && name !== only) return [];
@@ -788,7 +759,6 @@ const reading = (
         const ours = ({ target }: Event) =>
           target instanceof Element &&
           (host.contains(target) || forms().includes((target as Control).form!));
-        /** The field an event sets, which a click does only to a box. */
         const setBy = ({ type, target }: Event) => {
           const control = target as Control;
           const sets = type === "click" ? "[type=radio], [type=checkbox]" : "";
@@ -857,7 +827,6 @@ const reading = (
             };
           }),
         );
-        // The form whose button or option an event is on.
         const pressedIn = ({ target }: Event) => {
           const form = (target as Element)
             .closest(
@@ -1123,7 +1092,6 @@ const reading = (
 const unpicked = (control: Control) =>
   control instanceof HTMLInputElement && control.type === "radio" && !control.checked;
 
-// A button's words as the page shows them, or its label.
 const labelOn = (button: HTMLButtonElement) =>
   (button.ariaLabel || button.innerText || button.value).replace(/\s+/g, " ").trim();
 
@@ -1268,7 +1236,6 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
     ),
   );
 
-/** The Mount on `<lf-playground>`. */
 const Form = Mount.makeStream(
   "PlaygroundForm",
   { args: FormArgs },
@@ -1289,7 +1256,6 @@ const Form = Mount.makeStream(
 const attrOf = (node: SourceElement, name: string) =>
   (node.attrs[name] ?? "").toLowerCase();
 
-// A button that sends its form, as HTML decides it.
 const sends = (node: SourceElement, form: SourceElement): boolean => {
   const type = attrOf(node, "type");
   const invokes = "commandfor" in node.attrs || "command" in node.attrs;
@@ -1408,19 +1374,13 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
     );
   return {
     submits: submits.map(({ node }) => node),
-    /** The form they send. */
     sent: submits[0]?.form,
-    /** The words sent with the answer that stand among the buttons. */
     said,
-    /** Each radio button's labels, with the button. */
     picks,
-    /** Each node the view draws itself, and those that hold one. */
     drawn,
-    /** Each fieldset of options, with them. */
     settings,
-    /** The settings of the choices whose options draw nothing of themselves, each of which
-     *  takes an ⓘ where its pictures can open. A view form's take none, since the preview
-     *  under them shows what they set. */
+    /** The settings whose options take an ⓘ where its pictures can open. A view form's take
+     *  none, since the preview under them shows what they set. */
     plain,
   };
 }
@@ -1469,7 +1429,6 @@ const tunedIn = (state: Props["state"]): Settings => {
   return isRecord(values) ? settingsWith(values, scripted) : {};
 };
 
-/** What was last sent, or null where it was withdrawn. */
 const sentIn = (state: Props["state"]): Values | null => {
   const values = state?.choose?.detail.values;
   return isRecord(values) ? values : null;
@@ -1514,10 +1473,9 @@ const Buttons = Schema.Array(
 const PictureState = Schema.Literals(["shown", "empty", "same"]);
 
 export const PlaygroundMessage = UiSchema.TaggedEnum({
-  /** The form as it stands, and whether what has moved in it is the user's, what a script
-   *  worked out from what is theirs, which was then `over`, or the page's own. The user
-   *  set `hand` themselves, whichever it is. `acting` while an act of theirs is under
-   *  way, whose end records it. */
+  /** `by` is whose what has moved is: the user's, a script's that worked it out from what is
+   *  theirs, which was then `over`, or the page's own. The user set `hand` themselves,
+   *  whichever it is. `acting` while an act of theirs is under way, whose end records it. */
   Read: {
     fields: Schema.Array(Field),
     seen: Schema.Number,
@@ -1528,7 +1486,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     needs: Schema.Boolean,
     buttons: Buttons,
   },
-  /** The user's act is over, or what they typed has rested. */
   Paused: {},
   ReadLog: {},
   Recorded: { settings: Settings, delivery: Schema.String },
@@ -1536,38 +1493,28 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   LeftAlone: { name: Schema.String, had: Settings },
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.String, option: Schema.String },
-  /** The pointer or the keys left a preset, perhaps for one already aimed at. */
   LeftPreset: { query: Schema.String },
-  /** The form is being sent while a preset is aimed at. */
   StoppedAiming: {},
-  /** The option or preset the pointer or the keys are on, by its node's key, or null as
-   *  they leave its setting. */
   AimedOption: { option: Schema.NullOr(Schema.String) },
-  /** The keys left a setting, wherever the pointer is. */
   LeftSetting: {},
   /** The pointer or the keys reached an option's ⓘ, or left it. */
   AimedInfo: { tip: Schema.NullOr(Tip) },
   /** A press on an ⓘ, which keeps its picture open, or closes the one it kept. */
   PressedInfo: { tip: Tip },
-  /** Escape, a press or another tooltip puts away one whose turn is before `below`. */
   PutAway: { below: Schema.Number },
   /** Outcome of framing the setting aimed at: shown, no diff for this choice, or none at all. */
   Pictured: { state: PictureState },
-  /** How many pictures of the preview can open at once (`picturesRoom`). */
   MeasuredRoom: { room: Schema.Number },
-  /** The form was submitted by the button at `button`, or by Enter in a field, when the
-   *  browser names the first one. `spoken` is what each `<output name>` said. */
+  /** Enter in a field submits by the first button. `spoken` is what each `<output name>`
+   *  said. */
   Submitted: {
     button: Schema.Number,
     entered: Schema.Boolean,
     spoken: Schema.Record(Schema.String, Schema.String),
   },
-  /** A press sent nothing, since a field is missing or wrong, or the user went on. */
   HeldBack: { held: Schema.NullOr(HeldBack) },
   WasReset: { form: Schema.Number },
-  /** The keys, which press a button of the form that is sent, or reset it. */
   PressedKey: { button: Schema.NullOr(Schema.Number) },
-  /** Whether something in a live sample has focus, as the samples report it. */
   SampleFocused: { focused: Schema.Boolean },
   MeasuredDeck: { height: Schema.Number, foot: Schema.Number },
 });
@@ -1579,8 +1526,6 @@ const Model = Schema.Struct({
   seen: Schema.Number,
   /** The settings that are the user's rather than the page's. */
   mine: Settings,
-  /** Whether the form that is sent holds a required field, and what the page shows of the
-   *  buttons that send it. */
   needs: Schema.Boolean,
   buttons: Buttons,
   acted: Schema.Boolean,
@@ -1591,10 +1536,8 @@ const Model = Schema.Struct({
   unsent: Schema.Boolean,
   /** The last of those it refused, until it takes a later one or all are answered. */
   owed: Schema.NullOr(Settings),
-  /** The preset the pointer or the keys are on, and whether the preview still shows it. */
   aimed: Schema.NullOr(Schema.String),
   shown: Schema.Boolean,
-  /** The option whose words the line under its setting shows, where the user aims. */
   near: Schema.NullOr(Schema.String),
   /** The ⓘ whose frames are open, and how its picture stands: while the pointer or the
    *  keys are on it (`aimed`), kept by a press (`pinned`), hidden once they left it but
@@ -1606,8 +1549,7 @@ const Model = Schema.Struct({
   /** Outcome of picturing the setting aimed at, once drawn. */
   pictured: Schema.NullOr(PictureState),
   heldBack: Schema.NullOr(HeldBack),
-  /** How many pictures of the preview can open at once, or null until it is measured. A
-   *  setting takes ⓘs only where all its pictures can open. */
+  /** How many pictures of the preview can open at once, or null until it is measured. */
   room: Schema.NullOr(Schema.Number),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
@@ -1620,7 +1562,6 @@ const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
 
 const Root = Renderer.ref<HTMLElement>("Playground.root");
 
-/** Press a button that sends the form, as the user would, or with none reset the form. */
 const PressForm = Command.make(
   "PlaygroundPress",
   { args: { button: Schema.NullOr(Schema.Number) } },
@@ -1638,7 +1579,6 @@ const PressForm = Command.make(
 const valuesOf = (fields: readonly Field[]): Values =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));
 
-/** Whether `values` has everything in `part`. */
 const holds = (values: Values, part: Values) =>
   Object.entries(part).every(([name, value]) => same(values[name], value));
 
@@ -1688,7 +1628,6 @@ const theirs = ({ state }: Props, { name, start }: Field, value: Json) => {
   );
 };
 
-/** `mine` once a press has put `settings` in the form. */
 const over = (props: Props, { mine, fields }: Model, settings: Settings): Settings => ({
   ...only(mine, (name) => !(name in settings)),
   ...only(settings, (name, { value }) =>
@@ -1696,7 +1635,6 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
   ),
 });
 
-/** What an undo calls the playground. */
 const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
 
 /** The log's settings as they stand now, with what this tab changed from the ones it had
@@ -1706,7 +1644,6 @@ const rebased = (logged: Settings, mine: Settings, now: Settings): Settings => (
   ...only(mine, (name, setting) => !same(setting, logged[name])),
 });
 
-/** Give the log the settings that are the user's. */
 const record = ($: Step) => {
   const { mine: settings, sent } = $.model;
   const scripted = scriptedIn(settings);
@@ -1740,7 +1677,6 @@ const letGo = ({ held }: Model) =>
 /** Whether the picture of the ⓘ stands. */
 const stands = (held: Model["held"]) => held === "aimed" || held === "pinned";
 
-/** What was last sent, the button that sent it, and whether the form still matches it. */
 function submissionState(
   props: Props,
   model: Model,
@@ -1760,7 +1696,6 @@ function submissionState(
   };
 }
 
-// What the form would send now.
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
@@ -1768,17 +1703,14 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
 
-// The words the agent gets, as the page's script last wrote them.
 const saidBeside = (button: HTMLButtonElement) =>
   button.closest("[popover]")!.querySelector("output")!.innerText;
 
 const AWAY = PlaygroundMessage.AimedOption({ option: null });
 
-/** An author's button as drawn, which may still take events. */
 const asButton = (drawn: ReturnType<typeof renderSource<Msg>>) =>
   drawn as PressButton<Msg>;
 
-// Each value reaches the live samples of the preview as it reaches the tag.
 const SampleHost = Html.component({
   name: "SampleHost",
   props: SampleHostState,
@@ -2011,7 +1943,6 @@ export const Playground = Html.component({
     },
     Pictured: ($, { state }) => $.evolve({ pictured: state }),
     MeasuredRoom: ($, { room }) => $.evolve({ room }),
-    // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
       const { props, model } = $;
       const starts = Object.fromEntries(
@@ -2103,10 +2034,8 @@ export const Playground = Html.component({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
     });
-    // While the pointer or the keys are on a preset, the preview follows what it would
-    // set, and the sheet draws each setting as a press would leave it, from a mark on each
-    // control and on a radio's label: "on" for what the press would select or change, and
-    // "off" for what it would deselect.
+    // From this mark the sheet draws each control, and a radio's label, as a press of the
+    // preset aimed at would leave it.
     const aimed = model.shown ? settingsOf(model.aimed!, model.fields) : {};
     const then = { ...values, ...aimed };
     const wouldBe = (control: SourceElement) => {
@@ -2252,7 +2181,6 @@ export const Playground = Html.component({
         .on("blur", Message.LeftPreset({ query }));
     };
 
-    // Which of a setting's options is selected.
     const selectedIn = (options: Options, held = values) =>
       options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
     // The option whose ⓘ the user aims at, its setting, and its picture, which shows the
@@ -2287,7 +2215,6 @@ export const Playground = Html.component({
       sourceText({ ...node, children: node.children.filter((each) => each !== small) })
         .replace(/\s+/g, " ")
         .trim();
-    // What the user's press would show of an option, beside its name.
     const drawInfo = (option: Options[number], of: SourceElement) => {
       const aim = () => ({
         setting: of.key,
@@ -2398,7 +2325,6 @@ export const Playground = Html.component({
       const box = renderSource(h, node, {
         attrs: {
           ...attrs,
-          // Its options' words stand in the line under it (`drawWords`).
           "data-lf-playground-worded": own.some(({ small }) => small) ? "" : undefined,
         },
         children: [
@@ -2515,7 +2441,6 @@ export const Playground = Html.component({
   },
 });
 
-// What is sent, in the words the page showed where it had some.
 const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
   const rest = Object.entries(values)
     .filter(([name, item]) => !(name in says) && words(item))

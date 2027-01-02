@@ -208,7 +208,9 @@ export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
       if (data.includes(0) || Result.isFailure(decodeUtf8Strict(data))) {
         const allowed = Object.keys(MEDIA_TYPES).sort().join(", ");
         return yield* new RefusedError({
-          reason: `${src}: not text, nor a media type leaf serves — ${allowed}`,
+          reason:
+            `${src}: not text, nor a media type leaf serves — ${allowed}. ` +
+            "To let the user download it, copy it under the page's page/ folder and link it with `download`.",
         });
       }
       return { source: src, suffix: ".txt", data };

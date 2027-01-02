@@ -2476,6 +2476,11 @@ img[data-lf-media-zoom] {
       border-color: Canvas;
     }
   }
+  /* Such a box draws each choice as its name, so a button in it is marked as an option is,
+     whatever words it holds out of sight. */
+  :where(fieldset > button) {
+    --lf-recommended: notch;
+  }
   /* A finger's reach, under a name in the label that answers a press of its own. */
   :where(fieldset > label:has(> input[type="radio"]))::after {
     content: "";
@@ -2836,6 +2841,34 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 9%, transparent),
     color-mix(in srgb, var(--lf-ink) 9%, transparent)
   );
+}
+/* A set whose chosen one wears a mark that travels (`data-lf-one-mark`,
+   dom/chosen-mark.js). While the mark is on its way to the choice the user pressed, that
+   choice's own ground is bare and this box wears it, under the words of every choice it
+   passes. So the set is the stacking context, and the choice is none until the mark
+   arrives. */
+[data-lf-one-mark] {
+  isolation: isolate;
+}
+/* Forced colors draw every border, a bare one's too, and mark the chosen row with an
+   outline, so there the mark shows in place. */
+@media (forced-colors: none) {
+  [data-lf-mark-travels] {
+    position: relative;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    &::before {
+      content: "";
+      position: absolute;
+      box-sizing: border-box;
+      z-index: -1;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+  }
+  .lf-row[aria-current][data-lf-mark-travels] {
+    isolation: auto;
+  }
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
    annotations/comment-marks.js, `paintRow`) wears the wash of its lit words, so the row

@@ -97,6 +97,7 @@ import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { spokenMessages } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
+import { PageServices } from "../serving/service-record";
 import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
@@ -757,12 +758,14 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {
   const claims = yield* Claims;
   const sessions = yield* Sessions;
   const threadService = yield* Thread;
+  const pageServices = yield* PageServices;
 
   const held = yield* claims.held(sessionId);
   const wrote: Array<Readonly<Record<string, unknown>>> = [];
@@ -797,6 +800,8 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       Effect.gen(function* () {
         const holder = yield* claims.holder(txn.pageDir);
         if (holder === null || holder.claim.id !== sessionId) return;
+        // Stopped since the check began.
+        if ((yield* pageServices.readService(pageDir))?.enabled === false) return;
         const identity = {
           agent: holder.claim.agent,
           session: holder.claim.id,
@@ -969,6 +974,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {
@@ -1026,6 +1032,7 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {
@@ -1129,6 +1136,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {

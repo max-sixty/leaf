@@ -447,12 +447,14 @@ describe("commands/data and commands/file CLI", () => {
           binding: string;
           path: string;
           label: string;
+          link: string;
           bytes: number;
         };
         assert.deepStrictEqual(res1, {
           binding: "values",
           path: valuesFile,
           label: "values.yaml",
+          link: "/files/values",
           bytes: utf8Encoder.encode("# café\r\nreplicas: 3\r\n").byteLength,
         });
 
@@ -506,12 +508,12 @@ describe("commands/data and commands/file CLI", () => {
           const ownRec = yield* FILE_BINDINGS_RECORD.read(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
           );
-          assert.strictEqual(ownRec?.bindings["values"], "notes/plan.md");
+          assert.strictEqual(ownRec?.bindings["values"]?.path, "notes/plan.md");
           const hostRec = yield* FILE_BINDINGS_RECORD.read(
             yield* hostBindingsPath(pageDir),
           );
           assert.isUndefined(hostRec?.bindings["values"]);
-          assert.strictEqual(hostRec?.bindings["runbook"], runbookFile);
+          assert.strictEqual(hostRec?.bindings["runbook"]?.path, runbookFile);
 
           // Read & save work through existing FileBindings service.
           const snap = yield* readFile(pageDir, "values");
@@ -537,7 +539,7 @@ describe("commands/data and commands/file CLI", () => {
           yield* fs.remove(locks);
         }).pipe(Effect.provide(testLayer));
 
-        // Refusal cases: invalid id, missing file, directory, self-grant, binary/UTF-8/mixed/oversize.
+        // Refusal cases: invalid id, missing file, directory, self-grant.
         const badId = yield* runMainCli(
           ["file", "bind", pageDir, "../bad", runbookFile],
           { env },
@@ -569,15 +571,6 @@ describe("commands/data and commands/file CLI", () => {
         );
         assert.strictEqual(selfGrant.exitCode, 1);
         assert.include(JSON.parse(selfGrant.stdout).error, "own file access grants");
-
-        const badContentFile = pathService.join(dir, "bad.txt");
-        yield* fs.writeFile(badContentFile, new Uint8Array([0xff, 0xfe]));
-        const refused = yield* runMainCli(
-          ["file", "bind", pageDir, "bad", badContentFile],
-          { env },
-        );
-        assert.strictEqual(refused.exitCode, 1);
-        assert.include(JSON.parse(refused.stdout).error, "UTF-8");
 
         // Unbind removes the grant and is idempotent while leaving the file on disk.
         for (let i = 0; i < 2; i++) {

@@ -5,8 +5,8 @@
  * Run through `leaf package run fleet sessions.ts COMMAND`:
  *
  * - `list` prints `{"sessions": [{"harness", "session", "name", "cwd", "acted"}]}`, where
- *   `session` is the session's id in its harness and `acted` is "busy" while a Claude Code
- *   session works, and otherwise when its harness last saw it act, or null. It leaves out
+ *   `session` is the session's id in its harness, a Claude Code session also has its
+ *   `state` as `fleet-sessions` does, and `acted` is "busy" while a Claude Code session works, and otherwise when its harness last saw it act, or null. It leaves out
  *   the session running the script: Fleet's agent runs it, and Fleet shows no row of its
  *   own page.
  * - `watch PAGE` writes the running sessions as PAGE's `fleet-sessions` data whenever they
@@ -114,6 +114,7 @@ type Session = Readonly<{
   session: string;
   name: string;
   cwd: string | null;
+  state?: "awaiting_user" | "running" | "idle";
   acted: string | number | null;
 }>;
 
@@ -123,6 +124,8 @@ const claudeCodeRegistry = () => join(claudeHome(), "sessions");
 /** What the registry records of the session at `pid`. */
 const claudeCodeRecord = (pid: number) =>
   JSON.parse(readFileSync(join(claudeCodeRegistry(), `${pid}.json`), "utf8"));
+
+const STATES = { waiting: "awaiting_user", busy: "running" } as const;
 
 const claudeCodeSessions = (env: Environment): readonly Session[] =>
   Bun.which("claude", { PATH: env["PATH"] ?? "" })
@@ -141,6 +144,7 @@ const claudeCodeSessions = (env: Environment): readonly Session[] =>
                 session: entry.sessionId,
                 name: entry.name || "",
                 cwd: entry.cwd ?? null,
+                state: STATES[entry.status as keyof typeof STATES] ?? "idle",
                 // `claude agents` doesn't date the status, so it hides a turn that began
                 // and ended between two readings.
                 acted:

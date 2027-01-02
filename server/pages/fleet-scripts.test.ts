@@ -1360,6 +1360,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-1",
           name: "Fix the bench",
           cwd: "/w/bench",
+          state: "idle",
           acted: 1200,
         },
         {
@@ -1367,6 +1368,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-2",
           name: "Work",
           cwd: "/w/w",
+          state: "running",
           acted: "busy",
         },
         {
@@ -1424,7 +1426,13 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       yield* later.passed;
 
       const dataSet = ["data", "set", listed.fleet, "fleet-sessions"];
-      const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
+      const session = {
+        harness: "claude-code",
+        session: "s1",
+        name: "s1",
+        cwd: "",
+        state: "idle",
+      };
       const models = written[0]?.[1]["models"] as Record<string, unknown>;
       assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);
       assert.deepStrictEqual(models["antigravity"], [

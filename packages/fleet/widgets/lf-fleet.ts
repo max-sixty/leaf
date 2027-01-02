@@ -70,10 +70,12 @@
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
  * harness keeps an ended session's conversation.
  *
- * Sessions without a page, a band folded at the foot of the sidebar, lists the
- * machine's running agent sessions that hold no page Fleet lists, from the
+ * The machine's running agent sessions that hold no page Fleet lists come from the
  * `fleet-sessions` data that `scripts/sessions.ts` keeps from each harness's own list
- * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
+ * (`sessionsWithoutPage`), each as a session's row with nothing beneath. They stand after
+ * the pages in the band for what they are doing (`sessionStanding`), or in Sessions
+ * without a page, a band folded at the foot of the sidebar, where the list doesn't say.
+ * Like the other rows they keep their places while the reader is in the sidebar. Ask for a
  * page, which stands on the row where other rows show their `···`, records the `ask`
  * action naming the session, which asks for the agent's attention as End session does:
  * Fleet's agent messages that session to open a page.
@@ -197,6 +199,7 @@ import {
   type RowSubtitle,
   rowSubtitle,
   rowTooltipDetail,
+  sessionStanding,
   nextSweepStop,
   type WorkStatus,
   type StatusMark,
@@ -274,6 +277,9 @@ const WaitingSchema = Schema.Struct({
   unread: Schema.Array(Schema.String),
 });
 const EntriesSchema = Schema.declare((value): value is readonly RailEntry[] =>
+  Array.isArray(value),
+);
+const SessionsSchema = Schema.declare((value): value is readonly FleetSession[] =>
   Array.isArray(value),
 );
 const AgentPlaceSchema = Schema.Struct({
@@ -395,6 +401,7 @@ const FleetModel = Schema.Struct({
       goals: Schema.Array(GoalSchema),
       asked: Schema.NullOr(SummaryGoals),
       requests: Schema.Record(Schema.String, Schema.Boolean),
+      sessions: SessionsSchema,
     }),
   ),
   glide: Schema.Number,
@@ -717,7 +724,7 @@ type RailReading = {
  *  slot (`syncRailOrder`, held while the reader is in the sidebar), the agent's order it
  *  draws (the one held as they entered the sidebar, or else the latest), and the
  *  sections, visible pages and shown page those make. The machine's running sessions
- *  fill Sessions without a page once the pages have loaded. */
+ *  that hold no page join them once the pages have loaded. */
 function railOf(
   { model, props, reads }: RailReading,
   parked: ParkedMap = readParked(props.state),
@@ -728,7 +735,7 @@ function railOf(
   const latest = agentOrder(props.order?.value);
   const listed = railEntries(pages, launchedSessions(props.state, answers), latest);
   const entries = held ? withGone(listed, held.entries) : listed;
-  const sessions = reads.pages ? runningSessions(props) : [];
+  const sessions = held?.sessions ?? (reads.pages ? runningSessions(props) : []);
   const agent = props.sessions?.value?.agent ?? null;
   const requests = fleetRequests(
     props.state,
@@ -838,6 +845,7 @@ function holding(reading: RailReading) {
       requests: Object.fromEntries(
         requests.map((request) => [request.id, requestNeedsUser(request)]),
       ),
+      sessions: runningSessions(reading.props),
     }),
   };
 }
@@ -1008,7 +1016,8 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
       .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
   return [
-    // A session without a page has no standing to mark, and keeps the mark's room.
+    // A session whose harness's list doesn't say what it is doing has no mark, and keeps
+    // the mark's room.
     beneath
       ? null
       : h.span
@@ -1507,8 +1516,8 @@ function renderSession(
 const sessionName = (session: FleetSession) => session.name || "Untitled session";
 
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
- *  by its name over its harness and where it works, and Ask for a page until the user has
- *  asked. A press on the row then opens the agent's answer. The row's tooltip gives its
+ *  by its name over what it is doing or else its harness and where it works, and Ask for a
+ *  page until the user has asked. A press on the row then opens the agent's answer. The row's tooltip gives its
  *  words whole and each branch the session has changed. */
 function renderUnpaged(
   h: Html.H<FleetMessage>,
@@ -1521,9 +1530,13 @@ function renderUnpaged(
   const asking = requests.find((one) => one.verb === "ask" && one.about === about);
   const thread = asking?.thread;
   const place = sessionPlace(session);
+  const standing = sessionStanding(session);
+  const waits = standing?.mark === "awaiting_user";
   const subtitle: RowSubtitle = asking
     ? requestLine(asking, "Page requested")
-    : { text: place, voice: "interface", tone: "default", dated: false };
+    : standing && standing.mark !== "idle"
+      ? { ...standing, tone: waits ? "danger" : "default" }
+      : { text: place, voice: "interface", tone: "default", dated: false };
   const tip = {
     side: "inline-end",
     name,
@@ -1535,9 +1548,10 @@ function renderUnpaged(
     disabled: readonly,
   } as const;
   const lines = rowLines(h, {
-    mark: null,
+    mark: standing?.mark ?? null,
     title: name,
     unread: { count: 0, userTurn: false },
+    counters: priorityCounters([], standing && { standing }),
     subtitle,
     ts: asking?.asked ?? null,
     changes: session.changes,
@@ -1554,7 +1568,7 @@ function renderUnpaged(
             rowPress(
               h,
               about,
-              false,
+              waits,
               FleetMessage.OpenAnswer({ thread }),
               lines,
               readonly,
@@ -1563,6 +1577,7 @@ function renderUnpaged(
           )
         : h.div
             .class("lf-fleet-row lf-row-plain")
+            .attr("data-lf-attention", waits ? "1" : undefined)
             .attr("title", asking ? `${name}\n${place}` : undefined)
             .children(lines),
       asking
@@ -2491,7 +2506,13 @@ export const Fleet = Html.component({
                     .children(section.label),
                   h.span
                     .class("lf-row-end lf-fleet-band-count")
-                    .children(String(section.requests.length + section.entries.length)),
+                    .children(
+                      String(
+                        section.requests.length +
+                          section.entries.length +
+                          section.sessions.length,
+                      ),
+                    ),
                 ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(

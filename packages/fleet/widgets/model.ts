@@ -237,7 +237,7 @@ export type RailSection = Readonly<{
   // The entries whose rows stand: an open band's all, and a folded one's held there
   // though they now belong in another band.
   drawn: readonly RailEntry[];
-  // Running sessions holding no page Fleet lists, in the band of their own.
+  // Running sessions holding no page Fleet lists, drawn after the entries.
   sessions: readonly FleetSession[];
   /** What a band that folds is remembered by, and how many it holds. */
   fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
@@ -793,8 +793,9 @@ export function buildRailSections(
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
-    // The machine's running sessions (`fleet-sessions`), of which those holding no page
-    // listed stand in a band of their own at the foot.
+    // The machine's running sessions (`fleet-sessions`). Those holding no page listed
+    // stand in the band for what they are doing, or where their harness's list doesn't
+    // say, in one of their own at the foot.
     readonly sessions: readonly FleetSession[];
     /** The session holding the Fleet page. */
     readonly agent: string | null;
@@ -829,6 +830,21 @@ export function buildRailSections(
     quiet: [],
   };
   for (const entry of unparked) buckets[slot(entry).band].push(entry);
+  const unpaged = sessionsWithoutPage(
+    options.sessions,
+    [options.agent, ...entries.map((entry) => entry.session)],
+    options.search,
+  );
+  // One that New session started has its request's row, and stands at the foot too, for
+  // the user to ask if it never takes its page.
+  const started = new Set(options.requests.map((request) => request.session));
+  const doing = (wanted: FleetSession["state"]) =>
+    unpaged.filter(
+      ({ session, state }) => (started.has(session) ? undefined : state) === wanted,
+    );
+  const waiting = doing("awaiting_user");
+  const working = doing("running");
+  const idle = doing("idle");
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
@@ -864,14 +880,23 @@ export function buildRailSections(
       if (list) list.push(entry);
       else byRepo.set(repo, [entry]);
     }
-    const repoNames = [...byRepo.keys()].sort((a, b) => {
-      if (a === UNATTACHED_REPO) return 1;
-      if (b === UNATTACHED_REPO) return -1;
-      return a.localeCompare(b);
-    });
+    const sessionsIn = Map.groupBy(
+      [...waiting, ...working, ...idle],
+      ({ cwd }) => parseRepoWorktree(cwd).repo,
+    );
+    const repoNames = [...new Set([...byRepo.keys(), ...sessionsIn.keys()])].sort(
+      (a, b) => {
+        if (a === UNATTACHED_REPO) return 1;
+        if (b === UNATTACHED_REPO) return -1;
+        return a.localeCompare(b);
+      },
+    );
     for (const repo of repoNames) {
       const list = (byRepo.get(repo) ?? []).sort(compareEntries);
-      add(`repo:${repo}`, repo, { entries: list });
+      add(`repo:${repo}`, repo, {
+        entries: list,
+        sessions: sessionsIn.get(repo) ?? [],
+      });
     }
   } else {
     const ranked = byRank(options.agentOrder);
@@ -896,14 +921,18 @@ export function buildRailSections(
         ...buckets.working,
       ];
       for (const goal of inGoals(active, options.goals, options.agentOrder))
-        add(`goal:${goal.id}`, goal.title, { entries: goal.entries });
+        add(`goal:${goal.id}`, goal.title, {
+          entries: goal.entries,
+          sessions: goal.id === NO_GOAL.id ? [...waiting, ...working] : [],
+        });
     } else {
       add("needs_attention", "Needs attention", {
         entries: buckets.needs_attention,
         requests: urgent,
+        sessions: waiting,
       });
       add("unread", "Unread", { entries: buckets.unread });
-      add("working", "Running", { entries: buckets.working });
+      add("working", "Running", { entries: buckets.working, sessions: working });
     }
     add("finished", "Finished", folding("finished", searching || options.finishedOpen));
     add(
@@ -911,14 +940,15 @@ export function buildRailSections(
       "Open · no agent",
       folding("stranded", searching || options.strandedOpen),
     );
-    add(
+    const quiet = folding(
       "quiet",
-      "Quiet",
-      folding(
-        "quiet",
-        searching || options.quietOpen || buckets.quiet.length === unparked.length,
-      ),
+      searching || options.quietOpen || buckets.quiet.length === unparked.length,
     );
+    add("quiet", "Quiet", {
+      ...quiet,
+      sessions: idle,
+      fold: { toggle: "quiet", count: quiet.fold.count + idle.length },
+    });
   }
 
   add("parked", "Parked", {
@@ -927,17 +957,25 @@ export function buildRailSections(
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
   });
-  const unpaged = sessionsWithoutPage(
-    options.sessions,
-    [options.agent, ...entries.map((entry) => entry.session)],
-    options.search,
-  );
+  const unknown = doing(undefined);
   add("sessions", "Sessions without a page", {
-    sessions: unpaged,
-    fold: { toggle: "sessions", count: unpaged.length },
+    sessions: unknown,
+    fold: { toggle: "sessions", count: unknown.length },
     open: searching || options.sessionsOpen,
   });
   return sections;
+}
+
+/** What a session holding no page is doing, as a page's row says it, or null where its
+ *  harness's list doesn't say. */
+export function sessionStanding({ harness, state }: FleetSession): WorkStatus | null {
+  if (!state) return null;
+  const words = {
+    awaiting_user: `Waiting for you in ${HARNESS_NAMES[harness]}`,
+    running: "Working",
+    idle: "Idle",
+  };
+  return leafSaid(state, words[state], null);
 }
 
 /** Where a session runs: its harness, and its repository and worktree. */

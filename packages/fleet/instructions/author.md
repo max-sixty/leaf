@@ -68,7 +68,7 @@ Answer as for an ask request: with how the script sent the message (`sent`) and 
 
 ## Ask requests
 
-Fleet shows a session only through a page that is being served, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists, each as a session's row with nothing beneath it. Some never opened a page, and some hold a page whose server stopped. A row that leaves Fleet while its session still runs moves there too, and needs nothing from you until the user asks.
+Fleet shows a session only through a page that is being served, so its sidebar also lists every session that its harness's own list says is running and that holds none of the pages Fleet lists, each as a session's row with nothing beneath it. A Claude Code session stands where its page's row would, by whether it waits on the user, works or is idle; the other harnesses' lists don't say, so their sessions stand at the foot, under Sessions without a page. Some never opened a page, and some hold a page whose server stopped. Once a session's last page leaves Fleet while the session still runs, its row becomes one of these, and needs nothing from you until the user asks.
 
 Ask for a page, a button on the row of each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
 

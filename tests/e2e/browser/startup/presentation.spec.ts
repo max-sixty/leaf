@@ -1131,5 +1131,6 @@ test("a box that starts scrolling after it arrives gets its marks, and gives the
   await rendered(page);
 
   await page.locator("#more > summary").click();
-  await expect(page.locator("#drawn")).toHaveAttribute("data-lf-scrolls", "");
+  // The theme scrolls a table only sideways, which the slot reads as `across`.
+  await expect(page.locator("#drawn")).toHaveAttribute("data-lf-scrolls", "across");
 });

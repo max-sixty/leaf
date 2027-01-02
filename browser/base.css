@@ -501,7 +501,10 @@ html[data-lf-layout] {
  * Layouts, so it outranks a value stacked onto a box that scrolls (a page tab's panel
  * the page makes scroll), and it restarts at `--lf-top-start`, which a
  * box that starts its slot other than at 0 states beside its `--lf-top` (a workspace
- * pane's body, a thread list). A box that clips without
+ * pane's body, a thread list). A box the user scrolls only sideways restarts it for
+ * what it holds and keeps the headers over itself for their landings (`across`,
+ * state.css); one that means to scroll only sideways says `hidden` down, since
+ * `visible` beside a scrolling axis computes to `auto`. A box that clips without
  * scrolling says `overflow: clip`, since `hidden` scrolls, for a script, and so holds the
  * headers inside it. A box that sticks keeps the value it met for its own `top`, so a sticking
  * box that scrolls headers restarts the slot for them itself (a side tab list,

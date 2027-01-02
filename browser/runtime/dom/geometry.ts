@@ -670,10 +670,10 @@ function wordsX(where: Element | Range) {
 // there now, so a landing that moved reads again.
 //
 // A sticky box counts out to where it ends once it sticks, which stays put however far
-// `where` still has to go. One that stands further from the edge than its own height isn't
-// kept at that edge, so the depths asked at double, as far in as `size` reaches, and one
-// that would leave no room is passed over. Leaf's own boxes declare what they cover (`headerInset`), so its chrome
-// asks nothing here.
+// `where` still has to go. One standing further in than its own height isn't kept at the
+// edge, so asking 4px in, then 8, 16 and on as far as `size` finds every one that is. One
+// that would leave no room is passed over. Leaf's own boxes declare what they cover
+// (`headerInset`), so its chrome asks nothing here.
 export function pastKept(
   where: Element | Range,
   box: Element | null,

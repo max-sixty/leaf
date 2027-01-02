@@ -202,8 +202,6 @@ const PartBox = Mount.make(
       declareThreadParts(node, {
         reply: () =>
           replies ? partsReply(drawingWidget(node) ?? document, thread) : null,
-        resolution: () => null,
-        move: () => null,
         whole: (part) => part,
         controls: () => null,
       });

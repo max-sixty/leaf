@@ -299,3 +299,11 @@ const phoneTwice = (state, sel) => async (p, x, k) => {
   await x.rec(async () => { await p.touchscreen.tap(...at); await k.nap(120); await p.touchscreen.tap(...at); await k.nap(1200); }); x.say((await x.log()).slice(had), await k.where(p)); await x.snap("end");
 };
 export const phoneTwiceReopen = phoneTwice("resolved", ".lf-floating-panel .lf-reopen"), phoneTwiceResolve = phoneTwice("paneltyped", ".lf-floating-panel .lf-resolve"), phoneTwiceSend = phoneTwice("paneltyped", ".lf-floating-panel .lf-compose-submit:visible, .lf-floating-panel .lf-fp-send:visible");
+/** Resolve or Reopen pressed, then Ctrl+Z at once, as the notice beside it offers. */
+const undoAfter = (state, sel, wait) => async (p, x, k) => {
+  await k.STATES[state].go(p); const had = (await x.log()).length; const at = await centre(p.locator(sel).first()); await p.mouse.move(...at); await k.nap(400);
+  const foot = () => p.evaluate(() => document.querySelector(".lf-floating-panel")?.innerText.split("\n").slice(-6).join(" | "));
+  await x.rec(async () => { await p.mouse.click(...at); await k.nap(wait); }); x.say("pressed", await k.where(p), await foot()); await x.snap("pressed");
+  await x.rec(async () => { await p.keyboard.press("Control+z"); await k.nap(900); }); x.say("undone", (await x.log()).slice(had), await k.where(p), await foot()); await x.snap("undone");
+};
+export const undoReopen = undoAfter("resolved", ".lf-floating-panel .lf-reopen", 900), undoReopenSoon = undoAfter("resolved", ".lf-floating-panel .lf-reopen", 250), undoResolve = undoAfter("panelthread", ".lf-floating-panel .lf-resolve", 900), undoResolveTyped = undoAfter("cardtyped", ".lf-margin-preview .lf-resolve", 900);

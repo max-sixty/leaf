@@ -9,12 +9,12 @@ repairs since, such as #5982, #12853, #13335 and #13359.
 
 **What each way asks of the person, and can't do**
 
-| | Helper | Exclusion |
-|---|---|---|
-| They do | Allow "all ports of 127.0.0.1", once a session | Type `/sandbox exclude leaf *`, once a project, or edit `~/.claude/settings.json` once |
-| Covers | Every spelling of a `leaf` command | Only a Bash call holding `leaf` commands alone, in every permission mode and after `claude -c` |
-| Opens | Every local server, to every sandboxed command, and the helper's own route out | Nothing but those `leaf` calls |
-| Can't | Work where a company blocks local addresses | Cover a `cd`, pipe, variable, `$(…)`, file redirect, loop or heredoc; stop the permission prompts for those calls |
+|         | Helper                                                                         | Exclusion                                                                                                         |
+| ------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| They do | Allow "all ports of 127.0.0.1", once a session                                 | Type `/sandbox exclude leaf *`, once a project, or edit `~/.claude/settings.json` once                            |
+| Covers  | Every spelling of a `leaf` command                                             | Only a Bash call holding `leaf` commands alone, in every permission mode and after `claude -c`                    |
+| Opens   | Every local server, to every sandboxed command, and the helper's own route out | Nothing but those `leaf` calls                                                                                    |
+| Can't   | Work where a company blocks local addresses                                    | Cover a `cd`, pipe, variable, `$(…)`, file redirect, loop or heredoc; stop the permission prompts for those calls |
 
 The page server and browser run with the person's own access either way. With
 `allowUnsandboxedCommands: false` the exclusion still works, and Claude gave the exact
@@ -25,14 +25,14 @@ Leaf shouldn't set it by another route, since the choice is the person's or thei
 Claude had read the refusal, it covered 73 of 105. The same job, six times each way, half
 Sonnet and half Opus:
 
-| | Helper | Exclusion |
-|---|---|---|
-| Pages built, comments answered | 6 of 6 | 6 of 6 |
-| Prompts in default mode, three runs | 32, and 3 network notices | 39, and 2 typed `/sandbox exclude` |
-| Prompts in auto mode, three runs | 0 | 0 |
-| Commands the sandbox failed | 12 | 12 |
-| Median time to first page | 96 s | 89 s |
-| Chosen by three blind judges, 18 readings | 14 | 4 |
+|                                           | Helper                    | Exclusion                          |
+| ----------------------------------------- | ------------------------- | ---------------------------------- |
+| Pages built, comments answered            | 6 of 6                    | 6 of 6                             |
+| Prompts in default mode, three runs       | 32, and 3 network notices | 39, and 2 typed `/sandbox exclude` |
+| Prompts in auto mode, three runs          | 0                         | 0                                  |
+| Commands the sandbox failed               | 12                        | 12                                 |
+| Median time to first page                 | 96 s                      | 89 s                               |
+| Chosen by three blind judges, 18 readings | 14                        | 4                                  |
 
 The helper's weak point is its first contact: all three default-mode runs stopped until the
 person answered a notice that doesn't mention Leaf. The exclusion's is what it misses. For

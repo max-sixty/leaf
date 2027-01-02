@@ -28,6 +28,7 @@ import {
   RELEASE_NOTES_HTML,
 } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import { exampleMediaBytes } from "../../harness/session.ts";
 import {
   evaluateProbe,
   expectNear,
@@ -50,7 +51,6 @@ import {
 import { LINE_END } from "../aim/helpers.ts";
 import { executableRevision } from "../projection/helpers.ts";
 import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
-import { exampleMediaBytes } from "../threads/support.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });

@@ -1,18 +1,16 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  type CssLintOptions,
-  extractLayoutClasses,
-  lintCss,
-  motionVarsFromCss,
-} from "./css-lint";
+import { Effect, FileSystem } from "effect";
+import { layoutNames } from "../../browser/runtime/shared/layout-names";
+import { cssSelectorClasses } from "./css";
+import { type CssLintOptions, lintCss, motionVarsFromCss } from "./css-lint";
 
+const LAYOUTS_CSS = new URL("../../browser/layouts.css", import.meta.url).pathname;
 const SHIPPED_MOTION_VARS = new Set(["--lf-motion-disclosure"]);
-const LAYOUT_CLASSES = ["layout-column", "layout-workspace"];
 
 const css = (code: string, options?: CssLintOptions) => {
   const found = lintCss(code, "probe.css", {
     motionVars: SHIPPED_MOTION_VARS,
-    layoutClasses: LAYOUT_CLASSES,
     ...options,
   });
   for (const f of found) {
@@ -64,13 +62,21 @@ describe("source/css-lint", () => {
     );
   });
 
+  it.effect("knows every Layout that layouts.css draws", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const drawn = [
+        ...cssSelectorClasses(yield* fs.readFileString(LAYOUTS_CSS)),
+      ].filter((name) => name.startsWith("layout-"));
+      assert.isAbove(drawn.length, 0);
+      assert.deepStrictEqual(
+        drawn.filter((name) => layoutNames(name).length === 0),
+        [],
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it("enforces css-layout-isolation and css-page-layer-z-index", () => {
-    assert.deepStrictEqual(
-      extractLayoutClasses(
-        '/* .layout-comment {} */ .x { content: ".layout-string"; } [data-x=".layout-attr"] {} .layout-workspace, :is(.layout-column) { display: grid; }',
-      ),
-      ["layout-column", "layout-workspace"],
-    );
     assert.strictEqual(css(".layout-workspace .card { padding: 4px; }").length, 1);
     assert.deepStrictEqual(
       css('[data-note=".layout-workspace"] .card { padding: 4px; }'),

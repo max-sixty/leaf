@@ -77,7 +77,7 @@ import { captureCandidateArtifact } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
-  cmdLintPagePackages,
+  lintPagePackages,
   cmdPackageCheck,
   TYPE_FINDINGS,
   type PackageCheckResult,
@@ -427,7 +427,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   );
   const linted =
     result.registry !== null
-      ? (yield* cmdLintPagePackages(canonicalDir)).findings.filter(
+      ? (yield* lintPagePackages(canonicalDir)).filter(
           (f) => !errorFiles.has(`${f.code}\0${String(f.values["file"] ?? "")}`),
         )
       : [];
@@ -537,7 +537,6 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
       result.reading.document,
       result.revision.candidate,
       {
-        url: "/",
         artifact: result.artifact,
         log,
         files: yield* grantedFiles(canonicalDir),
@@ -870,7 +869,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             }
             const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
-              url: "/",
               artifact,
               data: { version: dataVersion(sources), sources },
             });

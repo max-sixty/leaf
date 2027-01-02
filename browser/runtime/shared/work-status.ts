@@ -1,5 +1,9 @@
 /* Work status vocabulary for questions and tasks, read alike by the server and the browser. */
-import type { ServedOutcome, ServedQuestion } from "../../types/contract.js";
+import type {
+  ServedOutcome,
+  ServedQuestion,
+  ServedWorkflow,
+} from "../../types/contract.js";
 
 /** Whether a work record is a task on the agent's side rather than a question. */
 export const isTask = <T extends { readonly source: { readonly kind: string } }>(
@@ -14,6 +18,37 @@ export const on = (actor: ServedQuestion["next_actor"]) =>
 /** The status of something that ended with `outcome`. */
 export const ended = (outcome: NonNullable<ServedOutcome>) =>
   ({ next_actor: null, state: "ended", reason: null, outcome }) as const;
+
+/** The task an update the user handed over opens, while the agent owes it a move: `source`
+ * is the input's id, which is the task's id too, and `subject` the thread or widget it
+ * stands on. The browser draws it before the server has read the gesture, and the server
+ * writes over it what the log says since. */
+export const updateTask = (
+  source: string,
+  subject: ServedWorkflow["subject"],
+  thread: string | null,
+  message: string | null,
+) => ({
+  id: source,
+  source: { kind: "update" as const, id: source, subject },
+  thread,
+  message,
+  prompt: { text: null, target: subject.id },
+  answer: null,
+  end: null,
+  ...on("agent"),
+  delivered: false,
+  workflow: null,
+});
+
+/** Whether a record is an agent message's question, which is answered in words: in its
+ * thread, it reads and is answered as a message. */
+export const answeredInWords = <
+  T extends { readonly source: { readonly kind: string } },
+>(
+  record: T,
+): record is T & { readonly source: { readonly kind: "message" } } =>
+  record.source.kind === "message";
 
 /** The views of a list of records: all, those waiting on the user, and those still open. */
 export const collection = <

@@ -337,12 +337,12 @@ leaf-composition-field,
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
   }
-  .lf-compose-field:has(> leaf-text:state(corner-taken)):not(
-      [data-lf-send-pointed],
-      :has(.lf-field-chosen:focus-visible)
-    )
+  .lf-compose-field:has(> leaf-text:state(corner-taken)):not([data-lf-send-pointed])
     > .lf-compose-submit:not(:focus-visible) {
-    opacity: 0;
+    opacity: var(--lf-send-with-name, 0);
+  }
+  .lf-compose-field:has(.lf-field-chosen:focus-visible) {
+    --lf-send-with-name: 1;
   }
   .lf-compose-field:has(> leaf-text:state(corner-taken)):not([data-lf-send-armed])
     > .lf-compose-submit:not(:focus-visible) {

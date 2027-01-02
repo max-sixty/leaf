@@ -39,6 +39,7 @@ import {
   isShippedPackage,
   layerWidgets,
   namedPackage,
+  orWithoutLost,
   packageDeclarations,
   packageLayer,
   parsePackageDeclarations,
@@ -1140,9 +1141,9 @@ export const pressCommand = Effect.fn("packages.pressCommand")(function* (
   event: string,
 ) {
   const pathService = yield* Path.Path;
-  const packages = yield* readLayerPackages(
-    yield* requireLayerRecord(pageDir),
-    pageDir,
+  const record = yield* requireLayerRecord(pageDir);
+  const packages = yield* orWithoutLost(record.packages, pageDir, (packages) =>
+    readLayerPackages({ packages }, pageDir),
   );
   let root: string | undefined;
   for (const pkg of packages) {

@@ -15,7 +15,12 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "./html";
-import { orLayerUnavailable, readLayerPackages, requirePageCandidate } from "./layer";
+import {
+  orLayerUnavailable,
+  orWithoutLost,
+  readLayerPackages,
+  requirePageCandidate,
+} from "./layer";
 import {
   type LayerFileResource,
   composeLayerFiles,
@@ -303,7 +308,9 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
   const readCaptured = (named: number) =>
     Effect.gen(function* () {
       const { artifact, reading } = yield* loadRevision(pageDir, named);
-      const packages = yield* readLayerPackages(artifact, pageDir);
+      const packages = yield* orWithoutLost(artifact.packages, pageDir, (packages) =>
+        readLayerPackages({ packages }, pageDir),
+      );
       return { artifact, packages, ...reading };
     });
 

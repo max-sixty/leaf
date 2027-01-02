@@ -57,6 +57,7 @@ import {
   LAYER_FILE,
   composePageFromSnapshots,
   orLayerUnavailable,
+  orWithoutLost,
   packagesBase,
   packageStamp,
   readLayerPackages,
@@ -1361,21 +1362,27 @@ export class RevisionCache extends Context.Service<
           artifact,
           pageDir,
         );
-        const key: VocabularyKey = {
-          pageDir: packagesBase(artifact.packages, pageDir),
-          pkgStamp: yield* packageStamp(artifact.packages, pageDir),
-          packages: artifact.packages,
-          declarations,
-          widgets,
-        };
-        return yield* cacheGetOrLast(
-          vocabularies,
-          key,
-          (a, b) =>
-            a.pageDir === b.pageDir &&
-            a.declarations === b.declarations &&
-            Equal.equals(a.packages, b.packages) &&
-            Equal.equals(a.widgets, b.widgets),
+        return yield* orWithoutLost(
+          artifact.packages,
+          pageDir,
+          Effect.fnUntraced(function* (packages) {
+            const key: VocabularyKey = {
+              pageDir: packagesBase(packages, pageDir),
+              pkgStamp: yield* packageStamp(packages, pageDir),
+              packages,
+              declarations,
+              widgets,
+            };
+            return yield* cacheGetOrLast(
+              vocabularies,
+              key,
+              (a, b) =>
+                a.pageDir === b.pageDir &&
+                a.declarations === b.declarations &&
+                Equal.equals(a.packages, b.packages) &&
+                Equal.equals(a.widgets, b.widgets),
+            );
+          }),
         );
       });
 

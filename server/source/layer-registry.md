@@ -58,10 +58,15 @@ whose author may be someone else. Leaf checks the rest of the layer only where i
   `page check` reports lint findings as advice. A page widget that Leaf cannot strip
   prevents capture.
 
-Where a package is gone or its registry is broken, hooks skip that page and go on with
-the session's others, and the prompt hook tells the agent what broke and how to repair
-it. The page's log keeps the user's input, and the first hook after the repair hands it
-over.
+Where a package is gone, as once the user uninstalls it, the page's revisions are read
+and served without it (`orWithoutLost`). A server that was running keeps the package it
+had, and an update of Leaf leaves that server up. Exporting the page is refused. No saved
+source goes live until the selection leaves the package out or names one Leaf can find,
+which the page's state and `page check` say.
+
+Where a package's registry is broken, hooks skip that page and go on with the session's
+others, and the prompt hook tells the agent what broke and how to repair it. The page's
+log keeps the user's input, and the first hook after the repair hands it over.
 
 ## Page protocol
 

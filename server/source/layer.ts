@@ -1170,6 +1170,31 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
 });
 
 /**
+ * Run `read` with the packages a page records, or, where Leaf finds no package under one
+ * of those names any more, with the rest. The page then draws and keeps its log without
+ * what the lost package gave it, as it does once an update drops an element. Reading
+ * the saved source (`readPageCandidate`) still refuses, which tells the agent, and so does
+ * exporting, since whoever gets a copy couldn't tell that answers are missing from it.
+ */
+export const orWithoutLost = <A, E, R>(
+  packages: ReadonlyArray<string>,
+  pageDir: string,
+  read: (packages: ReadonlyArray<string>) => Effect.Effect<A, E | RefusedError, R>,
+) =>
+  Effect.gen(function* () {
+    const whole = yield* Effect.result(read(packages));
+    if (Result.isSuccess(whole)) return whole.success;
+    if (!(whole.failure instanceof RefusedError))
+      return yield* Effect.fail(whole.failure);
+    const found = yield* Effect.filter(packages, (value) =>
+      Effect.map(Effect.result(resolvePackages([value], pageDir)), Result.isSuccess),
+    );
+    return yield* found.length < packages.length
+      ? read(found)
+      : Effect.fail(whole.failure);
+  });
+
+/**
  * The layer a page selecting `pkg` alone composes: kernel, bundled `default`,
  * then `pkg`, once.
  */

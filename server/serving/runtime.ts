@@ -37,6 +37,7 @@ import {
   orLayerUnavailable,
   type PackageSnapshot,
   packagesBase,
+  orWithoutLost,
   packageStamp,
   type PayloadProvenance,
   installProvenance,
@@ -673,26 +674,30 @@ export class ServingRuntime extends Context.Service<
       const heldLayer = Effect.fnUntraced(function* (
         packages: ReadonlyArray<string>,
         pageDir: string,
-        pkgStamp: string,
       ) {
-        const key: LayerKey = {
-          pageDir: packagesBase(packages, pageDir),
-          pkgStamp,
+        return yield* orWithoutLost(
           packages,
-        };
-        return yield* cacheGetOrLast(
-          layers,
-          key,
-          (a, b) => a.pageDir === b.pageDir && Equal.equals(a.packages, b.packages),
+          pageDir,
+          Effect.fnUntraced(function* (packages) {
+            const key: LayerKey = {
+              pageDir: packagesBase(packages, pageDir),
+              pkgStamp: yield* packageStamp(packages, pageDir),
+              packages,
+            };
+            return yield* cacheGetOrLast(
+              layers,
+              key,
+              (a, b) => a.pageDir === b.pageDir && Equal.equals(a.packages, b.packages),
+            );
+          }),
         );
       });
 
       const computeExecuting = Effect.fnUntraced(function* (
         artifact: RevisionArtifact,
         canonicalDir: string,
-        pkgStamp: string,
       ) {
-        const layer = yield* heldLayer(artifact.packages, canonicalDir, pkgStamp);
+        const layer = yield* heldLayer(artifact.packages, canonicalDir);
         const { declarations, widgets } = yield* artifactVocabularyInputs(
           artifact,
           canonicalDir,
@@ -739,8 +744,7 @@ export class ServingRuntime extends Context.Service<
       // Bounded execution cache shared across every page source, snapshot
       // capture, live shell, and prewarm on this serving runtime.
       const execCache = yield* Cache.makeWith(
-        (key: ExecCacheKey) =>
-          computeExecuting(key.artifact, key.canonicalDir, key.pkgStamp),
+        (key: ExecCacheKey) => computeExecuting(key.artifact, key.canonicalDir),
         { capacity: 64, timeToLive: keepSuccess },
       );
 
@@ -781,8 +785,7 @@ export class ServingRuntime extends Context.Service<
         "ServingRuntime.layerMetadata",
       )(function* (pageDir, packageNames) {
         const canonicalDir = yield* canonicalPath(pageDir);
-        const pkgStamp = yield* packageStamp(packageNames, canonicalDir);
-        const { identity } = yield* heldLayer(packageNames, canonicalDir, pkgStamp);
+        const { identity } = yield* heldLayer(packageNames, canonicalDir);
         return { packages: [...packageNames], identity };
       }, provideFs);
 

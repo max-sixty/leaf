@@ -67,7 +67,7 @@ import {
   isHtmlTemplate,
   parseSourceDocument,
 } from "../source/html";
-import { isShippedPackage, resolvePackages } from "../source/layer";
+import { isShippedPackage, orLayerUnavailable, resolvePackages } from "../source/layer";
 import type { ComposedRegistry } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
 import { writesFormula } from "../source/passages";
@@ -916,6 +916,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
     });
   }
 
+  yield* orLayerUnavailable(resolvePackages(loaded.artifact.packages, canonicalDir));
   const executing = yield* runtime.executing(loaded.artifact, canonicalDir);
   const filteredLog = pageLog(rawEvents);
   const filteredData = yield* pageData(canonicalDir, document, executing.registry);

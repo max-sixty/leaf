@@ -41,10 +41,12 @@ import { clearBindings } from "../source/file-bindings";
 import {
   isShippedPackage,
   layerRoots,
+  orLayerUnavailable,
+  orWithoutLost,
   packageAdvice,
-  readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
+  readPackage,
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
@@ -215,13 +217,16 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   const selected = named ? selectedInput : held;
 
   const baseDir = named ? process.cwd() : pageDir;
-  const roots = yield* layerRoots(selected, baseDir);
+  const renews = !named && previousPackages === null;
+  const roots = yield* renews
+    ? orWithoutLost(selected, baseDir, (packages) => layerRoots(packages, baseDir))
+    : layerRoots(selected, baseDir);
   yield* refusePackageTarget(pageDir, roots);
 
   // Each package Leaf doesn't ship is read once, so its page copy holds what was checked.
   const readByRoot = new Map<string, PackageBytes>();
   const packages = yield* Effect.forEach(
-    yield* readLayerPackages({ packages: selected }, baseDir),
+    yield* Effect.forEach(roots, readPackage).pipe(orLayerUnavailable),
     Effect.fnUntraced(function* (pkg) {
       if (yield* isShippedPackage(pkg.root)) return pkg;
       const read = yield* readPackageBytes(pkg.root);

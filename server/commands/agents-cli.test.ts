@@ -2519,11 +2519,6 @@ withAgentsCli(SUITE, (it) => {
               packages: [name],
             }),
           );
-          const refused = yield* runMainCli(["server", "start", page], { env });
-          assert.strictEqual(refused.exitCode, 1, refused.stdout);
-          assert.include(refused.stderr, reason);
-          yield* serves;
-
           const prompted = yield* promptHook(env, "updated");
           assert.include(
             prompted,
@@ -2532,6 +2527,11 @@ withAgentsCli(SUITE, (it) => {
           assert.include(prompted, reason);
           yield* serves;
         }
+
+        const refused = yield* runMainCli(["server", "start", page], { env });
+        assert.strictEqual(refused.exitCode, 1, refused.stdout);
+        assert.include(refused.stderr, "registry declarations must be objects");
+        yield* serves;
       }),
     { tags: ["integration"] },
   );
@@ -2559,7 +2559,10 @@ withAgentsCli(SUITE, (it) => {
           `./${pathService.relative(process.cwd(), look)}`,
         );
         yield* comment(page, "Is this still right?");
-        yield* fs.remove(pathService.join(page, PACKAGES_DIR), { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(page, PACKAGES_DIR, "look", "registry.json"),
+          '{"lf-look": 3}',
+        );
 
         const lines = hookContext(yield* promptHook(env, "broken"))
           .split("\n")
@@ -2572,6 +2575,49 @@ withAgentsCli(SUITE, (it) => {
           assert.strictEqual(refused.exitCode, 1, refused.stdout);
           assert.include(refused.stderr, "Leaf can't read the page");
         }
+      }),
+    { tags: ["integration"] },
+  );
+
+  it.effect(
+    "a page whose package was uninstalled still opens, and can do without it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-uninstalled-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "uninstalled");
+        const look = pathService.join(dir, "look");
+        yield* fs.makeDirectory(look);
+        yield* fs.writeFileString(pathService.join(look, "theme.css"), ":root {}\n");
+        yield* leafJson(env, "package", "install", look);
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        yield* leafJson(env, "page", "init", page, "--package", "look");
+        yield* comment(page, "Is this still right?");
+        yield* runMainCli(["server", "stop", page], { env });
+        yield* fs.remove(
+          pathService.join(dir, "state", "leaf", "packages", "names", "look"),
+        );
+
+        assert.include(
+          hookContext(yield* promptHook(env, "uninstalled")),
+          "Is this still right?",
+        );
+        const started = yield* leafJson(env, "server", "start", page);
+        assert.include(started.source_error, "unknown package 'look'");
+        yield* untilAnswers(url, true);
+
+        const copy = pathService.join(dir, "copy.html");
+        const exported = yield* runMainCli(["page", "export", page, "--out", copy], {
+          env,
+        });
+        assert.include(exported.stderr, "unknown package 'look'");
+        const kept = yield* runMainCli(["page", "init", page], { env });
+        assert.include(kept.stderr, "unknown package 'look'");
+
+        yield* leafJson(env, "page", "init", page, "--no-packages");
+        const { source } = yield* leafJson(env, "page", "state", page);
+        assert.isNull(source.error);
       }),
     { tags: ["integration"] },
   );

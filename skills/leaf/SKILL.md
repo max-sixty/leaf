@@ -139,9 +139,8 @@ is about Leaf itself, and otherwise in the instructions your harness reads in ev
 folder, which cover Leaf pages and whatever else you make.
 
 Read the matching references under **Conditional references** below, then write
-`<page>/index.html` and hand the page over before you check it, outside the two cases that
-"Hand over the page" names. End the command that writes the first draft with `leaf server
-start <page>`, and no check, since the user gets the link between the two. Every valid
+`<page>/index.html`. End the command that writes the first draft with `leaf server start
+<page>` and no check, outside the two cases that "Hand over the page" names. Every valid
 save of `index.html` or `page/` becomes a live immutable revision; an invalid save leaves
 the previous revision live and reports the error in page state and the browser. Only Leaf
 writes revisions and version mappings.

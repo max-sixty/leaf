@@ -29,7 +29,7 @@ import { writeFdLineQuiet } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
-import { readReader } from "../records/reader";
+import { viewedAt } from "../records/reader";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
@@ -98,17 +98,9 @@ const prepareStart = (
     return { harness, claim };
   });
 
-/** What a start tells the agent to do next, until the user has opened the page. It is the
- *  one place that says so. */
+/** What a start tells the agent to do next, until the user has opened the page. */
 const SEND_LINK =
   "before any other command, write the user a message with the url, since a command's output and description stay folded away: “The page is up: <url>. I'm checking how it looks while you read.” Then check the page";
-
-const sendLink = (pageDir: string, sourceError: string | null | undefined) =>
-  readReader(pageDir).pipe(
-    Effect.map((reader) =>
-      reader === null && sourceError === null ? { next: SEND_LINK } : {},
-    ),
-  );
 
 const serverStartCommand = resultCommand(
   "start",
@@ -144,14 +136,12 @@ const serverStartCommand = resultCommand(
           Effect.fail(new RefusedError({ reason: err.message })),
         ),
       );
-      if (claim !== null) {
-        const handoff = yield* handoffPage(pageDir);
-        const next = yield* sendLink(pageDir, handoff.source_error);
-        return { url, ...next, ...service, ...handoff };
-      }
-      const { error } = yield* activateSource(pageDir);
-      const next = yield* sendLink(pageDir, error);
-      return { url, ...next, ...service, source_error: error };
+      const handoff =
+        claim === null
+          ? { source_error: (yield* activateSource(pageDir)).error }
+          : yield* handoffPage(pageDir);
+      const unseen = handoff.source_error === null && (yield* viewedAt(pageDir)) === null;
+      return { url, ...(unseen && { next: SEND_LINK }), ...service, ...handoff };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription("Start a page's server and print its URL."),

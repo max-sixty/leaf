@@ -679,7 +679,6 @@ describe("agents/warnings", () => {
             run("server", "stop", page).pipe(Effect.orDie),
           );
           assert.isNull(live.source_error);
-          // The user gets the link of a page that is live before anything else is done.
           assert.property(live, "next");
           yield* write(document('<p id="a">One</p><p id="a">Two</p>'));
           const refused = yield* start;

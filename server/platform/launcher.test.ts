@@ -289,6 +289,7 @@ describe("platform/launcher (bin/leaf)", () => {
         ["hook --harness claude-code --if-claimed --watch", false],
         ["hook --harness claude-code --if-claimed --pages", false],
         // What the agent asked for.
+        ["hook --harness claude-code --before-leaf", true],
         ["page check demo", true],
       ] as const) {
         const stateHome = path.join(yield* tempDir, "state");

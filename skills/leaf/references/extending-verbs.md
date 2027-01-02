@@ -97,9 +97,13 @@ In a field of your own inside a `Mount`, yield `AtomRegistry.AtomRegistry` to re
 write `Draft.family(key)` (and `registry.subscribe` for changes from other tabs or
 undo), and `yield* Draft.register(key, { input: field })` so Resume writing finds it.
 Seed `field.value` from `registry.get(Draft.family(key))?.text ?? ""` as it mounts, or
-the next key there replaces the words kept. A Discard button runs `Draft.discard(key)`
-from `update` (or `registry.set(Draft.family(key), { discard: true })` inside a `Mount`),
-which Undo reverses, unlike writing `null`.
+the next key there replaces the words kept. Attach a `Mount` that registers a plain
+field your `view` draws too, where `update` saves its words with `Draft.set`. Threads
+lists the words of a field that isn't registered as an unsent draft while the user
+types, and a press there empties the field into the page's comment box. A Discard button
+runs `Draft.discard(key)` from `update` (or
+`registry.set(Draft.family(key), { discard: true })` inside a `Mount`), which Undo
+reverses, unlike writing `null`.
 
 **Rows of data.** Draw each row as `itemMarks(h.li, key, origin, { label })`, and go on
 from the element it returns, so that the user can comment on the row, and Undo of an

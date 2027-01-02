@@ -72,6 +72,7 @@ import {
 } from "./journeys-test-helpers";
 import { writeRollout } from "./claims-wait-test-helpers";
 import { LIFECYCLE_SUFFIX } from "./schemas";
+import { queuedAgentLines } from "./agent-queue";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
@@ -549,7 +550,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           const claims = yield* Claims;
           yield* leafOk(["server", "start", page], env);
           yield* sessions.recordHookSeen("s1");
-          yield* sessions.takeQueuedLines("s1");
+          yield* sessions.takeQueuedLines("s1", yield* queuedAgentLines("s1"));
 
           for (const outage of ["first", "second"] as const) {
             yield* sessions.endHarnessInstance("s1");

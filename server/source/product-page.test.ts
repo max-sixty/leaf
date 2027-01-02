@@ -6,9 +6,9 @@ import { assert, it } from "@effect/vitest";
 import { parsePatch } from "diff";
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { Window } from "happy-dom";
-import { ENVIRONMENT_SPECS } from "../agents/harnesses/index";
 import { agentWorkspaceLayer, Workspace } from "../agents/test-helpers";
 import { subcommandLoaders } from "../commands/loaders";
+import { HARNESS_ENV } from "../platform/env";
 import { cmdPackageCheck } from "../pages/packages";
 import { cmdInit } from "../pages/vendoring";
 import { readEvents } from "../records/events";
@@ -16,7 +16,7 @@ import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { checkSchema } from "./schema";
 
-const ENVIRONMENT_HARNESSES = new Set(ENVIRONMENT_SPECS.map((spec) => spec.name));
+const ENVIRONMENT_HARNESSES = new Set(Object.keys(HARNESS_ENV));
 const ROOT_CLI_OPTIONS: ReadonlySet<string> = new Set([
   "--root",
   "--version",

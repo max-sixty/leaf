@@ -154,9 +154,9 @@ const unansweredIds = () => new Set(readWork(readAtom).unanswered.map(({ id }) =
 // The controls that act for a widget where a surface shows them now: each action its
 // contributions offer, as the margin's Accept and Reject for a suggestion. A widget that
 // draws no box is answered at these (`arrivalFocus`).
-const sourceControls = (source: Element): readonly Element[] =>
+const controlsFor = (widget: Element): readonly Element[] =>
   [...contributionEntries()].flatMap((offered) =>
-    offered.source() === source
+    offered.target === widget
       ? offered.reading.entries.flatMap((entry) =>
           entry.behavior === "status"
             ? []
@@ -182,7 +182,7 @@ function arrivalFocus(record: Item, review: boolean = false, scope?: Element | n
   const target =
     !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
       ? item
-      : (source.querySelector(QUESTION_CONTROL) ?? sourceControls(source)[0] ?? source);
+      : (source.querySelector(QUESTION_CONTROL) ?? controlsFor(source)[0] ?? source);
   reviewedThrough = review ? target : null;
   return target;
 }
@@ -381,7 +381,7 @@ export function createQuestionArrival({
       (!within || top < band.bottom) &&
       startShown(region) &&
       (within ||
-        (readable(item) && readable(source) && sourceControls(source).every(readable)))
+        (readable(item) && readable(source) && controlsFor(source).every(readable)))
     );
   }
 

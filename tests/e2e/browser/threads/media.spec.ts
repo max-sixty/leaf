@@ -395,7 +395,8 @@ test("undo of a reply's picture keeps one another tab added", async ({
   await expect
     .poll(async () => {
       current = (await storedDrafts(page))[key] as
-        { attempt: string; text: string } | undefined;
+        | { attempt: string; text: string }
+        | undefined;
       return Boolean(current?.text.includes("051bee487bfb5d13"));
     })
     .toBe(true);

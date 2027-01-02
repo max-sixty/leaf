@@ -916,11 +916,10 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
-        const { items } = readAtom(viewerNodes);
         // A step shows its image at once.
-        if (items.length === 1)
+        if (!itemAt(1))
           yield* Effect.acquireRelease(
-            Effect.sync(() => grow(pswp, pictureOf(items[0]!.from))),
+            Effect.sync(() => grow(pswp, pictureOf(itemAt(0)!.from))),
             (played) => Effect.sync(() => played.forEach((one) => one?.cancel())),
           );
         yield* changes.pipe(

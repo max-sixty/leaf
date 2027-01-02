@@ -182,6 +182,17 @@ test(
   },
 );
 
+// Scrolls only as far as takes the field out of view, so that no scroll is still running
+// against the page's end when Undo makes its own.
+const scrollFrom = async (gone: Locator, way: "down" | "up") => {
+  const page = gone.page();
+  const { y, height } = (await gone.boundingBox())!;
+  const room = page.viewportSize()!.height;
+  await page.mouse.wheel(0, way === "down" ? y + height + 40 : y - room - 40);
+  await expect(gone).not.toBeInViewport();
+  await scrollSettled(page);
+};
+
 test(
   "undoing a setting of a long form names the setting and goes to it",
   { tag: ["@firefox", "@webkit"] },
@@ -205,21 +216,16 @@ test(
     await openPage(page, served.url);
     const says = page.locator(".lf-live");
     const box = page.getByRole("checkbox", { name: /Cut line 2\b/ });
-    const scroll = async (by: number, gone: Locator) => {
-      await page.mouse.wheel(0, by);
-      await expect(gone).not.toBeInViewport();
-      await scrollSettled(page);
-    };
 
     await sending(page, "the tick", () => box.click());
-    await scroll(5000, box);
+    await scrollFrom(box, "down");
     await undo(page);
     await expect(says).toContainText("Undone: Changed “Cut line 2”");
     await expect(box).not.toBeChecked();
     await expect(box).toBeInViewport();
 
     await sending(page, "the tone", () => page.getByLabel("Warm").click());
-    await scroll(-5000, page.getByLabel("Warm"));
+    await scrollFrom(page.getByLabel("Warm"), "up");
     await undo(page);
     await expect(says).toContainText("Undone: Changed “Tone”");
     await expect(page.getByLabel("Plain")).toBeInViewport();
@@ -227,7 +233,7 @@ test(
     await sending(page, "the length", () => page.locator("#words").press("ArrowRight"));
     await page.getByLabel("Note").fill("Check the names");
     await sending(page, "the note", () => page.getByLabel("Note").blur());
-    await scroll(-5000, page.locator("#words"));
+    await scrollFrom(page.locator("#words"), "up");
     await undo(page);
     await expect(says).toContainText("Undone: Changed “Note”");
     await expect(page.getByLabel("Note")).toBeInViewport();

@@ -28,6 +28,9 @@ export type SeatSet = {
   span?: Box | undefined;
   /** Seat outside the target's left edge (when clear of neighbor blocks). */
   outsideLeft?: Box | null | undefined;
+  /** Seats in the margin beside the block holding a run of words, nearest the words'
+   *  line first. */
+  aside?: readonly Box[] | undefined;
 };
 export type Row = {
   rect: Box;
@@ -42,6 +45,8 @@ export type Pin = {
   floor: number;
   cover: readonly Box[];
   words: readonly Box[];
+  /** The words the pin and the others in its block are for, where they are runs of them. */
+  own: readonly Box[];
   controls: readonly Box[];
   bounds: Box;
   folds: { seats: SeatSet; open: number } | null;
@@ -355,15 +360,17 @@ export function candidatesBy(
 // `floor`, that clears what is there: the empty end of a line below a full one.
 //
 // A pin is meant to read as its target's, so every seat touches the target, or the lane
-// its bars stand in. Its corner seat slid left along the target's top, past the controls,
+// its bars stand in, or stands level with it beside the block that holds it. Its corner seat slid left along the target's top, past the controls,
 // pins and words there, to the first room that covers nothing, is one more clear seat,
 // tried after the others: beside an option's mark, in the room its title leaves, rather
 // than over the heading above.
+// A pin for a run of words, whose block leaves it a margin, then stands there, level with
+// its words (`aside`).
 // Where no seat is clear, the pin still stands by its target rather than wandering off
 // to room elsewhere on the page, and the reader hides annotations to see what it covers.
 // It takes, of the places by its target that cover no control (where a press would
-// reach the pin instead), the one that covers the fewest words, and of those the least
-// of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
+// reach the pin instead), the one that covers the least of the words pins are for (`own`),
+// then the fewest other words, and of those the least of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
 // beside it, and one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the places along the target's top beside
 // each thing that covers it (`candidatesBy`, `along`), then the corner pushed below any pin
@@ -394,7 +401,7 @@ export function candidatesBy(
 // line's last ones, or where a control or a pin already seated stands there, slid left
 // past those alone, so a line's pin stays level with its line.
 //
-// Each pin is `{ held, seats, floor, cover, words, controls, bounds, folds, folded,
+// Each pin is `{ held, seats, floor, cover, words, own, controls, bounds, folds, folded,
 // level }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
 // is not offered, `home` the nonnull one inside its target's corner, and `floor` the
 // lowest bottom the pin searches down to (capped at half the scroller's height by
@@ -418,7 +425,7 @@ export function placeRow(
     const pressed = blocking(pin.controls);
     const rect =
       (pin.held && inside(pin.held, pin.bounds) ? pin.held : null) ??
-      leastCovering([home], { cover: [], words: [] }, pressed, pin.bounds) ??
+      leastCovering([home], { cover: [], words: [], own: [] }, pressed, pin.bounds) ??
       slid(home, pressed, gap, "left", pin.bounds.left) ??
       home;
     return { rect, folded: false };
@@ -497,7 +504,11 @@ export function placeRow(
   };
   const clearAside = (seats: SeatSet, bounds: Box) =>
     pinSpot(
-      [asideOf(seats, bounds, avoiding, cornerHit(seats)), seats.outsideLeft ?? null],
+      [
+        asideOf(seats, bounds, avoiding, cornerHit(seats)),
+        seats.outsideLeft ?? null,
+        ...(seats.aside ?? []),
+      ],
       avoiding,
       bounds,
     );
@@ -555,12 +566,21 @@ export function shiftedPin(
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
   const at = (box: Box) => shifted(box, dx, dy);
-  const seatsAt = ({ before, home, after, along, span, outsideLeft }: SeatSet) => ({
+  const seatsAt = ({
+    before,
+    home,
+    after,
+    along,
+    span,
+    outsideLeft,
+    aside,
+  }: SeatSet) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
     after: after.map((seat) => seat && at(seat)),
     along: along.map(at),
     ...(span ? { span: at(span) } : {}),
+    ...(aside ? { aside: aside.map(at) } : {}),
     ...(outsideLeft !== undefined
       ? { outsideLeft: outsideLeft && at(outsideLeft) }
       : {}),
@@ -572,6 +592,7 @@ export function shiftedPin(
     floor: pin.floor + dy,
     cover: pin.cover.map(at),
     words: pin.words.map(at),
+    own: pin.own.map(at),
     controls: pin.controls.map(at),
     bounds: shifted(pin.bounds, scroll.x, dy),
     folds: pin.folds && { ...pin.folds, seats: seatsAt(pin.folds.seats) },
@@ -593,12 +614,12 @@ function boundedHome(home: Box, bounds: Box) {
 }
 
 // Of the offered `seats` inside `bounds` that `pressed` finds clear, the first of those
-// that cover the least area of `words`, and of those the least of the rest of `cover`,
-// or null: a hidden figure misleads the reader, where a covered drawing's end only
-// hides it.
+// that cover the least area of `own`, the words pins are for, of those the least of
+// `words`, and of those the least of the rest of `cover`, or null: a hidden figure
+// misleads the reader, where a covered drawing's end only hides it.
 function leastCovering(
   seats: readonly (Box | null)[],
-  { cover, words }: Pick<Pin, "cover" | "words">,
+  { cover, words, own }: Pick<Pin, "cover" | "words" | "own">,
   pressed: Blocked,
   bounds: Box,
 ) {
@@ -608,11 +629,12 @@ function leastCovering(
   const area = (boxes: readonly Box[], seat: Box) =>
     boxes.reduce((sum, box) => sum + shared(box, seat), 0);
   let best: Box | null = null;
-  let least = [Infinity, Infinity];
+  let least = [Infinity, Infinity, Infinity];
   for (const seat of seats) {
     if (!seat || !inside(seat, bounds) || pressed(seat)) continue;
-    const covered = [area(words, seat), area(cover, seat)];
-    if (covered[0]! < least[0]! || (covered[0] === least[0] && covered[1]! < least[1]!))
+    const covered = [area(own, seat), area(words, seat), area(cover, seat)];
+    const differs = covered.findIndex((covers, i) => covers !== least[i]);
+    if (differs >= 0 && covered[differs]! < least[differs]!)
       [best, least] = [seat, covered];
   }
   return best;

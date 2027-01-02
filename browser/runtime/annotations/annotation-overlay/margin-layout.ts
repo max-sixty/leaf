@@ -4,8 +4,8 @@
    nothing Leaf draws is inserted into the page's content and nothing it
    draws moves that content. A row stands in one of two postures (`margin-placement.js`):
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
-   page by its target, on the first seat touching it that covers no words, controls or
-   drawings, and where none does, over the target itself (`pin-placement.js`, `placePins`).
+   page by its target, on the first seat by it that covers no words, controls or
+   drawings, and where none does, over the page there (`pin-placement.js`, `placePins`).
    The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
@@ -91,6 +91,7 @@ import {
   shellRight,
   shownBand,
   shownExtent,
+  shownParts,
   verticalScroller,
 } from "../../dom/geometry.js";
 import {
@@ -447,6 +448,18 @@ function passageBlock(words: Node, target: Element) {
       break;
   }
   return block;
+}
+// The same for a target that is itself a run of words, as a small change inside a
+// paragraph is: the paragraph, the first box out from it that is no run of words. Null
+// for a target that draws a box of its own, which the pin stands by.
+function runBlock(target: Element) {
+  const runs = (node: Element) =>
+    /^(inline|contents)$/.test(getComputedStyle(node).display);
+  const parts = shownParts(target);
+  if (!parts.length || !parts.every(runs)) return null;
+  let holder = renderedParent(target);
+  while (holder && runs(holder)) holder = renderedParent(holder);
+  return holder && passageBlock(target, holder);
 }
 // What shows of a block of preformatted lines, a code block for one, whose pins stand
 // at its right edge (`pin-placement.js`, `placePins`): a passage's level with its line,
@@ -1388,8 +1401,13 @@ function standLayout(
         bands,
         scroller,
       );
-      const blockNode =
-        passageNode && !preformatted && passageBlock(passageNode, target);
+      const blockNode = preformatted
+        ? null
+        : passageNode
+          ? passageBlock(passageNode, target)
+          : point
+            ? null
+            : runBlock(target);
       const blockWhole = blockNode && shownExtent(blockNode);
       const blockBox =
         blockWhole && clippedRect(blockWhole, blockNode, bands, scroller);

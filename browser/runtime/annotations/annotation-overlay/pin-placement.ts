@@ -1,8 +1,8 @@
 /* DOM obstacle-avoidance walker and pin seating for margin rows.
 
    Each pin stands over the page by its target, on the first seat touching it that covers
-   no words, controls or drawings, and where none does, over the target itself
-   (`placePins`).
+   no words, controls or drawings. Where none does, the pin of a run of words stands in
+   the margin beside their block, and any other over the target itself (`placePins`).
    This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
    pin must keep off, the folds a pass works on (`passFolds`), and the per-entry seating
    step (`placePinEntry`) that applies the pure folds of `margin-placement.js` against the
@@ -664,7 +664,13 @@ export type Folds = ReturnType<typeof passFolds>;
 // and above stands outside what a pane shows when the pane is scrolled to its target.
 // Below is the one seat clear beside a full-width figure or keypad that sits right
 // under a paragraph. A quoted passage's pin then tries the same seats by the block
-// holding it (`passageBlock`), so it covers words only where the block's do too. A
+// holding it (`passageBlock`), so it covers words only where the block's do too. Where
+// those are taken as well, as by words that fill every line, a passage's pin and that of
+// a small change inside a paragraph (`runBlock`) stand in the margin beside the block,
+// level with the words or as near below as is free (`aside`): the line says which words
+// the pin is for, and it hides none. Only a margin narrower than a pin, as on a phone,
+// leaves the pin over words, and those are never the ones a pin in the block is for while
+// another place is free (`own`). A
 // pin on a block of preformatted lines, a code block for one, has one seat instead, at
 // the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
@@ -710,6 +716,19 @@ export function placePins(
       // Where the block controls stand (`blockControlBoxes`).
       standing: blockControlBoxes(),
     };
+  };
+  // The words the other rows in a row's block are for (`passageBlock`, `runBlock`), from
+  // the rows of each block, gathered once.
+  let inBlocks: Map<Element, PinSeatingEntry[]> | undefined;
+  const besides = (entry: PinSeatingEntry) => {
+    inBlocks ??= Map.groupBy(
+      rows.filter(({ read }) => read.block),
+      ({ read }) => read.block!.node,
+    );
+    return inBlocks
+      .get(entry.read.block!.node)!
+      .filter((other) => other !== entry)
+      .flatMap(({ read }) => read.words ?? partsOf(read.target));
   };
   for (const entry of rows) {
     const { read } = entry;
@@ -867,6 +886,9 @@ export function placePins(
       ),
     };
     const lane = barLane(target, read.extent);
+    // The words the pins in this block are for, this one's first, which a pin covers only
+    // where no other place by its own is free: the user is deciding on each of them.
+    const own = block ? [...parts, ...besides(entry)] : (words ?? []);
     const seatsAt = (size: number) => {
       const space = { size, gap, inset, bounds, lane };
       const seats = candidatesBy(parts, home, inline, Boolean(words), room, {
@@ -874,9 +896,21 @@ export function placePins(
         floor,
       });
       if (!block) return seats;
+      const aside: Box[] = [];
+      const start = own[0]!.top;
+      const { left, right } = read.block!.box;
+      const bottom = Math.min(read.block!.box.bottom, partsBottom + reach);
+      for (let top = start; top === start || top + height <= bottom; top += around) {
+        const level = { left, right, top, bottom: top + height };
+        const by = candidatesBy([level], level, false, false, room, space);
+        for (const seat of [by.before[0], by.outsideLeft])
+          if (seat && near(seat)) aside.push(seat);
+      }
+      if (!words) return { ...seats, aside };
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);
       return {
         ...seats,
+        aside,
         after: [
           ...seats.after,
           ...[...extra.before, extra.home, ...extra.after].filter(
@@ -891,10 +925,9 @@ export function placePins(
       seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
       level: Boolean(preformatted),
       floor,
-      // A passage's own words count twice, so a pin with no clear seat covers its
-      // neighbors' words before the ones it is about.
-      cover: words ? [...cover, ...words] : cover,
-      words: words ? [...room.words, ...words] : room.words,
+      cover,
+      words: room.words,
+      own,
       controls,
       folds: dimensions && {
         seats: seatsAt(across(1, dimensions.style)),

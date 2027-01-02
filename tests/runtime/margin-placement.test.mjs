@@ -152,6 +152,7 @@ const pin = (over = {}) => {
     floor: 144,
     cover: [],
     words: [],
+    own: [],
     controls: [],
     bounds: box(4, -Infinity, 386, Infinity),
     folds: null,
@@ -280,6 +281,29 @@ test("a pin crowded off its seats takes the less covered of slid aside and pushe
   // Pushed past the room read below the target, what it covers is unknown, so the pin
   // takes the slid seat.
   assert.deepEqual(crowded([corner, box(318, 148, 362, 192)]), box(270, 100, 314, 144));
+});
+
+test("a pin with no clear seat stands beside its block, and never on the words it is for", () => {
+  // Words fill every line, and the change is the end of one.
+  const words = box(24, 52, 366, 196);
+  const change = box(280, 100, 366, 130);
+  const beside = box(-60, 100, -16, 144);
+  const wide = box(-100, -Infinity, 386, Infinity);
+  const crowded = {
+    cover: [words],
+    words: [words],
+    own: [change],
+    bounds: wide,
+  };
+  const seats = {
+    ...seatSet([null, corner, box(200, 52, 244, 96)]),
+    span: words,
+    aside: [beside],
+  };
+  const stood = (over) => seatOf(pin({ ...crowded, ...over })).get("card").rect;
+  assert.deepEqual(stood({ seats }), beside);
+  const line = box(200, 52, 244, 96);
+  assert.deepEqual(stood({ seats: { ...seats, aside: [] } }), line);
 });
 
 test("a pin with no clear seat covers a drawing before any words", () => {
@@ -567,6 +591,7 @@ test("a pin read before a scroll and a move of its target moves every field that
     floor: 300,
     cover: [at(7, 8)],
     words: [at(17, 18)],
+    own: [at(41, 42)],
     controls: [at(9, 10)],
     folds: {
       seats: { before: [at(11, 12)], home: at(13, 14), after: [at(15, 16)], along: [] },
@@ -588,6 +613,7 @@ test("a pin read before a scroll and a move of its target moves every field that
     floor: 90,
     cover: [moved(7, 8)],
     words: [moved(17, 18)],
+    own: [moved(41, 42)],
     controls: [moved(9, 10)],
     folds: {
       seats: {

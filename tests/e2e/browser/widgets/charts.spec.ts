@@ -1205,6 +1205,65 @@ test("a chart that fails on a redraw recovers once drawn again", async ({
   ).toHaveLength(1);
 });
 
+test(
+  "a chart draws what the user sets in the playground it names",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Signups",
+        "<h1>Signups</h1>" +
+          chartMarkup(
+            "signups",
+            `{
+  ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
+  y: {domain: [0, 100]},
+  marks: [Plot.barY(
+    {April: [{plan: "Free", n: 40}, {plan: "Team", n: 20}], May: [{plan: "Free", n: 30}, {plan: "Team", n: 50}]}[values.month],
+    {x: "plan", y: (d) => d.n * (1 + values.growth / 100)},
+  )],
+}`,
+            'for="settings"',
+          ) +
+          `<lf-playground id="settings" settled><form>
+<label><input type="radio" name="month" value="April" checked> April</label>
+<label><input type="radio" name="month" value="May"> May</label>
+<label>Growth <input type="range" name="growth" min="0" max="100" value="0"></label>
+</form></lf-playground>`,
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    const chart = page.locator("#signups");
+    const bars = () =>
+      chart
+        .locator("svg [data-lf-plot=bar] rect")
+        .evaluateAll((drawn) =>
+          drawn.map((bar) => Math.round(Number(bar.getAttribute("height")))),
+        );
+    const named = (month: string, growth: number) =>
+      expect(chart).toHaveAccessibleName(
+        `Signups by plan in ${month}, at ${growth}% growth`,
+      );
+    await named("April", 0);
+    const april = await bars();
+    expect(april[0]).toBeCloseTo(2 * april[1]!, -1);
+
+    await page.getByRole("radio", { name: "May" }).check();
+    await named("May", 0);
+    const may = await bars();
+    expect(may[1]).toBeGreaterThan(may[0]!);
+
+    await page.getByRole("slider", { name: "Growth" }).fill("50");
+    await named("May", 50);
+    expect((await bars())[1]).toBeCloseTo(1.5 * may[1]!, -1);
+
+    await page.getByRole("slider", { name: "Growth" }).fill("0");
+    await page.getByRole("radio", { name: "April" }).check();
+    await named("April", 0);
+    expect(await bars()).toEqual(april);
+  },
+);
+
 test("a chart in a closed thread draws at its visible width when opened", async ({
   page,
   serve,

@@ -806,6 +806,44 @@
         </script>
       </section>
 
+      <section id="steer-section">
+        <h2>Steer a chart</h2>
+        <p>
+          The chart names this playground in <code>for</code>, so pick a month or drag
+          the slider, and its bars follow. No script draws them.
+        </p>
+        <lf-playground id="steer" settled>
+          <form>
+            <label
+              ><input type="radio" name="month" value="April" checked /> April</label
+            >
+            <label><input type="radio" name="month" value="May" /> May</label>
+            <label
+              >Price rise, % <input type="range" name="rise" min="0" max="30" value="0" />
+              <output for="rise"></output></label
+            >
+          </form>
+          <lf-chart id="steer-revenue" for="steer" data-height="220">
+            <pre>
+{
+  ariaLabel: `Revenue by plan in ${values.month}, with prices up ${values.rise}%`,
+  x: {label: null, domain: ["Solo", "Team", "Business"]},
+  y: {grid: true, label: "$k", domain: [0, 80]},
+  marks: [
+    Plot.barY(
+      {
+        April: [{plan: "Solo", k: 12}, {plan: "Team", k: 31}, {plan: "Business", k: 44}],
+        May: [{plan: "Solo", k: 14}, {plan: "Team", k: 47}, {plan: "Business", k: 38}],
+      }[values.month],
+      {x: "plan", y: (d) => d.k * (1 + values.rise / 100), fill: "var(--lf-series-1)"},
+    ),
+  ],
+}
+</pre>
+          </lf-chart>
+        </lf-playground>
+      </section>
+
       <section id="drawn-section">
         <h2>Compare options drawn where they are picked</h2>
         <p>

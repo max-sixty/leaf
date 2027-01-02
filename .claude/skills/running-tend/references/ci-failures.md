@@ -69,8 +69,8 @@ Fix the durable cause rather than patching one occurrence.
   dispatch cannot reproduce it, use the failing scheduled run as "before" and the next
   scheduled run on `main` after merge as "after".
 
-- **A new user's first run.** The last step of `dev-tests` (`leaf-dev journey
-  first-run`) needs Docker too. Its log ends with the command that failed and all it
+- **A new user's first run.** A step of both schedules' `test` job (`leaf-dev
+  journey first-run`) needs Docker too. Its log ends with the command that failed and all it
   printed, for you to follow through `bin/leaf` and the hooks. What a user meets there
   can also change with no commit of Leaf's, in Claude Code's installer or uv's.
 

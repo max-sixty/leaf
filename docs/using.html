@@ -415,7 +415,13 @@
           <lf-tabs id="update-tabs">
             <lf-tab id="update-claude" label="Claude Code">
               <pre><code class="language-bash">claude plugin update leaf@leaf</code></pre>
-              <p>Then run <code>/reload-plugins</code> in an open session.</p>
+              <p>
+                Then run <code>/reload-plugins</code> in an open session. If you
+                installed Leaf with <code>max-sixty/leaf</code> and no
+                <code>@release</code>, it follows unreleased changes instead. To move to
+                the releases, run the command under “Go back to an earlier release” with
+                <code>release</code> in place of <code>ID</code>.
+              </p>
             </lf-tab>
             <lf-tab id="update-codex" label="Codex">
               <p>Quit Codex, then run:</p>
@@ -428,6 +434,10 @@
             </lf-tab>
             <lf-tab id="update-antigravity" label="Antigravity">
               <pre><code class="language-bash">agy plugin install https://github.com/max-sixty/leaf/tree/release</code></pre>
+            </lf-tab>
+            <lf-tab id="update-pi" label="Pi">
+              <pre><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/release.tar.gz | tar xz -C ~/.pi leaf-release &amp;&amp; rm -rf ~/.pi/leaf &amp;&amp; mv ~/.pi/leaf-release ~/.pi/leaf</code></pre>
+              <p>Then start Pi again.</p>
             </lf-tab>
           </lf-tabs>
         </details>
@@ -445,6 +455,8 @@
             <lf-tab id="go-back-claude" label="Claude Code">
               <pre><code class="language-bash">claude plugin marketplace remove leaf &amp;&amp; claude plugin install leaf --marketplace max-sixty/leaf@ID</code></pre>
               <p>
+                This clears Leaf’s settings in Claude Code, so add
+                <code>--config questions_in_title=true</code> if you had turned that on.
                 Leaf then stays at that release. To follow the newest again, run this
                 with <code>release</code> in place of <code>ID</code>.
               </p>
@@ -452,6 +464,9 @@
             <lf-tab id="go-back-codex" label="Codex">
               <p>Quit Codex, then run:</p>
               <pre><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/ID.tar.gz | tar xz -C ~/.codex &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-ID ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
+            </lf-tab>
+            <lf-tab id="go-back-pi" label="Pi">
+              <pre><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/ID.tar.gz | tar xz -C ~/.pi &amp;&amp; rm -rf ~/.pi/leaf &amp;&amp; mv ~/.pi/leaf-ID ~/.pi/leaf</code></pre>
             </lf-tab>
           </lf-tabs>
         </details>
@@ -545,7 +560,11 @@
               <pre><code class="language-bash">agy plugin uninstall leaf</code></pre>
             </lf-tab>
             <lf-tab id="remove-pi" label="Pi">
-              <pre><code class="language-bash">pi remove git:github.com/max-sixty/leaf</code></pre>
+              <pre><code class="language-bash">pi remove ~/.pi/leaf &amp;&amp; rm -rf ~/.pi/leaf</code></pre>
+              <p>
+                If you installed it from <code>git:github.com/max-sixty/leaf</code>, run
+                <code>pi remove git:github.com/max-sixty/leaf</code> instead.
+              </p>
             </lf-tab>
           </lf-tabs>
           <p id="removal-files">

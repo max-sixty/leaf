@@ -4,17 +4,18 @@ name: release
 # `git archive` gives of one commit of `main`, which is that commit without the paths
 # `.gitattributes` leaves out, so nothing builds or edits it by hand.
 #
-# It moves by itself to the newest commit on which `main-suite` passed, once a new user's
-# first run of that commit passes too. Given a commit, a dispatch moves it there within a
-# minute, with no test:
+# It moves by itself, to the newest commit whose scheduled `main-suite` passed, and a
+# dispatch can take a mistake back, where SHA is an earlier commit of `release`:
 #
-#   gh workflow run release.yaml -f commit=SHA
+#   gh workflow run release.yaml -f back=SHA
 #
-# takes a mistake back, where SHA is an earlier commit of `release`, or of `main`. That
-# release stays until a dispatch with no commit, which goes back to following the suite,
-# so make that one once `main-suite` has passed with the mistake fixed. Every release is
-# a new commit on the branch, a step back included, since each harness compares commits
-# to find an update.
+# That one stays until a dispatch without `back`, which follows the suite again, so make
+# it once the suite has passed with the mistake fixed. A step back is a new commit with
+# the earlier one's files, since each harness compares commits to find an update.
+#
+# The branch's ruleset refuses every push but a deploy key's, and a rule can't name the
+# workflow's own token. The key is the `release` environment's `RELEASE_DEPLOY_KEY`, which
+# only `main` can use.
 on:
   workflow_run:
     workflows: [main-suite]
@@ -22,93 +23,76 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      commit:
-        description: The commit to hand out until the next run with none (blank follows main-suite)
+      back:
+        description: An earlier commit of release to hand out again, until a run with none
         type: string
 
 concurrency:
   group: ${{ github.workflow }}
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
-  choose:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+  publish:
+    # A fork's `main` can carry the same workflow and branch names.
+    if: >-
+      github.repository_owner == 'max-sixty'
+      && (github.event_name == 'workflow_dispatch'
+        || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'schedule'
+          && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      commit: ${{ steps.choose.outputs.commit }}
+    environment:
+      name: release
+      deployment: false
     steps:
-      - name: Choose the commit
-        id: choose
+      - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - name: Move the release branch
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ inputs.commit }}
+          BACK: ${{ inputs.back }}
         run: |
-          repo="repos/$GITHUB_REPOSITORY"
-          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
-            held=$(gh api "$repo/commits?sha=release&per_page=1" --jq '.[0].commit.message | test("\nHeld: ")')
-            if [ "$held" = true ]; then
-              echo "The newest release was made by hand, and stays until a dispatch with no commit" >> "$GITHUB_STEP_SUMMARY"
+          parent=()
+          previous=$(git ls-remote origin refs/heads/release | cut -f1)
+          if [ -n "$previous" ]; then
+            git fetch origin "$previous"
+            parent=(-p "$previous")
+            held=$(git log -1 --format='%(trailers:key=Held)' "$previous")
+            if [ -n "$held" ] && [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+              echo "$previous was handed out again by hand, and stays until a dispatch" >> "$GITHUB_STEP_SUMMARY"
               exit
             fi
           fi
-          if [ -n "$COMMIT" ]; then
-            commit=$(gh api "$repo/commits/$COMMIT" --jq .sha)
+
+          if [ -n "$BACK" ]; then
+            back=$(git rev-parse --verify "$BACK^{commit}")
+            if ! git merge-base --is-ancestor "$back" "$previous"; then
+              echo "::error::$BACK is not a commit of release"
+              exit 1
+            fi
+            files="$back^{tree}"
+            message=$(git log -1 --format=%B "$back" | grep -v '^Held:')
+            message+=$'\nHeld: until release.yaml is dispatched without back'
           else
-            commit=$(gh api "$repo/actions/workflows/main-suite.yaml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha')
+            # The newest pass rather than this event's, since an older run can be run again.
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/main-suite.yaml/runs?branch=main&event=schedule&status=success&per_page=20" \
+              --jq "[.workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\")][0].head_sha")
+            git fetch --depth=1 origin "$commit"
+            tree="$RUNNER_TEMP/release"
+            mkdir "$tree"
+            git archive "$commit" | tar -x -C "$tree"
+            export GIT_INDEX_FILE="$RUNNER_TEMP/release.index"
+            git --work-tree="$tree" add "$tree"
+            files=$(git write-tree)
+            message="release: ${commit:0:12}"$'\n\n'"Source: $commit"
           fi
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-  # Apart from `publish`, so that no dependency's script runs beside a token that can push.
-  try:
-    needs: choose
-    if: needs.choose.outputs.commit && !inputs.commit
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.choose.outputs.commit }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
-      - run: pnpm install --frozen-lockfile
-      - name: 🧪 A new user's first run on a bare machine
-        timeout-minutes: 15
-        run: dev/leaf-dev journey first-run
-
-  publish:
-    needs: [choose, try]
-    if: >-
-      !cancelled() && needs.choose.outputs.commit
-      && (needs.try.result == 'success' || needs.try.result == 'skipped')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.choose.outputs.commit }}
-      - name: Commit its archive to the release branch
-        env:
-          HELD: ${{ inputs.commit && 'yes' }}
-        run: |
-          tree="$RUNNER_TEMP/release"
-          mkdir "$tree"
-          git archive HEAD | tar -x -C "$tree"
-          # A release handed out again still names the commit of `main` it came from.
-          read -r source _ < "$tree/server/source/archived.txt"
-          export GIT_INDEX_FILE="$RUNNER_TEMP/release.index"
-          git --work-tree="$tree" add --all --force "$tree"
-          files=$(git write-tree)
-          parent=()
-          if git fetch --depth=1 origin release; then parent=(-p FETCH_HEAD); fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          release=$(git commit-tree "$files" "${parent[@]}" -m "release: ${source:0:12}" -m "Source: $source${HELD:+$'\n'Held: until release.yaml runs with no commit}")
+          release=$(git commit-tree "$files" "${parent[@]}" -m "$message")
           git push origin "$release:refs/heads/release"

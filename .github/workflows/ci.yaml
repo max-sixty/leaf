@@ -16,8 +16,8 @@ name: ci
 # - a dispatch given `spec` and/or `project` runs only the targeted Playwright tests (on
 #   `test-firefox` when `project` ends with `-firefox`, otherwise on `test`), skipping
 #   `pnpm run check`, server tests, pre-commit hooks, and `test-macos`.
-# The daily schedule also runs the developer-tool tests and a new user's
-# first run on a bare machine, and keeps a compiled Leaf for each platform to download
+# Both schedules run a new user's first run on a bare machine. The daily one also runs the
+# developer-tool tests, and keeps a compiled Leaf for each platform to download
 # (`executable`), which no other event does.
 # No event here builds the website: publish-site builds it on each push to main that
 # changes it, and deploys only a build its checks pass.
@@ -122,6 +122,15 @@ jobs:
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # Every other step runs Leaf where setup has put uv, Python and a browser's
+      # libraries. This installs the commit in a container that has none of them
+      # (dev/ts/commands/_journey/first-run.ts). What people install moves only to a
+      # commit `main-suite` passed (release.yaml), so that suite runs it too.
+      - name: 🧪 A new user's first run on a bare machine
+        if: (success() || failure()) && github.event_name == 'schedule'
+        timeout-minutes: 15
+        run: dev/leaf-dev journey first-run
 
       # Before the bundle, as main's suites run them: a test that changes a copy of Leaf
       # needs the copy to run its own files, and a bundle reads those of the folder it was
@@ -238,13 +247,6 @@ jobs:
       - name: 🧪 Developer-tool tests
         timeout-minutes: 60
         run: pnpm run test:dev
-      # Every other job runs Leaf where setup has put uv, Python and a browser's
-      # libraries. This installs the commit in a container that has none of them
-      # (dev/ts/commands/_journey/first-run.ts).
-      - name: 🧪 A new user's first run on a bare machine
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: dev/leaf-dev journey first-run
 
   # Leaf with its server and Bun compiled into one program (`server/platform/build.ts`),
   # tried on each platform it could ship for, and kept a week to download and try. No

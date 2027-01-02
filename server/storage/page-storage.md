@@ -59,7 +59,9 @@ In the page directory:
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,
   outside revisions and the log. A grant on a file inside the page directory, links
   followed, is kept relative to it, so it moves with the page; one on any other file
-  stands only while this machine's own record holds it too.
+  stands only while this machine's own record holds it too. A file named by the `id` of a
+  draft on the page is written with each change to that draft's words
+  (`records/draft-files.ts`).
 
 - `layer.json` — the packages the page selects, and the page protocol it was written at
   ([layer-registry.md](../source/layer-registry.md)).

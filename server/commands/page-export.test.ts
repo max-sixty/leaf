@@ -10,7 +10,7 @@ import { readEvents } from "../records/events";
 import { appendRawRecord, leafPage } from "../records/test-helpers";
 import { startPageServer } from "../serving/page-server";
 import { apiReq } from "../source/journey-test-helpers";
-import { versionRevisions } from "../source/revisions";
+import { RevisionCache, versionRevisions } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import {
   relPkg,
@@ -19,7 +19,7 @@ import {
   runMainProcess,
 } from "./cli-test-helpers";
 
-const PageExportLayer = FileLock.layer.pipe(
+const PageExportLayer = Layer.merge(FileLock.layer, RevisionCache.layer).pipe(
   Layer.provideMerge(
     testWorkspaceLayer({
       prefix: "leaf-page-cli-",

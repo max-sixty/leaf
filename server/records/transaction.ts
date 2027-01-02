@@ -37,6 +37,7 @@ import {
   readEvents,
   readLockedLog,
 } from "./events";
+import { writeDraftFiles } from "./draft-files";
 import { eventRefused } from "./findings";
 
 /** The harness's details of a session, stored as `context` beside what it writes. */
@@ -62,13 +63,14 @@ interface AppendAdmittedOptions {
 }
 
 export interface PageTransactionHandle extends PageLog {
-  /** Write already-admitted records atomically under the held log lock. */
+  /** Write already-admitted records atomically under the held log lock, and first the
+   *  files of the drafts they change (`draft-files.ts`). */
   readonly appendRecords: (
     records: ReadonlyArray<EventRecord>,
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
     RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   >;
   /** Admit and append one event (with attempt idempotency & conflict detection). */
   readonly appendAdmitted: (
@@ -164,6 +166,9 @@ export const withPageTransaction = <A, E, R>(
               });
             }
 
+            yield* writeDraftFiles(resolvedPageDir, log.events, records).pipe(
+              Effect.provideService(FileLock, fileLock),
+            );
             const contextOf = yield* SessionContext;
             const lines: Array<string> = [];
             for (const record of records) {

@@ -1159,6 +1159,7 @@ test("an older version leaves words whose box is missing where they are", async 
   const first = await openPage(await context.newPage(), served.baseUrl);
   await first.locator('#editable [data-lf-draft-action="edit"]').click();
   await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  await storedDrafts(first);
   const pinned = await openPage(await context.newPage(), `${served.versionUrl(1)}&pin`);
   await expect(pinned.locator("#editable")).toHaveCount(0);
 

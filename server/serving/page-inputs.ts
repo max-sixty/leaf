@@ -25,7 +25,12 @@ import {
   Semaphore,
   Stream,
 } from "effect";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, STATE_SUFFIX } from "../agents/schemas";
+import {
+  LIFECYCLE_SUFFIX,
+  PAGE_CLAIM,
+  SESSION_STATE,
+  STATE_SUFFIX,
+} from "../agents/schemas";
 import {
   FileLock,
   type FileLockError,
@@ -535,8 +540,8 @@ const outsideStamps = Effect.fnUntraced(function* (
   if (claimId !== undefined) {
     const lifecycleFilePath = home.sessionFile(claimId, LIFECYCLE_SUFFIX);
     const stateFilePath = home.sessionFile(claimId, STATE_SUFFIX);
-    // The page's listing also follows the session's leases, which don't move the reading.
-    // A session at rest is looked at rarely, so each is heard.
+    // The page's listing also follows the session's wakes and leases, which don't move the
+    // reading. A session at rest is looked at rarely, so each is heard.
     files.push(
       lifecycleFilePath,
       stateFilePath,
@@ -544,8 +549,10 @@ const outsideStamps = Effect.fnUntraced(function* (
       home.sessionLeasePath(claimId, "fork-lane"),
     );
     stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
-    // The next dialog's call, so that the page drops the last one's at once.
-    stamps.push(["$session-state", yield* fileStamp(stateFilePath)]);
+    // The call a dialog asks about or was refused, so that the page drops the last one's at
+    // once. Nothing else there moves the reading.
+    const state = yield* SESSION_STATE.read(stateFilePath);
+    stamps.push(["$held", [state?.asks, state?.refused]]);
   }
 
   const bindings = yield* boundPaths(canonicalDir).pipe(

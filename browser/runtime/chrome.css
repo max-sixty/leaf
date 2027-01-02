@@ -1624,11 +1624,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-page-map-list {
     margin-top: 10px;
   }
-  /* Each group is a box of its own, its band over its list, and the space between
-     groups hangs above each that follows one the search leaves showing. */
-  .lf-page-map-group:not([hidden]) ~ .lf-page-map-group {
-    margin-block-start: var(--lf-sp-1);
-  }
   /* The box each dialog's view draws in lends its parts to the dialog's column
      (panel/page-map-dialog.js, panel/page-keys/command-reference.js). */
   .lf-page-map-body,

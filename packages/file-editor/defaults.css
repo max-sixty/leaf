@@ -203,14 +203,11 @@ lf-file-editor {
     }
     :scope .lf-file-editor-head {
       display: grid;
-      align-items: start;
+      align-items: baseline;
       padding-inline: 0.7rem;
     }
     :scope .lf-file-editor-name {
       grid-area: 1 / 1;
-      padding-block-start: calc(
-        (max(1lh, var(--lf-target-min) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
-      );
     }
     :scope .lf-file-editor-name::before {
       content: "";
@@ -223,7 +220,8 @@ lf-file-editor {
     }
     :scope .lf-file-editor-status {
       grid-area: 1 / 1;
-      place-self: start end;
+      justify-self: end;
+      align-self: baseline;
     }
     :scope .lf-file-editor-compared {
       padding-inline: 0.7rem;

@@ -50,6 +50,14 @@ async function download(page: Page, testInfo: TestInfo) {
   return file;
 }
 
+/** What a downloaded file holds, its recording read out of its base64. */
+const held = (file: string) =>
+  fs
+    .readFileSync(file, "utf8")
+    .replace(/base64,([\w+/=]+)/g, (_, bytes) =>
+      Buffer.from(bytes, "base64").toString("latin1"),
+    );
+
 // What the gestures below did, met again on the way back from where they left the page.
 async function expectPlan(page: Page) {
   const stage = stageOf(page);
@@ -159,15 +167,32 @@ test(
     }, served.baseUrl);
 
     await openPlayback(page);
-    const file = fs
-      .readFileSync(await download(page, testInfo), "utf8")
-      .replace(/base64,([\w+/=]+)/g, (_, bytes) =>
-        Buffer.from(bytes, "base64").toString("latin1"),
-      );
+    const file = held(await download(page, testInfo));
     expect(file).toContain("plainwords");
     const typed = ["hunter2", "plugh", "41111111", "sent-in"];
     for (const secret of [...typed, searchParams.get("t")!, origin])
       expect(file.includes(secret), secret).toBe(false);
+  },
+);
+
+test(
+  "a recording leaves out what a frame of the page's origin holds, secrets and all",
+  { tag: "@firefox" },
+  async ({ page, serve }, testInfo) => {
+    const served = await serve(
+      leafPage(
+        "Form",
+        '<h1 id="form">Form</h1><iframe title="The form" srcdoc="<p>written-in</p>"></iframe>',
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    await recorder.call("recording", page);
+    await openPlayback(page);
+    await expect(stageOf(page).getByTitle("The form")).toBeVisible();
+    expect(held(await download(page, testInfo))).not.toContain("written-in");
+    // Chromium's context never closes while Playback draws an empty frame.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTitle("The page as it was")).toHaveCount(0);
   },
 );
 

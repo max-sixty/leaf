@@ -746,7 +746,8 @@ const bundles = {
   // Works around rrweb 2.4.2: it reads the document of every frame as it loads. In Chromium
   // that breaks a page of this origin, whose scripts then find that its root element is no
   // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
-  // stops it, so the edits record every frame as rrweb does one it can't see into.
+  // stops it, so the edits leave every frame's document unread. One of this origin records
+  // empty, without its `srcdoc`, which may hold a password.
   //
   // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
   // question lays out all that `content-visibility` has left alone, so a long diff froze as
@@ -775,20 +776,14 @@ const bundles = {
             "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
             "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
           ],
-          [
-            '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
-            "false",
-          ],
+          ["!!iframe.contentDocument && !iframe.matches(", "!iframe.matches("],
           ['target.hasAttribute("src") && target.contentDocument)', "false)"],
           ["if (!n.contentDocument) attributes.rr_src", "attributes.rr_src"],
           [
             'if (!target.contentDocument) attributeName = "rr_src"',
             'if (true) attributeName = "rr_src"',
           ],
-          [
-            'serializedNode.tagName === "iframe" && !_isBlockedElement(n, blockClass, blockSelector)',
-            "false",
-          ],
+          ["onceIframeLoaded(n, () => {", "if (false) onceIframeLoaded(n, () => {"],
           [
             "export { record };",
             "let closedRootOf = () => null;\n" +

@@ -9,7 +9,9 @@
 
    A new picture takes the place of the changes before it, so that what is kept stays
    small. On a very long page drawing one holds the main thread for a fifth of a second, so
-   it waits until the user's hands have rested, and a page that hasn't changed takes none.
+   it waits until the user's hands have rested, and comes at most every half minute. A page
+   that stands still and untouched takes none. One the user only points at or scrolls does,
+   as Leaf draws its own controls there as they move.
    So a recording starts at the last picture before the half minute, and holds more than
    that, commonly up to a minute. All of it plays, so the user can see what they pass on.
 
@@ -195,16 +197,18 @@ export const recorderLayer = Layer.effectDiscard(
         hearInputs((event) => mark("keys", spelled(event as KeyboardEvent)), signal, [
           "keydown",
         ]);
-        let newest = registry.get(errorsAtom)[0]?.id;
+        // Errors stand newest first, their ids counting up.
+        let newest = registry.get(errorsAtom)[0]?.id ?? 0;
         for (const unhear of [
           watchLayerChanges(() => tellPopovers()),
           registry.subscribe(runtimeAtoms.revision, (revision) =>
             mark("leaf", `Revision ${revision}`),
           ),
           registry.subscribe(errorsAtom, ([error]) => {
+            if (!error || error.id <= newest) return;
+            newest = error.id;
             // Its words can name files and addresses.
-            if (error && error.id !== newest) mark("leaf", "Error");
-            newest = error?.id;
+            mark("leaf", "Error");
           }),
         ])
           signal.addEventListener("abort", () => unhear());

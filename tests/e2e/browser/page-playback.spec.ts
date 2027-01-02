@@ -134,7 +134,7 @@ test(
       leafPage(
         "Keys",
         '<h1 id="keys">Keys</h1><input id="name" aria-label="Name">' +
-          '<input id="token" type="password" aria-label="Token" value="written-in">' +
+          '<input id="token" type="password" aria-label="Token">' +
           '<textarea id="code" autocomplete="one-time-code" aria-label="Code">sent-in</textarea>' +
           '<input id="card" autocomplete="cc-number" aria-label="Card">' +
           '<p id="link">The link</p><img alt="Not chosen yet" src="">',
@@ -142,7 +142,6 @@ test(
     );
     await openPage(page, served.baseUrl);
     const token = page.getByLabel("Token");
-    await token.fill("");
     await page.getByLabel("Code").fill("");
     await recorder.call("recording", page);
     await page.getByLabel("Name").pressSequentially("plainwords");
@@ -166,7 +165,7 @@ test(
         Buffer.from(bytes, "base64").toString("latin1"),
       );
     expect(file).toContain("plainwords");
-    const typed = ["hunter2", "plugh", "41111111", "written-in", "sent-in"];
+    const typed = ["hunter2", "plugh", "41111111", "sent-in"];
     for (const secret of [...typed, searchParams.get("t")!, origin])
       expect(file.includes(secret), secret).toBe(false);
   },
@@ -177,11 +176,17 @@ test("a recording opens at the last half minute, and holds nothing it doesn't pl
   serve,
 }, testInfo) => {
   const served = await serve(
-    leafPage("Words", '<h1 id="words">Words</h1><p id="p">one</p>'),
+    leafPage(
+      "Words",
+      '<h1 id="words">Words</h1><p id="p">one</p>' +
+        '<input type="password" aria-label="Token" value="written-in">',
+    ),
   );
   await page.clock.install();
   await openPage(page, served.baseUrl);
   await recorder.call("recording", page);
+  // The pictures from here on are of a field emptied of what it was written with.
+  await page.getByLabel("Token").fill("");
   const shown = page.locator("#p");
   const say = (words: string) =>
     shown.evaluate((p, words) => (p.textContent = words), words);
@@ -204,6 +209,7 @@ test("a recording opens at the last half minute, and holds nothing it doesn't pl
   const file = fs.readFileSync(await download(page, testInfo), "utf8");
   for (const words of ["two words", "three words"])
     expect(file.includes(words), words).toBe(words === first);
+  expect(file).not.toContain("written-in");
 
   // From its end, which may fall between the slider's steps, it plays from the start.
   await time.press("End");

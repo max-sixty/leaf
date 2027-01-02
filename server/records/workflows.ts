@@ -69,15 +69,17 @@ interface Handoff {
   readonly newest: ReadonlyMap<string, number>;
 }
 
+/** What the agent must hear of a change to: the questions that wait on someone or have an
+ *  answer, each with the event that answered it, and the answers the agent owes. */
 interface AttentionReading {
-  readonly questions: ReadonlyArray<string>;
+  readonly questions: ReadonlyArray<readonly [id: string, answer: string | null]>;
   readonly answers: ReadonlyArray<string>;
 }
 
 export const attentionReading = (work: WorkReading): AttentionReading => ({
-  questions: work.questions.unanswered
-    .filter((item) => item.next_actor !== null)
-    .map((item) => item.id),
+  questions: work.questions.all
+    .filter(({ next_actor, answer }) => next_actor !== null || answer !== null)
+    .map(({ id, answer }) => [id, answer?.event?.id ?? null]),
   answers: work.updates.all
     .filter((record) => record.next_actor === "agent")
     .map((record) => record.id),

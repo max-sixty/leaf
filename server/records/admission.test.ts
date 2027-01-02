@@ -284,6 +284,53 @@ const admit = (
     ...(voice !== undefined ? { voice } : {}),
   });
 
+test.each(["on the page once it is settled", "in a thread once that has closed"])(
+  "tells the agent of an answer cleared %s",
+  (where) => {
+    const inThread = where.startsWith("in a thread");
+    const registry = composeDefaultLayer();
+    const question = (settled = "") =>
+      `<lf-options id="date"${settled}><lf-option id="sat" label="Sat">Sat</lf-option></lf-options>`;
+    const view = createMemoryPageView({
+      revisions: new Map(
+        [question(), question(" settled")].map((html, at) => [
+          at + 1,
+          createSourceReading(
+            parseSourceDocument(`<main>${inThread ? "<p>Hi.</p>" : html}</main>`),
+            registry,
+          ),
+        ]),
+      ),
+    });
+    const log: Array<EventRecord> = [];
+    const append = (event: Record<string, unknown>) => {
+      const { success } = admit(view, log, { author: "user", ...event }) as {
+        readonly success: EventRecord;
+      };
+      log.push(success);
+      return success;
+    };
+    const choose = (revision: number, value: ReadonlyArray<string> | null) =>
+      append({
+        ...{ kind: "action", revision, widget: "date", verb: "choose" },
+        detail: { value },
+      });
+    const asked = inThread
+      ? append({ kind: "comment", author: "agent", revision: 1, text: question() })
+      : null;
+    const picked = choose(1, ["sat"]);
+    append(
+      asked
+        ? { kind: "resolve", author: "agent", thread: asked.id }
+        : { kind: "task_status", author: "agent", item: picked.id, state: "done" },
+    );
+
+    const cleared = choose(2, null);
+    expect(cleared.attention).toBe(true);
+    expect(append({ kind: "undo", undoes: cleared.id }).attention).toBe(true);
+  },
+);
+
 describe("Event admission refusal classes & enrichment", () => {
   test("schema, unknown-kind, unknown-revision, activation-owner, and browserCommandError", () => {
     const view = makeView();

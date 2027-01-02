@@ -1,5 +1,5 @@
 /**
- * Codex App Server client, shared dialog probe (`codex-dialog.ts`), private
+ * Codex App Server client, thread observer (`codex-observer.ts`), private
  * App Server lifetime (`app-server.ts`), WebSocket buffering, and provider
  * turn-start CAS tests (`sessions.ts`).
  */
@@ -30,7 +30,7 @@ import {
   privateAppServer,
 } from "./app-server";
 import { startMockUnixAppServer } from "./app-server-test-helpers";
-import { makeCodexDialog } from "./codex-dialog";
+import { makeCodexObserver } from "./codex-observer";
 import { Sessions } from "./sessions";
 
 const sessionLayer = Layer.mergeAll(StateHome.layer, FileLock.layer, Leases.layer).pipe(
@@ -43,7 +43,7 @@ const sessionLayer = Layer.mergeAll(StateHome.layer, FileLock.layer, Leases.laye
 
 const platformLayer = ProcessInfo.layer.pipe(Layer.provideMerge(BunServices.layer));
 
-describe("agents/codex-dialog & agents/app-server", () => {
+describe("agents/codex-observer & agents/app-server", () => {
   it.live(
     "waits for an App Server request answer with no timeout when silence is omitted",
     () =>
@@ -91,8 +91,8 @@ describe("agents/codex-dialog & agents/app-server", () => {
         );
         const missingShown = yield* Effect.scoped(
           Effect.gen(function* () {
-            const dialog = yield* makeCodexDialog("codex-thread");
-            return yield* dialog.shown;
+            const observer = yield* makeCodexObserver("codex-thread");
+            return yield* observer.dialogShown;
           }),
         ).pipe(Effect.provide(missingEnv));
         assert.isFalse(missingShown);
@@ -126,18 +126,19 @@ describe("agents/codex-dialog & agents/app-server", () => {
               const envLayer = ConfigProvider.layer(
                 ConfigProvider.fromEnvRecord({ CODEX_HOME: homeDir }),
               );
-              const dialog = yield* makeCodexDialog("codex-thread");
+              const observer = yield* makeCodexObserver("codex-thread");
               if (answer === null) {
                 const fiber = yield* Effect.forkChild(
-                  dialog.shown.pipe(Effect.provide(envLayer)),
+                  observer.dialogShown.pipe(Effect.provide(envLayer)),
                 );
                 yield* Deferred.await(readReceived);
                 yield* TestClock.adjust(Duration.seconds(5));
                 assert.isFalse(yield* Fiber.join(fiber));
               } else {
-                assert.isFalse(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+                assert.isFalse(
+                  yield* observer.dialogShown.pipe(Effect.provide(envLayer)),
+                );
               }
-              yield* dialog.close;
             }),
           );
         }
@@ -164,7 +165,7 @@ describe("agents/codex-dialog & agents/app-server", () => {
           ok: { thread: { status: { activeFlags: ["waitingOnApproval"] } } },
         };
 
-        yield* startMockUnixAppServer(sockPath, (req, { send }) => {
+        const server = yield* startMockUnixAppServer(sockPath, (req, { send }) => {
           if (req["method"] === "initialize") {
             initCount += 1;
             send({ id: req["id"], result: {} });
@@ -184,33 +185,41 @@ describe("agents/codex-dialog & agents/app-server", () => {
         const envLayer = ConfigProvider.layer(
           ConfigProvider.fromEnvRecord({ CODEX_HOME: homeDir }),
         );
-        const dialog = yield* makeCodexDialog("codex-thread-42");
+        const observer = yield* makeCodexObserver("codex-thread-42");
 
-        assert.isTrue(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 1);
 
         nextReply = {
           ok: { thread: { status: { activeFlags: ["waitingOnUserInput"] } } },
         };
-        assert.isTrue(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 1);
 
         nextReply = { ok: { thread: { status: { activeFlags: ["otherFlag"] } } } };
-        assert.isFalse(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+        assert.isFalse(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 1);
 
         // Rejected thread/read drops the connection and returns false; next call reconnects.
         nextReply = { err: "thread busy" };
-        assert.isFalse(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+        assert.isFalse(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
 
         nextReply = {
           ok: { thread: { status: { activeFlags: ["waitingOnApproval"] } } },
         };
-        assert.isTrue(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 2);
 
-        yield* dialog.close;
-        assert.isTrue(yield* dialog.shown.pipe(Effect.provide(envLayer)));
+        // A connection lost as Codex restarts doesn't say that the thread is unloaded.
+        const lost = yield* Effect.forkChild(
+          observer.unloaded.pipe(Effect.provide(envLayer)),
+        );
+        yield* Effect.yieldNow;
+        server.closeAllConnections();
+        yield* Effect.sleep(Duration.millis(100));
+        assert.isUndefined(lost.pollUnsafe());
+        yield* Fiber.interrupt(lost);
+        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 3);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

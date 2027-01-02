@@ -42,7 +42,8 @@ const POLL_UNIFIED_EXEC =
 /**
  * How long a thread may be out of every process's hands and still be open, as while
  * Codex's background process replaces itself. That process gives its threads 10 s to shut
- * down, and its successor loads them again as it starts.
+ * down, and its successor loads them again as it starts. Where Codex says that it
+ * unloaded the thread, the session's adapter ends the session without this wait.
  */
 const RESTART_GRACE: Duration.Duration = Duration.seconds(30);
 
@@ -228,6 +229,11 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       const codex = yield* codexAbove;
       if (codex !== undefined) {
         const { pid, argv } = codex;
+        // A terminal's background process listens on `unix://`, and the lock below is
+        // where it keeps a loaded thread. Both are Codex's internals (read in its source at
+        // 0.177.4 and 0.180.0), and a Codex that changes one fails silently here. Without
+        // the argument a terminal's session reads as a desktop chat, which outlives
+        // quitting. Without the lock its owner is the process, which ends at each update.
         if (argv.includes("app-server") && !argv.includes("unix://")) {
           let record = yield* sessions
             .readLifecycle(sessionId)

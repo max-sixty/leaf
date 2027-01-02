@@ -18,8 +18,11 @@ such as a background job's record, a Claude Code terminal's saved conversation, 
 chat, or a T3 Code thread (`ownerLives`).
 A Codex terminal's thread runs in a background process that Codex replaces as it updates.
 Codex holds a lock on a thread while any process has it loaded, and that lock is the
-owner. Codex lets go of it a minute after the user quits, or after the turn then running
-ends if that is later.
+owner. Codex unloads a thread a minute after both its last window has closed and its
+turn has ended, and until then it takes input. It tells each connected client when it
+has, and the session's adapter then ends the session. A process being replaced drops its
+clients without a word, so a lock let go of with no such word counts as held for 30
+seconds more (`RESTART_GRACE`).
 A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
 owner names the process that last ran it, and the app opening again changes that process
 and keeps the generation, so the conversation goes on holding its pages.

@@ -262,6 +262,17 @@
     },
     true,
   );
+  // Whether Shift+Up or Shift+Down is being handled.
+  let selectingLines = false;
+  addEventListener(
+    "keydown",
+    ({ key, shiftKey }) => {
+      if (!shiftKey || (key !== "ArrowUp" && key !== "ArrowDown")) return;
+      selectingLines = true;
+      setTimeout(() => (selectingLines = false));
+    },
+    true,
+  );
   const EXPECTED = [
     // Leaf's root draws the page's body from its source once, as the page boots, in
     // place of the nodes the document parsed, which are equal where no script changed
@@ -309,6 +320,11 @@
     // the same label, as a trace's playhead does on reaching another call of the same
     // method, draws a new press that looks like the one it replaces.
     (what, node) => what === "children" && is(node, "div.lf-visual-actions"),
+    // Shift+Up or Shift+Down onto a row of a draft's table shows the row's source, finds the
+    // character there under the caret's column, and draws the row again where the selection
+    // then holds all of it (field-editor-motion.ts, `lineStep`).
+    (what, node) =>
+      what === "text" && selectingLines && node.parentElement?.closest(".lf-md-table"),
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),
@@ -384,7 +400,9 @@
   // the element will not take the focus. And the margin shows a withheld row for the
   // moment it takes to measure where the row would stand, which a row withheld as
   // `display: none` cannot answer, and withholds it again where that is outside what
-  // its pane shows (margin-layout.js, `layoutMarginRows`).
+  // its pane shows (margin-layout.js, `layoutMarginRows`). And a group of responses names
+  // the first picture that bears its id, which changes as the page finds the pictures of a
+  // draft its editor gives way to (annotations/visual-actions.ts, `seatElements`).
   const tokens = (value) => new Set([...(value ?? "").split(" "), "lf-withheld"]);
   const sameTokens = (a, b) => a.size === b.size && [...a].every((t) => b.has(t));
   // Native layer posture and focus eligibility are browser state, not reflected
@@ -489,7 +507,7 @@
     (record.oldValue === null &&
       ((record.attributeName === "tabindex" &&
         through.every((value) => value === "0")) ||
-        (record.attributeName === "data-lf-lent-reach-stop" &&
+        (["data-lf-lent-reach-stop", "aria-details"].includes(record.attributeName) &&
           through.every((value) => value === "")))) ||
     (record.attributeName === "class" &&
       record.target.matches(".lf-margin-cluster") &&

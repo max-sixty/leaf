@@ -8,14 +8,14 @@ lf-chart .lf-chart-drawing {
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
-/* Where the runtime runs, the chart's box holds its `data-height` or 400px from first
- * paint, and Plot draws for the box (lf-chart.js), so a height the page gives the chart
- * decides, and a row that stretches it doesn't. Paper lays it out as it stands. */
+/* Where the runtime runs, the chart's box holds its `data-height` or 400px, grown with
+ * text set larger than 16px, from first paint, and Plot draws for the box (lf-chart.js), so a height
+ * the page gives the chart decides, and a row that stretches it doesn't. Paper lays it out as it stands. */
 @media screen {
   html[data-lf-interactive] lf-chart:not(:has(> .lf-error)) {
     box-sizing: border-box;
-    block-size: var(--lf-chart-height, 400px);
-    block-size: attr(data-height px, 400px);
+    block-size: var(--lf-chart-height, max(400px, 25rem));
+    block-size: calc(attr(data-height type(<number>), 400) / 16 * max(16px, 1rem));
   }
   html[data-lf-interactive]
     lf-chart:not(:has(> .lf-chart-drawing:not(:empty), > .lf-error)) {
@@ -24,7 +24,7 @@ lf-chart .lf-chart-drawing {
   html[data-lf-interactive] lf-chart > .lf-chart-drawing {
     block-size: 100%;
     contain: size;
-    contain-intrinsic-block-size: var(--lf-chart-height, 400px);
+    contain-intrinsic-block-size: var(--lf-chart-height, max(400px, 25rem));
   }
 }
 /* The source waiting in the box is code for the drawing rather than words for the

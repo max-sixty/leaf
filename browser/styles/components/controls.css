@@ -277,20 +277,25 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
-/* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
-   tick (`check`) until the agent has the answer and a messenger's two (`delivered`) from
-   then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
-   the ground's color, as if cut out of the green. A forced palette drops the green, so
-   there the mark takes the palette's own colors. */
-svg.lf-picked {
-  display: block;
+/* An answer the user picked, as a mark a widget draws on a button's corner or in the
+   place of the answer's empty mark: one tick (`check`) until the agent has the answer
+   and a messenger's two (`delivered`) from then on, larger and thinner than the one, so
+   the two stay apart at 18px. It is square, and a widget rounds it where it takes the
+   place of a one-answer choice's circle. The ticks are the ground's color, as if cut out
+   of the green. A forced palette drops the green, so there the mark takes the palette's
+   own colors. */
+svg.lf-picked,
+.lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   box-sizing: border-box;
   inline-size: var(--lf-choice-mark);
   block-size: var(--lf-choice-mark);
-  padding: 0.16em;
-  border-radius: 50%;
+  border-radius: var(--lf-r-s);
   background: var(--lf-ok);
   color: var(--lf-surface);
+}
+svg.lf-picked {
+  display: block;
+  padding: 0.16em;
   stroke-width: 2.25;
   &[data-lf-symbol="delivered"] {
     padding: 0.075em;
@@ -322,13 +327,13 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    on it or inside it, a rewrite's field included, or one of its pickers is open, and
    not for a press's focus alone: a pressed Copy keeps focus, and its message's controls
    stayed lit while the pointer read the next message. Whatever else stands with them
-   reads the same switch. A field shows its focus as its host's `:focus`, since a
-   shadow host never matches `:focus-visible`. */
+   reads the same switch. A field says itself that its words hold focus, since a shadow
+   host never matches `:focus-visible`. */
 @media (hover: hover) {
   .lf-msg:is(
     :hover,
     :focus-visible,
-    :has(:focus-visible, leaf-text:focus),
+    :has(:focus-visible, leaf-text:state(words-focused)),
     :has(.lf-msg-control[aria-expanded="true"])
   ) {
     --lf-msg-offered: 1;
@@ -393,6 +398,29 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   box-shadow: var(--lf-raise-2);
 }
 /* #endregion */
+/* A ⋯ and the box it opens (shared/controls.ts, `optionsMenu`). The box hangs below the ⋯,
+   or above it where the window has no room below, within the window and a phone's safe
+   area. */
+.lf-options-menu {
+  flex: none;
+  anchor-scope: --lf-options;
+}
+.lf-options-menu > [popovertarget] {
+  anchor-name: --lf-options;
+}
+.lf-options-box {
+  box-sizing: border-box;
+  position: fixed;
+  position-anchor: --lf-options;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: var(--lf-sp-2) 0 var(--lf-sp-2) max(16px, env(safe-area-inset-left));
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 32px);
+  padding: var(--lf-sp-2);
+  font: var(--lf-font-ui);
+}
 /* The list is the kit's popover (records/thread/reaction-strips.ts), in the top layer:
    open, it stands over everything in the thread, the sticky title and reply row
    included, so its message is never raised among the rows to carry it. The kit hangs it
@@ -462,11 +490,46 @@ input[data-lf-voice="leaf"]::placeholder {
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--lf-r-xs);
   background: var(--lf-accent);
 }
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
+}
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale disc, wider
+   than a dot so a glance tells them apart, which an unread reply's dot stands on. It
+   takes the dot's box, so nothing beside it moves as work starts. */
+.lf-halo {
+  position: relative;
+  flex: none;
+  display: grid;
+  width: 6px;
+  height: 6px;
+  color: var(--lf-accent);
+}
+.lf-halo > .lf-unread-dot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.lf-halo-symbol {
+  position: absolute;
+  inset: calc(50% - 8px);
+}
+/* It breathes once as it is drawn, as it is at each step of the work, and again as the
+   user comes back to the page (host/halo-returns.js). Between, it rests in a face that
+   reads by itself, since an animation redraws the page for as long as it runs. It holds
+   its end, where `getAnimations` finds it to play again. */
+svg[data-lf-symbol="activity"],
+.lf-stop-halo {
+  opacity: 0.7;
+  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) ease-in-out both;
+}
+@keyframes lf-runtime-4f3c2a8d-halo {
+  50% {
+    opacity: 1;
+    scale: var(--lf-halo-swell, 1.2);
+  }
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
    a standalone margin-rail draft, or a widget's Thread button) wear it in a faint gray
@@ -550,9 +613,21 @@ input[data-lf-voice="leaf"]::placeholder {
   order: 2;
   margin: calc(-1 * var(--lf-badge-reach)) calc(-1 * var(--lf-badge-reach)) 0 0;
 }
-.lf-badges > .lf-unread-dot {
+.lf-badges > :is(.lf-unread-dot, .lf-halo) {
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
+}
+/* The halo is a size up here, as the dot is, and covers what it stands over with paper as
+   a dot does, which it reaches past. */
+.lf-badges > .lf-halo {
+  border-radius: 50%;
+  background: var(--lf-paper);
+  box-shadow: 0 0 0 4px var(--lf-paper);
+}
+.lf-badges > .lf-halo > .lf-halo-symbol {
+  inset: calc(50% - 10px);
+  inline-size: 20px;
+  block-size: 20px;
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'
@@ -1056,6 +1131,10 @@ input[data-lf-voice="leaf"]::placeholder {
   }
   @media (forced-colors: active) {
     appearance: auto;
+    /* Chromium paints this over the mark the platform draws. */
+    &::after {
+      content: none;
+    }
   }
 }
 .lf-choice input:where([type="checkbox"], [type="radio"]):focus-visible {
@@ -1327,7 +1406,7 @@ input[data-lf-voice="leaf"]::placeholder {
    decision's choices. Each stands in a hairline
    frame in the ink, so the reader sees a set to pick from rather than presses that act,
    and the chosen one wears the user's green wash and edge, as the page marks its chosen
-   option (lf-options), with a green check before its words, or the widget's `.lf-picked`
+   option (lf-options), with a check on its corner, which is the widget's `.lf-picked`
    mark when it draws one. It stands exactly a line tall
    (`--lf-control-height`), so the words an answer leaves in its place move nothing beside it, and
    at least as wide as the floor, so the reach of an answer as short as "A" lies over no
@@ -1360,17 +1439,23 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-ok-tint);
   color: var(--lf-ink);
 }
-.lf-answer > .lf-picked {
-  display: inline-block;
-  margin-block-start: calc((1lh - var(--lf-choice-mark)) / 2);
-  margin-block-end: calc((1lh - var(--lf-choice-mark)) / 2);
-  margin-inline-end: 6px;
-  vertical-align: top;
-}
 .lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   content: "✓";
-  color: var(--lf-ok);
-  margin-inline-end: 6px;
+  display: grid;
+  place-content: center;
+  line-height: 1;
+}
+/* The mark stands on the corner of the button that holds it, out of its flow. Beside the
+   button's words it would widen the button, or add a line to it, and so move what the
+   user is about to read or press as they pick. */
+:where(button:has(> .lf-picked)) {
+  position: relative;
+}
+button > .lf-picked,
+.lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
+  position: absolute;
+  inset-block-start: calc(var(--lf-choice-mark) / -2);
+  inset-inline-start: calc(var(--lf-choice-mark) / -2);
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the
@@ -1807,21 +1892,36 @@ img[data-lf-media-zoom] {
   border-color: var(--lf-ok);
   --lf-entry-tint: var(--lf-ok-tint);
 }
+/* A face framed at rest, or never framed, shows it is on by its tint alone, which a
+   forced palette drops, so there it inverts, as a picked option's mark does. It opts out
+   of the palette, since Chromium paints the canvas behind words that don't. */
+@media (forced-colors: active) {
+  .lf-btn.lf-commit[aria-pressed="true"],
+  .lf-reaction[aria-pressed="true"],
+  .lf-response-face[aria-pressed="true"],
+  .lf-margin-face[aria-pressed="true"],
+  .lf-symbol-action[data-lf-disc][aria-pressed="true"] {
+    forced-color-adjust: none;
+    --lf-ink: Canvas;
+    --lf-ok: CanvasText;
+    --lf-ok-tint: CanvasText;
+    --lf-disc-tint: CanvasText;
+    color: Canvas;
+  }
+}
 /* A field that draws its own frame (`data-lf-focus-face`, records/field-frame.js), on
    its edge or, where it meets a card's edge, over it, and the anchored comment box's
    choices share their frame and focus paint. Where a surface around the field frames
    it, as the floating panel and an option group do, it has none. A field shows its
-   words' focus, and not its buttons': it
-   rings while its `leaf-text` holds focus, which a field's words always show, so the
-   field reads the host's own `:focus`, which a shadow host matches, not its
-   `:focus-visible`, which a host never does. */
+   words' focus, and not its buttons': it rings while its `leaf-text` says its words hold
+   focus, which a field's words always show. */
 .lf-compose-field[data-lf-focus-face],
 .lf-response-face {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-compose-field[data-lf-focus-face]:has(> leaf-text:focus) {
+.lf-compose-field[data-lf-focus-face]:has(> leaf-text:state(words-focused)) {
   border-color: transparent;
 }
 .lf-response-face:focus-visible {
@@ -2008,7 +2108,8 @@ img[data-lf-media-zoom] {
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select design (3.16), drawn in Leaf's tokens: the field's frame a line tall
-   (`--lf-control-height`), so a row of them beside .lf-btn reads as one set of controls. It
+   (`--lf-control-height`), or as tall as larger words need, so a row of them beside
+   .lf-btn reads as one set of controls. It
    stands on the card ground Leaf's search fields take, at its own width (a select's
    widest option, a text field's `size`), since it sits in a row beside presses, where
    the library's fills its form's width, and a line tall wherever a surface sets its
@@ -2033,7 +2134,7 @@ img[data-lf-media-zoom] {
 ),
 :where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])),
 :where(textarea.lf-ui) {
-  height: var(--lf-control-height);
+  height: max(var(--lf-control-height), 1lh + 2px);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
@@ -2188,7 +2289,7 @@ img[data-lf-media-zoom] {
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
 :is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   --lf-ring-at: 0px;
-  &:is(:focus-visible, leaf-text:focus) {
+  &:is(:focus-visible, leaf-text:state(words-focused)) {
     border-color: transparent;
   }
 }
@@ -2777,7 +2878,7 @@ img[data-lf-media-zoom] {
   font-variant-numeric: tabular-nums;
 }
 /* A thread's row keeps its dot's room whether or not it has news. */
-.lf-row:not([data-lf-unread]) > .lf-row-lead > .lf-unread-dot {
+.lf-row:not([data-lf-unread]) > .lf-row-lead .lf-unread-dot {
   visibility: hidden;
 }
 .lf-row-main {
@@ -2880,10 +2981,11 @@ img[data-lf-media-zoom] {
 /* In a list of groups, the space between them hangs above each band but the first, so
    a group joining above the one being read changes the style of no box holding the
    row being read: a margin changed there suppresses the anchoring that holds that row
-   in place. */
+   in place. It is as wide as the gap under a band (below), so a group of one row reads as
+   centered between its bands. */
 .lf-rows-group > .lf-rows-head:not(:first-child),
 .lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head {
-  margin-block-start: 10px;
+  margin-block-start: var(--lf-sp-1);
 }
 /* A band sliding over the stuck one covers it whole: a cap of the band's ground, a
    band tall, stands above it while the band is within a band's height of the slot,
@@ -2925,7 +3027,7 @@ img[data-lf-media-zoom] {
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 .lf-rows-group > .lf-rows-head:not(:last-child) {
-  margin-block-end: 4px;
+  margin-block-end: var(--lf-sp-1);
 }
 .lf-rows-group > .lf-rows-head .lf-row-main {
   flex: 1;
@@ -2965,7 +3067,7 @@ img[data-lf-media-zoom] {
 }
 /* A note is the author's prose about a source line, not another source line. It is a
    small card under its line, placed at the line's code column by its host
-   (`margin-inline-start`), with a caret pointing up at the line's first character. It
+   (`margin-inline-start`), with a caret pointing up at the line, clear of its corner. It
    wears the gutter's ground and the frame's line, the code block's own chrome, rather
    than a color of its own, so the gutter runs on beside it and the block reads as one
    piece. Its words are a size smaller than the code's, so the code leads. The
@@ -3016,7 +3118,7 @@ img[data-lf-media-zoom] {
   content: "";
   position: absolute;
   inset-block-start: 1px;
-  inset-inline-start: 0;
+  inset-inline-start: var(--lf-r);
   inline-size: 8px;
   block-size: 8px;
   border: 1px solid var(--lf-rule);

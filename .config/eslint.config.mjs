@@ -2081,6 +2081,10 @@ export default [
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
+            // A playground picture's edge: a border would resize the picture, and a forced
+            // palette drops a shadow (playground/defaults.css).
+            ":where(figure > img)",
+            ":where(figure > picture > img)",
           ],
         },
       ],

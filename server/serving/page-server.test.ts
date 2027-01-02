@@ -306,18 +306,26 @@ it.layer(PageServerTestLayer, {
 
         const cookieHeader = `${server.cookieName}=${server.token}`;
 
-        // Framed loopback sets Partitioned cookie
+        // Framed loopback sets a Partitioned cookie, and the Lax one Safari keeps
         const framedRes = yield* server.fetch(server.url, {
           headers: {
             Accept: "text/html",
             "Sec-Fetch-Dest": "iframe",
           },
         });
-        expect(
-          framedRes.headers
-            .getSetCookie()
-            .some((c) => c.includes("Partitioned") && c.includes("SameSite=None")),
-        ).toBe(true);
+        const framedCookies = framedRes.headers.getSetCookie();
+        expect(framedCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
+        const partitioned = framedCookies.find(
+          (c) => c.includes("Partitioned") && c.includes("SameSite=None"),
+        );
+        expect(partitioned).toBeDefined();
+        const framedFetch = yield* server.fetch(
+          `${server.origin}${server.pageRoot}/api/state`,
+          {
+            headers: { Cookie: partitioned!.split(";", 1)[0]! },
+          },
+        );
+        expect(framedFetch.status).toBe(200);
 
         // Loopback X-Forwarded-Proto: https sets __Secure- cookies
         const proxiedRes = yield* server.fetch(server.url, {
@@ -385,14 +393,11 @@ it.layer(PageServerTestLayer, {
         expect(redirRes.status).toBe(307);
         expect(redirRes.headers.get("location")).toBe(`${server.pageRoot}/`);
 
-        // 3. The favicon has no content, and routes no contract names return 404
-        const faviconRes = yield* server.fetch(
-          `${server.origin}${server.pageRoot}/favicon.ico`,
-          {
-            headers: { Cookie: cookieHeader },
-          },
-        );
-        expect(faviconRes.status).toBe(204);
+        // 3. The favicon is an image that needs no key, and routes no contract names
+        // return 404
+        const faviconRes = yield* server.fetch(`${server.origin}/favicon.ico`);
+        expect(faviconRes.status).toBe(200);
+        expect(faviconRes.headers.get("content-type")).toMatch(/^image\//);
 
         for (const removed of ["/api/health", "/api/nudge", "/api/stop"]) {
           const res = yield* server.fetch(
@@ -1974,7 +1979,7 @@ it.layer(PageServerTestLayer, {
         expect((yield* post(`${page}/api/event`, { kind: "comment" })).status).toBe(
           400,
         );
-        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(204);
+        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(200);
         const requests = (yield* readObservations(pageDir))
           .filter((entry) => entry["type"] === "request")
           .map(({ method, path, status }) => ({ method, path, status }));
@@ -2306,6 +2311,27 @@ it.layer(PageServerTestLayer, {
         expect((yield* post("/api/event", comment)).status).toBe(200);
       }),
     ),
+  );
+
+  it.effect("shows a tab a page with no valid save yet as one to wait for", () =>
+    Effect.gen(function* () {
+      const { at, fs, path: pathService } = yield* Workspace;
+      const pageDir = at("unsaved");
+      yield* cmdInit(pageDir, { selected: [] });
+      const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
+      const open = askOf(server, "/", { headers: { Accept: "text/html" } });
+      const waiting = yield* Effect.flatMap(open, (answer) =>
+        Effect.promise(() => answer.text()),
+      );
+      expect(waiting).toContain("Not ready yet");
+      expect(waiting).toContain("http-equiv=refresh");
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        SAMPLE_PAGE_HTML,
+      );
+      yield* activateSource(pageDir);
+      expect((yield* open).headers.get("leaf-document")).toBe("1");
+    }),
   );
 
   it.effect("answers a browser without naming the machine's folders", () =>

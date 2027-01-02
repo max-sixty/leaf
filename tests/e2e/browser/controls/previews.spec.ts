@@ -278,6 +278,8 @@ test(
           '<a id="link" href="#lede" title="Where it opens">The lede</a> ' +
           '<button id="icon" title="Close\nKeeps your draft"><svg width="16" height="16"></svg></button> ' +
           '<button id="off" title="Needs a name" disabled>Save</button></p></section>' +
+          '<p style="block-size: 3em"><button id="by-pointer" title="Pointed at">Point</button> ' +
+          '<button id="by-key" title="Tabbed onto">Tab</button></p>' +
           '<p id="away">Away.</p><div id="host"></div>',
       ),
     );
@@ -370,6 +372,18 @@ test(
       );
       await at("icon").click();
       await expect(page).toHaveTitle(/Close Keeps your draft/);
+    });
+
+    await test.step("it goes as its element leaves the page", async () => {
+      await at("away").hover();
+      // Their line keeps its height, and the last goes first, so what leaves moves nothing.
+      await tabOnto(at("by-key"));
+      await expect(tip).toHaveText("Tabbed onto");
+      await at("by-key").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
+      await rests(at("by-pointer"), "Pointed at");
+      await at("by-pointer").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
     });
   },
 );
@@ -1573,13 +1587,19 @@ for (const theme of ["reading", "ui"] as const) {
     await page.clock.install();
     await openPage(page, served.url);
 
+    /** A code span's face. Leaf's boxes have a paper of their own, so its ground is read
+     *  against the chip color where it stands. */
     const faceOf = (code: Locator) =>
       code.first().evaluate((el) => {
         const style = getComputedStyle(el);
+        const probe = el.parentElement!.appendChild(document.createElement("span"));
+        probe.style.backgroundColor = "var(--lf-chip)";
+        const chip = getComputedStyle(probe).backgroundColor;
+        probe.remove();
         return [
           el.textContent,
           style.fontFamily,
-          style.backgroundColor,
+          style.backgroundColor === chip ? "--lf-chip" : style.backgroundColor,
           style.padding,
           style.borderRadius,
         ];
@@ -1587,7 +1607,7 @@ for (const theme of ["reading", "ui"] as const) {
     const authored = await faceOf(page.locator("#fig-render figcaption code"));
     expect(authored[0]).toBe("page check --render");
     expect(authored[1]!.toLowerCase()).toContain("mono");
-    expect(authored[2]).not.toBe("rgba(0, 0, 0, 0)");
+    expect(authored[2]).toBe("--lf-chip");
     /** The echo `within` draws wears the authored code's face. */
     const echoes = (within: Locator) =>
       expect.poll(() => faceOf(within.locator(".lf-phrasing code"))).toEqual(authored);

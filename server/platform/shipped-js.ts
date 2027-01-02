@@ -6,15 +6,20 @@
  * a vendored bundle), `readShipped` returns it verbatim. Otherwise, for a
  * `.js` path (excluding `.d.js`), it lazily strips the sibling `.ts` source
  * with 1:1 line numbers and preserved comments (`stripTypeScript`) and caches
- * the stripped bytes by source text.
+ * the stripped bytes by source text. An installed copy's own scripts were stripped as it
+ * was compiled (`build.ts`), so reading those loads no stripper.
  */
+import * as fs from "node:fs";
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 import {
+  compiledFolder,
   KERNEL_FOLDERS,
   KERNEL_TOP_FILES,
   recordKernelInput,
   sha256Bytes,
+  strippedFile,
 } from "./compiled";
+import { findPluginRootSync } from "./fast-entry";
 import { stripTypeScript } from "./render-host";
 
 const textEncoder = new TextEncoder();
@@ -34,10 +39,18 @@ export interface StripFault {
   readonly startColumn: number;
 }
 
+const readCompiled = (source: string): Uint8Array | undefined => {
+  const root = findPluginRootSync(import.meta.dirname);
+  const folder = root === undefined ? undefined : compiledFolder(root);
+  if (folder === undefined) return undefined;
+  const file = strippedFile(folder, source);
+  return fs.existsSync(file) ? fs.readFileSync(file) : undefined;
+};
+
 const stripCached = (source: string): Uint8Array => {
   const hit = strippedCache.get(source);
   if (hit !== undefined) return hit;
-  const bytes = textEncoder.encode(stripTypeScript(source));
+  const bytes = readCompiled(source) ?? textEncoder.encode(stripTypeScript(source));
   if (strippedCache.size >= STRIPPED_CACHE_MAX) {
     const oldest = strippedCache.keys().next().value;
     if (oldest !== undefined) strippedCache.delete(oldest);

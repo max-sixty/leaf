@@ -118,6 +118,7 @@ export const sessionEndCommand = Command.make(
       yield* sessions
         .endHarnessInstance(sid, {
           owner,
+          transcriptPath: payload.transcript_path ?? undefined,
           endedAt: Option.isSome(endedAt)
             ? DateTime.makeUnsafe((endedAt.value + 1) * 1000)
             : undefined,

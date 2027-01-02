@@ -10,7 +10,6 @@ import {
   Clock,
   Context,
   Deferred,
-  Duration,
   Effect,
   FileSystem,
   Layer,
@@ -56,6 +55,7 @@ import {
   browserFault,
   jsonError,
   notFound,
+  requestOpensTab,
   requestedViewRevision,
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
@@ -71,11 +71,10 @@ import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_HTML,
   ANOTHER_PAGE_MESSAGE,
-  KEY_COOKIE_MAX_AGE_SECONDS,
   MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
   keyCookieName,
-  keyCookieSpec,
+  keyCookies,
   presentedKey,
   noKeyHtml,
   resolveEffectiveOrigin,
@@ -557,11 +556,11 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const namesNoPage = encodedPagePath === rawUrl.pathname;
     const decodedPagePath = safeUnquote(encodedPagePath);
     const method = request.method;
-    const opensTab =
-      (method === "GET" || method === "HEAD") &&
-      (request.headers["accept"] ?? "").includes("text/html");
+    const opensTab = requestOpensTab(request);
     const isSample = isSamplePath(encodedPagePath);
-    const requiresKey = !isSample;
+    // The icon holds nothing of the page's, and a sample's sandboxed tab asks for it
+    // without the cookie.
+    const requiresKey = !isSample && decodedPagePath !== "/favicon.ico";
 
     let authorized = true;
     let setCookie = false;
@@ -690,15 +689,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       isSample,
       transformResponse: (res) => {
         if (!setCookie) return res;
-        const spec = keyCookieSpec(token, request.headers, effective.scheme);
-        return HttpServerResponse.setCookieUnsafe(res, spec.name, spec.value, {
-          path: "/",
-          maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-          httpOnly: true,
-          sameSite: spec.sameSite,
-          secure: spec.secure,
-          partitioned: spec.partitioned,
-        });
+        return HttpServerResponse.setCookiesUnsafe(
+          res,
+          keyCookies(token, request.headers, effective.scheme),
+        );
       },
       observePageDir: () => (source.writable ? source.pageDir : undefined),
       findingCodes: () => eventFindingCodes,

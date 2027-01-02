@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list` before you answer or write a file. It names the pages earlier sessions made.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -58,9 +58,8 @@ Leaf delivers from an existing page, start at **Respond to input**, using that p
 
 When the user comes back to work that an earlier session put on a page, or asks about
 something they wrote there, run `leaf server start <page>` before anything else;
-`leaf page list` finds the page. It stopped with that session, and what they have sent
-from their open tab since then reaches you a few seconds after it is served again, and
-not before.
+`leaf page list` finds the page. Until you do, what they send from it goes to that
+session or waits, even while the page is up.
 
 $ARGUMENTS
 
@@ -148,8 +147,8 @@ began it, open a task. The page shows it with its line, so write a new line when
 phase changes, and end the task when its work ends:
 
 ```bash
-leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-leaf task status <page> <task> running --text "checking its links in Firefox"
+leaf task create <page> page --title "Add a glossary" --status running --text "Drafting the glossary entries"
+leaf task status <page> <task> running --text "Checking its links in Firefox"
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
@@ -170,10 +169,10 @@ pictures it saves (`browser.screenshots`): the page as it opens, up to eight scr
 in the user's window and at a phone's width. Fix what the user would notice there, such
 as an empty chart, a table that can't be read on a phone or a decision pushed out of
 view. A fix to wording or spacing needs no second check, and neither does a revision
-that answers a message, unless its `handling` asks for one: it would delay the user, and
-`leaf server start` and a reply check the saved source. For a message in chat, `leaf
-page state <page>` prints an error in it as `source.error`. Check again after a revision
-that adds what only a browser can fail to draw, such as a chart or a script.
+that answers a message: it would delay the user, and `leaf server start`, a reply and
+ending a task as `done` each check the saved source. For a message in chat, `leaf page
+state <page>` prints an error in it as `source.error`. Check again after a revision that
+adds what only a browser can fail to draw, such as a chart or a script.
 
 To press or measure the page, run `leaf page try` (`references/page-checkpoints.md`,
 "Trying the page"). Once the user has the page, they are waiting, so save a revision
@@ -243,7 +242,10 @@ page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to
 its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
-current").
+current"). Keep open threads current too: when work promised in one finishes or changes, reply
+there with the outcome. Where a message of yours was wrong when you wrote it, edit it to
+what you would write now (`leaf thread edit`), which marks it edited and unread, or reply
+if the user has already answered it (`references/threads.md`, "Keeping a thread current").
 Work the user agreed to opens on that agreement: each decision in a line, theirs and any
 of yours they might have made differently, with their reason where they went against your
 advice. When something turns out different from it, say there what was agreed, what is

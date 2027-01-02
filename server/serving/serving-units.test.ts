@@ -58,6 +58,7 @@ import {
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
+import { IDLE_LOOK_INTERVAL } from "./page-inputs";
 import { type StreamFrame, makeLivePageSource } from "./page-source";
 import { makeSampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
@@ -650,6 +651,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
               claim_session: null,
               session_name: null,
               session_cwd: null,
+              turn: null,
               agent: "Agent",
               opened: true,
               activity: {
@@ -1143,6 +1145,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                 claim_session: "s1",
                 session_name: null,
                 session_cwd: null,
+                turn: null,
                 agent: "Agent",
                 opened: true,
                 activity: running
@@ -1190,16 +1193,9 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         expect(initial.activity.next_transition_at).toBe(deadlineIso);
         expect(folds).toBe(1);
 
-        // Before the canonical deadline, quiet ticks do not refold the page.
-        yield* TestClock.adjust(Duration.seconds(2));
-        yield* Queue.take(parked);
-        expect(folds).toBe(1);
-
-        // Crossing the canonical deadline ages the listing immediately without any file edit.
-        yield* TestClock.adjust(Duration.seconds(2));
-        yield* Queue.take(parked);
-        expect(folds).toBe(1);
-        yield* TestClock.adjust(Duration.seconds(1));
+        // Crossing the canonical deadline ages the listing immediately without any file
+        // edit, though with no turn open the next look is otherwise further off.
+        yield* TestClock.adjust(Duration.seconds(5));
         yield* Queue.take(parked);
         const aged = JSON.parse(
           yield* fs.readFileString(listingPath),
@@ -1213,13 +1209,13 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         expect(folds).toBe(2);
 
         // Quiet tick after aging performs no refold.
-        yield* TestClock.adjust(Duration.seconds(3));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Queue.take(parked);
         expect(folds).toBe(2);
 
         // Deleting the listing file regenerates the identical listing on the next tick.
         yield* fs.remove(listingPath);
-        yield* TestClock.adjust(Duration.seconds(3));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Queue.take(parked);
         expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
         expect(folds).toBe(3);
@@ -1264,9 +1260,9 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
           onFileChange: Effect.succeed(Stream.never),
         }).pipe(Effect.provide(wakeLayer));
         yield* Queue.take(parked);
-        yield* TestClock.adjust(Duration.seconds(2));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Queue.take(parked);
-        yield* TestClock.adjust(Duration.seconds(2));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Deferred.await(named);
       }),
   );
@@ -1304,7 +1300,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
           onFileChange: Effect.succeed(Stream.never),
         }).pipe(Effect.provide(wakeLayer));
         yield* Queue.take(parked);
-        yield* TestClock.adjust(Duration.seconds(2));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Deferred.await(sentAgain);
       }),
   );
@@ -1354,16 +1350,102 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
           readListing: source.pageListing,
           onFileChange: Effect.succeed(Stream.never),
         }).pipe(Effect.provide(quietWake));
-        yield* Queue.take(parked);
+        let untilLook = yield* Queue.take(parked);
         const seen: Array<string | null> = [];
         for (let step = 0; step < 5; step++) {
           const listed = yield* listedActivity(pageDir);
           if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
           if (seen.at(-1) === "stalled undelivered") break;
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Queue.take(parked);
+          yield* TestClock.adjust(untilLook);
+          untilLook = yield* Queue.take(parked);
         }
         expect(seen).toEqual(["waiting null", "stalled undelivered"]);
+      }),
+  );
+
+  it.effect(
+    "looks less often once its session rests with nothing waiting, and hears it start work",
+    () =>
+      Effect.gen(function* () {
+        const { at, dir } = yield* Workspace;
+        const home = yield* StateHome;
+        const sessions = yield* Sessions;
+        const idle = Duration.toMillis(IDLE_LOOK_INTERVAL);
+        const listed = Effect.fnUntraced(function* (pageDir: string) {
+          const session = yield* sessions.ensure("s1", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "s1",
+            generation: session.generation,
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: dir,
+          });
+          // Its watch runs on the real clock and the publisher's looks on the stepped one,
+          // so a look that comes unstepped was heard.
+          const source = yield* makeLivePageSource(pageDir).pipe(TestClock.withLive);
+          const parked = yield* startSteppedListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: source.watchChanges,
+          }).pipe(Effect.provide(quietWake));
+          return { nextLook: Effect.map(Queue.take(parked), Duration.toMillis) };
+        });
+
+        yield* sessions.promptTurn("s1");
+        yield* cmdInit(at("quiet"), { selected: [] });
+        const quiet = (yield* listed(yield* canonicalPath(at("quiet")))).nextLook;
+        // An interruption of an open turn comes with no file to say so.
+        expect(yield* quiet).toBeLessThan(idle);
+        yield* sessions.closeTurn("s1");
+        while ((yield* quiet) < idle);
+        yield* sessions.promptTurn("s1");
+        while ((yield* quiet) >= idle);
+
+        // The app that would take a waiting comment may open with no file to say so.
+        yield* sessions.closeTurn("s1");
+        const waiting = (yield* listed(yield* commentedPage(0))).nextLook;
+        expect(yield* waiting).toBeLessThan(idle);
+        yield* TestClock.adjust(Duration.seconds(2));
+        expect(yield* waiting).toBeLessThan(idle);
+      }),
+  );
+
+  it.effect(
+    "tells an open tab of a change its watch missed before an idle page would look",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const pageDir = at("page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const source = yield* makeLivePageSource(pageDir).pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fs,
+              watch: (_path, options) =>
+                Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
+                  Stream.flatMap(() => Stream.never),
+                ),
+            }),
+          ),
+        );
+        const frames = yield* Queue.unbounded<string>();
+        yield* source.subscribeStream({ includePages: false, isSample: false }).pipe(
+          Stream.runForEach((frame) => Queue.offer(frames, frame.data)),
+          Effect.forkScoped,
+        );
+        const before = yield* Queue.take(frames);
+        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), "<p>new");
+        yield* TestClock.adjust(Duration.seconds(4));
+        expect(yield* Queue.take(frames)).not.toBe(before);
       }),
   );
 

@@ -161,7 +161,6 @@ const makeBatch = (
       actions: [],
     },
   ],
-  handling: {},
   events: [
     {
       attention: true,
@@ -216,6 +215,7 @@ const TURN_END_PAGES: ReadonlyArray<PageFacts> = [
       },
     ],
     owed: [],
+    openThreads: [],
     text:
       "Importer poll interval\n" +
       "The importer polls every 2 s, matching the lease's renewal.\n" +
@@ -253,15 +253,6 @@ export const renderPrompts: Effect.Effect<
         {}) as ComposedRegistry["$events"]["answering"],
     },
   };
-  const deliveryBatch = JOURNEY.delivery.batch;
-  const handled = applyHandlingClauses(deliveryBatch, kernelComposed, new Set());
-  const presentedBatch: Record<string, unknown> = {
-    page: deliveryBatch.page,
-    ...(deliveryBatch.on_hold !== undefined ? { on_hold: deliveryBatch.on_hold } : {}),
-    threads: deliveryBatch.threads,
-    handling: handled.handling,
-    events: handled.events,
-  };
 
   const summary = yield* summaryPrompt(threadJson(FOLDED), {
     from: THREAD,
@@ -297,7 +288,9 @@ export const renderPrompts: Effect.Effect<
     line: linePrompt(threadJson(JOURNEY.line.batch), JOURNEY.line.running),
     delivery: inlineContext({
       id: JOURNEY.delivery.id,
-      batches: [presentedBatch],
+      batches: [
+        applyHandlingClauses(JOURNEY.delivery.batch, kernelComposed, new Set()),
+      ],
     }),
     summary,
     "turn-end": turnEnd,

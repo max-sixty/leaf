@@ -428,15 +428,16 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Starts a Claude Code session again in the background, where
-                  <code>claude --resume</code> joins it. In Antigravity’s app, waits
-                  until you open the app. With other agents, the page’s server stops
-                  when its session closes. A tab left open still shows the page. What
-                  you do there waits in that tab until the server is back, so keep the
-                  tab open until then, or you may lose it. Resume the session and send
-                  it any prompt: Leaf serves the page at the same address, and hands
-                  over whatever is still unanswered. Another session can also take the
-                  page over.
+                  Claude Code answers it without a terminal, in the permission mode you
+                  left, and says so if something needed your approval.
+                  <code>claude -c</code> opens the conversation with that answer in it.
+                  In Antigravity’s app, waits until you open the app. With other agents,
+                  the page’s server stops when its session closes. A tab left open still
+                  shows the page. What you do there waits in that tab until the server
+                  is back, so keep the tab open until then, or you may lose it. Resume
+                  the session and send it any prompt: Leaf serves the page at the same
+                  address, and hands over whatever is still unanswered. Another session
+                  can also take the page over.
                 </td>
               </tr>
             </tbody>
@@ -591,17 +592,17 @@
         <p id="machine-lifetime">
           The bridge and the tool server run the agent’s <code>leaf</code> commands
           outside its sandbox. Closing the browser tab ends none of these. A chat in the
-          Claude or Codex desktop app keeps its page’s server until you archive or
-          delete the chat, even after you quit the app. A Claude Code background job
-          keeps it until you delete the job. When you quit Claude Code in a terminal, or
-          Antigravity’s app, a page stays up while a tab has it open and for an hour
-          after. In a terminal, a Codex session ends about a minute after you quit
-          Codex.
+          Claude, Codex or Antigravity app keeps its page’s server until you archive or
+          delete the chat, and in the first two even after you quit the app. A Claude
+          Code background job keeps it until you delete the job. When you quit Claude
+          Code in a terminal, or Antigravity’s app, a page stays up while a tab has it
+          open and for an hour after. In a terminal, a Codex session ends about a minute
+          after you quit Codex.
         </p>
         <details id="machine-more">
           <summary>Restarts, timings and the other commands Leaf runs</summary>
           <p id="machine-times">
-            A page’s server stops one or two seconds after its session ends, and the
+            A page’s server stops about ten seconds after its session ends, and the
             bridge within 15 seconds. The agent can also serve a page with
             <code>--lifetime persistent</code>, and that server runs until
             <code>leaf server stop</code>. If a page’s server is killed while its
@@ -618,7 +619,7 @@
             profile. In Codex and Antigravity, Leaf also runs
             <code>codex app-server</code> or <code>agy</code> for a few seconds to name
             each comment thread. To wake an idle session it can run
-            <code>claude --bg --resume</code>, <code>codex queue</code> or Antigravity’s
+            <code>claude --resume</code>, <code>codex queue</code> or Antigravity’s
             <code>agentapi</code>.
           </p>
         </details>
@@ -908,8 +909,9 @@
             <code>~/.config/leaf/config.toml</code> holds your settings.
           </li>
           <li id="machine-reads">
-            Leaf reads your agent’s session files, and changes none of the agent’s
-            files.
+            Leaf reads your agent’s session files, and changes none of them. After an
+            update, it deletes older copies of Leaf that Claude Code has replaced, and
+            keeps any that a session or process is still using.
           </li>
         </ul>
         <details id="files-more">
@@ -950,9 +952,16 @@
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
               >forks.ts</a
-            >. Each day’s rows move to <code>observations/</code> the next day. Leaf
-            doesn’t hand the record to the agent, though the agent can read it like any
-            other file.
+            >. Each day’s rows move to <code>observations/</code> the next day. The page
+            itself reads back when it was on your screen and how long each passage was,
+            when the agent worked, waited and stopped, and when the page’s server
+            stopped. Time and Unseen, which About this page leads to, draw them
+            <a
+              class="source"
+              href="https://github.com/max-sixty/leaf/blob/main/server/serving/trace.ts"
+              >trace.ts</a
+            >. Leaf doesn’t hand the record to the agent, though the agent can read it
+            like any other file.
           </p>
           <p id="trace-kept">
             With <code>full_trace = true</code> in <code>config.toml</code> the record

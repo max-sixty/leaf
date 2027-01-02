@@ -21,6 +21,7 @@ const listing = (
   claim_session: "s1",
   session_name: null,
   session_cwd: cwd,
+  turn: null,
   agent: "Claude",
   opened: true,
   activity: {
@@ -161,6 +162,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
             turn_closed: "2026-05-01T10:06:00.000Z",
             model: "claude-test",
             failed: null,
+            why: null,
           },
           {
             ...same,
@@ -169,6 +171,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
             turn_closed: "2026-05-01T11:02:00.000Z",
             model: null,
             failed: "rate_limit",
+            why: null,
           },
           { ...third, step: null, turn_closed: null },
           { ...third, step: null, turn_closed: "2026-05-01T12:01:00.000Z" },

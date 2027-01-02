@@ -155,7 +155,10 @@ const changeOf = ({ status, additions, deletions }: File) => {
   return { text: parts.map(({ text }) => text).join(" "), parts };
 };
 // A row's height, which holds a long name's two lines with inter-row room, or a finger.
-const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 36;
+const ROW = Math.max(
+  matchMedia("(pointer: coarse)").matches ? 44 : 36,
+  2.25 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+);
 // How far past its room a list may run and still show whole: cutting one there would hide
 // a file or two to make room for the search.
 const OVER = 1.25;
@@ -462,7 +465,7 @@ export const FileTree = Html.component({
       return $.run(FileTreeKept.set($.props, next));
     },
     OpenedFile: ($, { path }) => {
-      const linked = Object.hasOwn($.props.attrs ?? {}, "for");
+      const linked = Object.hasOwn($.props.attrs, "for");
       const key = $.props.value?.value?.files.find((file) => file.path === path)?.key;
       return linked && key
         ? $.run(
@@ -481,7 +484,7 @@ export const FileTree = Html.component({
   view: (h, model) => {
     const { attrs } = h.props;
     const value = h.props.value?.value ?? null;
-    const label = attrs?.label ?? "";
+    const label = attrs.label ?? "";
     const files = value?.files ?? [];
     const empty = !value
       ? "No files yet."

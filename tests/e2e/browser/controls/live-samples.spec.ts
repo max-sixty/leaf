@@ -16,6 +16,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -269,7 +270,7 @@ test("tab walks into and out of a full view sample", async ({
   const ringInk = await tokenColor(page, "--lf-ok");
 
   await expect(sample.locator(".lf-sample-view")).toHaveRole("group");
-  await sample.getByRole("button", { name: "Expand", exact: true }).click();
+  await pressSampleControl(sample, "Expand");
   await expect(sample.locator(".lf-sample-view")).toHaveRole("dialog");
   const view = sample.locator("dialog.lf-sample-view");
   await expect(
@@ -376,7 +377,7 @@ test("reading keys page on from a sample to its page", async ({ page, serve }) =
 
   const windowSample = page.locator("#window");
   await expect(windowSample).toHaveAttribute("data-lf-load-state", "ready");
-  await windowSample.getByRole("button", { name: "Expand", exact: true }).click();
+  await pressSampleControl(windowSample, "Expand");
   const inside = await contentFrameOf(windowSample.locator("iframe"));
   await inside.locator("#line-59").click();
   await inside.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));

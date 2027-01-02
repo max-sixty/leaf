@@ -22,6 +22,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { readiness } from "./helpers.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -80,7 +81,7 @@ test("a sample counts each document its frame loads", async ({ page, serve }) =>
   await page.route(SAMPLE_DOCUMENT, (route) => {
     held.push(route);
   });
-  await page.locator("#outer").getByRole("button", { name: "Reset" }).click();
+  await pressSampleControl(page.locator("#outer"), "Reset");
   await expect.poll(() => admissions.length).toBeGreaterThanOrEqual(1);
   expect(await readiness(page)).toBe("arrived");
 
@@ -312,7 +313,7 @@ test("a reset sample has drawn its new page once the page reads arrived", async 
     }
   });
   const sample = page.locator("#practice");
-  await sample.getByRole("button", { name: "Reset" }).click();
+  await pressSampleControl(sample, "Reset");
   await waitUntilReady(page);
 
   const drawn = await sample.evaluate((el) => [

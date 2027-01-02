@@ -5,6 +5,7 @@ import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../in_page/render_controls.ts";
 import {
   childOf,
+  pressSampleControl,
   sampleControl,
   sampleReady,
   scrolledTo,
@@ -135,7 +136,7 @@ test("a sample's choices, resolves and drafts stay its own, and Reset restores i
   const reset = sampleControl(first, "Reset");
   await reset.scrollIntoViewIfNeeded();
   const before = await scrolledTo(page);
-  await reset.click();
+  await pressSampleControl(first, "Reset");
   await expect(reset).toBeEnabled();
   await expect(reset).toBeFocused();
   await sampleReady(first);
@@ -185,7 +186,7 @@ test("Expand keeps the child's state, and Escape inside it closes the child's pa
   await expect(full).toBeFocused();
   await expect(draft).toHaveJSProperty("value", "Keep this draft.");
 
-  await full.click();
+  await pressSampleControl(sample, "Expand");
   await resized(page, 390, 720);
   await expect(back).toBeInViewport();
   expect(await rootOverflow(page)).toBeLessThanOrEqual(1);
@@ -205,7 +206,7 @@ test("Expand keeps the child's state, and Escape inside it closes the child's pa
     "true",
   );
 
-  await full.click();
+  await pressSampleControl(sample, "Expand");
   await sampleControl(sample, "Reset").click();
   await expect(
     sample.frameLocator("iframe").locator("#sunday .lf-pick"),

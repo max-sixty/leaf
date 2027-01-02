@@ -146,10 +146,13 @@ leaf-composition-field,
 }
 /* The key after the word that enters the box, and after a quiet press such as Close,
    stands where a framed press's key does inside its border and padding (controls.css,
-   `data-lf-control`), so one gives way to the other in place. */
-.lf-compose-placeholder > kbd,
-.lf-compose-press[data-lf-hint] {
+   `data-lf-control`), so one gives way to the other in place. The press pads rather
+   than stands off, since one press turns from framed to quiet and keeps its edge. */
+.lf-compose-placeholder > kbd {
   margin-inline-end: 4px;
+}
+.lf-compose-press[data-lf-hint] {
+  padding-inline-end: 4px;
 }
 /* Words standing before the hint (records/comment-field.js, `hintLead`), inside the hint's
    layer, so they move none of the box's controls as they come and go. They send the

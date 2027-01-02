@@ -99,8 +99,9 @@ export class PageNavigation extends Context.Service<
     /** Goes to the question or task `id` names, answering whether the user arrived.
      *  `from` is the widget that asked, where one did. */
     goTo: (id: string, from?: WidgetIdentity) => Promise<boolean>;
-    /** Steps to the next question waiting on the user inside `region`. */
-    nextWithin: (region: Element) => Promise<boolean>;
+    /** Steps to the next question waiting on the user inside `region`, or on the whole
+     *  page where it is null, for the widget `from`. */
+    nextQuestion: (region: Element | null, from: WidgetIdentity) => Promise<boolean>;
     /** The walk `q` steps, over the questions waiting on the user. */
     questions: Walk;
     /** The one it steps while none waits on them, over every open question. */

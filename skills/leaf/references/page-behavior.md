@@ -68,9 +68,10 @@ Leaf asks this of page code:
   with the mark's title or its place among the others, as `circle 14 of 62`. So
   draw a row, dot, block or region as its own element, with an `id` that says which it is
   and stays through redraws. An `id` that is there only for an ARIA attribute, such as
-  `aria-activedescendant`, starts with `lf-`, so that Leaf doesn't take it for a part. On a canvas or a photo that can be an empty box over the part
-  that takes the pointer. Where the parts are too many to cover, or are places the user can
-  zoom to, see `picture-parts.md`.
+  `aria-activedescendant`, starts with `lf-`, so that Leaf doesn't take it for a part. On
+  a canvas or a photo that can be an empty box over the part that takes the pointer. Where
+  the parts are too many to cover, or are places the user can zoom to, see
+  `picture-parts.md`.
 - **Hide a part so that Leaf can show it**: where your script shows one part at a time,
   such as a slide, a step or a tab, give each hidden part `hidden="until-found"`, which
   needs no CSS of yours. When one gets `beforematch`, which bubbles from it, show that

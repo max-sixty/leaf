@@ -20,6 +20,8 @@ const FIGURES = [
   "| --- | --- |",
   "| North | 318 |",
   "",
+  "A backtick goes in as ``a`b`` does.",
+  "",
   "Set it with `__rate__` in $`h x + c_0`$:",
   "",
   "```",
@@ -82,6 +84,7 @@ for (const surface of ["card", "panel"] as const)
       for (const [within, from, to, quote] of [
         [answer, "8,655", "8,655", "> 8,655"],
         [answer, "North", "318", "> North\t318"],
+        [answer, "a`b", "a`b", "> `` a`b ``"],
         [answer, "__rate__", "__rate__", "> `__rate__`"],
         [answer.locator("math").first(), "h", "h", "> h"],
         [answer, "Set", "__rate__", "> Set it with `__rate__`"],

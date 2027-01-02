@@ -125,15 +125,20 @@ const codeAt = (segment: Segment | undefined) => {
   return at?.closest("pre") ?? at?.closest("code") ?? null;
 };
 // The segments with each code element's words between its Markdown marks, which keep
-// Markdown from reading its characters.
+// Markdown from reading its characters. A mark is longer than any run of backticks the
+// element holds, which would close it.
 const withCodeMarks = (segments: readonly Segment[]) =>
   segments.map((segment, index) => {
     const code = codeAt(segment);
     if (!code) return segment;
     const said = segment.node.data.slice(segment.start, segment.end);
-    const [open, close] = code.matches("pre")
-      ? ["```\n", said.endsWith("\n") ? "```" : "\n```"]
-      : ["`", "`"];
+    const block = code.matches("pre");
+    const runs = (code.textContent.match(/`+/g) ?? []).map((run) => run.length);
+    const mark = "`".repeat(Math.max(block ? 2 : 0, ...runs) + 1);
+    const pad = runs.length ? " " : "";
+    const [open, close] = block
+      ? [`${mark}\n`, said.endsWith("\n") ? mark : `\n${mark}`]
+      : [mark + pad, pad + mark];
     const node = new Text(
       (codeAt(segments[index - 1]) === code ? "" : open) +
         said +
@@ -172,9 +177,12 @@ export function wordsSelected(box: Element | null, marked = false) {
     .join("\n\n");
 }
 
+/** Lands in a thread's reply box as a key does, with the words selected there quoted. */
+export const enterReplyBox = (box: Element | null) =>
+  landInThread(box, wordsSelected(box, true));
 // A box a presentation declares as its thread's reply may stand outside the thread
 // (selectors.js, `threadPart`), so landing in one asks for the box alone.
-export function landInThread(box: Element | null, words = wordsSelected(box, true)) {
+export function landInThread(box: Element | null, words = "") {
   if (!box) return false;
   // Entering a reply is a focus move, not a navigation step to its thread or passage.
   // Reveal only the writing area: a nearest landing leaves a box already shown where

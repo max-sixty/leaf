@@ -55,7 +55,7 @@ import { EditorSessions } from "../../records/editor-sessions.js";
 import { ThreadActions } from "../../records/thread/actions.js";
 import { chatNow } from "../../records/thread/destination.js";
 import { heldThread } from "../../records/thread/focus.js";
-import { landInThread, threadInput } from "../../records/thread/landing.js";
+import { enterReplyBox, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { drawnThreadId } from "../../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -211,7 +211,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
           }));
         if (!at) return;
         comment.dismiss();
-        landInThread(at);
+        enterReplyBox(at);
       },
     };
   if (here) {
@@ -232,7 +232,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
       box: chat,
       go: ({ comment }) => {
         comment.dismiss();
-        landInThread(chat);
+        enterReplyBox(chat);
       },
     };
   return {

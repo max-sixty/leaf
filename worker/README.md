@@ -246,8 +246,9 @@ the migration removed.
 
 ## Diagnostics
 
-Workers Observability holds the operational logs; Analytics Engine holds only
-aggregate product events. Each record type below has a `component` field:
+Workers Observability holds the operational logs; Analytics Engine holds a row for each
+product event, and another if the browser sends it again. Each record type below has a
+`component` field:
 
 | `component`        | Written by           | One record per                                                                |
 | ------------------ | -------------------- | ----------------------------------------------------------------------------- |
@@ -257,8 +258,8 @@ aggregate product events. Each record type below has a `component` field:
 | `leaf-container`   | Worker               | Forwarded 5xx response (`http_error`) or container exit (`container_stopped`) |
 
 Workers Logs keeps records for at most seven days; a page directory's own `events.jsonl`
-lasts as long as its container. TODO: Export interaction records to durable
-storage if they need to outlive [Workers Logs
+lasts as long as the visitor's copy. TODO: Export interaction records to durable storage
+if they need to outlive [Workers Logs
 retention](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 
 For a live incident, stream records with the agent token:

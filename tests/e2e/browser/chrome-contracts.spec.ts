@@ -3536,7 +3536,17 @@ test(
       await resized(page, 360, 698);
       await rendered(page);
       const stood = await viewHeight();
-      expect(stood).toBeLessThan(440);
+      // The panel stands short of its cap by more than the 1px the held-height
+      // checks below allow, so the arriving questions would grow it if it didn't
+      // hold its height.
+      const room = await page
+        .locator(".lf-fp-card")
+        .evaluate(
+          (el) =>
+            parseFloat(getComputedStyle(el).maxHeight) -
+            el.getBoundingClientRect().height,
+        );
+      expect(room).toBeGreaterThan(1);
 
       for (let i = 0; i < 5; i += 1) {
         await shortServed.appendEvent({

@@ -698,10 +698,9 @@
                   >
                 </th>
                 <td>
-                  Session start and end, each prompt and turn’s end, and around a
-                  <code>leaf</code>
-                  command. After another tool call, only when a page has something new
-                  from you
+                  Session start and end, each prompt and turn’s end, when it asks for or
+                  refuses a permission, and around a <code>leaf</code> command. After
+                  another tool call, only when a page has something new from you
                 </td>
               </tr>
               <tr id="hooks-codex">
@@ -787,8 +786,15 @@
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Compaction or <code>/clear</code>, in Claude Code</th>
+                  <th scope="row">
+                    Compaction, in Claude Code and Codex, or <code>/clear</code>, in
+                    Claude Code
+                  </th>
                   <td>Tells the agent to read Leaf’s instructions again.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Permission asked for or refused, in Claude Code</th>
+                  <td>Notes which call it was, for a session with a page.</td>
                 </tr>
                 <tr>
                   <th scope="row">Interrupt, in Codex</th>

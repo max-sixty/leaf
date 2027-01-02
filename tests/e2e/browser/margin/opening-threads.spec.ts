@@ -135,6 +135,11 @@ const MOVED_TO_CLOSED_TAB = MOVED_PASSAGE_PAGE.replace(MOVED_WORDS, "").replace(
   '<p id="other-words">Other words.</p>',
   `<p>Other words.</p>${MOVED_WORDS}`,
 );
+// Words with nothing to open, which a revision can't show again in place.
+const MOVED_OUT_OF_SIGHT = MOVED_PASSAGE_PAGE.replace(
+  MOVED_WORDS,
+  `<div style="display: none">${MOVED_WORDS}</div>`,
+);
 
 const REWORDED_PAGE = leafPage(
   "words a revision rewords",
@@ -834,7 +839,7 @@ test(
     const link = card.locator(".lf-msg .lf-msg-link").first();
     await link.focus();
     await expect(link).toBeFocused();
-    await served.publish(2, MOVED_TO_CLOSED_TAB, "Revise it");
+    await served.publish(2, MOVED_OUT_OF_SIGHT, "Revise it");
     await waitForRevision(page, 2);
     await expect(card).toBeHidden();
     await expect(

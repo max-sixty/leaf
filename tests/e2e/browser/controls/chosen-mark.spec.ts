@@ -4,7 +4,7 @@ import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { tokenColor } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { oneFrame, openPage } from "../../harness/waits.ts";
+import { oneFrame, openPage, tabOnto } from "../../harness/waits.ts";
 
 // Where the mark of `name`'s tab is drawn, and whether it is on its way there. A page
 // whose slide lasts a minute holds it in flight, so each reading places it by hand.
@@ -193,6 +193,62 @@ test(
     await expect(option("Loud").getByRole("radio")).toBeChecked();
     await oneFrame(page);
     expect(await groundOf(set)).toMatchObject({ sliding: false, grounds: 1 });
+  },
+);
+
+test(
+  "a preset and Reset slide the ground too, which waits for the press",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const preset = (name: string, tone: string) =>
+      `<button id="${name}" type="button" commandfor="card" command="--set" value="tone=${tone}">${name}</button>`;
+    const served = await serve(
+      leafPage(
+        "Card",
+        '<lf-group id="ask"><h1 id="h">How should the card look?</h1><lf-playground id="card" controls="top">' +
+          `<form><fieldset>${preset("Dense", "Loud")}${preset("Airy", "Quiet")}</fieldset>${toneRadios}` +
+          '<button type="reset">Reset</button><button>Use this</button></form></lf-playground></lf-group>',
+        { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+      ),
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.url);
+    const set = page.locator("#tone");
+    const option = (name: string) => set.locator("label", { hasText: name });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const chosen = async (name: string) => {
+      await expect(option(name).getByRole("radio")).toBeChecked();
+      await oneFrame(page);
+      return groundOf(set, 0);
+    };
+    const previewed = (name: string) =>
+      expect(option(name)).toHaveAttribute("data-lf-playground-would", "on");
+    const quiet = await groundOf(set);
+
+    await button("Dense").hover();
+    await previewed("Loud");
+    expect(await groundOf(set)).toEqual(quiet);
+    await button("Dense").click();
+    const pressed = await chosen("Loud");
+    expect(pressed).toMatchObject({ sliding: true, grounds: 1 });
+    expect(pressed.left).toBeCloseTo(quiet.left, 0);
+
+    // The next preset previews while the ground is on its way, and by key.
+    await groundOf(set, 0.1);
+    await button("Airy").hover();
+    await previewed("Quiet");
+    expect(await groundOf(set)).toMatchObject({ sliding: true, grounds: 1 });
+    await tabOnto(button("Airy"));
+    await page.keyboard.press("Enter");
+    expect(await chosen("Quiet")).toMatchObject({ sliding: true, grounds: 1 });
+
+    await option("Bold").click();
+    await chosen("Bold");
+    await button("Reset").click();
+    expect(await chosen("Quiet")).toMatchObject({ sliding: true, grounds: 1 });
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(() => groundOf(set)).toEqual(quiet);
   },
 );
 

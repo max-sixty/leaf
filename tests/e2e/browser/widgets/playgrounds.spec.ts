@@ -2183,11 +2183,12 @@ test("a preset under the pointer or the keys shows the settings and the preview 
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      // The options drawn as selected, by the edge a selected one has, those faded, the
-      // words under Size, the slider's number, how large the preview is, and what the form
-      // holds.
+      const accent = await tokenColor(page, "--lf-accent");
+      // The options drawn as selected, by the edge a selected one has, those to be sent
+      // whose words wear its ink, those faded, the words under Size, the slider's number,
+      // how large the preview is, and what the form holds.
       const read = () =>
-        pg.evaluate((root) => {
+        pg.evaluate((root, accent) => {
           const labels = [...root.querySelectorAll("form fieldset > label")].map(
             (label) => ({
               name: label.childNodes[1]?.textContent?.trim(),
@@ -2197,6 +2198,9 @@ test("a preset under the pointer or the keys shows the settings and the preview 
           return {
             selected: labels
               .filter(({ style }) => !style.borderTopColor.endsWith(", 0)"))
+              .map(({ name }) => name),
+            inked: labels
+              .filter(({ style }) => style.color === accent)
               .map(({ name }) => name),
             faded: labels
               .filter(({ style }) => style.opacity !== "1")
@@ -2211,9 +2215,10 @@ test("a preset under the pointer or the keys shows the settings and the preview 
               ),
             ).toString(),
           };
-        });
+        }, accent);
       const atRest = {
         selected: ["Small", "Light", "Sans", "Wide"],
+        inked: ["Small", "Light", "Sans"],
         faded: [],
         words: "Fits a card",
         gap: "4",
@@ -2222,7 +2227,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
       };
       const aimed = {
         ...atRest,
-        selected: ["Large", "Light", "Sans", "Wide"],
+        inked: ["Large", "Light", "Sans"],
         words: "Fills a page",
         gap: "7",
         large: true,
@@ -2251,13 +2256,18 @@ test("a preset under the pointer or the keys shows the settings and the preview 
       await page.keyboard.press("Tab");
       await expect.poll(read, { message: "Tab moved on" }).toEqual(atRest);
       await preset.click();
-      const pressed = { ...aimed, held: "size=large&weight=light&face=sans&gap=7" };
+      const pressed = {
+        ...aimed,
+        selected: ["Large", "Light", "Sans", "Wide"],
+        held: "size=large&weight=light&face=sans&gap=7",
+      };
       await expect.poll(read, { message: "after Loud applied" }).toEqual(pressed);
       // Pressing the next preset takes focus from the last one.
       await btn(pg, "Plain", true).click();
       await expect.poll(read, { message: "after Plain applied" }).toEqual({
         ...pressed,
         selected: ["Large", "Light", "Serif", "Wide"],
+        inked: ["Large", "Light", "Serif"],
         held: "size=large&weight=light&face=serif&gap=7",
       });
     });

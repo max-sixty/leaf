@@ -180,22 +180,25 @@ label[data-lf-playground-sent]:where(
     mask: var(--lf-playground-ticks) center / calc(100% - 4px) no-repeat;
   }
 }
-/* While a preset is under the pointer or the keys, each setting stands as a press would
- * leave it, as the preview does: the mark of a selected option moves to the one it would
- * select, which wears a pressed preset's blue. What a press would leave alone keeps its
- * look, so only the difference moves as the pointer goes along the presets. The maintainer
- * chose that over fading the rest. The marks stand in for `:checked`, which only the press
- * moves. */
+/* While a preset is under the pointer or the keys, each setting says what a press would
+ * make it, as the preview does: the option it would select takes a pressed preset's blue.
+ * What a press would leave alone keeps its look, so only the difference shows as the
+ * pointer goes along the presets. The maintainer chose that over fading the rest. The
+ * marks stand in for `:checked`, which only the press moves. In a segmented set only the
+ * words say it: the press slides the ground from the option it leaves, so the ground
+ * waits there. */
 lf-playground label[data-lf-playground-would="on"] {
-  border-color: var(--lf-accent);
-  background-color: var(--lf-accent-tint);
   color: var(--lf-accent);
 }
 @container style(--lf-radio-group: 1) {
   lf-playground fieldset > label[data-lf-playground-would="off"] {
-    border-color: transparent;
-    background: none;
     color: var(--lf-ink);
+  }
+}
+@container not style(--lf-radio-group: 1) {
+  lf-playground label[data-lf-playground-would="on"] {
+    border-color: var(--lf-accent);
+    background-color: var(--lf-accent-tint);
   }
 }
 lf-playground input[type="radio"][data-lf-playground-would="on"] {

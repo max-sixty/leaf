@@ -9,10 +9,11 @@
  * A page's own radios drawn as one segmented control (`--lf-radio-group`,
  * styles/components/controls.css) are such a set without the attribute.
  *
- * Only a click in the set moves the mark, which includes the one Enter gives a button. A
- * choice that changes by any other way, such as a key that steps through the set in runs,
- * a page that closes or a revision, shows its mark in place, since the user did not aim
- * at the set.
+ * Only a click moves the mark: one in the set, which includes the one Enter gives a
+ * button, or, for segmented radios, one on a form's Reset or on a button that commands a
+ * box they stand in, such as a playground's preset. A choice that changes by any other way,
+ * such as a key that steps through the set in runs, a page that closes or a revision, shows
+ * its mark in place, since the user did not aim at the set.
  *
  * One box anchored in CSS to the chosen choice, with a transition on its insets, would
  * need almost no script, but it also travels when the set's layout shifts: when a row
@@ -40,6 +41,16 @@ const isSet = (node: EventTarget): node is Element =>
   (node.hasAttribute(SET) ||
     (node.matches('fieldset:has(> label > input[type="radio"])') &&
       getComputedStyle(node).getPropertyValue("--lf-radio-group") === "1"));
+
+// The sets a click may move the mark of.
+function setsOf(event: Event) {
+  const path = event.composedPath();
+  const own = path.find(isSet);
+  if (own) return [own];
+  const button = path.find((node) => node instanceof HTMLButtonElement);
+  const box = button?.type === "reset" ? button.form : button?.commandForElement;
+  return box ? [...box.querySelectorAll("fieldset")].filter(isSet) : [];
+}
 
 // The box that draws a mark on its way. An author's option may wear a badge in its own
 // `::before`, so its fieldset draws it.
@@ -121,16 +132,17 @@ export const chosenMarkLayer = Layer.effectDiscard(
     document.addEventListener(
       "click",
       (event) => {
-        const set = event.composedPath().find(isSet);
-        const left = set && markIn(set);
-        if (!left) return;
-        // Read before the press is answered, which takes a mark in flight off its choice.
-        const from = drawnAt(set, left);
-        if (!(from.width > 0)) return;
-        nextRender(() => {
-          const reached = markIn(set);
-          if (reached && reached !== left) travel(set, from, reached);
-        });
+        for (const set of setsOf(event)) {
+          const left = markIn(set);
+          if (!left) continue;
+          // Read before the press is answered, which takes a mark in flight off its choice.
+          const from = drawnAt(set, left);
+          if (!(from.width > 0)) continue;
+          nextRender(() => {
+            const reached = markIn(set);
+            if (reached && reached !== left) travel(set, from, reached);
+          });
+        }
       },
       { capture: true, signal },
     );

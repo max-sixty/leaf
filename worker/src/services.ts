@@ -14,7 +14,6 @@ export interface Env {
   ASSETS: Fetcher;
   PAGES: DurableObjectNamespace<VisitorSession>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
-  CF_VERSION_METADATA: WorkerVersionMetadata;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
   MODEL_RATE_LIMITER: RateLimit;
   OPENAI_API_KEY: string;

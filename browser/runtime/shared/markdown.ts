@@ -91,17 +91,19 @@ export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
 // A Markdown body's reading (`renderMarkdown`) as an inert fragment, which the page and a
 // draft walk into Source (records/page-markdown.js, `markdownSource`).
 export function markdownBodyFragment(text: string): DocumentFragment {
+  return parsedMarkup(renderMarkdown(text));
+}
+// Markup as an inert fragment, in whose document the browser fetches nothing.
+function parsedMarkup(markup: string): DocumentFragment {
   const parsed = document.createElement("template");
-  parsed.innerHTML = renderMarkdown(text);
+  parsed.innerHTML = markup;
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
 // text: an excerpt, a label, a passage. With `imageAlt`, an image counts as the words
 // its control is named by, its alt text, else Image.
 function renderedWords(html: string, imageAlt: boolean = false) {
-  const parsed = document.createElement("template");
-  parsed.innerHTML = html;
-  return fragmentWords(parsed.content, imageAlt);
+  return fragmentWords(parsedMarkup(html), imageAlt);
 }
 
 /** Replace each `<img>` in a disposable fragment with its trimmed `alt` text (or
@@ -252,8 +254,9 @@ export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedT
   const found: PlacedToken[] = [];
   // The blockquotes and list items open around the token, outermost first. Only their
   // markers can stand on an inline's first line, so an inline reads these rather than
-  // every block placed before it.
-  const open: (PlacedToken | null)[] = [];
+  // every block placed before it, and of each only the markers past the lines already
+  // read (`passed`).
+  const open: { block: PlacedToken | null; passed: number }[] = [];
   let inlineAt = 0;
   let previous: NativeToken | undefined;
   let row: [number, number] | null = null;
@@ -289,23 +292,23 @@ export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedT
         : null;
       if (placed) found.push(placed);
       if (token.type === "blockquote_open" || token.type === "list_item_open")
-        open.push(placed);
+        open.push({ block: placed, passed: 0 });
       else if (token.type === "blockquote_close" || token.type === "list_item_close")
         open.pop();
       continue;
     }
     // Container prefixes precede the inline words; a list marker is not emphasis.
     let wordsAt = Math.max(from, inlineAt);
-    for (const block of open)
-      if (
-        block &&
-        map &&
-        (isBlockPlacement(block, "blockquote_open") ||
-          isBlockPlacement(block, "list_item_open"))
-      )
-        for (const [a, b] of block.markers)
-          if (a >= wordsAt && a < parserItem(starts, map[0] + 1) && b > wordsAt)
-            wordsAt = b;
+    if (map)
+      for (const holder of open) {
+        const markers = holder.block?.markers ?? [];
+        while ((markers[holder.passed]?.[0] ?? Infinity) < from) holder.passed++;
+        const end = parserItem(starts, map[0] + 1);
+        for (let at = holder.passed; (markers[at]?.[0] ?? end) < end; at++) {
+          const [a, b] = parserItem(markers, at);
+          if (a >= wordsAt && b > wordsAt) wordsAt = b;
+        }
+      }
     const positions = inlineSourcePositions(
       source,
       token.lfSource.sourceContent,
@@ -553,17 +556,14 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
     }
     const found = next(TEXT)![0];
     if (found.length > 1 && found.startsWith("&")) {
-      probe.innerHTML = found;
-      read(probe.content.textContent, start, at);
+      read(parsedMarkup(found).textContent, start, at);
     } else read(found.startsWith("\r") ? "\n" : found, start, at);
   }
   return { text, starts, ends };
 }
 
-const probe = document.createElement("template");
 function renderedElement(markup: string, tag: string) {
-  probe.innerHTML = markup;
-  const element = probe.content.firstElementChild;
+  const element = parsedMarkup(markup).firstElementChild;
   if (!element || element.localName !== tag)
     throw new Error(`leaf: Markdown renderer did not produce its ${tag} element`);
   return element;

@@ -54,14 +54,16 @@ const PHONE = {
 };
 const TOUCH = { viewport: { width: 900, height: 800 }, hasTouch: true };
 
-/** Drag 30px left over `seconds` once the finger has rested for `rest`, and lift. Each
- *  touch carries its own time, so the machine's speed decides no flick. */
+/** Drag 30px over `seconds`, left unless `way` is 1, once the finger has rested for
+ *  `rest`, and lift. Each touch carries its own time, so the machine's speed decides no
+ *  flick. */
 async function drag(
   page: Page,
   cdp: CDPSession,
   title: Locator,
   rest: number,
   seconds: number,
+  way: 1 | -1 = -1,
 ): Promise<void> {
   const box = await boxOf(title);
   const x = box.x + 200;
@@ -69,8 +71,8 @@ async function drag(
   const start = Date.now() / 1_000;
   const end = start + rest + seconds;
   await dispatchTouch(cdp, "touchStart", [[x, y]], start);
-  await dispatchTouch(cdp, "touchMove", [[x - 15, y]], end - seconds / 2);
-  await dispatchTouch(cdp, "touchMove", [[x - 30, y]], end);
+  await dispatchTouch(cdp, "touchMove", [[x + way * 15, y]], end - seconds / 2);
+  await dispatchTouch(cdp, "touchMove", [[x + way * 30, y]], end);
   await gesturesInPage.waitFor("dragIsHeld", page);
   await dispatchTouch(cdp, "touchEnd", [], end);
   await gesturesInPage.waitFor("dragIsReleased", page);
@@ -614,6 +616,38 @@ test("a flick sends the card where a slow drag as short settles back", async ({
   await finishDeckTransitions(page);
   await waitForLanded(page);
 });
+
+for (const dir of ["ltr", "rtl"] as const) {
+  test(`a swipe steps the way the card is drawn (${dir})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(
+      DECK_PAGE.replace('id="deck"', `id="deck" dir="${dir}"`),
+    );
+    const page = await openPage(await browser.newPage(TOUCH), served.url);
+    const cdp = await openDevtools(page);
+    const back = dir === "ltr" ? 1 : -1;
+    const on = back === 1 ? -1 : 1;
+    const flick = (name: string, way: 1 | -1) =>
+      drag(page, cdp, page.locator(`#${name}-ask-h`), 0, 0.05, way);
+
+    await openCard(page, "store-ask");
+    await flick("store", back);
+    await openCard(page, "store-ask");
+
+    await sending(page, "the answer", () => page.locator("#store-yes").click());
+    await openCard(page, "beta-ask");
+    await waitForLanded(page);
+    await flick("beta", back);
+    await openCard(page, "store-ask");
+    await waitForLanded(page);
+    await flick("store", back);
+    await openCard(page, "store-ask");
+    await flick("store", on);
+    await openCard(page, "beta-ask");
+  });
+}
 
 test("a swipe on a nested deck moves that deck alone", async ({ browser, serve }) => {
   const nested = leafPage(

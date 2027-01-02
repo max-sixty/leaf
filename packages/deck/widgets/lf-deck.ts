@@ -287,7 +287,7 @@ export const DeckMessage = UiSchema.TaggedEnum({
   Revised: { before: Schema.Array(Schema.String) },
   Back: {},
   Forward: {},
-  Swiped: {},
+  Swiped: { direction: Schema.Literals([1, -1]) },
   Review: {},
   Jump: { card: Index },
   HeldFloor: { floor: Schema.NullOr(Schema.Number) },
@@ -370,7 +370,6 @@ interface DragState {
   dx: number;
   vx: number;
   moving: boolean;
-  stays: boolean;
   release: (() => void) | null;
 }
 
@@ -380,7 +379,6 @@ const WatchDeck = Mount.makeStream(
     args: {
       readonly: Schema.Boolean,
       open: Index,
-      waiting: Schema.Boolean,
       move: Schema.NullOr(MoveAt),
       moving: Schema.Boolean,
       floor: Schema.NullOr(Schema.Number),
@@ -410,6 +408,10 @@ const WatchDeck = Mount.makeStream(
             const noteIntent = () => {
               intent = retainUserIntent({ source: host });
             };
+            // A swipe steps the way Back and Next draw it: toward the line's start goes on.
+            const stepFor = (dx: number) =>
+              dx < 0 !== host.matches(":dir(rtl)") ? 1 : -1;
+            const canStep = (dx: number) => stepFor(dx) === 1 || current.open !== 0;
             const clearDrag = () => {
               const active = drag;
               if (!active) return;
@@ -587,7 +589,6 @@ const WatchDeck = Mount.makeStream(
                       dx: 0,
                       vx: 0,
                       moving: false,
-                      stays: false,
                       release: null,
                     };
                   },
@@ -609,13 +610,14 @@ const WatchDeck = Mount.makeStream(
                         return;
                       }
                       if (Math.abs(dx) < 8) return;
-                      drag.stays = current.waiting;
                       drag.moving = true;
                       drag.card.style.transition = "none";
                       if (drag.card.isConnected) drag.card.setPointerCapture(drag.id);
                       drag.release = hold(host);
                     }
-                    const shown = dx > 0 && drag.stays ? 24 * Math.log1p(dx / 24) : dx;
+                    const shown = canStep(dx)
+                      ? dx
+                      : Math.sign(dx) * 24 * Math.log1p(Math.abs(dx) / 24);
                     drag.vx = (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t);
                     drag.dx = dx;
                     drag.t = event.timeStamp;
@@ -653,12 +655,10 @@ const WatchDeck = Mount.makeStream(
                       (reach >= SWIPE / 4 &&
                         Math.sign(speed) === Math.sign(drag.dx) &&
                         Math.abs(speed) > FLICK);
-                    if (sent && (drag.dx < 0 || !current.waiting)) {
-                      clearDrag();
-                      send(Msg.Swiped());
-                      return;
-                    }
+                    const { dx } = drag;
                     clearDrag();
+                    if (sent && canStep(dx))
+                      send(Msg.Swiped({ direction: stepFor(dx) }));
                   },
                   { signal },
                 );
@@ -986,8 +986,8 @@ export const Deck = Html.component({
       showCard($, card, "revealed", viewChildren($.props.children), $.reads.reading),
     Back: ($) => stepMove($, viewChildren($.props.children), $.reads.reading, -1),
     Forward: ($) => stepMove($, viewChildren($.props.children), $.reads.reading, 1),
-    Swiped: ($) =>
-      stepMove($, viewChildren($.props.children), $.reads.reading, 1, true),
+    Swiped: ($, { direction }) =>
+      stepMove($, viewChildren($.props.children), $.reads.reading, direction, true),
     Review: ($) =>
       requestMove(
         $,
@@ -1281,7 +1281,6 @@ export const Deck = Html.component({
           WatchDeck({
             readonly,
             open,
-            waiting: waitingIdsAt(reading, open).length > 0,
             move,
             moving,
             floor,

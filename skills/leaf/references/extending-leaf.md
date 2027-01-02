@@ -102,9 +102,9 @@ flags after edits. Later tag declarations replace earlier ones whole; `$` maps (
 ### Declaring a widget
 
 A declaration needs a `description`. Give it an `example` as well, for the check below
-to draw. Give the schema of each contract it reads `examples`: the check draws it with
-the first. A widget that only frames what the author wrote needs only its declaration
-and CSS.
+to draw. Give the schema of each contract the package declares `examples`: the check
+draws each widget that reads it with the first. A widget that only frames what the
+author wrote needs only its declaration and CSS.
 
 ### Checking before handoff
 
@@ -290,7 +290,10 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
-`data-lf-said`.
+`data-lf-said`. A printed page leaves out a control, and an exported copy grays it. Where a
+button's words are the name of something the widget shows, as in a list of tables whose
+names open them, give the button `data-lf-echo`, which prints the name and keeps it dark in
+a copy. `data-lf-said` does that too.
 
 ## Keyboard commands, focus, and input
 

@@ -2914,13 +2914,13 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
               ["DO NOT deploy"],
             );
           }
-          assert.deepStrictEqual(yield* p.deliverable, []);
+          assert.deepStrictEqual(yield* p.heard, [rewriteEv.id]);
 
           const added = yield* p.userReply(asked.id, "Ask Sam about Friday");
           const bReplyEvs = batchEvs(yield* p.readBatchLate(d1));
           assert.deepStrictEqual(idsOf(bReplyEvs), [rewriteEv.id, added.id]);
           assert.isUndefined(bReplyEvs[0]!["answer"]);
-          assert.deepStrictEqual(yield* p.deliverable, []);
+          assert.deepStrictEqual(yield* p.heard, [added.id]);
 
           yield* threadSvc.postAnswer(String(recAt(bReplyEvs[1]!, "answer")["ref"]), {
             done: true,
@@ -2942,13 +2942,15 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
 
           const back = yield* p.undo(second.id);
           const b2b = yield* p.readBatchLate(d2);
-          assert.deepStrictEqual(idsOf(batchEvs(b2b)), [first.id, back.id]);
+          assert.deepStrictEqual(idsOf(batchEvs(b2b)), [first.id]);
           assert.isUndefined(b2b["replaced"]);
+          assert.deepStrictEqual(yield* p.heard, [back.id]);
 
           const gone = yield* p.undo(first.id);
           const b2c = yield* p.readBatchLate(d2);
           assert.deepStrictEqual(idsOf(batchEvs(b2c)), [gone.id]);
           assert.deepStrictEqual(b2c["replaced"], [first.id]);
+          assert.deepStrictEqual(yield* p.heard, [gone.id]);
 
           // 3. Leaves unrelated elsewhere comment deliverable; carries passed-over saves/moves/replies.
           const c1 = yield* p.ask;
@@ -2961,7 +2963,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           ]);
           assert.deepStrictEqual(
             (yield* p.deliverable).map((e) => e.id),
-            [elsewhere.id],
+            [elsewhere.id, r1.id],
           );
           yield* p.heard;
 
@@ -2978,7 +2980,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
             f1.id,
             f2.id,
           ]);
-          assert.deepStrictEqual(yield* p.deliverable, []);
+          assert.deepStrictEqual(yield* p.heard, [s4.id, m4.id, f1.id, f2.id]);
 
           // 4. A tick after Done replaces the one before it and leaves Done to answer.
           const ticked = yield* p.act("choice", "mark", { value: ["flag-first"] });
@@ -3008,7 +3010,10 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           );
           yield* p.stamp("invalidated");
           const b7 = yield* p.readBatchLate(d7);
-          assert.deepStrictEqual(idsOf(batchEvs(b7)), [savedBeforeRestate.id]);
+          assert.deepStrictEqual(idsOf(batchEvs(b7)), [
+            later.id,
+            savedBeforeRestate.id,
+          ]);
           assert.deepStrictEqual(b7["replaced"], [third.id]);
         }),
       ),

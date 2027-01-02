@@ -416,27 +416,27 @@ function letGoAtClick(ev: MouseEvent) {
 const pressedAwayWith =
   (get: AtomRead) =>
   ([origin]: EventTarget[]) => {
-  if (
-    pressDraws(get) ||
-    isPageModeActive(get, "capture-area") ||
-    nativeLayers().some((layer) => layer.kind === "modal")
-  )
-    return false;
-  // The node pressed, not the widget host a shadow tree retargets it to; a release
-  // outside the document can begin its path at window.
-  const target = origin instanceof Element ? origin : null;
-  const visual = target ? visualAt(target) : null;
-  // In the panel's row the box covers nothing more than the page's own would, so the
-  // words in it stay there as the page's do.
-  if (boxHoldsWork(get) && get(commentOutlet) === "panel") return false;
-  const anchor = boxAnchor(get);
-  const onIt =
-    visual &&
-    !anchor?.quote &&
-    anchor?.element === visual.id &&
-    anchor.part === visual.part?.id;
-  return !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface");
-};
+    if (
+      pressDraws(get) ||
+      isPageModeActive(get, "capture-area") ||
+      nativeLayers().some((layer) => layer.kind === "modal")
+    )
+      return false;
+    // The node pressed, not the widget host a shadow tree retargets it to; a release
+    // outside the document can begin its path at window.
+    const target = origin instanceof Element ? origin : null;
+    const visual = target ? visualAt(target) : null;
+    // In the panel's row the box covers nothing more than the page's own would, so the
+    // words in it stay there as the page's do.
+    if (boxHoldsWork(get) && get(commentOutlet) === "panel") return false;
+    const anchor = boxAnchor(get);
+    const onIt =
+      visual &&
+      !anchor?.quote &&
+      anchor?.element === visual.id &&
+      anchor.part === visual.part?.id;
+    return !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface");
+  };
 
 /** The selection gesture and the press away from the box, for as long as a live page's
  *  root stands. */
@@ -497,9 +497,11 @@ export const selectionLayer = Layer.effectDiscard(
         null,
       ),
     );
-    yield* registered(() => onPressAway(
-      pressedAwayWith((atom) => registry.get(atom)),
-      comment.dismiss,
-    ));
+    yield* registered(() =>
+      onPressAway(
+        pressedAwayWith((atom) => registry.get(atom)),
+        comment.dismiss,
+      ),
+    );
   }),
 );

@@ -501,7 +501,7 @@ test("a pin level with a code line stands at the block's edge, or left of a cont
   const copy = box(334, 92, 362, 120);
   const level = (over) =>
     seatOf(
-      pin({ alone: "left", seats: [null, edge], floor: 121, cover: [line], ...over }),
+      pin({ level: true, seats: [null, edge], floor: 121, cover: [line], ...over }),
     ).get("card").rect;
   // Over the line's last words, where seats beside it would leave the line.
   assert.deepEqual(level({}), edge);
@@ -622,6 +622,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       after: [null, at(5, 6)],
       along: [at(19, 20)],
     },
+    level: false,
     floor: 300,
     cover: [at(7, 8)],
     words: [at(17, 18)],
@@ -642,6 +643,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       after: [null, moved(5, 6)],
       along: [moved(19, 20)],
     },
+    level: false,
     floor: 90,
     cover: [moved(7, 8)],
     words: [moved(17, 18)],

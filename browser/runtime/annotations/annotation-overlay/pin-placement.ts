@@ -42,7 +42,13 @@ import {
   skipped,
 } from "../../shared/shadow-tree.js";
 import { pageScroller } from "../../dom/scrolling.js";
+import {
+  ADDRESSABLE,
+  isAddressable,
+  visualOwner,
+} from "../../readings/anchor-resolution.js";
 import { pageDocument } from "../../readings/passages.js";
+import { visualParts } from "../../state/visual-parts.js";
 import {
   Footprints,
   packRow,
@@ -52,7 +58,7 @@ import {
   slid,
 } from "./margin-placement.js";
 import { hasArea, shifted, union } from "../../lib/rect.js";
-import { overlaps } from "../../shared/rect.js";
+import { contains, overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
@@ -75,7 +81,7 @@ type PinSeatingRead = {
   words: DOMRect[] | null;
   shownWords: Box[];
   preformatted: Box | null;
-  /** Whether the pin is for a part of a picture, and stands on it. */
+  /** Whether the pin is for a part of a picture. */
   pictured: boolean;
   block: { node: Element; box: Box } | null;
   scroller: Element;
@@ -688,10 +694,12 @@ export type Folds = ReturnType<typeof passFolds>;
 // the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of
-// Copy: seats beside words that reach as far as their neighbors' leave the line. The pin
-// of a part of a picture has one seat as well, on the part at its top-right corner
-// (`pictured`), whatever it covers of the part: on tiles that touch, any seat beside one
-// is on the next and reads as that one's.
+// Copy.
+//
+// The pin of a part of a picture (`pictured`) takes the seats any block's does, where one
+// that lands on another part of the picture isn't clear (`partBoxes`), since there it
+// reads as that part's. So by a diagram's box it stands in the gap. Where the neighbors
+// leave none, as on tiles that touch, it stands on its own part, whatever it covers of it.
 //
 // A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
 // which are worked out rather than read, since only the one it stands at is drawn:
@@ -734,6 +742,22 @@ export function placePins(
       // Where the block controls stand (`blockControlBoxes`).
       standing: blockControlBoxes(),
     };
+  };
+  // The boxes of the parts of the picture `part` is in: those its visual names, or the
+  // shapes its author gave an id. Read once a pass for each picture with a pinned part.
+  const pictures = new Map<Element, readonly Box[]>();
+  const partBoxes = (part: Element) => {
+    const picture = visualOwner(part, { unclaimed: false })?.element;
+    if (!picture) return [];
+    let boxes = pictures.get(picture);
+    if (!boxes) {
+      const shapes = [...picture.querySelectorAll(ADDRESSABLE)].filter(isAddressable);
+      boxes = [...visualParts(picture).map(({ element }) => element), ...shapes]
+        .map((element) => element.getBoundingClientRect())
+        .filter(hasArea);
+      pictures.set(picture, boxes);
+    }
+    return boxes;
   };
   // The words the rows in each block are for (`passageBlock`, `runBlock`), read once a pass,
   // for the first pin there that finds no clear seat: the user is deciding on each of them.
@@ -790,7 +814,6 @@ export function placePins(
     shared ??= readShared();
     const { page, shown, rootBounds, children, standing } = shared;
     const { target, point, words, row, preformatted, pictured } = read;
-    const alone = Boolean(preformatted) || pictured;
     const height = entry.rect.bottom - entry.rect.top;
     const width = entry.rect.right - entry.rect.left;
     // The face's transparent reach already separates the ink from its target.
@@ -819,7 +842,8 @@ export function placePins(
             : preformatted.top - GAP - height,
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
-    const fold = !alone && read.options.fold.able() ? read.options.fold : null;
+    const fold =
+      !preformatted && !pictured && read.options.fold.able() ? read.options.fold : null;
     if (!fold) folds.stand(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
@@ -900,6 +924,18 @@ export function placePins(
         sticky,
       );
     const room = roomBy(subject, band);
+    if (pictured) {
+      const own = union(parts) ?? home;
+      room.cover.push(
+        ...partBoxes(subject).filter(
+          (box) =>
+            box.bottom > band.top &&
+            box.top < band.bottom &&
+            !contains(box, own) &&
+            !contains(own, box),
+        ),
+      );
+    }
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =
@@ -996,12 +1032,13 @@ export function placePins(
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
-      seats: alone ? { before: [], home, after: [], along: [] } : seatsAt(wide),
-      ...(alone ? { alone: pictured ? "down" : "left" } : {}),
+      seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
+      level: Boolean(preformatted),
+      pictured,
       floor,
       cover,
       words: room.words,
-      controls: pictured ? [] : controls,
+      controls,
       folds: dimensions && {
         seats: seatsAt(across(1, dimensions.style)),
         open: across(dimensions.fold.controls(), dimensions.style),

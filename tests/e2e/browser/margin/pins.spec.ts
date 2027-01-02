@@ -360,6 +360,63 @@ test.describe("pin seating, folding, and controls", () => {
     }
   });
 
+  test("a pin on a part keeps to the gap beside it, and off a button over the picture", async ({
+    page,
+    serve,
+  }) => {
+    const part = (id: string, x: number, y: number, width: number) =>
+      `<g data-part="${id}" aria-label="${id}"><rect x="${x}" y="${y}" width="${width}" height="60" fill="#e5e8e9" stroke="#357"/>` +
+      `<text x="${x + width / 2}" y="${y + 35}" text-anchor="middle" font-size="15">${id.slice(4)}</text></g>`;
+    const apart = ["box:Draft", "box:Review"];
+    const source = leafPage(
+      "a plan",
+      '<h1 id="t">Plan</h1><lf-plan id="plan" style="display: block; position: relative">' +
+        '<svg viewBox="0 0 320 260" width="320">' +
+        part(apart[0]!, 2, 10, 80) +
+        part(apart[1]!, 140, 10, 80) +
+        [0, 1, 2, 3, 4, 5, 6, 7, 8]
+          .map((n) => part(`box:T${n}`, (n % 3) * 80, 80 + Math.floor(n / 3) * 60, 80))
+          .join("") +
+        '</svg><button id="zoom" type="button" aria-label="Zoom" style="position: absolute; top: 142px; left: 128px; width: 30px; height: 30px; padding: 0; margin: 0">+</button>' +
+        `</lf-plan>${MARK_PARTS}`,
+      { layout: "workspace" },
+    );
+    const served = await serve(source, {
+      files: pageWidgets(
+        { "lf-plan": { description: "A plan.", visual: { prefixes: ["box:"] } } },
+        {},
+      ),
+      events: [...apart, "box:T4"].map((id) => ({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: `On ${id}`,
+        anchor: { element: "plan", part: id },
+      })),
+    });
+    await openPage(page, served.url);
+    for (const width of [1280, 390]) {
+      await resized(page, width, 844);
+      await marginsLaidOut(page);
+      const pins = await readAllEdges(page.locator(".lf-margin-marker"));
+      expect(pins).toHaveLength(3);
+      const by = async (id: string) => {
+        const box = await readEdges(page.locator(`[data-lf-part="${id}"]`));
+        return { box, near: pins.filter((pin) => pinDistance(pin, [box]) <= 8) };
+      };
+      const all = await readAllEdges(page.locator("[data-lf-part]"));
+      for (const id of apart) {
+        const { box, near } = await by(id);
+        expect(near, JSON.stringify({ id, box, pins })).toHaveLength(1);
+        expect(all.filter((other) => rectsMeet(other, near[0]!))).toEqual([]);
+      }
+      const zoom = await readEdges(page.locator("#zoom"));
+      expect(pins.filter((pin) => rectsMeet(pin, zoom))).toEqual([]);
+      const { box, near } = await by("box:T4");
+      expect(near.filter((pin) => rectsMeet(pin, box))).toHaveLength(1);
+    }
+  });
+
   test("a pin stands over a small part of a picture, centered on one it outgrows", async ({
     page,
     serve,

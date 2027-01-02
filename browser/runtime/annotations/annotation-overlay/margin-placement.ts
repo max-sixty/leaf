@@ -53,8 +53,9 @@ export type Pin = {
   bounds: Box;
   folds: { seats: SeatSet; open: number } | null;
   folded: boolean;
-  /** That the pin has its home seat alone, and the way it slides off what stands there. */
-  alone?: "left" | "down";
+  level?: boolean;
+  /** Whether it is for a part of a picture, which it stands on where no seat is clear. */
+  pictured?: boolean;
   /** Vertical reach margin around the visible face (non-zero on coarse-pointer touch). */
   inset?: number;
 };
@@ -440,14 +441,19 @@ export function candidatesBy(
 // inside `bounds`, the toggle is seated only where the open width fits to its left: the
 // search's bounds give up that width on the left.
 //
-// A pin that stands `alone` has its home seat and no other (pin-placement.js says which
-// pins do, and where). It stands there whatever words it covers, as Copy covers the first
-// line's last ones, or where a control or a pin already seated stands there, slid past
-// those the way `alone` names: left on a block of preformatted lines, so a line's pin
-// stays level with its line, and down on a part of a picture, so it stays over its part.
+// A pin kept `level` on a block of preformatted lines, such as a code block, has its
+// home seat alone (pin-placement.js says where): seats beside words that reach as far as
+// their neighbors' leave the line, and a seat slid left past the words lands at the
+// window's edge. It stands there whatever words it covers, as Copy covers the first
+// line's last ones, or where a control or a pin already seated stands there, slid left
+// past those alone, so a line's pin stays level with its line.
+//
+// A pin for a part of a picture (`pictured`) that finds no clear seat stands on the part,
+// at its corner, or past the controls and pins there: left of them over the part, else
+// below them.
 //
 // Each pin is `{ held, seats, floor, cover, words, controls, bounds, folds, folded,
-// alone }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
+// level }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
 // is not offered, `home` the nonnull one inside its target's corner, and `floor` the
 // lowest bottom the pin searches down to (capped at half the scroller's height by
 // pin-placement.js), `cover` what it keeps off (words, controls, drawings), `words` and
@@ -474,19 +480,13 @@ export function placeRow(
     (own: readonly Box[]): Blocked =>
     (rect) =>
       own.find((box) => overlaps(box, rect)) ?? occupied.hit(rect);
-  if (pin.alone) {
+  if (pin.level) {
     const home = boundedHome(pin.seats.home, pin.bounds);
     const pressed = blocking(pin.controls);
     const rect =
       (pin.held && inside(pin.held, pin.bounds) ? pin.held : null) ??
       leastCovering([home], [], pressed, pin.bounds) ??
-      slid(
-        home,
-        pressed,
-        gap,
-        pin.alone,
-        pin.alone === "left" ? pin.bounds.left : pin.bounds.bottom,
-      ) ??
+      slid(home, pressed, gap, "left", pin.bounds.left) ??
       home;
     return { rect, folded: false };
   }
@@ -595,6 +595,11 @@ export function placeRow(
   const { seats, bounds, folded } = posture;
   const choices = [...seats.before, seats.home, ...seats.after];
   const corner = boundedHome(seats.home, bounds);
+  if (!rect && pin.pictured)
+    rect =
+      asideOf(seats, bounds, pressed, cornerHit(seats)) ??
+      slid(corner, pressed, gap, "down", bounds.bottom) ??
+      corner;
   if (!rect) {
     const push = packRow({ rect: corner }, gap, occupied);
     const below = { ...corner, top: corner.top + push, bottom: corner.bottom + push };

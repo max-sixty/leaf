@@ -9,9 +9,10 @@
    - The arrival is read before widgets add display fragments or startup moves focus
      (records/document-arrival.js), and installed with the history and the thread the URL
      names (records/history.js, records/thread/address.js, features/version-continuity.js).
-   - The upgrade: the values a reload carried go onto the controls that widgets drew, the
-     page's scripts run over that page (records/leaf-root.js, `runHeadScripts`) and hear
-     of the values they left standing, and the page counts as upgraded once what that
+   - The upgrade: the values a reload carried, which went onto the page as it arrived, go
+     back onto the controls that widgets have drawn since; the page's scripts run over that
+     page (records/leaf-root.js, `runHeadScripts`) and hear of the values they left
+     standing (records/form-preservation.js); and the page counts as upgraded once what that
      drew stands (`data-lf-upgraded`).
    - The first presentation waits for whole-app presentation. A page declared failed
      (`lf-startup-failed`) is its readable fallback (prepaint.js) and never presents.
@@ -245,7 +246,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           const target = (!config.offlineInteractive && arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");
         };
-        const { arrival, landFragment, landArrival, restoreDrawn, reapplyCarry } =
+        const { arrival, landFragment, landArrival, restoreArrived, reapplyCarry } =
           versions.installArrival({
             offline: config.offlineInteractive,
             navigation: navigationKind,
@@ -267,11 +268,8 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         // views fill the exact remaining viewport height from first paint.
         readDocumentHeaders();
         watchRootHeaders();
-        // The values a reload carried go onto the controls that widgets have drawn anew,
-        // then the page's scripts run over that page (records/leaf-root.js), and hear of
-        // the values they left standing.
         yield* Effect.promise(() => whenApplicationPresented());
-        restoreDrawn?.();
+        restoreArrived?.();
         yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();

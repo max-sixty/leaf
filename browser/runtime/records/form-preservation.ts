@@ -28,19 +28,19 @@
  * in skipped content (a tab not chosen, a closed disclosure) carries no offset at all:
  * reading one would make the browser style and lay out all of that content first
  * (`skipped`, shared/shadow-tree.js), a pass per hidden panel on every revision.
- * Restoring this state creates no event and leaves draft values unsent. A reload does it
- * as the document arrives, and again once its widgets have drawn, which is before the
- * page's scripts run. Once they have run, it tells them of each control the user had
- * changed, with the `input` and `change` it would send for them, before the next is put
- * back. So what a script writes as it hears one is under those still to come, and words a
- * script writes over after their turn are put back once more.
+ * Restoring this state creates no event and leaves draft values unsent, but for the last
+ * time a reload does it (page-startup.js, the upgrade). That one tells the page's scripts
+ * of each control the user had changed, with the `input` and `change` it would send for
+ * them, before the next is put back. So what a script writes as it hears one is under
+ * those still to come, and words a script writes over after their turn are put back once
+ * more.
  *
- * A control that no longer holds its state by then is the page's (`stillHolds`): its
- * script wrote there as it started. One form that edits whichever item is picked is the
- * usual case. Its script starts again on the first item and fills the form with it, so an
- * edit put back there would show, and be saved, as an edit of that item. Nothing tells
- * that script from one that writes a first draft over words the user had rewritten, since
- * two items often hold the same values, so there too the words join the page's own draft.
+ * A control that no longer holds its state by then is the page's: its script wrote there
+ * as it started. One form that edits whichever item is picked is the usual case. Its
+ * script starts again on the first item and fills the form with it, so an edit put back
+ * there would show, and be saved, as an edit of that item. Nothing tells that script
+ * from one that writes a first draft over words the user had rewritten, since two items
+ * often hold the same values, so there too the words join the page's own draft.
  *
  * Which state a control carries, and how it goes back, is `controlState`'s and
  * `putControlState`'s: contenteditable markup and file-input values carry none.
@@ -158,6 +158,8 @@ const controlState = (node: Element): ControlState | null => {
   if (holdsValue(node) && !heldSecret(node)) return { value: node.value };
   return null;
 };
+const holdsState = (node: Element, state: ControlState) =>
+  JSON.stringify(controlState(node)) === JSON.stringify(state);
 
 // As it reads a recording's length, WebKit can drop the place set before then, and the mute
 // of a player at another speed. What tells a drop from a change somebody made, which
@@ -197,9 +199,10 @@ function keepThroughLoad(
 // A select takes back the chosen options it still has. Where it has none of them, as
 // after a revision that took the chosen option away, it keeps what it shows. A control
 // already holding the state is left unwritten, since a reload puts the state back more
-// than once as the page starts (features/version-continuity.js), and a recording already
-// playing on from its place is past it by the next time. A player that now plays another recording starts that one afresh, and a browser that plays no sound
-// before the user's first press leaves the recording paused at its place.
+// than once (page-startup.js, the upgrade), and a recording already playing on from its
+// place is past it by the next time. A player that now plays another recording starts
+// that one afresh, and a browser that plays no sound before the user's first press
+// leaves the recording paused at its place.
 export function putControlState(node: Element, state: ControlState) {
   if (isPlayer(node) && "recording" in state) {
     if (recordingIn(node) !== state.recording) return;
@@ -450,7 +453,7 @@ export function captureCarry(
     const record: CarryRecord = { id, name: node.localName };
     const who = identity(node);
     const state = who.widget && formOf(node) ? null : controlState(node);
-    if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
+    if (state && !holdsState(wrote, state))
       Object.assign(record, { state, changed: inputs.changed.has(node), ...who });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
@@ -645,12 +648,6 @@ const tellPage = (node: Element, inputs: UserInputsService) => {
   tellSet(node);
 };
 
-// Whether the page still holds a record's state where the reload put it back (the header).
-// A recording's state names its recording, so it goes back to that one wherever a script
-// has moved it since.
-const stillHolds = (node: Element, state: ControlState) =>
-  "recording" in state || JSON.stringify(controlState(node)) === JSON.stringify(state);
-
 // Restore authored values and disclosures in the replacement turn. Scroll joins the
 // returned post-layout correction, which runs while the install still owns navigation,
 // on the element standing for each record by then: a widget or a page script may have
@@ -672,8 +669,11 @@ export function restoreCarry(
   // Read whole before the first is told, since a script answers by writing others.
   const owed = (records ?? []).filter((record): record is CarryRecord => {
     if ("words" in record) return false;
-    const arrived = tell && record.state && standing(record);
-    return !arrived || stillHolds(arrived, record.state!);
+    const { state } = record;
+    const arrived = tell && state && standing(record);
+    // A recording's state names its recording, so it goes back to that one wherever a
+    // script has moved it since.
+    return !arrived || "recording" in state || holdsState(arrived, state);
   });
   for (const record of owed) {
     const arrived = standing(record);
@@ -699,10 +699,7 @@ export function restoreCarry(
     if (!kept) positions.push(record);
   }
   for (const [node, state] of told)
-    if (
-      typesText(node) &&
-      JSON.stringify(controlState(node)) !== JSON.stringify(state)
-    ) {
+    if (typesText(node) && !holdsState(node, state)) {
       putControlState(node, state);
       tellPage(node, inputs);
     }

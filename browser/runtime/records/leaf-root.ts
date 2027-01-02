@@ -153,17 +153,15 @@ export const SourceDrawn = flushSubscription(
 const INLINE_SCRIPT_MARK = "leaf.headScript";
 
 /** Run extracted authored scripts in document order inside `<head>` with `async = false`
- *  over the page Leaf drew, which has presented by then (page-startup.ts), every widget
- *  drawn or failed (state/semantic-state.js, `whenApplicationPresented`), holding
- *  `pageReadiness` until each script has started and completed its synchronous prefix,
- *  without deadlocking on a module's top-level `await` for a later script; then say the
- *  page's scripts have run (state/page-source.js, `pageScriptsRan`). A seat's region
- *  presents only once the draw that shows its widget has committed (host/widget-host.js,
- *  `MarkRendered`), and a script runs in a task after the one that adds it, so the first
- *  script reads the page as that draw left it. By then the document has said
- *  `DOMContentLoaded`, and `load` unless a file is still on its way, and much page code
- *  starts on one of them. So what it has said is said again once every script has
- *  started. */
+ *  over the page Leaf drew (page-startup.js, the upgrade), holding `pageReadiness` until
+ *  each script has started and completed its synchronous prefix, without deadlocking on
+ *  a module's top-level `await` for a later script; then say the page's scripts have run
+ *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
+ *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a
+ *  script runs in a task after the one that adds it, so the first script reads the page
+ *  as that draw left it. By then the document has said `DOMContentLoaded`, and `load`
+ *  unless a file is still on its way, and much page code starts on one of them. So what
+ *  it has said is said again once every script has started. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   if (scripts.length) {
     const releaseHold = holdRendering();

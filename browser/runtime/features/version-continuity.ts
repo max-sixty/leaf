@@ -193,10 +193,9 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   const savedViews = stateOf(tabValue("lf-view"));
 
   // What the arrival still owes the page of what it carried, each record with the
-  // control that stood for it as the document arrived: the values until widgets have
-  // drawn the controls they name (`restoreDrawn`) and the page's own scripts, where it
-  // has any, have run (`reapplyCarry`), and the words until they have joined a field or
-  // the page's draft (`landArrival`).
+  // control that stood for it as the document arrived: the values until the page's
+  // upgrade is done with them (`reapplyCarry`), and the words until they have joined a
+  // field or the page's draft (`landArrival`).
   let owed: readonly {
     record: CarryRecord | TypedWords;
     first: Element | null | undefined;
@@ -1336,7 +1335,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       arrival,
       landFragment,
       landArrival,
-      restoreDrawn: () => restoreArrived(),
+      restoreArrived,
       reapplyCarry: () => {
         restoreArrived(true);
         owed = owed.filter(({ record }) => "words" in record);

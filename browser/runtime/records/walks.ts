@@ -10,8 +10,8 @@
    longer (`seats`), the press steps to the next stop in the walk's order, round either
    end, but a key returns first to a stop let go of. A pointer's press goes on from that
    one, since it says Next, and a finger has only Close to leave a thread by. From
-   anywhere else it arrives at the stop
-   at the user's place, else at the nearest one in its direction (`stepFrom`).
+   anywhere else it arrives at the stop at the user's place, else at the nearest one in
+   its direction (`stepFrom`).
 
    An act that puts away the stop the user is on, as Resolve does a thread, goes on to
    the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk

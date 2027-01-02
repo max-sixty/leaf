@@ -75,6 +75,8 @@
  * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
  * Comment and c, since from reading or backing out `q` is the press they most often make
  * next; `c` still enters the field, and Comment and c stand again once nothing waits.
+ * They chose Next thread at rest only while a reply is unread, over one that stood while
+ * any thread was open, though its walk passes the threads they have read too.
  * Rejected: Next question only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.

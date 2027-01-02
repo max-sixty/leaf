@@ -217,9 +217,7 @@ export const servePage = (pageDir: string) =>
 /** The page's first revision, served in-process as a read-only preview. */
 export const servePreview = Effect.fn("test.servePreview")(function* (pageDir: string) {
   const { reading } = yield* loadRevision(pageDir, 1, yield* readEvents(pageDir));
-  const snapshot = yield* capturePageSnapshot(pageDir, reading.document, 1, {
-    url: "test",
-  });
+  const snapshot = yield* capturePageSnapshot(pageDir, reading.document, 1);
   return requests(
     yield* openPageApp({
       snapshot: snapshot.source,

@@ -14,7 +14,7 @@
    there opens to its steps, whose questions go to their places. Each list ends in Done,
    what ended of its own, since ending is a state of a question or task rather than a list
    of its own. */
-import { isTask } from "../shared/work-status.js";
+import { answeredInWords, isTask } from "../shared/work-status.js";
 import { shownView } from "./panel-nodes.js";
 import { PanelStore } from "./panel-state.js";
 import { PanelNav } from "./panel-nav.js";
@@ -31,7 +31,6 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { partOver } from "../records/thread/placement.js";
 import { questionEnding } from "../records/questions/answer.js";
-import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
 import { workAtom, readWork } from "../records/work/place.js";
 import {

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Response } from "playwright/test";
 import {
+  appendAgentReply,
   appendComment,
   boxOf,
   EDITOR_ROOTS,
@@ -30,6 +31,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { reactionOn } from "../reactions/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
   claimPage,
@@ -994,6 +996,30 @@ test("a reply that waits to send says so once, and hides no status that asks", a
     );
   });
   await expect(peek).toHaveText(asks);
+});
+
+test("a reaction waiting to send in an open thread is said over the row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = await appendComment(served, "Can we simplify the logging?");
+  const answer = await appendAgentReply(served, root, "Yes, by half.");
+  await page.clock.install();
+  await floating(page, served.url);
+  await fromBody(page, "t");
+  const at = viewOf(page, "thread").locator(`.lf-msg[data-lf-message="${answer.id}"]`);
+  await expect(at).toBeVisible();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await at.hover();
+    await at.locator(".lf-react-trigger").click();
+    await reactionOn(at.locator(".lf-react-palette"), "👍").click();
+    await held;
+    await page.clock.runFor(2100);
+    await expect(page.locator(".lf-fp-peek[data-lf-shown]")).toHaveText(
+      "Waiting to send",
+    );
+  });
 });
 
 test("a call waiting for the user is named whole on a phone", async ({

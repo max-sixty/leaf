@@ -117,6 +117,7 @@ import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { ledStatusNodes } from "./panel-helpers.js";
+import { turns } from "../state/thread/model.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 import { PageModes } from "../dom/page-modes.js";
 import { ThreadActions } from "../records/thread/actions.js";
@@ -451,12 +452,8 @@ export const createField = Effect.fnUntraced(function* (
   // word is all that Leaf says in the status. An updated Leaf's server answers nothing this
   // page reads, which the status takes for a page offline, so while the reload it needs is
   // owed the peek offers that instead.
-  const openThread = (get: AtomRead) => {
-    const key = panel.top(get)?.thread;
-    return key ? threadByKey(key, get(threadStateAtom)) : null;
-  };
   const openThreadSays = (said: Words | undefined, get: AtomRead) => {
-    const thread = openThread(get);
+    const thread = panel.thread(get);
     const word = thread && threadLeading(thread, get(agentAtom))?.word;
     return Boolean(word && said && wordsText(said) === wordsText(word));
   };
@@ -487,14 +484,19 @@ export const createField = Effect.fnUntraced(function* (
     return false;
   });
   // What the user did that waits to send leads it at once, where the user can't see the
-  // page field's words and no message of the open thread says so.
+  // page field's words and no message of the open thread says so, as none does for a
+  // reaction.
   const unsaidStatus = (get: AtomRead) => {
+    const thread = panel.thread(get);
+    const sending = new Set(
+      thread?.workflows.flatMap(({ unsent, message }) => (unsent ? [message] : [])),
+    );
     const rest =
       get(statusUnsaidAtom) || get(statusCutAtom) ? panelStatus(get).summaryParts : [];
     const unsent =
       get(unsentAtom) &&
       !(shows(get) && !panel.top(get)?.thread) &&
-      !openThread(get)?.workflows.some((workflow) => workflow.unsent);
+      !(thread && turns(thread).some(({ id }) => sending.has(id)));
     const lead = unsent ? separated([WAITING_TO_SEND], rest.length > 0) : [];
     return lead.length || rest.length ? { lead, rest } : null;
   };

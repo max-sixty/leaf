@@ -8,6 +8,7 @@
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
  *   its value is form data, as a URL's query holds it.
  * - `<output for>` shows a field, and `<output name>` is sent as the words it shows.
+ * - Another widget reads every field through `for` (`values`).
  * - `type="reset"`, validation, Enter and `form=` do what they do on the web, but for the
  *   box a browser says what is missing in, which Leaf's tooltip replaces (`HeldBack`).
  *
@@ -1887,6 +1888,9 @@ export const Playground = Html.component({
         ask?._tag === "Invoke" && ask.command === "--set"
           ? Message.PressedPreset({ query: ask.value })
           : undefined,
+      report: ({ fields }) => ({
+        outputs: { values: fields.length ? valuesOf(fields) : null },
+      }),
     },
     putAway: {
       provider: OpenTooltips,

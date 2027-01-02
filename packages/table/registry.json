@@ -1,5 +1,6 @@
 {
   "lf-table": {
+    "outputs": { "values": { "contract": "values" } },
     "description": "A table whose rows each get an answer: the author's own `<table>`, with a mark on every row for each answer it can take, starting from the one the agent recommends. Use it wherever a table would hold a status, verdict or recommendation column the user might disagree with, at 5 rows or 50, such as findings to act on, branches to delete or invoices to query.",
     "attributes": {
       "properties": {

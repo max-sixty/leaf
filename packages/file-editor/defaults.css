@@ -3,7 +3,7 @@
  * which an editor of one shorter file doesn't reach;
  * in a definite-height grid or flex container the editor stretches or shrinks to fill
  * the cell through the view's flex basis. The source takes the theme's code size
- * (--lf-code-size), or a message's (--lf-msg-size) where it is prose, and colors and focus the shared inherited theme inputs, which a
+ * (--lf-code-size), or a message's face (--lf-font-message) where it is prose, and colors and focus the shared inherited theme inputs, which a
  * page may set on lf-file-editor too. */
 lf-file-editor {
   display: flex;

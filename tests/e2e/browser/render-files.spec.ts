@@ -444,7 +444,7 @@ test("file editor uses package typography and the inherited focus ring", async (
     document.querySelector("#change-theme")!.addEventListener("click", () => {
       const s = document.createElement("style");
       s.textContent =
-        ":root { --lf-focus-ring: 7px dashed magenta; --lf-focus-ring-w: 7px; --lf-syn-string: rgb(0, 85, 102); } lf-file-editor { --lf-msg-size: 30px; }";
+        ":root { --lf-focus-ring: 7px dashed magenta; --lf-focus-ring-w: 7px; --lf-syn-string: rgb(0, 85, 102); } lf-file-editor { --lf-font-message: 30px / 1.5 var(--lf-sans); }";
       document.head.append(s);
     }),
   );

@@ -38,23 +38,12 @@ const contrast = (a: readonly number[], b: readonly number[]): number => {
 };
 
 const SAMPLES = [0.2, 0.5, 0.8];
+const BANDS = 64;
 
-const covers = (shape: Element, label: DOMRect): boolean => {
-  const box = shape.getBoundingClientRect();
-  const ctm = shape instanceof SVGGeometryElement ? shape.getScreenCTM() : null;
-  const inverse = ctm ? window.DOMMatrix.fromMatrix(ctm).inverse() : null;
-  const y = label.top + label.height / 2;
-  const over = SAMPLES.filter((along) => {
-    const x = label.left + label.width * along;
-    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false;
-    return (
-      !(shape instanceof SVGGeometryElement) ||
-      !inverse ||
-      shape.isPointInFill(new DOMPoint(x, y).matrixTransform(inverse))
-    );
-  });
-  return over.length > 1;
-};
+interface PlacedShape {
+  el: Element;
+  box: DOMRect;
+}
 
 /** Each drawing with labels below `CONTRAST_FLOOR`, and whether the page draws any SVG
  *  label. */
@@ -64,6 +53,31 @@ export function lowContrastSvg(): {
 } {
   const pen = canvas2D(new OffscreenCanvas(1, 1), { willReadFrequently: true });
   const styleOf = memo((el) => getComputedStyle(el));
+  const inverseOf = memo((el) => {
+    const ctm = el instanceof SVGGeometryElement ? el.getScreenCTM() : null;
+    return ctm ? window.DOMMatrix.fromMatrix(ctm).inverse() : null;
+  });
+  const covers = ({ el: shape, box }: PlacedShape, label: DOMRect): boolean => {
+    const y = label.top + label.height / 2;
+    if (
+      y < box.top ||
+      y > box.bottom ||
+      label.right < box.left ||
+      label.left > box.right
+    )
+      return false;
+    const inverse = inverseOf(shape);
+    const over = SAMPLES.filter((along) => {
+      const x = label.left + label.width * along;
+      if (x < box.left || x > box.right) return false;
+      return (
+        !(shape instanceof SVGGeometryElement) ||
+        !inverse ||
+        shape.isPointInFill(new DOMPoint(x, y).matrixTransform(inverse))
+      );
+    });
+    return over.length > 1;
+  };
   const opacity = memo((el): number => {
     const up = upFrom(el);
     return Number(styleOf(el).opacity) * (up ? opacity(up) : 1);
@@ -76,9 +90,13 @@ export function lowContrastSvg(): {
   };
   // The layers behind a label, nearest first, down to a solid one. Null where a layer's
   // color can't be told.
-  const ground = (label: SVGElement, svg: Element, shapes: Element[]) => {
+  const ground = (
+    label: SVGElement,
+    svg: Element,
+    box: DOMRect,
+    shapes: PlacedShape[],
+  ) => {
     const style = styleOf(label);
-    const box = label.getBoundingClientRect();
     let source: string | undefined;
     let painted: number[] = [];
     pen.clearRect(0, 0, 1, 1);
@@ -97,7 +115,10 @@ export function lowContrastSvg(): {
       solid(style.stroke, opacity(label) * Number(style.strokeOpacity), "its outline")
     )
       return done();
-    for (const shape of shapes.filter((one) => covers(one, box)).reverse()) {
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const entry = shapes[i]!;
+      if (!covers(entry, box)) continue;
+      const shape = entry.el;
       const { fill, fillOpacity } = styleOf(shape);
       if (!(shape instanceof SVGGeometryElement) || fill.startsWith("url("))
         return null;
@@ -118,8 +139,17 @@ export function lowContrastSvg(): {
   let labelled = false;
   const drawings: LowContrastDrawing[] = [];
   for (const svg of drawnPage()) {
-    if (!(svg instanceof SVGSVGElement) || svg.ownerSVGElement) continue;
-    const shapes: Element[] = [];
+    if (
+      !(svg instanceof SVGSVGElement) ||
+      svg.ownerSVGElement ||
+      !svg.querySelector("text")
+    )
+      continue;
+    const svgBox = svg.getBoundingClientRect();
+    const bandHeight = Math.max(32, svgBox.height / BANDS);
+    const bandOf = (y: number) =>
+      Math.max(0, Math.min(BANDS - 1, Math.floor((y - svgBox.top) / bandHeight)));
+    const bands: PlacedShape[][] = Array.from({ length: BANDS }, () => []);
     const low: Omit<LowContrastDrawing, "at" | "labels">[] = [];
     for (const el of svg.querySelectorAll<SVGElement>("*")) {
       if (
@@ -132,8 +162,12 @@ export function lowContrastSvg(): {
         if (
           !/^(?:g|a|svg|switch)$/.test(el.localName) &&
           (!(el instanceof SVGGeometryElement) || styleOf(el).fill !== "none")
-        )
-          shapes.push(el);
+        ) {
+          const box = el.getBoundingClientRect();
+          const entry = { el, box };
+          for (let b = bandOf(box.top); b <= bandOf(box.bottom); b++)
+            bands[b]!.push(entry);
+        }
         continue;
       }
       const words = Array.from(el.childNodes, (node) => (isText(node) ? node.data : ""))
@@ -143,7 +177,8 @@ export function lowContrastSvg(): {
       const { fill, fillOpacity } = styleOf(el);
       if (!words || fill === "none" || fill.startsWith("url(")) continue;
       labelled = true;
-      const behind = ground(el, svg, shapes);
+      const box = el.getBoundingClientRect();
+      const behind = ground(el, svg, box, bands[bandOf(box.top + box.height / 2)]!);
       if (!behind) continue;
       pen.clearRect(0, 0, 1, 1);
       pen.globalCompositeOperation = "source-over";

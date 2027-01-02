@@ -628,10 +628,11 @@
 
         <h3 id="access">What listens, and the key</h3>
         <p id="access-network">
-          A page’s server listens on <code>127.0.0.1</code>. In an SSH session it
-          listens instead on the network address you connected to. If you set a
-          hostname, with <code>--host</code> or as <code>host</code> in Leaf’s config
-          file, it listens on every network the machine is on. It serves plain HTTP.
+          A page’s server listens on <code>127.0.0.1</code>. In an SSH session over a
+          private network, such as an office’s or Tailscale’s, it listens instead on the
+          address you connected to. If you set a hostname, with <code>--host</code> or
+          as <code>host</code> in Leaf’s config file, it listens on every network the
+          machine is on. It serves plain HTTP.
           <a
             class="source"
             href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"

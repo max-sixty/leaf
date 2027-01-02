@@ -479,6 +479,26 @@
     --lf-surface: var(--lf-card);
     background: var(--lf-surface);
   }
+  .lf-diff-fold {
+    container-type: inline-size;
+  }
+  /* A long patch draws only the rows near the window, since each line of the others would
+     be styled, laid out and hit-tested at every press and letter typed. That is where the
+     rows' height is known before they are drawn, so the scrollbar, End and a jump hold
+     still: nothing stands between the lines (`.lf-diff-sized`, lf-diff.ts), and no line,
+     nor in a narrow box a bar of presses (`.lf-diff-barred`), wraps. */
+  :scope:not([overflow="wrap"]) > .lf-diff-body .lf-diff-sized {
+    content-visibility: auto;
+    contain-intrinsic-block-size: calc(
+      var(--lf-diff-lines) * var(--lf-code-line) + var(--lf-diff-bars) * 2 *
+        var(--lf-sp-1) + var(--lf-diff-scroll-room)
+    );
+  }
+  @container (width <= 34rem) {
+    :scope:not([overflow="wrap"]) > .lf-diff-body .lf-diff-barred {
+      content-visibility: visible;
+    }
+  }
   :scope > .lf-diff-body code[data-code] {
     isolation: isolate;
     display: block;
@@ -556,6 +576,33 @@
   }
   .lf-diff-line[data-line-type="change-addition"] > button {
     color: var(--lf-ok-ink);
+  }
+  /* Syntax color on the text Pierre draws (lf-diff.ts, `PaintSyntax`), as marks.css paints
+     the page's code blocks. Each rule names the elements holding the words, since Firefox
+     inherits no highlight style (browser/browser-support.md). */
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-syn-comment) {
+    color: var(--lf-syn-comment);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-syn-keyword) {
+    color: var(--lf-syn-keyword);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-syn-string) {
+    color: var(--lf-syn-string);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-syn-number) {
+    color: var(--lf-syn-number);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-syn-name) {
+    color: var(--lf-syn-name);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-syn-type) {
+    color: var(--lf-syn-type);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-ok-ink) {
+    color: var(--lf-ok-ink);
+  }
+  .lf-diff-line > [data-line] span::highlight(lf-syntax-danger-ink) {
+    color: var(--lf-danger-ink);
   }
   [data-line-type="change-deletion"] [data-diff-span] {
     background: var(--lf-code-del-mark);

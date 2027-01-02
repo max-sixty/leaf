@@ -124,18 +124,12 @@ export const searchFieldMarks = (
   },
 });
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
-// A press on Clear puts the user in the field, wherever they were, so the words they type
-// next go there and not to a shortcut or a reply box.
-const ClearsIntoField = Mount.makeStream("leaf/SearchClear", {}, (clear: HTMLElement) =>
-  listenEvents<never>((_send, signal) => {
-    const field = () => clear.parentElement?.querySelector("input")?.focus();
-    clear.addEventListener("click", field, { signal });
-  }),
-);
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
 // `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
-// (that keeps focus in the field on mousedown). It returns the wrapper's builder, so a
-// caller appends any trailing readings or controls with its own `.children` call.
+// (that keeps focus in the field on mousedown). `onClear` also focuses the field, for a
+// user whose focus was elsewhere: the words they type next go there, not to a shortcut.
+// It returns the wrapper's builder, so a caller appends any trailing readings or controls
+// with its own `.children` call.
 export function searchFieldView<Msg, R = never>(
   h: Html.H<Msg>,
   marks: SearchFieldMarks,
@@ -163,8 +157,7 @@ export function searchFieldView<Msg, R = never>(
           .attr("data-lf-focus-face", "control")
           .attr("hidden", value ? undefined : "")
           .on("mousedown", () => undefined, keepsFocus)
-          .on("click", onClear)
-          .onMount(ClearsIntoField({})),
+          .on("click", onClear),
     ),
   );
 }

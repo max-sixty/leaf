@@ -159,6 +159,7 @@ import type { ServerClientService } from "../transport/server-client.js";
 import { scrollToFragment } from "./anchor-travel.js";
 import {
   captureQuestionCurrentLocation,
+  inAnsweredQuestion,
   restoreQuestionCurrentLocation,
 } from "./question-view.js";
 
@@ -400,14 +401,17 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
 
   // A revision can fold the passage the user points at, as a review's next round folds the
   // one before it, or the line at the window's top. One of them opens where they are, and
-  // what they weren't reading stays folded.
+  // what they weren't reading stays folded. So does a question they have answered: they are
+  // done with its options, and its fold names the one they picked.
   async function restoreThroughRevision(
     { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
     currentIntent: UserIntent,
   ) {
     const [read] = [pointed, view.page].flatMap((page) => {
       const folded = page && foldedPassage(page);
-      return folded ? [{ page, folded }] : [];
+      return folded && !inAnsweredQuestion(folded.widget ?? folded.words)
+        ? [{ page, folded }]
+        : [];
     });
     if (!read) return restoreView(view, currentIntent);
     const { page, folded } = read;

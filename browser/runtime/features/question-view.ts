@@ -39,12 +39,14 @@ import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js"
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { SUGGESTION } from "../shared/suggestion.js";
+import { registry } from "../state/registry.js";
+import { widgetStateWith } from "../state/widget-reading.js";
 import { hasSource } from "../state/work/source.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { paintLocation } from "../readings/target-paint.js";
 import { QUESTION_CONTROL, QUESTION_CARD } from "../records/questions/view-elements.js";
-import { questionIn } from "../records/current-target.js";
+import { questionAt, questionIn } from "../records/current-target.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { bindQueuedWork } from "../shared/queued-work.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -223,6 +225,20 @@ export function restoreQuestionCurrentLocation(item: string | null) {
   const record = readWork(readAtom).byId.get(item);
   const target = record && arrivalFocus(record);
   if (target) focusForNavigation(target, "return");
+}
+
+/** Whether `node` is in a widget whose question the user has answered: there, or in words,
+ *  where the author marked the answer as they settled it. What stands round the widget in
+ *  its group isn't in it, since the user may still be reading that. */
+export function inAnsweredQuestion(node: Element | null) {
+  const question = questionAt(readAtom, node);
+  const source = questionSource(question);
+  if (!node || !source || !under(node, source) || question?.state !== "ended")
+    return false;
+  if (question.outcome === "done") return true;
+  const verb = registry[source.localName]?.question;
+  const marked = verb && widgetStateWith(readAtom, source.id)[verb]?.value;
+  return Array.isArray(marked) ? marked.length > 0 : Boolean(marked);
 }
 
 // A thread question is part of the application reading before its message's markup

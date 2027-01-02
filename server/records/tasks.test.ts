@@ -1883,11 +1883,8 @@ withTaskWorkspace(STATE_MACHINE_SUITE, (it) => {
           },
           { id: createdId, text: "Merge the change", detail: fullWait },
         ]);
-        const handlingKeys = (batch.events[0]!["handling"] ??
-          []) as ReadonlyArray<string>;
-        assert.isTrue(
-          handlingKeys.some((k) => batch.handling[k]?.includes("`on_hold`")),
-        );
+        const handling = (batch.events[0]!["handling"] ?? []) as ReadonlyArray<string>;
+        assert.isTrue(handling.some((text) => text.includes("`on_hold`")));
 
         yield* hPage.taskStatus(heldId, "running", ["--text", "Building"]);
         yield* hPage.handoff();
@@ -2697,10 +2694,8 @@ withTaskWorkspace("message questions, reactions, reopening, and word answers", (
           ),
           askedIds,
         );
-        const hKeys = (deliv.events[0]!["handling"] ?? []) as ReadonlyArray<string>;
-        assert.isTrue(
-          hKeys.some((k) => deliv.handling[k]?.includes("--question <id>")),
-        );
+        const handling = (deliv.events[0]!["handling"] ?? []) as ReadonlyArray<string>;
+        assert.isTrue(handling.some((text) => text.includes("--question <id>")));
 
         const backRef = yield* rPage.ref(userAskedBack.id);
         yield* rPage.refuses(

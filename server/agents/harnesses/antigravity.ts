@@ -399,7 +399,10 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
           Effect.map(
             (chain) =>
               chain.find(
-                (a) => a.name === "antigravity" || a.name === "language_server",
+                (a) =>
+                  a.name === "antigravity" ||
+                  a.name === "agy" ||
+                  a.name === "language_server",
               )?.pid,
           ),
         );

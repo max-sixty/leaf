@@ -36,7 +36,7 @@ import type {
   // a link the user can copy, share, or screen without handing out every page on the
   // machine. All three leave before the user sees them.
   const recovered = arrived.searchParams.has("_leaf-recovered");
-  const marks = ["_leaf-revision", "_leaf-recovered", "t"].filter((mark) =>
+  const marks = ["_leaf-reload", "_leaf-recovered", "t"].filter((mark) =>
     arrived.searchParams.has(mark),
   );
   for (const mark of marks) arrived.searchParams.delete(mark);
@@ -49,7 +49,27 @@ import type {
   if (away)
     arrived.pathname =
       pageRoot + (/(?:versions|revisions)\/[^/]+$/.exec(arrived.pathname)?.[0] ?? "");
+  // Firefox notes the fragment of a document the reload mark holds back as its entry
+  // starts, and goes to what it names just after `load`, whatever the user has done on the
+  // page by then (browser/browser-support.md, "Firefox goes to a fragment's target again
+  // after `load`"). So the address goes without it until the entry starts, or until the
+  // document has parsed, where the entry hasn't started. A step to another entry meanwhile
+  // leaves that one's address alone.
+  const { hash } = arrived;
+  const held = marks.includes("_leaf-reload") && hash !== "";
+  if (held) arrived.hash = "";
   if (away || marks.length) rename(arrived);
+  if (held) {
+    const name = () => {
+      if (!window.lfNameFragment) return;
+      delete window.lfNameFragment;
+      arrived.hash = hash;
+      if (window.navigation?.currentEntry?.key === window.lfCheckpoint.arrivedAt)
+        rename(arrived);
+    };
+    window.lfNameFragment = name;
+    document.addEventListener("DOMContentLoaded", name);
+  }
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.

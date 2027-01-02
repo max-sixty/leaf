@@ -42,6 +42,18 @@ const CRASHES = `export default async (page) => {
   await page.locator("#never").waitFor();
 };`;
 
+const EDITS = `export default async (page) => {
+  const editor = page.locator("lf-file-editor");
+  await editor.getByText("limit = 50").click();
+  await page.keyboard.press("End");
+  const saved = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().includes("/api/files/"));
+  await page.keyboard.type("0");
+  await saved;
+  await page.reload();
+  await editor.getByText("limit = 500").waitFor();
+  console.log(await page.locator("lf-text-document").getByText("limit = 500").innerText());
+};`;
+
 const GIVES = `export default async (page) => {
   await page.getByRole("button", { name: "Give" }).click();
 };`;
@@ -108,6 +120,29 @@ describe("`leaf page try`", () => {
         assert.include(crashed.printed, "a callback failed");
         assert.include(crashed.printed, "crashes.mjs:2:");
 
+        // The user's own file is theirs to change, whatever a script types into the editor.
+        const config = pathService.join(dir, "config.toml");
+        yield* writeFiles(dir, { "config.toml": "limit = 50\n", "edits.mjs": EDITS });
+        const env = { XDG_STATE_HOME: pathService.join(dir, "state") };
+        for (const args of [
+          ["page", "init", "--package", "file-editor", pageDir],
+          ["file", "bind", pageDir, "config", config],
+        ]) {
+          const ran = yield* runMainProcess(args, { env });
+          assert.strictEqual(ran.exitCode, 0, ran.stderr);
+        }
+        yield* writeFiles(pageDir, {
+          "index.html": PAGE.replace(
+            "</main>",
+            '<lf-file-editor id="edit" source="config"></lf-file-editor><lf-text-document id="read" source="config"></lf-text-document></main>',
+          ),
+        });
+        const edited = yield* tryScript("edits.mjs");
+        assert.deepStrictEqual(
+          [edited.findings, edited.printed.trim()],
+          [[], "limit = 500"],
+        );
+        assert.strictEqual(yield* fs.readFileString(config), "limit = 50\n");
         // What a press has a widget publish is held to the widget's declaration.
         yield* writeFiles(pageDir, {
           "page/registry.json": JSON.stringify(GIVER_REGISTRY),

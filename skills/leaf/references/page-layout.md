@@ -175,11 +175,15 @@ column's width), and space it with `margin-block`:
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
   `--lf-wide` (good for 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
-  boards or playgrounds with `controls`).
+  boards or playgrounds with `controls`). A picture, alone or in a `<figure>` or
+  `.lf-scroll`, grows no wider than its `width` (for an SVG without one, its `viewBox`
+  width), and starts at the prose's start edge while it fits. `width="100%"` on an SVG
+  takes the full width.
 
-Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<details>`
-around an `available`-width child, because `data-width="wide"` on the wrapper stops
-breakout pass-through and caps the child at `wide`.
+Leave `data-width` off a `<figure>`, `<section>`, `<article>`, or `<details>` wrapping an
+`available`-width widget. Putting `data-width` on the wrapper stops breakout pass-through,
+so `data-width="wide"` caps the child at `wide` and `data-width="available"` stretches
+even a small widget to the full width.
 
 Without a `data-width`, a `table` in the column or a flow widens to what its columns
 need, and a `pre` or `lf-code` to its longest line, up to `wide`, so none needs

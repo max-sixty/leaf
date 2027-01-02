@@ -1019,7 +1019,7 @@ test("a card being written in stays put as a revision cuts its words and an answ
   await staysPut();
 });
 
-test("a card in use survives a bound file edit detaching its anchor", async ({
+test("a card in use stays open as a bound file edit cuts its words", async ({
   browser,
   isolatedSession,
   serve,
@@ -1097,22 +1097,20 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
       await served.setData("draft", updated);
       await told(page);
 
-      const panelThread = page.locator(PANEL_THREAD);
-      await expect(panelThread).toBeVisible();
+      await expect(card.locator(".lf-quote-label")).toContainText(
+        "Not on the page now",
+      );
       await expect(previewTab).toHaveAttribute("aria-selected", "true");
       if (posture === "reading") {
-        await expect(panelThread).toBeFocused();
+        await expect(card.locator(".lf-page-thread")).toBeFocused();
         return;
       }
 
-      const panelReply = panelField(page);
-      await expect(panelReply).toBeFocused();
-      await expect(panelReply).toHaveJSProperty(
-        "value",
-        "and then think of options for ",
-      );
+      const reply = card.locator("leaf-text");
+      await expect(reply).toBeFocused();
+      await expect(reply).toHaveJSProperty("value", "and then think of options for ");
       await page.keyboard.type("the next sentence");
-      await expect(panelReply).toHaveJSProperty(
+      await expect(reply).toHaveJSProperty(
         "value",
         "and then think of options for the next sentence",
       );
@@ -1135,16 +1133,9 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
         isolatedSession.env,
       );
       await told(page);
-      const show = page
-        .locator(PANEL)
-        .getByRole("button", { name: "Show on page", exact: true });
-      await expect(show).toBeVisible();
-      await expect(panelReply).toBeFocused();
-      await show.click();
-      await expect(previewTab).toHaveAttribute("aria-selected", "true");
-      await expect(card).toBeVisible();
-      await expect(card.locator("leaf-text")).toBeFocused();
-      await expect(card.locator("leaf-text")).toHaveJSProperty(
+      await expect(card).toContainText("Updated the sentence.");
+      await expect(reply).toBeFocused();
+      await expect(reply).toHaveJSProperty(
         "value",
         "and then think of options for the next sentence",
       );

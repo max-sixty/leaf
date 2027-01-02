@@ -24,7 +24,7 @@
  *   stuck box (dom/geometry.js, `stuckBox`) or a margin row, which the margin seats by
  *   its words only after they have moved, or holds the passage being read, as a section a
  *   fragment landed on does.
- * - While that control is on a surface floating over the page, as the comment box and a thread's
+ * - While focus is on a surface floating over the page, as the comment box and a thread's
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
  *   no place once a version removes it, while it is out of sight, or where it is the block
  *   being read and starts above the edge.
@@ -793,10 +793,13 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     : recentPlaceInput() === "pointer"
       ? underPointer()
       : null;
-  const subject = control && subjectOf(control);
+  const subject = byFocus ? subjectOf(held) : null;
   const body = region?.body ?? pageDocument();
   const rides = (node: Element) =>
-    under(node, body) && !stuckBox(node) && !closestAcross(node, MARGIN_ROW);
+    under(node, body) &&
+    !stuckBox(node) &&
+    !closestAcross(node, MARGIN_ROW) &&
+    !subjectOf(node);
   const on = focusedNow();
   const selected =
     !view.start && !subject && (!control || control === on || !rides(control))

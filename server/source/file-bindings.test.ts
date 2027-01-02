@@ -910,6 +910,16 @@ it.layer(FileBindingsWorkspaceLayer, {
         }
         yield* fs.remove(files.gone);
 
+        // A link set in a bound file's place since, and one the page holds.
+        const swapped = pathService.join(root, "work", "swapped.txt");
+        yield* fs.writeFileString(swapped, "swapped\n");
+        yield* bindFile(pageDir, "swapped", swapped);
+        yield* fs.remove(swapped);
+        yield* fs.symlink(files.notes, swapped);
+        const outside = pathService.join(root, "outside");
+        yield* fs.makeDirectory(outside);
+        yield* fs.symlink(outside, pathService.join(pageDir, "bound-files"));
+
         const copy = pathService.join(root, "copy");
         yield* fs.copy(pageDir, copy);
         yield* copyBoundFiles(pageDir, copy);
@@ -923,6 +933,8 @@ it.layer(FileBindingsWorkspaceLayer, {
           assert.strictEqual(yield* fs.readFileString(files[binding]), `${binding}\n`);
         }
         yield* refused(readFile(copy, "gone"));
+        yield* refused(readFile(copy, "swapped"));
+        assert.deepStrictEqual(yield* fs.readDirectory(outside), []);
       }),
   );
 

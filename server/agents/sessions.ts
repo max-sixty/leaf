@@ -25,6 +25,7 @@ import {
 } from "../platform/file-lock";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import { providing, randomHex } from "../platform/util";
+import { PICKUP_GRACE } from "../records/activity";
 import {
   canonicalPath,
   installedProtocol,
@@ -110,18 +111,39 @@ const wakeWithoutTurn = (
 };
 
 /**
- * Whether a wake went out in the last few seconds and may still open its turn. It gets
- * no longer: Claude Code can hold the message for the user to allow, and nothing says so.
+ * Whether the wake sent at `at` started the process that runs the session, which has yet
+ * to take its prompt. Claude Code says such a process is idle while it loads the
+ * conversation, so that idle doesn't mean the wake came to nothing. It has as long as an
+ * update has to be picked up.
+ */
+const startedByWake = (
+  live: LiveTurn | null,
+  at: DateTime.Utc,
+  now: DateTime.Utc,
+): boolean =>
+  live?.starting !== undefined &&
+  Option.exists(parseRfc3339Utc(live.starting), (started) =>
+    DateTime.isGreaterThan(started, at),
+  ) &&
+  DateTime.isLessThan(now, DateTime.addDuration(at, PICKUP_GRACE));
+
+/**
+ * Whether the last wake may still open its turn: while the process it started loads, and
+ * otherwise for a few seconds. A running process gets no longer, since Claude Code can
+ * hold the message for the user to allow, and nothing says so.
  */
 export const wakeOpening = (
   session: SessionLifecycle | null,
   state: SessionState | null | undefined,
+  live: LiveTurn | null,
   now: DateTime.Utc,
 ): boolean => {
   const at = wakeWithoutTurn(session, state);
   return (
     at !== undefined &&
-    DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < SUCCESSOR_SECONDS * 1000
+    (startedByWake(live, at, now) ||
+      DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) <
+        SUCCESSOR_SECONDS * 1000)
   );
 };
 
@@ -130,9 +152,12 @@ export const unansweredWake = (
   session: SessionLifecycle,
   state: SessionState | null | undefined,
   live: LiveTurn | null,
+  now: DateTime.Utc,
 ): string | undefined => {
   const at = wakeWithoutTurn(session, state);
-  if (at === undefined || live === null || live.state !== "idle") return undefined;
+  if (at === undefined || live?.state !== "idle" || startedByWake(live, at, now)) {
+    return undefined;
+  }
   const liveSince = parseRfc3339Utc(live.since);
   return Option.isSome(liveSince) && DateTime.isGreaterThan(liveSince.value, at)
     ? DateTime.formatIso(at)

@@ -113,6 +113,8 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
   Schema.Struct({
     sessionId: Schema.String,
     pid: Schema.Int,
+    startedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
+    promptedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
@@ -512,7 +514,17 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        return { state: mapped, since: DateTime.formatIso(instant.value) };
+        const started =
+          current.promptedAt == null && current.startedAt != null
+            ? DateTime.make(current.startedAt)
+            : Option.none();
+        return {
+          state: mapped,
+          since: DateTime.formatIso(instant.value),
+          ...(Option.isSome(started) && {
+            starting: DateTime.formatIso(started.value),
+          }),
+        };
       });
 
     const readCalls = makeClaudeTranscripts(fs);

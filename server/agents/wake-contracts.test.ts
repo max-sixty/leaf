@@ -763,7 +763,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             const page = yield* initPage(path.join(dir, `unans-${left}`));
             yield* claimSession(page, { id: sid });
 
-            const claude = (status: string) =>
+            const claude = (status: string, loading = false) =>
               Effect.gen(function* () {
                 yield* TestClock.adjust(
                   Duration.sum(HARNESS_CACHE_TTL, Duration.millis(10)),
@@ -773,6 +773,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                   {
                     sessionId: sid,
                     pid: process.pid,
+                    startedAt: yield* Clock.currentTimeMillis,
+                    ...(!loading && { promptedAt: yield* Clock.currentTimeMillis }),
                     status,
                     statusUpdatedAt: yield* Clock.currentTimeMillis,
                   },
@@ -782,6 +784,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                   yield* Claims.use((c) => c.read(page)),
                 );
                 yield* wake.wakeInterrupted(page, live);
+                return live;
               });
             const comment = (text: string) =>
               TestClock.adjust(Duration.seconds(2)).pipe(
@@ -798,7 +801,12 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             assert.strictEqual(ccNudged.length, 1);
             assert.notInclude(ccNudged[0]!, "leaf wait");
 
+            // The process that the wake started reads idle until it takes its prompt.
+            const loading = yield* claude("idle", true);
+            assert.isNull(loading.unanswered_wake);
+            assert.isTrue(loading.input_wakes);
             yield* comment("Sent while wake on its way.");
+            assert.strictEqual(ccNudged.length, 1);
             yield* claude("busy");
             yield* comment("Sent while Claude runs.");
             assert.strictEqual(ccNudged.length, 1);

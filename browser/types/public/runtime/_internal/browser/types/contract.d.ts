@@ -50,6 +50,7 @@ export type ServedReading = {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
         "cut"?: true;
+        "starting"?: string;
     } | null;
     "cursor": number;
     "user_unacknowledged": number;

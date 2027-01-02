@@ -11,6 +11,7 @@
       "--lf-accent-tint",
       "--lf-allocates-space",
       "--lf-available-width",
+      "--lf-badge-corner",
       "--lf-block-frame",
       "--lf-block-gap",
       "--lf-bottom",

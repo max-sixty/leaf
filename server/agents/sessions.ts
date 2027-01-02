@@ -25,6 +25,7 @@ import {
 } from "../platform/file-lock";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import { providing, randomHex } from "../platform/util";
+import { PICKUP_GRACE } from "../records/activity";
 import {
   canonicalPath,
   installedProtocol,
@@ -93,35 +94,54 @@ export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean 
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 
+const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
+  const opened = record.turn.kind === "unstarted" ? null : record.turn.openedAt;
+  return opened !== null && DateTime.isGreaterThan(opened, at);
+};
+
 /** When the session was last woken, where no turn of its has opened since. */
 const wakeWithoutTurn = (
   session: SessionLifecycle | null,
   state: SessionState | null | undefined,
 ): DateTime.Utc | undefined => {
-  const wake = state?.lastWake;
-  if (wake === undefined) return undefined;
-  const opened =
-    session === null || session.turn.kind === "unstarted"
-      ? null
-      : session.turn.openedAt;
-  return opened !== null && DateTime.isGreaterThan(opened, wake.at)
+  const at = state?.lastWake?.at;
+  return at === undefined || (session !== null && openedSince(session, at))
     ? undefined
-    : wake.at;
+    : at;
 };
 
 /**
- * Whether a wake went out in the last few seconds and may still open its turn. It gets
- * no longer: Claude Code can hold the message for the user to allow, and nothing says so.
+ * Whether the wake sent at `at` started the process that runs the session, which has yet
+ * to take its prompt. Claude Code says such a process is idle while it loads the
+ * conversation, so that idle doesn't mean the wake came to nothing. It has as long as an
+ * update has to be picked up.
+ */
+const startedByWake = (
+  live: LiveTurn | null,
+  at: DateTime.Utc,
+  now: DateTime.Utc,
+): boolean =>
+  live?.starting !== undefined &&
+  live.starting > DateTime.toEpochMillis(at) &&
+  DateTime.isLessThan(now, DateTime.addDuration(at, PICKUP_GRACE));
+
+/**
+ * Whether the last wake may still open its turn: while the process it started loads, and
+ * otherwise for a few seconds. A running process gets no longer, since Claude Code can
+ * hold the message for the user to allow, and nothing says so.
  */
 export const wakeOpening = (
   session: SessionLifecycle | null,
   state: SessionState | null | undefined,
+  live: LiveTurn | null,
   now: DateTime.Utc,
 ): boolean => {
   const at = wakeWithoutTurn(session, state);
   return (
     at !== undefined &&
-    DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < SUCCESSOR_SECONDS * 1000
+    (startedByWake(live, at, now) ||
+      DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) <
+        SUCCESSOR_SECONDS * 1000)
   );
 };
 
@@ -130,9 +150,12 @@ export const unansweredWake = (
   session: SessionLifecycle,
   state: SessionState | null | undefined,
   live: LiveTurn | null,
+  now: DateTime.Utc,
 ): string | undefined => {
   const at = wakeWithoutTurn(session, state);
-  if (at === undefined || live === null || live.state !== "idle") return undefined;
+  if (at === undefined || live?.state !== "idle" || startedByWake(live, at, now)) {
+    return undefined;
+  }
   const liveSince = parseRfc3339Utc(live.since);
   return Option.isSome(liveSince) && DateTime.isGreaterThan(liveSince.value, at)
     ? DateTime.formatIso(at)
@@ -172,16 +195,6 @@ export const pointedPages = (
     return {};
   }
   return { ...entry.pages };
-};
-
-const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
-  const opened =
-    record.turn.kind === "open"
-      ? record.turn.openedAt
-      : record.turn.kind === "closed"
-        ? record.turn.openedAt
-        : null;
-  return opened !== null && DateTime.isGreaterThan(opened, at);
 };
 
 const closedTurnFor = (

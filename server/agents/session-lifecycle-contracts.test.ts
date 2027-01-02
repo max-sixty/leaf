@@ -655,6 +655,7 @@ describe("agents/session-lifecycle contracts", () => {
             resumed.session!,
             yield* Sessions.use((s) => s.readState("s1")),
             live,
+            yield* DateTime.now,
           ),
         );
       });

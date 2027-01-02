@@ -80,14 +80,19 @@ Leaf is a stack of primitives; pick the level that best serves each part of the 
   keyboard navigation out of the box.
 - **User-installed packages**: take priority over bundled ones that do the same job,
   because they reflect how this user wants their pages to look and work.
-- **Custom widgets**: Leaf framework components for one-off stateful or live-data views
-  (make it a reusable package if future pages will need it).
+- **A widget you write for the page**: records answers, follows live data, and takes
+  comments and keys as a bundled one does. `references/extending-leaf.md` starts you from
+  one that works.
 - **HTML, CSS, and JavaScript**: carry layout, content, and page-specific behavior
   (`references/page-behavior.md`, "A page script"). Plain forms or quizzes record nothing
   for you or the user unless wrapped in a widget such as `lf-playground`.
 
-Reach for a fitting widget first; when none fits the design, write plain HTML rather than
-bending a widget.
+Reach for a fitting widget first. Where you would have to work around what one does, such
+as by rebuilding part of it or explaining it on the page, write that part yourself
+instead: a small widget where it records an answer, follows live data, or is something
+the user will want again, and plain HTML otherwise. When you hand over a page with a
+widget you wrote, offer to save it in a package of the user's own, so that their later
+pages can use it.
 
 ### A conversation the user can rely on
 

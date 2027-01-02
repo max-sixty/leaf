@@ -246,7 +246,8 @@ function readingBounds(region: ReadingRegion | null | undefined) {
 
 // Less than the height of a line of words.
 const PROBE = 8;
-// How much of each column is asked before the next: a few lines of words.
+// How much of each column is asked first, before the next: a few lines of words. Each
+// strip after it is twice as tall, since blank space is asked at longer steps.
 const STRIP = 8 * PROBE;
 // The page's elements a box of the window shows, asked down a few columns of it, so words
 // in a narrow box between two of them can go unfound.
@@ -366,16 +367,24 @@ function* linesDown(
   }
   const isAbove = (a: Line, b: Line) => a.box.bottom + a.box.height <= b.box.top;
   let nearest: (Line & { rank: number }) | undefined;
-  let bottom = column.bottom;
+  // How far down a column can still find the line to read: a later one than the nearest's
+  // only above it, and an earlier one until a line past it.
+  const foot = (rank: number, { box, rank: found }: Line & { rank: number }) =>
+    Math.min(column.bottom, rank > found ? box.top : box.bottom + box.height);
   // A block asked in one strip, such as a log of thousands of lines, is not asked again.
   const asked = column.xs.map((x) => ({ x, known: new Set<Element>() }));
-  for (let top = edge; top < bottom; top += STRIP)
+  for (
+    let top = edge, strip = STRIP;
+    top < (nearest ? foot(-1, nearest) : column.bottom);
+    top += strip, strip *= 2
+  )
     for (const [rank, { x, known }] of asked.entries()) {
       if (rank === nearest?.rank) continue;
+      const bottom = nearest ? foot(rank, nearest) : column.bottom;
       const [first]: Iterable<Line> = down(
         x,
         top,
-        Math.min(top + STRIP, bottom),
+        Math.min(top + strip, bottom),
         known,
       );
       if (!first) continue;
@@ -385,7 +394,6 @@ function* linesDown(
       )
         continue;
       nearest = { ...first, rank };
-      bottom = Math.min(column.bottom, first.box.bottom + first.box.height);
     }
   if (!nearest) return;
   const { rank, block } = nearest;

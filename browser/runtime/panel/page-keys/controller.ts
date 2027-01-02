@@ -42,7 +42,7 @@ import { handKey } from "../../base/field-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
-import { pageSelection } from "../../annotations/composing/capture.js";
+import { pageSelection } from "../../readings/passages.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import { leavePressed, pressedUnfocused } from "../../dom/focus.js";

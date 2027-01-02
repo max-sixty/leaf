@@ -1,7 +1,7 @@
 /**
  * Whole-revision browser render reading (`renderPage`, `renderRevision`).
  */
-import { Effect, FileSystem, Path, Predicate } from "effect";
+import { type Duration, Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
 import type { DrawnVisual } from "../records/render-reading-schema";
 import {
@@ -27,7 +27,7 @@ import {
   unserved,
 } from "./page-code";
 import {
-  askedAgain,
+  openChecked,
   evaluateProbe,
   firstLine,
   installWindowErrors,
@@ -217,7 +217,7 @@ export const renderPage = <T = void>(
 
       const startOutcome = yield* Effect.gen(function* () {
         const response = yield* tryPlaywright(() =>
-          page.goto(askedAgain(url), { timeout: servedTimeoutMs }),
+          openChecked(page, url, servedTimeoutMs),
         );
         const refused = unserved(response);
         if (refused !== undefined) return { _tag: "refused" as const, refused };
@@ -436,6 +436,7 @@ export const readDrawnVisuals = (
 
 export interface RenderRevisionOptions {
   readonly servedTimeoutMs?: number | undefined;
+  readonly sweepLimit?: Duration.Duration | undefined;
   readonly desktop?: Viewport | undefined;
   readonly scheme?: "light" | "dark" | undefined;
   readonly pageCode?: Array<RenderFinding> | undefined;
@@ -479,7 +480,13 @@ export const renderRevision = (
           openTags,
         );
         samples.push([desktop.width, initialReading]);
-        const widths = yield* sweep(page, steps, openTags);
+        const { readings: widths, slow } = yield* sweep(
+          page,
+          steps,
+          openTags,
+          options?.sweepLimit,
+        );
+        advice.push(...slow);
         samples.push(...widths);
         advice.push(...shrunkLabelAdvice(widths));
         arrangement.push(...arrangementChanges(widths));

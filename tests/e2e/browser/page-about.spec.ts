@@ -312,16 +312,18 @@ test(
     const loaf = '<h1>Prices</h1><p><b id="rye">A rye loaf</b> is £4.</p>';
     const served = await serve(leafPage("Bakery prices", loaf), { packages: [] });
     await openPage(page, served.url);
-    const press = async (name: string) => {
-      const about = await openAbout(page);
-      await unfoldDiagnostics(about);
-      await about.getByRole("button", { name, exact: true }).click();
-    };
+    const named = (name: string) =>
+      dialogOf(page).getByRole("button", { name, exact: true });
     const frame = page.locator("iframe[data-effect-ui-devtools]");
     const inspector = frame.contentFrame();
 
     expect(loads).toEqual([]);
-    await press("Turn on inspector");
+    // Each press leaves the dialog open, which shows what the next one does.
+    await unfoldDiagnostics(await openAbout(page));
+    await named("Turn on inspector").click();
+    await expect(named("Turn off inspector")).toBeFocused();
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.press("Escape");
     await expect(dialogOf(page)).toHaveCount(0);
     await inspector
       .getByRole("button", { name: "Open the Effect UI inspector" })
@@ -335,8 +337,11 @@ test(
     await expect(field).toBeVisible();
     await page.keyboard.press("Escape");
 
-    await press("Turn off inspector");
+    await unfoldDiagnostics(await openAbout(page));
+    await named("Turn off inspector").click();
+    await expect(named("Turn on inspector")).toBeFocused();
     await expect(frame).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await compose(page, "#rye");
   },
 );

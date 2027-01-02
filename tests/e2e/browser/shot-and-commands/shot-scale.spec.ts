@@ -34,6 +34,10 @@ async function drawAtActualSize(shot: Locator): Promise<void> {
   await imageOptions(shot).click();
   await shot.getByRole("radio", { name: "100%", exact: true }).click();
   await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
+  // A pick leaves the options open.
+  await expect(actualSize(shot)).toBeVisible();
+  await shot.page().keyboard.press("Escape");
+  await expect(actualSize(shot)).toBeHidden();
 }
 
 function expectInside(box: Box, room: Box): void {
@@ -449,6 +453,7 @@ test("a shot fits both wide captures and keeps actual size across views", async 
   }
   await imageOptions(shot).click();
   await fit.click();
+  await page.keyboard.press("Escape");
   for (const name of ["Slider", "Pixels"] as const) {
     await view(shot, name).click();
     await expect(shot).toHaveAttribute("data-lf-shot-mode", name.toLowerCase());

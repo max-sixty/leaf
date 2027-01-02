@@ -236,9 +236,13 @@ import {
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
-import { declaredWords, unitOf } from "../state/registry-contract.js";
+import { declaredWords, draftVerb, unitOf } from "../state/registry-contract.js";
 import { stateCoordinate } from "../state/projection/model.js";
-import { standingActs, widgetStateWith } from "../state/widget-reading.js";
+import {
+  descriptorsAtom,
+  standingActs,
+  widgetStateWith,
+} from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { readWork } from "./work/place.js";
@@ -495,7 +499,8 @@ const actionWrote = (get: AtomRead, event: UndoEvent) => {
   const { kind, widget, verb, detail, meaning } = event;
   if (kind !== "action" || !widget || !verb || typeof detail !== "object") return null;
   const sent = gestureOf(get, event)?.wrote;
-  const ctx = sent?.ctx ?? widgetDraft(widget, verb, unitIn(event));
+  const field = draftVerb(get(descriptorsAtom).get(widget)?.declaration, verb);
+  const ctx = sent?.ctx ?? widgetDraft(widget, field, unitIn(event));
   return { ctx, sent, wrote: declaredWords({ detail, meaning }), widget, verb };
 };
 const wordsBox = (get: AtomRead, event: UndoEvent) => {

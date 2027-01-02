@@ -6,6 +6,7 @@ import {
   center,
   dispatchPaste,
   openThreads,
+  reviseSource,
   storedDraftText,
   textField,
   undo,
@@ -28,6 +29,7 @@ import {
   select,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
   wordPoint,
 } from "../harness/waits.ts";
@@ -463,7 +465,40 @@ test("Done takes along the words left in the field", async ({ page, serve }) => 
   await roundTrip(page);
   await expect(own).toHaveCount(0);
   await expect(field).toHaveJSProperty("value", "Oil the gate");
-  expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
+  expect(await storedDraftText(page, "widget:choose:jobs")).toBe("Oil the gate");
+});
+
+test("words half typed stay in the field as the question comes to take several, and back", async ({
+  page,
+  serve,
+}) => {
+  const question = (attrs: string) =>
+    leafPage(
+      "jobs",
+      `<h1 id="t">Jobs</h1><lf-group id="g"><h2>What is the far bed for?</h2><lf-options id="bed"${attrs}>${cards("bed")}</lf-options></lf-group>`,
+    );
+  const served = await serve(question(""));
+  await openPage(page, served.baseUrl);
+  const { field, own } = optGroup(page, "bed");
+  await field.click();
+  await page.keyboard.type("Half ");
+  await reviseSource(served, question(" multiple"));
+  await waitForRevision(page, 2);
+  await page.keyboard.type("potatoes, ");
+  await reviseSource(served, question(""));
+  await waitForRevision(page, 3);
+  await page.keyboard.type("half beans");
+  await expect(field).toHaveJSProperty("value", "Half potatoes, half beans");
+  await reviseSource(served, question(" multiple"));
+  await waitForRevision(page, 4);
+  await sending(page, "the user's own words", () => page.keyboard.press("Enter"));
+  await expect(own).toContainText("Half potatoes, half beans");
+
+  // Undo gives them back to the field, whichever way the question takes answers by then.
+  await undo(page);
+  await roundTrip(page);
+  await expect(own).toHaveCount(0);
+  await expect(field).toHaveJSProperty("value", "Half potatoes, half beans");
 });
 
 test(
@@ -699,7 +734,7 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
     await expect(own).toHaveCount(1);
     await expect(own).toContainText(words);
     await expect(field).toHaveJSProperty("value", "");
-    expect(await storedDraftText(page, "widget:mark:jobs")).toBe(words);
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
 
     const { attempt } = first.request().postDataJSON() as { attempt?: unknown };
     const refused = page.waitForResponse((res) => res.url().includes("/api/event"));
@@ -711,7 +746,7 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
 
     await expect(own).toHaveCount(0);
     await expect(field).toHaveJSProperty("value", words);
-    expect(await storedDraftText(page, "widget:mark:jobs")).toBe(words);
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
     const jobEvents = (await served.readEvents()).filter(
       (e) => e.kind === "action" && e["widget"] === "jobs",
     );
@@ -736,7 +771,7 @@ test("a pick made while words are in flight stands beside them", async ({
     await held.release();
     await roundTrip(page);
     await expect(field).toHaveJSProperty("value", "");
-    expect(await storedDraftText(page, "widget:mark:jobs")).toBeNull();
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
     await expect(own).toHaveCount(1);
     expect((await answers(served, "jobs")).at(-1)).toEqual({
       value: ["job-heater"],

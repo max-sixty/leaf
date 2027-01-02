@@ -33,6 +33,23 @@ export const unitOf = (
     ? (detail as Readonly<Record<string, string>> | undefined)?.[verb.unit]
     : undefined;
 
+/** The verb whose draft holds the words an act of `verb` sends. A widget's verbs that take
+ *  `words` share the field its question is answered in, so a revision that has it record
+ *  by another of them leaves the user's half-typed words there. */
+export const draftVerb = (
+  declaration:
+    | {
+        readonly question?: string;
+        readonly verbs?: Readonly<Record<string, { readonly words?: boolean }>>;
+      }
+    | null
+    | undefined,
+  verb: string,
+) => {
+  const { question, verbs } = declaration ?? {};
+  return question && verbs?.[verb]?.words && verbs[question]?.words ? question : verb;
+};
+
 export function sameStateDefinition(recorded: unknown, current: unknown): boolean {
   if (recorded === current) return true;
   if (

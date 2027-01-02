@@ -3,7 +3,7 @@
 import { actionForWidget } from "../../state/pending/model.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import { Effect, Layer, type Atom } from "/vendor/effect-ui.js";
-import { unitOf } from "../../state/registry-contract.js";
+import { draftVerb, unitOf } from "../../state/registry-contract.js";
 import type { DraftPayload } from "../drafts.js";
 import type { Command, Event, PendingCommand } from "../../../types/domain.js";
 import type {
@@ -124,7 +124,11 @@ export const makeCommandDispatch = Effect.gen(function* () {
     const shown = standingActs(readAtom, descriptor.id, unit).flatMap(wordsIn);
     const returned = said.filter((words) => !shown.includes(words));
     if (returned.length) {
-      const field = widgetDraft(descriptor.id, command.verb, unit);
+      const field = widgetDraft(
+        descriptor.id,
+        draftVerb(descriptor.declaration, command.verb),
+        unit,
+      );
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }

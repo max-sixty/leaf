@@ -95,12 +95,6 @@ const SELECTED = "selected";
 const KEPT = "to confirm";
 const ELSE = "Something else";
 
-/** The verb a pick records: the answer itself, or where the group takes several, a mark
- *  that waits for Done to send it. Both record `selected`, so a mark reads as a pick does
- *  and a revision takes a dropped option out of either. */
-const pickVerb = ({ multiple }: { multiple: boolean }) =>
-  multiple ? "mark" : "choose";
-
 const { props: optionsProps, RecordAction } = widgetContract<LfOptions>();
 const OptionsProps = Schema.Struct(optionsProps);
 type OptionsProps = typeof OptionsProps.Type;
@@ -415,11 +409,9 @@ const reachField = () => [
  *  question taking several stays open until Done, so its field keeps the user. */
 const standOnQuestion = () => [Focus.make({ ref: OptionsRoot, cause: "return" })];
 
-/** The draft key of a group for words of the user's own, which its picks' verb records. */
-const fieldOf = (config: GroupConfig) => ({
-  id: config.id,
-  verb: pickVerb(config),
-});
+/** The draft key of a group for words of the user's own, under its question's verb whether
+ *  or not it takes several, since a revision may change that while the user types. */
+const fieldOf = ({ id }: GroupConfig) => ({ id, verb: "choose" as const });
 const unsentFrom = (
   kept: { readonly text: string; readonly attempt?: string | undefined } | null,
 ) => ({
@@ -874,7 +866,7 @@ export const Options = Html.component({
                       key: "field",
                       props: {
                         widget: groupId,
-                        verb: pickVerb(config),
+                        verb: fieldOf(config).verb,
                         name: "answer",
                         label: ELSE,
                         hint: `${ELSE}…`,

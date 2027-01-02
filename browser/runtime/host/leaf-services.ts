@@ -39,7 +39,7 @@ import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
-import { unitOf } from "../state/registry-contract.js";
+import { draftVerb, unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
@@ -603,12 +603,13 @@ export const leafServicesLayer = (
             const verb = registry[identity.tag]?.verbs?.[action.verb];
             // Words that begin a new unit, as a launch's do, were written before it had a
             // name, so they stand in the verb's own draft.
-            const own = widgetDraft(identity.id, action.verb);
+            const field = draftVerb(registry[identity.tag], action.verb);
+            const own = widgetDraft(identity.id, field);
             const holding = (draft: string, generation = attempt) =>
               loadDraft(draft)?.attempt === generation;
             const ctx = holding(own)
               ? own
-              : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
+              : widgetDraft(identity.id, field, unitOf(verb, action.detail));
             const sent = holding(ctx) ? actionAttempt(ctx) : attempt;
             const send = () => {
               const { text = "", payload } = loadDraft(ctx) ?? {};

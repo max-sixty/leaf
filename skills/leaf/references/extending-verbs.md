@@ -24,7 +24,7 @@ result, such as with `leaf data set`. Leaf saves any other press and gives you t
 with your next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
 presses. To clear one, record `{ value: null }`, also before a pick after Done. Where the
-verb has an `attribute` record, another page, such as Fleet, can offer each member by its
+verb has an `attribute` record, another page can offer each member by its
 name, and a press there records it without running your code. An element whose answer can
 be several takes `multiple`, which stops that.
 

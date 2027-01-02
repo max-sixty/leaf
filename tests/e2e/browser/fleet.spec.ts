@@ -288,6 +288,13 @@ test.describe("the sidebar's line of controls", () => {
         await expect(count).toBeInViewport({ ratio: 1 });
         await expectOneLine(head);
 
+        // A tap just after another beside it would reach the browser as one double tap.
+        await head.getByRole("button", { name: "New session" }).tap();
+        const dialog = page.getByRole("dialog", { name: "New session" });
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+
         await find.tap();
         await expect(field).toBeFocused();
         await expectOneLine(head);
@@ -295,8 +302,6 @@ test.describe("the sidebar's line of controls", () => {
         await expect(rows).toHaveCount(1);
         await find.tap();
         await expect(rows).toHaveCount(12);
-        await head.getByRole("button", { name: "New session" }).tap();
-        await expect(page.getByRole("dialog", { name: "New session" })).toBeVisible();
       },
     );
   });

@@ -229,6 +229,7 @@ if (inSample) {
     // arriving until it has.
     if (upgraded && !arriving && pagePresented()) {
       arriving = true;
+      stamps.disconnect();
       void whenArrived().then(() => {
         measure();
         sendToHost({ type: "arrived" });
@@ -250,11 +251,9 @@ if (inSample) {
     });
     inspect();
   };
-  const observer = new MutationObserver(inspect);
-  observer.observe(document, {
-    childList: true,
+  const stamps = new MutationObserver(inspect);
+  stamps.observe(document, {
     subtree: true,
-    attributes: true,
     attributeFilter: ["data-lf-upgraded", "data-lf-presented"],
   });
   inspect();

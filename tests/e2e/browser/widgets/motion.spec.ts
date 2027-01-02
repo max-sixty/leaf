@@ -365,7 +365,7 @@ test("playing a study in a form leaves the form's answer alone", async ({
 
   const time = timeSlider(page);
   await time.press("End");
-  await page.getByLabel("Crisp").check();
+  await page.getByLabel("Crisp", { exact: true }).check();
   await sending(page, "the answer", () =>
     page.getByRole("button", { name: "Use it" }).click(),
   );
@@ -386,7 +386,7 @@ test("playing a study in a form leaves the form's answer alone", async ({
   await expect(page.getByLabel("Calm", { exact: true })).toBeChecked();
   await expect(time).toHaveValue("999");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(page.getByLabel("Crisp")).toBeChecked();
+  await expect(page.getByLabel("Crisp", { exact: true })).toBeChecked();
 });
 
 test(

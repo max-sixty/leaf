@@ -22,10 +22,10 @@
  * (`wrote`). Of words kept from an earlier one, a press away saves those in the window
  * where the draft hasn't changed since they were typed, by the agent or another window,
  * and Escape those that clash with no such change (`joined`). Otherwise, and after a
- * refused save, a press away leaves the editor open and Escape closes it, where Leaf says
- * that the words are kept. Words an undo took back wait for Resume writing, and Edit opens
- * on what the draft shows; once resumed they are kept words too, so Escape or a press away
- * saves them again, which ⌘Z takes back. Saving changed
+ * refused save, a press away leaves the editor open and Escape closes it, keeping the
+ * words for Edit and Resume writing. Words an undo took back wait for Resume writing, and
+ * Edit opens on what the draft shows; once resumed they are kept words too, so Escape or a
+ * press away saves them again, which ⌘Z takes back. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). ⌘Z takes a discard back (records/undo.js). An

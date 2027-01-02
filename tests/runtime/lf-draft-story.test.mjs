@@ -1704,9 +1704,6 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   assert.equal(keptApp.editorEl("email"), null);
   assert.equal(keptApp.bodyEl("email").textContent?.trim(), "Open Monday at nine.");
   assert.deepEqual(keptApp.actionValues(), []);
-  const kept = readAtom(noticeReadingAtom);
-  assert.equal(wordsText(kept.message), "Draft kept");
-  assert.equal(kept.press?.action, RESUME_WRITING.action);
   await keptApp.resume();
   assert.equal(keptApp.editorEl("email")?.value, "Open Tuesday, and");
   await keptApp.appendText("email", " Friday.");
@@ -1723,7 +1720,7 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   assert.equal(mergeApp.editorEl("email"), null);
   assert.deepEqual(mergeApp.actionValues(), ["Hello Ana,\n\nOpen Tuesday."]);
 
-  // With nothing to save, Escape only closes, as its key says, and says nothing.
+  // With nothing to save, Escape only closes, as its key says.
   const escapeRows = () =>
     scopesNamed(readAtom, mergeApp.draftEl("email").dataset.lfKeyScope.split(" "))
       .flatMap(({ rows }) => rows)
@@ -1737,7 +1734,6 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   await mergeApp.pressEscape("email");
   assert.equal(mergeApp.editorEl("email"), null);
   assert.equal(mergeApp.actionValues().length, 1);
-  assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
 
   // A refused save's error goes on saying why where Escape closes over its words.
   await mergeApp.openEdit("email");
@@ -1749,13 +1745,12 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   await mergeApp.pressEscape("email");
   assert.equal(mergeApp.editorEl("email"), null);
   assert.match(wordsText(readAtom(errorsAtom)[0].message), /refused/);
-  assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
   await mergeApp.resume();
   await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
   await mergeApp.pressEscape("email");
 
-  // Nor does it say so where the user put kept words back as they were and the agent has since rewritten
-  // them.
+  // Nothing is kept where the user put the words back as they were, though the agent has
+  // since rewritten them.
   await mergeApp.openEdit("email");
   await mergeApp.write("email", "Hello Ana,");
   await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
@@ -1763,7 +1758,7 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   await mergeApp.pressEscape("email");
   assert.equal(mergeApp.editorEl("email"), null);
   assert.equal(mergeApp.actionValues().length, 1);
-  assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
+  assert.equal(readAtom(LeafDraft.family({ id: "email", verb: "edit" })), null);
 
   // 2. Press-away saves undone words Resume writing brought back; double-undo keeps offering RESUME_WRITING; Resume focuses caret at end so typing appends.
   const resApp = await mountDraftApp(t, { email: "Open Monday." });

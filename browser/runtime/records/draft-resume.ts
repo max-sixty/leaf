@@ -17,14 +17,13 @@ import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn, type TypedWords } from "./form-preservation.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { PageModes } from "../dom/page-modes.js";
-import { errorOver, Errors } from "../transport/errors.js";
+import { Errors } from "../transport/errors.js";
 import {
   Notifications,
   type NotificationsService,
 } from "../transport/notifications.js";
 import {
   PAGE_DRAFT,
-  activeDraft,
   atEnd,
   clearDraft,
   draftHoldsWork,
@@ -49,10 +48,8 @@ import {
   findDraftHost,
   firstEditorForContext,
   hasEditorsForContext,
-  leftDraftsAtom,
 } from "./draft-editors.js";
 import { giveBackWords } from "./draft-delivery.js";
-import { registered } from "../lib/effect-helpers.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-readiness.js";
 import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
@@ -301,23 +298,6 @@ export const makeWritingResume = Effect.gen(function* () {
   return { resumeDraft, showDraft };
 });
 
-// Words a widget's closed field leaves unsent are kept, which the user hears unless an
-// error about them stands, which says it with why they weren't sent.
-const draftLeftLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const notifications = yield* Notifications;
-    const read: AtomRead = (atom) => registry.get(atom);
-    yield* registered(() =>
-      registry.subscribe(leftDraftsAtom, (left) => {
-        for (const ctx of left)
-          if (activeDraft(read, ctx) && !errorOver(read, ctx))
-            noticeDraftKept(ctx, notifications);
-      }),
-    );
-  }),
-);
-
 export const writingResumeLayer = ResumeWriting.toLayer(
   Effect.gen(function* () {
     const modes = yield* PageModes;
@@ -329,7 +309,4 @@ export const writingResumeLayer = ResumeWriting.toLayer(
         if (place) void resumeDraft(place.context);
       });
   }),
-).pipe(
-  Layer.merge(draftLeftLayer),
-  Layer.provideMerge(Layer.effect(WritingResume, makeWritingResume)),
-);
+).pipe(Layer.provideMerge(Layer.effect(WritingResume, makeWritingResume)));

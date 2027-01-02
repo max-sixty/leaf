@@ -19,7 +19,6 @@ import { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../base/ids.js";
 import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import {
-  createStateAtom,
   followKeys,
   invalidate,
   invalidateKeys,
@@ -121,25 +120,11 @@ const boxesMoved = invalidation();
 const editorsChanged = invalidation();
 const fieldSizes = sizeObserver(() => invalidate(boxesMoved));
 let registering: number | null = null;
-// The drafts whose fields have gone since the last render.
-const gone = new Set<string>();
-const leftDrafts = createStateAtom<readonly string[]>([]);
-/** The drafts left at the last render in which a field went: no field shows them, and the
- *  place Resume writing opens one at still stands, as where a widget's editor closes. */
-export const leftDraftsAtom = leftDrafts.atom;
 const editorsMoved = () => {
   invalidate(editorsChanged);
   registering ??= nextRender(() => {
     registering = null;
     invalidate(boxesMoved);
-    if (!gone.size) return;
-    leftDrafts.set(
-      [...gone].filter(
-        (ctx) =>
-          !shownIn(ctx) && [...editorsForContext(ctx)].some(({ resume }) => resume),
-      ),
-    );
-    gone.clear();
   });
 };
 document.addEventListener("toggle", () => invalidate(boxesMoved), true);
@@ -159,7 +144,6 @@ function removeEditor(editor: DraftEditor) {
   draftEditors.delete(editor);
   takeFrom(editorsByContext, editor.ctx, editor);
   if (editor.input) {
-    gone.add(editor.ctx);
     takeFrom(editorsByField, editor.input, editor);
     if (!editorsByField.has(editor.input)) fieldSizes.unobserve(editor.input);
     invalidateKeys([editor.input]);

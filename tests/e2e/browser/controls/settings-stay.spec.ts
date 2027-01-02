@@ -4,7 +4,7 @@
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, rendered, scrollSettled } from "../../harness/waits.ts";
+import { openPage, rendered, resized, scrollSettled } from "../../harness/waits.ts";
 
 // The page's own code scrolls here, which the shift watch reads as Leaf's.
 test.use({ watchShifts: false });
@@ -305,5 +305,60 @@ test(
         await scrollSettled(page);
         expect(await topOf(long)).toBe(top);
       });
+  },
+);
+
+test(
+  "Tab leaves a rail's setting whole above the buttons and their fade",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const option = (name: string) =>
+      `<fieldset><legend>${name}</legend><label id="${name}"><input type="radio" name="${name}" value="a" checked> A</label><label><input type="radio" name="${name}" value="b"> B</label></fieldset>`;
+    const served = await serve(
+      leafPage(
+        "rail",
+        `<h1>Rail</h1><lf-playground id="rail" label="Which?" controls="rail" data-width="available">
+<form><fieldset>${["one", "two", "three", "four", "five"].map(option).join("")}</fieldset>
+<footer><button>Use this</button></footer></form>
+<div id="preview">The preview.</div></lf-playground>`,
+        { head: "<style>#rail label { block-size: 90px }</style>" },
+      ),
+      { packages: ["playground"] },
+    );
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openPage(page, served.url);
+    const form = page.locator("#rail > form");
+    const input = page.locator("#three input");
+    // The fade ends where the buttons start, so heights a few pixels apart put the
+    // setting's foot clear of it, in it and under the buttons.
+    const clear: boolean[] = [];
+    for (let height = 560; height <= 680; height += 4) {
+      await resized(page, 1280, height);
+      await page.locator("#two input").focus();
+      await form.evaluate((box) => {
+        box.scrollTop = 0;
+      });
+      await rendered(page);
+      const reading = () =>
+        form.evaluate((box) => {
+          const foot = box.querySelector("footer")!;
+          const fade = box.hasAttribute("data-lf-more-below")
+            ? parseFloat(getComputedStyle(foot, "::before").height)
+            : 0;
+          const setting = box.querySelector("#three")!.getBoundingClientRect();
+          return foot.getBoundingClientRect().top - fade - setting.bottom;
+        });
+      clear.push((await reading()) >= 0);
+      // The setting before it has an ⓘ beside each option, a stop of its own.
+      for (let stops = 0; stops < 4; stops += 1) {
+        await page.keyboard.press("Tab");
+        if (await input.evaluate((at) => at === document.activeElement)) break;
+      }
+      await expect(input).toBeFocused();
+      await rendered(page);
+      await scrollSettled(page);
+      expect(await reading(), `at ${height}px`).toBeGreaterThanOrEqual(-0.5);
+    }
+    expect(new Set(clear).size, "no height covered the setting, or all did").toBe(2);
   },
 );

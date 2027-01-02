@@ -148,6 +148,7 @@ import { SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.j
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
+import type { RowAnswers } from "./margin-placement.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { ClipCache } from "../../dom/geometry.js";
@@ -190,8 +191,7 @@ type RowOptions = {
   fold: Fold;
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
-  // Whether the row holds a question's answers, or the Undo of one (`inSeatingOrder`).
-  answers: boolean;
+  answers: RowAnswers;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -226,7 +226,7 @@ type PlacedRow = {
   key: HTMLElement;
   rect: Box;
   held: boolean;
-  answers: boolean;
+  answers: RowAnswers;
   came: number | undefined;
   pushed: number | undefined;
   read: ShownRead;

@@ -32,9 +32,12 @@ export type SeatSet = {
    *  line first. Absent where the target is no run of words in a block. */
   aside?: readonly Box[] | undefined;
 };
+/** Whether a row holds a question's answers the user has yet to choose between, or what
+ *  a settled one leaves, as a decided change's Undo; null where it holds neither. */
+export type RowAnswers = "waiting" | "settled" | null;
 export type Row = {
   rect: Box;
-  answers?: boolean;
+  answers?: RowAnswers;
   came?: number | undefined;
   held?: boolean | Box | null;
   pushed?: number | undefined;
@@ -187,15 +190,22 @@ export function arrivals<K>(
 // the rows whose press answers a question (`answers`), as a suggestion's Accept and
 // Reject do, from the top whenever each came: one pushed down beside another change is
 // pressed for that change, while a comment's marker pushed down still opens on the words
-// it quotes. Then the rest by the pass each came at, the earliest first (`came`), so a
+// it quotes. Then what settled ones leave, the one the user holds first. A decided
+// change's Undo is held as soon as it is pressed for, and its words may have gone, which
+// brings the next change up level with it, so holding it doesn't put it before a pair
+// still waiting. Then the rest by the pass each came at, the earliest first (`came`), so a
 // row that has just come takes the room those already there leave rather than moving
 // them. Then from the top, which is how rows that came together, as a page's do at load,
 // take their places.
+const seatingRank = ({ held, answers }: Row) => {
+  if (answers === "settled") return held ? 2 : 3;
+  if (held) return 0;
+  return answers ? 1 : 4;
+};
 export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
   [...rows].sort(
     (a, b) =>
-      Number(Boolean(b.held)) - Number(Boolean(a.held)) ||
-      Number(Boolean(b.answers)) - Number(Boolean(a.answers)) ||
+      seatingRank(a) - seatingRank(b) ||
       (a.answers ? 0 : (a.came ?? 0) - (b.came ?? 0)) ||
       a.rect.top - b.rect.top,
   );
@@ -417,7 +427,8 @@ export function candidatesBy(
 //
 // A held pin keeps the rect it holds: unfolding its options widens it, and a seat taken
 // again at that width could move the control the user is pressing. It is seated first,
-// so no other pin takes its room. A held seat that no longer fits the current bounds is
+// so no other pin takes its room, but for a decided change's Undo, which is seated again
+// where a pair still waiting has taken it (`inSeatingOrder`). A held seat that no longer fits the current bounds is
 // seated again, so narrowing a window keeps its controls reachable.
 //
 // A pin that finds no clear seat for its resting face stands folded where it can fold:
@@ -493,7 +504,7 @@ export function placeRow(
       ? pin.held.right - (posture.seats.home.right - posture.seats.home.left)
       : pin.held.left,
   };
-  let rect = held && inside(held, posture.bounds) ? held : null;
+  let rect = held && inside(held, posture.bounds) && !occupied.hit(held) ? held : null;
   const avoiding = blocking(pin.cover);
   const pressed = blocking(pin.controls);
   const cornerHit = (seats: SeatSet) =>
@@ -691,13 +702,13 @@ function leastCovering(
   return best;
 }
 
-// `seat` moved past each box `blocked` finds it overlapping, `left` or `down`, or null
-// once it passes `limit`: the left edge it may not cross, or the bottom it may not.
-function slid(
+// `seat` moved past each box `blocked` finds it overlapping, `left`, `right` or `down`,
+// or null once it passes `limit`: the edge on that side it may not cross.
+export function slid(
   seat: Box,
   blocked: Blocked,
   gap: number,
-  way: "left" | "down",
+  way: "left" | "right" | "down",
   limit: number,
 ) {
   let rect = seat;
@@ -707,8 +718,15 @@ function slid(
     rect =
       way === "left"
         ? { ...rect, left: hit.left - gap - width, right: hit.left - gap }
-        : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
-    if (way === "left" ? rect.left < limit : rect.bottom > limit) return null;
+        : way === "right"
+          ? { ...rect, left: hit.right + gap, right: hit.right + gap + width }
+          : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
+    if (
+      way === "left"
+        ? rect.left < limit
+        : (way === "right" ? rect.right : rect.bottom) > limit
+    )
+      return null;
   }
   return rect;
 }

@@ -161,7 +161,7 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   ).not.toHaveAttribute("data-lf-detached", "");
 });
 
-test("overlay and widget imports start without waiting on earlier boot fetches", async ({
+test("the overlay and a page's widgets load without waiting on each other or the registry", async ({
   page,
   serve,
 }) => {
@@ -184,12 +184,12 @@ test("overlay and widget imports start without waiting on earlier boot fetches",
   });
   await holdRoutes(page, "**/annotation-overlay/index.js", async (overlayHeld) => {
     await holdRoutes(page, "**/registry.json", async (registryHeld) => {
-      await page.goto(served.url, { waitUntil: "domcontentloaded" });
+      await page.goto(served.url, { waitUntil: "commit" });
       await registryHeld;
       await overlayAsked.promise;
+      await widgetAsked.promise;
     });
     await overlayHeld;
-    await widgetAsked.promise;
   });
   await waitUntilReady(page);
   await expect(page.locator("#c .lf-code-line")).toHaveCount(1);
@@ -237,6 +237,7 @@ test("a page loads only the widget modules its markup uses, and loads a reply's 
         '<lf-option id="store-redis" label="Redis"><strong>Redis</strong></lf-option>' +
         '<lf-option id="store-cookie" label="A signed cookie"><strong>A signed cookie</strong>' +
         "</lf-option></lf-options></lf-group>",
+      "--question",
     ],
     isolatedSession.env,
   );
@@ -524,7 +525,7 @@ test("the public widget api can load before boot registers page keys", async ({
     bootBody = await (await route.fetch()).text();
     await route.fulfill({
       contentType: "text/javascript",
-      body: "import './runtime/leaf.js';\nwindow.apiImportedBeforeBoot = true;\nawait import('./leaf-boot.js');",
+      body: "import './runtime/leaf.js';\nwindow.apiImportedBeforeBoot = true;\nexport const { boot } = await import('./leaf-boot.js');",
     });
   });
   await context.route("**/leaf-boot.js", async (route) => {

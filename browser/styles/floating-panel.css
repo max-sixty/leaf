@@ -52,10 +52,14 @@
     --lf-fp-gutter: 24px;
     --lf-fp-width: min(
       var(--lf-fp-max),
-      calc(100% - var(--lf-fp-gutter) - var(--lf-safe-left) - var(--lf-safe-right))
+      calc(
+        100% - var(--lf-fp-gutter) - var(--lf-safe-left) - var(--lf-safe-right)
+      )
     );
     /* How much of the window's top Safari has panned out of view. */
-    --lf-fp-panned: calc(var(--lf-keyboard-height, 0px) - var(--lf-keyboard, 0px));
+    --lf-fp-panned: calc(
+      var(--lf-keyboard-height, 0px) - var(--lf-keyboard, 0px)
+    );
     /* A view is as tall as what it holds, up to this: the window less the row's band
        and a band of the page above the box, so a long thread or list reads in most of
        the window while the page still shows over it. */
@@ -94,7 +98,10 @@
     --lf-fp-left: clamp(
       calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
       anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
-      calc(100% - var(--lf-fp-width) - var(--lf-fp-gutter) / 2 - var(--lf-safe-right))
+      calc(
+        100% - var(--lf-fp-width) - var(--lf-fp-gutter) / 2 -
+          var(--lf-safe-right)
+      )
     );
     font: var(--lf-font-compact);
   }
@@ -131,7 +138,8 @@
       var(--lf-fp-gap) + var(--lf-floating-gap) + var(--lf-landing-room)
     );
     --lf-thread-room: max(
-      100dvh - var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-safe-bottom),
+      100dvh - var(--lf-thread-reach) - var(--lf-fp-clear) -
+        var(--lf-safe-bottom),
       var(--lf-thread-min)
     );
   }
@@ -227,20 +235,23 @@
         &:is([data-lf-seat$="l"], [data-lf-seat="side-left"]):not(
             [data-lf-rest="mark"]:not([data-lf-open])
           ),
-        &:is([data-lf-seat$="l"], [data-lf-seat="side-left"]) > .lf-fp-rest-box {
+        &:is([data-lf-seat$="l"], [data-lf-seat="side-left"])
+          > .lf-fp-rest-box {
           left: 8px;
           right: var(--lf-fp-near);
         }
       }
     }
   }
-  .lf-floating-panel:is([data-lf-seat$="l"], [data-lf-seat="side-left"])[
-      data-lf-rest="mark"
-    ]:not([data-lf-open]) {
+  .lf-floating-panel:is(
+      [data-lf-seat$="l"],
+      [data-lf-seat="side-left"]
+    )[data-lf-rest="mark"]:not([data-lf-open]) {
     --lf-fp-left: calc(var(--lf-floating-gap) + var(--lf-safe-left));
   }
   /* The icon stands on the side it folds to. */
-  .lf-floating-panel:is([data-lf-seat$="l"], [data-lf-seat="side-left"]) .lf-fp-row {
+  .lf-floating-panel:is([data-lf-seat$="l"], [data-lf-seat="side-left"])
+    .lf-fp-row {
     flex-direction: row-reverse;
   }
   .lf-floating-panel[data-lf-seat] {
@@ -359,7 +370,8 @@
       var(--lf-fp-card-headroom),
       max(
         calc(
-          var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
+          var(--lf-fp-view-height) + var(--lf-floating-row) +
+            var(--lf-fp-head-height)
         ),
         80dvh,
         var(--lf-floating-row)
@@ -421,7 +433,10 @@
     align-items: flex-end;
     gap: 2px;
     padding: var(--lf-thread-pad);
-    margin-block-end: min(0px, (var(--lf-fp-room) - var(--lf-floating-row)) / 2);
+    margin-block-end: min(
+      0px,
+      (var(--lf-fp-room) - var(--lf-floating-row)) / 2
+    );
     box-sizing: border-box;
     position: relative;
   }
@@ -451,15 +466,15 @@
      user chose the line here; rejected: a second line above the
      field, which stacked three in the menu's foot. */
   .lf-floating-panel[data-lf-open] .lf-fp-row {
-    background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
-      calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
+    background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top
+      center / calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
   }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
      (`.lf-fp-row:has(leaf-text:state(words-focused))`, (0, 4, 1)) suppress it. */
   .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
-    background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
-      100% 1px no-repeat;
+    background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top
+      center / 100% 1px no-repeat;
   }
   /* The icon is a symbol (controls.css), a line tall, its mark a size up from an
      action's symbol. It stands centered in the room the field leaves at the row's end,
@@ -519,9 +534,12 @@
   /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
      matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints),
      pausing when the document is hidden. Reduced motion collapses the duration via state.css. */
-  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
+  .lf-fp-icon[data-lf-tone="working"]
+    > svg[data-lf-symbol="leaf"]
+    .lf-midrib-glint {
     stroke: currentColor;
-    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
+    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24)
+      infinite;
   }
   :root[data-lf-unshown]
     .lf-fp-icon[data-lf-tone="working"]
@@ -597,7 +615,9 @@
   }
   /* On a right-to-left page the row's icon stands at the panel's left edge, so badges
      wider than the icon run past its right end, into the panel, rather than its left. */
-  .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon:dir(rtl) > .lf-badges {
+  .lf-floating-panel:not([data-lf-rest="mark"])
+    .lf-fp-icon:dir(rtl)
+    > .lf-badges {
     justify-content: flex-start;
   }
   .lf-badges > .lf-fp-error-dot {
@@ -707,7 +727,9 @@
     gap: 0;
   }
   .lf-fp-actions .lf-symbol-action {
-    --lf-symbol-action-face: calc(var(--lf-control-height) - 2 * var(--lf-clear));
+    --lf-symbol-action-face: calc(
+      var(--lf-control-height) - 2 * var(--lf-clear)
+    );
   }
   /* Expanding the panel (panel/panel-state.js, `panelExpanded`): in a thread view,
      Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`),
@@ -810,10 +832,13 @@
     > .lf-fp-field:has(leaf-text:state(words-focused)) {
     border-start-start-radius: 0;
   }
-  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:state(words-focused)) {
+  .lf-fp-row
+    > .lf-fp-field
+    .lf-compose-field:has(> leaf-text:state(words-focused)) {
     --lf-field-ground: var(--lf-card);
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:state(words-focused)) {
+  .lf-floating-panel[data-lf-open]
+    .lf-fp-row:has(leaf-text:state(words-focused)) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just outside the box
@@ -858,7 +883,9 @@
     anchor-name: --lf-fp-field;
   }
   .lf-floating-panel[data-lf-open]:not([data-lf-search])
-    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
+    .lf-fp-row:has(
+      > .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])
+    ) {
     margin-block-start: var(--lf-fp-media-band);
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
@@ -873,7 +900,8 @@
     position-anchor: --lf-fp-row;
     bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
     left: calc(
-      anchor(--lf-fp-panel left) + var(--lf-fp-media-inset) - var(--lf-media-room)
+      anchor(--lf-fp-panel left) + var(--lf-fp-media-inset) -
+        var(--lf-media-room)
     );
     width: max-content;
     max-width: calc(
@@ -901,7 +929,9 @@
       [data-lf-open="thread"],
       [data-lf-search]
     )
-    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
+    .lf-fp-row:has(
+      > .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])
+    ) {
     margin-block: 0 var(--lf-fp-media-band);
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
@@ -917,14 +947,18 @@
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
     .lf-fp-row:has(
-      > .lf-fp-response > .lf-anchored-comment-box > .lf-anchored-comment-box-draft
+      > .lf-fp-response
+        > .lf-anchored-comment-box
+        > .lf-anchored-comment-box-draft
     )
     > .lf-fp-field {
     display: none;
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
     .lf-fp-row:has(
-      > .lf-fp-response > .lf-anchored-comment-box > .lf-anchored-comment-box-draft
+      > .lf-fp-response
+        > .lf-anchored-comment-box
+        > .lf-anchored-comment-box-draft
     )
     > .lf-fp-response {
     display: block;
@@ -950,7 +984,12 @@
       [data-lf-expand-motion="row"],
       [data-lf-expand-motion="open-row"]
     )
-    :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-field .lf-compose-field) {
+    :is(
+      .lf-fp-field,
+      .lf-fp-editors,
+      .lf-fp-box,
+      .lf-fp-field .lf-compose-field
+    ) {
     align-self: stretch;
     min-height: 0;
   }
@@ -967,7 +1006,9 @@
     max-height: none;
   }
   .lf-fp-field .lf-compose-field {
-    --lf-compose-pad-block: calc((var(--lf-control-height) - var(--lf-field-row)) / 2);
+    --lf-compose-pad-block: calc(
+      (var(--lf-control-height) - var(--lf-field-row)) / 2
+    );
     --lf-compose-pad-inline-start: var(--lf-thread-text-inset);
     /* The box round the words, which they stand in by the row's padding at its start,
        ends at the field's own edge. */
@@ -1039,7 +1080,9 @@
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
     :is(
-      .lf-fp-field leaf-text[data-lf-says="status"] .lf-compose-placeholder-words,
+      .lf-fp-field
+        leaf-text[data-lf-says="status"]
+        .lf-compose-placeholder-words,
       .lf-fp-summary > [data-lf-voice]
     ) {
     /* The status rests in the muted ink, which stands where ink at 64% does on the
@@ -1101,7 +1144,8 @@
     gap: calc(var(--lf-stop-pitch) * 0.45);
     padding-inline-end: 0.45em;
     margin-inline-end: 0.55em;
-    border-inline-end: 1px solid color-mix(in srgb, var(--lf-ink) 12%, transparent);
+    border-inline-end: 1px solid
+      color-mix(in srgb, var(--lf-ink) 12%, transparent);
   }
   /* Read-only strips (widget walks and long-walk tracks) pass clicks straight through
      to the comment editor beneath them. */
@@ -1177,7 +1221,8 @@
   .lf-fp-field .lf-stop[data-lf-stop="plain"] {
     --lf-stop-ink: var(--lf-stop-ink-plain);
   }
-  .lf-fp-field .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"])::before {
+  .lf-fp-field
+    .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"])::before {
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--lf-stop-ink);
   }
@@ -1340,7 +1385,10 @@
     .lf-fp-expand {
       display: none;
     }
-    .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
+    .lf-floating-panel:not([data-lf-open])
+      .lf-fp-field
+      .lf-compose-field
+      > leaf-text {
       max-height: calc(0.75 * var(--lf-window-shown));
     }
   }
@@ -1378,11 +1426,15 @@
     .lf-fp-icon > .lf-badges {
       --lf-badge-corner: var(--lf-r-l);
       inset: calc(-1 * (var(--lf-thread-pad) + var(--lf-badge-seat) + 1px))
-        calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px)) auto;
+        calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px))
+        auto;
     }
     /* An error and news together: the dot beside the corner's stands centered on the
        tile's top edge. */
-    .lf-fp-icon > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
+    .lf-fp-icon
+      > .lf-badges
+      > [data-lf-shown]
+      ~ [data-lf-shown]:not(.lf-fp-badge) {
       margin-block-start: calc(-1 * var(--lf-badge-arc));
     }
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
@@ -1399,7 +1451,8 @@
       margin-inline-start: auto;
     }
     .lf-fp-icon::after {
-      inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
+      inset: calc(-1 * var(--lf-thread-pad))
+        calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
@@ -1486,7 +1539,10 @@
      way back, on the words' edge, a thread's facts after it; then the view's presses,
      ending in its Close in the top-right corner. A list, whose name is the tab its foot
      shows, has no head line where only a heading for assistive tech stands. */
-  .lf-fp-head:has(> :not(.lf-fp-name, .lf-quiet), > .lf-fp-name > :not(.lf-quiet)) {
+  .lf-fp-head:has(
+    > :not(.lf-fp-name, .lf-quiet),
+    > .lf-fp-name > :not(.lf-quiet)
+  ) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1545,7 +1601,8 @@
     align-items: center;
     gap: var(--lf-fp-controls-gap);
     min-height: 40px;
-    padding: 3px var(--lf-thread-pad) var(--lf-reach-room) var(--lf-fp-text-edge);
+    padding: 3px var(--lf-thread-pad) var(--lf-reach-room)
+      var(--lf-fp-text-edge);
     box-sizing: border-box;
   }
   /* Under a finger the bars' symbols, and an error's under them, are a press wide and the
@@ -1605,7 +1662,9 @@
      no line. The room a pointer aims at reaches above and below them, as tall as a
      control's. */
   .lf-fp-head .lf-thread-news {
-    --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-target-min)) - 1lh) / 2);
+    --lf-fp-news-reach: calc(
+      (max(var(--lf-fp-press), var(--lf-target-min)) - 1lh) / 2
+    );
     flex: 0 1 auto;
     min-width: 0;
     align-self: auto;
@@ -1667,7 +1726,8 @@
     scrollbar-width: none;
     scroll-padding-inline: var(--lf-focus-ring-room);
     padding: var(--lf-fp-filter-reach) var(--lf-focus-ring-room);
-    margin: calc(-1 * var(--lf-fp-filter-reach)) calc(-1 * var(--lf-focus-ring-room));
+    margin: calc(-1 * var(--lf-fp-filter-reach))
+      calc(-1 * var(--lf-focus-ring-room));
     margin-inline-start: calc(
       -1 * (var(--lf-focus-ring-room) + var(--lf-thread-text-inset))
     );
@@ -1761,7 +1821,8 @@
   /* New reply (answers.js, `look`) stands on the panel's ground at the view's
      foot, pulling past the transcript's horizontal inset to the panel's edges. */
   .lf-fp-view .lf-awaited {
-    margin-inline: calc(-1 * var(--lf-fp-text-edge)) calc(-1 * var(--lf-thread-pad));
+    margin-inline: calc(-1 * var(--lf-fp-text-edge))
+      calc(-1 * var(--lf-thread-pad));
     padding-block: 10px 6px;
   }
   /* A resolved thread recesses only its transcript well between the untouched header
@@ -1779,7 +1840,9 @@
     );
     --lf-surface: var(--lf-settled-ground);
   }
-  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-more-above] {
+  .lf-fp-opened[data-lf-resolved]
+    > .lf-fp-stage
+    > .lf-fp-view[data-lf-more-above] {
     --lf-more-up: transparent 6px, #000 12px;
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
@@ -2109,7 +2172,10 @@
   }
   /* A line standing open reads whole, beside the room an age arriving takes. */
   [data-lf-open] > .lf-row {
-    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] minmax(2.2em, auto);
+    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] minmax(
+        2.2em,
+        auto
+      );
     .lf-fp-work-name {
       max-width: none;
       overflow-wrap: anywhere;
@@ -2396,7 +2462,8 @@
   .lf-floating-panel[data-lf-asks] .lf-fp-summary {
     color: var(--lf-fp-asks);
   }
-  .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks]) .lf-fp-summary {
+  .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
+    .lf-fp-summary {
     color: var(--lf-danger-ink);
   }
 
@@ -2479,7 +2546,9 @@
       --lf-fp-gutter: 20px;
     }
     .lf-floating-panel[data-lf-rest="mark"] {
-      --lf-fp-left: calc(100% - var(--lf-fp-folded) - 16px - var(--lf-safe-right));
+      --lf-fp-left: calc(
+        100% - var(--lf-fp-folded) - 16px - var(--lf-safe-right)
+      );
     }
   }
   @media (pointer: coarse) {
@@ -2583,7 +2652,8 @@
     position-try: most-block-size flip-block;
     justify-self: anchor-center;
     align-self: end;
-    margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
+    margin: var(--lf-floating-gap)
+      calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
       var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left));
     --lf-fp-shelf-room: var(--lf-fp-peek-room);
     width: var(--lf-fp-width);
@@ -2591,8 +2661,8 @@
       max(
           100% - var(--lf-safe-top) - var(--lf-safe-bottom),
           (
-              100dvh - anchor-size(height, var(--lf-fp-folded)) - var(--lf-safe-top) -
-                var(--lf-safe-bottom)
+              100dvh - anchor-size(height, var(--lf-fp-folded)) -
+                var(--lf-safe-top) - var(--lf-safe-bottom)
             ) /
             2
         ) -
@@ -2664,7 +2734,8 @@
         background-position: bottom center;
       }
       .lf-fp-controls {
-        padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
+        padding: var(--lf-reach-room) var(--lf-thread-pad) 3px
+          var(--lf-fp-text-edge);
       }
     }
   }
@@ -2691,7 +2762,8 @@
       ) {
       position-area: none;
       position-try: none;
-      inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom)) var(--lf-fp-left);
+      inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom))
+        var(--lf-fp-left);
       justify-self: auto;
       margin: 0;
       max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
@@ -2701,7 +2773,9 @@
      edited needs for its words and Save. */
   @media (height <= 30rem) {
     @container style(--lf-keyboard) {
-      .lf-floating-panel:has(.lf-msg:is(:focus-within, :active) .lf-msg-editor) {
+      .lf-floating-panel:has(
+        .lf-msg:is(:focus-within, :active) .lf-msg-editor
+      ) {
         --lf-fp-gap: 4px;
         --lf-fp-edit-alone: 1;
       }

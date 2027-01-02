@@ -27,7 +27,11 @@ import {
   placeBox,
   placeHolder,
 } from "../dom/geometry.js";
-import { GO_TO_OPEN, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
+import {
+  GO_TO_OPEN,
+  type KeyRow,
+  type KeyScope,
+} from "../dom/keyboard/key-reading.js";
 import {
   comparable,
   latestOffered,
@@ -56,7 +60,8 @@ import {
 } from "./panel-routes.js";
 
 type Key = readonly [row: KeyRow, run?: () => unknown];
-const runs = (live: boolean) => (live ? "runs" : "unavailable") as KeyRow["does"];
+const runs = (live: boolean) =>
+  (live ? "runs" : "unavailable") as KeyRow["does"];
 
 export const createPanelKeys = Effect.fnUntraced(function* (
   icon: Effect.Success<ReturnType<typeof createIcon>>,
@@ -81,7 +86,10 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       title: string,
       run: () => unknown,
       keyOnly = false,
-    ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
+    ): Key => [
+      { command, title, keys: ["Escape"], does: "runs", keyOnly },
+      run,
+    ];
     const leaving = (run: () => unknown) => () => {
       if (inPanel(read)) blurToReading();
       run();
@@ -89,7 +97,11 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     const top = panel.top(get);
     if (!top)
       return panel.row(get).overFold
-        ? step("panel.popover.close", "close comment field", leaving(panel.collapseRow))
+        ? step(
+            "panel.popover.close",
+            "close comment field",
+            leaving(panel.collapseRow),
+          )
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
@@ -107,13 +119,23 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       return step("panel.search.close", "close search", nav.closeThreadSearch);
     const backToList = nav.listBehind(get) !== null;
     if (panel.trail(get).at(-2)?.view === "menu")
-      return step("panel.menu.back", "back to menu", () => nav.goBack(), backToList);
+      return step(
+        "panel.menu.back",
+        "back to menu",
+        () => nav.goBack(),
+        backToList,
+      );
     // A work-list item standing open folds back to its line before the view goes, where
     // the user is in the panel; from the page, where `q` took them, Escape puts the view
     // away as it always has.
     const item = get(workLists.open);
     const host = panelNodes()?.host;
-    if (item && panel.shows("work-list", get) && host && isLocationWithin(get, host))
+    if (
+      item &&
+      panel.shows("work-list", get) &&
+      host &&
+      isLocationWithin(get, host)
+    )
       return step("panel.item.collapse", "collapse card", () =>
         workLists.foldItem(item),
       );
@@ -151,7 +173,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
         title: shows ? `close ${name}` : name,
         keys: [],
         through: { command: GO_TO_OPEN, binding },
-        does: opens !== "versions" ? "runs" : runs(shows || versionsOffered(get)),
+        does:
+          opens !== "versions" ? "runs" : runs(shows || versionsOffered(get)),
       },
       () => nav.openDoor(opens),
     ];
@@ -180,7 +203,12 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       },
     ];
     return [
-      key(LATEST_VERSION_COMMAND, "open latest", "l", latestOffered(get(versionsAtom))),
+      key(
+        LATEST_VERSION_COMMAND,
+        "open latest",
+        "l",
+        latestOffered(get(versionsAtom)),
+      ),
       key(
         VERSIONS_COMPARE_COMMAND,
         "compare",
@@ -245,7 +273,10 @@ export const createPanelKeys = Effect.fnUntraced(function* (
                 does: "runs",
                 touch: { words: "Move panel" },
               },
-              () => announce(stepSeat((seat) => registry.set(seatPreference, seat))),
+              () =>
+                announce(
+                  stepSeat((seat) => registry.set(seatPreference, seat)),
+                ),
             ] satisfies Key,
           ]
         : []),
@@ -263,12 +294,21 @@ export const createPanelKeys = Effect.fnUntraced(function* (
         rows: page(get).map(([row]) => row),
       },
       ...(step
-        ? [{ scope: "panel", stands: "open", title: null, rows: [step[0]] } as const]
+        ? [
+            {
+              scope: "panel",
+              stands: "open",
+              title: null,
+              rows: [step[0]],
+            } as const,
+          ]
         : []),
     ];
   }).pipe(Atom.withEquality(Equal.equals));
   const press = (command: string) =>
-    [escape(read), ...page(read)].find((key) => key?.[0].command === command)?.[1]?.();
+    [escape(read), ...page(read)].find(
+      (key) => key?.[0].command === command,
+    )?.[1]?.();
 
   // Travel to a place on the page (features/anchor-travel.js, `arrive`) shows it, so the view
   // open above the row gives way where it would stand over any of that place once
@@ -303,7 +343,9 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     const thread = panel.thread();
     const place = thread ? placedThread(read, thread.id)?.place : null;
     const holder = placeHolder(where);
-    return Boolean(place && holder && (holder === place || under(holder, place)));
+    return Boolean(
+      place && holder && (holder === place || under(holder, place)),
+    );
   };
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
@@ -337,7 +379,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
   // place, which would carry the row back over the page between two Tabs.
   const hides = (node: Element) => {
     const landed = landedBox(node);
-    if (!typesText(node)) return !focusInSight() && hiddenByCovers(node, landed);
+    if (!typesText(node))
+      return !focusInSight() && hiddenByCovers(node, landed);
     const holder = placeHolder(node);
     const shown = holder && clippedPlace(node, new Map(), landed);
     return Boolean(shown && covered(shown, holder));
@@ -354,7 +397,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       if (!node || cause === "drop" || underPanel(node)) return;
       if (cause === "return" || (cause === "move" && typesText(node)))
         clearFor({ where: node, focus: node }, landedBox(node));
-      else if (cause === "step" && standsOver(node, landedBox(node))) nav.closePanel();
+      else if (cause === "step" && standsOver(node, landedBox(node)))
+        nav.closePanel();
       giveWay(node);
     });
   return { scopes, press, clearFor, giveWayAt, say: announce };

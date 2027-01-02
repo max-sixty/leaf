@@ -12,16 +12,32 @@ import { chromium } from "playwright";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [out, only] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
-const SWITCHES = { today: "none", beside: "home,tall,edge", move: "move", layout: "room,move,tall,edge" };
+const SWITCHES = {
+  today: "none",
+  beside: "home,tall,edge,line",
+  move: "move,line",
+  layout: "room,move,tall,edge,line",
+};
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const browser = await chromium.launch();
 
 async function live(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `life-${name}-`));
-  const open = spawn("node", [path.join(here, "open.mjs"), "chart", "--out", dir, "--delay", "8"]);
+  const open = spawn("node", [
+    path.join(here, "open.mjs"),
+    "chart",
+    "--out",
+    dir,
+    "--delay",
+    "8",
+  ]);
   while (!fs.existsSync(path.join(dir, "url.txt"))) await sleep(200);
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await context.addInitScript({ path: path.join(here, "../../dev/scripts/person.js") });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
+  await context.addInitScript({
+    path: path.join(here, "../../dev/scripts/person.js"),
+  });
   await context.addInitScript((on) => {
     try {
       localStorage.setItem("lf-candidate", on);
@@ -44,12 +60,20 @@ async function live(name) {
   const to = (id, top) =>
     page.evaluate(
       ([at, y]) =>
-        scrollTo({ top: scrollY + document.getElementById(at).getBoundingClientRect().top - y, behavior: "instant" }),
+        scrollTo({
+          top:
+            scrollY +
+            document.getElementById(at).getBoundingClientRect().top -
+            y,
+          behavior: "instant",
+        }),
       [id, top],
     );
   const away = () => page.mouse.move(2, 400);
-  const answered = (words) => page.getByText(words).first().waitFor({ state: "visible", timeout: 30000 });
-  const scroll = (y) => page.evaluate((top) => scrollTo({ top, behavior: "instant" }), y);
+  const answered = (words) =>
+    page.getByText(words).first().waitFor({ state: "visible", timeout: 30000 });
+  const scroll = (y) =>
+    page.evaluate((top) => scrollTo({ top, behavior: "instant" }), y);
 
   await to("empty-1", 330);
   await shot("01-at-rest-reading");
@@ -89,7 +113,9 @@ async function live(name) {
   await page.mouse.click(...bar);
   await page.keyboard.up("Alt");
   await sleep(500);
-  await page.keyboard.type("Why is Station so often empty outside the morning?");
+  await page.keyboard.type(
+    "Why is Station so often empty outside the morning?",
+  );
   await away();
   await shot("06-comment-on-the-chart");
   await keys("Enter");
@@ -110,7 +136,9 @@ async function live(name) {
   await to("dock-chart", 120);
   await shot("11-long-answer-beside-the-chart");
   await keys("c");
-  await page.keyboard.type("Use 58%, then. The chart puts Quayside, Mill Bridge and Lock Street first.");
+  await page.keyboard.type(
+    "Use 58%, then. The chart puts Quayside, Mill Bridge and Lock Street first.",
+  );
   await shot("12-replying");
   await keys("Enter");
   await sleep(1500);
@@ -154,6 +182,8 @@ async function live(name) {
   console.log(name, "done");
 }
 for (const name of only ? [only] : Object.keys(SWITCHES))
-  await live(name).catch((error) => console.log(name, String(error).slice(0, 400)));
+  await live(name).catch((error) =>
+    console.log(name, String(error).slice(0, 400)),
+  );
 await browser.close();
 process.exit();

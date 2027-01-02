@@ -13,7 +13,11 @@
    Comments' cards on the page stay by their words wherever the panel stands. A phone's
    thread about words on the page keeps the end its subject leaves it (thread-place.ts). */
 import { Atom, Schema } from "/vendor/effect-ui.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  readAtom,
+} from "../base/state-atom.js";
 import { preference } from "../state/storage.js";
 import { playMotion } from "../dom/motion.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -33,7 +37,9 @@ export const SEAT_NAMES: Record<Stands, string> = {
 };
 
 const offered = (name: string) =>
-  (document.documentElement.dataset["lfCandidate"] ?? "").split(" ").includes(name);
+  (document.documentElement.dataset["lfCandidate"] ?? "")
+    .split(" ")
+    .includes(name);
 
 const keptSeat = preference({
   key: "lf-panel-seat",
@@ -52,7 +58,8 @@ export const seatAtom = Atom.make((get): Stands | null =>
         ? "foot"
         : null,
 );
-export const seatAtTop = (get: AtomRead) => get(seatAtom)?.startsWith("t") ?? false;
+export const seatAtTop = (get: AtomRead) =>
+  get(seatAtom)?.startsWith("t") ?? false;
 export const movable = () => offered("move");
 
 /** The next place round the window, and its name. */
@@ -66,13 +73,16 @@ export const seatPreference = keptSeat;
 
 // ---------- the layout's choice ----------
 const TILE = 64;
-const CONTROLS = "a[href], button, input, select, textarea, summary, [role=button]";
+const CONTROLS =
+  "a[href], button, input, select, textarea, summary, [role=button]";
 function readLayout() {
   const root = document.documentElement;
   const { clientWidth: width, clientHeight: height } = root;
   const column = document.querySelector("[data-lf-layout-box].layout-column");
   if (column && width > 640) {
-    layoutSeat.set(getComputedStyle(column).direction === "rtl" ? "side-left" : "side");
+    layoutSeat.set(
+      getComputedStyle(column).direction === "rtl" ? "side-left" : "side",
+    );
     return;
   }
   // A control that scrolls by is passed in reading; one that stands there is pressed.
@@ -130,21 +140,29 @@ export function followDrag(
   if (!offered("move")) return () => {};
   const listening = new AbortController();
   const { signal } = listening;
-  let held: { id: number; x: number; y: number; slop: number; icon: boolean } | null =
-    null;
+  let held: {
+    id: number;
+    x: number;
+    y: number;
+    slop: number;
+    icon: boolean;
+  } | null = null;
   let marks: HTMLElement | null = null;
   const handle = (target: EventTarget | null) => {
     const at = target instanceof Element ? target : null;
     const icon = at?.closest(".lf-fp-icon");
     if (icon) return { icon: true };
-    return at?.closest(HANDLES) && !at.closest(PRESSES) ? { icon: false } : null;
+    return at?.closest(HANDLES) && !at.closest(PRESSES)
+      ? { icon: false }
+      : null;
   };
   // Where the pointer chooses: the window's nearest corner, or the middle of its foot.
   const nearest = (x: number, y: number): Seat => {
     const { clientWidth: w, clientHeight: h } = document.documentElement;
     const top = y < h / 2;
     const folded = host.dataset["lfRest"] === "mark" && !host.dataset["lfOpen"];
-    if (!top && !folded && w > 640 && Math.abs(x - w / 2) < w / 6) return "foot";
+    if (!top && !folded && w > 640 && Math.abs(x - w / 2) < w / 6)
+      return "foot";
     return `${top ? "t" : "b"}${x < w / 2 ? "l" : "r"}`;
   };
   const show = (to: Seat) => {
@@ -160,7 +178,10 @@ export function followDrag(
       document.documentElement.append(marks);
     }
     for (const mark of marks.children)
-      mark.toggleAttribute("data-on", (mark as HTMLElement).dataset["seat"] === to);
+      mark.toggleAttribute(
+        "data-on",
+        (mark as HTMLElement).dataset["seat"] === to,
+      );
   };
   const end = () => {
     held = null;
@@ -172,10 +193,17 @@ export function followDrag(
   host.addEventListener(
     "pointerdown",
     (event) => {
-      const at = event.button === 0 && event.isPrimary ? handle(event.target) : null;
+      const at =
+        event.button === 0 && event.isPrimary ? handle(event.target) : null;
       if (!at) return;
       const slop = event.pointerType === "mouse" ? SLOP.mouse : SLOP.touch;
-      held = { id: event.pointerId, x: event.clientX, y: event.clientY, slop, ...at };
+      held = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        slop,
+        ...at,
+      };
     },
     { signal },
   );
@@ -205,7 +233,10 @@ export function followDrag(
         click.preventDefault();
       };
       addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => removeEventListener("click", swallow, { capture: true }), 0);
+      setTimeout(
+        () => removeEventListener("click", swallow, { capture: true }),
+        0,
+      );
       const from = card.getBoundingClientRect();
       const to = nearest(event.clientX, event.clientY);
       end();
@@ -213,12 +244,20 @@ export function followDrag(
       say(SEAT_NAMES[to]);
       requestAnimationFrame(() => {
         const box = card.getBoundingClientRect();
-        const x = to.endsWith("l") ? from.left - box.left : from.right - box.right;
-        const y = to.startsWith("t") ? from.top - box.top : from.bottom - box.bottom;
-        playMotion(host, [{ translate: `${x}px ${y}px` }, { translate: "0 0" }], {
-          duration: 220,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-        });
+        const x = to.endsWith("l")
+          ? from.left - box.left
+          : from.right - box.right;
+        const y = to.startsWith("t")
+          ? from.top - box.top
+          : from.bottom - box.bottom;
+        playMotion(
+          host,
+          [{ translate: `${x}px ${y}px` }, { translate: "0 0" }],
+          {
+            duration: 220,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          },
+        );
       });
     },
     { signal },
@@ -227,7 +266,8 @@ export function followDrag(
   addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Escape" || host.dataset["lfDragged"] === undefined) return;
+      if (event.key !== "Escape" || host.dataset["lfDragged"] === undefined)
+        return;
       event.stopImmediatePropagation();
       end();
     },

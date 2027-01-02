@@ -296,7 +296,12 @@ import {
   threadOf,
 } from "./panel-routes.js";
 import { listPlace, PanelNav } from "./panel-nav.js";
-import { keptRest, listArrived, PanelStore, type SearchMode } from "./panel-state.js";
+import {
+  keptRest,
+  listArrived,
+  PanelStore,
+  type SearchMode,
+} from "./panel-state.js";
 import { PanelBox } from "./box-motion.js";
 import { makeClearedAtom, makeGestureFollower } from "./icon-gestures.js";
 import { createMenu } from "./menu.js";
@@ -308,7 +313,12 @@ import { createField } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import { PanelAnchor, registerIcon, setIconOpen } from "./icon.js";
-import { followDrag, followLayout, seatAtom, seatPreference } from "./panel-seat.js";
+import {
+  followDrag,
+  followLayout,
+  seatAtom,
+  seatPreference,
+} from "./panel-seat.js";
 import { type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -474,7 +484,9 @@ const panelCore = Effect.gen(function* () {
     } as const;
   }
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
-  const typingElsewhereAtom = Atom.make((get) => get(typingAtom) && !inPanel(get));
+  const typingElsewhereAtom = Atom.make(
+    (get) => get(typingAtom) && !inPanel(get),
+  );
 
   const openCount = (get: AtomRead = read) =>
     listArrived("threads", get)
@@ -483,7 +495,10 @@ const panelCore = Effect.gen(function* () {
   function stageBody(route: PanelRoute, get: AtomRead) {
     switch (route.view) {
       case "errors":
-        return { kind: "errors" as const, props: menu.errors(route.errors, get) };
+        return {
+          kind: "errors" as const,
+          props: menu.errors(route.errors, get),
+        };
       case "versions":
         return { kind: "versions" as const, props: get(versionsAtom) };
       case "menu":
@@ -604,8 +619,10 @@ const panelCore = Effect.gen(function* () {
       if (node && node === pageBox && !pageBox.readOnly) {
         panel.expandRow();
         nav.clearPanelRow();
-      } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
-      if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();
+      } else if (!underPanel(node) && keptRest(read) === "row")
+        panel.doneWriting();
+      if (panel.top(read)?.thread && under(node, boxElement(read)))
+        nav.closePanel();
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
@@ -615,7 +632,8 @@ const panelCore = Effect.gen(function* () {
         (panel.trail(read).length > 0 || panel.row(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panel.trail(read).length > 0 ? nav.closePanel() : panel.collapseRow()),
+      () =>
+        panel.trail(read).length > 0 ? nav.closePanel() : panel.collapseRow(),
       () => nav.viewIsLaunched(panel.top(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
@@ -638,7 +656,8 @@ const panelCore = Effect.gen(function* () {
   function bind(host: HTMLElement) {
     const shell = <N extends HTMLElement = HTMLElement>(selector: string) => {
       const node = host.querySelector<N>(selector);
-      if (!node) throw new Error(`Floating panel template is missing ${selector}`);
+      if (!node)
+        throw new Error(`Floating panel template is missing ${selector}`);
       return node;
     };
     const at: PanelNodes = {
@@ -659,7 +678,8 @@ const panelCore = Effect.gen(function* () {
     // leaves the user where they are, such as in a half-typed reply.
     const keepFocus = (event: MouseEvent) => {
       const pressed = event.target instanceof Node ? event.target : null;
-      if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
+      if (!under(closestAcross(pressed, PRESS_FOCUSES), host))
+        event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     const standing = box.standBox(at);
@@ -708,7 +728,9 @@ const panelCore = Effect.gen(function* () {
       // moves and judges the press in the view the draw shows (box-motion.js), and a card
       // On opened in a draw of a new reading fits (work-lists.js, `fitter`).
       after() {
-        const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
+        const keep = contributionTakesUserFrom(lastPlace().node)
+          ? null
+          : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
         void keep?.(
@@ -767,7 +789,8 @@ const panelCore = Effect.gen(function* () {
       modeSays(read) !== null &&
       modeOwnsExit(panel.search()) &&
       element.closest(".lf-fp-row") !== null &&
-      element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,
+      element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !==
+        null,
     putThreadAway: (list: RecordList | null, from: string | null) => {
       const top = panel.top();
       const route = list && ({ view: list.view } as PanelRoute);
@@ -791,7 +814,9 @@ const panelCore = Effect.gen(function* () {
         panelActs,
         PanelAct.PutAway({
           row: list.row,
-          from: from ? (threadNamed(from, read(threadStateAtom))?.id ?? null) : null,
+          from: from
+            ? (threadNamed(from, read(threadStateAtom))?.id ?? null)
+            : null,
           rowTop: list.rowTop,
           scroll: list.scroll,
           coarse: coarsePointer.matches,
@@ -804,7 +829,8 @@ const panelCore = Effect.gen(function* () {
     listShown: () => {
       const top = panel.top();
       const place = top && listPlace();
-      if (!place || Object.keys(top).some((part) => part !== "view")) return null;
+      if (!place || Object.keys(top).some((part) => part !== "view"))
+        return null;
       return {
         view: top.view,
         tab: top.view === "work-list" ? panel.peek().workListTab : null,
@@ -886,7 +912,9 @@ export const createPanel = Effect.gen(function* () {
     view: (h) => {
       const box = h.div.class("lf-ui lf-foreground");
       return (
-        config.offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
+        config.offlineInteractive
+          ? box.attr("hidden", "")
+          : box.onMount(PanelHost())
       ).children(PanelView(h, { props: {} }));
     },
   });
@@ -901,14 +929,18 @@ export const createPanel = Effect.gen(function* () {
   }).make({
     init: () => null,
     update: {
-      PressedIcon: ($) => $.run(DoPress.make({ press: PanelEvents.PressedIcon() })),
+      PressedIcon: ($) =>
+        $.run(DoPress.make({ press: PanelEvents.PressedIcon() })),
     },
     view: (h) => {
       const { node, overrides } = h.props;
       const id = h.id("seat");
       const seated = h.reads.seat === id;
       const { panel } = h.reads;
-      const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
+      const attrs = blockAttributes(
+        node,
+        mergeSourceAttrs(node, overrides?.attrs),
+      );
       const el = withSource(
         h
           .el("lf-icon")

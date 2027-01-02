@@ -506,7 +506,11 @@
       content-visibility: visible;
     }
   }
+  /* The code states what the runtime's mark on a sideways scroller restarts (state.css,
+     `[data-lf-scrolls="across"]`), so the mark changes nothing that its thousands of rows
+     inherit (browser/base.css, `--lf-top`). */
   :scope > .lf-diff-body code[data-code] {
+    --lf-top-over: calc(var(--lf-top) - var(--lf-top-covered, var(--lf-top)));
     isolation: isolate;
     display: block;
     overflow: auto hidden;
@@ -520,6 +524,10 @@
     border: 0;
     outline: none;
     background: none;
+  }
+  :scope > .lf-diff-body code[data-code] > .lf-diff-rows {
+    --lf-top: 0px;
+    --lf-top-covered: calc(0px - var(--lf-top-over));
   }
   @media screen {
     :scope

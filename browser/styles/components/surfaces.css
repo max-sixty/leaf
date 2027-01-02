@@ -795,26 +795,27 @@ summary {
      and Save stay in reach however long the message is. Under a finger they are the only
      way to end the rewrite, since Return makes a new line. Its ground runs over the
      field's frame at the sides, and up over a panel's padding. */
-  &[data-lf-more-above]:has(.lf-msg-editor) {
+  &:has(.lf-msg-editor) {
     --lf-more-up: initial;
     scroll-padding-block-start: calc(var(--lf-msg-head-height) + 10px);
   }
-  &[data-lf-more-above] .lf-msg:has(> .lf-msg-body > .lf-msg-editor) > .lf-msg-head {
+  & .lf-msg:has(> .lf-msg-body > .lf-msg-editor) > .lf-msg-head {
     position: sticky;
-    z-index: 1;
+    /* Over the marks on the corners of the message's pictures. */
+    z-index: 2;
     inset-block-start: 0;
-    /* Short of the top of the field's focus ring, which shows where the head stands in
-       its own place, and past the ring's end, no further, which would scroll. */
     &::before {
       content: "";
       position: absolute;
       z-index: -1;
-      inset-block: -11px 3px;
+      /* To the field's edge, which stands a pixel over the head, and past the field's
+         end, no further, which would scroll. */
+      inset-block: -11px 1px;
       inset-inline: -1rem -3px;
       background: var(--lf-msg-ground);
     }
     & .lf-msg-controls::before {
-      block-size: calc(var(--lf-msg-head-height) - 6px);
+      block-size: calc(var(--lf-msg-head-height) - 2px);
     }
   }
   &:focus-within {

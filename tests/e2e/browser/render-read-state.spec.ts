@@ -22,6 +22,7 @@ import {
   holdMatching,
   oneFrame,
   openPage,
+  openTouchPage,
   panelSettled,
   panelTab,
   panelView,
@@ -511,15 +512,10 @@ test("with no question waiting, the bar offers a finger each unread reply in tur
   browser,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "Replies",
-      "<h1>Replies</h1><p id='one'>One.</p><p id='two'>Two.</p><p id='three'>Three.</p>",
-    ),
-  );
+  const served = await serve(PANEL_PAGE);
   const replies: string[] = [];
   // The oldest is in a thread since resolved, which is no news.
-  for (const element of ["three", "two", "one"]) {
+  for (const element of ["how-cap", "how-store", "lede"]) {
     const parent = await appendComment(served, `About ${element}?`, {
       anchor: { element },
     });
@@ -528,16 +524,11 @@ test("with no question waiting, the bar offers a finger each unread reply in tur
       author: "agent",
       parent,
     });
-    if (element === "three")
+    if (element === "how-cap")
       await served.appendEvent({ kind: "resolve", author: "agent", thread: parent });
     else replies.push(reply);
   }
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const page = await openPage(await context.newPage(), served.url);
+  const page = await openTouchPage(browser, served.url, { isMobile: true });
   const press = page.locator(".lf-fp-field .lf-compose-press");
   for (const reply of replies) {
     await expect(press).toHaveText("Next unread");

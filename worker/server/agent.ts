@@ -197,13 +197,9 @@ const appServerTurnStartParams = (
   input: [],
   toolOutput: {
     name: "leaf_delivery",
-    output: [
-      inlineContext({
-        id: payload.id,
-        batches: payload.batches.map((batch) => ({ ...batch })),
-      }),
-      first ? FIRST_MESSAGE : LATER_MESSAGE,
-    ].join("\n\n"),
+    output: [inlineContext(payload), first ? FIRST_MESSAGE : LATER_MESSAGE].join(
+      "\n\n",
+    ),
   },
   turnTrigger: "leaf",
 });

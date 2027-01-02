@@ -336,7 +336,7 @@ export const starterWidgetStyles = (tag: string): string =>
   `${tag} {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--lf-sp-2);
+  gap: var(--lf-sp-3);
 }
 `;
 

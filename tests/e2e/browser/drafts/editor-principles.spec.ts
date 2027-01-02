@@ -282,3 +282,133 @@ test("Shift and an arrow select onto a formula that ends the draft, and back", a
     expect(await readCaret(field), key).toEqual([1, end]);
   }
 });
+
+test("an address that ends a line wraps in the field where the sent one does", async ({
+  page,
+  serve,
+}) => {
+  const words = "see it at https://example.com/way\nnext words";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="sent"><pre>${words}</pre></lf-draft>` +
+        `<lf-draft id="open"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "open").click();
+  const [sent, open] = [page.locator("#sent"), page.locator("#open")];
+  await expect(open.locator("leaf-text")).toBeFocused();
+  // The caret stands outside the address, which shows its mark there.
+  await setCaret(open.locator("leaf-text"), 0);
+  const top = async (draft: Locator) => {
+    const { glyphs } = await draftDrawing.call("drawnGlyphs", draft);
+    // The address's last letter, since Firefox also breaks an address after a `/`.
+    return glyphs.find(([, at]) => at === words.indexOf("\n"))![3];
+  };
+  // The widths either side of the one that just holds the first line, in any font. The mark
+  // is 16px wide, so a step of 4px meets the widths that hold the address without it.
+  const fits = await sent.evaluate((draft) => {
+    const address = draft.querySelector("a")!;
+    const box = draft.getBoundingClientRect();
+    const padding = address.closest("p")!.getBoundingClientRect().left - box.left;
+    return Math.ceil(address.getBoundingClientRect().right - box.left + padding);
+  });
+  const wrapped = new Set<number>();
+  for (let width = fits + 8; width > fits - 24; width -= 4) {
+    await page.addStyleTag({ content: `lf-draft { width: ${width}px }` });
+    await rendered(page);
+    const place = await top(sent);
+    wrapped.add(Math.round(place));
+    expect(await top(open), `${width}px wide`).toBeCloseTo(place, 0);
+  }
+  expect(wrapped.size).toBe(2);
+});
+
+test("the caret goes through the spaces that indent a line, and moves no word", async ({
+  page,
+  serve,
+}) => {
+  const words =
+    "- buy milk\n  and eggs\n\n> - Ada\n>   and Lin\n\n- run\n\n  ```\n  npm test\n  ```";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "d").click();
+  const draft = page.locator("#d");
+  const editor = draft.locator("leaf-text");
+  await expect(editor).toBeFocused();
+  const caretLeft = () =>
+    editor.evaluate((f) => (f as HTMLElement & { caretBox: DOMRect }).caretBox.left);
+  for (const word of ["and eggs", "and Lin", "npm test"]) {
+    const at = words.indexOf(word);
+    await setCaret(editor, at);
+    const before = await draftDrawing.call("drawnGlyphs", draft);
+    let left = await caretLeft();
+    for (let n = 0; n < 2; n += 1) {
+      await page.keyboard.press("ArrowLeft");
+      const next = await caretLeft();
+      expect(next, `${word}, ${n + 1} to the left`).toBeLessThan(left - 2);
+      left = next;
+    }
+    expect(await draftDrawing.call("drawnGlyphs", draft)).toEqual(before);
+  }
+});
+
+test("a code block shows both its fences while the caret is in it", async ({
+  page,
+  serve,
+}) => {
+  const words = "Run:\n\n```sh\nnpm test\n```\n\nThen:\n\n```\nnpm publish";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "d").click();
+  const draft = page.locator("#d");
+  const editor = draft.locator("leaf-text");
+  await expect(editor).toBeFocused();
+  const look = async (caret: number) => {
+    await setCaret(editor, caret);
+    return {
+      // What stands where, whether or not it shows.
+      glyphs: (await draftDrawing.call("drawnGlyphs", draft)).glyphs,
+      height: (await draft.boundingBox())!.height,
+      ...(await editor.evaluate((field) => {
+        const root = (window as EditorRootsWindow).editorRoots!.get(field)!;
+        const texts = (selector: string) =>
+          [...root.querySelectorAll(selector)].map((each) => each.textContent);
+        return {
+          shown: texts(".lf-md-code-block .lf-md-mark"),
+          bottomless: [...root.querySelectorAll(".lf-md-code-last")]
+            .filter((line) => getComputedStyle(line).clipPath !== "none")
+            .map((line) => line.textContent),
+        };
+      })),
+    };
+  };
+  const away = await look(0);
+  expect(away).toMatchObject({ shown: [], bottomless: [] });
+  const closed = await look(words.indexOf("test"));
+  expect(closed).toMatchObject({ shown: ["```sh", "```"], bottomless: [] });
+  const open = await look(words.length);
+  expect(open).toMatchObject({ shown: ["```"], bottomless: ["npm publish"] });
+  for (const { glyphs, height } of [closed, open])
+    expect({ glyphs, height }).toEqual({ glyphs: away.glyphs, height: away.height });
+  // The line that closes it gives it its bottom.
+  await page.keyboard.type("\n```");
+  expect(await look(`${words}\n`.length)).toMatchObject({
+    shown: ["```", "```"],
+    bottomless: [],
+  });
+});

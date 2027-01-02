@@ -5,8 +5,8 @@
 
    A page prints its colors (state.css, "A browser leaves grounds"), apart from a dark
    page's ground and a dark panel's: one that is or holds prose, where a bar, a chip or a
-   heading cell is a mark. Those go and their words print black, while the marks on
-   them keep their colors. */
+   heading cell is a mark. Their ink is saved and the browser darkens their words, while
+   the marks on them keep their colors. */
 import { TEXT_BOX } from "./control-selectors.js";
 import { userScrollport } from "../shared/scroll-range.js";
 import { groundOf } from "../base/color-scheme.js";
@@ -47,49 +47,24 @@ export const growing = (opened: Iterable<Element>) => {
   });
 };
 
-// The scheme a page prints in (state.css), whichever it shows.
-const PRINTED = new CSSStyleSheet();
-PRINTED.replaceSync(":root, body { color-scheme: light !important; }");
-
 /** The grounds whose ink is saved, and the marks whose color is kept. */
 export function grounds() {
-  document.adoptedStyleSheets.push(PRINTED);
-  try {
-    return readGrounds();
-  } finally {
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
-      (sheet) => sheet !== PRINTED,
-    );
-  }
-}
-
-function readGrounds() {
   const { documentElement: root, body } = document;
   const judged = new Map<string, ReturnType<typeof groundOf>>();
-  const judge = (color: string) => {
+  const ground = (el: Element) => {
+    const color = getComputedStyle(el).backgroundColor;
     if (!judged.has(color)) judged.set(color, groundOf(color));
     return judged.get(color);
   };
-  const ground = (el: Element) => judge(getComputedStyle(el).backgroundColor);
   const marks = new Map<Element, "saved" | "kept">();
   // A page that states no ground stands on the browser's, which its words say the color of.
-  const words = judge(getComputedStyle(body).color);
+  const words = groundOf(getComputedStyle(body).color);
   const sheet = ground(body) ?? ground(root) ?? (words === "light" ? "dark" : "light");
   marks.set(body, sheet === "dark" ? "saved" : "kept");
   for (const el of body.querySelectorAll("*")) {
-    const { backgroundColor, backgroundImage, backgroundClip, color } =
-      getComputedStyle(el);
-    const reads = judge(backgroundColor);
-    // What a dark page's light words stand on goes with its ground: a picture or a
-    // gradient, and a light ground that they print on.
-    const goes =
-      sheet === "dark" &&
-      (reads
-        ? reads === "light" && judge(color) === "light"
-        : backgroundImage !== "none" &&
-          (backgroundClip === "text" || el.matches(PANEL)));
-    if ((goes || reads) && isAuthoredNode(el))
-      marks.set(el, goes || (reads === "dark" && el.matches(PANEL)) ? "saved" : "kept");
+    const reads = ground(el);
+    if (reads && isAuthoredNode(el))
+      marks.set(el, reads === "dark" && el.matches(PANEL) ? "saved" : "kept");
   }
   return marks;
 }

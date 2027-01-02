@@ -4,9 +4,10 @@
  * Waits for a live claimant to hand the page over (`sourceHandedOff`) and for
  * authored files to sit quiet for `QUIET_MS`, then has a child process
  * (`leaf page _read`) draw the page, so that browser work never shares the server's
- * event loop. The child appends only newly-discovered findings (`untold`) as a
- * `render` event, wakes the agent on failures, and records the reading
- * (`readAndTell`).
+ * event loop. Each child opens a browser, so the pages of one process take turns
+ * (`drawing`), since an agent often hands several over at once. The child appends only
+ * newly-discovered findings (`untold`) as a `render` event, wakes the agent on failures,
+ * and records the reading (`readAndTell`).
  */
 import {
   Clock,
@@ -18,6 +19,7 @@ import {
   Predicate,
   Queue,
   Scope,
+  Semaphore,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/index";
@@ -237,6 +239,12 @@ export const readAndTell = Effect.fn("handoff.readAndTell")(function* <R>(
   yield* notePass(pageDir, startedMs, result, told.length);
 });
 
+/**
+ * Held through a page's whole look, so that what makes a draw due still holds when its
+ * turn comes: the child draws whatever version is live.
+ */
+export const drawing = Semaphore.makeUnsafe(1);
+
 /** Run `leaf page _read` in a child process, noting one that ends without a reading. */
 const readInChild = Effect.fn("handoff.readInChild")(function* (pageDir: string) {
   const pathService = yield* Path.Path;
@@ -330,7 +338,7 @@ export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
       }
       settledSource = sourceToken;
       return null;
-    }).pipe(provideDeps);
+    }).pipe(drawing.withPermit, provideDeps);
 
     const disabled = (yield* readEnv(HANDOVER_PASS_ENV)) === "off";
 

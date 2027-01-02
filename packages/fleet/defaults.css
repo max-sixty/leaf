@@ -228,6 +228,15 @@ lf-fleet {
     inset-inline-start: calc(2 * var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
   }
 
+  /* In the count's place, over the toggle, which takes the head's whole width. */
+  .lf-fleet-end-all {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(2 * var(--lf-sp-2));
+    margin-block: auto;
+    block-size: fit-content;
+  }
+
   .lf-fleet-band-count,
   .lf-fleet-summary-count {
     min-inline-size: var(--lf-fleet-count-size);
@@ -361,6 +370,16 @@ lf-fleet {
     background: transparent;
     border: 1.5px solid var(--lf-ink);
     border-radius: 50%;
+  }
+
+  /* The halo's place and shape with nothing in it: a command runs on, not its session. */
+  .lf-fleet-mark[data-lf-mark-kind="command"] {
+    inline-size: 13px;
+    block-size: 13px;
+    margin-inline: calc((var(--lf-fleet-lead) - 13px) / 2);
+    background: transparent;
+    border: 1.5px solid color-mix(in srgb, var(--lf-accent) 55%, transparent);
+    border-radius: var(--lf-r-s);
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
@@ -574,6 +593,17 @@ lf-fleet {
   }
 
   @media not (pointer: coarse) {
+    /* What ending a session would leave stands clear of the ···, so it still shows as the
+     * pointer comes to the × above it. */
+    .lf-fleet-row-sub:has(> .lf-fleet-stake) {
+      padding-inline-end: var(--lf-target-min);
+      mask-image: none;
+    }
+
+    .lf-fleet-row-sub > .lf-fleet-stake {
+      opacity: 1;
+    }
+
     .lf-fleet-row-shell:has(> .lf-fleet-more-slot:focus-within),
     .lf-fleet-row-shell[data-lf-popover-open="1"] {
       --lf-fleet-end-opacity: 0;
@@ -631,7 +661,7 @@ lf-fleet {
       pointer-events: auto;
     }
 
-    /* Ask for a page covers the end of the second line, as under a pointer. */
+    /* Ask for a page or Reopen covers the end of the second line, as under a pointer. */
     .lf-fleet-unpaged:has(> .lf-fleet-more-slot) {
       --lf-fleet-end-opacity: 0;
       --lf-fleet-end-mask: var(--lf-fleet-end-fade);
@@ -1380,6 +1410,18 @@ lf-fleet .lf-fleet-sub-end {
   font-variant-numeric: tabular-nums;
   opacity: var(--lf-fleet-end-opacity, 1);
   transition: opacity var(--lf-motion-disclosure);
+}
+
+lf-fleet .lf-fleet-sub-lead {
+  color: var(--lf-muted);
+
+  &::after {
+    content: " · ";
+  }
+}
+
+lf-fleet .lf-fleet-stake {
+  color: var(--lf-warn-ink);
 }
 
 lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-rail-head,

@@ -262,6 +262,8 @@ const LiveTurnSchema = Schema.Struct({
   since: Schema.NonEmptyString,
   /** The turn was cut short, from a harness whose hooks don't say so. */
   cut: Schema.optionalKey(Schema.Literal(true)),
+  /** The turn is over and a command the session started still runs. */
+  command: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

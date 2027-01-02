@@ -98,6 +98,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `awaiting_user`); “Working”, “Waiting for you in Claude” |
+| **Command running** | A background command of the session's that runs on after its turn ended, for which it may be waiting | `activity.command`; “Command running” |
 | **Worker** | A helper the agent starts | |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
 

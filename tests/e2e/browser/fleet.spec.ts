@@ -1191,8 +1191,9 @@ test(
       name,
       cwd: "/Users/max/workspace/aviary",
       changes,
+      unreadable: false,
     });
-    const change = { path: null, added: 0, removed: 0, landed: false };
+    const change = { path: null, added: 0, removed: 0, state: "pushed" };
     await served.setData("fleet-sessions", {
       agent: null,
       sessions: [
@@ -1220,8 +1221,8 @@ test(
     await row("Count the nests").hover();
     await expect(ask("Count the nests")).toHaveCSS("opacity", "1");
     await expect(row("Count the nests").getByRole("listitem")).toHaveText([
-      "aviary · one+1",
-      "site · two −2",
+      "aviary · onenot merged +1",
+      "site · twonot merged −2",
     ]);
 
     // The press moves nothing: the row says so and its line counts come back.

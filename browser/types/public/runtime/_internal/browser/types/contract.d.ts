@@ -50,6 +50,7 @@ export type ServedReading = {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
         "cut"?: true;
+        "command"?: true;
     } | null;
     "cursor": number;
     "user_unacknowledged": number;
@@ -146,6 +147,8 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -163,6 +166,8 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -180,6 +185,8 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -197,6 +204,8 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
 };
 export type ServedActivity = {
@@ -215,6 +224,8 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -237,6 +248,8 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -259,6 +272,8 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -281,6 +296,8 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "turn_ended"?: string | null;
+    "command"?: true;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;

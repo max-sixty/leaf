@@ -1,10 +1,11 @@
 /* The head of a band of rows that the user folds, in Fleet's sidebar and in its chat. */
 import type { Html } from "/vendor/effect-ui.js";
-import { buttonAttributes } from "/runtime/lib/controls.js";
+import { type actionPress, buttonAttributes } from "/runtime/lib/controls.js";
 
 /** The band's name and its count, inside Leaf's shared `.lf-rows-head` band so folding and
  *  open bands share one heading surface. `id` is its name to what glides the rows, and
- *  Tab passes over it where the arrows of a list with one Tab stop reach it (`walked`). */
+ *  Tab passes over it where the arrows of a list with one Tab stop reach it (`walked`).
+ *  `act` is a press on all the band holds, at the head's end, whose words give the count. */
 export const bandToggle = <M>(
   h: Html.H<M>,
   band: {
@@ -16,6 +17,7 @@ export const bandToggle = <M>(
     readonly walked?: boolean;
   },
   toggled: M,
+  act: ReturnType<typeof actionPress<M>> | null = null,
 ) =>
   h.div
     .class("lf-rows-head")
@@ -30,6 +32,11 @@ export const bandToggle = <M>(
         .on("click", toggled)
         .children(
           h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
-          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
+          act
+            ? null
+            : h.span
+                .class("lf-row-end lf-fleet-band-count")
+                .children(String(band.count)),
         ),
+      act,
     );

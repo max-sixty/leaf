@@ -2,6 +2,7 @@
  *  `fleet-answers` data, which `<lf-fleet answers="fleet-answers">` draws. */
 import { dlopen } from "bun:ffi";
 import { closeSync, mkdirSync, openSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname } from "node:path";
 import type { DataFleetAnswers } from "../../registry.js";
 import { promptTitle } from "../../widgets/listing.js";
@@ -71,11 +72,11 @@ async function changeAnswers(
   }
 }
 
-/** Answer `asked` as `answer` says, given the thread that held its answer before. Returns
+/** Answer `request` as `answer` says, given the thread that held its answer before. Returns
  *  that thread and the answer. */
 export async function putAnswer(
   fleet: Fleet,
-  { detail: { request } }: Asked,
+  request: string,
   answer: (before: string | undefined) => Answer,
 ): Promise<Readonly<{ before: string | undefined; answer: Answer }>> {
   const { before, after } = await changeAnswers(fleet, (answers) => ({
@@ -112,7 +113,7 @@ export async function answerStarted(
   session: string,
 ): Promise<void> {
   const line = startingLine(harness);
-  const { before } = await putAnswer(fleet, asked, () => ({
+  const { before } = await putAnswer(fleet, asked.detail.request, () => ({
     line,
     failed: false,
     session,
@@ -138,3 +139,35 @@ export const dropRows = (fleet: Fleet, sessions: readonly string[]) =>
       }),
     ),
   );
+
+/** How many ended sessions Fleet offers to reopen, the last ended first. */
+const OFFERED = 30;
+
+/** The folder in which the session that the request `ended` ended can be reopened. */
+export const offeredFolder = async ({ url }: Fleet, ended: string) =>
+  (await pageData<DataFleetAnswers>(url, ANSWERS))?.answers[ended]?.folder ?? homedir();
+
+/** Say that `request` ended or reopened a session, which takes it off its row, resolving the
+ *  thread an earlier answer opened. A session ended comes back in `folder`, for as long as
+ *  Ended offers that; one reopened, which the request `reopened` ended, is offered no
+ *  more. */
+export async function settleEnd(
+  fleet: Fleet,
+  request: string,
+  ended: Readonly<{ session: string; folder?: string }>,
+  reopened?: string,
+): Promise<void> {
+  const { before } = await changeAnswers(fleet, (answers) => {
+    const settled = { ...answers, [request]: { ...ended, failed: false } };
+    const offered = Object.keys(settled).filter((id) => settled[id]?.folder);
+    const past = [reopened, ...offered.slice(0, -OFFERED)];
+    return Object.fromEntries(
+      Object.entries(settled).map(([id, { folder, ...answer }]) => [
+        id,
+        folder && !past.includes(id) ? { ...answer, folder } : answer,
+      ]),
+    );
+  });
+  const thread = before[request]?.thread;
+  if (thread !== undefined) leaf(["thread", "resolve", fleet.page, thread]);
+}

@@ -20,6 +20,8 @@ interface LivePageListing {
       readonly kind: "working" | "background" | "awaiting_user";
       readonly since: string | null;
     } | null;
+    readonly turn_ended?: string | null;
+    readonly command?: true;
   };
   readonly questions: readonly { readonly id: string }[];
   readonly unread_threads: readonly { readonly last_unread: string }[];
@@ -88,16 +90,22 @@ export function sessionWaiting(pages: readonly LivePageListing[]): Waiting {
   };
 }
 
-/** What the agent says of a session that has done all the user asked: the turn the session
- *  had last taken when the agent read it. */
-export type Finished = Readonly<{ turn: string | null }>;
+/** What the agent says of a session: whether it has done all the user asked, and the turn
+ *  the session had last taken when the agent gave its reason. */
+type Said = Readonly<{ finished?: boolean | undefined; turn: string | null }>;
 
-/** Whether `finished`, the agent's word on the session holding `pages`, still stands. A
- *  turn taken since may have left something open that the agent hasn't seen. */
-export const stillFinished = (
-  finished: Finished | null | undefined,
+/** Whether the agent's reason for the session holding `pages` is of its last turn. A turn
+ *  taken since may have done, or left open, something the agent hasn't seen. */
+export const stillSaid = (
+  said: Said | undefined,
   pages: readonly LivePageListing[],
-): boolean => finished != null && pages.every(({ turn }) => turn === finished.turn);
+): boolean => said !== undefined && pages.every(({ turn }) => turn === said.turn);
+
+/** Whether the agent's word that the session holding `pages` has finished still stands. */
+export const stillFinished = (
+  said: Said | undefined,
+  pages: readonly LivePageListing[],
+): boolean => said?.finished === true && stillSaid(said, pages);
 
 /** What the session holding `pages` is doing now, on whichever of them, or null where its
  *  harness shows nothing. Each page's server publishes it for itself, so for a moment the
@@ -107,6 +115,17 @@ export function sessionStep(pages: readonly LivePageListing[]) {
   const steps = pages.flatMap((page) => page.activity.step ?? []);
   return steps.find(({ kind }) => kind === "awaiting_user") ?? steps[0] ?? null;
 }
+
+/** When the last turn of the session holding `pages` ended, where its harness shows it
+ *  doing nothing since, or null. */
+export const idleSince = (pages: readonly LivePageListing[]): string | null =>
+  sessionStep(pages) === null
+    ? (pages.find((page) => page.activity.turn_ended)?.activity.turn_ended ?? null)
+    : null;
+
+/** Whether a command the session holding `pages` started still runs since then. */
+export const commandRuns = (pages: readonly LivePageListing[]): boolean =>
+  pages.some((page) => page.activity.command);
 
 /** The session holding a page, or null where none does. */
 export const holder = (page: LivePageListing): string | null =>
@@ -132,3 +151,29 @@ export function bySession<Page extends LivePageListing>(
   }
   return groups;
 }
+
+/** What ending a session would leave of a worktree or branch, by how far its work has got,
+ *  the work nearest to being lost first. */
+export const LEFT_BEHIND = {
+  uncommitted: "Not committed",
+  unpushed: "Not pushed",
+  pushed: "Not merged",
+} as const;
+
+type Listed = DataFleetSessions["sessions"][number];
+
+/** What ending a finished session would leave, as its row says it, or null where nothing
+ *  would be: its work nearest to being lost, or that Fleet can't tell, as for a session
+ *  its harness doesn't list. */
+export function atStake(
+  session: Pick<Listed, "changes" | "unreadable"> | undefined,
+): string | null {
+  const states = new Set<string>(session?.changes.map(({ state }) => state));
+  const [left] = Object.entries(LEFT_BEHIND).filter(([state]) => states.has(state));
+  if (left) return left[1];
+  return session === undefined || session.unreadable ? "Changes unknown" : null;
+}
+
+/** The id by which a Fleet page's answers hold how the end of one session stands, of those
+ *  the `end` action carrying `request` names, each by a page of its own. */
+export const endId = (request: string, pageKey: string) => `${request}/${pageKey}`;

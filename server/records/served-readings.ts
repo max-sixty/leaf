@@ -294,6 +294,14 @@ const CompactActivityBase = {
   ts: NullableString,
   next_transition_at: NullableString,
   step: Schema.NullOr(ServedStep),
+  turn_ended: doc(
+    Schema.optionalKey(Schema.NullOr(Schema.String)),
+    "When the session's last turn ended, or null while one is open, before the first, and where nothing says. An item can stay in hand after it, such as one a command carries on, so a page reading `running` with no `step` has only the agent's word that work goes on, and where `command` says so, a command.",
+  ),
+  command: doc(
+    Schema.optionalKey(Schema.Literal(true)),
+    "Whether a command the session started still runs after its last turn ended, as Claude Code shows. It may be one the session waits on or a server that never ends, so it isn't a `step`. Absent, either nothing of its runs or the harness doesn't say.",
+  ),
   refused: doc(
     Schema.optionalKey(Schema.NullOr(ServedCall)),
     "The call the harness refused in the last turn, while that turn owes an answer, or null.",

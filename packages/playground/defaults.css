@@ -641,12 +641,10 @@ lf-playground[controls="rail"] {
   }
   /* The ⓘ stands in its option's box, after the name. Its margins take back its width
    * and the gap before it, so it takes no room in the row and never wraps apart from the
-   * option, which keeps the room for it. */
+   * option, which keeps the room for it, and is wide enough that its middle is clear of
+   * the ⓘ however short its name. */
   :where(fieldset > label:has(+ .lf-playground-info)) {
     padding-inline-end: calc(var(--lf-playground-info-pad) + var(--lf-playground-info));
-  }
-  /* Wide enough that the option's middle is clear of the ⓘ however short its name. */
-  :where(fieldset > label:has(+ .lf-playground-info)) {
     min-inline-size: calc(
       2 * var(--lf-playground-info) + 1.5 * var(--lf-playground-info-pad)
     );

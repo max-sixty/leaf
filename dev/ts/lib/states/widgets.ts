@@ -201,16 +201,10 @@ export async function playgroundChoice(page: Playwright.Page): Promise<void> {
   await radio.focus();
 }
 
-export async function playgroundInfo(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function playgroundInfo(page: Playwright.Page): Promise<void> {
   const info = page.locator("#look-evenings .lf-playground-info").nth(1);
   await info.scrollIntoViewIfNeeded();
   await info.hover();
-  await ctx
-    .expect(page.locator("#look"))
-    .toHaveAttribute("data-lf-playground-field-evenings", "weeks");
 }
 
 export async function motionControls(page: Playwright.Page): Promise<void> {

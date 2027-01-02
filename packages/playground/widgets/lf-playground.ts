@@ -740,7 +740,7 @@ const reading = (
               Object.keys(args.aimed).length > 0 &&
               !path.some(
                 (at) =>
-                  at instanceof Element && at.matches(`.${INFO}, [command='--set']`),
+                  at instanceof Element && at.matches(`.${INFO}`) && host.contains(at),
               ),
             () => send(Message.StoppedAiming()),
           ),
@@ -1009,6 +1009,8 @@ const reading = (
           const previewed = !same(next.aimed, args.aimed);
           args = next;
           if (previewed) say();
+          // A revision may have taken away what the user aims at, which then can't be left.
+          if (redrawn && Object.keys(next.aimed).length) send(Message.StoppedAiming());
           if (onceUnaimed && !Object.keys(next.aimed).length) {
             onceUnaimed();
             onceUnaimed = null;
@@ -2102,10 +2104,7 @@ export const Playground = Html.component({
       return aims(button, query);
     };
 
-    // Which of a setting's options is selected.
     type Options = ReturnType<typeof optionsOf>;
-    const selectedIn = (options: Options, held = values) =>
-      options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
     // An option or its ⓘ, as `drawn`, which says the pointer or the keys are on the option.
     // Pressing one takes focus from another, which ends no aim but its own.
     const pointsTo = (node: SourceElement, drawn: PressButton<Msg>) => {
@@ -2120,6 +2119,7 @@ export const Playground = Html.component({
     };
     // Shows in the whole playground what a press on the option would set, as a preset does.
     // A finger can't point, so its tap does, until the next tap on it or a press elsewhere.
+    // The keys show it as they reach the ⓘ, so pressing it from there takes nothing away.
     const drawInfo = ({ node, small, query }: Options[number]) => {
       const name = sourceText({
         ...node,
@@ -2136,7 +2136,7 @@ export const Playground = Html.component({
         .on("click", ({ pointerType }) =>
           pointerType === "mouse"
             ? undefined
-            : model.aimed === query
+            : pointerType === "touch" && model.aimed === query
               ? Message.LeftPreset({ query })
               : Message.AimedPreset({ query }),
         );
@@ -2150,7 +2150,8 @@ export const Playground = Html.component({
       const keys = options.map(({ node }) => node.key);
       const shown =
         keys.find((key) => key === model.near) ??
-        options[selectedIn(options, then)]?.node.key;
+        options.find(({ query }) => holds(then, settingsOf(query, model.fields)))?.node
+          .key;
       const worded = options.filter(({ small }) => small);
       return (
         worded.length > 0 &&
@@ -2218,7 +2219,7 @@ export const Playground = Html.component({
             if (!option) return [draw(each)];
             return [
               pointsTo(each, asButton(draw(each))),
-              ...(plain.has(node) ? [drawInfo(option)] : []),
+              ...(plain.has(node) && picks.has(each) ? [drawInfo(option)] : []),
             ];
           }),
           own.length > 0 && drawWords(own),

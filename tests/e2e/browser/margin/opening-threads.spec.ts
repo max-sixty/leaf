@@ -957,69 +957,90 @@ test("an answer comes back beside the words its reply quotes, unless the user is
   }
 });
 
-test("a card being written in stays put as a revision cuts its words and an answer finds them", async ({
-  browser,
-  isolatedSession,
-  serve,
-}) => {
-  const said = "The ferry leaves at nine on weekdays.";
-  const now = "Boats run hourly until dusk.";
-  const sailings = (words: string, after = "") =>
-    leafPage(
-      "sailings",
-      `<h1>Sailings</h1><p>Boats follow the tide.</p><p>${words}</p>${"<p>Dogs ride free.</p>".repeat(30)}${after}`,
-    );
-  const served = await serve(sailings(said), {
-    events: [userComment("Is that right?", { element: null, quote: said })],
-  });
-  const id = String((await served.readEvents()).at(-1)!["id"]);
-  const page = await openNewPage(browser, served.baseUrl);
-  await resized(page, 1440, 844);
-  await page.keyboard.press("t");
-  await cardAtRest(page);
-  const card = page.locator(".lf-margin-preview");
-  const field = textField(card);
-  await page.keyboard.press("c");
-  await page.keyboard.type("And on Sundays?");
-  await rendered(page);
-  await cardAtRest(page);
-  const before = (await field.boundingBox())!;
-  const staysPut = async () => {
+for (const began of ["passage", "page"] as const)
+  test(`a card being written in stays put as a revision cuts its words and an answer finds them (began on the ${began})`, async ({
+    browser,
+    isolatedSession,
+    serve,
+  }) => {
+    const said = "The ferry leaves at nine on weekdays.";
+    const now = "Boats run hourly until dusk.";
+    const sailings = (words: string, after = "") =>
+      leafPage(
+        "sailings",
+        `<h1>Sailings</h1><p>Boats follow the tide.</p><p>${words}</p>${"<p>Dogs ride free.</p>".repeat(30)}${after}`,
+      );
+    const anchor = { element: null, quote: said };
+    const id = "e5000001";
+    const served = await serve(sailings(said), {
+      events:
+        began === "passage"
+          ? [userComment("Is that right?", anchor, { id })]
+          : [
+              userComment("When does the ferry leave?", undefined, { id }),
+              {
+                id: `${id}-a`,
+                kind: "reply",
+                author: "agent",
+                agent: "Agent",
+                parent: id,
+                responds: id,
+                revision: 1,
+                text: "At nine.",
+                anchor,
+              },
+            ],
+    });
+    const page = await openNewPage(browser, served.baseUrl);
+    await resized(page, 1440, 844);
+    await page.keyboard.press("t");
+    await cardAtRest(page);
+    const card = page.locator(".lf-margin-preview");
+    const field = textField(card);
+    await page.keyboard.press("c");
+    await page.keyboard.type("And on Sundays?");
     await rendered(page);
     await cardAtRest(page);
-    expectNear((await field.boundingBox())!.y, before.y, 2);
-    await expect(field).toBeFocused();
-    await expect(field).toHaveJSProperty("value", "And on Sundays?");
-  };
+    const before = (await field.boundingBox())!;
+    const staysPut = async () => {
+      await rendered(page);
+      await cardAtRest(page);
+      expectNear((await field.boundingBox())!.y, before.y, 2);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveJSProperty("value", "And on Sundays?");
+    };
 
-  await served.publish(
-    2,
-    sailings("Parking is behind the chapel.", `<p>${now}</p>`),
-    "Parking",
-  );
-  await waitForRevision(page, 2);
-  await expect(card.locator(".lf-quote-label")).toContainText("Not on the page now");
-  await staysPut();
-  await expect(page.locator("[data-lf-traced], [data-lf-mark]")).toHaveCount(0);
+    await served.publish(
+      2,
+      sailings("Parking is behind the chapel.", `<p>${now}</p>`),
+      "Parking",
+    );
+    await waitForRevision(page, 2);
+    if (began === "passage")
+      await expect(card.locator(".lf-quote-label")).toContainText(
+        "Not on the page now",
+      );
+    await staysPut();
+    await expect(page.locator("[data-lf-traced], [data-lf-mark]")).toHaveCount(0);
 
-  await runLeaf(
-    [
-      "thread",
-      "reply",
-      served.pageDir,
-      id,
-      "--quote",
-      now,
-      "--done",
-      "--text",
-      "Moved.",
-    ],
-    isolatedSession.env,
-  );
-  await told(page);
-  await expect(card).toContainText("Moved.");
-  await staysPut();
-});
+    await runLeaf(
+      [
+        "thread",
+        "reply",
+        served.pageDir,
+        id,
+        "--quote",
+        now,
+        "--done",
+        "--text",
+        "Moved.",
+      ],
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(card).toContainText("Moved.");
+    await staysPut();
+  });
 
 test("a card in use stays open as a bound file edit cuts its words", async ({
   browser,

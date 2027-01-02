@@ -117,7 +117,7 @@ import type {
 } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
-import { cardStandsBy } from "../records/thread/destination.js";
+import { aboutPassage, cardStandsBy } from "../records/thread/destination.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
@@ -722,7 +722,7 @@ export function createAnnotationInventory({
     // (margin-projection.js, `trace`).
     for (const thread of reading.threads.collection.threads) {
       if (
-        !(thread.anchor ?? thread.root.anchor) ||
+        !aboutPassage(thread) ||
         reading.seated.has(thread.id) ||
         !standsOnPage(thread, reading.replies, drafted)
       )

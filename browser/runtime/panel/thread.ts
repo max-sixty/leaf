@@ -41,6 +41,7 @@ import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import {
+  aboutPassage,
   attachChromePrimary,
   drawn as whereDrawn,
   packageReads,
@@ -401,10 +402,8 @@ export const createPanelThread = Effect.gen(function* () {
   // The threads this panel takes by its own choice: one about the whole page, and every
   // thread once the user has chosen the panel for threads. One whose words a revision
   // cut is still about a passage.
-  const takes = (get: AtomRead, key: string) => {
-    const thread = threadByKey(key, get(threadStateAtom));
-    return !(thread?.anchor ?? thread?.root.anchor) || threadsInPanel(get);
-  };
+  const takes = (get: AtomRead, key: string) =>
+    !aboutPassage(threadByKey(key, get(threadStateAtom))) || threadsInPanel(get);
 
   // The view's work while the panel's box stands (panel.js, `bind`), which goes
   // with the box: its head line declared its thread's own, where the panel's asks

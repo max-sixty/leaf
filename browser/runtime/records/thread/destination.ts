@@ -360,10 +360,16 @@ export const supplyCard = (supplied: MarginCard) => {
  *  expanded, read through `get` (`MarginCard`, `openMark`). */
 export const openMarkOutlet = (get: AtomRead) =>
   get(marginCard.atom)?.openMark(get) ?? null;
+const cardStanding = Atom.family((key: string) =>
+  Atom.make((get) => get(marginCard.atom)?.standsBy(get, key) ?? null),
+);
 /** The element the margin's card open on the thread `key` names stands by, or null, read
- *  through `get` (`MarginCard`, `standsBy`). */
-export const cardStandsBy = (get: AtomRead, key: string) =>
-  get(marginCard.atom)?.standsBy(get, key) ?? null;
+ *  through `get` (`MarginCard`, `standsBy`), which hears only a change of that element. */
+export const cardStandsBy = (get: AtomRead, key: string) => get(cardStanding(key));
+/** Whether a thread is about a passage, though the page may no longer hold its words: one
+ *  of its messages was placed on some, the first or a reply. */
+export const aboutPassage = (thread: Pick<ThreadRecord, "msgs"> | null | undefined) =>
+  Boolean(thread?.msgs.some(({ anchor }) => anchor));
 /** Travel reports the intent of a navigation as its route starts, and null as the latest
  *  one's ends. */
 export const reportTravel = (intent: UserIntent | null, thread: string | null = null) =>

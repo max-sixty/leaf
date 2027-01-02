@@ -759,10 +759,13 @@ lf-screening mark.bears {
 lf-screening [data-start]:not(input) {
   outline: none;
 }
-/* Where the keys act, shown to somebody who came to it by a key. */
-lf-screening [data-start]:not(input):focus-visible {
-  outline: 1px solid var(--soft);
-  outline-offset: -1px;
+/* Where the keys act, shown to somebody who came to it by a key. A phone has none, and the
+ * browser would draw it round the first paper on arrival. */
+@media (pointer: fine) {
+  lf-screening [data-start]:not(input):focus-visible {
+    outline: 1px solid var(--soft);
+    outline-offset: -1px;
+  }
 }
 
 /* ---- What she presses ---- */
@@ -830,10 +833,11 @@ lf-screening .bar .out.fits {
   margin-inline: 4px 8px;
   color: var(--soft);
   font-size: 13.5px;
+  white-space: nowrap;
 }
 lf-screening .bar .why button {
   flex: 1 1 auto;
-  padding-inline: 6px;
+  padding-inline: 4px;
   border-radius: 0;
   margin-inline-start: -1px;
 }

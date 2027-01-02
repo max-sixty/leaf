@@ -277,18 +277,20 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
-/* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
-   tick (`check`) until the agent has the answer and a messenger's two (`delivered`) from
-   then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
-   the ground's color, as if cut out of the green. A forced palette drops the green, so
-   there the mark takes the palette's own colors. */
+/* An answer the user picked, as a mark a widget draws on a button's corner or in the
+   place of the answer's empty mark: one tick (`check`) until the agent has the answer
+   and a messenger's two (`delivered`) from then on, larger and thinner than the one, so
+   the two stay apart at 18px. It is square, and a widget rounds it where it takes the
+   place of a one-answer choice's circle. The ticks are the ground's color, as if cut out
+   of the green. A forced palette drops the green, so there the mark takes the palette's
+   own colors. */
 svg.lf-picked {
   display: block;
   box-sizing: border-box;
   inline-size: var(--lf-choice-mark);
   block-size: var(--lf-choice-mark);
   padding: 0.16em;
-  border-radius: 50%;
+  border-radius: var(--lf-r-s);
   background: var(--lf-ok);
   color: var(--lf-surface);
   stroke-width: 2.25;
@@ -322,13 +324,13 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    on it or inside it, a rewrite's field included, or one of its pickers is open, and
    not for a press's focus alone: a pressed Copy keeps focus, and its message's controls
    stayed lit while the pointer read the next message. Whatever else stands with them
-   reads the same switch. A field shows its focus as its host's `:focus`, since a
-   shadow host never matches `:focus-visible`. */
+   reads the same switch. A field says itself that its words hold focus, since a shadow
+   host never matches `:focus-visible`. */
 @media (hover: hover) {
   .lf-msg:is(
     :hover,
     :focus-visible,
-    :has(:focus-visible, leaf-text:focus),
+    :has(:focus-visible, leaf-text:state(words-focused)),
     :has(.lf-msg-control[aria-expanded="true"])
   ) {
     --lf-msg-offered: 1;
@@ -393,6 +395,29 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   box-shadow: var(--lf-raise-2);
 }
 /* #endregion */
+/* A ⋯ and the box it opens (shared/controls.ts, `optionsMenu`). The box hangs below the ⋯,
+   or above it where the window has no room below, within the window and a phone's safe
+   area. */
+.lf-options-menu {
+  flex: none;
+  anchor-scope: --lf-options;
+}
+.lf-options-menu > [popovertarget] {
+  anchor-name: --lf-options;
+}
+.lf-options-box {
+  box-sizing: border-box;
+  position: fixed;
+  position-anchor: --lf-options;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: var(--lf-sp-2) 0 var(--lf-sp-2) max(16px, env(safe-area-inset-left));
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 32px);
+  padding: var(--lf-sp-2);
+  font: var(--lf-font-ui);
+}
 /* The list is the kit's popover (records/thread/reaction-strips.ts), in the top layer:
    open, it stands over everything in the thread, the sticky title and reply row
    included, so its message is never raised among the rows to carry it. The kit hangs it
@@ -462,7 +487,7 @@ input[data-lf-voice="leaf"]::placeholder {
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--lf-r-xs);
   background: var(--lf-accent);
 }
 .lf-unread-dot[data-lf-turn="user"] {
@@ -1879,17 +1904,15 @@ img[data-lf-media-zoom] {
    its edge or, where it meets a card's edge, over it, and the anchored comment box's
    choices share their frame and focus paint. Where a surface around the field frames
    it, as the floating panel and an option group do, it has none. A field shows its
-   words' focus, and not its buttons': it
-   rings while its `leaf-text` holds focus, which a field's words always show, so the
-   field reads the host's own `:focus`, which a shadow host matches, not its
-   `:focus-visible`, which a host never does. */
+   words' focus, and not its buttons': it rings while its `leaf-text` says its words hold
+   focus, which a field's words always show. */
 .lf-compose-field[data-lf-focus-face],
 .lf-response-face {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-compose-field[data-lf-focus-face]:has(> leaf-text:focus) {
+.lf-compose-field[data-lf-focus-face]:has(> leaf-text:state(words-focused)) {
   border-color: transparent;
 }
 .lf-response-face:focus-visible {
@@ -2257,7 +2280,7 @@ img[data-lf-media-zoom] {
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
 :is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   --lf-ring-at: 0px;
-  &:is(:focus-visible, leaf-text:focus) {
+  &:is(:focus-visible, leaf-text:state(words-focused)) {
     border-color: transparent;
   }
 }

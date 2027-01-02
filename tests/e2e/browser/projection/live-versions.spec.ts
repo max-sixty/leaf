@@ -113,10 +113,10 @@ test("the live page adopts a revision and stamps it without replacing main", asy
 
   await expect(
     (await panelControl(page, "versions")).locator(".lf-fp-value"),
-  ).toHaveText("Unpublished");
+  ).toHaveText("Current");
   const versions = await panelVersions(page);
   await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(
-    "Current · Unpublished after v1",
+    "Current · edited since v1",
   );
   await page.keyboard.press("Escape");
 
@@ -208,7 +208,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   const rows = page.locator(panelView("versions")).locator(".lf-fp-version");
   await expect(rows).toHaveCount(4);
   const latest = rows
-    .filter({ hasText: "Current · Unpublished after v2" })
+    .filter({ hasText: "Current · edited since v2" })
     .locator(".lf-fp-item");
   const stampedRow = rows.filter({ hasText: /^\s*v2\b/ }).locator(".lf-fp-item");
   const draftRow = rows.filter({ hasText: "This view · v2" }).locator(".lf-fp-item");
@@ -849,10 +849,10 @@ test("stamped URL stays pinned while the live root follows a draft and surfaces 
   await expectPanelSays(live, "Latest edit not shown", false);
   await expect(
     (await panelControl(live, "versions")).locator(".lf-fp-value"),
-  ).toHaveText("Unpublished");
+  ).toHaveText("Current");
   await expect(
     (await panelVersions(live)).locator(".lf-fp-version[data-lf-current]"),
-  ).toContainText("Current · Unpublished after v1");
+  ).toContainText("Current · edited since v1");
   await expect(pinned).toHaveTitle("Live first");
   await expect(pinned).toHaveURL(/\/versions\/v1\.html/);
   await expect(

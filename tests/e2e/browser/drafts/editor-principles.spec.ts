@@ -1,6 +1,6 @@
-/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a browser can
- *  show, held over one draft of every construct the field draws: what
- *  stays still as the caret moves, and where the arrow keys take it. The fuzzers hold the
+/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a
+ *  browser can show, held over one draft of every construct the field draws: what stays
+ *  still as the caret moves, and where the arrow keys take it. The fuzzers hold the
  *  rest over drafts they make up (`tests/runtime/field-editor.test.mjs`,
  *  `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`). */
 import type { Locator, Page } from "playwright/test";
@@ -210,20 +210,23 @@ test(
   "a press puts the caret where the pointer is and selects nothing",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const { field } = await openDraft(page, serve, TABLE);
-    for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
-      await setCaret(field, 0);
-      await rendered(page);
-      const point = await wordAt(field, word);
-      await press(page, point);
-      const at = TABLE.indexOf(word);
-      expect(await selected(field), word).toBe("");
-      const [caret] = await readCaret(field);
-      expect([at + 1, at + 2], word).toContain(caret);
-      // The source the first press showed has moved the word from under the second.
-      await press(page, point, 2);
-      expect(await selected(field)).toBe(word);
-    }
+    // The last line is empty, and reads differently while the caret is on it.
+    const source = `${TABLE}\n\n>`;
+    const { field } = await openDraft(page, serve, source);
+    for (const start of [0, source.length])
+      for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
+        await setCaret(field, start);
+        await rendered(page);
+        const point = await wordAt(field, word);
+        await press(page, point);
+        const at = TABLE.indexOf(word);
+        expect(await selected(field), word).toBe("");
+        const [caret] = await readCaret(field);
+        expect([at + 1, at + 2], word).toContain(caret);
+        // The source the first press showed has moved the word from under the second.
+        await press(page, point, 2);
+        expect(await selected(field)).toBe(word);
+      }
     // A drag selects the words it crosses as they stood when it began.
     await setCaret(field, 0);
     await rendered(page);
@@ -278,4 +281,47 @@ test("Shift and an arrow select onto a formula that ends the draft, and back", a
     await rendered(page);
     expect(await readCaret(field), key).toEqual([1, end]);
   }
+});
+
+test("an address that ends a line wraps in the field where the sent one does", async ({
+  page,
+  serve,
+}) => {
+  const words = "see it at https://example.com/way\nnext words";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="sent"><pre>${words}</pre></lf-draft>` +
+        `<lf-draft id="open"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "open").click();
+  const [sent, open] = [page.locator("#sent"), page.locator("#open")];
+  await expect(open.locator("leaf-text")).toBeFocused();
+  // The caret stands outside the address, which shows its mark there.
+  await setCaret(open.locator("leaf-text"), 0);
+  const top = async (draft: Locator) => {
+    const { glyphs } = await draftDrawing.call("drawnGlyphs", draft);
+    // The address's last letter, since Firefox also breaks an address after a `/`.
+    return glyphs.find(([, at]) => at === words.indexOf("\n"))![3];
+  };
+  // The widths either side of the one that just holds the first line, in any font. The mark
+  // is 16px wide, so a step of 4px meets the widths that hold the address without it.
+  const fits = await sent.evaluate((draft) => {
+    const address = draft.querySelector("a")!;
+    const box = draft.getBoundingClientRect();
+    const padding = address.closest("p")!.getBoundingClientRect().left - box.left;
+    return Math.ceil(address.getBoundingClientRect().right - box.left + padding);
+  });
+  const wrapped = new Set<number>();
+  for (let width = fits + 8; width > fits - 24; width -= 4) {
+    await page.addStyleTag({ content: `lf-draft { width: ${width}px }` });
+    await rendered(page);
+    const place = await top(sent);
+    wrapped.add(Math.round(place));
+    expect(await top(open), `${width}px wide`).toBeCloseTo(place, 0);
+  }
+  expect(wrapped.size).toBe(2);
 });

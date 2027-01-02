@@ -283,7 +283,7 @@
   }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
-     (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
+     (`.lf-fp-row:has(leaf-text:state(words-focused))`, (0, 4, 1)) suppress it. */
   .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       100% 1px no-repeat;
@@ -377,7 +377,7 @@
     display: none;
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--lf-r-xs);
     background: var(--lf-danger);
     pointer-events: none;
   }
@@ -515,11 +515,13 @@
     .lf-fp-mode-symbol {
       display: block;
     }
-    /* A comparison's stops and Next change name its mode already, so on a phone the
-       count takes the name's room. */
+    /* A comparison's stops and Next change name its mode already, and the page search's
+       count and arrows name its own, so on a phone the count or the words being searched
+       for take the name's room. */
     .lf-floating-panel:not([data-lf-search])
       .lf-fp-field:has(.lf-stops[data-lf-walk="change"])
-      > .lf-fp-mode {
+      > .lf-fp-mode,
+    .lf-fp-field > .lf-page-search ~ .lf-fp-mode {
       display: none;
     }
   }
@@ -614,7 +616,7 @@
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
-  .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+  .lf-fp-row > .lf-fp-field:has(leaf-text:state(words-focused)) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
     padding-block: var(--lf-thread-pad);
@@ -630,13 +632,15 @@
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open]
+    .lf-fp-row
+    > .lf-fp-field:has(leaf-text:state(words-focused)) {
     border-start-start-radius: 0;
   }
-  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
+  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:state(words-focused)) {
     --lf-field-ground: var(--lf-card);
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:state(words-focused)) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just outside the box
@@ -1744,6 +1748,11 @@
   .lf-fp-failed {
     padding: 6px 8px 8px;
     color: var(--lf-danger-ink);
+    > :is(p, details) {
+      margin: 4px 0 0;
+      color: var(--lf-ink);
+      font: var(--lf-font-small);
+    }
   }
   .lf-fp-failed-error {
     margin: 4px 0 0;
@@ -2260,6 +2269,9 @@
   .lf-fp-peek[data-lf-kind="error"] {
     color: var(--lf-danger-ink);
   }
+  .lf-floating-panel[data-lf-asks] .lf-fp-peek[data-lf-kind="status"] {
+    color: var(--lf-fp-asks);
+  }
   /* The press filling it where the notice opens something (transport/notifications.ts,
      `opens`). */
   .lf-fp-peek > .lf-fp-peek-press {
@@ -2448,7 +2460,8 @@
     .lf-fp-reply-outlet .lf-thread-reply {
       flex-wrap: nowrap;
     }
-    .lf-fp-row:not(:has(> .lf-fp-exit)) > .lf-fp-field:has(leaf-text:focus) {
+    .lf-fp-row:not(:has(> .lf-fp-exit))
+      > .lf-fp-field:has(leaf-text:state(words-focused)) {
       margin-inline-end: calc(-1 * var(--lf-thread-pad));
       padding-inline-end: var(--lf-thread-pad);
       border-start-end-radius: var(--lf-r-l);
@@ -2456,7 +2469,7 @@
     }
     &[data-lf-open]
       .lf-fp-row:not(:has(> .lf-fp-exit))
-      > .lf-fp-field:has(leaf-text:focus) {
+      > .lf-fp-field:has(leaf-text:state(words-focused)) {
       border-start-end-radius: 0;
     }
     &[data-lf-flipped]:not([data-lf-open="thread"]) {
@@ -2474,7 +2487,11 @@
     .lf-floating-panel {
       --lf-fp-peek-room: 0px;
     }
-    .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    .lf-fp-peek:is(
+      [data-lf-kind="ready"],
+      [data-lf-kind="error"],
+      [data-lf-kind="status"]
+    ) {
       display: none;
     }
   }

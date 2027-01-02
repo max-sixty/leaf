@@ -110,11 +110,12 @@
    `focused` (dom/focus.js) descends through retargeted `document.activeElement`
    until it finds the actual control.
 
-   Hit testing asks two different questions. `elementFromPointAcross` and the marks'
-   hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
-   root when the exact marked text matters.
-   The aim's hand (annotations/composing/aim.js) keeps document retargeting, since the host is
-   the element that wears it. Choose the reading by the question, not by convenience.
+   Hit testing asks two different questions. Where the exact element matters,
+   `elementFromPointAcross` and the marks' hit test (annotations/comment-marks.js,
+   `markHit`) descend into a declared shadow root, as the aim does to place its hand and
+   crosshair (annotations/composing/aim.js). Where the widget is enough,
+   `document.elementFromPoint` names the host. Choose the reading by the question, not by
+   convenience.
 
    The page's widget inventory remains the document's declared inventory. Do not
    silently discover nested widget families inside shadow roots as new top-level
@@ -1518,16 +1519,24 @@ const movesWalk = (record: MutationRecord) =>
 // takes out and the element whose slot it assigns stand where no reading reads them,
 // and so does every word and break under them. Asked within the nearest frame over the
 // change, which counts the fewest marks, so where that frame's readings all leave it
-// out, so does every reading framed further out. A change with no chrome (`.lf-ui`)
-// over it in its own tree is read without the climb, which covers nearly every record.
+// out, so does every reading framed further out. Chrome put among the page's words, as a
+// diff seats a thread under a line, is asked the same. Chrome taken from among them
+// counts as a change, since it may have been emptied of a declared label first. Any other
+// change with no chrome (`.lf-ui`) over it in its own tree is read without the climb,
+// which covers nearly every record.
 // A slot, a declared host's children and the slots they are assigned decide what the
 // host's slots draw, as the first assigned text takes the place of a slot's fallback, so
 // changing any of them is a change too.
 function noneRead(record: MutationRecord) {
-  const { type, target } = record;
+  const { type, target, addedNodes, removedNodes } = record;
   if (type === "attributes" && record.attributeName !== "slot") return false;
   const holder = isElement(target) ? target : target.parentElement;
-  if (!holder?.closest(".lf-ui")) return false;
+  if (!holder) return false;
+  const putsChrome =
+    type === "childList" &&
+    !removedNodes.length &&
+    [...addedNodes].every((node) => isElement(node) && node.matches(".lf-ui"));
+  if (!putsChrome && !holder.closest(".lf-ui")) return false;
   const frame = frameOf(holder);
   const ctx = contextAt(holder, frame);
   if (type === "attributes")
@@ -1536,10 +1545,10 @@ function noneRead(record: MutationRecord) {
       !declaresHost(holder.parentElement) &&
       unreadUnder(holder, ctx, frame)
     );
-  if (readsAny(ctx)) return false;
+  if (!putsChrome && readsAny(ctx)) return false;
   if (type !== "childList") return true;
   if (declaresHost(holder)) return false;
-  return [...record.addedNodes, ...record.removedNodes].every(
+  return [...addedNodes, ...removedNodes].every(
     (node) =>
       isText(node) ||
       (isElement(node) &&

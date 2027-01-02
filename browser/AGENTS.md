@@ -205,7 +205,9 @@ tooltip alone.
   once.
 - **A change reads as one motion, or happens at once.** Where one part travels, no part
   beside it jumps, whether in place, size or strength, since a jump spoils the motion
-  beside it. What leaves may go sooner and faster than what takes its place. What leaves a
+  beside it. What leaves starts to fade in its first frame and is gone first, while what
+  takes its place settles. Take a motion's curves and times from an established system,
+  such as Material's, rather than asking the maintainer to tune them. What leaves a
   row or a list gives its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`)
   and a walk's finished pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the
   layout carries the rest. A still can't show a jump. `leaf-dev probe --animations` lists

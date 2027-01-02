@@ -716,8 +716,8 @@ test("a pip stays under the press on it as the walk loses a stop, and opens its 
   await expect(buttons).toHaveCount(2);
 });
 
-// The strip as the user sees it: where each pip stands, how wide it is, and how long the
-// strip is, with its motions placed at `progress` of their way.
+// The strip as the user sees it: where each pip stands, how wide and how strong it is, and
+// how long the strip is, with its motions placed at `progress` of their way.
 const stripAt = (strip: Locator, progress?: number) =>
   strip.evaluate((at, along) => {
     for (const motion of at.getAnimations({ subtree: true })) {
@@ -727,8 +727,11 @@ const stripAt = (strip: Locator, progress?: number) =>
     }
     const start = at.getBoundingClientRect().left;
     return [...at.querySelectorAll(".lf-stop")]
-      .map((stop) => stop.getBoundingClientRect())
-      .flatMap(({ left, width }) => [left - start, width])
+      .flatMap((stop) => {
+        const { left, width } = stop.getBoundingClientRect();
+        const strength = Number(getComputedStyle(stop, "::before").opacity);
+        return [left - start, width, strength * 100];
+      })
       .concat(at.getBoundingClientRect().width);
   }, progress);
 

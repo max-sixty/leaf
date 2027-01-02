@@ -900,7 +900,8 @@
     --lf-stop-ink-draft: var(--lf-faint);
     --lf-stop-ink-settled: var(--lf-muted);
     --lf-stop-ink-plain: var(--lf-muted);
-    --lf-stop-ease: cubic-bezier(0.42, 0, 0.2, 1);
+    /* Material's standard curve, for what moves within the strip. */
+    --lf-stop-ease: cubic-bezier(0.2, 0, 0, 1);
     display: inline-flex;
     align-items: center;
     align-self: center;
@@ -995,12 +996,12 @@
   }
   /* A stop that has just left the walk (walk-pips.ts, `leftBar`). Its pip drops out of the
      strip from where it stood, while the room it took closes, so the pips and the words
-     after it slide into its place. If the user was at it, it turns into an ordinary pip as
-     the one they go on to widens and gains strength (`--lf-stop-here`), so one pip at a
-     time reads as where they are. The rest start gently (`--lf-stop-ease`), which gives
-     the one that leaves time to clear them. */
+     after it slide into its place. It fades from its first frame and is gone in about
+     130ms, while the pip the user goes on to widens and gains strength on its way
+     (`--lf-stop-here`), so one pip at a time reads as where they are. */
   .lf-fp-field .lf-stop-left {
     --lf-stop-room: var(--lf-stop-pitch);
+    --lf-stop-leaving: calc(var(--lf-motion-fold) * 0.6);
     position: relative;
     flex: none;
     inline-size: 0;
@@ -1015,14 +1016,14 @@
       inset-inline-start: 0;
       opacity: 0;
       animation:
-        lf-stop-leave var(--lf-motion-fold) var(--lf-motion-ease),
-        lf-stop-fade var(--lf-motion-fold) var(--lf-stop-ease);
+        lf-stop-leave var(--lf-stop-leaving) var(--lf-motion-ease),
+        lf-stop-fade var(--lf-stop-leaving) linear;
     }
     .lf-stop-press ~ & > .lf-stop {
       inset-inline-start: calc(var(--lf-stop-pitch) * 0.225);
     }
     /* The walk came round to a stop ahead of this one, whose widening pushes it along. */
-    .lf-stop-press[aria-current] ~ &[data-lf-current] > .lf-stop {
+    .lf-stop-press[aria-current] ~ &[data-lf-current] {
       --lf-stop-pushed: calc(22px - var(--lf-stop-pitch) * 0.55);
     }
   }
@@ -2537,6 +2538,9 @@
   from {
     inline-size: var(--lf-stop-room);
   }
+  to {
+    translate: calc(-1 * var(--lf-stop-pushed, 0px));
+  }
 }
 @keyframes lf-stops-end {
   to {
@@ -2546,22 +2550,13 @@
   }
 }
 @keyframes lf-stop-leave {
-  from {
-    opacity: 1;
-  }
-  50% {
-    opacity: 1;
-    animation-timing-function: linear;
-  }
   to {
-    opacity: 0;
     translate: 0 14px;
-    margin-inline-start: calc(-1 * var(--lf-stop-pushed, 0px));
   }
 }
 @keyframes lf-stop-fade {
-  to {
-    --lf-stop-here: 0;
+  from {
+    opacity: 1;
   }
 }
 @keyframes lf-runtime-4f3c2a8d-icon-sap {

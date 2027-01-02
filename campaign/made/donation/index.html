@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Donation form choices</title>
+<meta name="description" content="Try the food bank's donation form on a phone and a laptop, settle its four open choices, and send the one to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/donate.js"></script>
+</head>
+<body>
+<main class="layout-column">
+<lf-group id="donation-form">
+  <h1>Which donation form should the food bank use?</h1>
+  <p id="intro">The Choices panel scrolls and holds four settings. Change one, then give a pretend gift: no money moves, and what you type in the form isn’t sent. <strong>Build this form</strong> sends me your settings.</p>
+
+  <lf-playground id="donation" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <fieldset id="set-amounts">
+          <legend>Suggested amounts</legend>
+          <label id="amounts-low"><input type="radio" name="amounts" value="low"> £5, £10, £20 <small>Monthly £3, £5, £10. Easy to say yes to, but anchors people low.</small></label>
+          <label id="amounts-mid"><input type="radio" name="amounts" value="mid" checked> <span class="lf-recommended">£10, £25, £50</span> <small>Monthly £5, £10, £20. Still has a small first step.</small></label>
+          <label id="amounts-high"><input type="radio" name="amounts" value="high"> £25, £50, £100 <small>Monthly £10, £25, £50. Small givers must type their own amount.</small></label>
+          <label id="amounts-own"><input type="radio" name="amounts" value="own"> Your own <small>Two to five amounts each, with commas between.</small></label>
+          <div class="own">
+            <label for="own-once">One-off £ <input id="own-once" name="own_once" value="15, 30, 60" autocomplete="off"></label>
+            <label for="own-monthly">Monthly £ <input id="own-monthly" name="own_monthly" value="8, 15, 30" autocomplete="off"></label>
+          </div>
+        </fieldset>
+        <fieldset id="set-first">
+          <legend>Picked when the form opens</legend>
+          <label id="first-once"><input type="radio" name="first" value="once" checked> <span class="lf-recommended">One-off</span> <small>Nobody starts a monthly gift by accident. Fewer will notice monthly.</small></label>
+          <label id="first-monthly"><input type="radio" name="first" value="monthly"> Monthly <small>Puts regular giving first. Someone in a hurry may sign up unawares.</small></label>
+        </fieldset>
+        <fieldset id="set-buys">
+          <legend>What an amount buys</legend>
+          <label id="buys-each"><input type="radio" name="buys" value="each" checked> <span class="lf-recommended">Under each</span> <small>Gives a reason to go one step up. Makes the buttons taller.</small></label>
+          <label id="buys-chosen"><input type="radio" name="buys" value="chosen"> Only for the one picked <small>Calmer buttons, but amounts can’t be compared by meals.</small></label>
+          <label id="buys-none"><input type="radio" name="buys" value="none"> Not shown <small>Shortest, and no figure to keep up to date.</small></label>
+          <label id="meal-cost" for="meal">One meal costs you £ <input type="number" id="meal" name="meal_cost" min="0.05" max="50" step="0.05" value="1.25" required></label>
+        </fieldset>
+        <fieldset id="set-questions">
+          <legend>Questions before the card</legend>
+          <label id="questions-1"><input type="radio" name="questions" value="1"> One <small>Email. Gift Aid moves to the thank-you page, where some will skip it.</small></label>
+          <label id="questions-3"><input type="radio" name="questions" value="3" checked> <span class="lf-recommended">Three</span> <small>Name, email, Gift Aid. Ticking Gift Aid opens the address.</small></label>
+          <label id="questions-6"><input type="radio" name="questions" value="6"> Six <small>Also phone, what prompted the gift, and news by email.</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this form</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="set-screen">
+          <legend>Screen</legend>
+          <label id="screen-phone"><input type="radio" name="screen" value="phone" checked> Phone</label>
+          <label id="screen-laptop"><input type="radio" name="screen" value="laptop"> Laptop</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <figure id="preview">
+      <figcaption>
+        <span id="reach" class="reach"></span>
+        <span class="tools">
+          <button type="button" class="tool" id="fill">Fill in a pretend donor</button>
+          <button type="button" class="tool" id="again">Start again</button>
+        </span>
+      </figcaption>
+      <div class="stage"><donation-form id="proposed"></donation-form></div>
+    </figure>
+  </lf-playground>
+</lf-group>
+
+<section id="why">
+  <h2>Why I’d start with these four</h2>
+  <p>I have no figures from your site, so the marked settings are my judgement. Yours may overrule them:</p>
+  <ul>
+    <li id="why-amounts"><strong>Amounts.</strong> If you know your usual gift, put it first and make the middle amount a step above it. The form opens with the second amount picked.</li>
+    <li id="why-first"><strong>One-off or monthly.</strong> If steady income matters more to you than the number of gifts, choose monthly. The button always says “every month”, so the last thing people read is what they’re agreeing to.</li>
+    <li id="why-buys"><strong>What it buys.</strong> Worth having only if the meal figure is one you could defend. The form says “could provide”, so that the gift isn’t promised to meals alone.</li>
+    <li id="why-questions"><strong>Questions.</strong> Gift Aid adds 25p to each £1, and a claim needs the donor’s name, home address and declaration. That makes it the one extra question that pays for itself.</li>
+  </ul>
+</section>
+
+<section id="assumed">
+  <h2>What I made up</h2>
+  <ul>
+    <li id="assumed-meal"><strong>£1.25 a meal is a placeholder.</strong> Put your real cost in the settings before you send them, or tell me later. The form shouldn’t go live with mine.</li>
+    <li id="assumed-uk"><strong>A UK charity</strong> that takes pounds and can claim Gift Aid.</li>
+    <li id="assumed-look"><strong>The colours, name and wording.</strong> I haven’t seen your site. Send me its address or a screenshot and I’ll match it.</li>
+    <li id="assumed-card"><strong>The card boxes are stand-ins.</strong> I’ll build the form around them, and real payments will need your card company’s own boxes in their place. Tell me who you use.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small bathroom looks</title>
+<meta name="description" content="Try wall color, tiles, grout and taps in a small windowless bathroom, by morning and evening light.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/room.js"></script>
+</head>
+<body>
+<main>
+<lf-group id="look" label="Which wall color, tiles, grout and taps?">
+<header id="intro">
+  <h1>Your small bathroom: wall color, tiles, grout and taps</h1>
+  <p>A stand-in room, not yours, with warm white tiles at true size. Change anything and it redraws. Send me what you choose and I’ll write the shopping list here.</p>
+</header>
+
+<lf-playground id="bathroom">
+<div class="bench">
+  <div class="stage">
+    <form id="view" aria-label="How you see the room">
+      <fieldset class="seg" id="light-view"><legend>Light</legend>
+        <label><input type="radio" name="light" value="morning" checked><span>Morning</span></label>
+        <label><input type="radio" name="light" value="evening"><span>Evening</span></label>
+      </fieldset>
+      <fieldset class="seg" id="shot-view"><legend>View</legend>
+        <label><input type="radio" name="shot" value="room" checked><span>Whole room</span></label>
+        <label><input type="radio" name="shot" value="close"><span>Close up</span></label>
+      </fieldset>
+    </form>
+    <figure id="room-picture">
+      <div class="frame">
+        <canvas id="room-canvas" width="1400" height="1008" role="img" aria-label="The bathroom with your choices"></canvas>
+        <div class="parts" id="parts-room">
+          <i id="shower-tiles" style="left:9.5%;top:4%;width:37%;height:90%"></i>
+          <i id="painted-back-wall" style="left:47.5%;top:4%;width:28%;height:46%"></i>
+          <i id="painted-side-wall" style="left:76%;top:2%;width:24%;height:92%"></i>
+          <i id="basin-wall-tiles" style="left:47.5%;top:51%;width:28%;height:14%"></i>
+          <i id="shower-fittings" style="left:28%;top:11%;width:13%;height:47%"></i>
+          <i id="mirror" style="left:53%;top:21%;width:19%;height:26%"></i>
+          <i id="mirror-lights" style="left:49%;top:29%;width:4%;height:10%"></i>
+          <i id="basin-taps" style="left:58%;top:53%;width:10%;height:9%"></i>
+          <i id="vanity-unit" style="left:50%;top:65%;width:29%;height:26%"></i>
+          <i id="towel" style="left:82%;top:45%;width:11%;height:44%"></i>
+        </div>
+        <div class="parts" id="parts-close" hidden>
+          <i id="close-tiles" style="left:0;top:12%;width:95%;height:48%"></i>
+          <i id="close-paint" style="left:0;top:0;width:100%;height:10%"></i>
+          <i id="close-taps" style="left:34%;top:27%;width:36%;height:36%"></i>
+          <i id="close-basin" style="left:34%;top:62%;width:58%;height:37%"></i>
+        </div>
+        <p id="room-status" role="status">Drawing the room…</p>
+      </div>
+      <figcaption>
+        <p id="light-note"></p>
+        <p id="tile-note"></p>
+      </figcaption>
+    </figure>
+  </div>
+
+  <form id="choices" class="panel">
+    <fieldset class="row" id="starts"><legend>Start from a look</legend>
+      <div class="opts four">
+        <button type="button" id="look-clay" commandfor="bathroom" command="--set" value="wall=clay&amp;size=65x200&amp;lay=upright&amp;grout=lightgrey&amp;taps=brass"><canvas width="175" height="126" aria-hidden="true"></canvas>Soft clay</button>
+        <button type="button" id="look-sage" commandfor="bathroom" command="--set" value="wall=sage&amp;size=100x100&amp;lay=stacked&amp;grout=midgrey&amp;taps=chrome"><canvas width="175" height="126" aria-hidden="true"></canvas>Quiet sage</button>
+        <button type="button" id="look-ink" commandfor="bathroom" command="--set" value="wall=ink&amp;size=75x150&amp;lay=herringbone&amp;grout=midgrey&amp;taps=brass"><canvas width="175" height="126" aria-hidden="true"></canvas>Ink blue</button>
+        <button type="button" id="look-pale" commandfor="bathroom" command="--set" value="wall=white&amp;size=300x600&amp;lay=brick&amp;grout=sand&amp;taps=chrome"><canvas width="175" height="126" aria-hidden="true"></canvas>Pale, plain</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="row" id="wall"><legend>Wall color</legend>
+      <div class="opts four paint">
+        <label id="wall-white"><input type="radio" name="wall" value="white"><b style="background:#efe8da"></b><span>Warm white</span></label>
+        <label id="wall-clay"><input type="radio" name="wall" value="clay" checked><b style="background:#cf9f8a"></b><span>Clay pink</span></label>
+        <label id="wall-ochre"><input type="radio" name="wall" value="ochre"><b style="background:#d3aa5c"></b><span>Ochre</span></label>
+        <label id="wall-sage"><input type="radio" name="wall" value="sage"><b style="background:#a3ad91"></b><span>Sage</span></label>
+        <label id="wall-mist"><input type="radio" name="wall" value="mist"><b style="background:#93a7b3"></b><span>Blue-gray</span></label>
+        <label id="wall-green"><input type="radio" name="wall" value="green"><b style="background:#2f4a3f"></b><span>Deep green</span></label>
+        <label id="wall-ink"><input type="radio" name="wall" value="ink"><b style="background:#2c3a52"></b><span>Ink blue</span></label>
+        <div class="own" id="wall-own"><input type="color" name="own-color" value="#b7a6c4" aria-label="Pick your own wall color"><label><input type="radio" name="wall" value="own"><span>Your own</span></label></div>
+      </div>
+    </fieldset>
+
+    <fieldset class="row" id="size"><legend>Tile size <small>drawn to the same scale</small></legend>
+      <div class="opts four">
+        <label id="size-square"><input type="radio" name="size" value="100x100"><canvas data-size="100x100" width="176" height="112"></canvas><span>Square<small>4 × 4 in<br>100 × 100 mm</small></span></label>
+        <label id="size-metro"><input type="radio" name="size" value="75x150"><canvas data-size="75x150" width="176" height="112"></canvas><span>Metro<small>3 × 6 in<br>75 × 150 mm</small></span></label>
+        <label id="size-slim"><input type="radio" name="size" value="65x200" checked><canvas data-size="65x200" width="176" height="112"></canvas><span>Slim<small>2½ × 8 in<br>65 × 200 mm</small></span></label>
+        <label id="size-large"><input type="radio" name="size" value="300x600"><canvas data-size="300x600" width="176" height="112"></canvas><span>Large<small>12 × 24 in<br>300 × 600 mm</small></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="row" id="lay"><legend>How they’re laid</legend>
+      <div class="opts four">
+        <label id="lay-stacked"><input type="radio" name="lay" value="stacked"><canvas data-lay="stacked" width="176" height="112"></canvas><span>Stacked</span></label>
+        <label id="lay-brick"><input type="radio" name="lay" value="brick"><canvas data-lay="brick" width="176" height="112"></canvas><span>Brick</span></label>
+        <label id="lay-upright"><input type="radio" name="lay" value="upright" checked><canvas data-lay="upright" width="176" height="112"></canvas><span>Upright</span></label>
+        <label id="lay-herringbone"><input type="radio" name="lay" value="herringbone"><canvas data-lay="herringbone" width="176" height="112"></canvas><span>Herringbone</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="row" id="grout"><legend>Grout</legend>
+      <div class="opts five">
+        <label id="grout-white"><input type="radio" name="grout" value="white"><canvas data-grout="white" width="140" height="72"></canvas><span>White</span></label>
+        <label id="grout-sand"><input type="radio" name="grout" value="sand"><canvas data-grout="sand" width="140" height="72"></canvas><span>Sand</span></label>
+        <label id="grout-lightgrey"><input type="radio" name="grout" value="lightgrey" checked><canvas data-grout="lightgrey" width="140" height="72"></canvas><span>Light gray</span></label>
+        <label id="grout-midgrey"><input type="radio" name="grout" value="midgrey"><canvas data-grout="midgrey" width="140" height="72"></canvas><span>Mid gray</span></label>
+        <label id="grout-charcoal"><input type="radio" name="grout" value="charcoal"><canvas data-grout="charcoal" width="140" height="72"></canvas><span>Charcoal</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="row" id="taps"><legend>Taps and shower</legend>
+      <div class="opts two">
+        <label id="taps-brass"><input type="radio" name="taps" value="brass" checked><canvas data-taps="brass" width="360" height="150"></canvas><span>Brass</span></label>
+        <label id="taps-chrome"><input type="radio" name="taps" value="chrome"><canvas data-taps="chrome" width="360" height="150"></canvas><span>Chrome</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="row measures" id="measures"><legend>Your room <small>fill in what you know, in any units</small></legend>
+      <label for="floor-size">Floor, length × width<input type="text" id="floor-size" name="floor-size"></label>
+      <label for="ceiling">Ceiling height<input type="text" id="ceiling" name="ceiling"></label>
+      <label class="wide" for="tiled-walls">Each stretch of wall to tile, width × height<input type="text" id="tiled-walls" name="tiled-walls"></label>
+      <label class="wide" for="notes">Anything else: another tile color, floor tiles, things you already have<textarea id="notes" name="notes" rows="2"></textarea></label>
+      <p class="wide">Without sizes, the list gives amounts per square meter for you to multiply.</p>
+    </fieldset>
+
+    <footer>
+      <output name="summary" id="summary"></output>
+      <div><button class="send">Send this look</button><button type="reset" class="quiet">Start over</button></div>
+    </footer>
+  </form>
+</div>
+</lf-playground>
+</lf-group>
+</main>
+</body>
+</html>

@@ -28,10 +28,11 @@
 }
 /* Every box that holds rows stands them in its one grid cell, each offset from the
    cell's corner by its seat as margins, so no row is a positioned box: Chromium's hit
-   test visits every positioned box on every call, and a page of 512 questions held a
-   row for each. A row paints in document order among its lane's, and above the page
-   by its lane's stacking. The seat is physical, from the lane's left (margin-layout.js
-   writes it so), so a row stands from the cell's left in a right-to-left page too. */
+   test visits every positioned box on every call, and a page holds a row for each
+   passage with a thread. A row paints in document order among its lane's, and above the
+   page by its lane's stacking. The seat is physical, from the lane's left
+   (margin-layout.js writes it so), so a row stands from the cell's left in a
+   right-to-left page too. */
 .lf-margin-toolbar,
 .lf-margin-lane,
 .lf-margin-carrier {
@@ -145,13 +146,6 @@
     > .lf-margin-entry:nth-last-child(1 of :not([hidden])) {
     margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
   }
-}
-.lf-margin-receipt {
-  color: var(--lf-ink);
-  font-weight: 600;
-}
-.lf-margin-receipt[data-lf-margin-receipt="negative"] {
-  color: var(--lf-danger-ink);
 }
 /* Margin rows stand where the page leaves room for them, measured beside `main` by the
  * runtime (margin-layout.js), and as pins where it leaves none. A page that wants them

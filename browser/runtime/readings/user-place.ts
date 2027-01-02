@@ -120,7 +120,7 @@ import {
   scrollChainOf,
   scrollersOf,
 } from "./scroll-containers.js";
-import { hostIn, under, upFrom } from "../lib/composed-tree.js";
+import { hostIn, isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   closestAcross,
   innermostAt,
@@ -128,11 +128,12 @@ import {
   isText,
   renderedParent,
 } from "../shared/shadow-tree.js";
+import { WEBKIT } from "../shared/webkit.js";
 import { isAuthoredNode, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onLocationChange } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { flushSubscription } from "./authored-tree.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
@@ -544,7 +545,7 @@ const placeOf = (node: Element | null | undefined): Element | Range | null => {
 // closed tree, so a caret left there is none of the container's.
 const caretWords = (node: Element) => {
   const at = userCaret();
-  return at && isText(at.node) && at.node.length && under(at.node, node) ? at : null;
+  return at && isText(at.node) && at.node.length && isWithin(at.node, node) ? at : null;
 };
 // Where the user on `node` stands: on the words a click there left the caret in, else on
 // `node` itself.
@@ -588,7 +589,7 @@ export const pointsAt = (node: Element) => {
   const at = innermostAt(document.elementFromPoint(x, y), x, y);
   if (!at) return false;
   const label = closestAcross(at, "label");
-  return under(at, node) || (isHTML(label, "label") && label.control === node);
+  return isWithin(at, node) || (isHTML(label, "label") && label.control === node);
 };
 // Whether no scroll of the page moves `place`, as none moves the floating panel.
 const standsInWindow = (place: Element | Range) =>
@@ -602,7 +603,7 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
   const first =
     recentPlaceInput() === "pointer" &&
     !typesText(node) &&
-    !(node && under(pointer, node));
+    !(node && isWithin(pointer, node));
   const named = first ? [pointer, node] : [node, pointer];
   const field = typesText(node) ? node : null;
   const places: { place: Element | Range; focus: boolean }[] = [];
@@ -722,11 +723,12 @@ export const ReadingPlace = flushSubscription(
     let holds: typeof standsInWindow | undefined;
     let keep: (() => void) | null = null;
     // Safari holds the reader's words still from a place it notes before a layout, except a
-    // layout it runs inside a style update, as an answer's can be. So a reading gets a
+    // layout it runs inside a style update, as an answer's can be. So there a reading gets a
     // layout of its own before it draws, which notes the place, and one after, which
     // brings the page back to it. Changing the live region's width, which nobody sees,
     // makes each.
     const layOut = () => {
+      if (!WEBKIT) return;
       const said = document.querySelector<HTMLElement>("body > .lf-chrome > .lf-live");
       if (!said) return;
       said.style.width = said.style.width ? "" : "2px";

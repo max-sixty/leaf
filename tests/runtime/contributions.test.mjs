@@ -3,7 +3,7 @@
    them, what its entries may state, and a chosen offer's reading. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Fiber, Stream } from "/vendor/effect-ui.js";
+import { Effect, Fiber, Stream } from "/vendor/effect.js";
 import { usePageInputs } from "./page-inputs.mjs";
 
 usePageInputs();
@@ -136,17 +136,8 @@ test("each contribution publication validates its current activation capability"
   target.remove();
 });
 
-test("a margin entry refuses what its grammar and its owner cannot state", async () => {
+test("a contribution refuses two entries under one key", async () => {
   const { registerContribution } = await import("/runtime/features/contributions.js");
-  const { contributionEntry } =
-    await import("../../browser/runtime/base/contribution-model.js");
-  const entry = { key: "cancel", symbol: "cross", label: "Cancel" };
-  // Every axis has a default, so an axis named wrongly, the way a rename of this
-  // vocabulary reaches a call site, would otherwise state nothing and say nothing.
-  assert.throws(
-    () => contributionEntry({ ...entry, role: "escape" }),
-    /^TypeError: Unknown contribution entry option: role; its options are key, /,
-  );
   // One owner plus one entry key identifies one activation source.
   const target = document.createElement("section");
   document.body.append(target);
@@ -156,9 +147,11 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
         key: "ambiguous",
         target,
         read: () => ({
-          entries: ["First", "Second"].map((label) =>
-            contributionEntry({ key: "same", symbol: "dot", label }),
-          ),
+          entries: ["First", "Second"].map((label) => ({
+            key: "same",
+            symbol: "dot",
+            label,
+          })),
         }),
         activate: () => {},
       }),

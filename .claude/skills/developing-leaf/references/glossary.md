@@ -41,7 +41,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` |
 | **Step** | A task or question under a goal | `steps` |
 | **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” |
-| **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” |
+| **Tally** | How many questions, on the page or in a region, each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` |
 
 ## Work status and the agent's line
@@ -72,7 +72,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `delivered`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “Saved — ask in Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `delivered`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “Saved — ask in Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; under the message, what it waits for (`waits_on`); one or two ticks on a pick |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
 | **Delivery receipt** | The record that updates reached the Codex queue, entered a turn or were given up | `delivery` (`queued`, `opened`, `failed`), `delivery_seq` |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |

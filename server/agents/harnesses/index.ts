@@ -25,7 +25,7 @@ import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
-import type { ServedDoing } from "../../records/served-readings";
+import type { SessionCall } from "../../records/activity";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, Sessions } from "../sessions";
 import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
@@ -119,7 +119,7 @@ export interface HarnessesService {
   readonly doing: (
     harness: HarnessInstance,
     opened: DateTime.DateTime,
-  ) => Effect.Effect<ServedDoing | null>;
+  ) => Effect.Effect<SessionCall | null>;
   readonly lastAnswer: (
     harness: HarnessInstance,
     opened: DateTime.Utc,
@@ -154,6 +154,10 @@ export interface HarnessesService {
     event: string,
     message: string,
   ) => Readonly<Record<string, unknown>>;
+  readonly worksPast: (
+    harness: HarnessInstance,
+    ended: DateTime.Utc,
+  ) => Effect.Effect<boolean>;
   readonly reconcileTurn: (
     harness: HarnessInstance,
     payload: HookPayload,
@@ -436,6 +440,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         formatHookContext: (name, event, message) =>
           runtimes[name].formatHookContext?.(event, message) ??
           defaultHookContext(event, message),
+        worksPast: (harness, ended) =>
+          runtimes[harness.name].worksPast?.(harness.session, ended) ??
+          Effect.succeed(false),
         reconcileTurn: (harness, payload, expected) =>
           runtimes[harness.name].reconcileTurn?.(harness, payload, expected) ??
           Effect.succeed(expected),

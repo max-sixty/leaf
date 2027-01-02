@@ -19,7 +19,7 @@ import { foldedRecordValue } from "../shared/question.js";
 import { turnMessage } from "../shared/thread-readings.js";
 import { collection, ended, on, rowList, updateTask } from "../shared/work-status.js";
 import { isAway, isUnclaimed } from "./unclaimed.js";
-import { AtomRegistry } from "/vendor/effect-ui.js";
+import { AtomRegistry } from "/vendor/effect.js";
 import {
   createApplicationPublisher,
   type Immutable,
@@ -851,6 +851,7 @@ export function createSemanticApplication({
         state: "waiting",
         reason: null,
         delivered: false,
+        waits_on: null,
         ts: turn.ts ?? null,
         detail: null,
         agent: null,

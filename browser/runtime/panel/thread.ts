@@ -24,7 +24,7 @@ import { panelDrawnAtom } from "../records/thread/card.js";
 import { landInThread, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { PanelStore } from "./panel-state.js";
-import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect } from "/vendor/effect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
 import { isLocationWithin } from "../dom/focus.js";
@@ -33,7 +33,7 @@ import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import { findThreadEntry } from "../features/margin-model.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -421,12 +421,12 @@ export const createPanelThread = Effect.gen(function* () {
     const unside = declareSide(
       (get, node) => {
         const part = [threadView(), head, host.querySelector(REPLY)].find(
-          (at) => at && under(node, at),
+          (at) => at && isWithin(node, at),
         );
         const thread = panel.thread(get);
         if (part && thread && drawnThreadId(part) === thread.id)
           return placedThread(get, thread.id)?.place ?? null;
-        const card = under(node, stage) ? closestAcross(node, QUESTION_CARD) : null;
+        const card = isWithin(node, stage) ? closestAcross(node, QUESTION_CARD) : null;
         const id = card?.getAttribute("data-lf-question-id");
         const record = id ? readWork(get).byId.get(id) : null;
         return record ? questionPlace(record, get(workAtom), card).node : null;

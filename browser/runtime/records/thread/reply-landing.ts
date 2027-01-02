@@ -32,14 +32,14 @@
    the turn the user was reading, even when it is not the latest one. A thread opened
    for reading, on a card or in the panel's view, shows its first unread turn, else
    its latest (`showReturnTurn`). */
-import { Schema } from "/vendor/effect-ui.js";
+import { Schema } from "/vendor/effect.js";
 import { setScroll } from "../../dom/arrivals.js";
 import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
 import { userScrollport } from "../../shared/scroll-range.js";
 import { clamp } from "../../lib/rect.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";
@@ -256,7 +256,7 @@ export function scrollThreadIntoView(
   block: ScrollLogicalPosition = "nearest",
 ) {
   const mayLand = retainUserIntent({
-    available: () => held.isConnected && control.isConnected && under(control, held),
+    available: () => held.isConnected && control.isConnected && isWithin(control, held),
   });
   landings.set(held, { control, block, mayLand });
   landThread(held, control, block);
@@ -478,6 +478,6 @@ standsAt(THREAD, (thread) => {
   if (!box) return null;
   const send = box.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
   if (send && !send.hasAttribute("data-lf-empty")) return box;
-  const above = drawingsBeside(thread).filter((one) => !under(thread, one));
+  const above = drawingsBeside(thread).filter((one) => !isWithin(thread, one));
   return above.findLast(onScreen) ?? null;
 });

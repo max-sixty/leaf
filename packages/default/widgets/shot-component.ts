@@ -77,7 +77,7 @@ import {
   scopedMediaUrl,
 } from "/runtime/leaf.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { offerAttributes, optionsMenu, radioGroup } from "/runtime/lib/controls.js";
+import { controlAttributes, optionsMenu, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
@@ -691,6 +691,7 @@ export const Shot = Html.component({
                       .attrs({
                         ...generated,
                         "data-lf-position": String(model.position),
+                        ...(model.dragged ? { "data-lf-dragged": "" } : {}),
                       })
                       .style({ "--lf-shot-position": `${model.position}%` })
                       .on("pointerdown", ({ button }) =>
@@ -706,7 +707,7 @@ export const Shot = Html.component({
                           .track(h.div.class("lf-shot-divider-track").attrs(generated))
                           .children(
                             h.span
-                              .attrs(offerAttributes("span", "lf-shot-divider-line"))
+                              .attrs(controlAttributes("span", "lf-shot-divider-line"))
                               .attr("aria-hidden", "true"),
                             slider
                               .thumb({
@@ -724,7 +725,7 @@ export const Shot = Html.component({
                               })
                               .children(
                                 h.span
-                                  .attrs(offerAttributes("span", "lf-shot-handle"))
+                                  .attrs(controlAttributes("span", "lf-shot-handle"))
                                   .attr("aria-hidden", "true"),
                               ),
                           ),
@@ -832,7 +833,7 @@ function caption<M>(
   hidden = false,
 ) {
   return h.span
-    .attrs(offerAttributes("span", "lf-shotcap"))
+    .attrs(controlAttributes("span", "lf-shotcap"))
     .attrs({
       "data-lf-shot-state": side,
       "data-lf-said": said ? "" : undefined,
@@ -887,7 +888,7 @@ function shotViewport(
   const marks =
     reading &&
     h.div
-      .attrs(offerAttributes("div", "lf-shotdiff"))
+      .attrs(controlAttributes("div", "lf-shotdiff"))
       .attr("aria-hidden", "true")
       .children(
         reading.regions
@@ -954,7 +955,7 @@ function shotViewport(
 function toolbar(h: Html.H<Msg>, model: ViewState, shown: Evidence, props: Props) {
   const metadata = metadataOf(shown, props);
   const aligned = alignedPair(shown.capture);
-  const offer = offerAttributes;
+  const offer = controlAttributes;
   const scaleSays = (scale: typeof Scale.Type) =>
     scale !== "actual" && model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
   const options = optionsMenu(h, "Image options", (box) =>

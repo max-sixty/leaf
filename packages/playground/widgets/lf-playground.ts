@@ -52,15 +52,23 @@ import {
   declare,
   drawnFrom,
   heldSecret,
+  motion,
   onPress,
   PresentCopy,
-  says as wordsOf,
+  reveal,
+  passageText as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
-import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
+import { buttonView, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
@@ -105,6 +113,8 @@ type Settings = typeof Settings.Type;
 // nothing where no act of theirs is under way.
 const PAUSE_MS = 1000;
 const SUBMIT_ATTR = "data-lf-playground-submit";
+// On the copy that draws a slider on its way.
+const SLIDES = "data-lf-playground-slides";
 // The user's acts, in which a page may set a field. A script may still be answering one of
 // `ASKS` once it is over, where typing and scrolling ask nothing of it.
 const ASKS = [
@@ -644,6 +654,67 @@ const reading = (
         telling = false;
         answered(before);
       };
+      // Draws each slider that a preset or Reset moved on its way from where its thumb
+      // was, so the user sees which settings changed. The slider holds its value already,
+      // and only the browser can move its thumb, so a copy stands over it and takes the
+      // values between. A slider set again on the way, by a drag or a script, shows at
+      // once. Experimental: change this freely, or take it out. Without it each thumb is
+      // at its new place at once.
+      let slides = 0;
+      const slide = () => {
+        for (const [name, all] of fieldsIn(host))
+          all.filter(enabled).forEach((slider, at) => {
+            if (slider.type !== "range") return;
+            const was = last[name];
+            const had = Number(Array.isArray(was) ? was[at] : was);
+            const to = Number(slider.value);
+            if (had === to || Number.isNaN(had)) return;
+            const played = motion(
+              slider,
+              { opacity: [0, 0] },
+              motionTime("--lf-motion-fold"),
+            );
+            if (!played) return;
+            const over = slider.nextElementSibling;
+            const from = over?.matches(`[${SLIDES}]`)
+              ? Number((over as HTMLInputElement).value)
+              : had;
+            const copy = slider.cloneNode() as HTMLInputElement;
+            copy.removeAttribute("id");
+            copy.removeAttribute("name");
+            // No form's, and no act's.
+            copy.setAttribute("form", "");
+            copy.setAttribute(SLIDES, "");
+            copy.inert = true;
+            copy.step = "any";
+            const anchor = `--lf-playground-slider-${++slides}`;
+            // Beside the names the page and Leaf give it, which keep what stands by them.
+            const names = getComputedStyle(slider).getPropertyValue("anchor-name");
+            slider.style.setProperty(
+              "anchor-name",
+              names && names !== "none" ? `${names}, ${anchor}` : anchor,
+            );
+            copy.style.setProperty("position-anchor", anchor);
+            const draw = () => {
+              if (Number(slider.value) !== to) played.cancel();
+              if (!copy.isConnected) return;
+              const { progress } = played.effect!.getComputedTiming();
+              copy.value = String(from + (to - from) * (progress ?? 1));
+              nextFrame(draw);
+            };
+            const end = () => {
+              copy.remove();
+              const left = slider.style.getPropertyValue("anchor-name").split(", ");
+              slider.style.setProperty(
+                "anchor-name",
+                left.filter((name) => name !== anchor).join(", "),
+              );
+            };
+            slider.after(copy);
+            draw();
+            played.finished.then(end, end);
+          });
+      };
       // Whether a script's late writes answer what Leaf filled in, as the user has done
       // nothing since that could have asked for them (`ACTS`).
       let answering = false;
@@ -866,7 +937,7 @@ const reading = (
             at &&
             at !== host &&
             host.contains(at) &&
-            !at.closest("form") &&
+            !((at as Control).form ?? at.closest("form")) &&
             // A sample whose page has nothing focused holds no one there.
             (args.sampleFocused || !at.matches("lf-sample iframe")),
           );
@@ -968,19 +1039,26 @@ const reading = (
             event.preventDefault();
             if (pressed === "told") return;
             pressed = "told";
-            Focus.to(field, "press");
-            const at = fieldWords(field);
-            const words = document.querySelector(at) ?? field;
-            // The browser's own scroll to the field would be undone, as Leaf keeps the
-            // button where it was pressed (readings/user-place.ts, `holdSetting`).
-            if (!alreadyShown(words))
-              scrollIntoView(words, { block: "center", walk: true });
             const { valueMissing, customError } = field.validity;
             const says =
               valueMissing && !customError
                 ? "Needs an answer"
                 : field.validationMessage;
-            send(Message.HeldBack({ held: { says, at } }));
+            // A field in a closed fold or tab takes no focus, and no browser opens it.
+            reveal(field, () => {
+              Focus.to(field, "press");
+              const at = fieldWords(field);
+              send(Message.HeldBack({ held: { says, at } }));
+              // Leaf keeps the button where it was pressed (readings/user-place.ts,
+              // `holdSetting`), which undoes the browser's own scroll to the field, and
+              // moves the page where a fold opened above the button. So whether the
+              // field shows is read after that.
+              nextRender(() => {
+                const words = document.querySelector(at) ?? field;
+                if (!alreadyShown(words))
+                  scrollIntoView(words, { block: "center", walk: true });
+              });
+            });
           },
           true,
         );
@@ -1005,6 +1083,7 @@ const reading = (
           if (!loaded) return;
           send(Message.WasReset({ form: forms().indexOf(form) }));
           tell(moved);
+          slide();
           report("user");
         });
         // Once the page's scripts have run, what they left in a field the user hasn't set
@@ -1097,8 +1176,10 @@ const reading = (
           } else if (!moved.length) return;
           else if (loaded) tell(moved);
           // A press of the user's own, such as a preset, is theirs to answer as they will.
-          if (next.acted && !redrawn) answering = false;
-          else if (loaded) replayed();
+          if (next.acted && !redrawn) {
+            answering = false;
+            slide();
+          } else if (loaded) replayed();
           // The user goes on writing where they were.
           if (caret && caret[0] !== (writing as HTMLInputElement).selectionStart)
             (writing as HTMLInputElement).setSelectionRange(...caret);
@@ -1782,6 +1863,9 @@ export const Playground = Html.component({
         ask?._tag === "Invoke" && ask.command === "--set"
           ? Message.PressedPreset({ query: ask.value })
           : undefined,
+      report: ({ fields }) => ({
+        outputs: { values: fields.length ? valuesOf(fields) : null },
+      }),
     },
     putAway: {
       provider: OpenTooltips,
@@ -2115,7 +2199,7 @@ export const Playground = Html.component({
         .key(node.key)
         .class("lf-playground-more")
         .children(
-          actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
+          buttonView(h, "symbol", undefined, name, { action: "more" }, (press) =>
             press.attrs({ popovertarget: id, "aria-expanded": "false" }),
           ),
           h.div
@@ -2131,7 +2215,7 @@ export const Playground = Html.component({
             .children(
               h.header.children(
                 h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   undefined,
@@ -2140,7 +2224,7 @@ export const Playground = Html.component({
                   (press) =>
                     press.onMount(PresentCopy({ value: saidBeside, noun: "text" })),
                 ),
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   undefined,
@@ -2239,6 +2323,9 @@ export const Playground = Html.component({
         option: option.node.key,
         turn: nextTurn(),
       });
+      // Pressing one takes focus from another, which ends no aim but its own.
+      const leave = () =>
+        option.node.key === tip?.option ? Message.AimedInfo({ tip: null }) : undefined;
       return h.button
         .key(`${INFO}:${option.node.key}`)
         .class(buttonFace("symbol", INFO))
@@ -2254,15 +2341,14 @@ export const Playground = Html.component({
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : Message.AimedInfo({ tip: aim() }),
         )
-        .on("pointerleave", () => Message.AimedInfo({ tip: null }))
+        .on("pointerleave", leave)
         .on("focus", ({ focusVisible }) =>
           focusVisible ? Message.AimedInfo({ tip: aim() }) : undefined,
         )
-        .on("blur", () => Message.AimedInfo({ tip: null }))
+        .on("blur", leave)
         .on("click", () => Message.PressedInfo({ tip: aim() }));
     };
-    // An option that says the pointer or the keys are on it. Pressing one takes focus from
-    // another, which ends no aim but its own.
+    // An option that says the pointer or the keys are on it, by the same rule.
     const drawOption = (node: SourceElement) => {
       const here = Message.AimedOption({ option: node.key });
       const points = ({ pointerType }: { pointerType: string }) =>

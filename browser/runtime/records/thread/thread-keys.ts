@@ -33,7 +33,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { renderedParent } from "../../shared/shadow-tree.js";
 import { focused } from "../../dom/focus.js";

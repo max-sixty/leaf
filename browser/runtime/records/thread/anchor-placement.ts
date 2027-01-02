@@ -90,7 +90,7 @@ import {
   Layer,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   authoredScope,
   PageWalk,
@@ -137,7 +137,6 @@ const samePlacement = (
     b?.kind !== "passage" ||
     (a.ranges === b.ranges && sameSegments(a.segments ?? [], b.segments ?? []))) &&
   a?.status === b?.status &&
-  a?.exact === b?.exact &&
   a?.datumElement === b?.datumElement &&
   a?.element === b?.element &&
   a?.place === b?.place &&

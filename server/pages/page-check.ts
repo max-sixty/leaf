@@ -250,8 +250,8 @@ export const summarizeBrowserCheck = (
   };
   if (run.screens !== null) {
     const next = run.gates.includes("render check")
-      ? 'before handoff, follow page-checkpoints.md, "Pre-handoff review"'
-      : "look at them as the page's reader would before you serve the page";
+      ? 'follow page-checkpoints.md, "Full review"'
+      : "look at them as the page's reader would";
     json["screenshots"] = formatScreensJson(run.screens, pathService, next);
   }
   return {

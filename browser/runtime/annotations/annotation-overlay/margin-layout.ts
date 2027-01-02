@@ -6,12 +6,12 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat by it that covers no words, controls or
    drawings, and where none does, over the page there (`pin-placement.js`, `placePins`).
-   The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
+   The maintainer chose rail-only display for status-only rows (`Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
    suggestions, changes, and margin contributions while the floating panel, option state,
-   and deck strips carry question and delivery status.
+   and deck strips carry delivery status.
    Hiding annotations reveals what a pin covers. User-held controls retain their seat.
    The stylesheet places each row from what this pass writes on it
    (annotation-theme.css, at .lf-margin-cluster): its posture as `data-lf-place`, and
@@ -75,7 +75,7 @@
    listener. While no rail stands, a row registers nowhere, nothing is withheld, there is
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
-import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect.js";
 import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
@@ -138,7 +138,7 @@ import {
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
-import { offerActionElement } from "../../lib/controls.js";
+import { setButtonAttributes } from "../../shared/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -389,7 +389,7 @@ function restingRail(
   measureRow.inert = true;
   measureRow.setAttribute("aria-hidden", "true");
   measureRow.style.visibility = "hidden";
-  const measureEntry = offerActionElement(
+  const measureEntry = setButtonAttributes(
     document.createElement("button"),
     "entry",
     "lf-margin-entry",

@@ -21,7 +21,7 @@
 
    Only a person's browser records any (transport/user-attention.js), and never a
    visitor's to a page on leaf.page. */
-import { AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer, Stream } from "/vendor/effect.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";
 import { inSample } from "../base/sample-port.js";
 import { inChrome } from "../base/ui-marks.js";

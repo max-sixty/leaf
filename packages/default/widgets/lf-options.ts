@@ -30,7 +30,7 @@ import {
 import {
   aimedAt,
   comparisonChanges,
-  named,
+  contentLabel,
   nameOf,
   phrasing,
   readWork,
@@ -54,8 +54,8 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import type { LfOptions } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
+import { keepsFocus, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -225,7 +225,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
+        if (id && !option.attrs.label?.trim()) labels[id] = contentLabel(get, option);
       }
     }
     return { asking, changes, refs, labels };
@@ -373,6 +373,7 @@ const optionsFilterReport = (
     }
     return {
       key: node.key,
+      id: option.id,
       selected: picked.has(option.id),
       attrs,
       text: `${option.name} ${sourceText(node)}`,
@@ -640,7 +641,7 @@ export const Options = Html.component({
       provider: Leaf,
       optional: true,
       onChange: (ask) =>
-        ask?._tag === "Invoke" && ask.command === "--choose"
+        ask?._tag === "Invoke" && ask.command === "--set"
           ? OptionsMessage.Asked({ value: ask.value, words: ask.label })
           : undefined,
     },
@@ -721,7 +722,7 @@ export const Options = Html.component({
       );
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
-    // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
+    // `--set`: the pick of the one option carrying `value`, or the empty pick. A
     // value two options carry doesn't say which the user picks, so it picks nothing.
     Asked: ($, { value, words }) => {
       const config = groupConfig($.props);
@@ -894,7 +895,7 @@ export const Options = Html.component({
               ? h.div
                   .key("write")
                   .ref(WriteCell)
-                  .attrs(offerAttributes("div", "lf-options-write"))
+                  .attrs(controlAttributes("div", "lf-options-write"))
                   .attr("part", "cell write")
                   .attr("data-lf-focus-face", "")
                   .attr("hidden", collapsed ? "until-found" : undefined)
@@ -923,17 +924,18 @@ export const Options = Html.component({
                       .key("circle")
                       .attr("part", "circle")
                       .attr("aria-hidden", "true")
+                      .on("mousedown", () => undefined, keepsFocus)
                       .on("click", OptionsMessage.Sent()),
                   )
               : null,
             choosable && multiple
               ? h
                   .el("lf-options-done")
-                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attrs(controlAttributes("lf-options-done", "lf-options-done"))
                   .attr("part", "cell done")
                   .attr("hidden", collapsed ? "" : undefined)
                   .children(
-                    actionPress(
+                    buttonView(
                       h,
                       "commit",
                       "lf-done",

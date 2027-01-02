@@ -12,7 +12,7 @@
 
    Seats inside `.lf-chrome` or a rendered message body, which hides them
    (`rendered.css`), are skipped on registration so they never claim a seat. */
-import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Schema, UiAtom } from "/vendor/effect.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { renderedOrder } from "../shared/shadow-tree.js";

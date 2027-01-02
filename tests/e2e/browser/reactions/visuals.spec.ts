@@ -390,7 +390,10 @@ test("a picture in a control stays the control's, and any other takes a comment"
       await writeField(field, "Keep this historical illustration.");
       await page.keyboard.press("ControlOrMeta+Enter");
     });
-    expect((await lastEvent(served))["anchor"]).toEqual({ element: "unlinked" });
+    expect((await lastEvent(served))["anchor"]).toEqual({
+      element: "unlinked",
+      shown: { label: "Historical illustration" },
+    });
   });
 });
 
@@ -769,7 +772,7 @@ test("visual proxies keep focus when one shadow host is repainted", async ({
           shadow: true,
           example: '<lf-staged id="example"><p>Words.</p></lf-staged>',
         },
-        "inner-shadow-staged",
+        "authored-shadow-stage",
       ),
     },
   );

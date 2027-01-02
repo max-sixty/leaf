@@ -60,8 +60,8 @@ import {
   Effect,
   Layer,
   Stream,
-} from "/vendor/effect-ui.js";
-import { under } from "../lib/composed-tree.js";
+} from "/vendor/effect.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
 import type { HistoryService } from "../records/history.js";
 import { showHeld } from "../records/thread/deferred-updates.js";
@@ -129,18 +129,19 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as a work-list card or
-  // a margin entry does. A widget host can be the document's retargeted focus without
+  // question element, or chrome that stands for it from outside it, as a work-list card
+  // does. A widget host can be the document's retargeted focus without
   // being the question itself; treating that as an arrival would make an ordinary click on
   // a chosen option steal the option's own semantics.
   const item = questionNode(record, scopeFor(held), get);
-  return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
+  return held === item ||
+    (inChrome(held) && !isWithin(held, item)) ||
+    hasReviewedFocus()
     ? record
     : null;
 }
 /** The node that stands for the question the user is in, or null: what the stamp marks
- *  (`stampQuestionHere`) and Questions' margin entry selects
- *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
+ *  (`stampQuestionHere`). Read through `get`, it follows
  *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
  *  under the node, so a move that carries the focused control out of the question, as
  *  a revision's retained move can with no focus event, reads again. */
@@ -452,7 +453,7 @@ export function createQuestionArrival({
       source: initialSource,
       landing,
     } = initial;
-    const within = Boolean(from && under(initial.target, from));
+    const within = Boolean(from && isWithin(initial.target, from));
     const moving = landing
       ? departure.plan(landing.where)
       : departure.plan(

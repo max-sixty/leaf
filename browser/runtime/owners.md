@@ -68,7 +68,7 @@ where a package answers with the browser's own call instead.
 | The question the user is in, answered or not, and the question a thread's view asks them                   | `records/current-target.js` `questionIn`, `questionAsked`                                 |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                       | `shared/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it                    | `lib/composed-tree.js` `hostIn`                                                           |
-| Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `under`, `upFrom`                                                  |
+| Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `isWithin`, `upFrom`                                               |
 | Whether a node is inside another as rendered, across slots and shadow trees, and its composed parent node  | `shared/shadow-tree.js` `renderedUnder`, `composedParentNode`                             |
 | Order and containment along another climb of the tree, as the page reading's own order is                  | `shared/shadow-tree.js` `alongClimb`                                                      |
 | The next element in a walk; Chromium keeps each `children` or `childNodes` list for its node's life        | `firstElementChild` and `nextElementSibling`, or `firstChild` and `nextSibling`           |
@@ -151,6 +151,7 @@ where a package answers with the browser's own call instead.
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there              | `dom/scrolling.js` `followEnd`                                                            |
 | Open a native modal or popover                                                                             | `dom/layer-stack.js` `showNativeLayer` (_lint_)                                           |
 | Close one, handing back a user it held                                                                     | `readings/focus-return.js` `closeNativeLayer` (_lint_)                                    |
+| The control or widget on the page to hand the keyboard back to as Leaf's chrome closes                     | `readings/keys-left.js` `keysLeft`                                                        |
 | A popover control's `aria-expanded`                                                                        | `dom/layer-stack.js` `hearLayers`                                                         |
 | Whether a node is, or is inside, an open native layer, and of which kind                                   | `shared/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws      | `shared/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |

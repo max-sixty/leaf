@@ -2,7 +2,7 @@
  * window the page shows, where sticky boxes stand and how far a scroll carries what
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import {
   excludedByInert,
   renderedParent,
@@ -202,7 +202,7 @@ export const coverBoxes = (
   isElement(item) && nativeLayerHolding(item)
     ? []
     : [...covers].flatMap((cover) => {
-        if (item && under(item, cover.surface)) return [];
+        if (item && isWithin(item, cover.surface)) return [];
         const at = rest ? cover.rest() : cover.box();
         return at && hasArea(at) ? [at] : [];
       });
@@ -677,8 +677,9 @@ function wordsX(where: Element | Range) {
 // A sticky box counts out to where it ends once it sticks, which stays put however far
 // `where` still has to go. One standing further in than its own height isn't kept at the
 // edge, so asking 4px in, then 8, 16 and on as far as `size` finds every one that is. One
-// that would leave no room is passed over. Leaf's own boxes declare what they cover
-// (`headerInset`), so its chrome asks nothing here.
+// that takes more of the room it is kept in than it leaves, as a list standing down the
+// side does, is passed over: words past it would stand at the far edge. Leaf's own boxes
+// declare what they cover (`headerInset`), so its chrome asks nothing here.
 export function pastKept(
   where: Element | Range,
   box: Element | null,
@@ -699,15 +700,19 @@ export function pastKept(
     if (inChrome(el) || (!fixed && (!lines || (box && lines.scroller !== box))))
       return null;
     const { top, bottom, height } = el.getBoundingClientRect();
+    const room = lines ? lines.band.bottom - lines.band.top : foot;
     const near = edge === "top" ? (lines?.top ?? top) : (lines?.foot ?? bottom);
     const far = near + inward * height;
     const standsOff = (near - from) * inward > height;
-    return standsOff || Number.isNaN(near) || far <= 0 || far >= foot ? null : far;
+    const fills = 2 * height > room;
+    return standsOff || fills || Number.isNaN(near) || far <= 0 || far >= foot
+      ? null
+      : far;
   };
   const x = wordsX(where);
   const own = (el: Element) =>
-    under(holder, el) ||
-    (where instanceof Range ? where.intersectsNode(el) : under(el, where));
+    isWithin(holder, el) ||
+    (where instanceof Range ? where.intersectsNode(el) : isWithin(el, where));
   let past = at;
   for (let depth = 4; depth === 4 || depth < Math.min(size, foot); depth *= 2)
     for (const el of elementsAt(x, past + inward * depth)) {
@@ -1405,7 +1410,7 @@ export function outOfWindow({ top, bottom }: Box) {
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (target-boxes.js, `clearPart`).
+// (annotations/composing/page-search.js, `matchShows`).
 export function inFront(box: Box, item: Node, rest: boolean = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);

@@ -22,7 +22,7 @@ import {
   Queue,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 
 // What a copy control says from its button once a copy settles: that it copied, with
 // the words, or that it could not.
@@ -178,7 +178,7 @@ const CopyMountArgs = {
   ),
 };
 
-/** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
+/** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`buttonView` or
  *  `buttonAttributes`): its value (or `beforeCopy`, which reads it from the
  *  pressed button), the `noun` its outcome names (“Link copied”, “Link not copied”),
  *  and optional `action` symbol to restore after feedback. A key that copies presses

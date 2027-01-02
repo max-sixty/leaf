@@ -351,17 +351,21 @@ test("published example has the normal Leaf layout with site routes", async ({
         const node = document.querySelector(selector)!;
         const box = node.getBoundingClientRect();
         const routes = document.querySelector("body > .example-nav");
+        const phone = innerWidth < 704;
         const above =
-          innerWidth < 704 && node.closest("main") && routes
+          phone && node.closest("main") && routes
             ? routes.getBoundingClientRect().height
             : 0;
         const style = getComputedStyle(node);
         return [
           selector,
           {
-            box: [box.x, box.y - above, box.width, box.height].map((px) =>
-              px.toFixed(2),
-            ),
+            // In a wide window this workspace's blocks start below the routes and fill
+            // what is left of its height.
+            box: (phone
+              ? [box.x, box.y - above, box.width, box.height]
+              : [box.x, box.width]
+            ).map((px) => px.toFixed(2)),
             padding: style.padding,
             font: style.fontFamily,
           },
@@ -377,10 +381,11 @@ test("published example has the normal Leaf layout with site routes", async ({
     expect(await published.evaluate(readLayout)).toEqual(
       await normal.evaluate(readLayout),
     );
-    await expect(published.locator("body > .example-nav a:visible")).toHaveText([
-      "leaf",
-      "Examples",
-    ]);
+    const routes = published.locator("body > .example-nav");
+    await expect(routes.locator("a:visible")).toHaveText(["leaf", "Examples"]);
+    const routesBox = (await routes.boundingBox())!;
+    const title = (await published.locator("body > main h1").boundingBox())!;
+    expect(title.y).toBeGreaterThanOrEqual(routesBox.y + routesBox.height);
   }
 });
 

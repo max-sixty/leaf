@@ -619,6 +619,12 @@ const GROWTH: readonly GrowthCase[] = [
   { name: "a comment by an earlier thread", size: [1440, 900], also: "again" },
   { name: "a finger's comment", size: [1440, 900], also: "touch" },
   {
+    name: "a finger's comment over its subject",
+    size: [1024, 600],
+    at: 0.75,
+    also: "touch",
+  },
+  {
     name: "two paragraphs",
     size: [1440, 900],
     text: "First paragraph.\n\nSecond paragraph.",
@@ -672,6 +678,19 @@ for (const {
         await page.keyboard.insertText(text);
         await rendered(page);
         const writing = page.locator(FIELD);
+        // Under a finger the last line reaches Send, which then stands on a row of its own.
+        const ownRow = () =>
+          writing.evaluate((el) =>
+            el.matches(":state(actions-reached)")
+              ? Number.parseFloat(getComputedStyle(el).lineHeight)
+              : 0,
+          );
+        if (touch)
+          for (const letter of SENTENCE) {
+            if (await ownRow()) break;
+            await page.keyboard.type(letter);
+            await rendered(page);
+          }
         if (read !== undefined) {
           expect(
             await writing.evaluate((el) => el.scrollHeight > el.clientHeight),
@@ -685,6 +704,8 @@ for (const {
         }
         await rendered(page);
 
+        const row = await ownRow();
+        expect(row > 0).toBe(touch);
         const { typed, painted, sent, grew } = await recordGrowth(page, () =>
           sending(page, "the comment", () => pressSend(page, touch)),
         );
@@ -692,7 +713,9 @@ for (const {
         expect(grew, "the card showed without growing").toBe(true);
         expect(sent.length).toBeGreaterThan(0);
         // The card keeps the box's reserved width and rows, and the sent words opaque and
-        // still where they were typed, on every frame. The options' row goes with the box.
+        // still where they were typed, on every frame. The options' row goes with the box,
+        // as does Send's own.
+        const stood = { ...typed.frame, bottom: typed.frame.bottom - row };
         const near = (a: readonly number[], b: readonly number[]) =>
           a.length === b.length && a.every((at, i) => Math.abs(at - b[i]!) <= 0.75);
         const sides = ({ left, right, top, bottom }: Edges) =>
@@ -700,7 +723,7 @@ for (const {
         const strayed = sent.filter(
           ({ words, opacity, scroll, frame }) =>
             !near(words, typed.words) ||
-            !near(sides(frame), sides(typed.frame)) ||
+            !near(sides(frame), sides(stood)) ||
             opacity !== 1 ||
             scroll !== typed.scroll,
         );

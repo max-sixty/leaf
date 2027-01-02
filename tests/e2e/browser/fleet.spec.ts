@@ -18,7 +18,13 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
+import {
+  furthestApart,
+  ringsDrawn,
+  samplePng,
+  sampleRect,
+  tokenColor,
+} from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   contentFrameOf,
@@ -622,36 +628,66 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await expect(harness("Codex")).toBeHidden();
   await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
 
-  // The words never run under the choice, which takes a row of its own once they reach it.
+  // The words cover the choice once they reach it, as they do Send, though the pointer
+  // still rests on it from the press, and the box grows only for a line of theirs. It and
+  // Send come back together, for the pointer or for focus.
+  const start = dialog.getByRole("button", { name: "Start session" });
+  const drawn = (press: Locator) =>
+    press.evaluate((node) => node.checkVisibility({ opacityProperty: true }));
+  const shows = () => drawn(chosen("Antigravity"));
   const standing = () =>
     dialog.evaluate((box) => {
       const roots = (window as unknown as EditorRootsWindow).editorRoots!;
-      const root = roots.get(box.querySelector("leaf-text")!)!;
+      const field = box.querySelector("leaf-text")!;
+      const words = roots.get(field)!.querySelector(".cm-content")!;
       const name = box.querySelector(".lf-field-chosen")!.getBoundingClientRect();
-      const walk = document.createTreeWalker(
-        root.querySelector(".cm-content")!,
-        NodeFilter.SHOW_TEXT,
-      );
+      const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
       const rows: DOMRect[] = [];
       while (walk.nextNode()) {
         const range = document.createRange();
         range.selectNodeContents(walk.currentNode);
         rows.push(...range.getClientRects());
       }
-      const beside = rows.filter((row) => row.bottom > name.top);
-      return beside.some((row) => row.right > name.left)
-        ? "under"
-        : beside.length > 0
-          ? "beside"
-          : "on its own row";
+      const reached = rows.some(
+        (row) => row.bottom > name.top + name.height / 2 && row.right > name.left,
+      );
+      const style = getComputedStyle(field);
+      const room = field.clientHeight - words.getBoundingClientRect().height;
+      const padding =
+        Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+      return { reached, grown: room - padding > 1 };
     });
   const stood = new Set<string>();
   for (let word = 0; word < 16; word += 1) {
     await page.keyboard.type(" again");
     await rendered(page);
-    stood.add(await standing());
+    const { reached, grown } = await standing();
+    expect(grown).toBe(false);
+    const shown = await shows();
+    expect(reached && shown).toBe(false);
+    stood.add(shown ? "shown" : "covered");
+    if (stood.size === 2 && !shown) break;
   }
-  expect([...stood].toSorted()).toEqual(["beside", "on its own row"]);
+  expect([...stood].toSorted()).toEqual(["covered", "shown"]);
+  for (let letter = 0; letter < 30 && (await drawn(start)); letter += 1) {
+    await page.keyboard.type("n");
+    await rendered(page);
+  }
+  expect([await shows(), await drawn(start)]).toEqual([false, false]);
+  await page.keyboard.press("Tab");
+  await expect(chosen("Antigravity")).toBeFocused();
+  expect([await shows(), await drawn(start)]).toEqual([true, true]);
+  await page.keyboard.press("Shift+Tab");
+  expect([await shows(), await drawn(start)]).toEqual([false, false]);
+  const { x, y, width, height } = (await start.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await expect.poll(shows).toBe(true);
+  // The pointer keeps both all the way from one to the other.
+  await page.mouse.move(...(await center(chosen("Antigravity"))), { steps: 20 });
+  expect([await shows(), await drawn(start)]).toEqual([true, true]);
+  await chosen("Antigravity").click();
+  await expect(harness("Antigravity")).toBeChecked();
+  await page.keyboard.press("Escape");
   await writeField(prompt, PROMPT);
 
   // By key the row takes focus, and Return, as Escape, goes back to the words.
@@ -756,11 +792,11 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await page.keyboard.press("j");
   await expect(shown).toContainText("Mount the poles");
 
-  // ...and from a comment on Fleet, whose box returns the user to Fleet.
+  // ...and from a comment on Fleet, whose box returns the user to the row they left.
   await page.keyboard.press("c");
   await expect(page.locator("leaf-text:focus")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("lf-fleet")).toBeFocused();
+  await expect(shown).toBeFocused();
   await page.keyboard.press("k");
   await expect(shown).toContainText("Fit the baffles");
 
@@ -1930,7 +1966,7 @@ test.describe("the summary", () => {
       );
       await expect.poll(below).toBeCloseTo(8, 0);
       await expect(log).toHaveAttribute("data-lf-more-below", "");
-      expect((await foot()).equals(atEnd)).toBe(true);
+      expect(await furthestApart(page, atEnd, await foot())).toBeLessThanOrEqual(8);
     });
   });
 

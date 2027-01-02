@@ -618,6 +618,11 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
+  // A box a scroll has carried off comes back into view as the user goes on in it.
+  const bringBack = () => {
+    const element = boxElement(get);
+    if (element) bringBackSurfaceOf(element);
+  };
   /** `anchor` with what the user sees there now (`withShown`). */
   const shown = (anchor: Anchor) => withShown(get, anchor);
   /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
@@ -625,7 +630,8 @@ const make = Effect.gen(function* () {
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  the words its place showed when it was begun. On a whole widget, where every press
+   *  shares one draft, a press on something else it names gives its own. */
   const open = (
     to: Anchor | null,
     {
@@ -645,8 +651,11 @@ const make = Effect.gen(function* () {
     const draft = anchoredCommentBoxCtx(to);
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
-    const anchor =
-      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
+    const fresh = to && shown(to);
+    const then = begun?.shown;
+    const now = fresh?.shown?.label;
+    const keeps = then && (to?.item || to?.part || !now || then.label === now);
+    const anchor = fresh && { ...fresh, ...(keeps && { shown: then }) };
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;
@@ -663,8 +672,10 @@ const make = Effect.gen(function* () {
       point: point === undefined ? (same?.on.point ?? null) : point,
       captured: captured || (same?.on.captured ?? false),
     };
-    if (takes) arrive(on);
-    else boxState.set({ on, arriving: same?.arriving ?? null });
+    if (takes) {
+      if (same) bringBack();
+      arrive(on);
+    } else boxState.set({ on, arriving: same?.arriving ?? null });
     if (drawing) {
       setDrawing(anchor, drawing);
       // The box on the drawing's draft stands as the box draws it, after this.
@@ -708,8 +719,7 @@ const make = Effect.gen(function* () {
     const { on } = get(box.atom);
     if (!on) return;
     const intent = retainUserIntent();
-    const element = boxElement(get);
-    if (element) bringBackSurfaceOf(element);
+    bringBack();
     arrive(on, intent);
   };
   // Where Resume writing opens the box on the draft `ctx` names: its passage, or for a

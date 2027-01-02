@@ -43,13 +43,13 @@
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
- *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
- *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) while `c`
- *   shows; else Comment… and its key. The user chose Questions alone at rest over
- *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
- *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
- *   thread), else Reply… and its key, after whose turn it is or a notice's words;
+ *   another, since on a walk's only stop its press leaves them where they are), or Next
+ *   thread while its walk would and an open thread holds a reply they haven't read, as
+ *   the icon's dot says (field.ts, `pagePress`); else a quiet `commentPress` hint naming
+ *   the ringed target `c` would open a box on (`Comment on <target>… c` / `Reply… c`,
+ *   `targetCommentHint`) while `c` shows; else Comment… and its key. In a thread, in a
+ *   mode its Close; else the thread's own press (Reopen and R on a resolved thread),
+ *   else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
@@ -75,6 +75,8 @@
  * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
  * Comment and c, since from reading or backing out `q` is the press they most often make
  * next; `c` still enters the field, and Comment and c stand again once nothing waits.
+ * They chose Next thread at rest only while a reply is unread, over one that stood while
+ * any thread was open, though its walk passes the threads they have read too.
  * Rejected: Next question only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.
@@ -149,8 +151,8 @@ export type FieldFacts = {
   standing: () => readonly (string | Said)[];
   /** where words typed in the field go */
   destination: () => Words;
-  /** the status's words */
-  status: () => Words;
+  /** the status's words, or null while the box over the field says them */
+  status: () => Words | null;
   /** the mode's Close */
   close: () => BoxPress | null;
   /** a live multi-stop page walk's forward press */
@@ -268,7 +270,8 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     end: "moment",
     offers: true,
   },
-  // The agent's status, always, in the status's words (page-status.js). One that
+  // The agent's status in its own words (page-status.js), until one that asks the user to
+  // act has the box over the field (field.ts, `statusStandsAtom`). One that
   // reports reads dimmer than anything written, with the one sheen that marks work under
   // way while the agent works; one that asks the user to act reads in its tone's ink,
   // and where the user stands keeps the quiet face before it (floating-panel.css).
@@ -276,6 +279,14 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     says: "status",
     field: "page",
     claims: (f) => f.status(),
+    lead: "standing",
+    end: "moment",
+  },
+  // The box over the field says the status, so the field says where words typed in it go.
+  {
+    says: "destination",
+    field: "page",
+    claims: (f) => f.destination(),
     lead: "standing",
     end: "moment",
   },
@@ -350,7 +361,10 @@ function endOf(
     return f.keys ? wordsText(f.destination()) : "";
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
-  const says = wordsText(words) && (f.keys || reading.says === "status");
+  const says =
+    reading.says !== "destination" &&
+    wordsText(words) &&
+    (f.keys || reading.says === "status");
   return (
     (!f.still && f.pagePress()) ||
     (!f.still && f.commentPress?.()) ||

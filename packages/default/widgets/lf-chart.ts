@@ -36,6 +36,7 @@ import {
 import {
   Announce,
   declare,
+  InputReading,
   type WidgetComponent,
   renderHost,
   Tell,
@@ -43,10 +44,12 @@ import {
   widgetProps,
   withKeys,
   onLocationChange,
+  onPress,
 } from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -63,10 +66,12 @@ import {
 import { cross, sayPoint, shapeOf, unwritten } from "./chart-points.js";
 import type { Margins } from "./chart-drawing.js";
 import type { Point, PlotBundle, Reading } from "./chart-points.js";
+import type { DataValues } from "../registry.js";
 
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
+  values: Schema.optional(InputReading<DataValues>()),
 });
 const PlotInfo = Schema.Struct({
   name: Schema.String,
@@ -189,6 +194,9 @@ const ChartSurface = Mount.makeStream(
   {
     args: {
       source: Schema.String,
+      // What the widget that `for` names holds: null until it says, and undefined where
+      // the chart names none.
+      values: Schema.Unknown,
       ring: Schema.String,
       action: Schema.NullOr(Action),
     },
@@ -508,9 +516,11 @@ const ChartSurface = Mount.makeStream(
 
         const followArgs = Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            const sourceChanged = next.source !== shown.source;
+            const changed =
+              next.source !== shown.source || next.values !== shown.values;
             shown = next;
-            if (sourceChanged && width) draw();
+            // A drawing reads its words' widths, so a hidden chart waits until it shows.
+            if (changed && width) measure(node, draw);
             if (drawing) handleAction(drawing, next.action);
           }),
         );
@@ -530,16 +540,24 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled: { source: string; body: Function } | undefined;
+        let drawnValues: unknown;
+        let pressed = false;
+        const unhear = onPress(() => {
+          pressed = true;
+          return () => void (pressed = false);
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(unhear));
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
             const bundle = yield* Effect.promise(loadPlot);
-            const { source } = shown;
+            const { source, values } = shown;
+            if (values === null) return settle();
             if (compiled?.source !== source) {
               compiled = { source, body: compile(source) };
               legendHeight = 0;
             }
             const before = drawing;
-            const { body } = compiled;
+            const body = compiled.body.bind(undefined, values);
             const drawn = (margins?: Margins) => {
               const plot = new ChartDrawing(
                 bundle,
@@ -563,6 +581,10 @@ const ChartSurface = Mount.makeStream(
             place = again(place);
             away = again(away);
             drawing = next;
+            // While the user holds a press, as to drag a slider, the bars stay with it.
+            if (before && values !== drawnValues && !pressed)
+              next.moveFrom(before, motionTime("--lf-motion-fold", node));
+            drawnValues = values;
             clearWalk();
             next.nodes.dot.id = shown.ring;
             next.present(at);
@@ -675,11 +697,12 @@ export const Chart = Html.component({
     const ring = h.id("point");
     const name = h.id("name");
     const source = bodyText(h.props.value);
+    const values = h.props.values?.value;
     const stated = Number(h.props.attrs["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
-      .onMount(ChartSurface({ source, ring, action }));
+      .onMount(ChartSurface({ source, values, ring, action }));
     const hold = waiting && Tell(h, { key: "busy", props: { busy: true } });
     const tip =
       said &&

@@ -6,12 +6,11 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
-import { Predicate, Schema } from "effect";
+import { Predicate } from "effect";
 import { shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
-  StructuredFindingSchema,
   elementAt,
   findingToJson,
   formatFindingText,
@@ -19,11 +18,7 @@ import {
   formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
-import {
-  GUARANTEES as REGISTRY_GUARANTEES,
-  admittedParts,
-  formatFindingsMessage,
-} from "../source/registry";
+import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -844,6 +839,28 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
   ),
+  "formula-refused": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly formulas: ReadonlyArray<{
+          readonly line: number;
+          readonly reason: string;
+        }>;
+      },
+    ) =>
+      `Temml refuses a formula, so its LaTeX shows as written: ${v.formulas
+        .map(({ line, reason }) => `<code> (line ${line}), ${reason}`)
+        .join("; ")}`,
+  ),
+  "formula-numbers": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `a number LaTeX gives by itself starts again at (1) in each formula, so a number in ${authoredBlocks(v.elements)} stands on another equation too; write each as \\tag{n}, which also shows you the number the user reads`,
+  ),
+  "formula-references": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `\\ref and \\eqref draw nothing in ${authoredBlocks(v.elements)}; write the number in words, as a link to the formula's id`,
+  ),
   "dead-link": defineTemplate(
     (
       _at,
@@ -1021,14 +1038,3 @@ export const withCheckSamples = (
     text: formatFindingText(said, finding.keeps),
   };
 };
-
-export class CheckRejectedError extends Schema.TaggedError<
-  CheckRejectedError,
-  { readonly brand: unique symbol }
->()("CheckRejectedError", {
-  findings: Schema.Array(StructuredFindingSchema),
-}) {
-  override get message(): string {
-    return formatFindingsMessage(this.findings);
-  }
-}

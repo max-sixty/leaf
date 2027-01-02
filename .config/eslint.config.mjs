@@ -533,7 +533,6 @@ export const importLayersRule = {
     const check = (node, specifier) => {
       const served = here < 0 ? null : servedName(file, specifier);
       if (served === null) return;
-      // A type import adds no edge to the graph a primitive's callers acquire.
       const there = layerOf(served);
       // A type import adds no edge to the graph a primitive's callers acquire.
       if (

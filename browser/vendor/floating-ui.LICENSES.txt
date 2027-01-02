@@ -1,6 +1,8 @@
 Third-party licenses for floating-ui
 
 ===== @floating-ui/core 1.8.1 (MIT) =====
+Source: https://github.com/floating-ui/floating-ui
+
 MIT License
 
 Copyright (c) 2021-present Floating UI contributors
@@ -23,6 +25,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== @floating-ui/dom 1.8.1 (MIT) =====
+Source: https://github.com/floating-ui/floating-ui
+
 MIT License
 
 Copyright (c) 2021-present Floating UI contributors
@@ -45,6 +49,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== @floating-ui/utils 0.2.13 (MIT) =====
+Source: https://github.com/floating-ui/floating-ui
+
 MIT License
 
 Copyright (c) 2021-present Floating UI contributors

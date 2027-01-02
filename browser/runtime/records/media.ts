@@ -551,6 +551,8 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
 });
 type Msg = (typeof MediaViewerMessage)["Type"];
 
+// Stands on the dialog as the viewer's own draw closes it.
+const CLOSING = "data-lf-closing";
 const DETAILS_POPOVER_ID = "lf-media-viewer-details";
 
 const DialogRef = Html.ref("MediaViewer.dialog", "dialog");
@@ -789,7 +791,9 @@ const UNCROPPED = "inset(-100px)";
 // full size at once, and goes at once as the viewer closes.
 const travel = (image: Element, picture: Element, frames: Keyframe[]) => {
   const ms = motionTime("--lf-motion-fold");
-  const hidden = motion(picture, { opacity: [0, 0] }, ms);
+  // By a filter, since a reading of what the page shows, as Go-to's is, leaves out an
+  // element with no opacity, and the user can act on the picture already.
+  const hidden = motion(picture, { filter: ["opacity(0)", "opacity(0)"] }, ms);
   hidden?.pause();
   return [motion(image, frames, ms), hidden];
 };
@@ -808,7 +812,7 @@ const grow = (image: Element, picture: Element) => {
 // Take `image` from the closing viewer back to its `picture`, from where and as it is
 // drawn now, in a popover over a page that is already the user's. A scroll or a dialog's
 // opening, such as the viewer's own, ends it.
-const goBack = (image: HTMLElement, picture: Element, chrome: Element) => {
+const goBack = (image: HTMLImageElement, picture: Element, chrome: Element) => {
   const end = onPage(image, picture);
   if (!end) return;
   const { left, top, width, height } = image.getBoundingClientRect();
@@ -979,15 +983,16 @@ const Inspect = Mount.makeStream(
             Effect.sync(() => grow(content!.element!, picture)),
             (played) => Effect.sync(() => played.forEach((one) => one?.cancel())),
           );
-        // A navigation has left that place by the time it closes the viewer, at once.
-        const opened = placeHere();
+        // A close the user didn't ask of the viewer, by a navigation or a script, is at
+        // once.
         dialog.addEventListener(
           "beforetoggle",
           ({ newState }) => {
             const image = content?.element;
-            if (newState !== "closed" || !image || opened !== placeHere()) return;
+            if (newState !== "closed" || !dialog.hasAttribute(CLOSING)) return;
+            if (!(image instanceof HTMLImageElement)) return;
             // PhotoSwipe removes the image it holds as it ends.
-            content.element = undefined;
+            content!.element = undefined;
             goBack(image, picture, dialog.closest(".lf-chrome")!);
           },
           { signal: yield* Effect.abortSignal },
@@ -1229,6 +1234,7 @@ const viewerView = (
     place: KeepPlace({ key }),
   })
     .attr("id", "lf-media-viewer")
+    .attr(CLOSING, model.closing ? "" : undefined)
     .children(
       KeyScopeRows(h, {
         key: "keys",

@@ -623,7 +623,7 @@ test(
     await expect(shown).toBeVisible();
     await expect(btn(viewer, "Close image viewer")).toBeFocused();
     expectAt(await at(shown, 0), place);
-    await expect(solo).toHaveCSS("opacity", "0");
+    await expect(solo).toHaveCSS("filter", "opacity(0)");
 
     await test.step("a close on the way turns it back from where it is", async () => {
       const midway = await at(shown, 0.1);
@@ -631,7 +631,7 @@ test(
       await page.keyboard.press("Escape");
       expect(await viewer.count()).toBe(0);
       expectAt(await at(back, 0), midway);
-      await expect(solo).toHaveCSS("opacity", "0");
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
     });
 
     await test.step("the next key is the page's, and opening again ends the move", async () => {
@@ -648,14 +648,14 @@ test(
       await rendered(page);
       const open = (await shown.boundingBox())!;
       expect(open.width).toBeGreaterThan(place.width);
-      await expect(solo).toHaveCSS("opacity", "0");
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
       await page.keyboard.press("Escape");
       expectAt(await at(back, 0), open);
       expectAt(await at(back, 0.9999), place);
-      await expect(solo).toHaveCSS("opacity", "0");
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
       await finish(back);
       await expect(back).toHaveCount(0);
-      await expect(solo).toHaveCSS("opacity", "1");
+      await expect(solo).toHaveCSS("filter", "none");
     });
 
     await test.step("an image stepped to goes to its own place, and a scroll ends it", async () => {
@@ -663,13 +663,13 @@ test(
       await expect(shown).toBeVisible();
       await page.keyboard.press("ArrowRight");
       await expect(shown).toHaveAttribute("alt", "Next");
-      await expect(solo).toHaveCSS("opacity", "1");
+      await expect(solo).toHaveCSS("filter", "none");
       await page.keyboard.press("Escape");
       expectAt(await at(back, 0.9999), (await next.boundingBox())!);
-      await expect(next).toHaveCSS("opacity", "0");
+      await expect(next).toHaveCSS("filter", "opacity(0)");
       await page.mouse.wheel(0, 40);
       await expect(back).toHaveCount(0);
-      await expect(next).toHaveCSS("opacity", "1");
+      await expect(next).toHaveCSS("filter", "none");
     });
 
     await test.step("a user who asked for less motion sees it close at once", async () => {
@@ -678,7 +678,7 @@ test(
       await expect(shown).toBeVisible();
       await page.keyboard.press("Escape");
       expect(await back.count()).toBe(0);
-      await expect(solo).toHaveCSS("opacity", "1");
+      await expect(solo).toHaveCSS("filter", "none");
     });
   },
 );

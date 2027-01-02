@@ -459,14 +459,13 @@
     },
     "content": "empty",
     "owners": ["lf-trace"],
-    "instructions": "Set `group` to a Playwright tracing group name (resolves to `phase`, default `after`, of its last successful action—falling back to the last action if none succeeded—and defaults `key` to `group`, or `group:phase` when `phase` is `before` or `action`), or set `target` explicitly (`trace-ARCHIVE_SHA256-image-LOCAL_ID` or `trace-ARCHIVE_SHA256-phase-LOCAL_ID-PHASE`, without repeating `trace-ARCHIVE_SHA256-`; takes precedence over `group`). Missing targets show as unavailable. `lf-trace-compare` pairs bookmarks only by matching `key`; pass an explicit `key` to pair across different phases.",
+    "instructions": "Set `group` to a Playwright tracing group name (resolves to `phase`, default `after`, of its last successful action—falling back to the last action if none succeeded), or set `target` explicitly (`trace-ARCHIVE_SHA256-image-LOCAL_ID` or `trace-ARCHIVE_SHA256-phase-LOCAL_ID-PHASE`, without repeating `trace-ARCHIVE_SHA256-`; takes precedence over `group`). Missing targets show as unavailable.",
     "example": "<lf-trace id=\"recorded-checkout\" source=\"checkout-trace\"><lf-trace-bookmark label=\"Popup closes\" group=\"close-popup\"></lf-trace-bookmark></lf-trace>"
   },
   "lf-trace-compare": {
     "description": "Several Playwright recordings inspected together, with their results paired by key.",
     "views": { "members": ":not(script, style, template)" },
     "space": "available",
-    "instructions": "Each direct child is one recording view: a labeled `lf-trace`, or any wrapper holding one with its caption. Put shared introductory text outside the comparison.",
     "example": "<lf-trace-compare id=\"paired-recordings\"><lf-trace id=\"before\" label=\"Before\" source=\"before-recording\"></lf-trace><lf-trace id=\"after\" label=\"After\" source=\"after-recording\"></lf-trace></lf-trace-compare>"
   }
 }

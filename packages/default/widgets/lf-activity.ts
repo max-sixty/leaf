@@ -4,13 +4,7 @@
  * restates the whole feed through `ActivityHistory` (`UiAtom.share`). A row says who
  * acted (Me for the user, Page for what the page did by itself, and otherwise the name
  * the server serves the row under), what they did, the thing they did it to, and how long
- * ago.
- *
- * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `scope`), reacts to
- * `PageHistory` via `ActivityHistory`, reacts to live destination existence via
- * `LiveFragments`, holds back unread arrivals via `HoldReading` on `<lf-activity>`, and
- * persists its tab-scoped presentation via `ActivityKept` on user and arrival
- * transitions. */
+ * ago. */
 import {
   Atom,
   Component,

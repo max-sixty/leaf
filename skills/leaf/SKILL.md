@@ -292,6 +292,8 @@ carry its rules.
 - `references/authoring-evidence.md`: only once you have a picture or recording to put on
   the page, a figure to draw in SVG, or a file on disk to show live. A review's patch and
   the lines it quotes need none of it.
+- `references/authoring-files.md`: when the user will take away a file, such as a report
+  in Word, a CV or a PDF, or the page is to link one on disk.
 - `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
   parts the user may want to point at.
 - `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a

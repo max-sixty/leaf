@@ -258,15 +258,17 @@ function topMargin(
   return Math.max(scrollMargin(where), readingTop(holder, box, band) - band.top);
 }
 
-// The same clearances where `where` lands in `box`, past what the page keeps in sight.
-const clearTop = (where: Destination, box: Element, band: Box, margin: number) =>
-  pastKept(where, box, "top", band.top + margin) - band.top;
+// The same clearances where `where` lands in `box`, past what the page keeps in sight, or
+// with null only what is declared.
+const clearTop = (where: Destination, box: Element | null, band: Box, margin: number) =>
+  box ? pastKept(where, box, "top", band.top + margin) - band.top : margin;
 const clearFoot = (
   where: Destination,
-  box: Element,
+  box: Element | null,
   band: Box & { covered: number },
   margin: number = footMargin(where, band),
-) => band.bottom - pastKept(where, box, "bottom", band.bottom - margin);
+) =>
+  box ? band.bottom - pastKept(where, box, "bottom", band.bottom - margin) : margin;
 
 // The room a landing has for `where`, as a width and a height (see the header). Each box
 // bounds the axes it clips. Each region the landing moves also takes the clearance the
@@ -503,7 +505,7 @@ function placementBy(
   where: Destination,
   box: Box & { height: number },
   block: ScrollLogicalPosition,
-  scroller: Element,
+  scroller: Element | null,
   band: Box & { covered: number },
   margin: number,
 ) {
@@ -522,10 +524,12 @@ function placementBy(
 // actual landing and the panel's clearance check (`landedBox`). Each region
 // sees only the distance the inner ones can carry the target. A sticky
 // aside stops at its line even when the surrounding page can scroll further.
+// The panel's check runs as each press focuses, so it `asks` the browser nothing.
 function readingBandMoves(
   target: LandingTarget,
   block: ScrollLogicalPosition,
   through?: Destination,
+  asks: boolean = true,
 ): { moves: ScrollMove[]; moved: number } {
   const where = landingNode(target);
   const shown = shownFor(where);
@@ -545,13 +549,13 @@ function readingBandMoves(
     let by;
     if (!inner) {
       margin = Math.max(exterior, topMargin(where, box, band));
-      by = placementBy(where, rect, block, box, band, margin);
+      by = placementBy(where, rect, block, asks ? box : null, band, margin);
     } else {
       // An inner scroller restarts its own header slot. Read what covers its box
       // from the enclosing region, rather than reading the destination's reset slot.
       const over = Math.max(exterior, readingTop(inner, box, band) - band.top);
-      band.top += clearTop(where, box, band, over);
-      band.bottom -= clearFoot(where, box, band, 0);
+      band.top += clearTop(where, asks ? box : null, band, over);
+      band.bottom -= clearFoot(where, asks ? box : null, band, 0);
       let { top, bottom } = rect;
       bottom += tail;
       if (block === "start") top -= margin;
@@ -579,7 +583,7 @@ function readingBandMoves(
 export function landedBox(target: LandingTarget) {
   const where = landingNode(target);
   const rect = destinationBox(where);
-  let { moved } = readingBandMoves(target, "center");
+  let { moved } = readingBandMoves(target, "center", undefined, false);
   const own = new Set(scrollersOf(where));
   for (const box of carriersOf(where))
     if (!own.has(box)) moved += (glideGoal(box) ?? box.scrollTop) - box.scrollTop;

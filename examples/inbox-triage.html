@@ -10,127 +10,2952 @@
       <lf-triage
         id="inbox"
         data-today="2027-01-12"
-        data-me="Dana Ruiz &lt;dana@ruiz.example&gt;"
+        data-me="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;, Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
         autofocus
         tabindex="-1"
       >
         <h1>Email</h1>
         <ol id="calendar">
-          <li id="ev-1" data-on="2027-01-12T09:00">Standup</li>
-          <li id="ev-2" data-on="2027-01-13T11:00">Aaron, budget review</li>
-          <li id="ev-3" data-on="2027-01-13T18:00">Groceries come</li>
-          <li id="ev-4" data-on="2027-01-13T19:00">PTA</li>
+          <li id="ev-1" data-on="2027-01-12">
+            <a href="#delay">Schools open 2 hours late</a>
+          </li>
+          <li id="ev-2" data-on="2027-01-14"><a href="#count">North lot closed</a></li>
+          <li id="ev-3" data-on="2027-01-14T08:00">
+            <a href="#stan">Furnace man, if anyone’s home</a>
+          </li>
+          <li id="ev-4" data-on="2027-01-14T10:00">
+            <a href="#hollis-visit">Hollis visit, if you accept</a>
+          </li>
+          <li id="ev-5" data-on="2027-01-14T10:15">
+            <a href="#ortho">Owen, orthodontist</a>
+          </li>
+          <li id="ev-6" data-on="2027-01-14T15:00">
+            <a href="#truck">Notary with Kevin, if you agree</a>
+          </li>
+          <li id="ev-7" data-on="2027-01-15">
+            <a href="#dunmore">Rebate claim due</a>
+          </li>
+          <li id="ev-8" data-on="2027-01-15"><a href="#count">North lot closed</a></li>
+          <li id="ev-9" data-on="2027-01-15T13:20">
+            <a href="#knee">Mom’s knee, shot at 1:40</a>
+          </li>
+          <li id="ev-10" data-on="2027-01-15T16:00">
+            <a href="#count">Receiving stops</a>
+          </li>
+          <li id="ev-11" data-on="2027-01-16T06:00">
+            <a href="#count">Inventory count</a>
+          </li>
+          <li id="ev-12" data-on="2027-01-16T08:30">
+            <a href="#swim">Swim meet, timing</a>
+          </li>
+          <li id="ev-13" data-on="2027-01-16T11:00">
+            <a href="#trampoline">Callie, trampolines, if she goes</a>
+          </li>
+          <li id="ev-14" data-on="2027-01-18">
+            <a href="#insurance">Insurance office closed</a>
+          </li>
         </ol>
         <dl id="since">
-          <dt>Answered</dt>
-          <dd>Marcus</dd>
+          <dt>Wrote back</dt>
+          <dd><a href="#insurance">Doug Kettering</a></dd>
+          <dt>Still waiting on</dt>
+          <dd><a href="#lyle">Lyle Becker</a>, who is away</dd>
+          <dt>You owe</dt>
+          <dd>
+            <a href="#hollis-price">Greg Amundsen</a> an answer,
+            <a href="#pumps">Rob Nagle</a> 12 pumps today
+          </dd>
         </dl>
-        <article id="trip" data-when="now" data-due="2027-01-13">
-          <h3>Year 4 tide mill visit: form and $6</h3>
-          <p class="gist">Wren’s trip form and $6 are due tomorrow.</p>
-          <div class="todo" id="trip-todo"><p>Pay $6 on the school’s site.</p></div>
+        <article id="delay" data-when="now">
+          <h3>2 HOUR DELAY - Tuesday, January 12</h3>
+          <p class="gist">
+            All Tolar schools open two hours late today. Buses run two hours late, and
+            before-care at Harvest Lane opens at 8:30. Any change comes by 7:45.
+          </p>
+          <section
+            class="message"
+            id="m20485"
+            data-from="Tolar Local Schools &lt;district-noreply@notify.schoolbell.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-12T05:52-05:00"
+          >
+            <p>
+              Due to road conditions ALL Tolar Local Schools will operate on a 2 HOUR
+              DELAY today, Tuesday, January 12, 2027. Buses will run 2 hours later than
+              normal. No morning preschool. No breakfast service. Before-care at Harvest
+              Lane opens at 8:30. If conditions worsen we will update by 7:45 AM.
+            </p>
+          </section>
+        </article>
+        <article id="skip" data-when="now" data-due="2027-01-12">
+          <h3>Condensate pumps from PO 48813</h3>
+          <p class="gist">
+            Skip has 14 of the 18 pumps left after selling 4, and Rob Nagle needs 12
+            today.
+          </p>
           <section
             class="reply"
-            id="trip-out"
-            data-kind="reply"
-            data-to="Mrs Adeyemi &lt;adeyemi@school.example&gt;"
+            id="skip-out"
+            data-kind="new"
+            data-to="Skip Mercer &lt;smercer@brandvold.example&gt;"
             data-cc=""
-            data-subject="Re: Year 4 tide mill visit: form and $6"
-            data-chase="2027-01-15"
+            data-subject="Condensate pumps from PO 48813"
           >
-            <lf-draft id="trip-reply">
+            <lf-draft id="skip-reply">
               <pre>
-Hi Mrs Adeyemi,
+Skip,
 
-Wren has permission to go. I paid the $6 on the site this morning.
+The 18 condensate pumps the driver left with you last Thursday are from our PO, 48813. Please hold 12 of what's left. They're for Rob Nagle and he needs them today. I'll let you know who's coming for them.
 
-Dana</pre>
+Also, last night's Branch 02 stock report failed because CTR2 was still signed in under your name.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+
+          <aside class="person" id="skip-before">
+            <p class="who">Branch 02</p>
+            <ol>
+              <li id="skip-h2">
+                <p class="source">
+                  <a href="#m20476"
+                    >Jan 11, 2027, Branch 02 stock report to purchasing, email</a
+                  >
+                </p>
+                <p>LOCK TIMEOUT ON INVLOC (USER: SMERCER TERM: CTR2 IDLE 06:12)</p>
+                <p class="source">
+                  In the reply: “last night's Branch 02 stock report failed”
+                </p>
+              </li>
+              <li id="skip-h1">
+                <p class="source">
+                  <a href="#m20484">Jan 12, 2027, Terrell Gaines to Denise, email</a>
+                </p>
+                <p>
+                  other 18 are at Br 02, driver dropped them there last thurs and Skip
+                  put them on the floor for the count. he says he already sold 4
+                </p>
+                <p class="source">
+                  In the reply: “The 18 condensate pumps the driver left with you last
+                  Thursday”
+                </p>
+              </li>
+            </ol>
+            <details>
+              <summary>1 more</summary>
+              <ol>
+                <li id="skip-h3">
+                  <p class="source">Dec 3, 2026, Denise to Phil, email</p>
+                  <p>4. I want to talk about Skip and transfers [DP] So do I.</p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="pumps" data-when="now" data-due="2027-01-12">
+          <h3>Re: Re: pumps for St Brendans</h3>
+          <p class="gist">
+            He needs the 12 pumps today: his crew starts at St. Brendan’s first thing
+            tomorrow. They’re at Branch 02, so
+            <a href="#skip">ask Skip to hold them</a> and
+            <a href="#short-po">tell Terrell who’s going</a> first. His November credit
+            is still on his statement.
+          </p>
+          <section
+            class="reply"
+            id="pumps-out"
+            data-kind="reply"
+            data-to="Rob Nagle &lt;rob@naglemech.example&gt;"
+            data-cc=""
+            data-subject="Re: pumps for St Brendans"
+            data-chase="2027-01-13"
+            data-chase-why="to see the pumps got there"
+          >
+            <lf-draft id="pumps-reply">
+              <pre>
+Hi Rob,
+
+Yes, still good for today. The 115s got dropped at our other branch, so yours are coming from there. Worst case I'll drive them over myself.
+
+I'm asking Marcus in A/P about the November credit. How much is it on your statement?
+
+Denise</pre>
             </lf-draft>
           </section>
           <section
             class="message"
-            id="trip-1"
-            data-from="Mrs Adeyemi &lt;adeyemi@school.example&gt;"
-            data-to='Dana Ruiz &lt;dana@ruiz.example&gt;, Joel Ruiz &lt;joel@ruiz.example&gt;, "Lee, Ann" &lt;ann@lee.example&gt;, d@x.example, e@x.example'
-            data-cc="Office &lt;office@school.example&gt;"
-            data-date="2027-01-11T16:20-08:00"
+            id="m20441"
+            data-from="Rob Nagle &lt;rob@naglemech.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2027-01-11T13:48-05:00"
           >
-            <p>Dear families,</p>
-            <p>The trip is on Thursday. Please send the form.</p>
-            <details class="quoted">
-              <summary>Friday, Mrs Adeyemi wrote</summary>
-              <p>First note about the trip.</p>
-            </details>
+            <p>
+              Denise, are we still good for tomorrow on these? I have two guys going
+              over there Weds first thing and the sister has already called me twice
+              about the bucket situation
+            </p>
+            <p>
+              Also whats the story on the credit from november. I got another statement
+              with it still on there. Not a big deal but my wife does the books and its
+              a big deal
+            </p>
+            <p>Rob</p>
           </section>
           <section
             class="message"
-            id="trip-0"
-            data-from="Dana Ruiz &lt;dana@ruiz.example&gt;"
-            data-to="adeyemi@school.example"
-            data-date="2027-01-08T10:00-08:00"
+            id="m14378"
+            data-from='"Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-to="Rob Nagle &lt;rob@naglemech.example&gt;"
+            data-date="2026-12-22T14:37-05:00"
           >
-            <p>When is the trip?</p>
+            <p>Hi Rob,</p>
+            <p>
+              Ordered today, 18 of the 115V and 6 of the 230. I'll have them to you by
+              the 12th. Worst case I'll drive them over myself.
+            </p>
+            <p>Denise</p>
+            <details class="quoted">
+              <summary>Dec 21, 2026, Rob Nagle wrote</summary>
+              <p>
+                Need 12 of the little condensate pumps 115v w the 20 ft hose for St
+                Brendans, school's back on the 13th so has to be in before that. can you
+                do that? call me
+              </p>
+            </details>
           </section>
-          <aside class="person">
-            <p class="who">Wren’s teacher</p>
+          <aside class="person" id="pumps-before">
+            <p class="who">Nagle Mechanical. His wife does the books.</p>
             <ol>
-              <li
-                id="ade-1"
-                data-on="2026-10-02"
-                data-by="Dana"
-                data-via="email"
-                data-bears
-                data-open
-              >
-                I’ll drive four kids if you need it.
+              <li id="pumps-h1">
+                <p class="source">
+                  <a href="#m14378">Dec 22, 2026, Denise to Rob Nagle, email</a>
+                </p>
+                <p>
+                  Ordered today, 18 of the 115V and 6 of the 230. I'll have them to you
+                  by the 12th. Worst case I'll drive them over myself.
+                  <small>still to do</small>
+                </p>
+                <p class="source">
+                  In the reply: “Worst case I'll drive them over myself.”
+                </p>
               </li>
-              <li
-                id="ade-2"
-                data-on="2026-09-02"
-                data-by="Mrs Adeyemi"
-                data-via="email"
-              >
-                Welcome to the year.
+              <li id="pumps-h2">
+                <p class="source">
+                  <a href="#m20484">Jan 12, 2027, Terrell Gaines to Denise, email</a>
+                </p>
+                <p>
+                  other 18 are at Br 02, driver dropped them there last thurs and Skip
+                  put them on the floor for the count. he says he already sold 4
+                </p>
+                <p class="source">
+                  In the reply: “The 115s got dropped at our other branch”
+                </p>
               </li>
             </ol>
           </aside>
         </article>
-        <article id="rent" data-when="now">
-          <h3></h3>
-          <p class="gist">The rent goes up $85 in March.</p>
-          <section class="reply" id="rent-out" data-kind="">
-            <lf-draft id="rent-reply"><pre></pre></lf-draft>
+        <article id="short-po" data-when="now" data-due="2027-01-12">
+          <h3>Re: 48813</h3>
+          <p class="gist">
+            The other 18 pumps on PO 48813, all 115V, are at Branch 02. Terrell has
+            nobody to send until 1, and <a href="#pumps">Rob Nagle</a> needs 12 today.
+            Dock door 2 is stuck again.
+          </p>
+          <div class="todo" id="short-po-todo">
+            <lf-group id="pumps-who"
+              ><h4>Who gets the pumps from Branch 02?</h4>
+              <lf-options id="pumps-who-pick"
+                ><lf-option id="pumps-who-1" class="lf-recommended"
+                  >Terrell’s crew, at 1</lf-option
+                ><lf-option id="pumps-who-2">I’ll drive over for them</lf-option
+                ><lf-option id="pumps-who-3"
+                  >Somebody from Branch 02</lf-option
+                ></lf-options
+              ></lf-group
+            >
+          </div>
+          <section
+            class="reply"
+            id="short-po-out"
+            data-kind="reply"
+            data-to="Terrell Gaines &lt;tgaines@brandvold.example&gt;"
+            data-cc=""
+            data-subject="Re: 48813"
+          >
+            <lf-draft id="short-po-reply">
+              <pre>
+Terrell,
+
+Thanks for running that down. You can put the 6 away, Rob only asked for the 115s.
+
+I need 12 of the ones at Branch 02 for him today. I'm asking Skip to hold them.
+
+Denise</pre>
+            </lf-draft>
           </section>
           <section
             class="message"
-            id="rent-1"
-            data-from="office@cedar.example"
-            data-to="Dana Ruiz &lt;dana@ruiz.example&gt;"
-            data-date="2027-01-12T06:20-08:00"
+            id="m20484"
+            data-from="Terrell Gaines &lt;tgaines@brandvold.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2027-01-12T06:35-05:00"
           >
-            <p>See attached.</p>
+            <p>
+              ok found out. other 18 are at Br 02, driver dropped them there last thurs
+              and Skip put them on the floor for the count. he says he already sold 4
+            </p>
+            <p>
+              who is going to get them, I have nobody till 1. and do NOT transfer after
+              fri 4pm or Connie will kill us both
+            </p>
+            <p>Sent from my phone</p>
+          </section>
+          <section
+            class="message"
+            id="m20434"
+            data-from="Terrell Gaines &lt;tgaines@brandvold.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2027-01-11T12:31-05:00"
+          >
+            <p>
+              truck came. 48813 only had 6 of the 24 on it, all 230s. packing slip says
+              24 but I counted it twice and so did Manny. I signed short.
+            </p>
+            <p>you want me to put the 6 away or hold them for somebody</p>
+            <p>also dock door 2 is stuck again</p>
+            <p>T</p>
+          </section>
+          <aside class="person" id="short-po-before">
+            <p class="who">Warehouse at Branch 01</p>
+            <ol>
+              <li id="short-po-h1">
+                <p class="source">
+                  <a href="#m14378">Dec 22, 2026, Denise to Rob Nagle, email</a>
+                </p>
+                <p>
+                  I'll have them to you by the 12th. Worst case I'll drive them over
+                  myself. <small>still to do</small>
+                </p>
+                <p class="source">
+                  In the reply: “I need 12 of the ones at Branch 02 for him today.”
+                </p>
+              </li>
+            </ol>
+            <details>
+              <summary>1 more</summary>
+              <ol>
+                <li id="short-po-h2">
+                  <p class="source">
+                    <a href="#m20437"
+                      >Jan 11, 2027, Connie Hofstra to everyone at Brandvold, email</a
+                    >
+                  </p>
+                  <p>Please do not receive or transfer anything after 4:00 Friday.</p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="balance" data-when="now" data-due="2027-01-12T20:00">
+          <h3>Balance Alert: Checking ...4471</h3>
+          <p class="gist">
+            Checking is down to $64.18, a drop of $148.19 since yesterday evening. This
+            alert is real; <a href="#scam">the one saying access is limited</a> is not.
+          </p>
+          <div class="todo" id="balance-todo">
+            <p>Move money from savings before 8 tonight, so it posts today.</p>
+          </div>
+          <section
+            class="message"
+            id="m20478"
+            data-from="Lakeplain Credit Union Alerts &lt;alerts@alerts.lakeplaincu.example&gt;"
+            data-to="Denise Pruitt &lt;DENISE.PRUITT@TALLGRASSMAIL.EXAMPLE&gt;"
+            data-date="2027-01-12T00:15-05:00"
+          >
+            <p>LAKEPLAIN CREDIT UNION</p>
+            <p>
+              The available balance in account ending 4471 is below the amount you set.
+            </p>
+            <table id="m20478-t">
+              <tr>
+                <td>Alert threshold</td>
+                <td>$300.00</td>
+              </tr>
+              <tr>
+                <td>Available balance</td>
+                <td>$64.18</td>
+              </tr>
+              <tr>
+                <td>As of</td>
+                <td>01/12/2027 12:09 AM ET</td>
+              </tr>
+            </table>
+            <p>
+              Pending items may not be included. Transfers from Savings made before 8:00
+              PM ET post the same day.
+            </p>
+            <p>
+              To change or stop this alert, sign in and go to Settings &gt; Alerts. We
+              will never ask for your password or card number by email.
+            </p>
+            <p>Lakeplain Credit Union, 400 Summit Sq., Toledo, OH Federally insured</p>
+          </section>
+          <section
+            class="message"
+            id="m20460"
+            data-from="Lakeplain Credit Union Alerts &lt;alerts@alerts.lakeplaincu.example&gt;"
+            data-to="Denise Pruitt &lt;DENISE.PRUITT@TALLGRASSMAIL.EXAMPLE&gt;"
+            data-date="2027-01-11T17:45-05:00"
+          >
+            <p>LAKEPLAIN CREDIT UNION</p>
+            <p>
+              The available balance in account ending 4471 is below the amount you set.
+            </p>
+            <table id="m20460-t">
+              <tr>
+                <td>Alert threshold</td>
+                <td>$300.00</td>
+              </tr>
+              <tr>
+                <td>Available balance</td>
+                <td>$212.37</td>
+              </tr>
+              <tr>
+                <td>As of</td>
+                <td>01/11/2027 05:41 PM ET</td>
+              </tr>
+            </table>
+            <p>
+              Pending items may not be included. Transfers from Savings made before 8:00
+              PM ET post the same day.
+            </p>
+            <p>
+              To change or stop this alert, sign in and go to Settings &gt; Alerts. We
+              will never ask for your password or card number by email.
+            </p>
+            <p>Lakeplain Credit Union, 400 Summit Sq., Toledo, OH Federally insured</p>
           </section>
         </article>
-        <article id="news" data-when="never">
-          <h3>Loaf, no. 41</h3>
-          <p class="gist">Baking newsletter.</p>
+        <article id="inhaler" data-when="now" data-due="2027-01-13">
+          <h3>Callie P - medication auth form</h3>
+          <p class="gist">
+            Callie has no usable inhaler at school: hers expired December 31, and the
+            nurse can’t give it even in an emergency. The nurse is next at Harvest Lane
+            tomorrow morning. A prescription for C.P. is ready, though
+            <a href="#rx">the pharmacy</a> doesn’t say for what.
+          </p>
+          <div class="todo" id="inhaler-todo">
+            <ul>
+              <li>
+                Pick up the prescription and check that it’s the albuterol: Goodfield,
+                $35, open 9 to 8, closed 1:30 to 2.
+              </li>
+              <li>Sign the form.</li>
+            </ul>
+          </div>
+          <section
+            class="reply"
+            id="inhaler-out"
+            data-kind="reply"
+            data-to='"Feeney, Karen RN" &lt;kfeeney@tolarschools.example&gt;'
+            data-cc=""
+            data-subject="Re: Callie P - medication auth form"
+            data-chase="2027-01-15"
+          >
+            <lf-draft id="inhaler-reply">
+              <pre>
+Hi Karen,
+
+I'm sorry, I said I'd send a new one when the refill came and get the form done in October. There's a prescription ready for her at the pharmacy. Once I have the new inhaler I'll send it in, in its box with the label on.
+
+I'm asking Dr. Imhoff to sign the form. Can you take the inhaler first and the form after?
+
+Denise</pre>
+            </lf-draft>
+          </section>
           <section
             class="message"
-            id="news-1"
-            data-from="Loaf &lt;a@loaf.example&gt;"
-            data-to="list@loaf.example"
-            data-date="2027-01-12T05:20-08:00"
+            id="m20445"
+            data-from='"Feeney, Karen RN" &lt;kfeeney@tolarschools.example&gt;'
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T14:40-05:00"
           >
-            <p>Rye.</p>
+            <p>Hi Mrs. Pruitt,</p>
+            <p>
+              I am going through my cabinet and Callie’s albuterol expired 12/31. I am
+              not able to give her an expired inhaler even in an emergency, I would have
+              to call 911. She did use it twice in December on the cold days.
+            </p>
+            <p>
+              I need a new one in the box with the pharmacy label on it, and the
+              attached form signed by you AND her doctor. The one on file is from last
+              school year. She can’t carry it herself without box 4 checked.
+            </p>
+            <p>Gym is inside all week. I have let Mr. Tibbs know.</p>
+            <p>
+              Karen Feeney, RN Harvest Lane Elementary / Ashby Elementary (I am at
+              Harvest Lane M, W, and F mornings)
+            </p>
+            <ul class="files">
+              <li>Med Auth 26-27 REV.pdf</li>
+            </ul>
+          </section>
+          <section
+            class="message"
+            id="m13704"
+            data-from="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-to='"Feeney, Karen RN" &lt;kfeeney@tolarschools.example&gt;'
+            data-date="2026-09-08T12:20-04:00"
+          >
+            <p>
+              Hi Karen, yes same dose, 2 puffs. That one's good through December so
+              let's use it and I'll send a new one in when the refill comes. She has a
+              checkup with Dr. Imhoff in October so I'll get the form done then.
+            </p>
+            <p>Thanks for keeping an eye on her. Denise</p>
+          </section>
+          <section
+            class="message"
+            id="m13702"
+            data-from='"Feeney, Karen RN" &lt;kfeeney@tolarschools.example&gt;'
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2026-09-08T09:14-04:00"
+          >
+            <p>Mrs. Pruitt,</p>
+            <p>
+              I have Callie's inhaler from last year, it shows exp 12/31/26. Is that
+              still the right dose? I also need the 26-27 form at some point.
+            </p>
+            <p>Karen Feeney, RN</p>
+          </section>
+          <aside class="person" id="inhaler-before">
+            <p class="who">
+              Nurse at Harvest Lane, Monday, Wednesday and Friday mornings
+            </p>
+            <ol>
+              <li id="inhaler-h1">
+                <p class="source">
+                  <a href="#m13704">Sep 8, 2026, Denise to Karen Feeney, email</a>
+                </p>
+                <p>
+                  That one's good through December so let's use it and I'll send a new
+                  one in when the refill comes. <small>still to do</small>
+                </p>
+                <p class="source">
+                  In the reply: “I said I'd send a new one when the refill came”
+                </p>
+              </li>
+              <li id="inhaler-h2">
+                <p class="source">
+                  <a href="#m13704">Sep 8, 2026, Denise to Karen Feeney, email</a>
+                </p>
+                <p>
+                  She has a checkup with Dr. Imhoff in October so I'll get the form done
+                  then. <small>still to do</small>
+                </p>
+                <p class="source">In the reply: “get the form done in October”</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="imhoff" data-when="now" data-due="2027-01-13">
+          <h3>School medication form for Callie Pruitt</h3>
+          <p class="gist">
+            The school’s form needs the doctor’s signature as well as yours. Box 4 lets
+            Callie carry the inhaler herself.
+          </p>
+          <div class="todo" id="imhoff-todo">
+            <p>Add Dr. Imhoff’s address. None of your email has it.</p>
+          </div>
+          <section
+            class="reply"
+            id="imhoff-out"
+            data-kind="new"
+            data-to="Dr. Imhoff"
+            data-cc=""
+            data-subject="School medication form for Callie Pruitt"
+            data-chase="2027-01-15"
+          >
+            <lf-draft id="imhoff-reply">
+              <pre>
+Hello,
+
+Callie Pruitt's school needs the attached form for her albuterol inhaler, 2 puffs, for 2026-27. It needs Dr. Imhoff's signature as well as mine. Can the doctor sign it and send it back to me?
+
+Is she ready to carry it herself? If so, box 4 has to be checked.
+
+Denise Pruitt</pre>
+            </lf-draft>
+            <ul class="files">
+              <li>Med Auth 26-27 REV.pdf</li>
+            </ul>
+          </section>
+
+          <aside class="person" id="imhoff-before">
+            <p class="who">Callie’s doctor</p>
+            <ol>
+              <li id="imhoff-h2">
+                <p class="source">
+                  <a href="#m13704">Sep 8, 2026, Denise to Karen Feeney, email</a>
+                </p>
+                <p>yes same dose, 2 puffs.</p>
+                <p class="source">In the reply: “her albuterol inhaler, 2 puffs”</p>
+              </li>
+              <li id="imhoff-h1">
+                <p class="source">
+                  <a href="#m20445">Jan 11, 2027, Karen Feeney to Denise, email</a>
+                </p>
+                <p>
+                  the attached form signed by you AND her doctor. The one on file is
+                  from last school year. She can’t carry it herself without box 4
+                  checked.
+                </p>
+                <p class="source">
+                  In the reply: “It needs Dr. Imhoff's signature as well as mine.”
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="rebate" data-when="now" data-due="2027-01-13">
+          <h3>FW: 2026 account review / rebate - ACTION REQUIRED</h3>
+          <p class="gist">
+            Phil wants the Dunmore rebate handled before Thursday and asks if it’s one
+            you already did. The papers go to Dunmore in
+            <a href="#dunmore">an email of their own</a>.
+          </p>
+          <section
+            class="reply"
+            id="rebate-out"
+            data-kind="reply"
+            data-to='"Brandvold, Phil" &lt;phil@brandvold.example&gt;'
+            data-cc=""
+            data-subject="Re: 2026 account review / rebate - ACTION REQUIRED"
+            data-chase="2027-01-13"
+            data-chase-why="for his answer on the $412"
+          >
+            <lf-draft id="rebate-reply">
+              <pre>
+Phil,
+
+Yes, I can handle it. It's the Dunmore rebate from our 1:1 in December. As of Friday they still needed the claim form and copies of 48790 and 48761. If those two add up to $5,690 we get to Tier 3, which is 3.5% instead of 2%.
+
+Do you want the $412 credit from November as a check or on account?
+
+Also, the Friday afternoon I need for my mom is this one, the 15th. Her appointment is at 1:40.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20482"
+            data-from='"Brandvold, Phil" &lt;phil@brandvold.example&gt;'
+            data-to='"Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-date="2027-01-12T06:12-05:00"
+          >
+            <p>can you handle. is this the one we already did? need it before thurs</p>
+            <blockquote>
+              <p class="by">
+                Sheila Montrose &lt;smontrose@dunmorecontrols.example&gt;, Jan 8, 3:16
+                PM, to Phil Brandvold, cc rebates@dunmorecontrols.example, Kip Landry
+              </p>
+              <p>Good afternoon Phil,</p>
+              <p>
+                Thank you for your business in 2026. Based on our records Brandvold
+                Supply Co. (acct 30-11872) finished the year at $184,310 net, which is
+                $5,690 short of the Tier 3 threshold of $190,000. Tier 2 pays 2% and
+                Tier 3 pays 3.5%.
+              </p>
+              <p>
+                Per Section 4(b) of the program, purchase orders dated on or before
+                12/31/2026 but invoiced in January may be counted toward 2026 if you
+                provide PO copies. We show two that may qualify (48790 and 48761).
+                Please reply with copies and the attached claim form no later than
+                January 15, 2027. Claims received after that date will be processed at
+                Tier 2 with no exceptions.
+              </p>
+              <p>
+                Additionally, credit memo CM-5520 ($412.00) from November remains
+                unapplied. Please advise whether you would like a check or a credit on
+                account.
+              </p>
+              <p>Kind regards,</p>
+              <p>Sheila Montrose Channel Programs Administrator Dunmore Controls</p>
+            </blockquote>
+            <ul class="files">
+              <li>Rebate Claim Form FY26 (2).xlsx</li>
+            </ul>
+          </section>
+          <aside class="person" id="rebate-before">
+            <p class="who">Your boss at Brandvold</p>
+            <ol>
+              <li id="rebate-h1">
+                <p class="source">Dec 3, 2026, Denise to Phil, email</p>
+                <p>
+                  Close to the next tier. I’ll pull a couple of January POs forward to
+                  December so we clear it.
+                </p>
+                <p class="source">
+                  In the reply: “It's the Dunmore rebate from our 1:1 in December.”
+                </p>
+              </li>
+              <li id="rebate-h2">
+                <p class="source">Dec 3, 2026, Denise to Phil, email</p>
+                <p>
+                  I’ll need a Friday afternoon in January for my mom, don’t have the
+                  date yet. <small>still to do</small>
+                </p>
+                <p class="source">
+                  In the reply: “the Friday afternoon I need for my mom is this one, the
+                  15th”
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="dunmore" data-when="now" data-due="2027-01-13">
+          <h3>2026 account review / rebate, acct 30-11872</h3>
+          <p class="gist">
+            Dunmore has to have the claim form and both POs by Friday. Together the POs
+            have to reach $5,690. Tier 3 would pay at least $6,650, against $3,686 now.
+          </p>
+          <div class="todo" id="dunmore-todo">
+            <ul>
+              <li>Fill in and sign the claim form.</li>
+              <li>Add copies of POs 48790 and 48761.</li>
+            </ul>
+          </div>
+          <section
+            class="reply"
+            id="dunmore-out"
+            data-kind="new"
+            data-to="Sheila Montrose &lt;smontrose@dunmorecontrols.example&gt;"
+            data-cc="rebates@dunmorecontrols.example"
+            data-subject="2026 account review / rebate, acct 30-11872"
+            data-chase="2027-01-14"
+            data-chase-why="a day before the deadline"
+          >
+            <lf-draft id="dunmore-reply">
+              <pre>
+Hi Sheila,
+
+Phil Brandvold passed me your email about the 2026 rebate, account 30-11872. Here are the claim form and copies of POs 48790 and 48761.
+
+I'm asking Phil whether we want the $412 on CM-5520 as a check or on account.
+
+Denise</pre>
+            </lf-draft>
+            <ul class="files">
+              <li>Rebate Claim Form FY26 (2).xlsx</li>
+            </ul>
+          </section>
+
+          <aside class="person" id="dunmore-before">
+            <p class="who">Channel programs at Dunmore Controls</p>
+            <ol>
+              <li id="dunmore-h2">
+                <p class="source">Dec 3, 2026, Denise to Phil, email</p>
+                <p>
+                  I’ll pull a couple of January POs forward to December so we clear it.
+                </p>
+              </li>
+              <li id="dunmore-h1">
+                <p class="source">
+                  <a href="#m20482">Jan 8, 2027, Sheila Montrose to Phil, email</a>
+                </p>
+                <p>
+                  Please reply with copies and the attached claim form no later than
+                  January 15, 2027. Claims received after that date will be processed at
+                  Tier 2 with no exceptions.
+                </p>
+                <p class="source">
+                  In the reply: “Here are the claim form and copies of POs 48790 and
+                  48761.”
+                </p>
+              </li>
+            </ol>
+            <details>
+              <summary>1 more</summary>
+              <ol>
+                <li id="dunmore-h3">
+                  <p class="source">
+                    <a href="#m20439">Jan 11, 2027, Lyle Becker to Denise, email</a>
+                  </p>
+                  <p>
+                    I am out of the office from Thursday December 24 and will return
+                    Monday January 4.
+                  </p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="field-trip" data-when="now" data-due="2027-01-13">
+          <h3>Callie</h3>
+          <p class="gist">
+            Jill gives the science center her count tomorrow, and has no slip or $14 for
+            Callie. Callie moved up a reading group, so act surprised.
+          </p>
+          <div class="todo" id="field-trip-todo">
+            <lf-group id="chaperone"
+              ><h4>Can you chaperone on Thursday the 21st?</h4>
+              <lf-options id="chaperone-pick"
+                ><lf-option id="chaperone-1">Yes</lf-option
+                ><lf-option id="chaperone-2">No</lf-option
+                ><lf-option id="chaperone-3">Ray can</lf-option></lf-options
+              ></lf-group
+            >
+            <p>Sign the slip and send $14, cash or check. The portal adds a fee.</p>
+          </div>
+          <section
+            class="reply"
+            id="field-trip-out"
+            data-kind="all"
+            data-to="Jill Abernethy &lt;jabernethy@tolarschools.example&gt;"
+            data-cc="Ray Pruitt &lt;ray.pruitt@tallgrassmail.example&gt;"
+            data-subject="Re: Callie"
+          >
+            <lf-draft id="field-trip-reply">
+              <pre>
+Hi Jill,
+
+That's great about the reading group, I'll act surprised. I know I still owe you the slip and the $14 for the 21st. I'll send them in with her.
+
+If she says anything about Ava I'll let you know.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20465"
+            data-from="Jill Abernethy &lt;jabernethy@tolarschools.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;, Ray Pruitt &lt;ray.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T19:02-05:00"
+          >
+            <p>Hi Denise and Ray,</p>
+            <p>
+              Nothing bad! Callie was moved up a reading group today and she was pretty
+              proud of it so act surprised.
+            </p>
+            <p>
+              She and Ava R. have been having some trouble at lunch. I’ve separated them
+              for now. If she mentions it at home I’d be curious what she says.
+            </p>
+            <p>
+              I still don’t have a permission slip for the science center on the 21st,
+              or the $14. Cash or check to Tolar Local Schools, or the portal, but the
+              portal adds a fee. I have to give them a number Wednesday. Were either of
+              you able to chaperone? I had a question mark next to Denise’s name from
+              conferences.
+            </p>
+            <p>Also she says she needs a shoebox? That is not from me.</p>
+            <p>Thanks, Jill Abernethy 3rd Grade, Room 11</p>
+          </section>
+          <aside class="person" id="field-trip-before">
+            <p class="who">Callie’s teacher, third grade, Room 11</p>
+          </aside>
+        </article>
+        <article id="swim" data-when="now" data-due="2027-01-13">
+          <h3>[boosters] Sat home meet vs. Northgate/St. Basil - jobs</h3>
+          <p class="gist">
+            You’re down to time Saturday’s meet from 8:30, and
+            <a href="#count">the inventory count</a> starts at 6 the same day. To miss
+            the count, tell Phil by the end of tomorrow; to miss the meet, find your own
+            sub. Owen can’t be entered if his $65 is unpaid.
+          </p>
+          <div class="todo" id="swim-todo">
+            <lf-group id="saturday"
+              ><h4>The count or the meet on Saturday?</h4>
+              <lf-options id="saturday-pick"
+                ><lf-option id="saturday-1" class="lf-recommended"
+                  >The count. I’ll find a sub to time.</lf-option
+                ><lf-option id="saturday-2"
+                  >The meet. I’ll tell Phil.</lf-option
+                ></lf-options
+              ></lf-group
+            >
+          </div>
+          <section
+            class="reply"
+            id="swim-out"
+            data-kind="reply"
+            data-to="Mark &amp; Trish Dufresne &lt;dufresne4@tallgrassmail.example&gt;"
+            data-cc=""
+            data-subject="Re: [boosters] Sat home meet vs. Northgate/St. Basil - jobs"
+          >
+            <lf-draft id="swim-reply">
+              <pre>
+Hi Trish,
+
+I have inventory at work Saturday starting at 6, same day as the meet, so I'm working out which one I can be at.
+
+Is Owen one of the 9 who still owe the $65?
+
+Hope Mark feels better.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20470"
+            data-from="Mark &amp; Trish Dufresne &lt;dufresne4@tallgrassmail.example&gt;"
+            data-to="boosters@lists.ridgelineswim.example"
+            data-date="2027-01-11T20:15-05:00"
+          >
+            <p>
+              Here is who I have for Saturday 1/16. Warmups 8, meet at 9, timers on deck
+              at 8:30 for the meeting, probably done by 12:30.
+            </p>
+            <p>
+              TIMERS: Dufresne (x2), Pruitt, Okonjo, Ferris, Lindahl, ???, ???
+              CONCESSIONS: Vasey, Brandt, Ferris (after timing?) CLERK OF COURSE: Gwen
+              as always thank you Gwen 50/50: open
+            </p>
+            <p>
+              We need 2 more timers or they make us use the buttons only. If you can't
+              do yours please find your own sub, I can't this week, Mark has the flu.
+            </p>
+            <p>
+              Also conference fees ($65) were due the 8th. I have 9 families
+              outstanding, you know who you are. Boys without it don't get entered,
+              that's not me that's Coach.
+            </p>
+            <p>Trish</p>
+            <details class="signature">
+              <summary>List footer</summary>
+              <p>You received this message because you are subscribed to "boosters".</p>
+            </details>
+          </section>
+          <section
+            class="message"
+            id="m14081"
+            data-from="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-to="boosters@lists.ridgelineswim.example"
+            data-date="2026-11-17T06:51-05:00"
+          >
+            <p>
+              Put me down for timing Dec 5 and Jan 16. Please not concessions again, I
+              smelled like nacho cheese for a week
+            </p>
+            <p>Denise (Owen's mom)</p>
+          </section>
+          <section
+            class="message"
+            id="m14075"
+            data-from="Mark &amp; Trish Dufresne &lt;dufresne4@tallgrassmail.example&gt;"
+            data-to="boosters@lists.ridgelineswim.example"
+            data-date="2026-11-16T19:00-05:00"
+          >
+            <p>
+              Every family does 2 of the 4 home meets. Dates: Dec 5, Dec 19, Jan 16, Jan
+              30. Jobs are timer, concessions, 50/50, clerk (Gwen).
+            </p>
+            <p>Reply to ME not the whole list.</p>
+            <p>Trish</p>
+            <details class="signature">
+              <summary>List footer</summary>
+              <p>You received this message because you are subscribed to "boosters".</p>
+            </details>
+          </section>
+          <aside class="person" id="swim-before">
+            <p class="who">Swim boosters, home meet jobs</p>
+            <ol>
+              <li id="swim-h2">
+                <p class="source">
+                  <a href="#m14075"
+                    >Nov 16, 2026, Trish Dufresne to the boosters list, email</a
+                  >
+                </p>
+                <p>Reply to ME not the whole list.</p>
+              </li>
+              <li id="swim-h1">
+                <p class="source">
+                  <a href="#m14081">Nov 17, 2026, Denise to the boosters list, email</a>
+                </p>
+                <p>
+                  Put me down for timing Dec 5 and Jan 16. <small>still to do</small>
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="ortho" data-when="now" data-due="2027-01-13T10:15">
+          <h3>Appointment reminder for OWEN - please confirm</h3>
+          <p class="gist">
+            Owen’s wire change is Thursday at 10:15, and a parent has to be there.
+            <a href="#hollis-visit">Greg’s meeting</a> is at 10. Moving it is free until
+            10:15 tomorrow, then $45. A $138 balance is due January 20.
+          </p>
+          <div class="todo" id="ortho-todo">
+            <p>
+              Confirm or reschedule: write back to the front desk, or use the original
+              email.
+            </p>
+          </div>
+          <section
+            class="message"
+            id="m20488"
+            data-from='"Dr. Priyanka Varma, DDS, MS - Orthodontics" &lt;remind@sendgate.smilewire.example&gt;'
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-reply-to="frontdesk@varmaortho.example"
+            data-date="2027-01-12T07:10-05:00"
+          >
+            <p>Hello!</p>
+            <p>This is a reminder that OWEN has an appointment:</p>
+            <p>
+              Thursday, January 14, 2027 10:15 AM (45 min) – wire change / progress
+              Varma Orthodontics, 3350 Secor Glen, Ste 4
+            </p>
+            <p>CONFIRM | RESCHEDULE</p>
+            <p>
+              Appointments cancelled with less than 24 hours' notice are subject to a
+              $45 fee. Patients under 18 must be accompanied by a parent or guardian.
+            </p>
+            <p>Your account has a balance of $138.00 due 01/20/2027.</p>
+          </section>
+          <aside class="person" id="ortho-before">
+            <p class="who">Owen’s orthodontist</p>
+            <ol>
+              <li id="ortho-h1">
+                <p class="source">
+                  <a href="#m20471">Jan 11, 2027, Ray to Denise, email</a>
+                </p>
+                <p>I'm on nights thru friday</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="attendance" data-when="now" data-due="2027-01-13T14:15">
+          <h3>Attendance Notification: PRUITT, OWEN R</h3>
+          <p class="gist">
+            Owen was marked absent for periods 5 and 6 yesterday.
+            <a href="#owen">He says</a> he was in the nurse’s office. It goes down as
+            unexcused at 2:15 tomorrow.
+          </p>
+          <div class="todo" id="attendance-todo">
+            <p>Call the attendance office, 419-555-0162.</p>
+          </div>
+          <section
+            class="message"
+            id="m20442"
+            data-from="Ridgeline High School Attendance &lt;attendance-noreply@notify.schoolbell.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T14:15-05:00"
+          >
+            <p>This is an automated message from Ridgeline High School.</p>
+            <p>
+              Our records show that your student, OWEN R, was marked ABSENT - UNVERIFIED
+              for the following period(s) on 01/11/2027:
+            </p>
+            <ul>
+              <li>Period 5 US HISTORY II</li>
+              <li>Period 6 CHEMISTRY</li>
+            </ul>
+            <p>
+              If you believe this is in error or wish to excuse the absence, call the
+              Attendance Office at 419-555-0162 or reply through the SchoolBell portal
+              within 48 hours. Absences not verified within 48 hours are recorded as
+              unexcused.
+            </p>
+            <p>Este es un mensaje automático. Para español, llame al 419-555-0163.</p>
+            <p>Please do not reply to this email.</p>
+          </section>
+          <aside class="person" id="attendance-before">
+            <ol>
+              <li id="attendance-h1">
+                <p class="source">
+                  <a href="#m20443">Jan 11, 2027, Owen to Denise, email</a>
+                </p>
+                <p>its wrong i was in the nurse. can u call them.</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="snow" data-when="now" data-due="2027-01-13T18:00">
+          <h3>[westfork] Re: Re: Re: whose car is this (now: SNOW PARKING)</h3>
+          <p class="gist">
+            Cars must be on the odd side of the street until 6 PM tomorrow, or they’re
+            towed. Collingham isn’t exempt. 1847 is on the odd side.
+          </p>
+          <div class="todo" id="snow-todo">
+            <p>Check that nothing of yours is parked on the even side.</p>
+          </div>
+          <section
+            class="message"
+            id="m20463"
+            data-from='"Hal Dombrowski, Block Capt." &lt;haldom@oldfortnet.example&gt;'
+            data-to="westfork@lists.westforkneighbors.example"
+            data-date="2027-01-11T18:20-05:00"
+          >
+            <p>
+              The gray sedan has been identified, thank you, no more emails about the
+              gray sedan please.
+            </p>
+            <p>
+              CITY SAYS level 1 snow starting tonight. ODD side of street only till Wed.
+              6 PM. They WILL tow. Collingham is NOT exempt no matter what somebody's
+              brother in law told them.
+            </p>
+            <p>Hal</p>
+            <details class="quoted">
+              <summary>Earlier on the list, no name or date given</summary>
+              <details class="quoted">
+                <summary>Before that, no name or date given</summary>
+                <details class="quoted">
+                  <summary>Before that, no name or date given</summary>
+                  <p>It has a Michigan plate and a hockey sticker</p>
+                </details>
+                <p>So does everybody's</p>
+              </details>
+              <p>Its been there since Thursday!!</p>
+            </details>
+          </section>
+        </article>
+        <article id="hollis-visit" data-when="now" data-due="2027-01-14T10:00">
+          <h3>
+            Invitation: Hollis / Brandvold Q1 review @ Thu Jan 14, 2027 10am - 11:30am
+            (EST)
+          </h3>
+          <p class="gist">
+            Greg and Todd want to go over the first quarter at your office Thursday, 10
+            to 11:30. Phil has accepted, and 30 minutes is enough.
+            <a href="#ortho">Owen’s orthodontist</a> is at 10:15, and a parent has to be
+            there.
+          </p>
+          <div class="todo" id="hollis-visit-todo">
+            <lf-group id="thursday"
+              ><h4>What do you tell Greg about Thursday at 10?</h4>
+              <lf-options id="thursday-pick"
+                ><lf-option id="thursday-1" class="lf-recommended"
+                  >Ask for later that day</lf-option
+                ><lf-option id="thursday-2">Accept, and Ray takes Owen</lf-option
+                ><lf-option id="thursday-3"
+                  >Accept, and move Owen’s appointment</lf-option
+                ><lf-option id="thursday-4"
+                  >Decline. Phil meets him.</lf-option
+                ></lf-options
+              ></lf-group
+            >
+          </div>
+          <section
+            class="reply"
+            id="hollis-visit-out"
+            data-kind="reply"
+            data-to="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-cc=""
+            data-subject="Re: Invitation: Hollis / Brandvold Q1 review @ Thu Jan 14, 2027 10am - 11:30am (EST)"
+          >
+            <lf-draft id="hollis-visit-reply">
+              <pre>
+Hi Greg,
+
+I have to be somewhere at 10:15 on Thursday. Is there a time later in the day that works, since you're in Toledo anyway? 30 minutes is fine.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20451"
+            data-from="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2027-01-11T15:52-05:00"
+          >
+            <p>You have been invited to the following event.</p>
+            <p>
+              Title: Hollis / Brandvold Q1 review I'm in Toledo anyway, bringing Todd.
+              30 min is fine if thats all you have When: Thu Jan 14, 2027 10am - 11:30am
+              Eastern Time Where: your place Who: * Greg Amundsen - organizer * Denise
+              Pruitt * phil@brandvold.example * todd.vickery@hollistube.example
+            </p>
+            <p>Going? https://cal.hollistube.example/r?eid=7f3aa9c2&amp;a=yes</p>
+            <ul class="files">
+              <li>invite.ics</li>
+            </ul>
+          </section>
+          <aside class="person" id="hollis-visit-before">
+            <p class="who">Hollis Tube &amp; Fitting, since April</p>
+            <ol>
+              <li id="hollis-visit-h1">
+                <p class="source">Apr 14, 2026, Denise to Greg Amundsen, email</p>
+                <p>
+                  Mondays and the last two days of the month are bad. Thursdays are
+                  usually good.
+                </p>
+              </li>
+              <li id="hollis-visit-h2">
+                <p class="source">
+                  <a href="#m20452">Jan 11, 2027, Greg Amundsen to Denise, email</a>
+                </p>
+                <p>
+                  Sent you an invite for Thursday, ignore it if you got what you need.
+                </p>
+              </li>
+              <li id="hollis-visit-h3">
+                <p class="source">
+                  <a href="#m20471">Jan 11, 2027, Ray to Denise, email</a>
+                </p>
+                <p>I'm on nights thru friday</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="truck" data-when="now" data-due="2027-01-14T15:00">
+          <h3>RE: moms 70th</h3>
+          <p class="gist">
+            Kevin needs you with a notary to sign over the truck, still in your name and
+            your dad’s: Thursday after 3, or Saturday morning, when you have
+            <a href="#swim">the count or the meet</a>. He also says he’s been driving it
+            on your insurance, which is <a href="#insurance">your question to Doug</a>.
+          </p>
+          <section
+            class="reply"
+            id="truck-out"
+            data-kind="reply"
+            data-to="Kevin Haas &lt;khaas@haaspaving.example&gt;"
+            data-cc=""
+            data-subject="Re: moms 70th"
+          >
+            <lf-draft id="truck-reply">
+              <pre>
+I'll sign it. I have to be somewhere Saturday morning, so if it's this week it would have to be Thursday after 3. Where do we go?
+
+Whose signatures do they want, mine and yours? Dad's name is still on it.
+
+D</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20454"
+            data-from="Kevin Haas &lt;khaas@haaspaving.example&gt;"
+            data-to="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-cc="Denise &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T16:41-05:00"
+          >
+            <p>
+              13th works. I can get chairs from Dougs church, like 60, he needs them
+              back sunday by 8am
+            </p>
+            <p>
+              D - truck. I have the plates but the title people want BOTH signatures
+              notarized, its still got you and dad on it. Can we do it this week, they
+              said thursday after 3 or sat morning. I've been driving it since summer on
+              your insurance lol
+            </p>
+            <p>Kevin Haas Haas Paving &amp; Sealcoat "We've Got You Covered"</p>
+          </section>
+          <aside class="person" id="truck-before">
+            <p class="who">Your brother</p>
+            <ol>
+              <li id="truck-h1">
+                <p class="source">May 6, 2026, Denise to Kevin, email</p>
+                <p>
+                  I just want it out of my driveway and out of my name before summer's
+                  over. I'll sign whatever, tell me when and where.
+                  <small>still to do</small>
+                </p>
+                <p class="source">In the reply: “I'll sign it.”</p>
+              </li>
+            </ol>
+            <details>
+              <summary>1 more</summary>
+              <ol>
+                <li id="truck-h2">
+                  <p class="source">May 7, 2026, Kevin to Denise, email</p>
+                  <p>will get it sat. thanks sis. half the cassettes are mine</p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="hollis-price" data-when="now" data-due="2027-01-15">
+          <h3>Re: Hollis pricing - type L</h3>
+          <p class="gist">
+            You told him he’d hear Monday. He’ll hold 3/4" at $4.12 through Friday’s
+            close for a PO number, any quantity; then it’s $4.41.
+            <a href="#phil-copper">Phil decides how much.</a> Orders in by Friday also
+            keep the old price on 1/2".
+          </p>
+          <div class="todo" id="hollis-price-todo">
+            <p>Cut the PO once Phil gives you a quantity.</p>
+          </div>
+          <section
+            class="reply"
+            id="hollis-price-out"
+            data-kind="reply"
+            data-to="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-cc=""
+            data-subject="Re: Hollis pricing - type L"
+            data-chase="2027-01-14"
+            data-chase-why="a day before the price goes"
+          >
+            <lf-draft id="hollis-price-reply">
+              <pre>
+Hi Greg,
+
+I know, I said Monday. Phil has to sign off on the quantity before I can give you a PO number, and I'm asking him today.
+
+Is the freight still prepaid over 10k lb? I asked in December, and it's going to matter more to him than the 29 cents.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20452"
+            data-from="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2027-01-11T16:12-05:00"
+          >
+            <p>
+              Hey Denise, it's Monday. :) Any word? I can hold 4.12 on the 3/4 thru
+              Friday close of business if I have a PO number, doesn't have to be the
+              whole two trucks. After that it's 4.41 and I can't do anything about it,
+              Todd already yelled at me for the last one.
+            </p>
+            <p>Sent you an invite for Thursday, ignore it if you got what you need.</p>
+            <p>Greg</p>
+            <p>
+              Greg Amundsen | Territory Mgr, Great Lakes | Hollis Tube &amp; Fitting m
+              312-555-0118
+            </p>
+            <details class="quoted">
+              <summary>Dec 18, 2026, Denise Pruitt wrote</summary>
+              <p>
+                Got the letter. Is the freight still prepaid over 10k lb? That's going
+                to matter more to Phil than the 29 cents.
+              </p>
+            </details>
+          </section>
+          <section
+            class="message"
+            id="m14493"
+            data-from='"Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-to="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-date="2027-01-08T16:55-05:00"
+          >
+            <p>
+              Sorry, buried. I'll get you an answer Monday on the 3/4. The 1/2 I think
+              we're ok til March.
+            </p>
+            <p>Denise</p>
+            <details class="quoted">
+              <summary>Jan 6, Greg Amundsen wrote</summary>
+              <p>
+                Happy new year. Following up on the below. Lead time is 9 days right now
+                and will get worse once everybody reads the letter.
+              </p>
+            </details>
+          </section>
+          <section
+            class="message"
+            id="m14331"
+            data-from="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2026-12-17T16:44-05:00"
+          >
+            <p>
+              Denise - heads up, letter going out tomorrow. Type L and M up 7% eff 2/1.
+              Orders in house by 1/15 ship at old price.
+            </p>
+          </section>
+          <section
+            class="message"
+            id="m14251"
+            data-from='"Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-to="Greg Amundsen &lt;g.amundsen@hollistube.example&gt;"
+            data-date="2026-12-09T11:05-05:00"
+          >
+            <p>
+              I can probably commit to two truckloads in Q1 if freight stays where it
+              is. Don't hold me to it til Phil signs off.
+            </p>
+            <details class="quoted">
+              <summary>Dec 8, 2026, Greg Amundsen wrote</summary>
+              <p>
+                What are you thinking for first quarter? If you can give me a number I
+                can go fight for you. Last yr you did 1.5 trucks Jan-Mar.
+              </p>
+              <p>Greg</p>
+            </details>
+          </section>
+          <aside class="person" id="hollis-price-before">
+            <p class="who">Hollis Tube &amp; Fitting, since April</p>
+            <ol>
+              <li id="hollis-price-h1">
+                <p class="source">
+                  <a href="#m14251">Dec 9, 2026, Denise to Greg Amundsen, email</a>
+                </p>
+                <p>
+                  I can probably commit to two truckloads in Q1 if freight stays where
+                  it is. Don't hold me to it til Phil signs off.
+                </p>
+                <p class="source">
+                  In the reply: “Phil has to sign off on the quantity”
+                </p>
+              </li>
+              <li id="hollis-price-h2">
+                <p class="source">
+                  <a href="#m20452">Dec 18, 2026, Denise to Greg Amundsen, email</a>
+                </p>
+                <p>
+                  Is the freight still prepaid over 10k lb? That's going to matter more
+                  to Phil than the 29 cents.
+                </p>
+                <p class="source">
+                  In the reply: “it's going to matter more to him than the 29 cents”
+                </p>
+              </li>
+              <li id="hollis-price-h3">
+                <p class="source">
+                  <a href="#m14493">Jan 8, 2027, Denise to Greg Amundsen, email</a>
+                </p>
+                <p>
+                  I'll get you an answer Monday on the 3/4. The 1/2 I think we're ok til
+                  March. <small>still to do</small>
+                </p>
+                <p class="source">In the reply: “I know, I said Monday.”</p>
+              </li>
+            </ol>
+            <details>
+              <summary>1 more</summary>
+              <ol>
+                <li id="hollis-price-h4">
+                  <p class="source">Oct 6, 2026, Greg Amundsen to Denise, email</p>
+                  <p>
+                    3/4 L hard at 4.12, 1/2 at 2.67, good 60 days. Freight prepaid at
+                    10,000 lb.
+                  </p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="phil-copper" data-when="now" data-due="2027-01-15">
+          <h3>Hollis 3/4 type L, PO by Friday</h3>
+          <p class="gist">
+            Nobody has asked Phil yet, and <a href="#hollis-price">Greg</a> needs the PO
+            by Friday’s close.
+          </p>
+          <section
+            class="reply"
+            id="phil-copper-out"
+            data-kind="new"
+            data-to='"Brandvold, Phil" &lt;phil@brandvold.example&gt;'
+            data-cc=""
+            data-subject="Hollis 3/4 type L, PO by Friday"
+            data-chase="2027-01-14"
+            data-chase-why="a day before the price goes"
+          >
+            <lf-draft id="phil-copper-reply">
+              <pre>
+Phil,
+
+Greg at Hollis will hold the 3/4 type L at 4.12 through close of business Friday if I give him a PO number. After that it's 4.41. It doesn't have to be the whole two trucks.
+
+We have 180 feet, the reorder point is 800, and there's nothing on order. How much do you want me to buy?
+
+I'm asking him if the freight is still prepaid over 10k lb.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+
+          <aside class="person" id="phil-copper-before">
+            <p class="who">Your boss at Brandvold</p>
+            <ol>
+              <li id="phil-copper-h2">
+                <p class="source">
+                  <a href="#m14251">Dec 9, 2026, Denise to Greg Amundsen, email</a>
+                </p>
+                <p>
+                  I can probably commit to two truckloads in Q1 if freight stays where
+                  it is. Don't hold me to it til Phil signs off.
+                </p>
+                <p class="source">
+                  In the reply: “It doesn't have to be the whole two trucks.”
+                </p>
+              </li>
+              <li id="phil-copper-h1">
+                <p class="source">
+                  <a href="#m20452">Jan 11, 2027, Greg Amundsen to Denise, email</a>
+                </p>
+                <p>
+                  I can hold 4.12 on the 3/4 thru Friday close of business if I have a
+                  PO number, doesn't have to be the whole two trucks. After that it's
+                  4.41
+                </p>
+                <p class="source">
+                  In the reply: “hold the 3/4 type L at 4.12 through close of business
+                  Friday”
+                </p>
+              </li>
+              <li id="phil-copper-h3">
+                <p class="source">
+                  <a href="#m20486"
+                    >Jan 12, 2027, Branch 01 stock report to purchasing, email</a
+                  >
+                </p>
+                <p>CUL-075-20 3/4 L HARD 20' 180 800 0</p>
+                <p class="source">
+                  In the reply: “We have 180 feet, the reorder point is 800, and there's
+                  nothing on order.”
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="stan" data-when="now" data-due="2027-01-15">
+          <h3>Collingham</h3>
+          <p class="gist">
+            The $86.40 is the disposal, which he told you to take off. He needs the
+            lease answer this week, and the furnace man comes Thursday only if someone
+            is home; <a href="#furnace">the reply to Ray</a> asks him about both. Stan
+            also asks if you got the salt.
+          </p>
+          <div class="todo" id="stan-todo">
+            <lf-group id="lease"
+              ><h4>Sign for the year at $1,715?</h4>
+              <lf-options id="lease-pick"
+                ><lf-option id="lease-1" class="lf-recommended"
+                  >Yes, once the back window is fixed</lf-option
+                ><lf-option id="lease-2">Yes</lf-option
+                ><lf-option id="lease-3"
+                  >No, month to month at $1,800</lf-option
+                ></lf-options
+              ></lf-group
+            ><lf-group id="rudy"
+              ><h4>Who’s home Thursday, 8 to 12?</h4>
+              <lf-options id="rudy-pick"
+                ><lf-option id="rudy-1">Ray</lf-option
+                ><lf-option id="rudy-2">Me</lf-option
+                ><lf-option id="rudy-3">Nobody. Take the 26th.</lf-option></lf-options
+              ></lf-group
+            >
+          </div>
+          <section
+            class="reply"
+            id="stan-out"
+            data-kind="reply"
+            data-to="Stan Wierzba &lt;stanw@oldfortnet.example&gt;"
+            data-cc=""
+            data-subject="Re: Collingham"
+          >
+            <lf-draft id="stan-reply">
+              <pre>
+Hi Stan,
+
+The $86.40 is the garbage disposal. Ray put a new one in December 19, and you said to take it off January.
+
+I'm asking Ray about the lease and about Thursday for Rudy. If we do sign, I want the back bedroom window fixed first.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20458"
+            data-from="Stan Wierzba &lt;stanw@oldfortnet.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T17:22-05:00"
+          >
+            <p>Denise</p>
+            <p>
+              Jan. rent came in $86.40 short. Was there a reason. I have it as $1553.60.
+            </p>
+            <p>
+              Furnace man (Rudy) can come Thursday betw. 8 and 12 for the noise. He
+              won't go in with no one home since the dog thing at the other house. Will
+              you or Ray be there? If not its the 26th.
+            </p>
+            <p>
+              Also I need to know on the lease, it is up Feb 28. $1715 if you sign for
+              the year and $1800 mo. to mo. I have a fellow at church whose daughter is
+              looking so I need to know by end of the week.
+            </p>
+            <p>Did you get the salt I left on the porch</p>
+            <p>Stan</p>
+          </section>
+          <aside class="person" id="stan-before">
+            <p class="who">Your landlord</p>
+            <ol>
+              <li id="stan-h5">
+                <p class="source">Aug 12, 2026, Stan Wierzba to Denise, email</p>
+                <p>
+                  Good. You are good tenants. I will look at the window when I do the
+                  gutters. <small>still to do</small>
+                </p>
+              </li>
+              <li id="stan-h1">
+                <p class="source">Dec 19, 2026, Stan Wierzba to Denise, email</p>
+                <p>OK take it off. I can't open the attachment but I believe you.</p>
+                <p class="source">In the reply: “you said to take it off January”</p>
+              </li>
+              <li id="stan-h3">
+                <p class="source">Dec 29, 2026, Denise to Stan Wierzba, email</p>
+                <p>
+                  Let me talk to Ray and I'll let you know after New Year's. We're
+                  probably yes. If we do sign I want the back bedroom window fixed
+                  first, it's been since August. <small>still to do</small>
+                </p>
+                <p class="source">
+                  In the reply: “If we do sign, I want the back bedroom window fixed
+                  first.”
+                </p>
+              </li>
+            </ol>
+            <details>
+              <summary>4 more</summary>
+              <ol>
+                <li id="stan-h7">
+                  <p class="source">Mar 3, 2026, Denise to Stan Wierzba, email</p>
+                  <p>
+                    Small repairs under $100 I'm happy to just do and send you the
+                    receipt
+                  </p>
+                </li>
+                <li id="stan-h6">
+                  <p class="source">Aug 11, 2026, Denise to Stan Wierzba, email</p>
+                  <p>
+                    We'd want to stay at least until Callie's done with 4th grade so
+                    that's summer of 28.
+                  </p>
+                </li>
+                <li id="stan-h4">
+                  <p class="source">Dec 14, 2026, Stan Wierzba to Denise, email</p>
+                  <p>My taxes went up $900. I have to go to $1715 from $1640.</p>
+                </li>
+                <li id="stan-h2">
+                  <p class="source">Dec 19, 2026, Denise to Stan Wierzba, email</p>
+                  <p>
+                    disposal died this morning (smoke). Ray put a new one in, $86.40,
+                    receipt attached. Ok if I take it off January?
+                  </p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="date-clash" data-when="now" data-due="2027-01-15">
+          <h3>Re: hearing aids</h3>
+          <p class="gist">
+            It’s about Mom’s 70th, not hearing aids: you ruled out March 13, and Kath
+            has as good as taken it. The other Saturday open is the 27th, Easter
+            weekend.
+          </p>
+          <div class="todo" id="date-clash-todo">
+            <lf-group id="march-13"
+              ><h4>Can you do March 13 after all?</h4>
+              <lf-options id="march-13-pick"
+                ><lf-option id="march-13-1">Yes, take the 13th</lf-option
+                ><lf-option id="march-13-2">No, ask for the 27th</lf-option
+                ><lf-option id="march-13-3"
+                  >I need to check first</lf-option
+                ></lf-options
+              ></lf-group
+            >
+          </div>
+          <section
+            class="reply"
+            id="date-clash-out"
+            data-kind="reply"
+            data-to="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-cc=""
+            data-subject="Re: hearing aids"
+          >
+            <lf-draft id="date-clash-reply">
+              <pre>
+I did, any Saturday in March but that one. If I can't move it, will the lady still hold the 27th?
+
+D</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20464"
+            data-from="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-to="Denise &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T18:44-05:00"
+          >
+            <p>
+              Oh shoot wait you said not the 13th didn't you. What was that, is it
+              movable. I already told the lady probably
+            </p>
+            <p>Sent from my phone</p>
+            <details class="quoted">
+              <summary>Feb 9, 2026, Denise Pruitt wrote</summary>
+              <p>
+                The audiologist is $1900 a side and the big box place is $1400 for both.
+                I told mom I'd go with her but it has to be a Friday. If she balks I'll
+                pay for half and we won't tell her.
+              </p>
+              <p>D</p>
+            </details>
+          </section>
+          <aside class="person" id="date-clash-before">
+            <p class="who">Your sister</p>
+            <ol>
+              <li id="date-clash-h1">
+                <p class="source">
+                  <a href="#m14133">Nov 25, 2026, Denise to Kath, email</a>
+                </p>
+                <p>Any Saturday in March is fine except the 13th</p>
+                <p class="source">
+                  In the reply: “I did, any Saturday in March but that one.”
+                </p>
+              </li>
+              <li id="date-clash-h2">
+                <p class="source">
+                  <a href="#m20449">Jan 11, 2027, Kath to Denise and Kevin, email</a>
+                </p>
+                <p>
+                  They have the 13th or the 27th but the 27th is Easter weekend so
+                  realistically it's the 13th.
+                </p>
+                <p class="source">In the reply: “will the lady still hold the 27th?”</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="moms-70th" data-when="now" data-due="2027-01-15">
+          <h3>Re: moms 70th</h3>
+          <p class="gist">
+            The Grange wants $240 by Friday. Kath will put it on her card and split it
+            with you, or three ways with Kevin; you told her in November not to ask him.
+            <a href="#date-clash">The date</a> is still open.
+          </p>
+          <div class="todo" id="moms-70th-todo">
+            <p>
+              Tell Kath if Aunt Lorraine is talking to Mom. None of your email says.
+            </p>
+          </div>
+          <section
+            class="reply"
+            id="moms-70th-out"
+            data-kind="reply"
+            data-to="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-cc=""
+            data-subject="Re: moms 70th"
+          >
+            <lf-draft id="moms-70th-reply">
+              <pre>
+I'll split the $240 with you like we said, so $120 each and nothing from Kevin. Settle the date with me before you put it on your card.
+
+I'm still doing the cake.
+
+D</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20449"
+            data-from="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-to="Denise &lt;denise.pruitt@tallgrassmail.example&gt;, Kevin Haas &lt;khaas@haaspaving.example&gt;"
+            data-date="2027-01-11T15:30-05:00"
+          >
+            <p>
+              OK so the Grange called back FINALLY. They lost the 6th, some wedding.
+              They have the 13th or the 27th but the 27th is Easter weekend so
+              realistically it's the 13th. Deposit is $240 and she wants it by this
+              Friday or she gives it to the quilt people. I can put it on my card and
+              you guys pay me back $80 each or D and I split it like we said, I don't
+              care, somebody just say.
+            </p>
+            <p>Kevin you are on chairs.</p>
+            <p>Also Denise did you ever find out if Aunt Lorraine is talking to mom</p>
+            <p>K</p>
+          </section>
+          <section
+            class="message"
+            id="m14133"
+            data-from="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-to="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-date="2026-11-25T08:02-05:00"
+          >
+            <p>
+              I'll do the cake, and I'll split the hall with you, don't ask Kevin he's
+              still paying off the roller. Any Saturday in March is fine except the 13th
+            </p>
+          </section>
+          <section
+            class="message"
+            id="m14130"
+            data-from="Kath Renner &lt;kath.renner@pigeonmail.example&gt;"
+            data-to="Denise &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2026-11-24T20:11-05:00"
+          >
+            <p>
+              We need to start thinking about moms 70th. She says she doesn't want
+              anything which means she wants something. Grange hall?
+            </p>
+          </section>
+          <aside class="person" id="moms-70th-before">
+            <p class="who">Your sister</p>
+            <ol>
+              <li id="moms-70th-h1">
+                <p class="source">
+                  <a href="#m14133">Nov 25, 2026, Denise to Kath, email</a>
+                </p>
+                <p>
+                  I'll do the cake, and I'll split the hall with you, don't ask Kevin
+                  he's still paying off the roller. Any Saturday in March is fine except
+                  the 13th <small>still to do</small>
+                </p>
+                <p class="source">
+                  In the reply: “I'll split the $240 with you like we said”
+                </p>
+              </li>
+              <li id="moms-70th-h2">
+                <p class="source">
+                  <a href="#m20461">Jan 11, 2027, Mom to Denise, email</a>
+                </p>
+                <p>
+                  If there is going to be a cake I like the lemon one from the time at
+                  your house, not the other one.
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="invoices" data-when="now" data-due="2027-01-15">
+          <h3>RE: Saturday 1/16 - count</h3>
+          <p class="gist">
+            Marcus has two Keystone Flex invoices for PO 48801, $2,118.40 and $2,181.40,
+            and can’t tell which is right. Friday is the last day for the 2% discount.
+          </p>
+          <div class="todo" id="invoices-todo">
+            <p>Find Keystone Flex’s acknowledgment for PO 48801.</p>
+          </div>
+          <section
+            class="reply"
+            id="invoices-out"
+            data-kind="reply"
+            data-to='"Oyelaran, Marcus" &lt;moyelaran@brandvold.example&gt;'
+            data-cc=""
+            data-subject="Re: Saturday 1/16 - count"
+          >
+            <lf-draft id="invoices-reply">
+              <pre>
+Marcus,
+
+The $412 is Dunmore, CM-5520 from November. It hasn't been applied, and they want to know if we'd like a check or a credit on account. I'm asking Phil.
+
+Nagle is waiting on a November credit too. He got another statement with it still on there. Can you see where it is?
+
+I have to find the ack for 48801 before I can say which invoice is right.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20489"
+            data-from='"Oyelaran, Marcus" &lt;moyelaran@brandvold.example&gt;'
+            data-to='"Hofstra, Connie" &lt;chofstra@brandvold.example&gt;, "Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-date="2027-01-12T07:21-05:00"
+          >
+            <p>Good morning,</p>
+            <p>I have a shellfish allergy but I assume that is not a pizza problem.</p>
+            <p>
+              Denise, different subject, sorry to hijack. I have two invoices from
+              Keystone Flex for the same PO, 48801, one $2,118.40 and one $2,181.40.
+              Same date. I think somebody typed it wrong but I don’t know which one is
+              right and they want payment by the 15th for the 2%. Do you have the ack?
+              Lyle would know but he is out and his auto reply is broken
+            </p>
+            <p>Also is Nagle the one that was owed the $412 or is that Dunmore</p>
+            <p>Marcus</p>
+            <details class="quoted">
+              <summary>Jan 11, Connie Hofstra wrote</summary>
+              <p>All,</p>
+              <p>
+                Reminder that physical inventory is THIS Saturday the 16th. 6:00 AM
+                start at Branch 01, 7:00 at Branch 02.
+              </p>
+            </details>
+          </section>
+          <aside class="person" id="invoices-before">
+            <p class="who">Accounts payable, x31</p>
+            <ol>
+              <li id="invoices-h1">
+                <p class="source">
+                  <a href="#m20482">Jan 8, 2027, Sheila Montrose to Phil, email</a>
+                </p>
+                <p>
+                  credit memo CM-5520 ($412.00) from November remains unapplied. Please
+                  advise whether you would like a check or a credit on account.
+                </p>
+                <p class="source">
+                  In the reply: “The $412 is Dunmore, CM-5520 from November.”
+                </p>
+              </li>
+              <li id="invoices-h2">
+                <p class="source">
+                  <a href="#m20441">Jan 11, 2027, Rob Nagle to Denise, email</a>
+                </p>
+                <p>
+                  Also whats the story on the credit from november. I got another
+                  statement with it still on there.
+                </p>
+                <p class="source">
+                  In the reply: “He got another statement with it still on there.”
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="stock" data-when="now">
+          <h3>[STOCKWATCH] 9 item(s) below reorder point - BR 01</h3>
+          <p class="gist">
+            Both lengths of heat tape are at zero with none on order, and it stays below
+            10° through Thursday. 3/4" copper fell from 340 ft to 180 in a day. PO 48813
+            is closed short, though its other 18 pumps are at Branch 02.
+          </p>
+          <div class="todo" id="stock-todo">
+            <ul>
+              <li>Order heat tape, 6 ft and 12 ft.</li>
+              <li>Have PO 48813 corrected for the 18 pumps.</li>
+            </ul>
+          </div>
+          <section
+            class="message"
+            id="m20486"
+            data-from="svc-erp@brandvold.example"
+            data-to="purchasing@brandvold.example"
+            data-date="2027-01-12T07:00-05:00"
+          >
+            <p>*** DO NOT REPLY - THIS MAILBOX IS NOT MONITORED ***</p>
+            <p>RUN 01/12/27 07:00:02 BRANCH 01 TOLEDO BUYER: DPRUITT</p>
+            <pre id="m20486-t">
+ITEM        DESC                       OH    ROP    OO   NEXT PO
+CDP-115-20  COND PUMP 115V 20FT         0     12     0   48813 CLSD SHORT
+CUL-075-20  3/4 L HARD 20'            180    800     0   --
+CUL-050-20  1/2 L HARD 20'            610    900     0   --
+FLT-16251   FILTER 16X25X1 CS12         3      8     0   --
+TST-PRG-7   TSTAT 7DAY PROG             7     10    24   48790
+FLX-08-25   FLEX DUCT 8X25 R6          12     15    40   48801
+PVC-CEM-PT  CEMENT CLR PT              11     24     0   --
+HTG-TAPE-6  HEAT TAPE 6FT               0     20     0   --
+HTG-TAPE-12 HEAT TAPE 12FT              0     12     0   --</pre>
+            <p>END OF REPORT</p>
+          </section>
+          <section
+            class="message"
+            id="m20448"
+            data-from="svc-erp@brandvold.example"
+            data-to="purchasing@brandvold.example"
+            data-date="2027-01-11T15:14-05:00"
+          >
+            <p>*** DO NOT REPLY - THIS MAILBOX IS NOT MONITORED ***</p>
+            <p>RUN 01/11/27 15:14:02 BRANCH 01 TOLEDO BUYER: DPRUITT</p>
+            <pre id="m20448-t">
+ITEM        DESC                       OH    ROP    OO   NEXT PO
+CDP-115-20  COND PUMP 115V 20FT         0     12    18   48813
+CUL-075-20  3/4 L HARD 20'            260    800     0   --
+CUL-050-20  1/2 L HARD 20'            610    900     0   --
+FLT-16251   FILTER 16X25X1 CS12         3      8     0   --
+TST-PRG-7   TSTAT 7DAY PROG             7     10    24   48790
+FLX-08-25   FLEX DUCT 8X25 R6          14     15    40   48801
+PVC-CEM-PT  CEMENT CLR PT              11     24     0   --
+HTG-TAPE-6  HEAT TAPE 6FT               1     20     0   --</pre>
+            <p>END OF REPORT</p>
+          </section>
+          <section
+            class="message"
+            id="m20432"
+            data-from="svc-erp@brandvold.example"
+            data-to="purchasing@brandvold.example"
+            data-date="2027-01-11T12:14-05:00"
+          >
+            <p>*** DO NOT REPLY - THIS MAILBOX IS NOT MONITORED ***</p>
+            <p>RUN 01/11/27 12:14:02 BRANCH 01 TOLEDO BUYER: DPRUITT</p>
+            <pre id="m20432-t">
+ITEM        DESC                       OH    ROP    OO   NEXT PO
+CDP-115-20  COND PUMP 115V 20FT         0     12    18   48813
+CDP-230-20  COND PUMP 230V 20FT         2      6     6   48813
+CUL-075-20  3/4 L HARD 20'            340    800     0   --
+CUL-050-20  1/2 L HARD 20'            610    900     0   --
+TST-PRG-7   TSTAT 7DAY PROG             9     10    24   48790
+FLX-08-25   FLEX DUCT 8X25 R6          14     15    40   48801
+PVC-CEM-PT  CEMENT CLR PT              11     24     0   --</pre>
+            <p>END OF REPORT</p>
+          </section>
+          <aside class="person" id="stock-before">
+            <p class="who">Brandvold’s stock report, Branch 01</p>
+            <ol>
+              <li id="stock-h1">
+                <p class="source">
+                  <a href="#m20481"
+                    >Jan 12, 2027, Metalsdesk Daily to subscribers, email</a
+                  >
+                </p>
+                <p>Midwest temps below 10F through Thurs. Expect heat tape stories.</p>
+              </li>
+              <li id="stock-h2">
+                <p class="source">
+                  <a href="#m20484">Jan 12, 2027, Terrell Gaines to Denise, email</a>
+                </p>
+                <p>other 18 are at Br 02</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="trampoline" data-when="now">
+          <h3></h3>
+          <p class="gist">
+            A text from Jess’s mom: can Callie come to a trampoline place Saturday, 11
+            to 3, and is she the one with the egg allergy? None of your email mentions
+            one. You’re due at the count from 6 that day.
+          </p>
+          <div class="todo" id="trampoline-todo">
+            <lf-group id="callie-sat"
+              ><h4>Can Callie go Saturday, 11 to 3?</h4>
+              <lf-options id="callie-sat-pick"
+                ><lf-option id="callie-sat-1">Yes, and she has no egg allergy</lf-option
+                ><lf-option id="callie-sat-2"
+                  >Yes, and she does have an egg allergy</lf-option
+                ><lf-option id="callie-sat-3">No</lf-option></lf-options
+              ></lf-group
+            >
+          </div>
+          <section
+            class="reply"
+            id="trampoline-out"
+            data-kind="reply"
+            data-to="Jess’s mom &lt;4195550187@txt.buckphone.example&gt;"
+            data-cc=""
+            data-subject="Re:"
+          >
+            <lf-draft id="trampoline-reply">
+              <pre>
+Hi, it's Denise, Callie's mom. Thanks for asking her. Which trampoline place is it, and do I need to sign anything?</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20474"
+            data-from="Jess’s mom &lt;4195550187@txt.buckphone.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T21:48-05:00"
+          >
+            <p>
+              hi its Jess's mom sorry got your email off the class list 😊 can Callie
+              come Sat 11-3, its trampoline place, need to know for the count. also is
+              she the one with the egg allergy or is that a diff callie
+            </p>
+          </section>
+        </article>
+        <article id="knee" data-when="now">
+          <h3>Re: Fw: Fw: Fwd: This made me laugh!!!</h3>
+          <p class="gist">
+            Her knee appointment moved to this Friday at 1:40, at the new building, and
+            she has to be there by 1:20. She asks if you can still drive. She suspects a
+            party and wants the lemon cake; the reply leaves that alone.
+          </p>
+          <section
+            class="reply"
+            id="knee-out"
+            data-kind="reply"
+            data-to="Joan Haas &lt;joanhaas57@sunporchmail.example&gt;"
+            data-cc=""
+            data-subject="Re: This made me laugh!!!"
+          >
+            <lf-draft id="knee-reply">
+              <pre>
+Hi Mom,
+
+Yes, I'm taking you, no need to ask Marge's son. Friday at 1:40, the new building, and there 20 minutes early for the papers.
+
+I'm glad Marge is ok. I'll tell Callie you have her mitten.
+
+Love you
+D</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20461"
+            data-from="Joan Haas &lt;joanhaas57@sunporchmail.example&gt;"
+            data-to="Denise &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T18:05-05:00"
+          >
+            <p>
+              Hi honey, I am using this old one because I can't find how to start a new
+              one on this thing.
+            </p>
+            <p>
+              It is 24 here and the birds are at the feeder all day, I have had the same
+              cardinal for a week I think. Marge from downstairs fell but she is fine,
+              she fell on the couch. Thank you for the calendar with the kids pictures,
+              I put it up in the kitchen but Owen looks so serious in March. Is he
+              eating.
+            </p>
+            <p>
+              Kath is acting funny and I think you kids are planning something. I told
+              her I do not want anything and I mean it. If there is going to be a cake I
+              like the lemon one from the time at your house, not the other one.
+            </p>
+            <p>
+              My knee appointment got moved and it's now this Friday the 15th at 1:40
+              and they said I can't drive after because of the shot. Are you still able
+              to take me like you said or should I ask Marge's son. He drives too fast.
+              It is the new building not the old one. I have to be there 20 min before
+              for the papers.
+            </p>
+            <p>
+              Did I tell you the cable went up again. $11. I called and the girl was
+              very nice but it is still $11.
+            </p>
+            <p>Love Mom</p>
+            <p>Tell Callie I have her mitten</p>
+          </section>
+          <section
+            class="message"
+            id="m13766"
+            data-from="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-to="Joan Haas &lt;joanhaas57@sunporchmail.example&gt;"
+            data-date="2026-09-22T07:40-04:00"
+          >
+            <p>That's a good one mom.</p>
+            <p>
+              When they schedule the knee shot let me know the date, I'll drive you.
+              Fridays are easiest, I just need to tell work.
+            </p>
+            <p>Love you D</p>
+          </section>
+          <section
+            class="message"
+            id="m13761"
+            data-from="Joan Haas &lt;joanhaas57@sunporchmail.example&gt;"
+            data-to="Kath &lt;kath.renner@pigeonmail.example&gt;, Denise &lt;denise.pruitt@tallgrassmail.example&gt;, Kevin &lt;khaas@haaspaving.example&gt;, Lorraine &lt;lorraine.b@sunporchmail.example&gt;, Marge &lt;margeteeter@sunporchmail.example&gt;"
+            data-date="2026-09-21T16:18-04:00"
+          >
+            <p>Marge sent me this</p>
+            <blockquote>
+              <p class="by">
+                Marge &lt;margeteeter@sunporchmail.example&gt;, Sep 21, 2026, 1:02 PM
+              </p>
+              <p>
+                A man walks into the library and asks for a book on paranoia. The
+                librarian whispers, “It’s right behind you.”
+              </p>
+              <p>SEND THIS TO 8 FRIENDS WHO NEED A SMILE 😂😂😂</p>
+            </blockquote>
+          </section>
+          <aside class="person" id="knee-before">
+            <p class="who">Your mom</p>
+            <ol>
+              <li id="knee-h1">
+                <p class="source">
+                  <a href="#m13766">Sep 22, 2026, Denise to Mom, email</a>
+                </p>
+                <p>
+                  When they schedule the knee shot let me know the date, I'll drive you.
+                  Fridays are easiest, I just need to tell work.
+                  <small>still to do</small>
+                </p>
+                <p class="source">In the reply: “Yes, I'm taking you”</p>
+              </li>
+            </ol>
+            <details>
+              <summary>1 more</summary>
+              <ol>
+                <li id="knee-h2">
+                  <p class="source">Feb 9, 2026, Denise to Kath, email</p>
+                  <p>
+                    I told mom I'd go with her but it has to be a Friday. If she balks
+                    I'll pay for half and we won't tell her.
+                  </p>
+                </li>
+              </ol>
+            </details>
+          </aside>
+        </article>
+        <article id="furnace" data-when="now">
+          <h3>IMG_2291</h3>
+          <p class="gist">
+            The furnace read 58, set to 68, and came on when he hit it. Stan can send
+            Rudy on Thursday, 8 to 12, but Ray is on nights through Friday and doesn’t
+            want to be the one to let him in.
+          </p>
+          <section
+            class="reply"
+            id="furnace-out"
+            data-kind="reply"
+            data-to="Ray Pruitt &lt;ray.pruitt@tallgrassmail.example&gt;"
+            data-cc=""
+            data-subject="Re: IMG_2291"
+            data-chase="2027-01-13"
+            data-chase-why="Stan’s waiting on both answers"
+          >
+            <lf-draft id="furnace-reply">
+              <pre>
+Stan can get Rudy here for the furnace Thursday between 8 and 12, but he won't come in if nobody's home. Otherwise it's the 26th. Greg from Hollis wants to meet at work at 10, and Owen's at the orthodontist at 10:15 and needs one of us there. Can you get up for Rudy or for Owen?
+
+Stan also wants the lease settled by the end of the week. It's $1715 for the year or $1800 month to month. Are we a yes?
+
+D</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20471"
+            data-from="Ray Pruitt &lt;ray.pruitt@tallgrassmail.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T20:33-05:00"
+          >
+            <p>
+              it's doing it again. says 58 and its set to 68. I hit it and it came on
+            </p>
+            <p>
+              I'm on nights thru friday dont forget so somebody else has to let the guy
+              in if its before noon. I'll be a corpse
+            </p>
+            <p>Sent from my phone</p>
+            <ul class="files">
+              <li>IMG_2291.png</li>
+            </ul>
+          </section>
+          <aside class="person" id="furnace-before">
+            <p class="who">Your husband</p>
+            <ol>
+              <li id="furnace-h2">
+                <p class="source">Dec 29, 2026, Denise to Stan Wierzba, email</p>
+                <p>
+                  Let me talk to Ray and I'll let you know after New Year's. We're
+                  probably yes. <small>still to do</small>
+                </p>
+                <p class="source">In the reply: “Are we a yes?”</p>
+              </li>
+              <li id="furnace-h1">
+                <p class="source">
+                  <a href="#m20458">Jan 11, 2027, Stan Wierzba to Denise, email</a>
+                </p>
+                <p>
+                  Furnace man (Rudy) can come Thursday betw. 8 and 12 for the noise. He
+                  won't go in with no one home since the dog thing at the other house.
+                  Will you or Ray be there? If not its the 26th.
+                </p>
+                <p class="source">
+                  In the reply: “Stan can get Rudy here for the furnace Thursday between
+                  8 and 12”
+                </p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="owen" data-when="now">
+          <h3></h3>
+          <p class="gist">
+            He wants you to clear up <a href="#attendance">his absence</a>, and asks if
+            you did “the form for state”. No email of yours mentions one.
+          </p>
+          <section
+            class="reply"
+            id="owen-out"
+            data-kind="reply"
+            data-to="owen p &lt;owenpruitt09@pigeonmail.example&gt;"
+            data-cc=""
+            data-subject="Re:"
+            data-chase="2027-01-13"
+          >
+            <lf-draft id="owen-reply">
+              <pre>
+The notice came. They want a call from me, so what did you go to the nurse for, and are you ok?
+
+What form for state? I don't have one in my email.
+
+Mom</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20443"
+            data-from="owen p &lt;owenpruitt09@pigeonmail.example&gt;"
+            data-to="mom &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T14:22-05:00"
+          >
+            <p>
+              ur gonna get a thing from attendance its wrong i was in the nurse. can u
+              call them. also phone is at 4% thats why im emailing from the school
+              laptop... nvm this is the phone
+            </p>
+            <p>also did u do the form for state</p>
+            <p>Sent from my phone</p>
+          </section>
+          <aside class="person" id="owen-before">
+            <p class="who">Your son</p>
+            <ol>
+              <li id="owen-h1">
+                <p class="source">
+                  <a href="#m20442"
+                    >Jan 11, 2027, Ridgeline High School to Denise, email</a
+                  >
+                </p>
+                <p>
+                  marked ABSENT - UNVERIFIED for the following period(s) on 01/11/2027
+                </p>
+                <p class="source">In the reply: “The notice came.”</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="insurance" data-when="now">
+          <h3>RE: renters</h3>
+          <p class="gist">
+            Doug sent your question back to you: he hasn’t checked whether the truck is
+            on your policy. Kevin has been driving it on your insurance, and the title
+            is still in your name. They can’t change coverage by email, and they’re
+            closed Monday.
+          </p>
+          <section
+            class="reply"
+            id="insurance-out"
+            data-kind="reply"
+            data-to='"Kettering, Doug, CIC" &lt;d.kettering@tribluminsurance.example&gt;'
+            data-cc=""
+            data-subject="Re: renters"
+            data-chase="2027-01-15"
+          >
+            <lf-draft id="insurance-reply">
+              <pre>
+Hi Doug,
+
+That's what I was asking you. Can you look at the policy and tell me?
+
+Kevin has had the truck since May but the title isn't out of my name yet, so please talk to me before you take it off.
+
+Denise</pre>
+            </lf-draft>
+          </section>
+          <section
+            class="message"
+            id="m20472"
+            data-from='"Kettering, Doug, CIC" &lt;d.kettering@tribluminsurance.example&gt;'
+            data-to="&#x27;Denise Pruitt&#x27; &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T20:58-05:00"
+          >
+            <p>No, the truck shouldn’t still be on there. Is it?</p>
+            <details class="signature">
+              <summary>Signature</summary>
+              <p>
+                Doug Kettering, CIC Senior Account Executive, Personal Lines Triblum
+                Insurance Group “Protecting What You’ve Built Since 1958” 1100 Monclova
+                Pike, Suite 210 | Toledo, OH Office: 419-555-0171 | Direct: 419-555-0172
+                | Fax: 419-555-0173 d.kettering@tribluminsurance.example |
+                www.tribluminsurance.example
+              </p>
+              <p>Refer a friend and you BOTH get a $10 coffee card!</p>
+              <p>Triblum Insurance Group will be closed Monday, January 18.</p>
+              <p>
+                IMPORTANT: Coverage cannot be bound, altered, or cancelled by e-mail,
+                voicemail or fax, and no such request shall be effective until confirmed
+                in writing by a licensed representative of Triblum Insurance Group.
+              </p>
+              <p>
+                CONFIDENTIALITY NOTICE: This e-mail message, including any attachments,
+                is for the sole use of the intended recipient(s) and may contain
+                confidential, proprietary, and/or legally privileged information. Any
+                unauthorized review, use, disclosure, copying or distribution is
+                strictly prohibited. If you are not the intended recipient, please
+                contact the sender by reply e-mail and destroy all copies of the
+                original message. Receipt by anyone other than the intended recipient
+                does not constitute a waiver of any applicable privilege. Although this
+                e-mail and any attachments are believed to be free of any virus or other
+                defect that might affect any computer system into which it is received
+                and opened, it is the responsibility of the recipient to ensure that it
+                is virus free, and no responsibility is accepted by Triblum Insurance
+                Group, its subsidiaries or affiliates for any loss or damage arising in
+                any way from its use. Any tax advice contained in this communication is
+                not intended to be used, and cannot be used, for the purpose of avoiding
+                penalties.
+              </p>
+              <p>Please consider the environment before printing this e-mail.</p>
+            </details>
+          </section>
+          <section
+            class="message"
+            id="m14480"
+            data-from="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-to='"Kettering, Doug, CIC" &lt;d.kettering@tribluminsurance.example&gt;'
+            data-date="2027-01-07T20:41-05:00"
+          >
+            <p>
+              Hi Doug, got the renewal. The auto went up $212 for six months, is that
+              right? Is dad's truck still on there? It's been Kevin's since May.
+            </p>
+            <p>Denise</p>
+          </section>
+          <aside class="person" id="insurance-before">
+            <p class="who">Your insurance agent. Direct line 419-555-0172.</p>
+            <ol>
+              <li id="insurance-h2">
+                <p class="source">
+                  <a href="#m14480">Jan 7, 2027, Denise to Doug Kettering, email</a>
+                </p>
+                <p>
+                  The auto went up $212 for six months, is that right? Is dad's truck
+                  still on there? It's been Kevin's since May.
+                </p>
+                <p class="source">In the reply: “That's what I was asking you.”</p>
+              </li>
+              <li id="insurance-h1">
+                <p class="source">
+                  <a href="#m20454">Jan 11, 2027, Kevin Haas to Denise, email</a>
+                </p>
+                <p>
+                  the title people want BOTH signatures notarized, its still got you and
+                  dad on it … I've been driving it since summer on your insurance lol
+                </p>
+                <p class="source">In the reply: “the title isn't out of my name yet”</p>
+              </li>
+            </ol>
+          </aside>
+        </article>
+        <article id="count" data-when="2027-01-15" data-why="the day before the count">
+          <h3>RE: Saturday 1/16 - count</h3>
+          <p class="gist">
+            Inventory is Saturday at 6 AM at Branch 01, the same day as
+            <a href="#swim">Owen’s meet</a>. Nothing can be received or transferred
+            after 4 on Friday, and the north side of the lot is blocked Thursday and
+            Friday.
+          </p>
+          <section
+            class="message"
+            id="m20438"
+            data-from='"Spurlock, Wade" &lt;wspurlock@brandvold.example&gt;'
+            data-to='"Hofstra, Connie" &lt;chofstra@brandvold.example&gt;, "Gaines, Terrell" &lt;tgaines@brandvold.example&gt;, "Brandvold, Phil" &lt;phil@brandvold.example&gt;, "Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;, "Mercer, \"Skip\"" &lt;smercer@brandvold.example&gt;, "Zeller, Mike" &lt;mzeller@brandvold.example&gt;, DL-Branch02-Counter &lt;branch02@brandvold.example&gt;'
+            data-date="2027-01-11T13:09-05:00"
+          >
+            <p>can we get the good donuts this time not the grocery store ones</p>
+          </section>
+          <section
+            class="message"
+            id="m20437"
+            data-from='"Hofstra, Connie" &lt;chofstra@brandvold.example&gt;'
+            data-to='"Abbate, Nick" &lt;nabbate@brandvold.example&gt;, "Alvarez, Marisol" &lt;malvarez@brandvold.example&gt;, "Baird, Tom" &lt;tbaird@brandvold.example&gt;, "Becker, Lyle" &lt;lbecker@brandvold.example&gt;, "Bohannon, Jeff" &lt;jbohannon@brandvold.example&gt;, "Brandvold, Erik" &lt;erik@brandvold.example&gt;, "Brandvold, Phil" &lt;phil@brandvold.example&gt;, "Burkett, Shawna" &lt;sburkett@brandvold.example&gt;, "Cho, Daniel" &lt;dcho@brandvold.example&gt;, "Cutlip, Ron" &lt;rcutlip@brandvold.example&gt;, "Dacey, Maureen" &lt;mdacey@brandvold.example&gt;, "Delgado, Manny" &lt;mdelgado@brandvold.example&gt;, "Dittmer, Cole" &lt;cdittmer@brandvold.example&gt;, "Eberly, Ruth" &lt;reberly@brandvold.example&gt;, "Farrow, Keisha" &lt;kfarrow@brandvold.example&gt;, "Fenske, Bill" &lt;bfenske@brandvold.example&gt;, "Gaines, Terrell" &lt;tgaines@brandvold.example&gt;, "Gorski, Pam" &lt;pgorski@brandvold.example&gt;, "Haddix, Travis" &lt;thaddix@brandvold.example&gt;, "Hull, Andre" &lt;ahull@brandvold.example&gt;, "Ivers, Jolene" &lt;jivers@brandvold.example&gt;, "Jankowski, Pete" &lt;pjankowski@brandvold.example&gt;, "Kessler, Brooke" &lt;bkessler@brandvold.example&gt;, "Lantz, Gary" &lt;glantz@brandvold.example&gt;, "Lozano, Ruben" &lt;rlozano@brandvold.example&gt;, "Mabry, Denny" &lt;dmabry@brandvold.example&gt;, "Mercer, \"Skip\"" &lt;smercer@brandvold.example&gt;, "Nowak, Tina" &lt;tnowak@brandvold.example&gt;, "Obermeyer, Jan" &lt;jobermeyer@brandvold.example&gt;, "Oyelaran, Marcus" &lt;moyelaran@brandvold.example&gt;, "Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;, "Quill, Stephanie" &lt;squill@brandvold.example&gt;, "Reisch, Donna" &lt;dreisch@brandvold.example&gt;, "Sandoval, Luis" &lt;lsandoval@brandvold.example&gt;, "Spurlock, Wade" &lt;wspurlock@brandvold.example&gt;, "Tackett, Amber" &lt;atackett@brandvold.example&gt;, "Ulrich, Dean" &lt;dulrich@brandvold.example&gt;, "Vang, Tou" &lt;tvang@brandvold.example&gt;, "Wojcik, Barb" &lt;bwojcik@brandvold.example&gt;, "Yoder, Keith" &lt;kyoder@brandvold.example&gt;, "Zeller, Mike" &lt;mzeller@brandvold.example&gt;'
+            data-cc="DL-Branch02-Counter &lt;branch02@brandvold.example&gt;"
+            data-date="2027-01-11T13:02-05:00"
+          >
+            <p>All,</p>
+            <p>
+              Reminder that physical inventory is THIS Saturday the 16th. 6:00 AM start
+              at Branch 01, 7:00 at Branch 02. Everyone in warehouse, counter and
+              purchasing is expected, office staff as assigned on the sheet by the time
+              clock. We were done by 1:30 last year, I would not plan on that.
+            </p>
+            <p>Coffee and donuts at 6. Pizza at 11:30. Let me know about allergies.</p>
+            <p>
+              If you absolutely cannot be there you need to talk to Phil, not me, by end
+              of day Wednesday.
+            </p>
+            <p>
+              Please do not receive or transfer anything after 4:00 Friday. Last year we
+              chased 3 pallets for two weeks.
+            </p>
+            <p>
+              The parking lot: the north side will be blocked Thurs-Fri for the light
+              poles.
+            </p>
+            <p>Thx Connie</p>
+            <p>Connie Hofstra Office Manager | Brandvold Supply Co. 419-555-0140 x12</p>
+          </section>
+          <aside class="person" id="count-before">
+            <p class="who">Office manager, x12</p>
+          </aside>
+        </article>
+        <article id="rx" data-when="never">
+          <h3>Rx ready for pickup - C.P.</h3>
+          <p class="gist">
+            Ready for C.P. at Goodfield, $35, held until January 21. The pickup is on
+            <a href="#inhaler">the school nurse’s email</a>.
+          </p>
+          <section
+            class="message"
+            id="m20468"
+            data-from="Goodfield Pharmacy &lt;no-reply@goodfieldrx.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T19:41-05:00"
+          >
+            <p>Hi C.,</p>
+            <p>1 prescription is ready at Goodfield #42, 910 Dorr Crossing.</p>
+            <table id="m20468-t">
+              <tr>
+                <td>Rx ending</td>
+                <td>6710</td>
+              </tr>
+              <tr>
+                <td>You pay</td>
+                <td>$35.00</td>
+              </tr>
+              <tr>
+                <td>Return to stock</td>
+                <td>01/21/2027</td>
+              </tr>
+            </table>
+            <p>Pharmacy hours M-F 9-8, Sat 9-5, closed 1:30-2 for lunch.</p>
+            <p>Pay ahead Stop these emails</p>
+          </section>
+        </article>
+        <article id="scam" data-when="never">
+          <h3>Importаnt: Your Online Access Has Been Limitеd</h3>
+          <p class="gist">
+            A scam. It isn’t from Lakeplain: it came from another domain, and its button
+            goes there, not to the address it shows. Don’t click it.
+          </p>
+          <section
+            class="message"
+            id="m20455"
+            data-from="Lakeplain Credit Union &lt;security@secure-lakeplain-verify.example&gt;"
+            data-to="undisclosed-recipients:;"
+            data-reply-to="lakeplain.helpdesk@fastboxmail.example"
+            data-date="2027-01-11T16:58-05:00"
+          >
+            <p>LAKEPLAIN CREDIT UNI0N</p>
+            <p>Dear Valued Member,</p>
+            <p>
+              We have detect unusual sign in activity on you're account from a new
+              device (Location: Lisbon). For your protection your debit card and online
+              access has been temporary limited.
+            </p>
+            <p>
+              To restore full access please confirm your informations within 24 hours,
+              or your account will be permanently closed and funds held.
+            </p>
+            <p>https://www.lakeplaincu.example/verify</p>
+            <p>Thank you for your prompt attention to this matter.</p>
+            <p>Lakeplain Security Departement Case ID: LP-99120-US</p>
+          </section>
+        </article>
+        <article id="donna" data-when="never">
+          <h3>on call</h3>
+          <p class="gist">
+            Addressed only to Phil, so it reached you as a blind copy or by mistake. She
+            tells him she’s been on call 5 of the last 7 weekends and wants a plan by
+            the end of the month. It asks nothing of you.
+          </p>
+          <section
+            class="message"
+            id="m20467"
+            data-from='"Reisch, Donna" &lt;dreisch@brandvold.example&gt;'
+            data-to='"Brandvold, Phil" &lt;phil@brandvold.example&gt;'
+            data-date="2027-01-11T19:30-05:00"
+          >
+            <p>Phil,</p>
+            <p>
+              I want this in writing since our conversation Friday did not go anywhere.
+              I have been on call 5 of the last 7 weekends. The schedule says every
+              third. I was told in October this was temporary until Curtis was replaced
+              and as far as I can tell nobody has posted that job.
+            </p>
+            <p>
+              I like working here. I am not threatening anything. But I need to know by
+              the end of the month what the plan is.
+            </p>
+            <p>Donna</p>
+          </section>
+        </article>
+        <article id="thermostats" data-when="never">
+          <h3>RE: RE: thermostats wrong color</h3>
+          <p class="gist">
+            Marisol is swapping Jim Petrosky’s 4 almond thermostats for white on
+            Thursday’s truck. The almond ones come back, and they aren’t a stock color.
+          </p>
+          <section
+            class="message"
+            id="m20446"
+            data-from='"Alvarez, Marisol" &lt;malvarez@brandvold.example&gt;'
+            data-to="Jim Petrosky &lt;jim.petrosky@petroskyheating.example&gt;"
+            data-cc='"Baird, Tom" &lt;tbaird@brandvold.example&gt;, "Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-date="2027-01-11T15:03-05:00"
+          >
+            <p>Hi Jim,</p>
+            <p>
+              So sorry about that! We can swap the almond for white, no restock fee. Tom
+              will bring 4 on the Thursday truck and pick up the others. If the boxes
+              have been opened that’s fine, just please put all the screws back in :)
+            </p>
+            <p>
+              Denise, cc’ing you so you know 4 almond are coming back, they are not a
+              stock color.
+            </p>
+            <p>Thanks! Marisol</p>
+            <details class="quoted">
+              <summary>Jan 11, Jim Petrosky wrote</summary>
+              <p>
+                Customer does not want almond she wants white. She says almond looks
+                dirty. I told her it will not look dirty. Please advise
+              </p>
+            </details>
+          </section>
+        </article>
+        <article
+          id="lyle"
+          data-when="2027-01-15"
+          data-why="to ask him again about the credit memo"
+        >
+          <h3>Automatic reply: credit memo Dunmore</h3>
+          <p class="gist">
+            Lyle’s automatic reply to your Dunmore credit memo. It says he’s back
+            January 4, but it’s still on and Marcus says he’s out. For A/P it names
+            Marcus, x31.
+          </p>
+          <section
+            class="message"
+            id="m20439"
+            data-from='"Becker, Lyle" &lt;lbecker@brandvold.example&gt;'
+            data-to='"Pruitt, Denise" &lt;dpruitt@brandvold.example&gt;'
+            data-date="2027-01-11T13:20-05:00"
+          >
+            <p>
+              I am out of the office from Thursday December 24 and will return Monday
+              January 4. I will have limited access to email.
+            </p>
+            <p>
+              For A/P questions contact Marcus Oyelaran x31. For anything urgent contact
+              Connie.
+            </p>
+            <p>Happy Holidays - er, Happy New Year! Lyle</p>
+          </section>
+        </article>
+        <article id="branch-2-report" data-when="never">
+          <h3>[STOCKWATCH] JOB FAILED - BR 02</h3>
+          <p class="gist">
+            Branch 02’s stock report failed overnight because Skip’s terminal was left
+            open on the inventory file. It was due to run again at 7:00, and no email
+            says whether it did.
+          </p>
+          <section
+            class="message"
+            id="m20476"
+            data-from="svc-erp@brandvold.example"
+            data-to="purchasing@brandvold.example"
+            data-date="2027-01-11T23:58-05:00"
+          >
+            <p>*** DO NOT REPLY - THIS MAILBOX IS NOT MONITORED ***</p>
+            <p>RUN 01/11/27 23:58:01 BRANCH 02 BUYER: *ALL</p>
+            <p>
+              ERR 0113 LOCK TIMEOUT ON INVLOC (USER: SMERCER TERM: CTR2 IDLE 06:12)
+              REPORT NOT PRODUCED. WILL RETRY 07:00.
+            </p>
+          </section>
+        </article>
+        <article id="carnival" data-when="never">
+          <h3>[HLPTO-Families] Carnival - still need the below + lost coat</h3>
+          <p class="gist">
+            The Winter Carnival on February 5 needs cakes, cakewalk help, a popcorn
+            machine and cleanup. Maddie’s purple coat, size 10, went home with the wrong
+            kid on Friday.
+          </p>
+          <section
+            class="message"
+            id="m20457"
+            data-from="Brianna Stroud via HLPTO-Families &lt;hlpto-families@lists.harvestlanepto.example&gt;"
+            data-to="hlpto-families@lists.harvestlanepto.example"
+            data-reply-to="Brianna Stroud &lt;bstroud@tallgrassmail.example&gt;, hlpto-families@lists.harvestlanepto.example"
+            data-date="2027-01-11T17:10-05:00"
+          >
+            <p>Hi families!!</p>
+            <p>Winter Carnival is Friday Feb 5, 5:30–8. We STILL need</p>
+            <ul>
+              <li>2 people for cakewalk (6–7)</li>
+              <li>someone with a popcorn machine or who knows someone</li>
+              <li>
+                14 more cakes for the cakewalk. store bought ok. no nuts please please
+              </li>
+              <li>cleanup, literally anybody</li>
+            </ul>
+            <p>
+              Sign up:
+              <a href="https://signup.harvestlanepto.example/carnival27"
+                >https://signup.harvestlanepto.example/carnival27</a
+              >
+            </p>
+            <p>
+              If you told me in the hallway you were doing something please ALSO put it
+              on the sheet because I do not remember.
+            </p>
+            <p>
+              Separate thing: purple puffy coat size 10 with a broken zipper went home
+              with the wrong kid on Friday. If you have an extra purple coat that's
+              Maddie's.
+            </p>
+            <p>Brianna</p>
+            <details class="signature">
+              <summary>List footer</summary>
+              <p>
+                HLPTO-Families mailing list HLPTO-Families@lists.harvestlanepto.example
+                <a href="https://lists.harvestlanepto.example/listinfo/hlpto-families"
+                  >https://lists.harvestlanepto.example/listinfo/hlpto-families</a
+                >
+              </p>
+            </details>
+          </section>
+        </article>
+        <article id="sheets" data-when="never">
+          <h3>Your order #LL-7740182 has shipped (1 of 2)</h3>
+          <p class="gist">
+            The plaid sheets arrive Thursday. The two curtain panels are backordered
+            until February 3.
+          </p>
+          <section
+            class="message"
+            id="m20453"
+            data-from="Lark &amp; Loom Home &lt;orders@ship.larkandloomhome.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T16:35-05:00"
+          >
+            <p>It’s on the way!</p>
+            <p>
+              Part of your order has shipped. The rest will ship separately, at no extra
+              cost to you.
+            </p>
+            <table id="m20453-t">
+              <tr>
+                <th>Item</th>
+                <th>Qty</th>
+                <th>Price</th>
+                <th>Status</th>
+              </tr>
+              <tr>
+                <td>Flannel Sheet Set, Full, Juniper Plaid</td>
+                <td>1</td>
+                <td>$44.99</td>
+                <td>Shipped</td>
+              </tr>
+              <tr>
+                <td>Blackout Curtain Panel 84", Oat</td>
+                <td>2</td>
+                <td>$19.99</td>
+                <td>Backordered until 2/3</td>
+              </tr>
+            </table>
+            <p>
+              Tracking: PK00918827731 via ParcelKite — estimated delivery Thu, Jan 14
+              Ship to: D PRUITT, 1847 COLLINGHAM ST, TOLEDO OH
+            </p>
+            <p>WHITE SALE UP TO 60% OFF</p>
+            <p>
+              Please do not reply to this message. Backordered items may be canceled any
+              time before shipment from My Orders. © 2027 Lark &amp; Loom Home Inc.
+            </p>
+          </section>
+        </article>
+        <article id="orbicular" data-when="never">
+          <h3>An update to your monthly price</h3>
+          <p class="gist">
+            Goes from $8.99 to $10.99 a month from February 9. Nothing to do unless you
+            want to cancel.
+          </p>
+          <section
+            class="message"
+            id="m20475"
+            data-from="Orbicular TV &lt;account@em2.orbiculartv.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T22:30-05:00"
+          >
+            <p>Hi Denise,</p>
+            <p>
+              We’re always working to bring you more of what you love. To keep doing
+              that, the price of your Standard with Ads plan will change from $8.99 to
+              $10.99 a month starting on your next billing date on or after February 9,
+              2027.
+            </p>
+            <p>
+              You don’t need to do anything. If you’d like to change or cancel your
+              plan, visit your account.
+            </p>
+            <p>— The Orbicular Team</p>
+            <p>This is a service message about your membership.</p>
+          </section>
+        </article>
+        <article id="cobbs" data-when="never">
+          <h3>Your receipt from Cobb's Hardware &amp; Lumber #114</h3>
+          <p class="gist">
+            $57.58 on the debit card: furnace filters, ice melt and 9V batteries.
+          </p>
+          <section
+            class="message"
+            id="m20431"
+            data-from="Cobb&#x27;s Hardware &amp; Lumber &lt;receipts@mail.cobbhardware.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-reply-to="noreply@mail.cobbhardware.example"
+            data-date="2027-01-11T12:06-05:00"
+          >
+            <p>
+              STORE 114 2280 Airline Jct Rd, Toledo OH 01/11/27 11:58 AM REG 04 CSHR
+              MIKAYLA
+            </p>
+            <table id="m20431-t">
+              <tr>
+                <td>044812</td>
+                <td>FILTER 16X25X1 MERV8 3PK</td>
+                <td>18.97</td>
+              </tr>
+              <tr>
+                <td>110093</td>
+                <td>ICE MELT 40LB 2 @ 12.49</td>
+                <td>24.98</td>
+              </tr>
+              <tr>
+                <td>071256</td>
+                <td>9V BATT 2PK</td>
+                <td>9.49</td>
+              </tr>
+              <tr>
+                <td></td>
+                <td>SUBTOTAL</td>
+                <td>53.44</td>
+              </tr>
+              <tr>
+                <td></td>
+                <td>TAX 7.75%</td>
+                <td>4.14</td>
+              </tr>
+              <tr>
+                <td></td>
+                <td>TOTAL</td>
+                <td>$57.58</td>
+              </tr>
+            </table>
+            <p>
+              DEBIT ****4471 AUTH 009122 You could have saved $2.88 with a Cobb’s Crew
+              Card. Apply
+            </p>
+            <p>
+              Returns within 90 days with receipt. Ice melt final sale. Unsubscribe from
+              e-receipts
+            </p>
+          </section>
+        </article>
+        <article id="metals" data-when="never">
+          <h3>Metalsdesk AM 1/12: copper firmer, scrap flat, freight softer</h3>
+          <p class="gist">
+            Copper is up 1.9% on the week. Three tube mills have announced 6 to 8% from
+            February 1, in line with Hollis.
+          </p>
+          <section
+            class="message"
+            id="m20481"
+            data-from="Metalsdesk Daily &lt;daily@list.metalsdesk.example&gt;"
+            data-to="Metalsdesk Subscribers &lt;daily@list.metalsdesk.example&gt;"
+            data-date="2027-01-12T05:45-05:00"
+          >
+            <pre id="m20481-t">
+METALSDESK AM                                        Tue 12 Jan 2027
+--------------------------------------------------------------------
+              LAST      CHG     WK      COMMENT
+Cu cathode    +0.6%    +1.9%    firmer on mill restocking
+#1 scrap       unch    +0.4%    dealers say yards full, trucks frozen
+Brass rod     +0.2%    +0.2%
+Flatbed Midw  -1.1%    -3.0%    good week to move freight</pre>
+            <ul>
+              <li>
+                Three tube mills have now announced 6-8% for Feb 1. Two distributors
+                tell us letters were "expected"; one says he bought in November and is
+                "going fishing."
+              </li>
+              <li>Midwest temps below 10F through Thurs. Expect heat tape stories.</li>
+            </ul>
+            <p>Subscribers may not redistribute. Opinions are opinions.</p>
+          </section>
+        </article>
+        <article id="leads" data-when="never">
+          <h3>Re: quick question, Brandvold</h3>
+          <p class="gist">
+            A cold pitch for contact lists, dressed as a reply. You never wrote to her.
+          </p>
+          <section
+            class="message"
+            id="m20479"
+            data-from="Anika Rao &lt;anika@topleadsglobal.example&gt;"
+            data-to="Denise Pruitt &lt;dpruitt@brandvold.example&gt;"
+            data-date="2027-01-12T02:11-05:00"
+          >
+            <p>Hi Dpruitt,</p>
+            <p>
+              Just floating this to the top of your inbox! I know you're busy running
+              things at Brandvold Supply Co.
+            </p>
+            <p>
+              We help companies like yours in the Wholesale space get verified contact
+              lists of HVAC Contractors, Plumbers &amp; Facility Managers (98%
+              deliverability). Would Tuesday or Thursday work for a 15 minute call?
+            </p>
+            <p>
+              If you're not the right person could you point me to who handles this?
+            </p>
+            <p>Anika Rao Growth Specialist</p>
+            <p>P.S. If I don't hear back I'll assume you've been eaten by a bear :)</p>
+          </section>
+        </article>
+        <article id="skillet" data-when="never">
+          <h3>🍲 One pot. 25 minutes. Zero complaints.</h3>
+          <p class="gist">Recipe newsletter: white bean and sausage skillet.</p>
+          <section
+            class="message"
+            id="m20435"
+            data-from="The Weeknight Skillet &lt;hello@weeknightskillet.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-11T12:40-05:00"
+          >
+            <p>View this email in your browser:</p>
+            <p>
+              WHITE BEAN &amp; SAUSAGE SKILLET Okay, confession: I have made this three
+              times since New Year’s and my youngest asked for it again. That never
+              happens.
+            </p>
+            <p>GET THE RECIPE</p>
+            <p>ALSO THIS WEEK</p>
+            <ul>
+              <li>What to do with the other half of the cabbage</li>
+              <li>Reader question: can you freeze cooked rice? (Yes!)</li>
+              <li>The $19 sheet pan I won’t shut up about [ad]</li>
+            </ul>
+            <p>xo, Bettina</p>
+            <p>
+              You’re getting this because you signed up at weeknightskillet.example.
+              Skillet Media LLC, PO Box 118, Ardmere, MN Unsubscribe
+            </p>
+          </section>
+        </article>
+        <article id="boots" data-when="never">
+          <h3>Denise, your 40% is melting ❄️ ends tonight</h3>
+          <p class="gist">40% off cold-weather boots, ends tonight. Code THAW40.</p>
+          <section
+            class="message"
+            id="m20480"
+            data-from="STRIDELINE &lt;deals@promo.stridelinefoot.example&gt;"
+            data-to="Denise Pruitt &lt;denise.pruitt@tallgrassmail.example&gt;"
+            data-date="2027-01-12T04:30-05:00"
+          >
+            <p>40% OFF ALL COLD WEATHER BOOTS. CODE: THAW40</p>
+            <p>Women Men Kids</p>
+            <p>
+              *Exclusions apply. Ends 11:59pm PT 1/12/27. Not valid on clearance, gift
+              cards or prior purchases. Unsubscribe
+            </p>
           </section>
         </article>
         <details id="principles">
           <summary>Principles</summary>
           <lf-draft id="principles-text">
             <pre>
-- School forms go back the same day.
-- Receipts are archived.</pre>
+- Promises already made are kept, and the reply says so plainly.
+- A new date, price or yes waits for Denise. Until then the reply covers only what is settled.
+- A purchase that commits money waits for Phil’s sign-off.
+- Family appointments she has promised to drive to come ahead of work, and Phil is told the date.
+- List emails are answered to the sender, not the whole list.
+- The hall for Mom’s 70th is split with Kath. Kevin isn’t asked for money.
+- Newsletters, sales, receipts and cold pitches are archived.
+- Nothing in an email about an account is clicked. The bank’s own site is opened instead.
+- Replies are short and plain, signed Denise, or D to family.</pre>
           </lf-draft>
+          <p id="invented">Everyone here is invented, and so is every email.</p>
         </details>
       </lf-triage>
       <lf-icon id="leaf-seat"></lf-icon>

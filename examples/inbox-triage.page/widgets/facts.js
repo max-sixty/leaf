@@ -2,7 +2,7 @@
  *
  * What may change under the person's eyes is a fact: one string under a key. `<mail>.when`,
  * `.chase`, `.todo`, `.draft`, `.head` (who the reply goes to, and its subject),
- * `.who`, `<mail>.past.<entry>` and `principles.draft`. The agent writes them in the
+ * `<mail>.past.<entry>` and `principles.draft`. The agent writes them in the
  * markup, and one the person sets (`set`) stands until the agent changes it. So what
  * changed, its old beside its new, and putting it back are one rule for them all.
  * A reply's words are its `lf-draft`'s, which keeps the person's own edits. */
@@ -31,11 +31,11 @@ export const people = (header) =>
     ?.flatMap((one) => one.trim() || []) ?? [];
 export const addressOf = (one) => (/<([^>]*)>/.exec(one)?.[1] ?? one).toLowerCase();
 /** A person's name, or the address of one who gives none. */
-export const nameOf = (one) =>
-  one
-    .replace(/<[^>]*>/, "")
-    .replace(/^[\s"']+|[\s"']+$/g, "")
-    .replace(/\\(.)/g, "$1") || addressOf(one);
+export const nameOf = (one) => {
+  const name = one.replace(/<[^>]*>/, "").trim();
+  const [, quoted = name] = /^(?:"(.*)"|'(.*)')$/.exec(name) ?? [];
+  return quoted.replace(/\\(.)/g, "$1") || addressOf(one);
+};
 
 /** Who a reply of `kind` to `message` goes to, and its subject, as a mail program has it. */
 export const headed = (kind, message, subject, me) => {
@@ -64,33 +64,14 @@ export const headed = (kind, message, subject, me) => {
 // ---------- The markup ----------
 
 export const isMail = (node) => isElement(node) && node.tag === "article";
-const factsOf = ({ id, attrs, todo, reply, who, past }) =>
+const factsOf = ({ id, attrs, todo, reply, past }) =>
   Object.entries({
     when: dated(attrs["data-when"] ?? "now", attrs["data-why"]),
     chase: dated(reply?.attrs["data-chase"], reply?.attrs["data-chase-why"]),
     todo: todo ? line(all(todo, ({ tag }) => /^h\d$/.test(tag))[0] ?? todo) : null,
     draft: reply ? markdown(reply.draft) : null,
     head: reply?.head.kind ? JSON.stringify(reply.head) : null,
-    who: who ? line(who) : null,
-    ...Object.fromEntries(
-      past.map((node) => {
-        const at = (name) => node.attrs[`data-${name}`];
-        return [
-          `past.${node.attrs.id}`,
-          JSON.stringify({
-            on: at("on"),
-            by: at("by"),
-            to: at("to"),
-            via: at("via"),
-            read: at("read"),
-            sure: at("sure"),
-            bears: at("bears") !== undefined,
-            open: at("open") !== undefined,
-            text: line(node),
-          }),
-        ];
-      }),
-    ),
+    ...Object.fromEntries(past.map((node) => [`past.${node.attrs.id}`, line(node)])),
   }).map(([name, value]) => [`${id}.${name}`, value]);
 
 const written = (children) => {
@@ -134,8 +115,8 @@ const written = (children) => {
           ]),
         ),
       },
-      who: person && classed(person, "who")[0],
-      past: elementChildren(tagged(person, "ol")?.children),
+      person,
+      past: all(person, ({ tag }) => tag === "li"),
     };
   });
   const part = (id) => (children ?? []).find(({ attrs }) => attrs?.id === id);
@@ -146,7 +127,7 @@ const written = (children) => {
     events: elementChildren(part("calendar")?.children)
       .map((node) => ({ node, on: node.attrs["data-on"] ?? "", what: line(node) }))
       // What has no hour stands after what has one.
-      .sort((a, b) => `${a.on}~`.localeCompare(`${b.on}~`)),
+      .sort((a, b) => (a.on.padEnd(11, "~") < b.on.padEnd(11, "~") ? -1 : 1)),
     facts: Object.fromEntries([
       ...mails.flatMap(factsOf),
       ["principles.draft", markdown(rules)],
@@ -199,6 +180,11 @@ export function read({ attrs, children, state }, seen) {
       JSON.parse(fact(`${id}.head`) ?? "null") ??
       reply?.head ?? { kind: "" };
     const writing = Boolean(head.kind);
+    // An answer and a forward each have words of their own, and the agent drafted one.
+    const letter = head.kind === "all" ? "reply" : head.kind;
+    const drafted =
+      Boolean(reply) &&
+      (!writing || letter === (reply.head.kind === "all" ? "reply" : reply.head.kind));
     const newest = messages[0] ?? {};
     // What was sent or archived stands until the thread has another message.
     const went = (verb) => {
@@ -207,19 +193,20 @@ export function read({ attrs, children, state }, seen) {
     };
     const sent = went("send");
     const archived = went("archive");
-    const put = when.day > today && when.day < "a";
+    // Sending settles neither a to-do nor a day they chose.
+    const put = when.day === "later" || (when.day > today && when.day < "a");
+    const waits = sent && chase.day;
+    const settled = archived || (sent && !todo);
     const group =
-      sent && chase.day && (archived || !todo)
+      (put && !archived) || (settled && waits)
         ? "back"
-        : archived || (sent && !todo)
+        : settled
           ? "done"
           : when.day === "never" && !writing
             ? "nothing"
-            : put
-              ? "back"
-              : !todo && writing
-                ? "ready"
-                : "needs";
+            : !todo && writing
+              ? "ready"
+              : "needs";
     return {
       ...mail,
       newest,
@@ -236,27 +223,37 @@ export function read({ attrs, children, state }, seen) {
           .join(", ") ||
         (head?.to ? `To ${people(head.to).map(nameOf).join(", ")}` : "No sender"),
       due: mail.attrs["data-due"],
+      // News for today stands before what is due.
+      first: mail.attrs["data-due"] ?? (todo ? undefined : ""),
       when,
       chase,
-      asks: mail.todo,
+      todoNode: mail.todo,
+      /** Its questions, by the widgets that ask them. */
+      asks: all(mail.todo, ({ tag }) => tag === "lf-options").map(
+        ({ attrs }) => attrs.id,
+      ),
       todo,
       head,
+      letter,
+      drafted,
       writing,
       sent,
       archived,
-      // A question is answered by its own options, so nothing else settles the email.
-      question:
-        todo !== null && all(mail.todo, ({ tag }) => tag === "lf-options").length > 0,
       group,
-      back: sent ? chase.day : put ? when.day : undefined,
-      who: fact(`${id}.who`),
-      past: [...Object.keys(facts), ...Object.keys(state?.set?.units ?? {})]
-        .filter(
-          (key, at, keys) => key.startsWith(`${id}.past.`) && keys.indexOf(key) === at,
-        )
-        .map((key) => ({ id: key.split(".")[2], ...JSON.parse(fact(key) ?? "null") }))
-        .filter(({ on }) => on)
-        .sort(by("on")),
+      back:
+        group !== "back"
+          ? undefined
+          : !put
+            ? chase.day
+            : when.day === "later"
+              ? today
+              : when.day,
+      // A moment of the history as it stands where the person put it back, by its id.
+      kept: Object.fromEntries(
+        Object.keys(state?.set?.units ?? {})
+          .filter((key) => key.startsWith(`${id}.past.`))
+          .map((key) => [key.split(".")[2], fact(key)]),
+      ),
       changed: changes.some(({ owner }) => owner === id),
     };
   });
@@ -270,7 +267,7 @@ export function read({ attrs, children, state }, seen) {
     changes,
     groups: {
       ready: grouped("ready", "due"),
-      needs: grouped("needs", "due"),
+      needs: grouped("needs", "first"),
       back: grouped("back", "back"),
       nothing: grouped("nothing"),
       done: grouped("done"),
@@ -317,5 +314,5 @@ export function read({ attrs, children, state }, seen) {
 }
 
 /** Why an email comes back on its day. */
-export const reason = ({ sent, chase, when }) =>
-  sent ? chase.why || "if there’s no answer" : when.why;
+export const reason = ({ sent, chase, when, back }) =>
+  sent && back !== when.day ? chase.why || "if there’s no answer" : when.why;

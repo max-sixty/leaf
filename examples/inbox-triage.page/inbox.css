@@ -297,6 +297,7 @@ lf-triage .ok :is(.from, .subject, .line) {
   font-weight: 400;
 }
 lf-triage .events li {
+  display: flex;
   padding: 3px 16px;
 }
 lf-triage .events a {
@@ -367,6 +368,8 @@ lf-triage .to-line {
   align-items: start;
 }
 lf-triage .kind {
+  flex: none;
+  min-width: 0;
   min-height: 0;
   padding: 0;
   color: var(--soft);
@@ -492,7 +495,7 @@ lf-triage .sent {
 lf-triage .sent :is(label, lf-draft) {
   pointer-events: none;
 }
-lf-triage .reply .files {
+#mail .reply .files {
   padding: 0 14px 8px;
 }
 lf-triage .reply footer {
@@ -568,7 +571,7 @@ lf-triage .message time {
   white-space: nowrap;
 }
 lf-triage .people {
-  flex: 1 1 12rem;
+  flex: 1 1 7rem;
   font-size: 13px;
 }
 #mail .people li {
@@ -663,11 +666,15 @@ lf-triage .about {
 #mail .history ol {
   margin-top: 10px;
 }
-lf-triage :is(.source, .who, .sure, .used) {
+lf-triage .source a {
+  color: inherit;
+  text-decoration-color: var(--line);
+}
+lf-triage :is(.source, .who) {
   color: var(--soft);
   font-size: 12.5px;
 }
-lf-triage .open {
+lf-triage .history small {
   margin-inline-start: 7px;
   color: var(--lf-accent);
   font-size: 12px;
@@ -729,14 +736,21 @@ lf-triage .check b {
     padding: 10px clamp(14px, 2vw, 28px) 0;
     background: var(--list);
   }
-  #mail .open-mail:not([hidden]) > .about > :nth-last-child(1 of :not(.history)) {
+  #mail
+    .open-mail:not([hidden])
+    > .about
+    > :nth-last-child(1 of :not(.before, .history)) {
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  #mail .open-mail:not([hidden]) > .about > .history {
+  #mail .open-mail:not([hidden]) > .about > :is(.before, .history) {
     order: 1;
-    padding-bottom: 90px;
+  }
+  #mail .open-mail:not([hidden]) > .about > .before {
     border-top: 1px solid var(--line);
+  }
+  #mail .open-mail:not([hidden]) > .about > .history {
+    padding-bottom: 90px;
   }
   lf-triage .thread {
     overflow: visible;
@@ -775,6 +789,21 @@ lf-triage .check b {
   lf-triage .week button:not(:has(:is(span, small))) {
     display: none;
   }
+  /* Today is whole, and the days after it a line each. */
+  lf-triage .week .today {
+    flex-direction: column;
+    gap: 2px;
+    padding-block: 8px;
+  }
+  lf-triage .week :not(.today) > span ~ :is(span, small) {
+    display: none;
+  }
+  lf-triage .week :not(.today) > span:has(+ span) {
+    flex: 0 1 auto;
+  }
+  lf-triage .week :not(.today) > span:has(+ span)::after {
+    content: " and more";
+  }
   lf-triage .week :is(b, small) {
     flex: none;
   }
@@ -797,12 +826,16 @@ lf-triage .check b {
   lf-triage .bar button {
     padding-inline: 7px;
   }
+  lf-triage .bar .when {
+    margin: 0;
+  }
   /* The draft's marks stand on its bottom edge under a finger. */
   lf-triage .reply footer {
     padding-top: 18px;
   }
   lf-triage .hand:not(:empty) {
     position: sticky;
+    z-index: 2;
     bottom: 0;
     padding-inline-end: 68px;
     background: var(--list);

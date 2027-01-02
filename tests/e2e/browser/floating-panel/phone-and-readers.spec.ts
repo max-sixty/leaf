@@ -721,7 +721,7 @@ for (const over of ["a question", "words Safari drops"] as const) {
       await rendered(page);
     }
     const fold = menu.locator(FOLD_ROW);
-    await expect(fold).toContainText("Expand panel");
+    await expect(fold).toContainText("Show comment field");
     await fold.tap();
     await expectRest(page, "row");
     await rendered(page);

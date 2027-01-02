@@ -198,6 +198,9 @@ export const createPanelKeys = Effect.fnUntraced(function* (
   // them.
   function page(get: AtomRead): Key[] {
     const { anchored, held, canClose, restsFolded, folded } = panel.row(get);
+    // Over a folded panel the menu's row puts the menu away for the comment field, and
+    // `.` beside it does the same.
+    const shows = !anchored && restsFolded && panel.shows("menu", get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+q"),
@@ -216,20 +219,24 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       [
         {
           command: FOLD,
-          title: folded ? "expand panel" : "collapse panel",
+          title: folded
+            ? "expand panel"
+            : shows
+              ? "show comment field"
+              : "collapse panel",
           keys: ["."],
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
-              // The menu puts itself away before the command runs, so its row names what
-              // that does to the panel under it.
-              words: restsFolded ? "Expand panel" : "Collapse panel",
+              // The menu, larger than the row, puts itself away before the command runs, so
+              // its row names what is left standing.
+              words: restsFolded ? "Show comment field" : "Collapse panel",
             },
           }),
         },
         () => {
-          nav.setPanelRest(folded ? "row" : "mark");
-          announce(folded ? "Expanded" : "Collapsed");
+          nav.setPanelRest(folded || shows ? "row" : "mark");
+          announce(folded || shows ? "Expanded" : "Collapsed");
         },
       ],
     ];

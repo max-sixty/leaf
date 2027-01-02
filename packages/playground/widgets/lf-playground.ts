@@ -1304,8 +1304,18 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
             within: deck,
             kept: true,
           });
+          // A rail begins under the view's settings, level with the preview.
+          const view = host
+            .querySelector(":scope > form ~ form")
+            ?.getBoundingClientRect();
+          const at = Math.round(
+            (view?.bottom ?? host.getBoundingClientRect().top) + scrollY,
+          );
           send(
             Message.MeasuredDeck({
+              // How far down the page it begins, where the first window shows it, so that a
+              // column ends where that window does rather than under Leaf's own button.
+              at: at < innerHeight / 2 ? at : 0,
               height:
                 deck && getComputedStyle(deck).position === "sticky"
                   ? Math.round(deck.getBoundingClientRect().height)
@@ -1322,6 +1332,19 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
+        // A setting that shortens the page would bring its end, and the form with it, up
+        // from under the finger. The press says so as it begins, since a page script that
+        // hears this write redraws from the settings, which would take back the one being
+        // set.
+        const listening = new AbortController();
+        const { signal } = listening;
+        const stay = () => {
+          const { top, bottom } = host.getBoundingClientRect();
+          const room = Math.round(Math.min(bottom, innerHeight) - top);
+          host.style.setProperty("--lf-playground-room", `${room}px`);
+        };
+        for (const type of ["pointerdown", "keydown"])
+          deck.addEventListener(type, stay, { capture: true, signal });
         // The height of the buttons sets the form's, which a size delivery can't change.
         let frame = 0;
         const observer = sizeObserver(() => {
@@ -1333,6 +1356,7 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         return () => {
           cancelRender(frame);
           observer.disconnect();
+          listening.abort();
         };
       }),
     ),
@@ -1588,7 +1612,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
-  PressedPreset: { query: Schema.String },
+  /** `whole` for a version, which comes back as it was, over what a script answers. */
+  PressedPreset: { query: Schema.String, whole: Schema.Boolean },
   PressedKeep: {},
   AimedPreset: { query: Schema.String, option: Schema.String },
   LeftPreset: { query: Schema.String },
@@ -1616,7 +1641,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   WasReset: { form: Schema.Number },
   PressedKey: { button: Schema.NullOr(Schema.Number) },
   SampleFocused: { focused: Schema.Boolean },
-  MeasuredDeck: { height: Schema.Number, foot: Schema.Number },
+  MeasuredDeck: { at: Schema.Number, height: Schema.Number, foot: Schema.Number },
 });
 const Message = PlaygroundMessage;
 type Msg = typeof Message.Type;
@@ -1649,7 +1674,9 @@ const Model = Schema.Struct({
   heldBack: Schema.NullOr(HeldBack),
   /** The options that take an ⓘ (`Checked`). */
   changing: Schema.NullOr(Schema.Array(Schema.String)),
-  deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
+  deck: Schema.NullOr(
+    Schema.Struct({ at: Schema.Number, height: Schema.Number, foot: Schema.Number }),
+  ),
   sampleFocused: Schema.Boolean,
 });
 type Model = typeof Model.Type;
@@ -1839,7 +1866,7 @@ export const Playground = Html.component({
       optional: true,
       onChange: (ask) =>
         ask?._tag === "Invoke" && ask.command === "--set"
-          ? Message.PressedPreset({ query: ask.value })
+          ? Message.PressedPreset({ query: ask.value, whole: false })
           : undefined,
     },
     putAway: {
@@ -1967,22 +1994,20 @@ export const Playground = Html.component({
     },
     LeftAlone: ($, { name, had }) =>
       set($, $.model, { ...only($.model.mine, (each) => each !== name), ...had }),
-    PressedPreset: ($, { query }) => {
+    PressedPreset: ($, { query, whole }) => {
       const { props, model } = $;
       if (props.readonly) return $;
       const sets = settingsOf(query, model.fields);
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      // Kept settings come back whole, as an undo does, over what a script answers.
-      const kept = props.state?.keep?.units[query];
       const settings = settingsWith(sets);
       return set(
         $,
         { ...model, tip: null, pictured: null },
-        kept ? { ...model.mine, ...settings } : over(props, model, settings),
+        whole ? { ...model.mine, ...settings } : over(props, model, settings),
         false,
-        !kept,
+        !whole,
       );
     },
     // Keeps the choices' settings, named by what the user changed by hand, or stops
@@ -2154,37 +2179,6 @@ export const Playground = Html.component({
           ...(laidOut && { class: buttonFace("commit", node.attrs.class) }),
         },
       });
-    // What the agent has, in the page's words, and what the user has set since. Two lines
-    // at most say each, and a press opens them whole.
-    const drawRecord = () => {
-      const since = model.fields
-        .filter((each) => each.sent && !each.disabled && each.name in sent!)
-        .filter(({ name, value }) => !same(sent![name], value))
-        .flatMap(changeSaid);
-      return h.div
-        .key("record")
-        .class("lf-playground-record")
-        .attr("role", "status")
-        .children(
-          h.details.children(
-            h.summary
-              .class("lf-disclosure-marker")
-              .children(
-                h.p.children(
-                  h.em.children(
-                    `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`,
-                  ),
-                  ` ${answerIn(model.fields, sent!, choose?.detail.changed, choose?.detail.says)}`,
-                ),
-                !matchesSubmitted &&
-                  h.p.children(
-                    h.em.children("Not sent yet"),
-                    ` ${since.join(" · ") || "The latest changes"}`,
-                  ),
-              ),
-          ),
-        );
-    };
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
@@ -2242,48 +2236,76 @@ export const Playground = Html.component({
     const kept = interactive ? keptIn(props.state, model.fields) : [];
     // On kept settings the button stops keeping them, so none carries a control of its own.
     const isKept = kept.some(({ current }) => current);
-    // What stands by the buttons: in Leaf's layout the one that keeps the settings, then
-    // the kept ones and what was sent, which share lines of their own.
-    const drawNotes = () => [
+    const drawKeep = () =>
       laidOut &&
-        model.fields.some(({ sent }) => sent) &&
-        buttonView(
-          h,
-          "symbol",
-          undefined,
-          isKept ? "Stop keeping these settings" : "Keep these settings",
-          { action: "keep" },
-          (press) => press.on("click", Message.PressedKeep()),
+      model.fields.some(({ sent }) => sent) &&
+      buttonView(
+        h,
+        "symbol",
+        undefined,
+        isKept ? "Stop keeping these settings" : "Keep these settings",
+        { action: "keep" },
+        (press) => press.on("click", Message.PressedKeep()),
+      );
+    const drawVersion = (query: string, current: boolean, kind = "") =>
+      h.button
+        .key(kind || query)
+        .class(buttonFace("word", kind))
+        .attrs({ type: "button", "aria-pressed": current ? "true" : "false" })
+        .on("click", Message.PressedPreset({ query, whole: true }));
+    // The version the agent has: what it says, in the page's words, and what the user has
+    // set since.
+    const drawSent = () => {
+      const since = model.fields
+        .filter((each) => each.sent && !each.disabled && each.name in sent!)
+        .filter(({ name, value }) => !same(sent![name], value))
+        .flatMap(changeSaid);
+      const says = answerIn(
+        model.fields,
+        sent!,
+        choose?.detail.changed,
+        choose?.detail.says,
+      );
+      const button = drawVersion(
+        queryOf(sent!),
+        matchesSubmitted,
+        "lf-playground-sent",
+      ).children(
+        h.span.children(
+          symbolSvg(h, delivered ? "delivered" : "sent", "lf-action-symbol"),
+          h.em.children("Sent"),
+          ` ${says}`,
         ),
-      (kept.length > 0 || marked) &&
-        h.div
-          .key("notes")
-          .class("lf-playground-notes")
-          .attr("data-lf-gen", "1")
-          .children(
-            // Pointing at one shows nothing: a preview that changed size would move the
-            // button from under the pointer.
-            kept.length > 0 &&
-              h.div
-                .key("kept")
-                .class("lf-playground-kept")
-                .attrs({ role: "group", "aria-label": "Kept settings" })
-                .children(
-                  kept.map(({ query, name, current }) =>
-                    h.button
-                      .key(query)
-                      .class(buttonFace("word"))
-                      .attrs({
-                        type: "button",
-                        "aria-pressed": current ? "true" : "false",
-                      })
-                      .on("click", Message.PressedPreset({ query }))
-                      .children(name),
-                  ),
-                ),
-            marked && drawRecord(),
+        !matchesSubmitted &&
+          h.span.children(
+            h.em.children("Not sent yet"),
+            ` ${since.join(" · ") || "The latest changes"}`,
           ),
-    ];
+      );
+      const name = `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`;
+      return tooltip(h, button, { key: "sent", name, detail: [says] });
+    };
+    // The versions stand in one row by the buttons: the sent one, then the rest the user
+    // keeps. Pointing at one shows nothing, since a preview that changed size would move
+    // the button from under the pointer.
+    const drawVersions = () => {
+      const rest = kept.filter(
+        ({ query }) => !marked || !holds(sent, settingsOf(query, model.fields)),
+      );
+      return (
+        (marked || rest.length > 0) &&
+        h.div
+          .key("versions")
+          .class("lf-playground-versions")
+          .attrs({ role: "group", "aria-label": "Versions", "data-lf-gen": "1" })
+          .children(
+            marked && drawSent(),
+            rest.map(({ query, name, current }) =>
+              drawVersion(query, current).children(name),
+            ),
+          )
+      );
+    };
 
     const selectedIn = (options: Options, held = values) =>
       options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
@@ -2430,7 +2452,7 @@ export const Playground = Html.component({
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];
-      // The foot stands after the buttons beside the one that sends.
+      // The versions stand after the buttons beside the one that sends.
       const sends = interactive && node.children.includes(submits.at(-1)!);
       const last = node.children.findLast(
         (each) =>
@@ -2447,7 +2469,7 @@ export const Playground = Html.component({
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
-            if (each === last) return [draw(each), ...drawNotes()];
+            if (each === last) return [draw(each), drawKeep(), drawVersions()];
             const option = own.find((one) => one.node === each);
             if (!option) return [draw(each)];
             return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];
@@ -2521,6 +2543,7 @@ export const Playground = Html.component({
         .style({
           ...properties,
           ...(model.deck !== null && {
+            "--lf-playground-at": `${model.deck.at}px`,
             "--lf-playground-deck": `${model.deck.height}px`,
             "--lf-playground-foot-height": `${model.deck.foot}px`,
           }),

@@ -3,7 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as Aims from "../../../in_page/aims.ts";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as Recorder from "../../../in_page/recorder.ts";
@@ -62,7 +61,6 @@ import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
-const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
@@ -128,8 +126,8 @@ interface ActionEvent {
 const CHOSEN = "data-lf-playground-chosen";
 const FIELD = "data-lf-playground-field-";
 const SUBMIT = "[data-lf-playground-submit]";
-const RECORD = ".lf-playground-record";
-const SENT = "Sent to Claude";
+const RECORD = ".lf-playground-sent";
+const SENT = "Sent";
 const UNSENT = "Not sent yet";
 
 const actions = async (served: ServedPage) =>
@@ -2281,7 +2279,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   const pg = page.locator("#card");
   const keep = btn(pg, "Keep these settings");
   const stop = btn(pg, "Stop keeping these settings");
-  const kept = pg.getByRole("group", { name: "Kept settings" }).getByRole("button");
+  const kept = pg.getByRole("group", { name: "Versions" }).getByRole("button");
   const shown = pg.locator(":scope > p");
   const held = () =>
     pg
@@ -2357,22 +2355,100 @@ test("settings the user keeps come back whole, over a reload and a new version",
   });
 
   // Pressed on kept settings, the button stops keeping them, which Undo takes back.
-  await sending(page, "the first once more", () => kept.first().click());
+  // The one that is sent stands first, as the version the agent has.
+  const sent = "Sent Mood: Loud · Size, 10 px · Photo: off · Style: Plain";
+  await expect(kept).toHaveText([sent, "Style: Framed · Size, 26 px"]);
+  await sending(page, "the first once more", () => kept.last().click());
   await sending(page, "one no longer kept", () => stop.click());
-  await expect(kept).toHaveText(["Mood: Loud · Size, 10 px · Photo: off"]);
+  await expect(kept).toHaveCount(1);
   expect(await held()).toBe(first);
   await undo(page);
-  await expect(kept).toHaveText([
-    "Style: Framed · Size, 26 px",
-    "Mood: Loud · Size, 10 px · Photo: off",
-  ]);
+  await expect(kept.last()).toHaveText("Style: Framed · Size, 26 px");
   await sending(page, "it again no longer kept", () => stop.click());
   await pick("Calm");
   await sending(page, "a third kept", () => keep.click());
-  await expect(kept).toHaveText([
-    "Mood: Loud · Size, 10 px · Photo: off",
-    "Style: Framed · Mood: Calm · Size, 26 px",
-  ]);
+  await expect(kept.last()).toHaveText("Style: Framed · Mood: Calm · Size, 26 px");
+  await sending(page, "what was sent", () => kept.first().click());
+  expect(await held()).toBe(second);
+  await expect(kept.first()).toHaveText(sent);
+});
+
+test("going back to a version moves nothing the user may press next, on a page that ends by it", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Tall and short",
+    `<style>#tall > div { block-size: calc(var(--lf-playground-field-size) * 1px) }</style><h1>Tall and short</h1>
+<lf-group id="tall-q" label="How tall?"><lf-playground id="tall" label="How tall?" controls="rail" data-width="available"><form><fieldset>
+<fieldset><legend>Height</legend>${[900, 1200, 1600].map((px) => `<label><input type="radio" name="size" value="${px}" ${px === 1600 ? "checked" : ""}> ${px}</label>`).join("")}</fieldset>
+</fieldset><footer><button>Use it</button></footer></form><div>Preview</div></lf-playground></lf-group>`,
+  );
+  const tall = page.locator("#tall");
+  const versions = tall.getByRole("group", { name: "Versions" }).getByRole("button");
+  const keep = btn(tall, "Keep these settings");
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ])
+    await test.step(`${viewport.width}x${viewport.height}`, async () => {
+      await resized(page, viewport.width, viewport.height);
+      for (const px of ["900", "1200", "1600"]) {
+        await tall.locator("label").filter({ hasText: px }).click();
+        if (await keep.isVisible())
+          await sending(page, px, () => keep.click({ timeout: 2000 }));
+      }
+      await expect(versions).toHaveCount(3);
+      await page.mouse.move(20, 300);
+      await page.mouse.wheel(0, 5000);
+      await scrollSettled(page);
+      const places = () =>
+        versions.evaluateAll((all) =>
+          all.map((each) => Math.round(each.getBoundingClientRect().y)),
+        );
+      const stood = await places();
+      for (const at of [0, 2, 1, 0]) {
+        await versions.nth(at).click();
+        await expect(versions.nth(at)).toHaveAttribute("aria-pressed", "true");
+        await rendered(page);
+        for (const [n, y] of (await places()).entries()) expectNear(y, stood[n]!, 2);
+      }
+    });
+});
+
+test("the notice of an undo covers neither the buttons nor the versions", async ({
+  page,
+  serve,
+}) => {
+  await openExample(serve, page, "course-page");
+  const pg = page.locator("lf-playground");
+  const send = pg.locator("[data-lf-playground-submit]");
+  const notice = page.locator(".lf-fp-peek[data-lf-shown]");
+  for (const [width, height, ...inks] of [
+    [1440, 900, "Moss", "Black"],
+    [390, 844, "Cobalt", "Pink"],
+  ] as const)
+    await test.step(`${width}x${height}`, async () => {
+      await resized(page, width, height);
+      for (const ink of inks) {
+        await pg.locator("label").filter({ hasText: ink }).first().click();
+        await sending(page, ink, () => send.click());
+      }
+      await undo(page);
+      await expect(notice).toContainText("Undone");
+      const over = await boxOf(notice);
+      for (const each of [send, pg.locator(RECORD)]) {
+        const { x, y, width: wide, height: tall } = await boxOf(each);
+        expect(
+          over.x >= x + wide ||
+            over.x + over.width <= x ||
+            over.y >= y + tall ||
+            over.y + over.height <= y,
+        ).toBe(true);
+      }
+    });
 });
 
 test("kept settings go by the page's words, or by number, and move no button", async ({
@@ -2394,7 +2470,7 @@ test("kept settings go by the page's words, or by number, and move no button", a
   );
   const keepIn = (playground: Locator) => btn(playground, "Keep these settings");
   const keptIn = (playground: Locator) =>
-    playground.getByRole("group", { name: "Kept settings" });
+    playground.getByRole("group", { name: "Versions" });
   const ink = page.locator("#ink");
   await ink.getByRole("radio", { name: "Blue" }).click();
   for (const day of ["Wednesday", "Friday"])
@@ -3342,7 +3418,7 @@ test(
           await page.locator(`#${id} > div`).evaluate((node) => node.scrollIntoView());
           await scrollSettled(page);
           (found[id] ??= []).push(
-            await page.locator(`#${id} footer button`).evaluateAll((buttons) =>
+            await page.locator(`#${id} footer > button`).evaluateAll((buttons) =>
               buttons.map((node) => {
                 const box = node.getBoundingClientRect();
                 return [box.x, box.y, box.width].map(Math.round);
@@ -3836,7 +3912,7 @@ test("the agent gets what the form holds at the press (when=submit)", async ({
 }) => {
   const served = await openServed(serve, page, SILENT_PAGE);
   const playground = page.locator("#stall");
-  const book = btn(playground, "Book it");
+  const book = btn(playground, "Book it", true);
   const takeBack = async () => {
     await undo(page);
     await expect(playground).not.toHaveAttribute(CHOSEN, /.*/);
@@ -4169,22 +4245,23 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(marks.filter({ visible: true })).toHaveCount(0);
   await expect(radius).toHaveValue("13");
 
-  // The record says so once the user sends them, and again once the agent has them.
+  // The sent version says so once the user sends them, and as they point at it, whether the
+  // agent has them.
   const send = btn(pg, "Use these settings");
   const record = pg.locator(RECORD);
   await expect(record).toHaveCount(0);
   await sending(page, "the settings", () => send.click());
-  await expect(record).toContainText(/^Sent to /);
+  await expect(record).toContainText(/^Sent Use a 13px radius/);
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
-  await expect(record).toContainText(/^Delivered to /);
+  await record.hover();
+  await expect(page.locator(PREVIEW)).toContainText(/^Delivered to /);
 
   await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
-  await expect(record).toContainText(/^Delivered to .*Not sent yet Corner radius/);
+  await expect(record).toContainText(/^Sent .*Not sent yet Corner radius/);
 });
 
-test("the record beside the button says what was sent and what has changed since", async ({
-  browser,
+test("the sent version says what was sent and what has changed since, and comes back by a press", async ({
   page,
   serve,
 }) => {
@@ -4216,8 +4293,8 @@ test("the record beside the button says what was sent and what has changed since
   const shed = page.locator("#shed");
   const record = shed.locator(RECORD);
   const build = btn(shed, "Build it");
-  const has = record.locator("p").first();
-  const unsent = record.locator("p + p");
+  const has = record.locator("span").first();
+  const unsent = record.locator("span + span");
 
   // Nothing is said before the first send.
   await page.getByRole("radio", { name: "Cedar" }).check();
@@ -4226,7 +4303,7 @@ test("the record beside the button says what was sent and what has changed since
   // What the user changed comes first, in the page's words; one left empty isn't said.
   await sending(page, "the shed", () => build.click());
   await expect(has).toHaveText(
-    "Sent to Claude Roof: Cedar · Extras: Lock · Width, 200 cm · Budget £90.00",
+    "Sent Roof: Cedar · Extras: Lock · Width, 200 cm · Budget £90.00",
   );
   await expect(unsent).toHaveCount(0);
 
@@ -4238,7 +4315,7 @@ test("the record beside the button says what was sent and what has changed since
   // The next send replaces it, and what the user has just changed comes first.
   await sending(page, "the other shed", () => build.click());
   const said = "Roof: Felt · Extras: none · Width, 200 cm · Budget £90.00";
-  await expect(has).toHaveText(`Sent to Claude ${said}`);
+  await expect(has).toHaveText(`Sent ${said}`);
   await expect(unsent).toHaveCount(0);
   expect((await lastAction(served)) as unknown).toMatchObject({
     summary: said,
@@ -4247,43 +4324,25 @@ test("the record beside the button says what was sent and what has changed since
 
   // It stands as it was after a reload.
   await reloadReady(page);
-  await expect(has).toHaveText(`Sent to Claude ${said}`);
+  await expect(has).toHaveText(`Sent ${said}`);
 
-  await test.step("on a phone a finger opens what its lines cut short", async () => {
-    const phone = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      isMobile: browser.browserType().name() !== "firefox",
-    });
-    try {
-      await openPage(phone, served.url);
-      const line = phone.locator(`#shed ${RECORD} summary`);
-      await line.scrollIntoViewIfNeeded();
-      const cut = () =>
-        line
-          .locator("p")
-          .first()
-          .evaluate((el) => el.scrollHeight > el.clientHeight + 1);
-      expect((await aimsInPage.call("aimRect", line)).height).toBeGreaterThanOrEqual(
-        43.5,
-      );
-      // Words long enough to be cut at any width.
-      await phone
-        .getByLabel("Note")
-        .fill("By the far hedge, past the pond. ".repeat(9));
-      await sending(phone, "the note", () =>
-        btn(phone.locator("#shed"), "Build it").tap(),
-      );
-      expect(await cut()).toBe(true);
-      await line.tap();
-      await expect.poll(cut).toBe(false);
-      expect(
-        await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      ).toBe(true);
-    } finally {
-      await phone.close();
-    }
-  });
+  // It says whole what its lines cut short, and to whom, as the pointer rests on it, and
+  // brings what was sent back.
+  await page.getByRole("radio", { name: "Cedar" }).check();
+  await page.getByLabel("Note").fill("By the far hedge, past the pond. ".repeat(9));
+  await sending(page, "the note", () => build.click());
+  await page.getByLabel("Note").fill("");
+  await page.getByRole("radio", { name: "Felt" }).check();
+  await expect(unsent).toContainText("Roof: Felt");
+  await record.hover();
+  await expect(page.locator(PREVIEW)).toContainText(
+    /to Claude.*(By the far hedge, past the pond. ){9}/,
+  );
+  await record.click();
+  await expect(page.getByRole("radio", { name: "Cedar" })).toBeChecked();
+  await expect(page.getByLabel("Note")).toHaveValue(/past the pond/);
+  await expect(unsent).toHaveCount(0);
+  await expect(build).toHaveAttribute("aria-pressed", "true");
 });
 
 test("settings that reach the server late leave the words typed on another device, after a reload", async ({
@@ -4697,7 +4756,7 @@ test("the words the agent gets are sent whole, and stand in the record of what w
       (await served.readEvents()).findLast(({ verb }) => verb === "choose"),
     )
     .toMatchObject({ detail: { says: { summary: "Round it by 9 px." } } });
-  await expect(page.locator(`#radius ${RECORD} summary`)).toContainText(
+  await expect(page.locator(`#radius ${RECORD}`)).toContainText(
     "Round it by 9 px. · Radius: 9",
   );
 });

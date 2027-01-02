@@ -6,80 +6,79 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* The settings the user keeps and what was sent, on lines of their own under the buttons,
- * whatever row the author stood them in, which their words never widen. */
-.lf-playground-notes {
+/* The versions of the settings, sent and kept, in one row under the buttons, whatever row
+ * the author stood them in, which their words never widen. */
+.lf-playground-versions {
   box-sizing: border-box;
   flex: none;
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--lf-sp-1);
-  inline-size: 100%;
-  contain: inline-size;
-  color: var(--lf-ink);
-  font: var(--lf-font-small);
-  text-align: start;
-}
-:where(:has(> .lf-playground-notes)) {
-  flex-wrap: wrap;
-}
-.lf-playground-kept {
   display: flex;
   flex-wrap: wrap;
   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
+  inline-size: 100%;
+  contain: inline-size;
 
+  & > button:not([aria-pressed="true"]) {
+    border-color: var(--lf-rule);
+  }
   & > button {
     block-size: auto;
     text-align: start;
     white-space: normal;
   }
-}
-.lf-playground-record {
-  & em {
-    color: var(--lf-muted);
-  }
-  & summary {
+  /* As tall once something changes, so nothing moves under the pointer. */
+  & > .lf-playground-sent {
+    flex: 1 0 100%;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    min-block-size: var(--lf-target-min);
-  }
-  & p {
-    grid-column: 2;
-    margin: 0;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-  /* As tall under a finger once something changes, so a setting stays under it. */
-  @media (pointer: coarse) {
-    & p:not(:only-child) {
+    align-content: center;
+    min-inline-size: 0;
+    min-block-size: calc(2lh + 2 * var(--lf-sp-1));
+    color: var(--lf-ink);
+    font: var(--lf-font-small);
+
+    & > span {
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    & > :not(:only-child) {
       -webkit-line-clamp: 1;
     }
+    & em {
+      color: var(--lf-muted);
+    }
+    & svg {
+      inline-size: 1em;
+      block-size: 1em;
+      margin-inline-end: 0.3em;
+      vertical-align: -0.15em;
+      color: var(--lf-ok);
+    }
   }
-  & [open] p {
-    display: block;
-  }
+}
+:where(:has(> .lf-playground-versions)) {
+  flex-wrap: wrap;
 }
 /* Where the buttons stand at the foot of the window, these stand over them, so they stay
  * under the finger that pressed them. */
-form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-notes {
+form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-versions {
   order: -1;
 }
 @container (width < 44rem) {
-  lf-playground[controls] > form:first-of-type > footer > .lf-playground-notes {
+  lf-playground[controls] > form:first-of-type > footer > .lf-playground-versions {
     order: -1;
-    max-block-size: calc(5lh + var(--lf-target-min));
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
 
-    & > .lf-playground-kept {
-      flex-wrap: nowrap;
-      overflow: auto hidden;
-
-      & > button {
-        flex: none;
-        max-inline-size: 80%;
-      }
+    & > button {
+      flex: none;
+      max-inline-size: 80%;
+    }
+    & > .lf-playground-sent {
+      flex: 1 0 65%;
+      max-inline-size: none;
     }
   }
 }
@@ -163,8 +162,11 @@ lf-playground[controls] {
   /* The room the headings stand in, beside the settings. */
   --lf-playground-gutter: 0rem;
   display: grid;
+  align-content: start;
   box-sizing: border-box;
   inline-size: 100%;
+  /* The page keeps its length as a setting shortens the preview (`stay`, lf-playground.ts). */
+  min-block-size: var(--lf-playground-room, 0px);
   isolation: isolate;
 
   & > * {
@@ -781,7 +783,9 @@ lf-playground[controls="rail"] {
        * page leaves below its last block. A taller one slides at the page's end when a
        * setting changes the preview's height. */
       max-block-size: calc(
-        100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4) - var(--lf-foot-room)
+        100dvh -
+          max(var(--lf-playground-top) + var(--lf-sp-4), var(--lf-playground-at, 0px)) -
+          var(--lf-sp-4) - var(--lf-foot-room)
       );
       /* The buttons, and the fade over them, stand over a column's lower edge, so Tab brings
        * a setting out above them, and leaves one that is clear of them where it is. */
@@ -817,7 +821,10 @@ lf-playground[controls="rail"] {
       display: flex;
       flex-direction: column;
       reading-flow: flex-visual;
-      min-block-size: calc(100dvh - var(--lf-playground-top));
+      min-block-size: max(
+        100dvh - var(--lf-playground-top),
+        var(--lf-playground-room, 0px)
+      );
 
       & > form {
         flex-flow: column nowrap;

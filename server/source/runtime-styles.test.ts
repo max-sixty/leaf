@@ -1368,6 +1368,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "media.js": 1,
           "launch-box.js": 1,
           "lf-file-tree.js": 1,
+          "lf-playground.js": 1,
         });
       }).pipe(Effect.provide(BunServices.layer)),
   );

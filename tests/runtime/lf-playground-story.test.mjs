@@ -365,7 +365,9 @@ test("a preset sets the fields it names, and a reset its own form's", () =>
   story(
     verbs({ tune: { title: "Ridge note", width: "narrow" }, scripted: ["title"] }),
     (s) => {
-      s.send(Message.PressedPreset({ query: "title=Field+note&tone=loud" }));
+      s.send(
+        Message.PressedPreset({ query: "title=Field+note&tone=loud", whole: false }),
+      );
       assert.deepEqual(s.mine, { width: "narrow", tone: "loud" });
       s.send(read({ width: "narrow", tone: "loud" }));
       s.send(Message.WasReset({ form: 0 }));
@@ -377,7 +379,7 @@ test("pressing the preset that stands does nothing, though the page now starts o
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {
     const { mine } = s.model;
     s.send(read({}, { start: { ...START, title: "Ridge note" }, by: "page" }));
-    s.send(Message.PressedPreset({ query: "title=Ridge+note" }));
+    s.send(Message.PressedPreset({ query: "title=Ridge+note", whole: false }));
     assert.deepEqual(s.model.mine, mine);
     assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   }));
@@ -430,7 +432,7 @@ test("a preset or a reset after a choice was sent is one change", () => {
   });
   // The page starts on a quiet tone, which is the user's again once they sent a loud one.
   story(reading, (s) => {
-    s.send(Message.PressedPreset({ query: "tone=quiet&title=Two" }));
+    s.send(Message.PressedPreset({ query: "tone=quiet&title=Two", whole: false }));
     s.send(read({ title: "Two" }));
     pause(s);
     record(s);
@@ -720,7 +722,7 @@ test("an in-flight change taken back before the server answers stays undone acro
 test("a preset undone before the server has it stays undone across reload after the answer", () => {
   let savedKept = null;
   story(verbs(), (s) => {
-    s.send(Message.PressedPreset({ query: "title=Side+door" }));
+    s.send(Message.PressedPreset({ query: "title=Side+door", whole: false }));
     assert.deepEqual(s.mine, { title: "Side door" });
     pause(s);
     // Local undo takes back the preset (`unrecorded`) and clears Kept.
@@ -865,12 +867,12 @@ test("a preset ends the typing before it", () => {
   story(verbs(), (s) => {
     s.send(read({ title: "Typed five" }));
     pause(s);
-    s.send(Message.PressedPreset({ query: "title=Late" }));
+    s.send(Message.PressedPreset({ query: "title=Late", whole: false }));
     pause(s);
     assert.deepEqual(record(s).detail, { values: { title: "Typed five" } });
     assert.deepEqual(record(s).detail, { values: { title: "Late" } });
     s.send(read({ title: "Late" }));
-    s.send(Message.PressedPreset({ query: "title=Late" }));
+    s.send(Message.PressedPreset({ query: "title=Late", whole: false }));
     assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   });
 });
@@ -915,7 +917,7 @@ test("a choice names the fields that differ from the last one sent, or from the 
       log(s, { tune: { soup: false, tart: true }, choose: withTart.values });
 
       // A preset puts the soup back, which differs from what was last sent.
-      s.send(Message.PressedPreset({ query: "soup=true" }));
+      s.send(Message.PressedPreset({ query: "soup=true", whole: false }));
       s.send(menuRead({ tart: true }));
       pause(s);
       record(s);
@@ -1037,7 +1039,7 @@ test("Story.explore: working-state, preset, reset, submit, refusal, undo, and sc
       readTitle,
       readScene,
       readScript(model),
-      Message.PressedPreset({ query: "title=Field+note&tone=loud" }),
+      Message.PressedPreset({ query: "title=Field+note&tone=loud", whole: false }),
       Message.WasReset({ form: 0 }),
       press(0),
       Message.ReadLog(),
@@ -1186,7 +1188,7 @@ const CHOSEN = "data-lf-playground-chosen";
 const SUBMIT = "[data-lf-playground-submit]";
 // What stands beside the button once its form was sent: what the agent has, and what the
 // user has set since.
-const recordIn = (host) => host.querySelector(".lf-playground-record")?.textContent;
+const recordIn = (host) => host.querySelector(".lf-playground-sent")?.textContent;
 const PLAYGROUND_SPEC = { unit: "widget", record: { kind: "value" } };
 
 const PLAYGROUND_REGISTRY = {
@@ -2274,7 +2276,7 @@ test("mounted author withdrawals across select, radios, checkbox group, multiple
     for (const [id, { pick, picked }] of Object.entries(variants)) {
       assert.match(recordIn(pg.host(id)), /Not sent yet/);
       await pg.submit(pg.form(id));
-      assert.match(recordIn(pg.host(id)), /^Sent to (?!.*Not sent yet)/);
+      assert.match(recordIn(pg.host(id)), /^Sent (?!.*Not sent yet)/);
       const [el, val] = pick(pg.host(id));
       await pg.setField(el, val);
       assert.match(recordIn(pg.host(id)), /Not sent yet/);
@@ -2738,21 +2740,21 @@ test("mounted settled explorers, multi-form scene isolation, simultaneous revisi
     };
     await pg.setField(pg.container.querySelector('[name="day"]'), "Tuesday");
     await pg.submit(pg.form("shifts"));
-    has(/^Sent to .*Book Tuesday\..*day: Tuesday.*Early/);
+    has(/^Sent .*Book Tuesday\..*day: Tuesday.*Early/);
 
     await pg.setField(pg.container.querySelector('[value="late"]'), true);
-    has(/^Sent to .*Early/, /Late/);
+    has(/^Sent .*Early/, /Late/);
     await pg.reset(pg.form("shifts"));
-    has(/^Sent to .*day: Tuesday/, /day: Monday/);
+    has(/^Sent .*day: Tuesday/, /day: Monday/);
     await pg.undo();
     assert.equal(pg.container.querySelector('[value="late"]').checked, true);
     assert.equal(pg.container.querySelector('[name="day"]').value, "Tuesday");
     await pg.setField(pg.container.querySelector('[value="early"]'), true);
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Elm");
     await pg.submit(pg.form("shifts"));
-    has(/^Sent to .*desk: Elm/);
+    has(/^Sent .*desk: Elm/);
     await pg.undo();
-    has(/^Sent to .*desk: Oak/, /desk: Elm/);
+    has(/^Sent .*desk: Oak/, /desk: Elm/);
 
     // Revising to `settled` takes the record away across remount and further edits.
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Oak");

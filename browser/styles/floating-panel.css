@@ -2235,8 +2235,12 @@
     display: none;
     transition: opacity var(--lf-motion-disclosure);
   }
+  /* Beside the icon, in the room a box at the window's foot leaves for the panel's row
+     (`--lf-foot-room`), rather than over that box's buttons. */
   .lf-floating-panel[data-lf-rest="mark"] .lf-fp-peek {
-    max-width: min(320px, calc(100vw - 32px));
+    right: calc(anchor(left) + 8px);
+    bottom: anchor(bottom);
+    max-width: 320px;
   }
   .lf-floating-panel[data-lf-flipped] .lf-fp-peek {
     bottom: auto;

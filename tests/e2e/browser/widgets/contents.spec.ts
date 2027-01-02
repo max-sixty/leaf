@@ -597,6 +597,53 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
   expect(Math.max(...lines)).toBeLessThanOrEqual(16 + 320);
 });
 
+test(
+  "words that Go-to shows under a resting pointer go when it ends",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      contents(
+        "left",
+        `<h1>Plan</h1>${sections(["One"])}` +
+          '<div id="wide" data-width="available" style="height: 1600px">Wide</div>',
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    await resized(page, 1280, 800);
+    const toc = page.locator("#contents");
+    const word = toc.locator("a[href='#one']");
+    await expect(word).toHaveAttribute("data-lf-toc-on", "");
+    const y = (await boxOf(word)).y + 8;
+    const ends = async (key: string) => {
+      await expect(word).toHaveCSS("opacity", "0");
+      await page.keyboard.press("g");
+      await expect(word).toHaveCSS("opacity", "1");
+      // A letter for the title and for each section.
+      await expect(
+        page.locator('.lf-go-to-hint[data-lf-hint-code][data-lf-go-to-kind="Link"]'),
+      ).toHaveCount(2);
+      await page.keyboard.press(key);
+      await expect(word).toHaveCSS("opacity", "0");
+    };
+    // Over the page beside the map, where the words show.
+    await page.mouse.move(200, y);
+    for (const key of ["Escape", "i"]) await ends(key);
+    await page.mouse.move(34, y);
+    await expect(word).toHaveCSS("opacity", "1");
+    // From the map, the pointer can go along a row's words.
+    await page.mouse.move(200, y);
+    await expect(word).toHaveCSS("opacity", "1");
+
+    // Over a block that the map has made way for.
+    await page.mouse.move(600, y);
+    await scrolled(page, (await boxOf(page.locator("#wide"))).y + 200);
+    await expect(toc).toHaveAttribute("data-lf-toc-covered", "");
+    await page.mouse.move(34, y);
+    await ends("Escape");
+    await expect(toc).toHaveCSS("opacity", "0");
+  },
+);
+
 test("the map draws the page to scale", { tag: "@webkit" }, async ({ page, serve }) => {
   const served = await serve(
     contents(

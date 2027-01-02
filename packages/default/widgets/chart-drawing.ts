@@ -533,27 +533,40 @@ export class ChartDrawing {
     return mark;
   }
 
-  /** Draws each bar on its way here from where `before` drew it for the same datum, so
-   * the user sees which rose and by how much. The axes, the ring and the tooltip are at
-   * their new places at once, as is a bar `before` lacks or one Plot drew as a path.
+  /** Draws each bar, and an amount printed at its end, on the way here from the number
+   * `before` drew for the same datum, so the user sees which rose and by how much. The
+   * old number starts where the new axis places it, since the axis is at its new numbers
+   * at once, as are the ring, the tooltip and a bar `before` lacks.
    * Experimental: change this freely, or take it out. Without it each bar is at its new
    * place at once. */
   moveFrom(before: ChartDrawing, ms: number) {
-    for (const point of this.reading.frames.flatMap((frame) => frame.points)) {
-      const bar = shapeOf(this.reading, point);
-      const old = bar && before.datum(this.idOf(point));
-      const was = old && shapeOf(before.reading, old);
-      if (bar?.localName !== "rect" || was?.localName !== "rect") continue;
-      const from = ["x", "y", "width", "height"].map((side) => [
-        side,
-        `${was.getAttribute(side)}px`,
-      ]);
-      const arrived = () => layoutChanged(bar);
-      motion(bar, [{ ...Object.fromEntries(from), offset: 0 }], ms)?.finished.then(
-        arrived,
-        arrived,
-      );
+    const { svg, reading } = this.nodes;
+    const upright = reading.axis === "x";
+    const [axis, length] = upright ? ["y", "height"] : ["x", "width"];
+    const startOf = (point: Point) => {
+      const old = before.datum(this.idOf(point));
+      const place = point.drawn.scales[axis!]?.copy().clamp?.(true);
+      if (!old || !place) return null;
+      const { channels } = old.drawn.values;
+      return [1, 2].map((end) => place(channels[`${axis}${end}`]?.value[old.i]));
+    };
+    const moves = reading.points.map((point) => {
+      const bar = shapeOf(reading, point);
+      const start = bar?.localName === "rect" && startOf(point);
+      if (!start) return null;
+      const [from, to] = start.sort((a, b) => a - b) as [number, number];
+      const then = { [axis!]: `${from}px`, [length!]: `${to - from}px`, offset: 0 };
+      return motion(bar, [then], ms);
+    });
+    for (const text of svg.querySelectorAll("text")) {
+      const point = labeledBar(reading, text);
+      const end = point && startOf(point)?.[1];
+      if (end == null) continue;
+      const by = `${end - point!.drawn.values[`${axis}2`]![point!.i]!}px`;
+      motion(text, [{ translate: upright ? `0 ${by}` : by, offset: 0 }], ms);
     }
+    const arrived = () => layoutChanged(svg);
+    moves.find(Boolean)?.finished.then(arrived, arrived);
   }
 
   // Stand the ring, and the rule to the axis, at `at`, or at no point.

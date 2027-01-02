@@ -539,8 +539,7 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled: { source: string; body: Function } | undefined;
-        // The settings last drawn, and when they came.
-        let set = { values: undefined as unknown, at: 0 };
+        let drawnValues: unknown;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
             const bundle = yield* Effect.promise(loadPlot);
@@ -575,14 +574,14 @@ const ChartSurface = Mount.makeStream(
             place = again(place);
             away = again(away);
             drawing = next;
-            if (values !== set.values) {
-              // Settings that keep coming, as while the user drags a slider, show at once
-              // rather than trailing their hand.
-              const ms = motionTime("--lf-motion-fold", node);
-              const now = performance.now();
-              if (before && now - set.at > ms) next.moveFrom(before, ms);
-              set = { values, at: now };
-            }
+            // While the user drags a slider, the bars stay under their hand.
+            if (
+              before &&
+              values !== drawnValues &&
+              !document.querySelector("input[type=range]:active")
+            )
+              next.moveFrom(before, motionTime("--lf-motion-fold", node));
+            drawnValues = values;
             clearWalk();
             next.nodes.dot.id = shown.ring;
             next.present(at);

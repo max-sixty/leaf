@@ -1263,68 +1263,83 @@ test(
 );
 
 test(
-  "a chart's bars move to the numbers the user sets, and keep up with a dragged slider",
+  "a chart's bars move to the numbers the user sets, and stay under a dragged slider",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
+    // The axis rises with the numbers, so a bar whose number rose ends up shorter.
     const served = await serve(
       leafPage(
         "Signups",
-        `<h1>Signups</h1>${SETTINGS}${SIGNUPS}`,
+        `<h1>Signups</h1>${SETTINGS}` +
+          chartMarkup(
+            "signups",
+            `{
+  ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
+  marks: [
+    Plot.barY(SIGNUPS, {x: "plan", y: "n"}),
+    Plot.text(SIGNUPS, {x: "plan", y: "n", text: "n", dy: -6}),
+  ],
+}`.replaceAll(
+              "SIGNUPS",
+              `{April: [{plan: "Free", n: 80}, {plan: "Team", n: 10}], May: [{plan: "Free", n: 200 + values.growth}, {plan: "Team", n: 700}]}[values.month]`,
+            ),
+            'for="settings"',
+          ),
         // A move lasting a minute stays under way, so each reading places it by hand.
         { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
       ),
     );
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // The chart counts a minute from its first drawing before a change can move.
-    await page.clock.install();
     await openPage(page, served.baseUrl);
     const chart = page.locator("#signups");
     const named = (month: string, growth: number) =>
       expect(chart).toHaveAccessibleName(
         `Signups by plan in ${month}, at ${growth}% growth`,
       );
-    // Each bar's height as drawn at `progress` of its move, or null where it has none.
-    const moving = (progress: number) =>
-      chart.locator("svg [data-lf-plot=bar] rect").evaluateAll(
-        (bars, at) =>
-          bars.map((bar) => {
-            const [move] = bar.getAnimations();
-            if (!move) return null;
-            move.pause();
-            move.currentTime = at * Number(move.effect!.getTiming().duration);
-            return Math.round(bar.getBoundingClientRect().height);
-          }),
-        progress,
-      );
-    const heights = () =>
-      chart
-        .locator("svg [data-lf-plot=bar] rect")
-        .evaluateAll((bars) =>
-          bars.map((bar) => Math.round(Number(bar.getAttribute("height")))),
-        );
+    // Each bar's height, and how far its amount stands above it, at \`progress\` of the
+    // move; null where nothing moves.
+    const drawnAt = (progress: number) =>
+      chart.locator("svg[role=img]").evaluate((svg, at) => {
+        const moves = svg.getAnimations({ subtree: true });
+        for (const move of moves) {
+          move.pause();
+          move.currentTime = at * Number(move.effect!.getTiming().duration);
+        }
+        const amounts = [...svg.querySelectorAll("[data-lf-plot=text] text")];
+        if (!moves.length) return null;
+        return [...svg.querySelectorAll("[data-lf-plot=bar] rect")].map((bar, i) => {
+          const { top, height } = bar.getBoundingClientRect();
+          return { height, above: top - amounts[i]!.getBoundingClientRect().bottom };
+        });
+      }, progress);
     await named("April", 0);
-    const april = await heights();
-    await page.clock.fastForward(61_000);
+    expect(await drawnAt(0)).toBeNull();
 
     await page.getByRole("radio", { name: "May" }).check();
     await named("May", 0);
-    const may = await heights();
-    expect(may).not.toEqual(april);
-    expect(await moving(0)).toEqual(april);
-    expect(await moving(0.99999)).toEqual(may);
+    const [start, end] = [(await drawnAt(0))!, (await drawnAt(0.99999))!];
+    const [free, team] = [0, 1].map((i) => end[i]!.height / start[i]!.height);
+    expect(free).toBeCloseTo(200 / 80, 1);
+    expect(team! / 70).toBeCloseTo(1, 1);
+    for (const i of [0, 1])
+      expect(start[i]!.above, "an amount rides on its bar").toBeCloseTo(
+        end[i]!.above,
+        0,
+      );
 
-    await page.getByRole("slider", { name: "Growth" }).fill("50");
+    const slider = (await page.getByRole("slider", { name: "Growth" }).boundingBox())!;
+    const y = slider.y + slider.height / 2;
+    await page.mouse.move(slider.x + slider.width / 4, y);
+    await page.mouse.down();
+    await page.mouse.move(slider.x + slider.width / 2, y);
     await named("May", 50);
-    expect(await moving(0), "numbers that keep coming show at once").toEqual([
-      null,
-      null,
-    ]);
+    expect(await drawnAt(0), "a drag's numbers show at once").toBeNull();
+    await page.mouse.up();
 
-    await page.clock.fastForward(61_000);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("radio", { name: "April" }).check();
     await named("April", 50);
-    expect(await moving(0)).toEqual([null, null]);
+    expect(await drawnAt(0)).toBeNull();
   },
 );
 

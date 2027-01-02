@@ -145,7 +145,7 @@ test(
           '<input id="token" type="password" aria-label="Token">' +
           '<textarea id="code" autocomplete="one-time-code" aria-label="Code">sent-in</textarea>' +
           '<input id="card" autocomplete="cc-number" aria-label="Card">' +
-          '<p id="link">The link</p><img alt="Not chosen yet" src="">',
+          '<img alt="Not chosen yet" src=""><p id="link">The link</p>',
       ),
     );
     await openPage(page, served.baseUrl);

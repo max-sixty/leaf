@@ -2612,7 +2612,8 @@ test(
         expectNear(afterSend[0], before[0], 1);
         expectNear(afterSend[1], before[1], 1);
 
-        // Read past the file's end, its Comment doesn't stand over its conversation.
+        // Read past the file's end, its Comment reaches down into its conversation, which
+        // stands over it there.
         await page.evaluate(() =>
           (document.activeElement as HTMLElement | null)?.blur(),
         );
@@ -2623,8 +2624,8 @@ test(
         await rendered(page);
         expect(
           await page.locator("lf-diff .lf-diff-file-comment").evaluate((press) => {
-            const { x, y, width, height } = press.getBoundingClientRect();
-            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            const { x, bottom, width } = press.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, bottom - 2);
             return top !== null && press.contains(top);
           }),
         ).toBe(false);

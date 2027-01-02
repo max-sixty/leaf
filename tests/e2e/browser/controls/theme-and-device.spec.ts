@@ -1551,3 +1551,24 @@ test("a drawing's status boxes hold text contrast while bare status marks stay s
     }
   }
 });
+
+test(
+  "a disclosure's arrow turns as a click opens it",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const fold = (attribute = "") =>
+      `<details${attribute}><summary>How it was measured</summary></details>`;
+    const served = await serve(leafPage("Folds", fold() + fold(" open")));
+    await openPage(page, served.url);
+    // A picture of the arrow, since the computed style is right where the drawing isn't.
+    const arrow = async (at: number) => {
+      const { x, y } = (await page.locator("summary").nth(at).boundingBox())!;
+      return page.screenshot({ clip: { x, y, width: 14, height: 20 } });
+    };
+    const open = await arrow(1);
+    expect((await arrow(0)).equals(open)).toBe(false);
+    await page.locator("summary").first().click();
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await arrow(0)).equals(open)).toBe(true);
+  },
+);

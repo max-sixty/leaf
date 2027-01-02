@@ -853,6 +853,9 @@ summary:where(:dir(rtl)) {
 }
 :where(details[open]) > summary {
   list-style-image: var(--lf-summary-open-marker);
+  /* WebKit draws a marker with the image it first had, until the summary's box is made
+   * again, which a change of `content` does and which draws nothing on an element. */
+  content: none;
 }
 @media screen and (pointer: coarse) {
   summary {

@@ -521,6 +521,15 @@ adaptations).
 
 ## Folding and motion
 
+### A marker's new image in WebKit
+
+WebKit 27.2 goes on drawing a list marker with the image it was first drawn with when
+`list-style-image` changes, so a fold's chevron didn't turn.
+`browser/styles/components/prose-face.css` gives an open fold's summary `content: none`,
+which draws nothing and has WebKit make the marker again. The gap closes once a click
+turns the chevron without that declaration
+(`tests/e2e/browser/controls/theme-and-device.spec.ts`).
+
 ### Intrinsic block retirement motion
 
 Firefox has neither `calc-size()` ([bug

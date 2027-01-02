@@ -7,6 +7,16 @@
           "producer": "Write it with `leaf package run fleet answer.ts`, as the fleet package's instructions say, rather than by hand: the script keeps the answers already recorded."
         },
         "schema": {
+          "examples": [
+            {
+              "answers": {
+                "request-1": {
+                  "line": "Ended, with its work committed",
+                  "failed": false
+                }
+              }
+            }
+          ],
           "type": "object",
           "properties": {
             "answers": {
@@ -45,6 +55,29 @@
           "producer": "Write it with `leaf package run fleet order.ts set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.ts rows` listed them and records what the agent read."
         },
         "schema": {
+          "examples": [
+            {
+              "goals": [
+                {
+                  "id": "survey",
+                  "title": "Publish the winter survey",
+                  "says": "The importer reads the new files."
+                }
+              ],
+              "order": [
+                {
+                  "session": "importer",
+                  "title": "Importer release",
+                  "why": "Waits on a column name",
+                  "goal": "survey",
+                  "waiting": {
+                    "questions": ["release:w:0"],
+                    "unread": []
+                  }
+                }
+              ]
+            }
+          ],
           "type": "object",
           "properties": {
             "goals": {
@@ -134,6 +167,29 @@
           "producer": "Write it with `leaf package run fleet sessions.ts watch`, as the fleet package's instructions say, rather than by hand."
         },
         "schema": {
+          "examples": [
+            {
+              "agent": null,
+              "sessions": [
+                {
+                  "harness": "claude-code",
+                  "session": "importer",
+                  "name": "Importer release",
+                  "cwd": "/home/sam/aviary",
+                  "changes": [
+                    {
+                      "path": "/home/sam/aviary",
+                      "repository": "aviary",
+                      "branch": "importer/column-names",
+                      "added": 677,
+                      "removed": 283,
+                      "landed": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
           "type": "object",
           "properties": {
             "agent": {

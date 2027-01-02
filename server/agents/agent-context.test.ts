@@ -40,7 +40,6 @@ import {
   pointerContext,
   presented,
 } from "./delivery";
-import { changedFilesLine } from "./changed-files";
 import { linePrompt } from "./forks";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
@@ -750,7 +749,6 @@ describe("agents/agent-context", () => {
               "thread t1 has an unanswered user message",
               false,
             ),
-            changed_files: changedFilesLine(pageDir, ["/work/restaurants.csv"]),
             summary_fork_told: toldSummaryLine(pageDir, {
               thread: "t1",
               id: "sum1",

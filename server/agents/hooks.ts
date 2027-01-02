@@ -50,7 +50,6 @@ import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
-import { noteChangedFiles } from "./changed-files";
 import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
 import { ownWorkAllowed } from "./harnesses/permission-answer";
@@ -59,7 +58,7 @@ import {
   type HookHarnessName,
   type HookPayload,
 } from "./harnesses/types";
-import { HookTransport, turnOpenedOf } from "./hook-transport";
+import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
 import type { SessionState } from "./schemas";
 import { type LivePageListing, Presence } from "./presence";
@@ -399,7 +398,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         let unserved: ReadonlyArray<SourceFinding> = [];
         let expected = yield* sessions.readLifecycle(sid);
-        const lastPrompted = turnOpenedOf(expected);
 
         if (event === "UserPromptSubmit" || event === "TurnStart") {
           if (event === "UserPromptSubmit") {
@@ -498,9 +496,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
-        if (event === "UserPromptSubmit") {
-          if (payload.cwd != null) yield* noteSessionMove(sid, payload.cwd);
-          yield* noteChangedFiles(sid, held, lastPrompted);
+        if (event === "UserPromptSubmit" && payload.cwd != null) {
+          yield* noteSessionMove(sid, payload.cwd);
         }
 
         const ended = yield* hookTransport.carryTurn(

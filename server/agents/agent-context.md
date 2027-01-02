@@ -20,10 +20,11 @@ keeps a turn going.
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
   (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`) and that a page the
   session held was moved or deleted (`claims.ts`). A prompt also queues a
-  line where a file a page shows has changed since the page was last revised
-  (`changed-files.ts`), the session has moved to a worktree its own list leaves out
+  line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).
+- **New input at either, or a typed prompt**: which files a page shows or links to have
+  changed since its last revision (`changed-files.ts`).
 - **A plan the user sent back from its page** (`PermissionRequest`), on Claude Code: what
   they chose and wrote there (`plan-mode.ts`). The delivery itself
   follows at the next step.

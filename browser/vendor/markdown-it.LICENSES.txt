@@ -16,6 +16,8 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===== get-east-asian-width 1.7.0 (MIT) =====
+Source: https://github.com/sindresorhus/get-east-asian-width
+
 MIT License
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -79,6 +81,8 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ===== markdown-it-cjk-friendly 3.0.0 (MIT) =====
+Source: https://github.com/tats-u/markdown-cjk-friendly
+
 Copyright (c) 2024 Tatsunori Uchino
 
 markdown-it:

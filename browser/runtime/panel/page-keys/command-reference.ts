@@ -103,7 +103,7 @@ import {
 } from "../../base/saved-position.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
-  offerAttributes,
+  controlAttributes,
   buttonAttributes,
   searchFieldMarks,
   searchFieldView,
@@ -126,7 +126,7 @@ import {
   type KeyRow,
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
-import { pageSelection } from "../../annotations/composing/capture.js";
+import { pageSelection } from "../../readings/passages.js";
 import { putAwayReactions } from "../../annotations/reactions.js";
 import { GoToSequence } from "./go-to-sequence.js";
 import { History } from "../../records/history.js";
@@ -891,7 +891,7 @@ const EntryView = (
         { key: entry.id, side: "inline-end" },
       )
     : h.div
-        .attrs(offerAttributes("div", actionClass("row", "lf-command-reference-row")))
+        .attrs(controlAttributes("div", actionClass("row", "lf-command-reference-row")))
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")

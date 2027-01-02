@@ -478,27 +478,9 @@ function follow(
   };
 }
 
-/** Tell whether the pointer came onto the map past its own box, where only words that Go-to
- *  or focus was showing reach it, until it comes to the box itself. Hovering such words
- *  isn't pointing at the map, so it doesn't keep them over the page. */
-function followPointer(map: Element, tell: (message: typeof TocMessage.Type) => void) {
-  const heard = new AbortController();
-  let strayed = false;
-  const hear = ({ type, clientX }: PointerEvent) => {
-    if (type === "pointermove" && !strayed) return;
-    const { left, right } = map.getBoundingClientRect();
-    const past = map.matches(":dir(rtl)") ? clientX < left : clientX > right;
-    if (past !== strayed) tell(TocMessage.Pointed({ strayed: (strayed = past) }));
-  };
-  for (const type of ["pointerenter", "pointermove"] as const)
-    map.addEventListener(type, hear as EventListener, { signal: heard.signal });
-  return () => heard.abort();
-}
-
 export const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number, covered: Schema.Boolean },
   Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
-  Pointed: { strayed: Schema.Boolean },
   Entered: {},
   Left: {},
   Folded: { open: Schema.Boolean },
@@ -517,10 +499,6 @@ export const FollowPage = Mount.makeStream(
         let { id, maxLevel }: Key = initial;
         let stop = () => {};
         yield* Effect.addFinalizer(() => Effect.sync(() => stop()));
-        const unpoint = followPointer(box.closest("lf-toc")!, (message) =>
-          Queue.offerUnsafe(queue, message),
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(unpoint));
         const start = (cause: object) => {
           stop();
           registry.set(drawing, cause);
@@ -595,7 +573,6 @@ export const Toc = Html.component({
     held: Schema.Boolean,
     current: Schema.Number,
     covered: Schema.Boolean,
-    strayed: Schema.Boolean,
     mapped: Schema.Boolean,
     off: Schema.Array(Schema.Number),
   }),
@@ -609,14 +586,12 @@ export const Toc = Html.component({
     held: false,
     current: 0,
     covered: false,
-    strayed: false,
     mapped: false,
     off: [],
   }),
   update: {
     Read: ($, { current, covered }) => $.evolve({ current, covered }),
     Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
-    Pointed: ($, { strayed }) => $.evolve({ strayed }),
     // Focus entering the map opens the list, so a window narrowed around it keeps it.
     Entered: ($) => $.evolve({ held: true }),
     Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
@@ -676,7 +651,6 @@ export const Toc = Html.component({
     const marked = {
       "data-lf-toc-empty": rows.length ? undefined : "",
       "data-lf-toc-covered": model.covered ? "" : undefined,
-      "data-lf-toc-strayed": model.strayed ? "" : undefined,
     };
     return renderHost(h, (root) =>
       root.attrs(marked).children(

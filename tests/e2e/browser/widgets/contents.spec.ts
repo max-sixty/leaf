@@ -561,7 +561,6 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
       () => page.keyboard.press("Shift+Tab"),
       () => focusInPage.call("releaseFocus", page),
     ],
-    [() => page.keyboard.press("g"), () => page.keyboard.press("Escape")],
     [() => page.mouse.move(34, 60), () => page.mouse.move(900, 60)],
     [() => page.mouse.move(0, 400), () => page.mouse.move(900, 60)],
   ] as const) {
@@ -598,32 +597,45 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
 });
 
 test(
-  "words Go-to showed under the pointer go when it ends, and pointing at the map shows them",
+  "words that Go-to shows under a resting pointer go when it ends",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const served = await serve(contents("left", `<h1>Plan</h1>${sections(["One"])}`));
+    const served = await serve(
+      contents(
+        "left",
+        `<h1>Plan</h1>${sections(["One"])}` +
+          '<div id="wide" data-width="available" style="height: 1600px">Wide</div>',
+      ),
+    );
     await openPage(page, served.baseUrl);
     await resized(page, 1280, 800);
-    const word = page.locator("#contents a[href='#one']");
+    const toc = page.locator("#contents");
+    const word = toc.locator("a[href='#one']");
     await expect(word).toHaveAttribute("data-lf-toc-on", "");
     const y = (await boxOf(word)).y + 8;
-    await page.mouse.move(200, y);
-    for (const ending of ["Escape", "i"]) {
+    const ends = async (key: string) => {
       await expect(word).toHaveCSS("opacity", "0");
       await page.keyboard.press("g");
       await expect(word).toHaveCSS("opacity", "1");
-      await expect
-        .poll(() => page.locator("#contents").evaluate((el) => el.matches(":hover")))
-        .toBe(true);
-      await page.keyboard.press(ending);
+      await page.keyboard.press(key);
       await expect(word).toHaveCSS("opacity", "0");
-    }
-    await page.mouse.move(600, y);
+    };
+    // Over the page beside the map, where the words show.
+    await page.mouse.move(200, y);
+    for (const key of ["Escape", "i"]) await ends(key);
     await page.mouse.move(34, y);
     await expect(word).toHaveCSS("opacity", "1");
     // From the map, the pointer can go along a row's words.
     await page.mouse.move(200, y);
     await expect(word).toHaveCSS("opacity", "1");
+
+    // Over a block that the map has made way for.
+    await page.mouse.move(600, y);
+    await scrolled(page, (await boxOf(page.locator("#wide"))).y + 200);
+    await expect(toc).toHaveAttribute("data-lf-toc-covered", "");
+    await page.mouse.move(34, y);
+    await ends("Escape");
+    await expect(toc).toHaveCSS("opacity", "0");
   },
 );
 

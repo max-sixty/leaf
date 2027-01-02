@@ -4,7 +4,7 @@
  * document-positioned chrome. */
 import { under } from "../lib/composed-tree.js";
 import { excludedByInert, renderedParent, skipped } from "../shared/shadow-tree.js";
-import { uiInside } from "../base/ui-marks.js";
+import { inChrome, uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../shared/shadow-tree.js";
 import { hasArea, overlapsAcross, union } from "../lib/rect.js";
@@ -19,6 +19,7 @@ import {
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
 import { unpaintedHeaders } from "./root-headers.js";
+import { declaredRoot } from "./shadow.js";
 import { reachable } from "./scrolling.js";
 import { upFrom } from "../lib/composed-tree.js";
 import { holdingElement, isHTML, isElement, isSVG } from "../shared/shadow-tree.js";
@@ -388,9 +389,9 @@ export function overCharacter(node: Node, at: number, x: number, y: number) {
 // and less the chrome standing across what it lands (`landingBand`'s header). The root
 // states its top apart (`landingInsets`), which its padding copies but for while a
 // floating editor holds focus, when the browser's own caret reveal is given none.
-// It clears what stands over the whole scroller (a page tab strip); a header
-// over part of it, a diff's file header, is cleared by the `scroll-margin` of the rows
-// it stands over. Scroll anchoring looks for the box it keeps still in the band the
+// It clears what stands over the whole scroller (a page tab strip). A landing finds what
+// the page keeps in sight over part of it, such as a diff's file header or an author's
+// sticky heading, where it has put its destination (`pastKept`). Scroll anchoring looks for the box it keeps still in the band the
 // padding leaves: the spec's optimal viewing region, which Chrome reads from
 // `scroll-padding` too (`motionBand`).
 //
@@ -550,7 +551,8 @@ export function headerCuts(item: Element, clips: ClipCache = new Map()) {
 // by its holder's padding: that boundary is one scroll offset wide.
 //
 // Which band a sticky box covers is a different question, answered from its stated
-// height whether it is stuck or not (`headerInset`, `footerInset`).
+// height whether it is stuck or not (`headerInset`, `footerInset`), and for a landing from
+// where the box stands (`pastKept`).
 export function stuckBox(node: Element, within: Element | null = null) {
   let el: Element | null = node;
   for (; el?.nodeType === 1 && el !== within; el = renderedParent(el)) {
@@ -631,6 +633,90 @@ function stickLines(sticky: Element, style: CSSStyleDeclaration) {
     top: band.top + padTop + Number.parseFloat(style.top),
     foot: band.bottom - padBottom - Number.parseFloat(style.bottom),
   };
+}
+// The page's element at a point, whatever of Leaf's stands over it, or Leaf's own where
+// `chrome` asks for that, inside the shadow trees the page declares.
+export function pageElementAt(
+  x: number,
+  y: number,
+  chrome: boolean = false,
+  root: Document | ShadowRoot = document,
+): Element | null {
+  const hit = root
+    .elementsFromPoint(x, y)
+    .find((at) => at.getRootNode() === root && inChrome(at) === chrome);
+  const inside = hit && declaredRoot(hit);
+  return (inside && pageElementAt(x, y, chrome, inside)) || hit || null;
+}
+// Where the room `band` has for `where` starts (`edge` "top") or ends ("bottom"), from `at`
+// in the window, past every box kept in sight there: one that sticks at that edge of its
+// scroller, or one the page fixes in the window. An author who writes such a box in CSS
+// tells Leaf nothing about it, and only the browser knows what it covers, so the browser
+// says what it draws at `at`, in the middle of `where`'s columns. That holds for where the
+// page stands now, so a landing asks again once `where` has moved there.
+//
+// A box counts at the line where it sticks, out to its height, which is where a landing
+// leaves it. One that moves with `where` covers none of it: a box that holds `where` or
+// stands in it, or whose own block ends before `where`, as the block of the group above
+// does, and pushes its heading away. A box that would leave `band` no room is passed over.
+// Only Leaf's own boxes cover its chrome, and `coverBoxes` answers for those it fixes.
+export function pastKept(
+  where: Element | Range,
+  band: Box,
+  edge: "top" | "bottom",
+  at: number = band[edge],
+) {
+  const holder = placeHolder(where);
+  if (!holder) return at;
+  const chrome = inChrome(holder);
+  const box = placeBox(where);
+  const x = (Math.max(box.left, band.left) + Math.min(box.right, band.right)) / 2;
+  const inward = edge === "top" ? 1 : -1;
+  const holds = (node: Element) =>
+    where instanceof Range ? where.intersectsNode(node) : under(node, where);
+  const keptAt = (y: number) => {
+    for (let el = pageElementAt(x, y, chrome); el; el = renderedParent(el)) {
+      if (holds(el) || under(holder, el)) return null;
+      const line = keptLine(el, holder, box, edge);
+      if (line !== null) return line;
+    }
+    return null;
+  };
+  // A box kept a little inside the edge still covers a line landed in the gap it leaves,
+  // so the browser is asked past the room a landing leaves beside a box it stops at.
+  const inside = ringLanding(holder) + 1;
+  for (;;) {
+    const line = keptAt(at + inward) ?? keptAt(at + inward * inside);
+    if (line === null || (line - at) * inward <= 0) return at;
+    if (edge === "top" ? line >= band.bottom : line <= band.top) return at;
+    at = line;
+  }
+}
+/** The room a landing keeps for a focus ring (tokens.css, `--lf-focus-ring-landing`). */
+export const ringLanding = (el: Element) =>
+  Number.parseFloat(getComputedStyle(el).getPropertyValue("--lf-focus-ring-landing")) ||
+  0;
+// The line in the window that `el` covers out to from `edge`, or null where it isn't kept
+// there over `box`, which stands in `holder`.
+function keptLine(el: Element, holder: Element, box: Box, edge: "top" | "bottom") {
+  const style = getComputedStyle(el);
+  const own = el.getBoundingClientRect();
+  if (inWindow(el, style))
+    return inChrome(el) ? null : edge === "top" ? own.bottom : own.top;
+  const lines = style.position === "sticky" && stickLines(el, style);
+  if (!lines || !under(holder, lines.scroller)) return null;
+  const line = edge === "top" ? lines.top + own.height : lines.foot - own.height;
+  // A table's parts stick within the whole table.
+  let block = blockHolding(el, lines.scroller);
+  while (block && /^table-(row|.*group)$/.test(getComputedStyle(block).display))
+    block = blockHolding(block, lines.scroller);
+  const reaches =
+    block === lines.scroller ||
+    !block ||
+    (edge === "top"
+      ? shownBox(block).bottom > box.top
+      : shownBox(block).top < box.bottom);
+  return Number.isNaN(line) || !reaches ? null : line;
 }
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
 export function sticks(

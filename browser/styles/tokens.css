@@ -82,6 +82,13 @@
   inherits: true;
   initial-value: 5px;
 }
+/* Registered as a length so it computes to one, which a landing reads back to keep the
+   ring's room beside a box kept in sight (dom/geometry.js, `ringLanding`). */
+@property --lf-focus-ring-landing {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 10px;
+}
 /* Registered as a length so it computes to one, which the reach of a mark over a list
    marker reads back (dom/geometry.js, `markerReach`). */
 @property --lf-list-inset {

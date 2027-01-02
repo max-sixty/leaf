@@ -1036,11 +1036,6 @@ lf-playground[controls="rail"] {
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
         --lf-bottom: var(--lf-playground-deck, 0px);
-
-        &,
-        & * {
-          scroll-margin-block-end: var(--lf-bottom);
-        }
       }
     }
   }

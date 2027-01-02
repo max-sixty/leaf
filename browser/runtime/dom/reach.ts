@@ -184,25 +184,23 @@ function paint() {
 
 // Read whether the user can scroll `el` sideways, and answer the value of its
 // sticky-header slot mark, or null for none: responsive overflow determines whether the
-// surface restarts the slot, and a sideways surface keeps the covering headers for
-// landings inside it. Sticky owners set their focus inset beside their position
+// surface restarts the slot. Sticky owners set their focus inset beside their position
 // declaration in CSS. Only what stands around a box can be a container whose queries
 // change its overflow, so what it holds needs no reading.
 function readStyles(el: Element, surface: Surface, containers: Set<Element>) {
   const style = getComputedStyle(el);
   const textBox = el.matches(TEXT_BOX);
-  const across = userScrollport(style.overflowX);
   // `hidden="until-found"` keeps a measurable box in Firefox whose apparent overflow is
   // not shown, and a text box scrolls a value the user is writing and already knows
   // continues; neither wears sideways cues.
-  surface.sideways = across && !textBox && !el.hasAttribute("hidden");
+  surface.sideways =
+    userScrollport(style.overflowX) && !textBox && !el.hasAttribute("hidden");
   for (let at: Element | null = el; at && !containers.has(at); at = upFrom(at)) {
     containers.add(at);
     watchStyles(at);
     noteQueries(at);
   }
-  if (!scrollsBy(style) || style.position === "sticky" || textBox) return null;
-  return across && !userScrollport(style.overflowY) ? "across" : "";
+  return !scrollsBy(style) || style.position === "sticky" || textBox ? null : "";
 }
 
 // What a box wears to say it shows less than it holds. Scrolling is the layer's honest

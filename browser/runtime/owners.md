@@ -111,6 +111,8 @@ where a package answers with the browser's own call instead.
 | Where an element or Range destination is, and how much of it survives clipping                             | `dom/geometry.js` `placeBox`, `clippedPlace`                                              |
 | What a target draws, its list marker included, where the marks round it stand, and what draws them         | `dom/geometry.js` `inkedBox`, `markedBox`, `markedParts`, `markerReach`                   |
 | Declared sticky header/footer insets and whether a sticky element is currently stuck                       | `dom/geometry.js` `headerInset`, `footerInset`, `sticks`                                  |
+| What is kept in sight over a landing's destination, declared or not                                        | `dom/geometry.js` `pastKept`                                                              |
+| The page's element at a point, whatever of Leaf's stands over it                                           | `dom/geometry.js` `pageElementAt`                                                         |
 | Paint over the page's targets, carried by scrolls                                                          | `readings/target-paint-geometry.js` `paintHomes`                                          |
 | The room the marks round a target take beside it, a named box's round it included                          | `readings/mark-room.js` `markRoom`                                                        |
 | Where the bars beside a target stand, which a pin beside it keeps clear of                                 | `features/margin-bars.js` `barLane`                                                       |

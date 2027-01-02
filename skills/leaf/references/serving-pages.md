@@ -95,7 +95,7 @@ Tailscale. One-time environment setup:
 
    ```bash
    set -o pipefail
-   curl -fsSL https://raw.githubusercontent.com/max-sixty/leaf/release/skills/leaf/scripts/claude-cloud.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/max-sixty/leaf/main/skills/leaf/scripts/claude-cloud.sh | bash
    ```
 
 Pages stay reachable while the cloud machine runs. It stops about five minutes after idle,

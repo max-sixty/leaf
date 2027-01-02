@@ -7,7 +7,7 @@
 set -euo pipefail
 
 npm install -g bun
-claude plugin marketplace add max-sixty/leaf@release
+claude plugin marketplace add max-sixty/leaf
 claude plugin install leaf@leaf
 # Leaf otherwise joins its browser files in the background once a session first runs it.
 bun ~/.claude/plugins/cache/leaf/leaf/*/server/platform/build.ts

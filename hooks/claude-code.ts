@@ -35,7 +35,8 @@
  * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default). A hook on one
  * works for everyone else and never runs for those users, so the module registers none.
  * `hooks.json` has command hooks for the ones it would need, the starts after a
- * compaction, at a resume, after `/clear` and of a session a conversation was moved to.
+ * compaction, at a resume, after `/clear` and of a session a conversation was moved to,
+ * a permission dialog and a refusal.
  * Claude Code tells the session that `/clear` starts nothing of the one it ended
  * (measured at 2.1.358), so the module names that one in `LEAF_CLEARED`, in a process
  * that has held a page. An organization can also refuse the module whole

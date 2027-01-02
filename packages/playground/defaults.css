@@ -1034,13 +1034,8 @@ lf-playground[controls="rail"] {
         }
       }
     }
-  }
-}
-
-/* There, long words after the buttons leave the settings their room, and scroll. A
- * keyboard leaves too little of the window for both them and the field it types in. */
-@media screen and (height >= 30rem) {
-  @container (width < 44rem) {
+    /* Long words after the buttons leave the settings their room, and scroll. A keyboard
+     * leaves too little of the window for both them and the field it types in. */
     @scope (lf-playground[controls] > form:first-of-type > footer) to (lf-playground) {
       :where(:scope > :not(button, input, output, .lf-playground-more, [hidden])) {
         display: var(--lf-playground-after, block);

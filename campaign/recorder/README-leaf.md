@@ -19,7 +19,13 @@ node campaign/recorder/show-leaf.mjs /tmp/out --full
   revision adds a sentence above), `rewrite` and `remove` (the passage commented on),
   `twice` (two revisions within a second), `both`.
 - `--gestures`: `hold` (650 ms, or 900 ms with the agent's act in it), `off` (let go off the
-  control), `twice`, `enter` and `space` (by keys), `type` (a letter each 70 ms), `watch`.
+  control), `rest` (the agent acts while the pointer rests on the control, then a quick
+  press), `twice`, `enter` and `space` (by keys), `type` (a letter each 70 ms), `watch`.
 - `--undo=1` presses Ctrl+Z after an act that wrote something, and records that too.
-- `--film=all` keeps every frame of each act. Otherwise an act with a finding keeps the
+- `--film=all` keeps every frame of each act, and `--film=none` films nothing, which takes half the
+  time. Otherwise an act with a finding keeps the
   frames its findings name, under `OUT/film/`.
+
+More than one press in a row is a scene (`recorder-leaf-scenes.mjs`), run by
+`--scene=campaign/recorder/recorder-leaf-scenes.mjs --only=NAME`. A scene puts the person
+somewhere and hands the part to watch to `x.rec`.

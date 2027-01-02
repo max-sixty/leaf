@@ -56,7 +56,7 @@ async function open(long = false) {
   const ctx = await B.newContext({ viewport: view, ...(touch && { hasTouch: true, isMobile: browser !== "firefox", deviceScaleFactor: 1 }) });
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
-  await p.goto(s.baseUrl);
+  await p.goto(s.baseUrl, { timeout: 60000 });
   await waitUntilReady(p).catch(() => p.waitForTimeout(1500));
   await p.evaluate(install);
   return { s, p, ctx, ids, close: async () => { await ctx.close(); await s.close(); } };
@@ -155,6 +155,7 @@ async function hand(x) {
   return { holds: true, down: (a) => send("touchStart", a), move: (a) => send("touchMove", a), up: () => send("touchEnd") };
 }
 const film = async (p) => {
+  if (option("film", "") === "none") return { cut() {}, frames: () => [], stop: async () => {} };
   let frames = [];
   await p.screencast.start({ onFrame: ({ data, timestamp }) => void frames.push({ at: timestamp, data }), size: view, quality: 75, fps: 60 });
   return { cut: () => (frames = frames.slice(-1)), frames: () => frames, stop: () => p.screencast.stop().catch(() => {}) };
@@ -165,6 +166,7 @@ const acts = [];
 /** Run each, `--at` at a time. */
 async function pool(todo) {
   const out = [];
+  todo = todo.map((job) => () => job().catch((e) => console.log("LOST", String(e.message).slice(0, 200))));
   const rest = todo.map((job, i) => [job, i]);
   await Promise.all(Array.from({ length: Number(option("at", 3)) }, async () => { for (let n = rest.shift(); n; n = rest.shift()) out[n[1]] = await n[0](); }));
   return out;
@@ -192,7 +194,10 @@ async function one({ state, key, name, gesture, agent }) {
       if (route === "keys") {
         const focused = async () => p.evaluate((k) => window.faults.aimFocus()?.key === k, ctl.key);
         let ok = await focused();
-        for (let i = 0; i < 25 && !ok; i++) { await p.keyboard.press(browser === "webkit" ? "Alt+Tab" : "Tab"); ok = await focused(); }
+        // One Tab, then back through what stands before, then on: what holds the person's
+        // place closes when they Tab out of it, so the shorter way is tried first.
+        const tab = browser === "webkit" ? "Alt+Tab" : "Tab";
+        for (const k of [tab, ...Array(14).fill(`Shift+${tab}`), ...Array(30).fill(tab)]) { if (ok) break; await p.keyboard.press(k); ok = await focused(); }
         if (!ok) { out.untabbable = true; await p.evaluate((k) => window.faults.find(k)?.focus(), ctl.key); }
         await call("aim", ctl.key);
       }
@@ -220,8 +225,9 @@ async function one({ state, key, name, gesture, agent }) {
       await nap(80); await call("quiet", 400, 2000);
     } else {
       if (!touch) { await p.mouse.move(spot[0] - 3, spot[1]); await p.mouse.move(...spot); await nap(750); }
-      await call("mark", "down"); await h.down(spot); await nap(150);
-      if (AGENTS[agent]) { await act(); await nap(750); } else await nap(HOLD - 150);
+      if (gesture === "rest") { if (AGENTS[agent]) await act(); await nap(500); }
+      await call("mark", "down"); await h.down(spot); await nap(gesture === "rest" ? 60 : 150);
+      if (gesture === "rest") {} else if (AGENTS[agent]) { await act(); await nap(750); } else await nap(HOLD - 150);
       if (gesture === "off") { await h.move([spot[0] - 60, spot[1] - 70]); await nap(120); }
       await call("mark", "up"); await h.up();
       if (gesture === "twice") { await nap(90); await h.down(spot); await nap(40); await h.up(); }
@@ -235,7 +241,7 @@ async function one({ state, key, name, gesture, agent }) {
     out.end = Object.fromEntries(Object.entries(rec.facts).map(([k, v]) => [k, v.at(-1)[1]]));
     out.start = Object.fromEntries(Object.entries(rec.facts).map(([k, v]) => [k, v[0][1]]));
     Object.assign(out, { marks: rec.marks, events: rec.events.filter((e) => /click|cancel|context/.test(e[1])), frames: rec.frames, worst: rec.worst, perFrame: Math.round((10 * rec.ms) / rec.frames) / 10, watched: rec.watched });
-    if (out.found.length || option("film", "")) await strip(out, rec, camera.frames());
+    if (option("film", "") !== "none" && (out.found.length || option("film", ""))) await strip(out, rec, camera.frames());
     // Undo right after, by its key, where the act wrote something.
     if (option("undo", "") && out.log.length && route !== "touch") {
       await call("begin"); await nap(60); await call("mark", "go");
@@ -277,6 +283,45 @@ async function strip(out, rec, frames) {
   out.film = names;
 }
 
+// ---------- a scene of one's own ----------
+// --scene=FILE runs each function it exports as a scene, with the parts above: it puts the
+// person somewhere, then calls x.rec(async (mark) => ...) for what the recorder should watch.
+if (option("scene", "")) {
+  const where = (p) => p.evaluate(() => { const a = window.faults.aimFocus(); const d = document.activeElement; return { focus: a ? `${a.region} «${a.name}»` : "body", value: d?.value, caret: d?.selectionStart, scroll: Math.round(scrollY), open: [...document.querySelectorAll(".lf-margin-preview,.lf-anchored-comment-box,.lf-floating-panel[data-lf-open],dialog[open]")].filter((e) => e.checkVisibility()).map((e) => `${e.className.split(" ")[0]}:${e.dataset.lfOpen ?? ""}`).join(" ") }; });
+  const parts = { STATES, AGENTS, press, settle, nap, hand, panel, openCard, select, typeIn, reply, showPassage, revise, where, browser, route, touch, P, CARD, PANEL, BOX };
+  const scenes = Object.entries(await import(path.resolve(option("scene", "")))).filter(([n]) => only.test(n));
+  const run = (name, scene) => async () => {
+    const x = await open(/^long/.test(name));
+    const out = { state: name, name: "", key: "", gesture: "scene", agent: "", found: [] };
+    const call = (fn, ...a) => (x.on ?? x.p).evaluate(([fn, a]) => window.faults[fn](...a), [fn, a]);
+    const camera = await film(x.p);
+    x.say = (...a) => { (out.says ??= []).push(a); };
+    x.snap = (n) => x.p.screenshot({ path: path.join(OUT, `${name}-${n}.${browser}.${route}.png`) });
+    x.install = () => (x.on ?? x.p).evaluate(install);
+    x.log = async () => userLog(await x.s.readEvents());
+    x.rec = async (fn, { press: presses = false, aim = null } = {}) => {
+      if (aim) await call("aim", aim); camera.cut();
+      await call("begin"); await call("mark", "go");
+      await fn((n) => call("mark", n));
+      await call("quiet", 500, 3000);
+      const rec = await call("end");
+      const found = judge(rec, { press: presses, route });
+      const one = { ...out, state: out.state, found, start: Object.fromEntries(Object.entries(rec.facts).map(([k, v]) => [k, v[0][1]])), end: Object.fromEntries(Object.entries(rec.facts).map(([k, v]) => [k, v.at(-1)[1]])), facts: rec.facts, marks: rec.marks };
+      const dir = path.join(OUT, "film", tagOf({ ...out, agent: String(x.nth = (x.nth ?? 0) + 1) })); mkdirSync(dir, { recursive: true });
+      for (const f of camera.frames()) writeFileSync(path.join(dir, `f${String(Math.max(0, Math.round(f.at - rec.epoch))).padStart(5, "0")}.jpg`), f.data);
+      (out.recs ??= []).push({ found, start: one.start, end: one.end, marks: rec.marks }); out.found.push(...found);
+      return { ...rec, found, start: one.start, end: one.end };
+    };
+    try { await scene(x.p, x, parts); } catch (e) { out.error = String(e.message).slice(0, 300); await x.snap("error").catch(() => {}); }
+    await camera.stop(); await x.close();
+    acts.push(out);
+    console.log(JSON.stringify({ scene: name, browser, error: out.error, says: out.says, found: out.found.filter((f) => !/paint|fade/.test(f.kind)).map((f) => [f.kind, f.from, f.until, f.by ?? f.became ?? f.of?.[0]?.key?.split(">").slice(-1)[0], f.was ?? f.of?.[0]?.was, f.of?.[0]?.became]) }));
+  };
+  await pool(scenes.map(([n, f]) => run(n, f)));
+  writeFileSync(path.join(OUT, `${pageName}.${browser}.${route}.${option("name", "scenes")}.json`), `${JSON.stringify({ page: pageName, browser, route, size: view, acts }, null, 1)}\n`);
+  await B.close(); await L.close(); process.exit(0);
+}
+
 // ---------- which acts ----------
 const states = option("states", Object.keys(STATES).join()).split(",");
 const agents = option("agents", "none").split(",");
@@ -297,7 +342,7 @@ const plans = await pool(states.map((state) => async () => {
   await x.close();
   return jobs;
 }));
-const jobs = plans.flat();
+const jobs = plans.flat().filter(Boolean);
 const tag = option("tag", [pageName, browser, route, option("name", "run")].join("."));
 if (!option("list", "")) {
   console.log(`${jobs.length} acts`);

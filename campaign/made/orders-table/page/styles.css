@@ -1,0 +1,140 @@
+/* Soft grounds and off-black ink, so a day of reading has no glare. */
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f3f4f1, #171a1a);
+  --lf-ink: light-dark(#2a3130, #d5dad6);
+  --lf-accent: light-dark(#1f6660, #7cc4bb);
+  --lf-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --sheet: light-dark(#fbfbf9, #1e2222);
+  --head: light-dark(#eceeea, #272c2c);
+  --line: light-dark(#dde0da, #333a39);
+  --stripe: light-dark(#f0f2ee, #262b2b);
+  --quiet: light-dark(#59625f, #a0aaa6);
+  --late: light-dark(#a8321f, #f2a08f);
+  --late-tint: light-dark(#f9e0d9, #472a25);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 15px/1.5 var(--lf-sans);
+}
+main.layout-workspace { padding: 16px 20px; box-sizing: border-box; max-inline-size: 1340px; margin-inline: auto; }
+main > header { margin-block-end: 14px; }
+h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+main > header p { margin: 2px 0 0; color: var(--quiet); max-inline-size: 90ch; }
+
+#as-of { margin: 0 0 8px; color: var(--quiet); font-size: 13px; }
+#sheet {
+  max-block-size: calc(100dvh - 120px);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+#orders-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+#orders-table :is(th, td) {
+  box-sizing: border-box;
+  height: calc(var(--lf-playground-field-height) * 1px);
+  padding: 0 8px;
+  text-align: start;
+  font-weight: 400;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+#orders-table :is(th, td):first-child { padding-inline-start: 16px; }
+#orders-table :is(th, td):last-child { padding-inline-end: 16px; }
+#orders-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  height: 34px;
+  background: var(--head);
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 600;
+  border-block-end: 1px solid var(--line);
+}
+#orders-table .c-order { position: relative; }
+#orders-table thead .c-order { position: sticky; }
+#orders-table tbody :is(.c-city, .c-placed, .c-carrier, .c-rep) { color: var(--quiet); }
+#orders-table .c-items { text-align: end; }
+#orders-table .c-amount { min-inline-size: 104px; }
+#orders-table .date { display: inline-block; min-inline-size: 58px; }
+#orders-table .c-due { min-inline-size: 148px; }
+
+/* The settings */
+#orders form .ico {
+  display: inline-block;
+  inline-size: 12px;
+  block-size: 12px;
+  margin-inline-end: 6px;
+  vertical-align: -1px;
+}
+.ico.lines { background: repeating-linear-gradient(transparent 0 3px, currentColor 3px 4px); }
+.ico.stripes { background: repeating-linear-gradient(transparent 0 3px, color-mix(in srgb, currentColor 35%, transparent) 3px 6px); }
+#orders form .say-tint { padding: 1px 6px; border-radius: 3px; background: var(--late-tint); }
+#orders form .say-dot {
+  display: inline-block;
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--late);
+}
+#set-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+
+/* Between rows */
+#orders[data-lf-playground-field-rows="lines"] #orders-table tbody tr:not(:last-child) > * {
+  border-block-end: 1px solid var(--line);
+}
+#orders[data-lf-playground-field-rows="stripes"] #orders-table tbody tr:nth-child(even) {
+  background: var(--stripe);
+}
+
+/* Late orders */
+.late, .late-dot { display: none; }
+.late { color: var(--late); font-weight: 600; }
+#orders[data-lf-playground-field-late="words"] .c-due .late { display: inline; }
+#orders[data-lf-playground-field-late="words"][data-lf-playground-field-due="false"] .c-order .late {
+  display: inline;
+  margin-inline-start: 12px;
+}
+#orders[data-lf-playground-field-late="dot"] .late-dot {
+  display: block;
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-block-start: calc(50% - 4px);
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--late);
+}
+#orders[data-lf-playground-field-late="row"] #orders-table tbody tr.is-late { background: var(--late-tint); }
+
+/* Amounts */
+#orders[data-lf-playground-field-amounts="right"] #orders-table .c-amount { text-align: end; }
+
+/* Columns */
+#orders[data-lf-playground-field-customer="false"] #orders-table .c-customer,
+#orders[data-lf-playground-field-city="false"] #orders-table .c-city,
+#orders[data-lf-playground-field-placed="false"] #orders-table .c-placed,
+#orders[data-lf-playground-field-due="false"] #orders-table .c-due,
+#orders[data-lf-playground-field-status="false"] #orders-table .c-status,
+#orders[data-lf-playground-field-carrier="false"] #orders-table .c-carrier,
+#orders[data-lf-playground-field-items="false"] #orders-table .c-items,
+#orders[data-lf-playground-field-rep="false"] #orders-table .c-rep,
+#orders[data-lf-playground-field-amount="false"] #orders-table .c-amount { display: none; }
+
+@media (width < 760px) {
+  #sheet { max-block-size: calc(50dvh - 60px); }
+}

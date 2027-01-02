@@ -452,6 +452,7 @@ const runtimeLayers = [
     paths: [
       "application.js",
       "bootstrap.js",
+      "first-paint.js",
       "prepaint.js",
       "check-api.js",
       "validation.js",

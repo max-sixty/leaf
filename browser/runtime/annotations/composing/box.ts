@@ -106,6 +106,7 @@ import {
 import {
   EditorSessions,
   type InputField,
+  sessionAtom,
   userInAtom,
 } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
@@ -613,8 +614,9 @@ const make = Effect.gen(function* () {
    *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
-   *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  there. `drawing` is a change to the draft, which its history holds, with the drawing it
+   *  takes the place of: one in a box open elsewhere that holds nothing else. A kept draft
+   *  keeps the words its place showed when it was begun. */
   const open = (
     to: Anchor | null,
     {
@@ -639,7 +641,16 @@ const make = Effect.gen(function* () {
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;
+    // A ring nobody has said anything about goes as the next one begins a comment of its
+    // own, since it most often missed.
+    const from = drawing && !same && at.on?.draft;
+    const bare =
+      from && !holdsDraft(get, from) && !get(sessionAtom(from)).uploading
+        ? draftNow(get)
+        : null;
+    const missed = bare?.drawing ? bare : null;
     if (!same) {
+      if (missed) clearDraft(anchoredCommentBoxCtx(missed.anchor));
       shut();
       if (!loadDraft(draft)) sessions.restart(draft);
     }
@@ -656,6 +667,13 @@ const make = Effect.gen(function* () {
     else boxState.set({ on, arriving: same?.arriving ?? null });
     if (drawing) {
       setDrawing(anchor, drawing);
+      if (missed)
+        sessions.record(
+          draft,
+          () => save(missed),
+          () =>
+            replayDrawing(anchoredCommentBoxCtx(missed.anchor), missed.drawing, null),
+        );
       // The box on the drawing's draft stands as the box draws it, after this.
       rememberWriting(null, draft);
     }

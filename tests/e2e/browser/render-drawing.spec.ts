@@ -2120,7 +2120,16 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
     await strokes(heading, [0.3, 0.5]);
     await expect(page.locator(".lf-live")).toHaveText(/Stroke added to the drawing/);
     await expect(page.locator(PANEL)).not.toContainText("Draft kept");
+    // The rings nobody said anything about go, and ⌘Z brings them back.
+    const parked = page.locator(".lf-drawing-parked");
     await strokes(page.locator("#map-street"), [0.3, 0.5]);
+    await expect(parked).toHaveCount(0);
+    expect(Object.keys(await storedDrafts(page))).toHaveLength(1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(parked).toHaveCount(1);
+    await page.keyboard.press("ControlOrMeta+Shift+Z");
+    await expect(parked).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+z");
     await sendDrawing(page, "the drawing on the other item");
     const sent = await lastEvent(served);
     expect(sent["anchor"]).toEqual({ element: "map-street" });

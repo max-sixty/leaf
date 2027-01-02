@@ -1050,13 +1050,15 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // a verb named like a message part, such as `reply`, out of the message drafts; a verb
 // name holds no colon and an id no space, so the context names one box.
 //
-// Verbs of one widget that take `words` beside what they record share its question's
-// draft, so words half typed stay in their field as a revision has the widget record by
-// another of them, as a question that comes to take several answers does.
+// A verb that gathers the question's answer in steps, naming the same `record` and taking
+// `words` beside it, shares the question's draft, so words half typed stay in their field
+// as a revision has the widget record by the other, as a question that comes to take
+// several answers does.
 const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
 export const widgetDraft = (widget: string, verb: string, unit?: string) => {
-  const { question, verbs } = descriptorOf(widget)?.declaration ?? {};
-  const shared = question && verbs?.[verb]?.words && verbs[question]?.words;
+  const { question = verb, verbs } = descriptorOf(widget)?.declaration ?? {};
+  const kept = (each: string) => (verbs?.[each]?.words && verbs[each].record) || null;
+  const shared = kept(verb) && sameFields(kept(verb), kept(question));
   return `${PREFIX.widget}${shared ? question : verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
 };
 // Words an undo took back from a widget's record wait in a draft for each act, so no box

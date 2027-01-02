@@ -68,7 +68,9 @@ const widgetPreparation = inPage<typeof WidgetPreparation>(
 const SAMPLE_PNG = "051bee487bfb5d13.png";
 const OTHER_PNG = "006a318b091c6d1d.png";
 const PAIR_PNG = "298268218fde4619.png";
-const SAMPLE_MARKDOWN = `![Attached image](/media/${SAMPLE_PNG})`;
+// What an upload of `SAMPLE_PNG` is named.
+const SAMPLE_UPLOAD = "051bee487bfb5d13.1800x746.png";
+const SAMPLE_MARKDOWN = `![Attached image](/media/${SAMPLE_UPLOAD})`;
 const examplePng = (name: string) =>
   fs.readFileSync(path.join(exampleMediaDir(), name));
 const mediaName = (data: Uint8Array, ext: string) =>
@@ -405,7 +407,7 @@ test("undo of a reply's picture keeps one another tab added", async ({
       expect: [current!.attempt],
       record: {
         attempt: crypto.randomBytes(16).toString("hex"),
-        text: `${mine}\n\n${mine.split("\n\n").at(-1)!.replace(SAMPLE_PNG, OTHER_PNG)}`,
+        text: `${mine}\n\n${mine.split("\n\n").at(-1)!.replace(SAMPLE_UPLOAD, OTHER_PNG)}`,
       },
     },
   });
@@ -935,9 +937,8 @@ test("an image-only anchored comment box names and lays out the draft it keeps",
   );
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
-  const md = `![Attached image](/media/${SAMPLE_PNG})`;
   expect(String(comments[0]!["text"]).split("\n")).toEqual(
-    Array.from({ length: kept }, () => md)
+    Array.from({ length: kept }, () => SAMPLE_MARKDOWN)
       .join("\n\n")
       .split("\n"),
   );
@@ -2080,7 +2081,7 @@ test("a pasted image survives the reply's reload and opens from the message sent
   const send = btn(page.locator(".lf-fp-field"), "Send", true);
   await pasteImage(box, examplePng(SAMPLE_PNG));
   await expect(box).toHaveJSProperty("value", "");
-  await expect(image).toHaveAttribute("src", new RegExp(`/media/${SAMPLE_PNG}$`));
+  await expect(image).toHaveAttribute("src", new RegExp(`/media/${SAMPLE_UPLOAD}$`));
   await expect(send).toHaveAttribute("aria-disabled", "false");
 
   await page.reload();
@@ -2107,7 +2108,7 @@ test("a pasted image survives the reply's reload and opens from the message sent
   const viewer = viewerOf(page);
   const shown = viewer.locator("img.pswp__img");
   await open.click();
-  await expect(shown).toHaveAttribute("src", new RegExp(`/media/${SAMPLE_PNG}$`));
+  await expect(shown).toHaveAttribute("src", new RegExp(`/media/${SAMPLE_UPLOAD}$`));
   expect(await viewer.evaluate((dialog) => dialog.matches(":modal"))).toBe(true);
   expect(page.url()).toBe(url);
   await btn(viewer, "Close image viewer").click();

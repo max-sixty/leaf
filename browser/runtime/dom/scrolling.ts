@@ -39,9 +39,18 @@ import {
   watchScrollEnds,
   wheelAxis,
 } from "./arrivals.js";
-import { CONTROLS, PLAIN_PRESSES, RADIOS, SPACE_SCROLLS } from "./control-selectors.js";
+import {
+  CONTROLS,
+  PLAIN_PRESSES,
+  RADIOS,
+  SCROLL_KEYS,
+  SPACE_SCROLLS,
+  scrollsUp,
+} from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
-import { DISCLOSURE } from "./keyboard/text-entry.js";
+import { typesText } from "./focus-targets.js";
+import { pressOf } from "../base/field-keys.js";
+import { DISCLOSURE, leavesScroll } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
 import { clamp } from "../lib/rect.js";
@@ -66,15 +75,6 @@ export const pageScroller = nativeScroller;
 const started = new WeakSet<Element>();
 const starts = new WeakMap<Element, number>();
 const keyScrolled = new WeakSet<Element>();
-const SCROLL_KEYS = new Set([
-  " ",
-  "PageDown",
-  "PageUp",
-  "ArrowDown",
-  "ArrowUp",
-  "Home",
-  "End",
-]);
 let scrollKeyLast = false;
 /** Hears each of the user's inputs for which kind set the browser scrolling last, from
  *  the page's reader of the inputs it scrolls for (readings/scroll-containers.js,
@@ -84,29 +84,25 @@ export function trackScrollKey(event: Event) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
   } else scrollKeyLast = false;
 }
-// Whether the browser scrolls for `event`: a wheel, or one of its scroll keys pressed
-// where focus rests on no control that takes that key. A control takes keys of its own,
-// as Space presses a button and an arrow picks a radio or moves a caret, and a finger
-// landing may be a tap (`fingerWheel` says when it scrolls), so none of those says a
-// scroll will follow; read as one, Space on a button or a tap on one made a keep holding
-// the reader's place across what it changed stand down.
-// A link takes Enter alone, a label no key, a plain press Enter and Space, and a radio
-// its arrows (control-selectors.js, `SPACE_SCROLLS`, `PLAIN_PRESSES`, `RADIOS`), so the
-// browser scrolls for the rest pressed on one: read as no scroll, PageUp on a link, a
-// radio or a button, or an arrow on a button, in a log entries stream into was left to
-// the log's keeper, whose writes cancelled it in Firefox, and Space on the row a scrolled
-// menu lands the user on (readings/reading-place.js, `shownInLayer`) moved the menu
-// without Leaf hearing that the reader had.
+// Whether the browser scrolls for `event`: a wheel, or a scroll key that the control it is
+// pressed on leaves to it (keyboard/text-entry.js, `leavesScroll`). A finger landing may be
+// a tap (`fingerWheel` says when it scrolls), so it doesn't say a scroll will follow.
+// It is asked before the page's scripts hear the key, so it takes as theirs every key on
+// a control they work, such as a tree's row, and Space on one that presses. Any other key
+// on a link, a button or a radio reads as a scroll: read as none, PageUp on one in a log
+// entries stream into was left to the log's keeper, whose writes cancelled it in Firefox,
+// and Space on the row a scrolled menu lands the user on (readings/reading-place.js,
+// `shownInLayer`) moved the menu without Leaf hearing that the reader had.
 export const scrollsFor = (event: Event) => {
   if (event.type === "wheel") return true;
-  if (!(event instanceof KeyboardEvent) || !SCROLL_KEYS.has(event.key)) return false;
+  if (!(event instanceof KeyboardEvent)) return false;
   const [at] = event.composedPath();
   const control = at instanceof Element ? at.closest(CONTROLS) : null;
-  if (!control || control.matches(SPACE_SCROLLS)) return true;
-  if (event.key === " ") return false;
-  return control.matches(
-    event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,
-  );
+  if (control && !typesText(control) && !control.matches(SPACE_SCROLLS)) {
+    if (event.key === " " || !control.matches(`${PLAIN_PRESSES}, ${RADIOS}`))
+      return false;
+  }
+  return leavesScroll(control, pressOf(event));
 };
 /** The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
  *  Chromium, which sends the page no move short of that. */
@@ -202,7 +198,6 @@ document.addEventListener(
 // (arrivals.js, `startReaderScroll`), says whether a key set it going, as each of its
 // scroll events does, and records which way it heads the box and where it found it
 // (`readerScroll`).
-const UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
 // The ways an input heads a box, each ranking above the one before: a scroll heads the
 // way the furthest-ranked of its inputs does.
 const HEADINGS = ["down", "across", "up"] as const;
@@ -218,9 +213,7 @@ export function aimScroll(box: Element, event: Event) {
   else keyScrolled.delete(box);
   const was = readerScrolls(box) ? asked.get(box) : undefined;
   // A key owes the box a move unless the box stands at the edge it heads for.
-  const up =
-    event instanceof KeyboardEvent &&
-    (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey));
+  const up = event instanceof KeyboardEvent && scrollsUp(event.key, event.shiftKey);
   const room = up ? box.scrollTop > SCROLL_SLACK : !atScrollEnd(box);
   const { top } = startReaderScroll(
     box,

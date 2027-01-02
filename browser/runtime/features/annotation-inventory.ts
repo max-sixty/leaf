@@ -382,7 +382,7 @@ export function createAnnotationInventory({
   // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
-  // other threads, a question's marker, a widget's actions) keeps the target's own
+  // other threads, a question's Page Map row, a widget's actions) keeps the target's own
   // row. `pointed` is `{ key, element, passage, name, surface }`: the row's key (a pointed
   // row's its first comment gave it, a passage's from its words, `passageRows`, a part's
   // its id), the element it stands by or the passage (a resolved anchor), the words
@@ -435,10 +435,7 @@ export function createAnnotationInventory({
     const starts = new Map<Text, Map<number, number | undefined>>();
     for (const [{ node, start }] of quoted)
       starts.set(node, (starts.get(node) ?? new Map()).set(start, undefined));
-    const text = quoteFrom(segments, (node, offset, length) => {
-      const at = starts.get(node);
-      if (at?.has(offset)) at.set(offset, length);
-    });
+    const text = quoteFrom(segments, starts);
     const before = ({ node, start }: Segment) =>
       starts.get(node)?.get(start) ?? text.length;
     return quoted.map((passage) => {
@@ -796,12 +793,13 @@ export function createAnnotationInventory({
       add(collecting, target, {
         kind: "question",
         id: `question:${id}`,
+        // Its bar marks the question in the margin (margin-bars.js), so the Page Map alone
+        // lists it.
+        marker: false,
         // The group this row stands in already names the question; the row says why it is
         // there, since these are the questions the user owes.
         text: "Waiting on me",
         words: WAITING_ON_ME,
-        // The marker's own label is the question, which says more than the kind its
-        // glyph already shows: the widget's name.
         label: labelOf(target) || null,
         act: { kind: "question", id },
       });

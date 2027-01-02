@@ -153,6 +153,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: "lf-fleet",
   }),
+  makeState("fleet-composer-long", "fleet", fleet.fleetComposerLong, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-composer-options", "fleet", fleet.fleetComposerOptions, {
     region: "lf-fleet",
   }),
@@ -927,9 +930,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("alert-options-in-pane", "alert-review", widgets.optionsInPane),
   makeState("ideas-ask", "ideas-to-implement", cards.askByKeyboard),
-  makeState("pr-question-marker", "pr-walkthrough", cards.questionMarkerByKeyboard, {
-    region: "#pr-approval-decision",
-  }),
   makeState("steps", "security-boundary", diffCode.stepsInView, {
     region: "#security-contract-list",
   }),

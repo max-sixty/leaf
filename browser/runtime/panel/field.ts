@@ -61,7 +61,7 @@ import {
   comparisonChangesAtom,
 } from "../features/version.js";
 import { actionName } from "../shared/symbols.js";
-import { quotedWords } from "../shared/thread-readings.js";
+import { isNews, quotedWords } from "../shared/thread-readings.js";
 import { quotedInline } from "../lib/inline.js";
 import { counted } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
@@ -80,7 +80,7 @@ import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft } from "../records/draft-resume.js";
 import { agentAtom, unsentAtom } from "../state/semantic-state.js";
-import { threadStateAtom } from "../records/thread/state.js";
+import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
@@ -579,7 +579,8 @@ export const createField = Effect.fnUntraced(function* (
 
   // The page's own press at the field's end: Open latest while a newer page waits
   // (`pageWaits`) or the page shows an older revision, else Next question while
-  // Questions' walk would take the user anywhere, or null where Comment… [c] stands
+  // Questions' walk would take the user anywhere, else Next thread while a thread is news,
+  // as the icon's dot says, and its walk would, or null where Comment… [c] stands
   // (`pageOffer`; panel/field-readings.ts). It comes and goes with the server's reading
   // and with where the user stands, so while the pointer rests on the panel the field's
   // end keeps what it showed, and takes the change at the user's next input, when focus
@@ -593,7 +594,9 @@ export const createField = Effect.fnUntraced(function* (
         ? OPEN_LATEST
         : walkLeads(QUESTION_WALK, get)
           ? NEXT_QUESTION
-          : null,
+          : threadList(get).some(isNews) && walkLeads(threadWalk, get)
+            ? threadWalk.press
+            : null,
     ),
   );
   const heldOfferAtom = Atom.make((get): FieldPress | null => {

@@ -579,7 +579,10 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
     /<lf-group id="jobs-decision"[\s\S]*?<\/lf-group>/,
     '<lf-rating id="jobs-decision"></lf-rating>',
   );
-  const served = await serve(ratingPage, { packages: ["default", pkg] });
+  const served = await serve(ratingPage, {
+    packages: ["default", pkg],
+    events: [commentOn("mounts-p")],
+  });
   await claimPage(served, isolatedSession.env);
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);

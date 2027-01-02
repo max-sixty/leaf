@@ -151,6 +151,7 @@ where a package answers with the browser's own call instead.
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there              | `dom/scrolling.js` `followEnd`                                                            |
 | Open a native modal or popover                                                                             | `dom/layer-stack.js` `showNativeLayer` (_lint_)                                           |
 | Close one, handing back a user it held                                                                     | `readings/focus-return.js` `closeNativeLayer` (_lint_)                                    |
+| The control or widget on the page to hand the keyboard back to as Leaf's chrome closes                     | `readings/keys-left.js` `keysLeft`                                                        |
 | A popover control's `aria-expanded`                                                                        | `dom/layer-stack.js` `hearLayers`                                                         |
 | Whether a node is, or is inside, an open native layer, and of which kind                                   | `shared/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws      | `shared/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |

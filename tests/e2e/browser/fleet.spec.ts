@@ -278,14 +278,22 @@ test.describe("the sidebar's line of controls", () => {
   });
 
   test(
-    "the ⋯ holds the groupings, and a choice closes its box",
+    "the ⋯ holds the groupings, and its box stays as the list regroups under it",
     { tag: "@webkit" },
     async ({ page, serve }) => {
       const { served, options, choices, choice } = await openSidebar(page, serve);
       await expect(choices).toHaveCount(0);
       await options.click();
       await expect(choices).toHaveText(["Attention", "Repo"]);
+      const stood = await boxes(options.or(choices));
       await choice("Repo").click();
+      await expect(page.locator("lf-fleet .lf-fleet-band-label")).toHaveText([
+        "aviary",
+      ]);
+      await expect(choice("Repo")).toBeChecked();
+      await expect(choice("Repo")).toBeFocused();
+      expect(await boxes(options.or(choices))).toEqual(stood);
+      await page.keyboard.press("Escape");
       await expect(choices).toHaveCount(0);
       await expect(options).toBeFocused();
 
@@ -320,6 +328,8 @@ test.describe("the sidebar's line of controls", () => {
           expect(box.right).toBeLessThanOrEqual(320);
         }
         await choice("Repo").tap();
+        await expect(choice("Repo")).toBeChecked();
+        await options.tap();
         await expect(choices).toHaveCount(0);
 
         await find.tap();
@@ -1979,6 +1989,7 @@ test.describe("the summary", () => {
       // Goals puts the chat away, and Back returns the user to Goals.
       await options.click();
       await show("Goals").click();
+      await page.keyboard.press("Escape");
       await expect(options).toBeFocused();
       await expect(page).toHaveURL(/page=summary$/);
       await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
@@ -2009,9 +2020,24 @@ test.describe("the summary", () => {
     await expect(show("Both")).toHaveCount(0);
     await expect(waiting).toHaveCount(0);
 
+    // The box and its ⋯ hold still, with the user in it, as the sides change under it.
     await options.click();
-    await show("Goals").click();
-    await expect(show("Goals")).toHaveCount(0);
+    const radios = view.getByRole("radio");
+    const stood = await boxes(options.or(radios));
+    for (const [side, shows] of [
+      ["Chat", "chat"],
+      ["Both", "both"],
+      ["Goals", "goals"],
+    ] as const) {
+      await show(side).click();
+      await expect(view).toHaveAttribute("data-lf-shows", shows);
+      await rendered(page);
+      await expect(show(side)).toBeFocused();
+      expect(await boxes(options.or(radios))).toEqual(stood);
+    }
+    await page.keyboard.press("Escape");
+    await expect(radios).toHaveCount(0);
+    await expect(options).toBeFocused();
     await expect(waiting).toBeInViewport({ ratio: 1 });
   });
 

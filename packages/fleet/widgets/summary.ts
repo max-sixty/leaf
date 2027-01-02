@@ -339,7 +339,7 @@ export const Summary = Html.component({
           .class("lf-fleet-summary-head")
           .children(
             shows === "goals" ? threadsForYou(h, h.reads.news) : null,
-            optionsMenu(h, "Summary options", (box, closes) =>
+            optionsMenu(h, "Summary options", (box) =>
               box.class("lf-fleet-options").children(
                 h.span.attr("aria-hidden", "true").children("Show"),
                 radioGroup(h, {
@@ -348,7 +348,7 @@ export const Summary = Html.component({
                   value: ({ id }) => id,
                   checked: ({ id }) => id === shows,
                   onPick: ({ id }) => Message.PickedShows({ shows: id }),
-                  render: (button, { label }) => button.attrs(closes).children(label),
+                  render: (button, { label }) => button.children(label),
                 }),
               ),
             ).key("options"),

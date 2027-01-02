@@ -344,13 +344,20 @@ test("Find and the layouts wait in the bar until the user reaches for them", asy
   await expect(rows.first()).toBeFocused();
 
   await options.click();
+  const controls = options.or(page.getByRole("radio"));
+  const places = () => Promise.all([0, 1, 2].map((n) => controls.nth(n).boundingBox()));
+  const held = await places();
   await split.click();
-  await expect(split).toHaveCount(0);
-  await expect(options).toBeFocused();
   await expect(shell).toHaveAttribute("data-lf-inbox-layout", "split");
-  await options.click();
+  await expect(page.locator("lf-inbox iframe:not([inert])")).toBeVisible();
+  await expect(split).toBeFocused();
+  expect(await places()).toEqual(held);
   await page.getByRole("radio", { name: "Queue" }).click();
   await expect(shell).toHaveAttribute("data-lf-inbox-layout", "queue");
+  expect(await places()).toEqual(held);
+  await page.keyboard.press("Escape");
+  await expect(split).toHaveCount(0);
+  await expect(options).toBeFocused();
 
   // Queue shows the question that Split had open, with no list to filter.
   await expect(shell).toHaveAttribute("data-lf-inbox-view", "focus");

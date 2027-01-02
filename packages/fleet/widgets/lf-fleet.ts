@@ -2612,7 +2612,7 @@ export const Fleet = Html.component({
                     ),
                 finding
                   ? null
-                  : optionsMenu(h, "Sidebar options", (box, closes) =>
+                  : optionsMenu(h, "Sidebar options", (box) =>
                       box.class("lf-fleet-options").children(
                         h.span.attr("aria-hidden", "true").children("Group by"),
                         radioGroup(h, {
@@ -2624,8 +2624,7 @@ export const Fleet = Html.component({
                           checked: (item) => item.id === group,
                           disabled: readonly,
                           onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
-                          render: (button, item) =>
-                            button.attrs(closes).children(item.label),
+                          render: (button, item) => button.children(item.label),
                         }),
                       ),
                     ).key("options"),

@@ -472,6 +472,7 @@ export async function fleetSummaryOptions(
 const showChat = async (page: Playwright.Page) => {
   await page.getByRole("button", { name: "Summary options" }).click();
   await page.getByRole("radio", { name: "Chat" }).click();
+  await page.keyboard.press("Escape");
 };
 
 /** The Summary with nothing to decide, each goal a line. */

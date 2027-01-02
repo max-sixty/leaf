@@ -61,9 +61,8 @@ export declare function actionPress<Msg, R = never>(h: Html.H<Msg>, role: LeafAc
 /** Leaf's quiet ⋯ as an Effect UI view: the press, called `label`, and the box that holds
  *  the controls it keeps out of sight, which hangs by it inside the window
  *  (controls.css, `.lf-options-box`). `draw` takes the box and gives it back with the
- *  caller's controls, and a class for laying them out. A press leaves the box open,
- *  unless it wears `closes`, the attributes of one that puts the box away. It returns the
- *  builder of the two's wrapper, for the caller to place. */
-export declare function optionsMenu<Msg, R = never>(h: Html.H<Msg>, label: string, draw: (box: ReturnType<Html.H<Msg>["div"]["attrs"]>, closes: Record<string, string>) => View.Input<Msg, R>): Html.Element<Msg, R, Html.Events, HTMLDivElement, "div">;
+ *  caller's controls, and a class for laying them out. A press in it leaves the box open.
+ *  It returns the builder of the two's wrapper, for the caller to place. */
+export declare function optionsMenu<Msg, R = never>(h: Html.H<Msg>, label: string, draw: (box: ReturnType<Html.H<Msg>["div"]["attrs"]>) => View.Input<Msg, R>): Html.Element<Msg, R, Html.Events, HTMLDivElement, "div">;
 type SelectableRole = "button" | "tab";
 export declare const selectableAttributes: (role: SelectableRole, cls?: string, face?: LeafActionRole) => Record<string, string>;

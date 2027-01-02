@@ -529,7 +529,7 @@ export const Inbox = Html.component({
                         .attr("disabled", readonly ? "" : undefined)
                         .on("click", InboxMessage.ToggledFind()),
                   ),
-                  optionsMenu(h, "Inbox options", (box, closes) =>
+                  optionsMenu(h, "Inbox options", (box) =>
                     box.class("lf-inbox-options").children(
                       h.span.attr("aria-hidden", "true").children("Layout"),
                       radioGroup(h, {
@@ -543,7 +543,7 @@ export const Inbox = Html.component({
                         checked: (item) => layout === item.id,
                         disabled: readonly,
                         onPick: (item) => InboxMessage.SetLayout({ layout: item.id }),
-                        render: (btn, item) => btn.attrs(closes).children(item.label),
+                        render: (btn, item) => btn.children(item.label),
                       }),
                     ),
                   )

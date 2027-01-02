@@ -19,16 +19,34 @@ export const MARKED = `.lf-scroll, [${scrollSurface}], [${scrolls}]`;
 const PROSE = ":is(h1, h2, h3, h4, h5, h6, p, li, dd, pre)";
 const PANEL = `${PROSE}, :has(${PROSE})`;
 
-/** The author's boxes that scroll and carry no scroll mark, but for those placed out of the
- *  flow: what holds one can't grow for it, so opened it would print over what follows. */
+/** Whether `el` stands out of the flow where it can't open: fixed, which paper repeats on
+ *  each sheet, or absolute over a page that goes on below it. What holds such a box can't
+ *  grow for it, so opened it would print over what follows. One with nothing of the page
+ *  below it, as where a page's own app scrolls in a box that fills the window, can. */
+function overPage(el: Element, position: string) {
+  if (position !== "absolute") return position === "fixed";
+  const { bottom } = el.getBoundingClientRect();
+  for (let at = el; at !== document.body && at.parentElement; at = at.parentElement)
+    for (const beside of at.parentElement.children)
+      if (
+        beside !== at &&
+        beside.getBoundingClientRect().bottom > bottom + 1 &&
+        !["absolute", "fixed"].includes(getComputedStyle(beside).position) &&
+        isAuthoredNode(beside)
+      )
+        return true;
+  return false;
+}
+
+/** The author's boxes that scroll and carry no scroll mark, but for those that stand over
+ *  the page (`overPage`). */
 export const unmarkedScrollers = () =>
   [...document.body.querySelectorAll(`:not(${TEXT_BOX}, ${MARKED})`)].filter((el) => {
     const { overflowX, overflowY, position } = getComputedStyle(el);
     return (
       (userScrollport(overflowX) || userScrollport(overflowY)) &&
-      position !== "absolute" &&
-      position !== "fixed" &&
-      isAuthoredNode(el)
+      isAuthoredNode(el) &&
+      !overPage(el, position)
     );
   });
 

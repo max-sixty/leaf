@@ -203,6 +203,7 @@ lf-file-editor {
     }
     :scope .lf-file-editor-head {
       display: grid;
+      align-items: start;
       padding-inline: 0.7rem;
     }
     :scope .lf-file-editor-name {

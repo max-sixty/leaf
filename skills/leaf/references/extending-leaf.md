@@ -54,7 +54,8 @@ and a check may not report the import.
   is about to press.
 - **Few, quiet controls**, built by role (`ACTION_FACES` in
   `browser/runtime/shared/control-faces.ts`) from `/runtime/lib/controls.js`. Draw none
-  that nobody asked for.
+  that nobody asked for. Put those the user seldom needs behind its `optionsMenu`, a
+  quiet ⋯ that opens a box of them in place.
 - **Nothing essential in a tooltip**, since a touch screen has none. A `title` shows as
   a Leaf tooltip, so an element whose view draws a tooltip needs none. Give a drawing an
   `aria-label` rather than an SVG `<title>`, which the browser draws in its own look.
@@ -177,7 +178,7 @@ rest in the tab.
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
-| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
+| How far a moment or a day is from now    | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
 closes first, the page's next opening sends it where its verb is quiet, and otherwise
@@ -306,9 +307,10 @@ Those keys work while the user's last focus or click was in that part. Where the
 is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
 so that they work as the page opens and after a press on the widget's own words.
 
-In a widget that asks, mark each answer's row `answer: true`. Its digit, 1 to 9,
-works anywhere in the question. Draw it with `keys.badge`. Class a recommended
-answer's name `lf-recommended`.
+In a widget that asks, mark each answer's row `answer: true`. Its digit works anywhere in
+the question. An answer whose title is a digit has that one, and one in words the next,
+unless its `keys` hold a digit, as `["3"]` for "3 out of 10". Draw it with `keys.badge`.
+Class a recommended answer's name `lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

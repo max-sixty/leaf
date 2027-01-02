@@ -603,6 +603,9 @@ const bundles = {
             'token_o.markup = ">";',
             'token_o.lfSource = { markers }; token_o.markup = ">";',
           ],
+          // A quote with no words ends at its own last line. The parser skips the blank lines
+          // after one before it notes where the quote ends.
+          ["lines[1] = state.line;", "lines[1] = Math.min(state.line, nextLine);"],
           [
             "function escapedSplit(str) {\n\tconst result = [];",
             "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",

@@ -5,6 +5,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
+import { readSyntaxHighlights } from "../anchors/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -151,26 +152,14 @@ async function unreadSyntax(page: Page): Promise<string[]> {
   return found.sort();
 }
 
-/** How many syntax tokens each place draws. */
-const tokensIn = (page: Page, block: string, diff: string) =>
-  page.evaluate(
-    ([block, diff]) => {
-      const root = document.querySelector(block!)!;
-      const inks: string[] = [];
-      for (const [name, highlight] of CSS.highlights)
-        if (name.startsWith("lf-syntax-"))
-          for (const range of highlight)
-            if (root.contains(range.startContainer))
-              inks.push(name.slice("lf-syntax-".length));
-      return {
-        blockInks: inks,
-        diffInks: [
-          ...document.querySelectorAll<HTMLElement>(`${diff} [data-lf-syn]`),
-        ].map((span) => span.style.color),
-      };
-    },
-    [block, diff],
-  );
+/** The syntax colors painted in the place `selector` names, once any are. */
+async function inksIn(page: Page, selector: string): Promise<string[]> {
+  const place = page.locator(selector);
+  // A diff paints a file's as the reader nears it.
+  await place.scrollIntoViewIfNeeded();
+  await expect.poll(() => readSyntaxHighlights(place)).not.toHaveLength(0);
+  return (await readSyntaxHighlights(place)).map(({ style }) => style);
+}
 
 // A theme may use the surrounding ink for a comment. A faint keyword, a string on a
 // tinted line, and a number in a dark diff still need a finding, and so does a faint
@@ -206,15 +195,14 @@ ${codeDiff("code-diff")}
   await openPage(page, served.url);
 
   await test.step("every faulty surface is drawn as tokens", async () => {
-    const { blockInks, diffInks } = await tokensIn(page, "#snippet", "#code-diff");
-    expect(blockInks).toEqual(
-      expect.arrayContaining(["syn-comment", "syn-keyword", "syn-string"]),
+    expect(await inksIn(page, "#snippet")).toEqual(
+      expect.arrayContaining([
+        "var(--lf-syn-comment)",
+        "var(--lf-syn-keyword)",
+        "var(--lf-syn-string)",
+      ]),
     );
-    await expect(page.locator("#snippet [data-lf-syn]")).toHaveCount(0);
-    expect(diffInks).toContain("var(--lf-syn-number)");
-    await expect(
-      page.locator('#code-diff [data-lf-syn][style*="syn-comment"]').first(),
-    ).toHaveCSS("font-style", "normal");
+    expect(await inksIn(page, "#code-diff")).toContain("var(--lf-syn-number)");
     const [readable, faint] = await page.evaluate(() =>
       ["#snippet", "#snippet-faint-name"].map((selector) => {
         const block = document.querySelector(selector)!;
@@ -250,8 +238,7 @@ test("Leaf's own code colors read on every ground", async ({ page, serve }) => {
     endingWith(`${codeBlock("snippet")}${codeDiff("default-diff")}`),
   );
   await openPage(page, served.url);
-  const { blockInks, diffInks } = await tokensIn(page, "#snippet", "#default-diff");
-  expect(blockInks).not.toHaveLength(0);
-  expect(diffInks).not.toHaveLength(0);
+  await inksIn(page, "#snippet");
+  await inksIn(page, "#default-diff");
   expect(await unreadSyntax(page)).toEqual([]);
 });

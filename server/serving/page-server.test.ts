@@ -393,14 +393,11 @@ it.layer(PageServerTestLayer, {
         expect(redirRes.status).toBe(307);
         expect(redirRes.headers.get("location")).toBe(`${server.pageRoot}/`);
 
-        // 3. The favicon has no content, and routes no contract names return 404
-        const faviconRes = yield* server.fetch(
-          `${server.origin}${server.pageRoot}/favicon.ico`,
-          {
-            headers: { Cookie: cookieHeader },
-          },
-        );
-        expect(faviconRes.status).toBe(204);
+        // 3. The favicon is an image that needs no key, and routes no contract names
+        // return 404
+        const faviconRes = yield* server.fetch(`${server.origin}/favicon.ico`);
+        expect(faviconRes.status).toBe(200);
+        expect(faviconRes.headers.get("content-type")).toMatch(/^image\//);
 
         for (const removed of ["/api/health", "/api/nudge", "/api/stop"]) {
           const res = yield* server.fetch(
@@ -1634,7 +1631,7 @@ it.layer(PageServerTestLayer, {
   );
 
   it.effect(
-    "tells an open tab of its claim and its session's turns, and not of the session's other records",
+    "tells an open tab of its claim, its session's turns and dialogs, and not of the session's other records",
     () =>
       Effect.gen(function* () {
         const home = yield* StateHome;
@@ -1679,6 +1676,12 @@ it.layer(PageServerTestLayer, {
         const before = yield* reading;
         yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
         expect(yield* reading).toBe(before);
+        // The call a dialog asks about is drawn on the page.
+        const ask = { at: yield* DateTime.now, call: { tool: "Bash" } };
+        yield* sessions.updateState(session, (state) =>
+          Effect.succeed([{ ...state, asks: [ask] }, undefined] as const),
+        );
+        yield* hears;
         yield* sessions.endSession(session);
       }),
   );
@@ -1982,7 +1985,7 @@ it.layer(PageServerTestLayer, {
         expect((yield* post(`${page}/api/event`, { kind: "comment" })).status).toBe(
           400,
         );
-        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(204);
+        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(200);
         const requests = (yield* readObservations(pageDir))
           .filter((entry) => entry["type"] === "request")
           .map(({ method, path, status }) => ({ method, path, status }));

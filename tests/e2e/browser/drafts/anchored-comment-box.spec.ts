@@ -143,6 +143,7 @@ async function serveRemovedBox(browser: Browser, serve: ServeFixture) {
   await first.keyboard.press("Escape");
   await first.locator('#editable [data-lf-draft-action="edit"]').click();
   await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  await storedDrafts(first);
   await served.publish(
     2,
     source.replace(edited, "<p>The rest of the page.</p>"),
@@ -558,6 +559,9 @@ for (const [label, through] of [
     await compose(page, "#p3");
     await expect(box).toHaveJSProperty("value", "Kept");
     await expect(box).toHaveAttribute("aria-busy", "true");
+    // The editor undoes words together only when they come within half a second of each
+    // other, and a slow machine takes longer to land the picture between them.
+    await page.clock.setFixedTime(Date.now());
     await page.keyboard.insertText(" early");
     await expect(box).toHaveJSProperty("value", "Kept early");
     await uploadRoute.continue();

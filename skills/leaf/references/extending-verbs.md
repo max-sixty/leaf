@@ -3,10 +3,12 @@
 [`extending-leaf.md`](extending-leaf.md) covers the rest of a package.
 
 **What a verb records** is its `record`, one value, a list of members, words or a place,
-or else a `detail` schema (`$verbs`). `h.props.state.<verb>` gives `available`, and `value`
-(with a `detail` schema, only the verb's name), `detail` and `undoable`, which a verb with
-a `unit` gives for each unit in `units[id]`. The tag's `question` verb also gives
-`delivered`, which the margin doesn't show for answers, so draw the picked answer's
+or else a `detail` schema (`$verbs`). To take back a value kept in an attribute, such as a
+tick or a note, record `{ value: null }`. A `detail` schema also holds what a press that
+takes one back records, such as `done: false`. `h.props.state.<verb>` gives `available`,
+and `value` (with a `detail` schema, only the verb's name), `detail` and `undoable`, which
+a verb with a `unit` gives for each unit in `units[id]`. The tag's `question` verb also
+gives `delivered`, which the margin doesn't show for answers, so draw the picked answer's
 `.lf-picked` mark as the starting widget does.
 
 **Who hears of a press.** `"question": "<verb>"` on the tag makes that verb's press an
@@ -15,9 +17,7 @@ code can do without you, `"runs"` names a script of the package, which shows the
 such as with `leaf data set`. Leaf saves any other press and gives you the last with your
 next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
-presses. To clear one, record `{ value: null }`, also before a pick after Done. Another
-page, such as Fleet, can offer the members of an `attribute` record, and a press there
-records one without running your code. `multiple` on the element stops that.
+presses. Any answer clears with `{ value: null }`, also before a pick after Done.
 
 **In a copy** made with `leaf page export --runtime`, `available` is false and an action
 records nothing. Where the reader of a copy should still try a control, such as a tick

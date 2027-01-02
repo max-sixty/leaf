@@ -30,6 +30,7 @@ import { withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
+  startNearWork,
   tryPlaywright,
   waitUntilReady,
 } from "../render/probes";
@@ -78,7 +79,6 @@ import {
 } from "../source/urls";
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
 import { capturePageSnapshot } from "./snapshot";
-import { versionDocument } from "../source/page-paths";
 
 const textEncoder = new TextEncoder();
 
@@ -160,6 +160,8 @@ const drawStatic = Effect.fn("exporting.drawStatic")(
     );
     yield* tryPlaywright(() => page.goto(`${DRAWING_ORIGIN}/`, { waitUntil: "load" }));
     yield* ready;
+    // No script is left in the file to finish what waits for the reader to come near.
+    yield* startNearWork(page, null, { fixedServer: true });
     while (
       (yield* tryPlaywright(() => page.evaluate(() => __leafStaticExport.unfold()))) > 0
     ) {
@@ -172,12 +174,11 @@ const drawStatic = Effect.fn("exporting.drawStatic")(
     );
   },
   Effect.scoped,
-  Effect.catchTags({
-    PageNotReadyError: (err) =>
+  Effect.catchTag(
+    ["PageNotReadyError", "PlaywrightOpError", "ProbeTimeoutError"],
+    (err) =>
       Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
-    PlaywrightOpError: (err) =>
-      Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
-  }),
+  ),
 );
 
 type ResourceReader = (logicalPath: string) => ServingResource;
@@ -888,7 +889,6 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const kept =
     there?.type === "File" ? whyKept(outPath, yield* fs.readFile(outPath)) : null;
   if (kept !== null) return yield* new RefusedError({ reason: kept });
-  const url = version === null ? "/" : `/${versionDocument(version)}`;
 
   const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
   const document = loaded.reading.document;
@@ -904,7 +904,6 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const filteredData = yield* pageData(canonicalDir, document, executing.registry);
 
   const snapshot = yield* capturePageSnapshot(canonicalDir, document, revision, {
-    url,
     executing,
     process: false,
     log: filteredLog,

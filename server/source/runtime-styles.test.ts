@@ -1354,6 +1354,8 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "prepaint.js": 1,
           "text-field.js": 1,
           "focus.js": 1,
+          // `c` in a frame of the page's own (dom/keyboard/framed-comment.ts).
+          "framed-comment.js": 2,
           "undo.js": 1,
           "user-place.js": 1,
           "interaction-log.js": 1,
@@ -1365,7 +1367,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "media.js": 1,
           "launch-box.js": 1,
           "lf-file-tree.js": 1,
-          "lf-playground.js": 1,
         });
       }).pipe(Effect.provide(BunServices.layer)),
   );

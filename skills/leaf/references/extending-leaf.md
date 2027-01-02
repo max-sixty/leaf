@@ -1,10 +1,10 @@
 # Extending Leaf
 
-Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that works, and
-change it. A widget for one page needs no package: its declaration goes in
-the page's `page/registry.json`, its module in `page/widgets/<tag>.js` (or `.ts`) and its
-CSS in the page's own stylesheet. This guide holds what neither the starting widget nor a
-check tells you. The rest is under `leaf --root`:
+Start from `leaf package init DIR --widget TAG`, which makes a widget that works, and
+change it. For a widget of one page, `DIR` is that page's `page/` folder, and the page
+links its CSS as `/page/defaults.css`. `leaf package check` takes that folder too. This
+guide holds what neither the starting widget nor a check tells you. The rest is under
+`leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
@@ -24,9 +24,7 @@ check tells you. The rest is under `leaf --root`:
   example, or read `lf-options.ts` (a choice and typed words) and `lf-diff.ts` (many rows
   that take comments) for larger patterns. A module in your package's `widgets/` or in
   `page/widgets/` may be erasable TypeScript. Import `helper.ts` as `./helper.js`, and use
-  `import type` for type-only imports. `leaf package check` type-checks a package's `.ts`
-  modules. For `page/widgets`, run
-  `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
+  `import type` for type-only imports. `leaf package check` type-checks the `.ts` modules.
   Run `leaf package types <package>` after editing `registry.json` to update
   `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
   It also types each data contract your widgets use, as in
@@ -84,6 +82,12 @@ build step. Every part is optional:
 `leaf package list` shows the first paragraph of `instructions/author.md`, so say there
 when to use the package. Whatever their selectors, `theme.css` ranks below every
 package's `defaults.css`, then come the Layouts, `overrides.css` and the page's own CSS.
+
+To save a page's widget for the user's later pages, put its declaration, any data
+contract it reads, its module and its CSS in a package of their own, kept where it lasts,
+and install that. An install replaces the whole package, so where they have one already,
+add to its source, or if you can't find that, to a copy of what is installed (`path` in
+`leaf package list`).
 
 Path packages copy into the page, so rerun `leaf page init` with the same `--package`
 flags after edits. Later tag declarations replace earlier ones whole; `$` maps (such as
@@ -159,7 +163,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `UndoAction` undoes it, `h.props.state` holds it  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `Draft` (`/runtime/leaf.js`)                    |
+| Words being typed, an edit not yet saved | `Draft` (`/runtime/leaf.js`), which `WidgetField` keeps for a verb's words          |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
@@ -171,12 +175,18 @@ A press that a verb recorded goes on covering what you later write in the markup
 what you both change, such as a map's tiles, in a bound file.
 `boundFile(get, binding).run`, read in a `UiAtom`, changes each time the file is written.
 Then issue `ReadFile.make({ binding })`, which gives `{ text, revision }`.
-`SaveFile.make({ binding, revision, text })` gives the same or, where the file has changed
-since that `revision`, writes nothing and gives `{ refused, current }`: make the user's
-change again in `current.text` and save that. Leaf neither records a save nor tells you of
-it, so keep unsaved changes in `Kept`, and give the widget its own Undo. Keep that Undo's
-`Mod+z` row when it has nothing to take back, or the press takes back the user's last
-comment or answer.
+`SaveFile.make({ binding, revision, text })` gives the same, or writes nothing and gives
+`{ refused, current }`. Where the file has changed since that `revision`, `current` is the
+newer one: make the user's change again in its `text` and save that. Otherwise `current`
+is `null`, so show `refused` and keep the draft.
+
+Until a save succeeds, keep the user's change in
+`Draft.family({ id, verb: "file", unit: binding })`, as `lf-file-editor.ts` does. Write it
+as `{ text: "", payload }`, with the words and the `revision` they stand over in
+`payload`, and write `null` once the file holds them. `Kept` would lose the change as the
+tab closes. Leaf neither records a save nor tells you
+of it, so give the widget its own Undo. Keep that Undo's `Mod+z` row when it has nothing
+to take back, or the press takes back the user's last comment or answer.
 
 Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
 that drives `view` directly, list the atom under `reads` with
@@ -200,11 +210,12 @@ and a height chart share a place on a walk, one widget owns it. The owner publis
 value and takes a command that changes it, which the contract's `producer` instructions
 name. Each of the others draws the value it reads through `for`, and on the user's press
 or drag asks the owner with `Invoke.make({ to, command: "--name", value })`, where `to` is
-the owner's id and an added `label` names the change in Undo. A button asks the same with
+the owner's id and an added `label` says what the user did. A button asks the same with
 `commandfor` and `command="--name"`. The owner hears either as
 `{ _tag: "Invoke", id, command, value, label }` in the `onChange` of its `Leaf`, read as in
 [`extending-verbs.md`](extending-verbs.md), "Places drawn on demand". Nothing checks that
-it handles the name.
+it handles the name. Undo names the change by the `summary` the owner gives its
+`RecordAction`, so pass it the `label`.
 
 A widget and those inside it share state by Effect UI's `shares` and `reads`. What any
 widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work` is:
@@ -263,7 +274,7 @@ element has `data-lf-said`, as a name the user presses to open it needs.
 ### Commands and keyboard routes
 
 Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so Leaf lists them and
-resolves clashes. Each row has an `id` such as `signoff.next`, `keys` in
+resolves clashes. Each row has an `id` such as `signoff.next`, a `title`, `keys` in
 `KeyboardEvent.key`'s names (`"ArrowLeft"`, `" "`), the `message` the matching button
 sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
 on the part where they work, or `at: "host"` beside `rows` for the whole widget, and

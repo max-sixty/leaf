@@ -301,7 +301,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         overflow: visible clip;
         max-height: 2lh;
         padding-block: 0 2px;
-        padding-inline: calc(var(--lf-toc-indent) - 8px) 2px;
+        padding-inline-start: calc(var(--lf-toc-indent) - 8px);
+        padding-inline-end: 2px;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         top: -0.5lh;

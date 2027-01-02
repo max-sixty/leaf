@@ -8,7 +8,7 @@ import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
-  declarationWarnings,
+  declarationFindings,
   elementDeclaration,
   validateRegistry,
 } from "../source/registry";
@@ -151,12 +151,7 @@ describe("records/recorded-state declarations", () => {
       unit: "unit",
     });
 
-    const overrides: ReadonlyArray<Record<string, unknown>> = [
-      { "lf-board.verbs.move.detail": CLOSED },
-      { "lf-board.verbs.move.record.value": "custom" },
-      { "lf-board.verbs.move.record.rank": "custom" },
-    ];
-    for (const ops of overrides) refuseReg(ops, "invalid-declaration");
+    refuseReg({ "lf-board.verbs.move.detail": CLOSED }, "invalid-declaration");
 
     refuseReg(
       {
@@ -169,22 +164,6 @@ describe("records/recorded-state declarations", () => {
       "lf-test-worker",
       { attr: "state" },
     );
-
-    const browserBindings = [
-      { kind: "value", attr: "value", property: "value" },
-      { kind: "value", attr: "value", property: "currentValue", event: "sl-change" },
-      { kind: "value", attr: "value", event: "change" },
-      { kind: "body", property: "value" },
-    ];
-    for (const record of browserBindings) {
-      const d = {
-        description: "x",
-        verbatim: true,
-        attributes: { ...CLOSED, properties: { value: STR } },
-        verbs: { first: { unit: "widget", record } },
-      };
-      refuseReg({ "lf-local": d }, "invalid-declaration");
-    }
 
     const slotCases: ReadonlyArray<readonly [string, string, string, string | null]> = [
       ["lf-draft", "edit", "body", null],
@@ -247,7 +226,7 @@ describe("records/recorded-state declarations", () => {
     const nestedReg = composeBase({ "lf-board": boardDecl, "lf-column": colDecl }, [
       "widgets/lf-column.js",
     ]);
-    const [advice] = declarationWarnings(
+    const [advice] = declarationFindings(
       { "lf-board": nestedReg["lf-board"] },
       nestedReg,
       "test",
@@ -356,11 +335,19 @@ describe("records/recorded-state admission & composition", () => {
       '<main><lf-local id="local" value="next">Local</lf-local></main>',
       composeBase({ "lf-local": scalarDecl }, ["page/widgets/lf-local.js"]),
     );
-    assert.isTrue(
-      Result.isSuccess(admit(scalarView, act("local", "first", { value: "next" }))),
-    );
-    for (const bad of ["forbidden", "other", 1]) {
-      refuseEvent(admit(scalarView, act("local", "first", { value: bad })));
+    // A null clears the attribute, whatever its schema takes.
+    for (const value of ["next", null]) {
+      assert.isTrue(
+        Result.isSuccess(admit(scalarView, act("local", "first", { value }))),
+      );
+    }
+    for (const bad of [
+      { value: "forbidden" },
+      { value: "other" },
+      { value: 1 },
+      { value: null, words: ["later"] },
+    ]) {
+      refuseEvent(admit(scalarView, act("local", "first", bad)));
     }
   });
 
@@ -877,5 +864,10 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
       state: ["leave"],
       inForce: ["leave"],
     });
+    // A clear stands whichever values a revision offers.
+    const cleared = Result.getOrThrow(
+      admit(view, act("checkout", "first", { value: null }, { revision: 3 }), log),
+    );
+    assert.deepStrictEqual(stands(4, [...log, cleared]).state, [null]);
   });
 });

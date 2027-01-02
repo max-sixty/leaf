@@ -24,7 +24,13 @@ import type { ChildProcessSpawner } from "effect/process";
 import MarkdownIt from "markdown-it";
 import { readGit } from "../platform/detached";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
-import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  formatLocalIsoFromMs,
+  formatQuoted,
+  toStructuredFinding,
+} from "../platform/refusals";
 import { tsToJsName } from "../platform/ts-names";
 import { readEnv, shellQuote } from "../platform/util";
 import {
@@ -47,6 +53,7 @@ import {
   protocolOrder,
   MODULES,
   type PageRegistry,
+  declarationFindings,
   parseRegistryDeclarations,
   type RegistryFinding,
   registryFinding,
@@ -1224,6 +1231,27 @@ export const parsePackageDeclarations = (
 };
 
 /**
+ * What the declarations of each of `packages` that Leaf doesn't ship say with no effect
+ * in `registry`. It is advice, whatever the package's own check refuses, since a page's
+ * author may have no way to change a package they selected.
+ */
+export const packageAdvice = Effect.fn("layer.packageAdvice")(function* (
+  packages: ReadonlyArray<PackageSnapshot>,
+  registry: RegistryObject,
+) {
+  const found: Array<StructuredFinding> = [];
+  for (const pkg of packages) {
+    if (yield* isShippedPackage(pkg.root)) continue;
+    const path = `${pkg.root}/registry.json`;
+    const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
+    if (Result.isFailure(declared)) continue;
+    for (const finding of declarationFindings(declared.success, registry, path))
+      found.push(toStructuredFinding({ ...finding, severity: "warning" }));
+  }
+  return found;
+});
+
+/**
  * Shared composition boundary over resolved `PackageSnapshot`s plus raw authored
  * page declarations and widget paths (zero filesystem I/O, no candidate-only
  * `unnamed-module` check), reusable by both live candidate reads and stored-
@@ -1385,7 +1413,7 @@ export const PageReferenceResult = Schema.StructWithRest(
 export type PageReferenceResult = typeof PageReferenceResult.Type;
 
 /**
- * The candidate vocabulary (without internal `$events` and `$keys` sections)
+ * The candidate vocabulary (without the sections only Leaf reads, such as `$events`)
  * with the layer's shared package instructions under `$instructions`
  * (audience -> package -> Markdown in layer precedence order), resolved from
  * one snapshot, plus unselected optional packages under `$available-packages`.
@@ -1402,7 +1430,15 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const candidate = yield* requirePageCandidate(pageDir);
-  const { $events: _events, $keys: _keys, ...rest } = candidate.registry;
+  const {
+    $events: _events,
+    $keys: _keys,
+    $states: _states,
+    $passages: _passages,
+    $names: _names,
+    $authored: _authored,
+    ...rest
+  } = candidate.registry;
   const selected = candidate.registry.$layer.packages;
   const available = (yield* optionalPackages()).filter(
     ({ name }) => !selected.includes(name),

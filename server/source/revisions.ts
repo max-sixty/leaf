@@ -18,6 +18,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { shellJoin } from "../platform/util";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
@@ -88,11 +89,7 @@ const textEncoder = new TextEncoder();
 const StoredManifestSchema = Schema.fromJsonString(
   Schema.Struct({
     html: Schema.String,
-    layer: Schema.optionalKey(
-      Schema.Struct({
-        packages: Schema.optionalKey(Schema.Array(Schema.String)),
-      }),
-    ),
+    layer: Schema.Struct({ packages: Schema.Array(Schema.String) }),
     resources: Schema.Record(Schema.String, Schema.String),
   }),
 );
@@ -107,7 +104,6 @@ export interface RevisionArtifact {
   readonly html: Uint8Array;
   readonly resources: ReadonlyMap<string, CapturedResource>;
   readonly packages: ReadonlyArray<string>;
-  readonly hasLayerPackages: boolean;
   readonly manifestBytes: Uint8Array;
   readonly digest: string;
 }
@@ -173,7 +169,7 @@ export const requireRevision = Effect.fn("revisions.requireRevision")(function* 
   return yield* new RefusedError({
     reason:
       `${pageDir} has no live revision yet: its index.html is missing or has an error, ` +
-      `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
+      `which \`${shellJoin("leaf", "page", "state", pageDir)}\` prints as \`source.error\``,
   });
 });
 
@@ -318,16 +314,16 @@ export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
       `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
-      `\`leaf page init ${pageDir}\` and write the page there, ` +
+      `\`${shellJoin("leaf", "page", "init", pageDir)}\` and write the page there, ` +
       draftsStep +
-      `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
+      `run \`${shellJoin("leaf", "server", "start", pageDir, "--port", "PORT")}\`, with the port in the old ` +
       "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
   }
   return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +
-      `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
+      `\`${shellJoin("leaf", "page", "events", pageDir)}\` still prints its log. ${repair}`,
   });
 });
 
@@ -698,7 +694,6 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       html: document.data,
       resources,
       packages,
-      hasLayerPackages: true,
       manifestBytes: manifest,
       digest: sha256Digest(manifest),
     };
@@ -724,7 +719,7 @@ const DRAWN_TYPES = [
  */
 export const reloadDigest = (
   document: SourceDocument,
-  artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
+  artifact: Pick<RevisionArtifact, "packages" | "resources">,
 ): string => {
   const scripted = [...document.inlineScripts, ...document.externalScripts].some(
     ({ attrs }) => isExecutableScript(attrs),
@@ -767,7 +762,7 @@ export const reloadDigest = (
     }));
   return sha256Digest(
     canonicalJsonBytes({
-      packages: artifact.hasLayerPackages ? artifact.packages : null,
+      packages: artifact.packages,
       annotations: annotationMode(document),
       page_declarations: artifact.resources.get(PAGE_DECLARATIONS)?.digest ?? null,
       modules,
@@ -1055,7 +1050,7 @@ export const storedDocument = Effect.fn("revisions.storedDocument")(function* (
   return {
     document: html,
     packages: JSON.stringify([
-      layer?.packages,
+      layer.packages,
       resources[PAGE_DECLARATIONS],
       Object.keys(resources).filter((path) => PAGE_WIDGET_LOGICAL_RE.test(path)),
     ]),
@@ -1114,8 +1109,7 @@ const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   return {
     html,
     resources,
-    packages: manifestRecord.layer?.packages ?? [],
-    hasLayerPackages: manifestRecord.layer?.packages !== undefined,
+    packages: manifestRecord.layer.packages,
     manifestBytes,
     digest: sha256Digest(manifestBytes),
   };
@@ -1328,7 +1322,7 @@ export class RevisionCache extends Context.Service<
         ]) =>
           Effect.map(
             readStoredManifest(pageDir, activationName),
-            ({ manifestRecord }) => manifestRecord.layer?.packages ?? [],
+            ({ manifestRecord }) => manifestRecord.layer.packages,
           ),
         {
           capacity: 256,

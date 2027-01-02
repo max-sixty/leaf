@@ -104,9 +104,10 @@ Questions holds everything waiting on the user: every decision your work leaves 
 whether or not your next step depends on it, every option presented for their judgment,
 and every answer, permission, review, or manual step you need. Standing picks are not
 waiting on them, so explaining alternatives or noting they can switch asks nothing, and
-neither do informational notes or chat logistics such as how to open the page on a phone.
-Register every item as a widget question or `--question` thread—prose headings, chat, and
-status lines never appear in Questions—and keep it until decided or withdrawn.
+neither do offers they can take up at any time, informational notes or chat logistics
+such as how to open the page on a phone. Register every item as a widget question or
+`--question` thread—prose headings, chat, and status lines never appear in Questions—and
+keep it until decided or withdrawn.
 
 Leaf tracks your work in **Tasks** and puts no Done button on Questions: the user answers
 via the widget or thread, and you clear questions answered elsewhere.

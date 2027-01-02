@@ -241,14 +241,15 @@ triggers (`references/authoring-revisions.md`, "Honor user state").
 
 Keep the page and its threads current as work moves on. Reread the whole page and bring
 all of it up to date for where the work stands now rather than patching old sentences:
-open work and open questions fill the column, and finished work they have read shrinks to
-its outcome (`references/authoring-revisions.md`, "Keep the current page current"). Work the user
+open work and open questions fill the column, each matter told in one place, and
+finished work they have read shrinks to its outcome
+(`references/authoring-revisions.md`, "Keep the current page current"). Work the user
 agreed to opens on that agreement: each decision in a line, theirs and any of yours they
 might have made differently, with their reason where they went against your advice. When
 something turns out different from it, say there what was agreed, what is true instead,
-what you changed, and what still stands. In open threads, post outcomes when promised work
-lands, and edit messages that were wrong when written (`leaf thread edit`) instead of
-appending corrections unless the user has already answered (`references/threads.md`,
+what you changed, and what still stands. In open threads, post outcomes when promised
+work lands, and edit messages that were wrong when written (`leaf thread edit`) instead
+of appending corrections unless the user has already answered (`references/threads.md`,
 "Keeping a thread current").
 
 ## Stay responsive

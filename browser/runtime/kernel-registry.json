@@ -721,7 +721,7 @@
       "status": [
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "This answers a page question and opens a task on you. Run `leaf task status <page> <event-id> running --text \"<work>\"` before unblocked work, and always end with `leaf task status <page> <event-id> done`. The user is looking where they pressed and may still switch picks. Before your turn ends, put what you found or changed, what stays open, whether switching replaces or adds to it, and any next question right under the widget, or after a form's last button, never above it and without echoing their pick. Leave the question they just answered, its options, and its evidence in place until they finish or move on. Update its heading to the outcome once finished work lands, keep failed or partial work reading open, and restore the question heading if they switch."
+          "text": "This answers a page question and opens a task on you. Run `leaf task status <page> <event-id> running --text \"<work>\"` before unblocked work, and, unless the revision invalidates this answer, end with `leaf task status <page> <event-id> done`. The user is looking where they pressed and may still switch picks. Before your turn ends, put what you found or changed, what stays open, whether switching replaces or adds to it, and any next question right under the widget, or after a form's last button, never above it and without echoing their pick. Leave the question they just answered, its options, and its evidence in place until they finish or move on. Update its heading to the outcome once finished work lands. If they corrected a fact you stated, give the main result before and after in that heading. Keep failed or partial work reading open, and restore the question heading if they switch."
         },
         {
           "when": { "not": { "required": ["command"] } },
@@ -734,6 +734,14 @@
         {
           "when": { "required": ["on_hold"] },
           "text": "If this input supplies or ends what an `on_hold` task waits on (`detail`), resume it with `leaf task status <page> <id> running --text \"<work>\"` and finish with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave unrelated tasks on hold."
+        },
+        {
+          "when": {
+            "properties": { "detail": { "required": ["words"] } },
+            "required": ["detail"],
+            "not": { "required": ["command"] }
+          },
+          "text": "If their words leave this question open, answer any query below it and mark the widget `invalidated` to put it back in Questions without asking elsewhere."
         }
       ]
     },

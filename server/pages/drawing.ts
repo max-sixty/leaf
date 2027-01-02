@@ -140,7 +140,7 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
     canonicalDir,
     document,
     (latestRevision(events) ?? 0) + 1,
-    { url: "/", artifact, log: [] },
+    { artifact, log: [] },
   );
   const { pageCode } = yield* runInProcessBrowserCheck(canonicalDir, snapshot, {
     render: false,
@@ -167,12 +167,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   const events = yield* readEvents(canonicalDir);
   const { reading } = yield* loadRevision(canonicalDir, revision, events);
-  const snapshot = yield* capturePageSnapshot(
-    canonicalDir,
-    reading.document,
-    revision,
-    { url: "/" },
-  );
+  const snapshot = yield* capturePageSnapshot(canonicalDir, reading.document, revision);
   const visuals = yield* Effect.scoped(
     Effect.gen(function* () {
       const preview = yield* startPageServer({

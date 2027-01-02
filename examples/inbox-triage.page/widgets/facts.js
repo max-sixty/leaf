@@ -218,9 +218,11 @@ export function read({ attrs, children, state }, seen, questions) {
           ? "done"
           : when.day === "never"
             ? "nothing"
-            : !todo && writing && reply?.head.kind
-              ? "ready"
-              : "needs";
+            : mail.attrs["data-due"]?.slice(0, 10) <= today
+              ? "due"
+              : !todo && writing && reply?.head.kind
+                ? "ready"
+                : "needs";
     return {
       ...mail,
       newest,
@@ -282,6 +284,7 @@ export function read({ attrs, children, state }, seen, questions) {
     mails: every,
     changes,
     groups: {
+      due: grouped("due", "due"),
       ready: grouped("ready", "due"),
       needs: grouped("needs", "first"),
       back: grouped("back", "back"),

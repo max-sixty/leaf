@@ -99,6 +99,21 @@ const go = (target) => {
 const focus = command("focus", { at: Schema.String }, (root, { at }) =>
   go(root.querySelector(at)),
 );
+const onPhone = () => matchMedia("(width < 52rem)").matches;
+/** Where a phone's list stood when an email was opened from it, and what was opened since. */
+const listLeft = new WeakMap();
+const leaveList = ({ currentTarget: root }) => {
+  if (!root.hasAttribute("data-reading")) listLeft.set(root, { top: scrollY });
+};
+/** Back to the list: on a phone where they left it, and at the row of the email open now
+ *  where they went on to others. */
+const list = command("list", { mail: Id }, (root, { mail }) => {
+  const row = root.querySelector(rowOf(mail));
+  const left = listLeft.get(root);
+  if (!onPhone() || left?.mails?.size !== 1) return go(row);
+  Focus.to(row, "move");
+  scrollTo({ top: left.top, behavior: "instant" });
+});
 /** Shows an email the person or a link went to, and its row in the list. */
 const show = command(
   "show",
@@ -109,8 +124,9 @@ const show = command(
     if (panel && how !== "reveal") yield* views.show(panel);
     const row = root.querySelector(rowOf(mail));
     // On a phone the page scrolls as one, and an email opens at its top.
-    if (how !== "reveal" && matchMedia("(width < 52rem)").matches)
-      scrollTo({ top: 0, behavior: "instant" });
+    if (how !== "reveal" && onPhone()) scrollTo({ top: 0, behavior: "instant" });
+    const left = listLeft.get(root);
+    if (left) left.mails = new Set(left.mails).add(mail);
     if (how === "step") go(row);
     else if (row?.checkVisibility()) scrollIntoView(row, { block: "nearest" });
   },
@@ -177,6 +193,8 @@ const atKey = (event) => {
 };
 const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
   const views = viewsOf(root);
+  for (const press of ["pointerdown", "keydown"])
+    root.addEventListener(press, leaveList, { capture: true });
   root.addEventListener("click", typeAtClick);
   root.addEventListener("keydown", atKey, { capture: true });
   return Stream.concat(
@@ -191,6 +209,7 @@ const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
 
 const KINDS = { reply: "Reply", all: "Reply all", forward: "Forward" };
 const GROUPS = {
+  due: "Due today",
   ready: "Ready to send",
   needs: "Needs you",
   back: "Later",
@@ -248,8 +267,8 @@ const Triage = Html.component({
     checking: Schema.Boolean,
     /** What is being typed in a reply's To, Cc or Subject. */
     typed: Schema.NullOr(Schema.Struct({ name: Schema.String, text: Schema.String })),
-    /** What was sent, archived, put off and discarded, which Undo takes back in turn. */
-    did: Schema.Array(
+    /** What was last sent, archived, put off or discarded, which Undo takes back. */
+    last: Schema.NullOr(
       Schema.Struct({ verb: Schema.String, units: Schema.Array(Schema.String) }),
     ),
   }),
@@ -266,7 +285,7 @@ const Triage = Html.component({
     reading: false,
     checking: false,
     typed: null,
-    did: [],
+    last: null,
   }),
   update: (() => {
     const now = ($) => looked($.props, $.model, $.reads);
@@ -313,7 +332,6 @@ const Triage = Html.component({
       const page = now($);
       return live($.props) && page.open ? act($, page, message) : $.model;
     };
-    const doing = ($, verb, units) => [...$.model.did, { verb, units }];
     // After an email is sent, archived or put off, the next one down stands open.
     const after = ($, { open, listed }, verb, unit, ...done) => {
       const left = listed.filter(
@@ -324,7 +342,7 @@ const Triage = Html.component({
         left.find((mail) => listed.indexOf(mail) > at) ?? left.at(-1) ?? open;
       return $.evolve({
         open: next.id,
-        did: doing($, verb, [unit]),
+        last: { verb, units: [unit] },
         typed: null,
       }).run(...done, show({ mail: next.id, how: "step" }));
     };
@@ -345,7 +363,10 @@ const Triage = Html.component({
         const next = listed[listed.indexOf(open) + by];
         return next ? turn($, next.id, "step") : $.model;
       },
-      Left: ($) => $.evolve({ reading: false, checking: false }).run(back($)),
+      Left: ($) =>
+        $.evolve({ reading: false, checking: false }).run(
+          list({ mail: now($).open?.id ?? null }),
+        ),
       PickedDay: ($, { day }) =>
         $.evolve({
           day: day === $.model.day ? null : day,
@@ -377,8 +398,8 @@ const Triage = Html.component({
         };
         const same =
           open.head.kind === kind && (!on || (open.head.on || open.newest.id) === on);
-        const did = kind ? $.model.did : doing($, "reply", [open.id]);
-        return $.evolve({ did }).run(
+        const last = kind ? $.model.last : { verb: "reply", units: [open.id] };
+        return $.evolve({ last }).run(
           ...(same ? [] : [address(open, head)]),
           kind === "forward"
             ? focus({ at: `#${open.id} [name="to"]` })
@@ -420,18 +441,12 @@ const Triage = Html.component({
         const nothing = now($).groups.nothing.filter(({ writing }) => !writing);
         if (!live($.props) || !nothing.length) return $.model;
         return $.evolve({
-          did: doing(
-            $,
-            "archive",
-            nothing.map(({ id }) => id),
-          ),
+          last: { verb: "archive", units: nothing.map(({ id }) => id) },
         }).run(...nothing.map((mail) => file("archive", mail)));
       },
       Undone: ($, { verb, units }) =>
         $.evolve({
-          did: $.model.did.filter(
-            (each) => each.verb !== verb || each.units[0] !== units[0],
-          ),
+          last: null,
           open: units.length === 1 ? units[0].split(".")[0] : $.model.open,
         }).run(...units.map((unit) => UndoAction.make({ verb, unit }))),
       // The press that accepts the changes first shows them.
@@ -491,7 +506,14 @@ const Triage = Html.component({
         .children(
           [
             ...before,
-            ...days.map((day) => [day, `${weekday(day)}, ${farDay(day)}`]),
+            // With what lasts all that day, such as time off.
+            ...days.map((day) => [
+              day,
+              [
+                `${weekday(day)}, ${farDay(day)}`,
+                ...page.on(day).events.flatMap(({ on, what }) => (on[10] ? [] : what)),
+              ].join(" · "),
+            ]),
           ].map(([to, says]) =>
             h.option
               .key(to)
@@ -709,7 +731,7 @@ const Triage = Html.component({
             ),
           ),
         ];
-    const last = model.did.at(-1);
+    const { last } = model;
     const undo = (verb, units) =>
       button("word", "Undo", Msg.Undone({ verb, units }), "undo");
     /** What was done last, and to which email. */

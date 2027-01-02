@@ -24,6 +24,7 @@ import type { EventRecord } from "../records/events";
 import type { PageFinder } from "../serving/context";
 import { type PageServerHandle, startPageServer } from "../serving/page-server";
 import type { ServedFoundPage } from "../serving/served-state";
+import { PageServices } from "../serving/service-record";
 import { htmlTitle } from "../source/html";
 import { pagePassages } from "../source/passages";
 import type { ComposedRegistry } from "../source/registry";
@@ -273,6 +274,7 @@ export const makeFinder = Effect.fn("find.makeFinder")(function* (
   >();
   const fs = yield* FileSystem.FileSystem;
   const { join } = yield* Path.Path;
+  const { isPreview } = yield* PageServices;
   let index: ReturnType<typeof makeIndex> | undefined;
   let opened:
     | {
@@ -293,7 +295,7 @@ export const makeFinder = Effect.fn("find.makeFinder")(function* (
       yield* knownPages(),
       (page) =>
         Effect.gen(function* () {
-          if (page === ownDir) return;
+          if (page === ownDir || (yield* isPreview(page))) return;
           const log = join(page, EVENTS_FILE);
           const { mtime, size } = yield* fs.stat(log);
           const stamp = `${mtime._tag === "Some" ? mtime.value.getTime() : ""}:${size}`;

@@ -207,7 +207,11 @@ export interface ThreadService {
     pageDir: string,
     message: string,
     text: string | undefined,
-    options?: { readonly title?: string | undefined },
+    options?: {
+      readonly title?: string | undefined;
+      /** The record whose words `text` rewrites, refused once another has replaced them. */
+      readonly base?: string | undefined;
+    },
   ) => Effect.Effect<ReadonlyArray<EventRecord>, ThreadError>;
   readonly cmdSummarize: (
     pageDir: string,
@@ -1098,6 +1102,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ...(identity ?? {}),
                 message,
                 text,
+                ...(options?.base !== undefined ? { base: options.base } : {}),
                 ...(active !== null && drawnMarkup(text) !== ""
                   ? { revision: active.revision }
                   : {}),

@@ -64,15 +64,7 @@ export const COLLAPSE_RE = new RegExp(
     .replace(/[\\\]^/-]/g, "\\$&")}]+`,
   "g",
 );
-const UNQUOTABLE: ReadonlySet<string> = new Set([
-  "script",
-  "style",
-  "head",
-  "textarea",
-  "noscript",
-  "rt",
-  "rp",
-]);
+const SILENT: ReadonlySet<string> = new Set(SPEC.silent);
 
 // A block shorter than a short sentence, such as a heading, a label or a table
 // cell holding a value, is scanned rather than read, so its words count apart.
@@ -408,7 +400,7 @@ export const pagePassages = (
     const silenced =
       Boolean(parent?.silenced) ||
       retiredBy !== undefined ||
-      UNQUOTABLE.has(tag) ||
+      SILENT.has(tag) ||
       (attrs.class ?? "").split(/\s+/).includes("lf-ui");
     if (parent !== undefined && !silenced && parentId !== undefined) {
       bearing.add(parentId);
@@ -555,6 +547,7 @@ const MARKUP = {
       );
     return "content" in node ? node.content : [];
   },
+  silent: SILENT,
 };
 
 /** Author-facing element name, matching `addressableName` in
@@ -670,7 +663,7 @@ export const countPageWords = (document: SourceDocument, registry: PageRegistryM
         prose: BLOCKS.has(tag) || Boolean(parent?.prose),
         silenced:
           Boolean(parent?.silenced) ||
-          UNQUOTABLE.has(tag) ||
+          SILENT.has(tag) ||
           (attrs.class ?? "").split(/\s+/).includes("lf-ui"),
         withheld:
           (Boolean(parent?.withheld) && !member) ||

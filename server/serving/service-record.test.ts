@@ -356,7 +356,7 @@ describe("serving/service-record", () => {
         const office = "10.1.1.9 50000 10.1.1.5 22";
         const tailnet = "100.101.1.1 50000 100.90.1.5 22";
         const home = "203.0.113.7 50000 10.1.1.5 22";
-        for (const [ssh, container, service, userUrl, localUrl, tunnel] of [
+        for (const [ssh, container, service, userUrl, localUrl, tunnel, terminal] of [
           // At this machine, and by a name the user stated, the address opens as it is.
           [undefined, false, loopback, near, near, null],
           [home, false, stated, "http://devbox.ts.net:4000", near, null],
@@ -399,6 +399,9 @@ describe("serving/service-record", () => {
           ],
           // A container's loopback opens only inside it.
           [undefined, true, loopback, near, near, "contained"],
+          // VS Code forwards a loopback port to the user's computer itself.
+          [home, false, loopback, near, near, null, "vscode"],
+          [undefined, true, loopback, near, near, null, "vscode"],
         ] as const) {
           const links = yield* PageServices.use((svc) =>
             svc.pageLinks(pageUrl(dir, service.host, 4000, "key"), {
@@ -407,7 +410,10 @@ describe("serving/service-record", () => {
             }),
           ).pipe(
             Effect.provide(
-              makeLayer({ XDG_STATE_HOME: dir, SSH_CONNECTION: ssh }, container),
+              makeLayer(
+                { XDG_STATE_HOME: dir, SSH_CONNECTION: ssh, TERM_PROGRAM: terminal },
+                container,
+              ),
             ),
           );
           assert.strictEqual(new URL(links.userUrl).origin, userUrl);

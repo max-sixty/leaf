@@ -1357,7 +1357,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "user-place.js": 1,
           "interaction-log.js": 1,
           "block-controls.js": 1,
-          "controls.js": 1,
+          "controls.js": 2,
           "field-keys.js": 2,
           "command-reference.js": 1,
           "panel-view.js": 1,
@@ -1365,7 +1365,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "launch-box.js": 1,
           "lf-file-tree.js": 1,
           "lf-playground.js": 1,
-          "shot-component.js": 1,
         });
       }).pipe(Effect.provide(BunServices.layer)),
   );

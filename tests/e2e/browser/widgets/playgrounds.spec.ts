@@ -4810,7 +4810,8 @@ test("on a phone, words after the button stay in view with it", async ({
 
 const PICTURES = ".lf-playground-picture";
 
-/** A setting whose options carry words, and the script and markup that draw it. */
+/** A setting whose options carry words, one of them recommended, and the script and markup
+ *  that draw it. */
 const lookPage = (preview: string, script = "", head = "") =>
   leafPage(
     "Look",
@@ -4819,7 +4820,7 @@ const lookPage = (preview: string, script = "", head = "") =>
 <fieldset><legend>Tone</legend>${["calm", "loud", "plain"]
       .map(
         (tone, at) =>
-          `<label id="${tone}"><input type="radio" name="tone" value="${tone}" ${at ? "" : "checked"}>${tone} <small>${tone} means this</small></label>`,
+          `<label id="${tone}"><input type="radio" name="tone" value="${tone}" ${at ? "" : "checked"}>${tone === "loud" ? '<span class="lf-recommended">loud</span>' : tone} <small>${tone} means this</small></label>`,
       )
       .join("")}</fieldset>
 <label>Size <input type="range" name="size" min="10" max="40" value="20"></label>

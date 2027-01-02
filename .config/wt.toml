@@ -64,6 +64,6 @@ setup = "dev/leaf-dev setup"
 # every file here would repeat in each one what the gate does before the change lands: a
 # pull request's CI, or `checks` above.
 lint = '''
-{ git diff -z --name-only --diff-filter=d --merge-base origin/main; git ls-files -z --others --exclude-standard; } |
+wt step diff origin/main -- -z --name-only --diff-filter=d |
   xargs -0 uv run pre-commit run --hook-stage manual --files
 '''

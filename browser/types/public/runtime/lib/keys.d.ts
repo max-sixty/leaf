@@ -19,7 +19,8 @@ export declare const rowWalkKeys: <Msg>(id: string, noun: string, message: (bind
  *  longer number has none, as 10 on a scale of 0 to 10. Where no answer is named by a
  *  digit, as in 10, 25, 50, a number counts as words. One named in words has the digit
  *  among its `keys`, or else the next after the highest above it, or, where an answer
- *  below has that one or a lower, the next after the highest of all. */
+ *  below has that one or a lower, the next after the highest of all. A number reads the
+ *  same in the digits of any script. */
 export declare const answerDigits: (answers: readonly {
     readonly title: string;
     readonly keys?: readonly string[];

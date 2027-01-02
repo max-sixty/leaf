@@ -28,10 +28,8 @@ import { readLeaseRecord } from "./leases";
 const bridged = Effect.fn("test.bridged")(function* (state: {
   readonly XDG_STATE_HOME: string;
 }) {
-  const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const leafHome = `${state.XDG_STATE_HOME}/leaf`;
-  yield* fs.makeDirectory(leafHome, { recursive: true });
   const leaf = yield* launcher();
   const session = {
     ...state,
@@ -40,15 +38,19 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     HTTP_PROXY: undefined,
     http_proxy: undefined,
   };
-  const started = yield* runScrubbed(leaf, ["hook", "--harness", "claude-code"], {
-    env: session,
-    stdin: JSON.stringify({
-      hook_event_name: "PreToolUse",
-      session_id: "bridged",
-      tool_name: "Bash",
-      tool_input: { command: "leaf page claim page" },
-    }),
-  });
+  const started = yield* runScrubbed(
+    leaf,
+    ["hook", "--harness", "claude-code", "--before-leaf"],
+    {
+      env: session,
+      stdin: JSON.stringify({
+        hook_event_name: "PreToolUse",
+        session_id: "bridged",
+        tool_name: "Bash",
+        tool_input: { command: "leaf page claim page" },
+      }),
+    },
+  );
   assert.strictEqual(started.exitCode, 0, started.stderr);
   const bridge = yield* readLeaseRecord(`${leafHome}/bridge/claude-code.lease`);
   yield* Effect.addFinalizer(() =>
@@ -92,6 +94,37 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
           assert.strictEqual(holder?.claim.id, "bridged");
         }),
       ),
+  );
+
+  it.live("the first sandboxed command on a machine runs", () =>
+    inDirectory(agentsLayer, (dir) =>
+      Effect.gen(function* () {
+        const { env, leaf } = yield* bridged({ XDG_STATE_HOME: `${dir}/unmade` });
+        const listed = yield* runScrubbed(leaf, ["page", "list"], { env });
+        assert.strictEqual(listed.exitCode, 0, listed.stderr);
+        assert.deepStrictEqual(JSON.parse(listed.stdout), { pages: [] });
+      }),
+    ),
+  );
+
+  it.live("a command that can't make the state home names it", () =>
+    inDirectory(agentsLayer, (dir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(`${dir}/file`, "");
+        const leaf = yield* launcher();
+        for (const SANDBOX_RUNTIME of [undefined, "1"]) {
+          const refused = yield* runScrubbed(leaf, ["page", "list"], {
+            env: { XDG_STATE_HOME: `${dir}/file`, SANDBOX_RUNTIME },
+          });
+          assert.strictEqual(refused.exitCode, 1);
+          assert.match(
+            refused.stderr,
+            /^leaf: Leaf can't make or write its folder, \S+\/file\/leaf: .+\n$/,
+          );
+        }
+      }),
+    ),
   );
 
   it.live("a bridged command keeps its stdin, streams, and exit status", () =>

@@ -23,6 +23,8 @@ test("beside an answer named by a digit, no digit picks another number, and word
     ["3 3", "3 -"],
     ["1.2.3 1.3.0 2.0.0", "1 2 3"],
     ["0.5 1.5 Other", "1 2 3"],
+    ["٢ ٤ ٨ ١٦ غير", "2 4 8 - 9"],
+    ["𝟚 ４ Other", "2 4 5"],
   ])
     assert.deepEqual(
       of(...titles.split(" ")),
@@ -40,5 +42,6 @@ test("an answer in words has the digit among its keys, unless another is named b
     answerDigits([keyed("3 out of 10", "3"), keyed("4 out of 10", "F4", "4")]),
     ["3", "4"],
   );
+  assert.deepEqual(answerDigits([keyed("اثنان", "٢"), keyed("三", "３")]), ["2", "3"]);
   assert.deepEqual(answerDigits([keyed("Three", "3"), keyed("3")]), ["1", "3"]);
 });

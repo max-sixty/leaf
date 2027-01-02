@@ -74,7 +74,8 @@ const HTML_PHRASING_TAGS: ReadonlySet<string> = new Set([
   "wbr",
 ]);
 
-export const SKIP_TAGS: ReadonlySet<string> = new Set([
+// What HTML draws no words of.
+const SKIP_TAGS: ReadonlySet<string> = new Set([
   "template",
   "script",
   "style",

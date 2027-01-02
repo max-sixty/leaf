@@ -352,7 +352,7 @@ const EXISTING_LABELS = {
   beckon: "leans twice",
 };
 
-export const FULL_ONLY_MOMENTS = new Set([
+const FULL_ONLY_MOMENTS = new Set([
   "delivered",
   "awaiting-user",
   "draft-kept",
@@ -437,9 +437,15 @@ export function playGesture(
 
   const { articulation, personality, coverage, glimmer } = config;
   const wholeTarget = getPart(svg, "whole");
+  const movesAsToday = articulation === "whole" || personality === "existing";
 
   if (coverage !== "full" && FULL_ONLY_MOMENTS.has(moment)) {
-    return { animations, duration: 0, label: "doesn’t move", loop: false };
+    return {
+      animations,
+      duration: 0,
+      label: movesAsToday ? "doesn’t move" : "moves in “Every moment”",
+      loop: false,
+    };
   }
 
   const effectiveMoment = (() => {
@@ -464,7 +470,7 @@ export function playGesture(
     };
   }
 
-  if (articulation === "whole" || personality === "existing") {
+  if (movesAsToday) {
     const key = EXISTING_MAP[moment];
     if (!key) return { animations, duration: 0, label: "doesn’t move", loop: false };
     const def = EXISTING_MOTIONS[key];

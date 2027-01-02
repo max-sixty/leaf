@@ -6,8 +6,10 @@ declarations, widget components, where a widget keeps its state, coordination, a
 keyboard commands.
 
 **What a verb records.** `record: { attr: "choice" }` keeps one value in an attribute,
-and `record: { kind: "attribute", attr }` a list of the members that carry it. Words and
-a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
+and `record: { kind: "attribute", attr }` a list of the members that carry it. To take
+back a value kept in an attribute, such as a tick or a note, record `{ value: null }`.
+Words and a member's place have kinds of their own (`$verbs`). A `detail` schema holds
+the rest, including what a press that takes one back records, such as `done: false`.
 `h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
 `units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
@@ -23,10 +25,10 @@ fails (`$verbs`). Use it for what code can do without you, and have the script s
 result, such as with `leaf data set`. Leaf saves any other press and gives you the last
 with your next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
-presses. To clear one, record `{ value: null }`, also before a pick after Done. Where the
-verb has an `attribute` record, another page, such as Fleet, can offer each member by its
-name, and a press there records it without running your code. An element whose answer can
-be several takes `multiple`, which stops that.
+presses. Any answer clears with `{ value: null }`, also before a pick after Done. Where
+the verb has an `attribute` record, another page, such as Fleet, can offer each member by
+its name, and a press there records it without running your code. An element whose answer
+can be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked

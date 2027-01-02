@@ -24,7 +24,7 @@ import {
   threadStateAtom,
   type ThreadState,
 } from "../records/thread/state.js";
-import { threadStep, threadTurn } from "../records/thread/workflow.js";
+import { threadAtWork, threadTurn } from "../records/thread/workflow.js";
 import type { StopMark } from "../records/walk-pips.js";
 import type { Stop, Walk } from "../records/walks.js";
 import { isNews } from "../shared/thread-readings.js";
@@ -41,7 +41,7 @@ type ThreadStop = Stop &
 const DRAFT_MARK: StopMark = Object.freeze({
   mark: "draft",
   unread: false,
-  step: null,
+  working: false,
 });
 
 const draftStop = (key: string, place: Element | null): ThreadStop => ({
@@ -90,7 +90,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
                     ? "user"
                     : "thread",
                 unread: isNews(thread),
-                step: threadStep(thread),
+                working: threadAtWork(thread),
               },
               name: () => threadName(thread),
             };

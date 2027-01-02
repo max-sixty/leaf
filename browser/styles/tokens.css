@@ -62,7 +62,7 @@
   inherits: true;
   initial-value: 200ms;
 }
-/* One breath of the halo on a thread, task or page the agent works on (controls.css). */
+/* One pulse of the halo on a thread, task or page the agent works on (controls.css). */
 @property --lf-motion-halo {
   syntax: "<time>";
   inherits: true;

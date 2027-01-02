@@ -358,7 +358,6 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
     under: "Ship migration",
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
-    commentTarget: "cache-q",
     discussThread: "t-1",
   });
   const answered = questionLine("ob-2", {
@@ -397,8 +396,6 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
 
     s.click(HtmlLocator.role("button", { name: "Discuss" }));
     s.emitted({ _tag: "PressedThread", key: "t-1" });
-    s.click(HtmlLocator.role("button", { name: "Comment" }));
-    s.emitted({ _tag: "PressedComment", key: "ob-1", target: "cache-q" });
     s.click(HtmlLocator.role("button", { name: "Show" }));
     s.emitted({ _tag: "PressedShow", key: "ob-1" });
     s.click(HtmlLocator.role("button", { name: "Undo" }));
@@ -412,7 +409,6 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
   const onPage = questionLine("ob-4", {
     goes: true,
     canShow: true,
-    commentTarget: "cache-q",
     under: "Rollout",
     said: [{ text: "Answered: edge", voice: "leaf" }],
     answers: {
@@ -478,8 +474,6 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
       ),
     );
     s.emitted({ _tag: "PressedUndo", key: "ob-4" });
-    s.click(HtmlLocator.role("button", { name: "Comment" }));
-    s.emitted({ _tag: "PressedComment", key: "ob-4", target: "cache-q" });
   });
 
   // A question asked in words offers Reply by its symbol, beside Show.

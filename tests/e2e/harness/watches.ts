@@ -139,9 +139,13 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (/^(chrome|web-inspector):/.test(url)) return null;
   const kind = message.type();
   if (kind === "warning" && text.startsWith(REORDERED_MICROTASKS)) return null;
-  if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
+  // A frame still loading, which the page's recorder reads too (host/recorder.ts).
+  if (
+    kind === "warning" &&
+    text.startsWith(FORCED_LAYOUT) &&
+    (inSampleOrSrcdoc(url) || text.includes("/vendor/rrweb-record.esm.js"))
+  )
     return null;
-  }
   if (kind === "warning") {
     return { code: "console-warning", at: "", values: { text, url } };
   }

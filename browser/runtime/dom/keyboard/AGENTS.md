@@ -76,8 +76,10 @@ Leaf hears a key aimed at the page's content on the document, as Effect UI does
 (`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each
 element around it, `body` among them, the page's included. Any key whose default is
 already prevented by then stays with the handler that prevented it. A key Leaf takes
-stops there, so a page's listeners on the document and the window, which stand after
-Leaf's, hear only the keys Leaf leaves.
+stops there, so a page's listeners in bubble on the document and the window, which stand
+after Leaf's, hear only the keys Leaf leaves. One in capture hears every key first, those
+typed in Leaf's fields included, and passes over a typed one only if it checks whether its
+target is editable, as Leaf's fields say they are (`annotations/composing/text-field.ts`).
 
 Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces is
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
@@ -115,6 +117,9 @@ press there is no last step, so back leaves the page.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
+- A view of the floating panel returns to the page: to the widget whose keys the user was
+  using as the view opened, while it is in view, so those keys go on
+  (`panel/panel-nav.ts`, `leavePanel`), else to where they read.
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on

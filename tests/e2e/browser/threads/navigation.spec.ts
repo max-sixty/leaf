@@ -191,7 +191,9 @@ test("back reopens the thread its departure put away across every departure rout
 
 test("back to a thread shows what its view held", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = await appendComment(served, "Where does this end?", { author: "agent" });
+  const root = await appendComment(served, "Where does this end?", {
+    author: "agent",
+  });
   await appendAgentReply(served, root, "See [the last paragraph](#p59).");
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
@@ -504,7 +506,9 @@ test("markers reopen kept replies in place and back keeps the card placement sid
     ["p10", "Paragraph 10."],
     ["p40", "Paragraph 40."],
   ] as const) {
-    await appendComment(served, `${q} note.`, { anchor: { element: el, quote: q } });
+    await appendComment(served, `${q} note.`, {
+      anchor: { element: el, quote: q },
+    });
   }
   await openPage(page, served.url);
   await resized(page, 1400, 900);
@@ -592,4 +596,73 @@ test("escape from a seated reply Send returns to its thread, and clicks survive 
   await page.keyboard.press("Enter");
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", "draft");
+});
+
+test("returning to a place taller than its room moves nothing, and shows its mark whole", async ({
+  page,
+  serve,
+}) => {
+  const words = Array.from({ length: 40 }, (_, n) => `<p>Paragraph ${n}.</p>`).join("");
+  const question = (id: string) =>
+    `<lf-group id="${id}" label="Which ${id}?"><h3>Which ${id}?</h3>${words}` +
+    `<lf-options id="${id}-choice"><lf-option id="${id}-yes">Yes</lf-option>` +
+    `<lf-option id="${id}-no">No</lf-option></lf-options></lf-group>`;
+  const served = await serve(
+    leafPage(
+      "Tall places",
+      `<h1>Tall places</h1>${words}${question("flow")}${words}` +
+        `<div id="box" data-scrollable="start">${words}<section id="boxed">${words}</section>` +
+        `${question("held")}${words}</div>${words}`,
+    ),
+  );
+  const places = ["flow", "boxed", "held"];
+  for (const place of places)
+    await appendComment(served, `About ${place}.`, {
+      anchor: { element: place },
+    });
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+
+  // Each offset the page or the box scrolls to after a key, until both are still.
+  await page.evaluate(() => {
+    const win = window as unknown as { scrolled: string[] };
+    const heard = ({ target }: Event) => {
+      if (target === document) win.scrolled.push(`page ${scrollY}`);
+      else if (target instanceof Element && target.id === "box")
+        win.scrolled.push(`box ${target.scrollTop}`);
+    };
+    document.addEventListener("scroll", heard, { capture: true });
+  });
+  const press = async (key: string, shown: () => Promise<void>) => {
+    await page.evaluate(() => {
+      (window as unknown as { scrolled: string[] }).scrolled = [];
+    });
+    await page.keyboard.press(key);
+    await shown();
+    await scrollSettled(page);
+    await scrollSettled(page, "#box");
+    return page.evaluate(() => (window as unknown as { scrolled: string[] }).scrolled);
+  };
+  for (const place of places) {
+    const mark = page.locator(`#${place}[data-lf-mark~="here"]`);
+    const opened = async () => {
+      await expect(mark).toHaveCount(1);
+      await cardAtRest(page);
+    };
+    const closed = () => expect(mark).toHaveCount(0);
+    expect(await press("t", opened), `to ${place}`).not.toEqual([]);
+    const room = await mark.evaluate((el) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(el);
+      const over = el.closest("#box")?.getBoundingClientRect().top ?? 0;
+      return (
+        el.getBoundingClientRect().top -
+        over -
+        Number.parseFloat(outlineOffset) -
+        Number.parseFloat(outlineWidth)
+      );
+    });
+    expect(room, `over ${place}'s mark`).toBeGreaterThanOrEqual(0);
+    await press("Escape", closed);
+    expect(await press("t", opened), `again to ${place}`).toEqual([]);
+  }
 });

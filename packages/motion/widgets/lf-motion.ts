@@ -62,7 +62,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
@@ -556,7 +556,7 @@ export const Motion = Html.component({
         .children(
           withKeys(h, motionKeys(word, canPlay), () =>
             h.div
-              .attrs(offerAttributes("div", CONTROLS))
+              .attrs(controlAttributes("div", CONTROLS))
               .attr("part", "controls")
               .attr("role", "group")
               .attr("aria-label", h.props.attrs.label ?? "")
@@ -564,7 +564,7 @@ export const Motion = Html.component({
               .children(
                 // The play button wears the symbol role's face and names its action, which
                 // its state turns.
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   "lf-motion-play",
@@ -577,7 +577,9 @@ export const Motion = Html.component({
                       .on("click", MotionMessage.ClickedPlay()),
                 ),
                 h.input
-                  .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
+                  .attrs(
+                    controlAttributes("input", "lf-motion-time", { type: "range" }),
+                  )
                   .attr("part", "time")
                   .attr("type", "range")
                   .attr("form", "")
@@ -591,16 +593,16 @@ export const Motion = Html.component({
                     MotionMessage.Sought({ time: Number(value) }),
                   ),
                 h.span
-                  .attrs(offerAttributes("span", "lf-motion-clock"))
+                  .attrs(controlAttributes("span", "lf-motion-clock"))
                   .attr("part", "clock")
                   .children(model.failure ?? `${Math.round(model.time)} ms`),
                 h.label
-                  .attrs(offerAttributes("label", "lf-motion-speed"))
+                  .attrs(controlAttributes("label", "lf-motion-speed"))
                   .attr("part", "speed")
                   .children(
                     "Speed",
                     h.select
-                      .attrs(offerAttributes("select"))
+                      .attrs(controlAttributes("select"))
                       .attr("part", "speed-select")
                       .attr("form", "")
                       .value(String(model.rate))

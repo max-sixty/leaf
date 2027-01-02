@@ -13,11 +13,11 @@
  * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
  * (`captureView`), the thread view and where they were in it, which reader the margin's
  * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
- * panel's list, focus with its caret, and the values typed into authored
- * controls and their disclosures, but for a control the user has changed since the
- * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
- * it: an open popover, the comparison, the pointer's place and a resolved thread's
- * reply session (the maintainer's pick).
+ * panel's list, focus with its caret, the values typed into authored controls and their
+ * disclosures, but for a control the user has changed since the document started, and
+ * where each recording was. What the checkpoint doesn't hold, a reload loses whoever
+ * asked for it: an open popover, the comparison, the pointer's place and a resolved
+ * thread's reply session (the maintainer's pick).
  *
  * An in-place patch is no navigation, so it restores the page's place, focus by the
  * control's name (readings/control-name.js), and the selected question by id itself.
@@ -76,13 +76,14 @@ import {
   sizeObserver,
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
   fragmentShown,
   fragmentTarget,
+  revealAnchor,
   revealFragment,
   elementOf,
 } from "../readings/anchor-resolution.js";
@@ -97,6 +98,7 @@ import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
+  foldedPassage,
   hasLandmark,
   leftPlace,
   pageReadingBlock,
@@ -396,6 +398,29 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
+  // A revision can fold the passage the user points at, as a review's next round folds the
+  // one before it, or the line at the window's top. One of them opens where they are, and
+  // what they weren't reading stays folded.
+  async function restoreThroughRevision(
+    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    currentIntent: UserIntent,
+  ) {
+    const [read] = [pointed, view.page].flatMap((page) => {
+      const folded = page && foldedPassage(page);
+      return folded ? [{ page, folded }] : [];
+    });
+    if (!read) return restoreView(view, currentIntent);
+    const { page, folded } = read;
+    const reading = { ...view, page };
+    const shown = folded.words && reveal(folded.words, currentIntent);
+    restoreView(reading, currentIntent);
+    // A widget draws what opens in it, such as a tab's view, after the reveal returns.
+    if (folded.widget) await revealAnchor(folded.widget, folded.anchor, currentIntent);
+    else if (shown?.pending) await shown.ready;
+    else return;
+    if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
+  }
+
   // An arrival's view can name words the page's own script has yet to draw, as one that
   // fetches its data first does. Each change of the page's size until they stand looks
   // for them, and the reader's own input ends the wait.
@@ -684,7 +709,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const ranks =
         !found || entry.at > found.at || (entry.at === found.at && id === own);
       if ((carried || id === own || before?.has(id)) && ranks)
-        found = { ...entry, lands: carried || (node && under(box, node)) };
+        found = { ...entry, lands: carried || (node && isWithin(box, node)) };
     }
     return found?.lands ? found : null;
   }
@@ -855,7 +880,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         (region) =>
           regionScrollBehavior(region) === "bounded" &&
           region.body !== owner &&
-          under(region.body, owner) &&
+          isWithin(region.body, owner) &&
           shownRegionBounds(region),
       )
       .map((region) => region.body);
@@ -931,7 +956,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (
       (transition.phase === "after" && transition.cancelled) ||
       [...compositionChanges.keys()].some(
-        (ancestor) => ancestor !== owner && under(owner, ancestor),
+        (ancestor) => ancestor !== owner && isWithin(owner, ancestor),
       )
     ) {
       compositionChanges.delete(owner);
@@ -1128,7 +1153,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       savedViewRevision: savedView?.revision,
       newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
+      hasFragmentTarget: Boolean(fragment && !(passage && isWithin(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser
@@ -1321,7 +1346,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    restoreView,
+    restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,
     landContinuity,

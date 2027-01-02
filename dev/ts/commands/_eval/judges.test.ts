@@ -369,7 +369,7 @@ describe("eval-pages", () => {
             () =>
               runArmLeaf(REPO_ROOT, home, ["server", "stop", page]).pipe(Effect.ignore),
           );
-          served.push((yield* readPageState(REPO_ROOT, home, page)).server!.url);
+          served.push((yield* readPageState(REPO_ROOT, home, page)).server!.local_url);
         }
         const link = (to: string) => `<a id="other" href="${to}#title">Other</a>`;
         fs.writeFileSync(

@@ -294,6 +294,9 @@ Object.defineProperty(ShadowRoot.prototype, "activeElement", {
     }
   },
 });
+// happy-dom draws nothing, so nothing stands at any point, and it lacks the question.
+for (const root of [document, ShadowRoot.prototype])
+  root.elementsFromPoint ??= () => [];
 // Nor does happy-dom answer `reportError`, which every engine ships and the runtime calls where
 // one reader's failure must not stop the rest. As in a browser, it fires a cancelable
 // `error` event at the window, and the console shows an error no listener cancelled.

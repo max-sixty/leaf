@@ -95,16 +95,13 @@ const answers = {
 };
 const takes = () => readAtom(noticeReadingAtom);
 
-// How a rewrite of the message `id`, which says `said`, opened on it, ends: its view's
-// own close settles it (transcript.js, `ClosedEdit`).
+// How a rewrite of the message `id`, which says `said`, opened on it, ends.
 const ending = (id, said) => ({
   id,
   said,
   walked: false,
   land: () => {},
   saved: () => {},
-  closed: ({ discard: shouldDiscard }) =>
-    editing.closeRewrite(id, { discard: shouldDiscard }),
 });
 
 // The user rewrites the message `id` to `text` and presses Discard.
@@ -436,7 +433,6 @@ test("dual-surface RewriteOwner closes unchanged edits across surfaces and hands
         land: () => {},
         saved: () => {},
         back: () => {},
-        closed: ({ discard }) => editing.closeRewrite("m-other", { discard }),
       },
       { notice: () => {}, announce: () => {} },
     );
@@ -548,7 +544,6 @@ test("sendRewrite posts empty deletion, keeps original base over concurrent edit
     land: () => {},
     saved: () => {},
     back: () => {},
-    closed: ({ discard }) => editing.closeRewrite(id, { discard }),
   });
 
   // Mount a minimal rewrite editor DOM for enterRewrite caret assertions.

@@ -1084,6 +1084,7 @@
             <lf-event
               id="retry-race-pr-key"
               at="3"
+              end="5009"
               label="Held by the first request"
             ></lf-event>
             <lf-event
@@ -1133,9 +1134,7 @@ def charges(monkeypatch):
           because no test reads the payments table.
         </p>
         <details id="retry-test-new">
-          <summary>
-            A test that fails on the pull request and passes on both fixes
-          </summary>
+          <summary>A test the pull request fails and both fixes pass</summary>
           <lf-code id="retry-test-new-code">
             <pre><code class="language-python">import httpx
 import pytest

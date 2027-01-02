@@ -87,7 +87,8 @@
    send (`keptLine`). News at the thread's end waits behind the thread's notice while it
    would move what the user has in hand, and shows once they let go (`endNewsMoves`;
    records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
-   in, unless the line kept is that box's own. Held by its foot, the card also keeps
+   in, unless the line kept is that box's own. Over words selected in the thread the
+   card keeps its height, so news goes on below them, behind New reply. Held by its foot, the card also keeps
    still what they read above it, except on a question they have answered there, where
    they wait for the reply. Otherwise news shows at once. A pointer resting on
    Resolve or a message's control has nothing in hand, so that news may carry the
@@ -218,6 +219,7 @@ import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/text-format.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onLocationChange, focused } from "../../dom/focus.js";
+import { selectionAtom, selectsIn } from "../../dom/native-selection.js";
 import { afterPress } from "../../dom/press.js";
 import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
@@ -266,7 +268,7 @@ import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { gripView } from "../composing/grip-view.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import {
   renderedOrder,
   renderedUnder,
@@ -335,6 +337,8 @@ type PlacementSession = {
   // The opener the card was last placed from, whose change places it afresh.
   opener: Element | null;
   width: number | null;
+  // How tall the card last stood, in its own layout pixels.
+  height: number | null;
   wide: boolean;
   context: Node | null;
   followed: boolean;
@@ -427,7 +431,7 @@ class MarginCardAct extends Command.Service<MarginCardAct>()("MarginCard.act", {
 // Whether `node` is the first of the card's tab stops.
 const firstIn = (card: Element, node: Element | null) =>
   node !== null &&
-  under(node, card) &&
+  isWithin(node, card) &&
   !tabStops(card).some(
     (stop) =>
       stop !== node && !renderedUnder(node, stop) && renderedOrder(stop, node) < 0,
@@ -657,7 +661,7 @@ export function createMarginCard({
   function keptLine(card: Element, side: Side) {
     const active = focused(readAtom);
     const typing = Boolean(
-      active && under(active, card) && typesText(active) && focusInSight(),
+      active && isWithin(active, card) && typesText(active) && focusInSight(),
     );
     const words = typing
       ? closestAcross(active, ".lf-thread-reply")?.querySelector(TEXT_FIELD)
@@ -684,11 +688,13 @@ export function createMarginCard({
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
     const [hand, work] = readAtom(newsHoldAtom);
     if (hand === "press") return true;
+    // Over words selected in the thread the card keeps its height (`measureThreadCard`).
+    if (selectsIn(transcriptOf(card))) return false;
     const { active, line } = keptLine(card, standing.side);
     // Held by its top the card still rises for an answer that outgrows the room under it,
     // and widens for a long one, so either moves what the user has in hand.
-    if (line === "top") return Boolean(hand && under(hand, card));
-    const at = active && under(active, card) ? focusInSight() : null;
+    if (line === "top") return Boolean(hand && isWithin(hand, card));
+    const at = active && isWithin(active, card) ? focusInSight() : null;
     // On a question they have answered in the card they wait for the reply, as on the
     // thread, where a send leaves them. While they still choose, its answers keep their
     // place. A question the thread is about (`questionAt`) says nothing of where they are.
@@ -1001,6 +1007,7 @@ export function createMarginCard({
                   side: commentPlacement(),
                   opener: null,
                   width: null,
+                  height: null,
                   wide: false,
                   context: null,
                   followed: false,
@@ -1039,6 +1046,10 @@ export function createMarginCard({
                     cap,
                     height + Math.max(0, scrollLimit(transcript) - reading.scroll),
                   );
+                // Words selected in the thread stay where they are: what arrives goes on
+                // below the transcript's fold, behind New reply.
+                if (active.height !== null && selectsIn(transcript))
+                  cap = Math.min(cap, active.height);
                 const worn = parseFloat(card.style.getPropertyValue("max-height"));
                 const scrolls = (box: Element | null) =>
                   Boolean(box && box.scrollHeight > box.clientHeight + 0.5);
@@ -1210,6 +1221,7 @@ export function createMarginCard({
                       active.wide ? Math.min(cardMeasure(), width, carried) : narrow;
                     const outgrown = () =>
                       !kept.writing &&
+                      !selectsIn(transcript) &&
                       standsTall(card.querySelectorAll(".lf-msg-text:not([hidden] *)"));
                     const stoodNarrow = Math.abs(card.offsetWidth - narrow) < 0.5;
                     if (!active.wide && stoodNarrow && outgrown()) active.wide = true;
@@ -1264,6 +1276,7 @@ export function createMarginCard({
                   place.element,
                 );
                 active.arriving = false;
+                active.height = elementBorderFrame(card).height;
                 if (held?.key === active.threadKey) held = null;
                 const { scale } = active.side.landed(position);
                 const anew = !active.followed;
@@ -1374,16 +1387,16 @@ export function createMarginCard({
                 const stopLocation = onLocationChange((node, cause, left) => {
                   const into =
                     node &&
-                    under(node, card) &&
+                    isWithin(node, card) &&
                     closestAcross(node, ".lf-thread-reply") &&
                     cause !== "return" &&
                     cause !== "drop";
                   const row =
                     left &&
-                    under(left, card) &&
+                    isWithin(left, card) &&
                     closestAcross(left, ".lf-thread-reply");
                   if (into) schedule();
-                  else if (row && !(node && under(node, row))) afterPress(schedule);
+                  else if (row && !(node && isWithin(node, row))) afterPress(schedule);
                 });
                 const offFlow = declareOffFlowSurface(card, {
                   standing: () => {
@@ -1428,6 +1441,15 @@ export function createMarginCard({
               });
               yield* registered(() =>
                 registry.subscribe(rowMoved, () => session && placeNow(session)),
+              );
+              // The card takes its own height again once the user lets go of the words.
+              let selecting = false;
+              yield* registered(() =>
+                registry.subscribe(selectionAtom, () => {
+                  const selects = selectsIn(transcriptOf(card));
+                  if (selecting && !selects) afterPress(schedule);
+                  selecting = selects;
+                }),
               );
               for (const moved of [roomMoved, roomChanged])
                 yield* registered(() => registry.subscribe(moved, schedule));

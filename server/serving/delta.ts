@@ -14,24 +14,11 @@
  */
 import { Predicate } from "effect";
 import { randomBase64Url } from "../platform/util";
+import type { ServedChange } from "./served-state";
 
 export const REMEMBERED = 16;
 
 type Json = Readonly<Record<string, unknown>>;
-
-export type DeltaPatchOp =
-  | { readonly at: ReadonlyArray<string>; readonly value: unknown }
-  | { readonly at: ReadonlyArray<string> }
-  | {
-      readonly at: ReadonlyArray<string>;
-      readonly by: "self" | "id" | "event";
-      readonly items?: ReadonlyArray<unknown> | undefined;
-      readonly changed?:
-        | ReadonlyArray<readonly [string, ReadonlyArray<DeltaPatchOp>]>
-        | undefined;
-      readonly dropped?: ReadonlyArray<string> | undefined;
-      readonly after?: ReadonlyArray<readonly [string, string | null]> | undefined;
-    };
 
 const isJsonObject = (value: unknown): value is Json =>
   Predicate.isObject(value) && !Array.isArray(value);
@@ -58,7 +45,7 @@ const listChange = (
   held: ReadonlyArray<unknown>,
   now: ReadonlyArray<unknown>,
   at: ReadonlyArray<string>,
-): ReadonlyArray<DeltaPatchOp> => {
+): ReadonlyArray<ServedChange> => {
   for (const by of ["self", "id", "event"] as const) {
     const before = itemsNamed(held, by);
     const after = itemsNamed(now, by);
@@ -103,11 +90,11 @@ const changesBetween = (
   held: unknown,
   now: unknown,
   at: ReadonlyArray<string>,
-): ReadonlyArray<DeltaPatchOp> => {
+): ReadonlyArray<ServedChange> => {
   if (held === now) return [];
   if (Array.isArray(held) && Array.isArray(now)) return listChange(held, now, at);
   if (!isJsonObject(held) || !isJsonObject(now)) return [{ at, value: now }];
-  const changes: Array<DeltaPatchOp> = [];
+  const changes: Array<ServedChange> = [];
   for (const [key, value] of Object.entries(now)) {
     const before = own(held, key);
     if (value !== undefined && value !== before)
@@ -142,7 +129,7 @@ const compared = ({ events: _events, ...state }: Json): Json => {
 };
 
 /** `op` with the value of a data source in place of the revision it was compared by. */
-const withSourceValue = (op: DeltaPatchOp, sources: Json): DeltaPatchOp => {
+const withSourceValue = (op: ServedChange, sources: Json): ServedChange => {
   const [root, field, name, part] = op.at;
   if (!("value" in op) || root !== "data" || field !== "sources") return op;
   const entry = sources[name!];

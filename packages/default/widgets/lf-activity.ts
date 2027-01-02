@@ -4,13 +4,7 @@
  * restates the whole feed through `ActivityHistory` (`UiAtom.share`). A row says who
  * acted (Me for the user, Page for what the page did by itself, and otherwise the name
  * the server serves the row under), what they did, the thing they did it to, and how long
- * ago.
- *
- * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `scope`), reacts to
- * `PageHistory` via `ActivityHistory`, reacts to live destination existence via
- * `LiveFragments`, holds back unread arrivals via `HoldReading` on `<lf-activity>`, and
- * persists its tab-scoped presentation via `ActivityKept` on user and arrival
- * transitions. */
+ * ago. */
 import {
   Atom,
   Component,
@@ -52,7 +46,7 @@ import {
 } from "/runtime/lib/inline.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/text-format.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { clockTime } from "/runtime/lib/clock-time.js";
@@ -377,7 +371,7 @@ export const Activity = Html.component({
       const when = clockTime(row.ts);
       const { thread } = row;
       if (thread)
-        return actionPress(
+        return buttonView(
           h,
           "inline",
           "lf-activity-target",
@@ -428,7 +422,7 @@ export const Activity = Html.component({
     return renderHost(h, (root) =>
       (hold ? root.onMount(hold) : root).children(
         h.div.class("lf-activity-head").children(
-          actionPress(
+          buttonView(
             h,
             "fold",
             "lf-activity-toggle",
@@ -443,7 +437,7 @@ export const Activity = Html.component({
                 .children("Activity"),
           ),
           held
-            ? actionPress(
+            ? buttonView(
                 h,
                 "inline",
                 "lf-activity-news",

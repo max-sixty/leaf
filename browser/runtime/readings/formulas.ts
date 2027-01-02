@@ -14,12 +14,8 @@
    Copy, which copies its LaTeX. A source Temml refuses keeps showing as written, and the
    refusal goes to the page's log, where its agent reads it (`reportPageError`). */
 import { elementsIn } from "../base/elements-in.js";
-import {
-  FORMULA_CLASS,
-  isFormulaCurrent,
-  loadFormulas,
-  typesetFormula,
-} from "../shared/formulas.js";
+import { FORMULA_CLASS } from "../shared/declared-fact.js";
+import { isFormulaCurrent, loadFormulas, typesetFormula } from "../shared/formulas.js";
 import { DATA_BODY } from "./syntax.js";
 
 const FORMULA = `code.${FORMULA_CLASS}`;
@@ -54,7 +50,7 @@ export async function typesetFormulas(
       // A refusal of the source is the author's to fix, and its message, which quotes
       // the source, is the whole of what they need.
       reportError?.(
-        err instanceof Error && err.name === "ParseError" ? err.message.trim() : err,
+        err instanceof Error ? err.message.trim() : err,
         "A formula failed to typeset",
       );
     });

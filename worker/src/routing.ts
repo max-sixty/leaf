@@ -1,6 +1,7 @@
 /** Request routing for the public Leaf pages. */
 
 import * as Hex from "effect/encoding/Hex";
+import { IpNetwork, NetAddress } from "effect/net";
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
 import { SAMPLE_OBJECT_ROUTE_RE } from "../../server/source/page-paths";
 import type { PageRoute } from "../server/protocol";
@@ -79,6 +80,18 @@ export function sampleHeaders(requestHeaders: Headers, answered: Headers): Heade
 }
 
 export const RECORD_SCOPE = "Leaf-Record-Scope";
+
+/** Who a request with this `CF-Connecting-IP` came from, as the limits per source count
+ * it: an IPv4 address, or the /64 network of an IPv6 one, since one machine can use every
+ * address in its /64. Requests that name no address are one source together. */
+export function sourceOf(address: string | null): string {
+  if (!address?.includes(":")) return address ?? "unknown";
+  const network = IpNetwork.fromAddressUnsafe(
+    NetAddress.ipFromStringUnsafe(address),
+    64,
+  );
+  return IpNetwork.format(network);
+}
 
 export function containerId(sessionId: string, scope: string): string {
   return `${scope}:${sessionId}`;

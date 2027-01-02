@@ -120,7 +120,7 @@ import {
   scrollChainOf,
   scrollersOf,
 } from "./scroll-containers.js";
-import { hostIn, under, upFrom } from "../lib/composed-tree.js";
+import { hostIn, isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   closestAcross,
   innermostAt,
@@ -207,16 +207,25 @@ const scrollsAtFocus = createStateAtom(0);
 export const scrolledSinceFocus = (box: Element) =>
   browserScrolls(box) || chosenSince(box, readAtom(scrollsAtFocus.atom));
 // Where focus stood as the pointer last named a place by moving, pressing or wheeling
-// over it, or undefined once a key has named the one focus is on. A key at focus the user
-// has scrolled away from names nothing, so the column they last pointed at stays theirs
-// for the let-go it starts with (readings/reading-place.js, `readingBlock`).
-const pointed = createStateAtom<WeakRef<Element> | undefined>(undefined);
-/** Which input last named the place a reflow keeps still: focus, once it has moved since
- *  the pointer did. */
-export const recentPlaceInput = () => {
+// over it, with how many scrolls had been chosen by then, or undefined once a key has named
+// the one focus is on. A key at focus the user has scrolled away from names nothing, so the
+// column they last pointed at stays theirs for the let-go it starts with
+// (readings/reading-place.js, `readingBlock`).
+type Pointed = { focus: WeakRef<Element>; scrolls: number };
+const pointed = createStateAtom<Pointed | undefined>(undefined);
+const pointing = () => {
   const over = readAtom(pointed.atom);
   const at = focused(readAtom);
-  return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
+  return !over || (at !== over.focus.deref() && at !== document.body) ? null : over;
+};
+/** Which input last named the place a reflow keeps still: focus, once it has moved since
+ *  the pointer did. */
+export const recentPlaceInput = () => (pointing() ? "pointer" : "focus");
+/** Where the user points while that names their place: null once focus has named one, or
+ *  once they have scrolled anything under a pointer that stayed where it was. */
+export const pointsInPage = () => {
+  const over = pointing();
+  return over && !steeredSince(over.scrolls) ? pointerRestsAt() : null;
 };
 /** Hears what names the user's place, and what they set on the page, for as long as the
  *  root stands. */
@@ -231,7 +240,10 @@ export const placeInputLayer = Layer.effectDiscard(
       // WebKit sends a move where the pointer already stands as a scroll or a layout
       // passes under it. The window hears a move before `pointerAt` takes its position.
       if (event.type !== "pointermove" || event.clientX !== x || event.clientY !== y)
-        pointed.set(new WeakRef(focused(read) ?? document.body));
+        pointed.set({
+          focus: new WeakRef(focused(read) ?? document.body),
+          scrolls: scrollChoices(),
+        });
     };
     const capture = { capture: true, passive: true, signal };
     for (const type of ["pointerdown", "pointermove", "wheel"] as const)
@@ -532,7 +544,7 @@ const placeOf = (node: Element | null | undefined): Element | Range | null => {
 // closed tree, so a caret left there is none of the container's.
 const caretWords = (node: Element) => {
   const at = userCaret();
-  return at && isText(at.node) && at.node.length && under(at.node, node) ? at : null;
+  return at && isText(at.node) && at.node.length && isWithin(at.node, node) ? at : null;
 };
 // Where the user on `node` stands: on the words a click there left the caret in, else on
 // `node` itself.
@@ -576,7 +588,7 @@ export const pointsAt = (node: Element) => {
   const at = innermostAt(document.elementFromPoint(x, y), x, y);
   if (!at) return false;
   const label = closestAcross(at, "label");
-  return under(at, node) || (isHTML(label, "label") && label.control === node);
+  return isWithin(at, node) || (isHTML(label, "label") && label.control === node);
 };
 // Whether no scroll of the page moves `place`, as none moves the floating panel.
 const standsInWindow = (place: Element | Range) =>
@@ -590,7 +602,7 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
   const first =
     recentPlaceInput() === "pointer" &&
     !typesText(node) &&
-    !(node && under(pointer, node));
+    !(node && isWithin(pointer, node));
   const named = first ? [pointer, node] : [node, pointer];
   const field = typesText(node) ? node : null;
   const places: { place: Element | Range; focus: boolean }[] = [];

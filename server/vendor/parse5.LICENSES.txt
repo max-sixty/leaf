@@ -1,6 +1,8 @@
 Third-party licenses for parse5
 
 ===== entities 9.0.0 (BSD-2-Clause) =====
+Source: https://github.com/fb55/entities
+
 Copyright (c) Felix Böhm
 All rights reserved.
 
@@ -14,6 +16,8 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===== parse5 8.1.1 (MIT) =====
+Source: https://github.com/inikulin/parse5
+
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

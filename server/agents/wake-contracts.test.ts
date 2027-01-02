@@ -763,7 +763,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             const page = yield* initPage(path.join(dir, `unans-${left}`));
             yield* claimSession(page, { id: sid });
 
-            const claude = (status: string) =>
+            const claude = (status: string, loading = false) =>
               Effect.gen(function* () {
                 yield* TestClock.adjust(
                   Duration.sum(HARNESS_CACHE_TTL, Duration.millis(10)),
@@ -773,6 +773,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                   {
                     sessionId: sid,
                     pid: process.pid,
+                    startedAt: yield* Clock.currentTimeMillis,
+                    ...(!loading && { promptedAt: yield* Clock.currentTimeMillis }),
                     status,
                     statusUpdatedAt: yield* Clock.currentTimeMillis,
                   },
@@ -782,6 +784,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                   yield* Claims.use((c) => c.read(page)),
                 );
                 yield* wake.wakeInterrupted(page, live);
+                return live;
               });
             const comment = (text: string) =>
               TestClock.adjust(Duration.seconds(2)).pipe(
@@ -798,7 +801,14 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             assert.strictEqual(ccNudged.length, 1);
             assert.notInclude(ccNudged[0]!, "leaf wait");
 
+            // The process that the wake started reads idle until it takes its prompt, which
+            // can be after SUCCESSOR_SECONDS.
+            yield* TestClock.adjust(Duration.seconds(10));
+            const loading = yield* claude("idle", true);
+            assert.isNull(loading.unanswered_wake);
+            assert.isTrue(loading.input_wakes);
             yield* comment("Sent while wake on its way.");
+            assert.strictEqual(ccNudged.length, 1);
             yield* claude("busy");
             yield* comment("Sent while Claude runs.");
             assert.strictEqual(ccNudged.length, 1);
@@ -865,10 +875,11 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* fs.writeFileString(saved, "{}\n");
           yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved, dir);
           const taken = yield* appendComment(page, "Taken by the turn.");
+          const unbegun = yield* appendComment(page, "Taken, and not begun.");
           yield* withPageTransaction(page, {}, (t) =>
             delivery
-              .recordPickup(t, [taken], { phase: "opened", session: sid })
-              .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
+              .recordPickup(t, [taken, unbegun], { phase: "opened", session: sid })
+              .pipe(Effect.andThen(delivery.recordAck(t, unbegun.seq))),
           );
 
           yield* withPageTransaction(page, {}, (t) =>
@@ -886,14 +897,21 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               page,
               yield* readEvents(page),
             );
-            return reading.work.answers.map(({ state, reason }) => [state, reason]);
+            const { activity, answers } = reading.work;
+            return [activity, ...answers].map(({ state, reason }) => [state, reason]);
           });
-          assert.deepStrictEqual(yield* inHand, [["running", null]]);
+          assert.deepStrictEqual((yield* inHand).slice(0, 2), [
+            ["running", null],
+            ["running", null],
+          ]);
 
           yield* TestClock.adjust("1 second");
           yield* sessions.endHarnessInstance(sid);
-          // What the process had in hand stopped with it.
-          assert.deepStrictEqual(yield* inHand, [["stalled", "stopped"]]);
+          // What the process had in hand stopped with it, and the page says so.
+          assert.deepStrictEqual(
+            yield* inHand,
+            ["the page", taken, unbegun].map(() => ["stalled", "stopped"]),
+          );
           const holder = yield* claims.holder(page);
           assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
           // Another conversation may serve the page now, which takes it.

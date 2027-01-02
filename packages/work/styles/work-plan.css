@@ -47,16 +47,14 @@ lf-work-plan {
 .lf-plan-meter > [data-lf-plan-state="failed"] {
   background: var(--lf-danger-ink);
 }
-lf-work-plan .lf-plan-line {
+/* Whose a step is and where it stands keep a column each, down a tree whose rows share
+   no list. */
+.lf-plan-end {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 3.25rem 5.5rem;
+  grid-template-columns: 3.25rem 5.5rem;
   align-items: baseline;
   column-gap: var(--lf-sp-2);
-  box-sizing: border-box;
-  inline-size: 100%;
-  text-align: start;
-  padding: var(--lf-sp-1);
-  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .lf-plan-steps {
   list-style: none;
@@ -70,12 +68,6 @@ lf-work-plan .lf-plan-line {
 }
 .lf-plan-note {
   flex-basis: 100%;
-}
-.lf-plan-mark {
-  display: grid;
-  place-items: center;
-  align-self: start;
-  block-size: 1lh;
 }
 .lf-plan-transfer {
   display: flex;
@@ -118,15 +110,11 @@ button.lf-plan-line .lf-plan-status {
   color: var(--lf-danger-ink);
 }
 @container (width < 32rem) {
-  lf-work-plan .lf-plan-line {
-    grid-template-columns: 16px auto minmax(5.5rem, 1fr);
-    row-gap: var(--lf-sp-1);
-  }
-  .lf-plan-body {
-    grid-column: 2 / -1;
-  }
-  .lf-plan-owner {
-    grid-column: 2;
+  .lf-plan-end {
+    display: flex;
+    grid-column: main / -1;
+    justify-self: start;
+    margin-inline-start: 0;
   }
   .lf-plan-status {
     text-align: start;
@@ -145,6 +133,7 @@ button.lf-plan-line .lf-plan-status {
   .lf-plan-section:has(> .lf-plan-heading) {
     display: grid;
     grid-template-columns: 22% minmax(0, 1fr);
+    align-items: baseline;
     gap: var(--lf-sp-3);
   }
   .lf-plan-section + .lf-plan-section {

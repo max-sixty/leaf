@@ -491,8 +491,10 @@
      be styled, laid out and hit-tested at every press and letter typed. That is where the
      rows' height is known before they are drawn, so the scrollbar, End and a jump hold
      still: nothing stands between the lines (`.lf-diff-sized`, lf-diff.ts), and no line,
-     nor in a narrow box a bar of presses (`.lf-diff-barred`), wraps. */
-  :scope:not([overflow="wrap"]) > .lf-diff-body .lf-diff-sized {
+     nor in a narrow box a bar of presses (`.lf-diff-barred`), wraps. The code is skipped
+     rather than the `pre` around it, since WebKit's find scrolls to no match in a skipped
+     box that is a disclosure's own child (browser/browser-support.md). */
+  :scope:not([overflow="wrap"]) > .lf-diff-body .lf-diff-sized > code {
     content-visibility: auto;
     contain-intrinsic-block-size: calc(
       var(--lf-diff-lines) * var(--lf-code-line) + var(--lf-diff-bars) * 2 *
@@ -500,7 +502,7 @@
     );
   }
   @container (width <= 34rem) {
-    :scope:not([overflow="wrap"]) > .lf-diff-body .lf-diff-barred {
+    :scope:not([overflow="wrap"]) > .lf-diff-body .lf-diff-barred > code {
       content-visibility: visible;
     }
   }

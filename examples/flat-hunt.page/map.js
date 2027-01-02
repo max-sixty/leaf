@@ -282,6 +282,7 @@ export function drawCity(host, send) {
     if (!serif && "fontStretch" in ctx)
       ctx.fontStretch = stretch < 80 ? "condensed" : "semi-condensed";
     if ("letterSpacing" in ctx) ctx.letterSpacing = `${spacing}px`;
+    if (!serif && "wordSpacing" in ctx) ctx.wordSpacing = `${size * 0.06}px`;
     ctx.textAlign = align;
     ctx.textBaseline = "middle";
     if (halo) {
@@ -711,7 +712,12 @@ export function drawCity(host, send) {
   const placeLabels = () => {
     const taken = scene.people.map((person) => deskAt(person).lies);
     const { k } = view;
-    const buttons = [...marks.children].filter((mark) => mark.dataset.id);
+    // While a few places stand out, the faded ones say no rent, so they need no room.
+    const buttons = [...marks.children].filter(
+      (mark) =>
+        mark.dataset.id &&
+        (!marks.classList.contains("few") || mark.matches(".stop, .here")),
+    );
     // Two numbers of a round that would cover each other stand side by side.
     const stops = [];
     for (const { id } of scene.round) {

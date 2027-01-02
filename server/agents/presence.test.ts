@@ -91,8 +91,8 @@ describe("agents/presence pure helpers", () => {
       session_name: "Demo",
       input_wakes: true,
     };
-    const held = { call: { tool: "Bash", purpose: "Push the branch" } };
-    const prints = [facts, { ...facts, listening: true }, { ...facts, held }].map(
+    const asked = { tool: "Bash", purpose: "Push the branch" };
+    const prints = [facts, { ...facts, listening: true }, { ...facts, asked }].map(
       presenceFingerprint,
     );
     assert.strictEqual(new Set(prints).size, 3);

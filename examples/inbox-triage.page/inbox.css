@@ -194,6 +194,10 @@ lf-triage .row {
   padding: 6px 16px 7px;
   cursor: default;
 }
+/* A row brought into view stands clear of its group's header, which stays at the top. */
+lf-triage .row {
+  scroll-margin-block-start: 39px;
+}
 lf-triage .row:hover {
   background: color-mix(in srgb, var(--at) 45%, transparent);
 }

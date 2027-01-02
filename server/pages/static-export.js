@@ -25,10 +25,10 @@
 
    The file keeps what the runtime drew and leaves out what only a script can work:
    Leaf's chrome, every script and inline handler, the key shortcuts elements name, and
-   noscript fallbacks, which would draw beside the page with scripts off. The
-   widgets that record what the user does have left out what asks for it
-   (`WidgetHost`). Any other button or field that only a script would answer stays, shut
-   and saying why (`shared/copied-controls.ts`). Every recording gets the browser's controls, since no
+   noscript fallbacks, which would draw beside the page with scripts off. The widgets
+   that record what the user does have left out what asks for it (`WidgetHost`). Any
+   other button or field that only a script would answer stays, shut and saying why
+   (`shared/copied-controls.ts`). Every recording gets the browser's controls, since no
    script is left to play it, and a canvas becomes an image of the pixels a script drew
    on it. Each embedded body's URL, and each object URL a script made, becomes a data
    URL of its bytes, so images, fonts and recordings show wherever the markup and its

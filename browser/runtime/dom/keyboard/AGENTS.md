@@ -114,9 +114,9 @@ press there is no last step, so back leaves the page.
   panel opens, and focus decides which answers first.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
-  its thread too, except that one who went by a key straight to the box from a widget with
-  keys goes back to that widget, with the thread's card still up beside it
-  (`records/thread/landing.ts`).
+  its thread too. But one who went by a key straight to a reply box, or to any box they send
+  from, from a widget with keys goes back to that widget, with the thread's card still up
+  beside it (`records/thread/landing.ts`).
 - A view of the floating panel returns to the page: to the widget whose keys the user was
   using as the view opened, while it is in view, so those keys go on
   (`panel/panel-nav.ts`, `leavePanel`), else to where they read.

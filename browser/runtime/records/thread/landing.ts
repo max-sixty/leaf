@@ -25,10 +25,11 @@
    separate navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
-import { focusDestination, focused } from "../../dom/focus.js";
+import { focusDestination } from "../../dom/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
+import { wroteFrom } from "../editor-sessions.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
 import { awaitAnswer } from "./reply-landing.js";
@@ -68,14 +69,21 @@ function goBack({ target }: ReturnRoute) {
   returnToThread(target);
 }
 
-/** Leave `box`, the box the user types in, for the thread it belongs to, keeping its
- *  words: Escape's way out of every box that stands in a thread (annotations/composing/
- *  records/field-frame.js, `frameScope`), after any nearer step, such as a rewrite's close. */
-export function leaveBox(box: Element | null = focused(readAtom)) {
+// Give the user back to `widget`, the widget they went straight to the box from, while it
+// is in view.
+const giveBack = (widget: readonly Element[]) =>
+  widget.some((at) => seenRect(at, new Map()) && focusDestination(at, "return"));
+
+/** Leave `box`, the box the user types in, keeping its words, for the widget they went
+ *  straight to it from, as a send does, else for the thread it belongs to: Escape's way out
+ *  of every box that stands in a thread (annotations/composing/records/field-frame.js,
+ *  `frameScope`), after any nearer step, such as a rewrite's close. */
+export function leaveBox(box: Element) {
   const back = backFrom(box);
+  const widget = wroteFrom(readAtom);
   dismissReplyAt(box);
   blurFocused();
-  if (back) goBack(back);
+  if (back && !giveBack(widget)) goBack(back);
 }
 
 // Coming back out of a thread's box onto the thread, by Escape or by a send, is no
@@ -103,10 +111,7 @@ function returnToThread(thread: Element) {
 export function landSent(node: Element, widget: readonly Element[] = []) {
   const back = backFrom(node);
   if (!back) return;
-  const returned = widget.some(
-    (at) => seenRect(at, new Map()) && focusDestination(at, "return"),
-  );
-  if (!returned) goBack(back);
+  if (!giveBack(widget)) goBack(back);
   awaitAnswer(back.target);
 }
 

@@ -108,11 +108,11 @@ test(
     await expect(probe).toBeFocused();
     await pressed("1");
     let count = 1;
-    const comesBack = (keys: string[], escapes = 1) =>
+    const comesBack = (keys: string[]) =>
       test.step(keys.join(" "), async () => {
         for (const key of keys) await page.keyboard.press(key);
         await expect(probe).not.toBeFocused();
-        for (let n = 0; n < escapes; n++) await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
         await expect(probe).toBeFocused();
         await pressed(`${++count}`);
       });
@@ -142,15 +142,15 @@ test(
       await pressed(`${++count}`);
     });
 
-    // With a thread about the widget, `c` opens that thread's reply box, which steps back
-    // to the thread first.
+    // With a thread about the widget, `c` opens that thread's reply box, and the card
+    // stands beside the widget after it.
     await probe.focus();
     await appendComment(served, "About the counter.", {
       anchor: { element: "probe" },
     });
     await expect(page.getByRole("button", { name: /^Thread, / })).toBeVisible();
     await comesBack(["t"]);
-    await comesBack(["c"], 2);
+    await comesBack(["c"]);
   },
 );
 

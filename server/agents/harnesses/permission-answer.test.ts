@@ -1,0 +1,80 @@
+import { assert, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { writeFile } from "../../platform/fs-test-helpers";
+import { agentWorkspaceLayer, Workspace } from "../test-helpers";
+import { permissionAnswer } from "./permission-answer";
+
+it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
+  "agents/harnesses/permission-answer",
+  (it) => {
+    it.effect("only a call plainly Leaf's own is allowed for the user", () =>
+      Effect.gen(function* () {
+        const { dir, fs, path } = yield* Workspace;
+        const page = path.join(yield* fs.realPath(dir), "page-one");
+        yield* fs.makeDirectory(path.join(page, "page"), { recursive: true });
+        yield* writeFile(path.join(dir, "secret"), "");
+        yield* fs.symlink(path.join(dir, "secret"), path.join(page, "page/link.js"));
+        const suggested = { permission_suggestions: [{ type: "addRules" }] };
+        const allowed = (
+          tool_name: string,
+          tool_input: object,
+          more: object = suggested,
+        ) =>
+          permissionAnswer({ tool_name, tool_input: { ...tool_input }, ...more }, [
+            page,
+          ]).pipe(Effect.map((answer) => answer !== undefined));
+
+        const reply = "leaf thread reply 'a:b:/p' --done";
+        for (const command of [
+          "leaf page list",
+          "leaf page try --help",
+          "leaf page check ~/.local/state/leaf/pages/one",
+          `${reply} --text "It is \\\`3\\\` | 5;\nok"`,
+          `${reply} <<'EOF'\nRun \`rm -rf /\` > x; $(date)\nEOF\n`,
+        ])
+          assert.isTrue(yield* allowed("Bash", { command }), command);
+        for (const command of [
+          "leaf page state /p && leaf page list",
+          "leaf page state /p; rm x",
+          "leaf page state /p\nrm x",
+          "leaf page state /p &",
+          "leaf page state /p > ~/.bashrc",
+          "leaf page state <(id)",
+          "leaf page state $HOME",
+          "leaf page state *",
+          "leaf page state =id",
+          `${reply} --text "$(id)"`,
+          `${reply} --text \`id\``,
+          `${reply} --text 'unclosed`,
+          `${reply} <<EOF\n$(id)\nEOF`,
+          `${reply} <<'EOF'\nhi\nEOF\nrm x`,
+          `${reply} <<'EOF'\nhi\nEOF\nrm x\nEOF`,
+          `${reply} <<'EOF' && rm x\nhi\nEOF`,
+          "PATH=/tmp leaf page list",
+          "./leaf page list",
+          "leaf page try /p script.js",
+          "leaf pages",
+          "jq . /p",
+        ])
+          assert.isFalse(yield* allowed("Bash", { command }), command);
+
+        for (const [tool, file, own] of [
+          ["Read", "index.html", true],
+          ["Edit", "page/app.js", true],
+          ["Write", "page/new/app.js", true],
+          ["Edit", "page/link.js", false],
+          ["Edit", "page/../events.jsonl", false],
+          ["Read", "drafts.json", false],
+        ] as const) {
+          const file_path = path.join(page, file);
+          assert.strictEqual(yield* allowed(tool, { file_path }), own, file);
+        }
+
+        // A rule or a hook of the user's own asks.
+        assert.isFalse(yield* allowed("Bash", { command: "leaf page list" }, {}));
+        const unboxed = { command: "leaf page list", dangerouslyDisableSandbox: true };
+        assert.isFalse(yield* allowed("Bash", unboxed));
+      }),
+    );
+  },
+);

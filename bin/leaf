@@ -93,6 +93,7 @@ if [ -n "$why" ]; then
         exit 0
         ;;
     _watch-rewake*) exit 0 ;; # The module's hook at the same event says it.
+    mcp) exec "$root/server/agents/mcp-before-bun.sh" "$root/bin/leaf" ;;
     esac
     echo "$why" >&2
     exit 127
@@ -119,8 +120,10 @@ if [ -n "${SANDBOX_RUNTIME:-}" ]; then
     unset NO_PROXY no_proxy
     run_bun _bridge-run "$@"
 fi
-case "${1:-}" in
-hook) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+# No hook but the one before a `leaf` command makes the state home.
+case "$*" in
+"hook "*" --before-leaf") ;;
+"hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
 esac
 case "$*" in
 "hook "*" --pages" | "hook "*" --watch")

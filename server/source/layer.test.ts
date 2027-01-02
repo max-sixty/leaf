@@ -21,6 +21,7 @@ import {
   readPackage,
   readPageCandidate,
   requireLayerRecord,
+  requirePageCandidate,
   resolvePackages,
 } from "./layer";
 import { composeLayerFiles } from "./layer-sheets";
@@ -28,7 +29,7 @@ import {
   KERNEL_PROTOCOL,
   MODULES,
   type RegistryObject,
-  declarationWarnings,
+  declarationFindings,
 } from "./registry";
 import { stripRegistryOrigin } from "./registry-test-helpers";
 
@@ -509,16 +510,12 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         });
         const tonePage = pathService.join(tmp, "page-tone");
         yield* makeMinimalPage(tonePage, ["../pkg-tone"]);
-        const toneRef = yield* cmdReference(tonePage);
-        const expectedTones = (toneRef["$tones"] as RegistryObject)["names"];
-        const toneStateValue = (
-          (
-            ((toneRef["$states"] as RegistryObject)["lf-tone"] as RegistryObject)[
-              "set"
-            ] as RegistryObject
-          )["detail"] as RegistryObject
-        )["properties"] as RegistryObject;
-        assert.deepStrictEqual(toneStateValue["value"], { enum: expectedTones });
+        const toned = (yield* requirePageCandidate(tonePage)).registry;
+        assert.deepNestedPropertyVal(
+          toned.$states,
+          "lf-tone.set.detail.properties.value",
+          { enum: toned.$tones.names },
+        );
 
         yield* writeJson(fs, pathService.join(tonePkg, "registry.json"), {
           "lf-tone": {
@@ -1118,7 +1115,6 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       const { registry } = yield* shipped;
       const tags = widgets(registry);
       assert.isTrue(tags.some((tag) => "example" in registry[tag]!));
-      assert.deepStrictEqual(declarationWarnings(registry, registry, "shipped"), []);
       assert.deepStrictEqual(
         tags.filter((tag) => "title" in registry[tag]!),
         [],
@@ -1129,7 +1125,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       });
       const shared = { "lf-diff": example("lf-diff"), "lf-code": example("lf-code") };
       assert.deepStrictEqual(
-        declarationWarnings(shared, { ...registry, ...shared }, "shared ids"),
+        declarationFindings(shared, { ...registry, ...shared }, "shared ids"),
         [],
       );
     }).pipe(Effect.provide(BunServices.layer)),

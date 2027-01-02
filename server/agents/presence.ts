@@ -55,7 +55,7 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
-import { PageServices, pageUrl } from "../serving/service-record";
+import { PageServices, type ServiceRecord, pageUrl } from "../serving/service-record";
 import {
   type LoadedRevision,
   pageUnreadable,
@@ -77,6 +77,7 @@ import type {
 import {
   Sessions,
   isSessionLive,
+  isQueueHeld,
   isTurnCut,
   turnIdOf,
   unansweredWake,
@@ -390,8 +391,9 @@ export interface PresenceService {
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError
   >;
+  /** The listing of each of `pages`, canonical folders, whose server is up. */
   readonly livePages: (
-    among?: ReadonlySet<string>,
+    pages: ReadonlySet<string>,
   ) => Effect.Effect<
     ReadonlyArray<readonly [string, LivePageListing]>,
     PlatformError.PlatformError
@@ -615,13 +617,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             { concurrency: "unbounded" },
           );
 
+        const now = yield* DateTime.now;
         const wake =
           active !== null && active.session !== null
-            ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
+            ? (unansweredWake(active.session, sessionState, liveTurn, now) ?? null)
             : null;
         const opening =
-          active !== null &&
-          wakeOpening(active.session, sessionState, yield* DateTime.now);
+          active !== null && wakeOpening(active.session, sessionState, liveTurn, now);
         // A retry of a wake that failed has yet to show it can start the session.
         const failed =
           active !== null &&
@@ -630,11 +632,22 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             turnEnding(active.session),
           );
 
+        let servedTurn: LiveTurn | null = null;
+        if (liveTurn !== null) {
+          const { starting: _starting, ...turn } = liveTurn;
+          servedTurn = turn;
+        }
+
+        const held =
+          activeHarness !== null &&
+          harnesses.specFor(activeHarness.name).adapter &&
+          isQueueHeld(active?.session);
+
         return {
-          listening,
+          listening: listening && !held,
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
-          live_turn: liveTurn,
+          live_turn: servedTurn,
           doing,
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
@@ -807,37 +820,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         provide(readNeighborCandidates);
 
       const livePages: PresenceService["livePages"] = Effect.fn("Presence.livePages")(
-        function* (among) {
-          let candidates: ReadonlyArray<PageListingCandidate>;
-          if (among !== undefined) {
-            const targeted: Array<PageListingCandidate> = [];
-            for (const pageDir of [...among].sort()) {
-              let candidate = yield* readPageListing(home.pageListingPath(pageDir));
-              if (candidate === undefined) {
-                const canonicalDir = yield* canonicalPath(pageDir).pipe(
-                  Effect.orElseSucceed(() => pageDir),
-                );
-                if (canonicalDir !== pageDir) {
-                  candidate = yield* readPageListing(
-                    home.pageListingPath(canonicalDir),
-                  );
-                }
-              }
-              if (candidate !== undefined && (yield* isUp(candidate.page)))
-                targeted.push(candidate);
-            }
-            candidates = targeted;
-          } else {
-            candidates = yield* neighborCandidates;
-          }
-
+        function* (pages) {
           const live: Array<readonly [string, LivePageListing]> = [];
-          const seen = new Set<string>();
-
-          for (const candidate of candidates) {
-            if (seen.has(candidate.page)) continue;
-            seen.add(candidate.page);
-            live.push([candidate.page, candidate.listing] as const);
+          for (const pageDir of [...pages].sort()) {
+            const candidate = yield* readPageListing(home.pageListingPath(pageDir));
+            if (candidate !== undefined && (yield* isUp(candidate.page))) {
+              live.push([candidate.page, candidate.listing]);
+            }
           }
           return live;
         },
@@ -912,7 +901,10 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 
 export interface UnlistedPageStatus {
   readonly listing: LivePageListing | undefined;
-  readonly url: string | null;
+  /** The running server of a page that has published no listing. */
+  readonly server:
+    | { readonly service: ServiceRecord; readonly url: string }
+    | undefined;
 }
 
 /**
@@ -933,20 +925,19 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
     const verified = yield* verifyLiveCandidate(candidate);
     if (verified !== undefined) {
-      return {
-        listing: verified.listing,
-        url: verified.listing.url,
-      };
+      return { listing: verified.listing, server: undefined };
     }
   }
   const service = yield* pageServices.runningServer(canonicalPageDir);
-  if (service !== undefined) {
-    const token = yield* pageServices.readHostKey;
-    const url =
-      token !== undefined
-        ? pageUrl(canonicalPageDir, service.host, service.port, token)
-        : null;
-    return { listing: undefined, url };
-  }
-  return { listing: undefined, url: null };
+  const token = service !== undefined ? yield* pageServices.readHostKey : undefined;
+  return {
+    listing: undefined,
+    server:
+      service !== undefined && token !== undefined
+        ? {
+            service,
+            url: pageUrl(canonicalPageDir, service.host, service.port, token),
+          }
+        : undefined,
+  };
 });

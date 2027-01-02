@@ -381,7 +381,7 @@ const ServedReading = named(
     ),
     turn_cut: doc(
       Schema.Boolean,
-      "Whether that turn was cut short, by the user's interrupt or a request that failed.",
+      "Whether that turn was cut short, by the user's interrupt, a request that failed or the end of the process that ran it.",
     ),
     turn_opened: doc(
       NullableString,
@@ -727,6 +727,8 @@ const ServedPageListing = named(
   }),
   "What a serving page publishes for its neighbors (`listing-publisher.ts`). A neighbor substitutes its own default where the page runs a Leaf whose value for a field this one can't read (`presence.readPageListing`).",
 );
+
+export type ServedPageListing = typeof ServedPageListing.Type;
 
 const ServedLivePage = named(
   "LivePage",

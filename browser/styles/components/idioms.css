@@ -82,10 +82,11 @@
    * under the name and takes none. The word shows in a tooltip as the user points at the
    * button (readings/title-tips.ts), and a listener hears it in the button's name. The
    * maintainer chose the notch over a star, a thumb, a dotted line, bold type and the word
-   * beside the setting's name. The chip stays on paper, which has no tooltip, and on a
-   * button that wears the class itself, which leaves the notch no name to stand under. */
+   * beside the setting's name. The chip stays on paper, which has no tooltip, on a button
+   * that wears the class itself, which leaves the notch no name to stand under, and on one
+   * whose name isn't its last element, since the notch would cover a description there. */
   @media screen {
-    button {
+    button:has(> .lf-recommended:last-child) {
       --lf-recommended: notch;
     }
     @container style(--lf-recommended: notch) {
@@ -355,15 +356,19 @@
     }
   }
 
-  /* An author-placed seat for the icon (`panel/icon.js`).
-   * Placed in `@layer lf-idioms` so page rules override its outer box freely; the active
-   * seat renders `.lf-fp-icon` inside itself and claims `--lf-icon`. */
+  /* An author-placed seat for the icon (`panel/icon.js`), boxed as the floating icon is,
+   * with its badges on the box's corners. Placed in `@layer lf-idioms` so page rules
+   * override its outer box freely; the active seat renders `.lf-fp-icon` inside itself
+   * and claims `--lf-icon`. */
   lf-icon {
+    --lf-badge-corner: var(--lf-r-l);
     display: inline-flex;
     flex-shrink: 0;
     inline-size: var(--lf-floating-row);
     block-size: var(--lf-floating-row);
     box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--lf-ink) 34%, transparent);
+    border-radius: var(--lf-badge-corner);
   }
   lf-icon[hidden] {
     display: none;

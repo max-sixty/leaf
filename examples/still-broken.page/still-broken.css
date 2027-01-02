@@ -54,7 +54,6 @@ lf-still-broken {
   outline: none;
   display: block;
   --lf-bottom: 60px;
-  scroll-margin-block-end: var(--lf-bottom);
 }
 lf-still-broken :is(h1, h2, h3, p, ul, ol, pre, blockquote) {
   margin: 0;

@@ -9,7 +9,8 @@
  * shared source/visible alignment, and touch keeps plain tap-to-edit. While ⌘ (or Ctrl off a
  * Mac) is held over a hovered editable draft, its frame and Edit mark arm as a visual
  * cue. Links and selections keep their native gestures. Quoted drafts are read-only
- * exhibits.
+ * exhibits. A draft with no words in it has none to select, so it reads as the field it
+ * is: it shows its `placeholder`, and a plain press or Enter on it opens the editor.
  *
  * Editing controls belong to the box, as marks on a small toolbar in its corner —
  * inside the top-right corner and sticking while tall blocks scroll for a pointer, and
@@ -28,22 +29,6 @@
  * (Max's decision). ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
  * its undo history, so ⌘Z there walks back the typing that made them.
- *
- * Single-tree Effect UI: `Draft` reads `widgetProps`,
- * publishes its `text` output via `Leaf`, gives its keys from its view
- * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
- * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
- * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
- * and owns the words while it does (`text`), and the view draws the CodeMirror editor
- * (`leaf-text`, bound as `TextField`) directly inside `<lf-draft>`. A mark's press, by
- * pointer or key, acts in `update`; the caret, focus, scroll and typing-rest debounce
- * (`RestTyping`) are Commands; what the draft hears beyond its own nodes while it edits
- * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
- * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
- * history locally for reopening on the same words, folds back after a pointer
- * discard, and brings the corner toolbar back once the pointer moves over the draft
- * after typing. A
- * ref stays only where a Command looks one up.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Dropping the ⌘-hover armed ring (`data-lf-armed`, ~45 LOC) was rejected: CSS lacks a
@@ -139,10 +124,10 @@ const hasEditModifier = (event: {
   (MAC ? !!event.metaKey && !event.ctrlKey : !!event.ctrlKey && !event.metaKey) &&
   !event.altKey &&
   !event.shiftKey;
-const canTouchTap = (event: MouseEvent) =>
-  (matchMedia("(hover: none)").matches ||
-    (event instanceof PointerEvent && event.pointerType === "touch")) &&
-  plainPress(event);
+const isBlank = (words: string) => !words.trim();
+const byTouch = (event: MouseEvent) =>
+  matchMedia("(hover: none)").matches ||
+  (event instanceof PointerEvent && event.pointerType === "touch");
 
 const DraftSnapshot = Schema.Struct({
   attempt: Schema.String,
@@ -370,7 +355,8 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
 // watch, local editor undo history, and pointer-discard fold.
 // - At rest, ⌘-click (Ctrl-click off a Mac) on prose or the frame opens on `mousedown`
-//   (carrying the pressed prose caret where on prose), touch tap opens on `click`, and
+//   (carrying the pressed prose caret where on prose), a touch tap, or any plain press on
+//   a draft with no words, opens on `click`, and
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
@@ -458,9 +444,9 @@ const HostDraft = Mount.makeStream(
           (event) => {
             if (
               event.detail === 0 ||
-              event.button !== 0 ||
               args.editing ||
-              !canTouchTap(event)
+              !plainPress(event) ||
+              !(byTouch(event) || isBlank(args.fresh.over))
             )
               return;
             if (event.target === host) {
@@ -915,6 +901,8 @@ const live = (
   tool === "edit"
     ? !editing && submitted === null && available
     : editing && (tool === "cancel" || available);
+const WRITE_KEY = "draft.write";
+const PROMPT = "Write here…";
 const draftKeys = (
   model: {
     editing: boolean;
@@ -924,10 +912,22 @@ const draftKeys = (
     wrote: string | null;
   },
   available: boolean,
+  writes: boolean,
 ): RenderedKeys<DraftMsg> => ({
   title: "On a draft",
   at: "host",
   rows: [
+    ...(writes
+      ? [
+          {
+            id: WRITE_KEY,
+            keys: ["Enter"],
+            title: "Edit",
+            message: DraftMessage.PressedTool({ tool: "edit" }),
+            itself: true,
+          },
+        ]
+      : []),
     {
       id: "draft.save",
       keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
@@ -950,12 +950,12 @@ const draftKeys = (
 });
 // Enter on the draft itself, where Leaf returns the user after a save, copies its
 // Markdown as Copy does, under the name a code block's Enter goes by; a code block in its
-// words keeps its own Enter. The open editor keeps Enter for its lines, so the row stands
-// only while the draft is closed.
-const copyKeys = (editing: boolean): RenderedKeys<DraftMsg> => ({
+// words keeps its own Enter. The open editor keeps Enter for its lines, and a draft with no
+// words opens on it (`draftKeys`), so the row stands only on a closed draft with words.
+const copyKeys = (offered: boolean): RenderedKeys<DraftMsg> => ({
   title: CODE_BLOCK_KEYS,
   at: "host",
-  rows: editing ? [] : [copyRow("draft", DraftMessage.PressedCopy())],
+  rows: offered ? [copyRow("draft", DraftMessage.PressedCopy())] : [],
 });
 
 // Keeps the draft where it stood as its editor closes on the same words. While the body
@@ -988,8 +988,8 @@ const KeepStill = Command.make(
 
 type DraftStep = Component.Step<typeof DraftModel.Type, DraftMsg, never>;
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
-// returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
-// the toolbar over line 1.
+// returns to the draft itself, where Enter copies its words, or writes in an empty one,
+// and Tab reaches Edit without pinning the toolbar over line 1.
 function closeEditor(
   $: DraftStep,
   focused: boolean,
@@ -1216,15 +1216,23 @@ export const Draft = Html.component({
     const { editing, opened, submitted, failed, confirming, typing, armed, fold } =
       model;
     const id = h.props.id ?? "";
-    return withKeys(h, draftKeys(model, available), (keys) =>
-      withKeys(h, copyKeys(editing), (copying) =>
+    const writes = isBlank(saved) && available && !editing;
+    // Where the editor opened on no words, the prompt stands on under it, so that opening
+    // it, and the first words typed in it, move nothing below the draft.
+    const prompts = writes || (editing && opened !== null && isBlank(opened));
+    // The author's words, or Leaf's in Leaf's voice.
+    const asked = h.props.attrs.placeholder;
+    const placeholder = asked ?? PROMPT;
+    const voice = asked === undefined ? "leaf" : undefined;
+    return withKeys(h, draftKeys(model, available, writes), (keys) =>
+      withKeys(h, copyKeys(!editing && !writes), (copying) =>
         renderHost(h, (root) =>
           // A save in flight is the draft's own business, which it says on its element
           // as Leaf says its loading there.
-          copying
+          (writes ? keys : copying)
             .control(
               submitted !== null ? root.attr("aria-busy", "true") : root,
-              COPY_KEY,
+              writes ? WRITE_KEY : COPY_KEY,
             )
             .ref(DraftRoot)
             .attr("data-lf-focus-face", "")
@@ -1240,6 +1248,14 @@ export const Draft = Html.component({
             )
             .children(
               body,
+              // Leaf's part, so a static copy, where nobody can write, leaves it out.
+              prompts
+                ? h.span
+                    .class("lf-draft-prompt")
+                    .attr("data-lf-voice", voice)
+                    .attr("data-lf-runtime", "")
+                    .children(placeholder)
+                : null,
               // The editor stands where the body did, and wears its faces (`body`). The
               // draft's keys work in it, ahead of the keys its text claims
               // (`keys.field`).
@@ -1251,6 +1267,8 @@ export const Draft = Html.component({
                     .attr("data-lf-runtime", "")
                     .attr("body", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
+                    .attr("placeholder", placeholder)
+                    .attr("data-lf-voice", voice)
                     .attrs(keys.field)
                     // The words it opened on, which the field takes before it
                     // connects, so it draws them from its first frame.

@@ -194,7 +194,11 @@ export type ReadingPlace = Partial<Anchor> & {
   };
   [DRAWN_PLACE]?: LiveCut;
   [WORDLESS]?: WeakRef<Element>;
-  [LINE_BLOCKS]?: (LiveCut | null)[];
+  [LINE_BLOCKS]?: {
+    before: WeakRef<Element> | null;
+    own: LiveCut;
+    next: LiveCut | null;
+  };
   [REGION_BAND]?: number;
 };
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
@@ -933,19 +937,21 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
         elementTop: holder && shownBox(holder).top - boxTop,
       };
     }
-    if (named)
-      view[LINE_BLOCKS] = [
-        named.previousElementSibling,
-        named,
-        named.nextElementSibling,
-      ].map(
-        (at) =>
-          at && {
-            node: new WeakRef(at),
-            through: 0,
-            below: boxTop - shownBox(at).top,
-          },
-      );
+    if (named) {
+      const cut = (at: Element) => ({
+        node: new WeakRef(at),
+        through: 0,
+        below: boxTop - shownBox(at).top,
+      });
+      const { previousElementSibling: before, nextElementSibling: next } = named;
+      view[LINE_BLOCKS] = {
+        // Only compared with what stands there later, so it counts though a closed box hides it.
+        before: before && new WeakRef(before),
+        own: cut(named),
+        // What a closed box holds stands nowhere, as the words after a closed summary.
+        next: next && !closedOver(next) ? cut(next) : null,
+      };
+    }
     // What the edge cuts in the reader's column is what they see there, ahead of the line
     // below it, which stands for it where the node is gone.
     const x = column.xs[0] as number;
@@ -1090,9 +1096,9 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
   if (drawn) return drawn;
   const segments = drawnQuote(view);
   const rewritten = view.revision !== readAtom(runtimeAtoms.revision);
-  const [before, own, next] = (rewritten && view[LINE_BLOCKS]) || [];
+  const { before, own, next } = (rewritten && view[LINE_BLOCKS]) || {};
   const closedUp =
-    next?.node.deref()?.previousElementSibling === (before?.node.deref() ?? null);
+    next?.node.deref()?.previousElementSibling === (before?.deref() ?? null);
   return segments[0]
     ? {
         node: segments[0].node,
@@ -1163,7 +1169,7 @@ export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = n
 // Whether `box` has moved the line a place named from the landing edge it was read at,
 // which scroll anchoring keeps it at.
 export function leftPlace(view: ReadingPlace, box: Element) {
-  const line = drawnPlace(view[DRAWN_PLACE] ?? view[LINE_BLOCKS]?.[1]);
+  const line = drawnPlace(view[DRAWN_PLACE] ?? view[LINE_BLOCKS]?.own);
   const band = landingBand(box);
   return !line || !band || Math.abs(line.top() - band.top) > SCROLL_SLACK;
 }

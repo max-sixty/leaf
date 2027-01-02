@@ -916,7 +916,146 @@ test("a card quotes the words a revision rewrote under its head line", async ({
   }
 });
 
-test("a card in use survives a bound file edit detaching its anchor", async ({
+test("an answer comes back beside the words its reply quotes, unless the user is writing", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const fares = "<p>Tickets cost four pounds.</p>";
+  const said = "The ferry leaves at nine on weekdays.";
+  const merged = "One fare now covers every boat.";
+  const sailings = (body: string) =>
+    leafPage("sailings", `<h1>Sailings</h1><p>Boats follow the tide.</p>${body}`);
+  for (const writing of [false, true]) {
+    await test.step(writing ? "writing" : "reading", async () => {
+      const served = await serve(sailings(`${fares}<p>${said}</p>`), {
+        events: [userComment("Is that right?", { element: null, quote: said })],
+      });
+      const id = String((await served.readEvents()).at(-1)!["id"]);
+      const page = await openNewPage(browser, served.baseUrl);
+      await resized(page, 1440, 844);
+      await page.keyboard.press("t");
+      const card = page.locator(".lf-margin-preview");
+      const panel = page.locator(".lf-fp-view");
+      await expect(card).toBeVisible();
+      if (writing) {
+        await page.keyboard.press("c");
+        await page.keyboard.type("And on Sundays?");
+      }
+
+      await served.publish(2, sailings(`<p>${merged}</p>`), "Merge them");
+      await waitForRevision(page, 2);
+      await expect(panel).toBeVisible();
+      await runLeaf(
+        [
+          "thread",
+          "reply",
+          served.pageDir,
+          id,
+          "--quote",
+          merged,
+          "--done",
+          "--text",
+          "Merged.",
+        ],
+        isolatedSession.env,
+      );
+      await told(page);
+      const thread = writing ? panel : card;
+      await expect(thread).toContainText("Merged.");
+      await expect(writing ? card : panel).toBeHidden();
+      if (writing) await expect(panelField(page)).toBeFocused();
+      else await expect(card.locator(".lf-quote-label")).toContainText("Changed");
+    });
+  }
+});
+
+for (const began of ["passage", "page"] as const)
+  test(`a card being written in stays put as a revision cuts its words and an answer finds them (began on the ${began})`, async ({
+    browser,
+    isolatedSession,
+    serve,
+  }) => {
+    const said = "The ferry leaves at nine on weekdays.";
+    const now = "Boats run hourly until dusk.";
+    const sailings = (words: string, after = "") =>
+      leafPage(
+        "sailings",
+        `<h1>Sailings</h1><p>Boats follow the tide.</p><p>${words}</p>${"<p>Dogs ride free.</p>".repeat(30)}${after}`,
+      );
+    const anchor = { element: null, quote: said };
+    const id = "e5000001";
+    const served = await serve(sailings(said), {
+      events:
+        began === "passage"
+          ? [userComment("Is that right?", anchor, { id })]
+          : [
+              userComment("When does the ferry leave?", undefined, { id }),
+              {
+                id: `${id}-a`,
+                kind: "reply",
+                author: "agent",
+                agent: "Agent",
+                parent: id,
+                responds: id,
+                revision: 1,
+                text: "At nine.",
+                anchor,
+              },
+            ],
+    });
+    const page = await openNewPage(browser, served.baseUrl);
+    await resized(page, 1440, 844);
+    await page.keyboard.press("t");
+    await cardAtRest(page);
+    const card = page.locator(".lf-margin-preview");
+    const field = textField(card);
+    await page.keyboard.press("c");
+    await page.keyboard.type("And on Sundays?");
+    await rendered(page);
+    await cardAtRest(page);
+    const before = (await field.boundingBox())!;
+    const staysPut = async () => {
+      await rendered(page);
+      await cardAtRest(page);
+      expectNear((await field.boundingBox())!.y, before.y, 2);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveJSProperty("value", "And on Sundays?");
+    };
+
+    await served.publish(
+      2,
+      sailings("Parking is behind the chapel.", `<p>${now}</p>`),
+      "Parking",
+    );
+    await waitForRevision(page, 2);
+    if (began === "passage")
+      await expect(card.locator(".lf-quote-label")).toContainText(
+        "Not on the page now",
+      );
+    await staysPut();
+    await expect(page.locator("[data-lf-traced], [data-lf-mark]")).toHaveCount(0);
+
+    await runLeaf(
+      [
+        "thread",
+        "reply",
+        served.pageDir,
+        id,
+        "--quote",
+        now,
+        "--done",
+        "--text",
+        "Moved.",
+      ],
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(card).toContainText("Moved.");
+    await staysPut();
+  });
+
+test("a card in use stays open as a bound file edit cuts its words", async ({
   browser,
   isolatedSession,
   serve,
@@ -994,22 +1133,20 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
       await served.setData("draft", updated);
       await told(page);
 
-      const panelThread = page.locator(PANEL_THREAD);
-      await expect(panelThread).toBeVisible();
+      await expect(card.locator(".lf-quote-label")).toContainText(
+        "Not on the page now",
+      );
       await expect(previewTab).toHaveAttribute("aria-selected", "true");
       if (posture === "reading") {
-        await expect(panelThread).toBeFocused();
+        await expect(card.locator(".lf-page-thread")).toBeFocused();
         return;
       }
 
-      const panelReply = panelField(page);
-      await expect(panelReply).toBeFocused();
-      await expect(panelReply).toHaveJSProperty(
-        "value",
-        "and then think of options for ",
-      );
+      const reply = card.locator("leaf-text");
+      await expect(reply).toBeFocused();
+      await expect(reply).toHaveJSProperty("value", "and then think of options for ");
       await page.keyboard.type("the next sentence");
-      await expect(panelReply).toHaveJSProperty(
+      await expect(reply).toHaveJSProperty(
         "value",
         "and then think of options for the next sentence",
       );
@@ -1032,16 +1169,9 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
         isolatedSession.env,
       );
       await told(page);
-      const show = page
-        .locator(PANEL)
-        .getByRole("button", { name: "Show on page", exact: true });
-      await expect(show).toBeVisible();
-      await expect(panelReply).toBeFocused();
-      await show.click();
-      await expect(previewTab).toHaveAttribute("aria-selected", "true");
-      await expect(card).toBeVisible();
-      await expect(card.locator("leaf-text")).toBeFocused();
-      await expect(card.locator("leaf-text")).toHaveJSProperty(
+      await expect(card).toContainText("Updated the sentence.");
+      await expect(reply).toBeFocused();
+      await expect(reply).toHaveJSProperty(
         "value",
         "and then think of options for the next sentence",
       );

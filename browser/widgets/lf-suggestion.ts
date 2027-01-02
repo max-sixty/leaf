@@ -121,12 +121,6 @@ const SuggestionProps = Schema.Struct(suggestionProps);
 const outcomeOf = (state: (typeof SuggestionProps.Type)["state"]): Outcome | null =>
   state?.decide?.detail.outcome ?? null;
 
-// The slot each outcome retires, and the one it keeps.
-const SLOTS = {
-  accept: { going: ":scope > lf-old", kept: ":scope > lf-new" },
-  reject: { going: ":scope > lf-new", kept: ":scope > lf-old" },
-} as const;
-
 const FACE: Record<Outcome, Pick<EntryInput, "action" | "tone" | "rank">> = {
   accept: { action: "accept", tone: "positive", rank: "primary" },
   reject: { action: "reject", tone: "negative", rank: "secondary" },
@@ -322,10 +316,6 @@ const SuggestionMount = Mount.makeStream(
         const subject = (cap?: number) =>
           changeSubject(current.children, current.id, readAtom, cap);
 
-        // The change's words, which each control's tooltip says: where several changes
-        // share a line, their controls can't all stand level with their own.
-        const changed = () => subject(40);
-
         const offered = () => offeredFor(current.outcome, current.undoable);
 
         const focusKey = () => (current.outcome ? "undo" : "accept");
@@ -349,12 +339,15 @@ const SuggestionMount = Mount.makeStream(
           const outcome = current.outcome;
           let words: string | undefined;
           const change = () => (words ??= label());
+          // Each control's tooltip says the change's words: where several changes share a
+          // line, their controls can't all stand level with their own.
+          const title = subject(40);
           const undoEntry = (): EntryInput => ({
             key: "undo",
             action: "undo",
             label: "Undo",
             accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested ${change()}`,
-            title: changed(),
+            title,
             rank: "primary",
             activation: "undo",
             command: commandOf("undo"),
@@ -366,7 +359,7 @@ const SuggestionMount = Mount.makeStream(
             ...FACE[kind],
             label: WORDS[kind],
             accessibleLabel: `${WORDS[kind]} the suggested ${change()}`,
-            title: changed(),
+            title,
             disabled: !current.available,
             activation: kind,
             command: commandOf(kind),
@@ -507,7 +500,7 @@ const SuggestionMount = Mount.makeStream(
               outcome === "accept" ? "lf-old" : outcome === "reject" ? "lf-new" : null;
             const going =
               changing && outcome
-                ? host.querySelector<HTMLElement>(SLOTS[outcome].going)
+                ? host.querySelector<HTMLElement>(`:scope > ${goingTag}`)
                 : null;
             const active = focused(readAtom);
             const wasInGoing =

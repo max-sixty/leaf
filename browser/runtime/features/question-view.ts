@@ -152,9 +152,9 @@ const unansweredIds = () => new Set(readWork(readAtom).unanswered.map(({ id }) =
 // The controls that act for a widget where a surface shows them now: each action its
 // contributions offer, as the margin's Accept and Reject for a suggestion. A widget that
 // draws no box is answered at these (`arrivalFocus`).
-const sourceControls = (source: Element): readonly Element[] =>
+const controlsFor = (widget: Element): readonly Element[] =>
   [...contributionEntries()].flatMap((offered) =>
-    offered.source() === source
+    offered.target === widget
       ? offered.reading.entries.flatMap((entry) =>
           entry.behavior === "status"
             ? []
@@ -180,7 +180,7 @@ function arrivalFocus(record: Item, review: boolean = false, scope?: Element | n
   const target =
     !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
       ? item
-      : (source.querySelector(QUESTION_CONTROL) ?? sourceControls(source)[0] ?? source);
+      : (source.querySelector(QUESTION_CONTROL) ?? controlsFor(source)[0] ?? source);
   reviewedThrough = review ? target : null;
   return target;
 }
@@ -379,7 +379,7 @@ export function createQuestionArrival({
       (!within || top < band.bottom) &&
       startShown(region) &&
       (within ||
-        (readable(item) && readable(source) && sourceControls(source).every(readable)))
+        (readable(item) && readable(source) && controlsFor(source).every(readable)))
     );
   }
 
@@ -531,8 +531,8 @@ const questionHere = Atom.make(questionNodeHere);
 /** The stamp on the question the user is in, and on each box it shows through
  *  (readings/target-paint.js, `paintLocation`), for as long as a live page stands. The
  *  question is what carries the id captureView writes down and the place the question walk
- *  measures from, while a landing keeps the ring's room at a scroller's edge round each
- *  box it lands on (element-marks.css).
+ *  measures from. Nothing that lays the page out or places a landing may read it, since
+ *  it arrives a frame after the user does.
  *
  *  It is painted from where the user is (`questionNodeHere`) rather than written where
  *  they were put. Rejected: the walk writing it, which then says where the walk left them

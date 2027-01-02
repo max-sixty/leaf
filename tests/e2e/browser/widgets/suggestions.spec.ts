@@ -1017,3 +1017,35 @@ test(
     }
   },
 );
+
+test(
+  "refusing an added paragraph leaves the changes after it level with their controls",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const change = (id: string, was: string, now: string) =>
+      `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+    const served = await serve(
+      leafPage(
+        "Terms",
+        `<h1>Terms</h1><lf-suggestion id="title"><lf-new><p>Title passes on delivery.</p></lf-new></lf-suggestion><p>Ship by ${change("ship", "truck", "rail")}.</p><p>Pay within ${change("pay", "ten", "five")} days.</p><p>The fee is ${change("fee", "$20", "$30")}.</p>`,
+      ),
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    await rowFor(page, "title").locator('[data-lf-margin-entry-key="reject"]').click();
+    const undo = rowFor(page, "title").locator('[data-lf-margin-entry-key="undo"]');
+    await expect(undo).toBeFocused();
+    await expect(page.locator("#title lf-new")).toBeHidden();
+    await rendered(page);
+    await marginsLaidOut(page);
+    for (const id of ["ship", "pay", "fee"]) {
+      const pin = await boxOf(
+        rowFor(page, id).locator('[data-lf-margin-entry-key="accept"]'),
+      );
+      const words = await boxOf(page.locator(`#${id} lf-new`));
+      expectNear(pin.y + pin.height / 2, words.y + words.height / 2, 10);
+    }
+    await undo.click({ trial: true });
+  },
+);

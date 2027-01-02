@@ -49,6 +49,7 @@ import {
   placeRow,
   candidatesBy,
   sidesOf,
+  slid,
 } from "./margin-placement.js";
 import { hasArea, shifted, union } from "../../lib/rect.js";
 import { overlaps } from "../../shared/rect.js";
@@ -56,7 +57,7 @@ import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
 import type { ClipCache } from "../../dom/geometry.js";
-import type { Pin } from "./margin-placement.js";
+import type { Pin, RowAnswers } from "./margin-placement.js";
 
 export type Fold = {
   able: () => boolean;
@@ -81,6 +82,7 @@ type PinSeatingRead = {
 type PinSeatingEntry = {
   rect: Box;
   held: boolean;
+  answers: RowAnswers;
   came: number | undefined;
   pushed: number | undefined;
   read: PinSeatingRead;
@@ -964,7 +966,7 @@ export function placePins(
         // last line, which the pin would read as deciding.
         const top = Math.max(...parts.map((part) => part.bottom)) + gap;
         const under = { ...seats.home, top, bottom: top + height };
-        const ends = parts.at(-1)!.right > under.left;
+        const ends = end !== undefined && end.right > under.left;
         return { ...seats, after: [...seats.after, ends ? under : null], aside };
       }
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);
@@ -1001,8 +1003,9 @@ export function placePins(
 }
 
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
-// it, and answers the footprint it takes. A rail row is pushed down past them; a pin
-// takes the first seat that suits it (`entry.pin`), which becomes its rect.
+// it, and answers the footprint it takes. A rail row is pushed down past them, but a
+// decided change's Undo first stands beside them, level with its own place, where the
+// rail has the width; a pin takes the first seat that suits it (`entry.pin`), which becomes its rect.
 export function placePinEntry(
   entry: PinSeatingEntry,
   occupied: Footprints,
@@ -1016,6 +1019,21 @@ export function placePinEntry(
     // occupied rectangle is exactly the one the stylesheet will paint.
     entry.step = Math.min(0, shell - entry.rect.right);
     const rect = shifted(entry.rect, entry.step, 0);
+    const beside =
+      entry.answers === "settled" &&
+      slid(
+        shifted(rect, 0, (entry.held && entry.pushed) || 0),
+        ({ top, bottom, ...across }) =>
+          occupied.hit({ ...across, top: top - GAP, bottom: bottom + GAP }),
+        GAP,
+        "right",
+        shell,
+      );
+    if (beside) {
+      entry.step = beside.left - entry.rect.left;
+      entry.push = beside.top - entry.rect.top;
+      return beside;
+    }
     entry.push = packRow({ ...entry, rect }, GAP, occupied);
     return shifted(rect, 0, entry.push);
   }

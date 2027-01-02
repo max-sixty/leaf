@@ -135,15 +135,10 @@ function standing({ passages }: PastRevision, { ids, anchor: said }: Said) {
   }
   const own = anchor.element ? under(anchor.element) : [];
   const { findQuote } = keptQuotes();
-  // No words beside a quote start or end in a space as the page is read, though a side
-  // can be the edge of its block (readings/quote-search.js, `BLOCK_EDGE`).
+  // No words beside a quote start or end in a space as the page is read.
   const sides = {
-    ...(anchor.prefix !== undefined && {
-      prefix: anchor.prefix.trim() || anchor.prefix,
-    }),
-    ...(anchor.suffix !== undefined && {
-      suffix: anchor.suffix.trim() || anchor.suffix,
-    }),
+    ...(anchor.prefix !== undefined && { prefix: anchor.prefix.trim() }),
+    ...(anchor.suffix !== undefined && { suffix: anchor.suffix.trim() }),
   };
   for (const among of [own, holding]) {
     const [found] = findQuote(readingOf(among), anchor.quote, sides);

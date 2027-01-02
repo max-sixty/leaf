@@ -25,6 +25,7 @@ import { seenRect } from "../../dom/geometry.js";
 import { focusDestination } from "../../dom/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
+import { heldQuestion } from "../current-target.js";
 import { widgetLeft } from "../../readings/focus-return.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { THREAD, wholeThread } from "./selectors.js";
@@ -68,10 +69,13 @@ function goBack({ target }: ReturnRoute) {
 
 /** Leave `box`, the box the user types in, keeping its words, for the widget they went
  *  straight to it from (readings/focus-return.js, `widgetLeft`), else for the thread it
- *  belongs to: Escape's way out of every box that stands in a thread (annotations/composing/
- *  records/field-frame.js, `frameScope`), after any nearer step, such as a rewrite's close. */
+ *  belongs to. One who was on a question goes to its thread, where the question's keys
+ *  still answer it. This is Escape's way out of every box that stands in a thread
+ *  (annotations/composing/records/field-frame.js, `frameScope`), after any nearer step,
+ *  such as a rewrite's close. */
 export function leaveBox(box: Element) {
-  const widget = widgetLeft(readAtom, box);
+  const left = widgetLeft(readAtom, box);
+  const widget = left === heldQuestion(readAtom, box) ? null : left;
   const back = backFrom(box);
   dismissReplyAt(box);
   blurFocused();

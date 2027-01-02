@@ -815,9 +815,7 @@ export const productDocInputs = (source: string): Array<string> => {
 
   return [
     ...examples,
-    ...(hasComposed
-      ? bundledRegistries().map(([, regPath]) => regPath)
-      : []),
+    ...(hasComposed ? bundledRegistries().map(([, regPath]) => regPath) : []),
     ...(hasSchemas
       ? [...SERVED_SCHEMA_SOURCES, INTERACTION_BATCH_SOURCE, KERNEL_REGISTRY_PATH]
       : []),

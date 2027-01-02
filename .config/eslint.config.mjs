@@ -11,6 +11,7 @@ import {
   DOM_QUERIES,
   extraArchitectureRules,
   relPosix,
+  resolveVariable,
   unwrap,
 } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
@@ -534,10 +535,14 @@ export const importLayersRule = {
       const served = here < 0 ? null : servedName(file, specifier);
       if (served === null) return;
       const there = layerOf(served);
-      // A type import adds no edge to the graph a primitive's callers acquire.
+      // A type adds no edge to the graph a primitive's callers acquire.
+      const type =
+        node.type === "TSImportType" ||
+        node.importKind === "type" ||
+        node.exportKind === "type";
       if (
         primitive &&
-        node.importKind !== "type" &&
+        !type &&
         !/^(?:lib|shared)\//u.test(served) &&
         !runtimePrimitives.includes(served)
       )
@@ -714,11 +719,7 @@ const scrollEndsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
     const file = relPosix(context.filename);
-    if (
-      !file.startsWith("browser/runtime/") ||
-      (context.options[0] ?? []).includes(file)
-    )
-      return {};
+    if ((context.options[0] ?? []).includes(file)) return {};
     return {
       CallExpression(node) {
         const [type] = node.arguments;
@@ -1044,23 +1045,10 @@ const architecturePlugin = {
         // root's attributes. state/root-state.js is the sole mutation boundary after that.
         if (["bootstrap.js", "prepaint.js", "state/root-state.js"].includes(file))
           return {};
-        const source = context.sourceCode;
-        const propertyName = (node) =>
-          node?.type === "MemberExpression"
-            ? node.computed
-              ? node.property.type === "Literal"
-                ? node.property.value
-                : null
-              : node.property.name
+        const variable = (node) =>
+          node?.type === "Identifier"
+            ? resolveVariable(node.name, node, context.sourceCode)
             : null;
-        const variable = (node) => {
-          if (node?.type !== "Identifier") return null;
-          for (let scope = source.getScope(node); scope; scope = scope.upper) {
-            const found = scope.set.get(node.name);
-            if (found) return found;
-          }
-          return null;
-        };
         const initialValue = (node, seen) => {
           const found = variable(node);
           if (!found || seen.has(found)) return null;
@@ -1140,14 +1128,14 @@ const architecturePlugin = {
         const isDocument = (node, seen = new Set()) => {
           node = unwrap(node);
           if (node?.type === "Identifier") {
-            if (node.name === "document" && !variable(node)?.defs.length) return true;
+            if (node.name === "document" && !variable(node)) return true;
             const initial = initialValue(node, seen);
             return initial ? isDocument(initial, seen) : false;
           }
           const object = unwrap(node?.object);
           return (
             node?.type === "MemberExpression" &&
-            propertyName(node) === "document" &&
+            memberName(node) === "document" &&
             object?.type === "Identifier" &&
             object.name === "window"
           );
@@ -1160,7 +1148,7 @@ const architecturePlugin = {
           }
           return (
             node?.type === "MemberExpression" &&
-            ["documentElement", "body"].includes(propertyName(node)) &&
+            ["documentElement", "body"].includes(memberName(node)) &&
             isDocument(node.object, seen)
           );
         };
@@ -1229,14 +1217,14 @@ const architecturePlugin = {
           CallExpression(node) {
             if (
               node.callee.type === "MemberExpression" &&
-              ["setProperty", "removeProperty"].includes(propertyName(node.callee)) &&
+              ["setProperty", "removeProperty"].includes(memberName(node.callee)) &&
               isRootStyle(node.callee.object)
             )
               report(node, "inline styles");
             if (
               node.callee.type === "MemberExpression" &&
               ["setAttribute", "removeAttribute", "toggleAttribute"].includes(
-                propertyName(node.callee),
+                memberName(node.callee),
               ) &&
               isDocumentRoot(node.callee.object)
             ) {
@@ -1249,23 +1237,23 @@ const architecturePlugin = {
             if (
               node.callee.type === "MemberExpression" &&
               ["add", "remove", "toggle", "replace"].includes(
-                propertyName(node.callee),
+                memberName(node.callee),
               ) &&
               isRootClassList(node.callee.object) &&
-              !ownsClassTokens(propertyName(node.callee), node.arguments)
+              !ownsClassTokens(memberName(node.callee), node.arguments)
             )
               report(node, "attributes");
             if (
               node.callee.type === "MemberExpression" &&
               node.callee.object.type === "Identifier" &&
               ["Object", "Reflect"].includes(node.callee.object.name) &&
-              ["assign", "set"].includes(propertyName(node.callee))
+              ["assign", "set"].includes(memberName(node.callee))
             ) {
               if (isRootStyle(node.arguments[0])) report(node, "inline styles");
               else if (isDocumentRoot(node.arguments[0])) report(node, "attributes");
               else if (isRootClassList(node.arguments[0])) report(node, "attributes");
               else if (isRootDataset(node.arguments[0])) {
-                const operation = propertyName(node.callee);
+                const operation = memberName(node.callee);
                 const owned =
                   operation === "assign"
                     ? node.arguments.slice(1).every(ownsDatasetObject)
@@ -1661,6 +1649,13 @@ export default [
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/motion-plays": "error",
+      "architecture/scroll-ends": [
+        "error",
+        [
+          // The one owner of a scroll's end.
+          "browser/runtime/dom/arrivals.js",
+        ],
+      ],
     },
   },
   {
@@ -1687,13 +1682,6 @@ export default [
         [
           // The owner.
           "browser/runtime/shared/shadow-tree.js",
-        ],
-      ],
-      "architecture/scroll-ends": [
-        "error",
-        [
-          // The one owner of a scroll's end.
-          "browser/runtime/dom/arrivals.js",
         ],
       ],
       "architecture/layer-returns": [

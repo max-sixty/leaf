@@ -51,7 +51,7 @@ export const unwrap = (node) => {
   return current;
 };
 
-function resolveVariable(name, node, sourceCode) {
+export function resolveVariable(name, node, sourceCode) {
   for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
     const variable = scope.set.get(name);
     if (variable && variable.defs.length > 0) return variable;

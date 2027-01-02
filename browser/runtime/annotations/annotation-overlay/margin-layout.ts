@@ -1102,6 +1102,10 @@ function standLayout(
     // the rows after the first read no column: a column read restyles the page, and a
     // first paint registers every row.
     watchFirstGeometry();
+    // An undone decision's pair stands by its words again, rather than holding the place
+    // its Undo gave way to.
+    if (before?.options.answers === "settled" && options.answers === "waiting")
+      pushes.delete(row);
     if (
       before &&
       before.row.target === record.target &&

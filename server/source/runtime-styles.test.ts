@@ -1224,6 +1224,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
 
         // 1. Marks prefix check (`lf-` classes and `data-lf-` attributes).
         const libraries = new Set([
+          "data-anchor-hidden",
           "data-code",
           "data-final-focus",
           "data-line-type",

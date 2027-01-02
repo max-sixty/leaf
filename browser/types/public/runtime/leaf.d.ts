@@ -56,7 +56,7 @@ export { named, phrasing, saysWith as says, sourceInline, } from "./_internal/br
 export { drawnFrom } from "./_internal/browser/runtime/base/ui-marks.js";
 export { boundFile } from "./_internal/browser/runtime/host/file-api.js";
 export { backgroundFlash, motion } from "./_internal/browser/runtime/dom/motion.js";
-export { afterPresentation } from "./_internal/browser/runtime/readings/presentation.js";
+export { afterPresentation, whenNear } from "./_internal/browser/runtime/readings/presentation.js";
 export declare function PresentCopy({ value, noun, }: {
     value: string | ((button: HTMLButtonElement) => string);
     noun: string;

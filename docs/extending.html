@@ -767,6 +767,7 @@ leaf package check packages/signoff --render</code></pre>
               ><code class="language-ts">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   renderHost,
+  renderSource,
   sourceText,
   type WidgetComponent,
   widgetContract,
@@ -835,7 +836,7 @@ const Checklist = Html.component({
               .attr("aria-disabled", off)
               .checked(ticked(h.props).includes(id))
               .on("change", Message.Ticked({ id })),
-            sourceText(item),
+            renderSource(h, item),
           );
         }),
         h.button

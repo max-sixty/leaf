@@ -372,10 +372,12 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Accepted events are counted in Analytics Engine, which keeps them for
-              three months, without content, widget ids, IP addresses, or cookies.
-              Worker and container execution timings are logged to Workers Logs for at
-              most seven days (details in the Worker README).
+              Each accepted event adds a row to Analytics Engine, which keeps it for
+              three months. The row names the page, the kind of event and the session
+              reference, without content, widget ids, IP addresses, or cookies. Workers
+              Logs keeps execution timings, request headers, interaction metadata, and
+              errors, which can quote what a visitor typed, for at most seven days
+              (details in the Worker README).
             </p>
           </details>
         </section>

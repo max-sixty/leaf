@@ -20,6 +20,7 @@ import {
   resolvedPassage,
   targetElement,
   passageGeometry,
+  targetSegments,
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
@@ -774,10 +775,7 @@ export function anchorForPassage(
       : pageText();
   const base = projected || { element: section };
   const context = passageContext(reading, segments, units, (context) => {
-    const resolved = resolveAnchor({ ...base, quote, ...context });
-    return resolved?.status === "exact" && resolved.kind === "passage"
-      ? resolved.segments
-      : [];
+    return targetSegments(resolveAnchor({ ...base, quote, ...context }));
   });
   return { ...base, quote, ...context };
 }
@@ -1021,7 +1019,6 @@ function designTargetAt(
           // Hidden option words and repeated passages cannot establish an exact face.
           if (
             resolved?.kind === "passage" &&
-            resolved.status === "exact" &&
             attachment &&
             resolved.segments.every(({ node }) => under(node, face)) &&
             overlaps(attachment, face.getBoundingClientRect()) &&

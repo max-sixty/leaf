@@ -1139,6 +1139,10 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   const busy = open.request !== null && writable;
   const name = label(props, open);
   const folders = name.slice(0, name.lastIndexOf("/") + 1);
+  // Words no save is about to put in the file, in whichever file the reader left them.
+  const unsaved = [open, ...Object.values(model.closed)].some(
+    (file) => file.latest !== null || ((file.failure || file.slow) && dirty(file)),
+  );
   const retryable = Boolean(failure && !latest && writable);
   const status = latest
     ? ""
@@ -1203,7 +1207,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   return withKeys(h, fileKeys, (keys) =>
     h.div
       .class(
-        `lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}${props.bindings.length > 1 ? "" : " lf-file-editor-one"}${isProse(name) ? " lf-file-editor-prose" : ""}`,
+        `lf-file-editor-view lf-ui${unsaved ? " lf-file-editor-unsaved" : ""}${comparing ? " lf-file-editor-split" : ""}${props.bindings.length > 1 ? "" : " lf-file-editor-one"}${isProse(name) ? " lf-file-editor-prose" : ""}`,
       )
       .attr("data-lf-gen", "1")
       .attr("data-lf-address", open.binding)

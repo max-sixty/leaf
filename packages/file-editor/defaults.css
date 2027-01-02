@@ -199,23 +199,13 @@ lf-file-editor {
     --lf-holds-height: 1;
   }
   /* In flow, the editor of one file stands as tall as its words, as a draft does, up to
-   * the height that an editor of several keeps through them all. A pane still fills.
-   * Containment lets the region claim that height and give it up in a shorter pane;
-   * `editor.ts` measures the words. */
+   * the height that an editor of several keeps through them all. A pane still fills. */
   @media screen {
     :scope .lf-file-editor-one {
       flex-basis: auto;
-      & .lf-file-editor-edit {
-        contain: size;
-        contain-intrinsic-block-size: min(
-          var(--lf-file-editor-words, 100vmax),
-          var(--lf-file-editor-height, var(--lf-file-editor-default-height))
-        );
-      }
-      /* The comparison opens in room of its own, which a short file's has too little of. */
-      & .lf-file-editor-compared {
-        contain: size;
-        contain-intrinsic-block-size: var(
+      & :is(.lf-file-editor-edit, .lf-file-editor-compared) {
+        min-block-size: 100%;
+        max-block-size: var(
           --lf-file-editor-height,
           var(--lf-file-editor-default-height)
         );
@@ -272,4 +262,10 @@ lf-file-editor {
       flex-basis: auto;
     }
   }
+}
+/* A fold that hides the editor says what the reader would otherwise miss there: words of
+ * theirs that the file, and so a reading of it, doesn't hold. */
+details:not([open]):has(.lf-file-editor-unsaved) > summary::after {
+  content: " · holds words that aren’t in the file";
+  color: var(--lf-warn-ink);
 }

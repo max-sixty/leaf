@@ -557,11 +557,6 @@ export function createEditor(
           },
         }),
         EditorView.updateListener.of((update) => {
-          if (update.geometryChanged)
-            parent.style.setProperty(
-              "--lf-file-editor-words",
-              `${Math.ceil(update.view.contentHeight)}px`,
-            );
           if (update.selectionSet && update.state.selection.main.head !== centered)
             centered = -1;
           if (

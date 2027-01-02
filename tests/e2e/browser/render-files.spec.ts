@@ -1099,6 +1099,51 @@ test("one file's editor stands as tall as its words, up to a bound, and a Markdo
   expect(bound).toBeLessThan(all);
 });
 
+test("a reading of the file shows what is on disk, and a folded editor says it holds other words", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, editor } = await openNotes(page, serve, ses, "Draft.\n", {
+    body: `<h1>Reply</h1><details id="edit"><summary>Edit</summary>${NOTES_BODY}</details><lf-text-document id="reply" source="notes" preview="markdown"></lf-text-document>`,
+  });
+  const summary = page.locator("#edit > summary");
+  const note = () => summary.evaluate((n) => getComputedStyle(n, "::after").content);
+  await summary.click();
+  const held = await holdMatching(
+    page,
+    (r) => r.method() === "POST",
+    "**/api/files/notes",
+  );
+  try {
+    await editor.click();
+    await pressKeys(page, "ControlOrMeta+a");
+    await page.keyboard.insertText("Please hold this for review.\n");
+    const first = await held.next();
+    writeText(file, "Approved, ship it.\n");
+    await first.continue();
+    await held.release();
+    await expect(
+      page.getByRole("button", { name: "Changed on disk", exact: true }),
+    ).toBeVisible();
+    await summary.click();
+    const reading = page.locator("#reply .lf-text-document-view");
+    for (const reloaded of [false, true]) {
+      if (reloaded) {
+        await page.reload();
+        await waitUntilReady(page);
+      }
+      await expect(reading).toContainText("Approved, ship it.");
+      await expect(reading).not.toContainText("hold this");
+      await expect.poll(note).toContain("aren’t in the file");
+    }
+    expect(readText(file)).toBe("Approved, ship it.\n");
+  } finally {
+    await held.release();
+  }
+  await consumeBrowserErrors(page, httpErrorConsole(409));
+});
+
 test("file editor long filename keeps the phone editable", async ({
   browser,
   isolatedSession: ses,

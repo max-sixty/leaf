@@ -481,7 +481,8 @@ for (const [doing, at] of [
     await told(page);
     const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
     const before = await top();
-    const typedIn = lines.join("");
+    // The lines the editor has drawn, which are those near its window.
+    const typedIn = (await page.locator("#notes .cm-line").allTextContents()).join("");
     // A line below shows when the save has arrived, as the added ones may be out of view.
     lines[71] += " Changed";
     write(

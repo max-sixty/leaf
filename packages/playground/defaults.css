@@ -29,7 +29,8 @@ lf-playground {
   &[data-lf-playground-delivered] {
     --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.05 -1.05 18.1 18.1' style='color-scheme:light dark' fill='none' stroke='Canvas' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
   }
-  &::before {
+  &::before,
+  &[data-lf-playground-submit]::after {
     content: "";
     position: absolute;
     inset-block: var(--lf-playground-badge-y) auto;
@@ -37,34 +38,33 @@ lf-playground {
     z-index: 1;
     inline-size: var(--lf-playground-badge);
     block-size: var(--lf-playground-badge);
-    border-radius: calc(var(--lf-r) / 2);
-    background: var(--lf-playground-ticks), var(--lf-ok);
-    pointer-events: none;
     /* A forced palette would paint both in its one ground, and paper neither. */
     forced-color-adjust: none;
     print-color-adjust: exact;
+  }
+  &::before {
+    border-radius: calc(var(--lf-r) / 2);
+    background: var(--lf-playground-ticks), var(--lf-ok);
+    pointer-events: none;
   }
 }
 [data-lf-playground-submit][data-lf-playground-sent] {
   --lf-playground-badge: 18px;
   --lf-playground-badge-x: -9px;
+  --lf-playground-tick: var(--lf-playground-badge);
+  --lf-playground-tick-at: 0px;
 
-  &::before {
+  &::before,
+  &::after {
     inset-inline: var(--lf-playground-badge-x) auto;
+  }
+  &::before {
     background-image: none;
   }
   &::after {
-    content: "";
-    position: absolute;
-    inset-block: var(--lf-playground-badge-y) auto;
-    inset-inline: var(--lf-playground-badge-x) auto;
-    z-index: 1;
-    inline-size: var(--lf-playground-badge);
-    block-size: var(--lf-playground-badge);
     background: var(--lf-surface);
-    mask: var(--lf-playground-ticks);
-    forced-color-adjust: none;
-    print-color-adjust: exact;
+    mask: var(--lf-playground-ticks) left var(--lf-playground-tick-at) top
+      var(--lf-playground-tick-at) / var(--lf-playground-tick) no-repeat;
   }
 }
 [data-lf-playground-submit="chosen"] {
@@ -73,6 +73,9 @@ lf-playground {
   color: var(--lf-ink) !important;
 }
 [data-lf-playground-submit="edited"][data-lf-playground-sent] {
+  --lf-playground-tick: 13px;
+  --lf-playground-tick-at: 2.5px;
+
   &::before {
     box-sizing: border-box;
     border: 1.5px solid var(--lf-ok);
@@ -81,9 +84,6 @@ lf-playground {
   }
   &::after {
     background: var(--lf-ok);
-    mask-position: center;
-    mask-repeat: no-repeat;
-    mask-size: 13px 13px;
   }
 }
 @media (pointer: coarse) {
@@ -92,19 +92,9 @@ lf-playground {
     inset-inline: -9px min(0px, 9px + 100% - var(--lf-target-min));
     inline-size: auto;
     block-size: auto;
-    mask-position: left top;
-    mask-repeat: no-repeat;
-    mask-size: var(--lf-playground-badge) var(--lf-playground-badge);
   }
   [data-lf-playground-submit][data-lf-playground-sent]:dir(rtl)::after {
-    mask-position: right top;
-  }
-  [data-lf-playground-submit="edited"][data-lf-playground-sent]::after {
-    mask-position: left 2.5px top 2.5px;
-    mask-size: 13px 13px;
-  }
-  [data-lf-playground-submit="edited"][data-lf-playground-sent]:dir(rtl)::after {
-    mask-position: right 2.5px top 2.5px;
+    mask-position: right var(--lf-playground-tick-at) top var(--lf-playground-tick-at);
   }
 }
 /* Plain radios and checked checkboxes outside segmented groups place an opaque sent mark

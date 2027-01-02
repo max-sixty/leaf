@@ -330,7 +330,7 @@ function floatingMoves(
   drawn: ShownThread,
   floating: Floating,
 ) {
-  const { news, changed, appendedAtEnd } = change;
+  const { news, changed, waits, appendedAtEnd } = change;
   const last = lastMessage(drawn);
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
@@ -339,7 +339,7 @@ function floatingMoves(
   const atEnd =
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
-    [...changed].every((key) => key === last && follows);
+    [...changed, ...waits].every((key) => key === last && follows);
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 

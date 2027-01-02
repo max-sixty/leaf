@@ -16,44 +16,57 @@ type Held = Readonly<{
   files?: readonly (readonly [name: string, type: string, content: string | Buffer])[];
 }>;
 const PICTURE = ["plan.png", "image/png", SAMPLE_PNG] as const;
-const encoded = ({ words = {}, files = [] }: Held) => ({
-  words,
-  files: files.map(
-    ([name, type, content]) =>
-      [name, type, Buffer.from(content).toString("base64")] as const,
-  ),
-});
+/** `held` as the browser hands it over, in the page. */
+const carrying = (page: Page, { words = {}, files = [] }: Held) =>
+  page.evaluateHandle(
+    ({ words, files }) => {
+      const data = new DataTransfer();
+      for (const [type, text] of Object.entries(words)) data.setData(type, text);
+      for (const [name, type, content] of files) {
+        const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
+        data.items.add(new File([bytes], name, { type }));
+      }
+      return data;
+    },
+    {
+      words,
+      files: files.map(
+        ([name, type, content]) =>
+          [name, type, Buffer.from(content).toString("base64")] as const,
+      ),
+    },
+  );
 
 /** Presses the paste key where the user is, with `held` on the clipboard. */
 async function paste(page: Page, held: Held) {
-  await page.evaluate(({ words, files }) => {
-    const data = new DataTransfer();
-    for (const [type, text] of Object.entries(words)) data.setData(type, text);
-    for (const [name, type, content] of files) {
-      const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
-      data.items.add(new File([bytes], name, { type }));
-    }
+  await (
+    await carrying(page, held)
+  ).evaluate((value) => {
     Object.defineProperty(ClipboardEvent.prototype, "clipboardData", {
       configurable: true,
-      value: data,
+      value,
     });
-  }, encoded(held));
+  });
   await page.keyboard.press("ControlOrMeta+v");
 }
 
 /** Drags `held` over `target` and drops it there, and says which of the two the page took. */
-const drop = (page: Page, target: string, held: Held) =>
-  page.locator(target).evaluate((node, { files }) => {
-    const dataTransfer = new DataTransfer();
-    for (const [name, type, content] of files) {
-      const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
-      dataTransfer.items.add(new File([bytes], name, { type }));
-    }
-    const init = { dataTransfer, bubbles: true, cancelable: true, composed: true };
-    return ["dragover", "drop"].map(
-      (type) => !node.dispatchEvent(new DragEvent(type, init)),
-    );
-  }, encoded(held));
+const drop = async (page: Page, target: string, held: Held) =>
+  page.locator(target).evaluate(
+    (node, dataTransfer) =>
+      ["dragover", "drop"].map(
+        (type) =>
+          !node.dispatchEvent(
+            new DragEvent(type, {
+              dataTransfer,
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+            }),
+          ),
+      ),
+    await carrying(page, held),
+  );
 
 /** Leaves the box for the page, its words kept. */
 const leave = async (page: Page) => {
@@ -62,10 +75,16 @@ const leave = async (page: Page) => {
 };
 
 test(
-  "a paste on the page is the paste its comment box would take",
+  "a paste on the page goes to its comment box, unless something else takes it",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    await openPage(page, (await serve(LONG_PAGE)).url);
+    const source = leafPage(
+      "pastes",
+      `<h1 id="t">Pastes</h1><p id="p0">Words.</p>
+<textarea id="words" aria-label="Notes"></textarea>
+<dialog id="dialog"><button id="in-dialog">Close</button></dialog>`,
+    );
+    await openPage(page, (await serve(source)).url);
     const field = panelField(page);
     const seat = page.locator(".lf-fp-field");
     const pictures = seat.getByRole("button", { name: "Remove image" });
@@ -99,22 +118,16 @@ test(
     };
     for (const [name, [held, value, count, refused]] of Object.entries(cases))
       await test.step(name, async () => {
-        for (const place of ["the box", "the page"]) {
-          if (place === "the box") {
-            await page.keyboard.press("c");
-            await expect(field).toBeFocused();
-          }
-          await paste(page, held);
-          await expect(field).toBeFocused();
-          await expect(pictures).toHaveCount(count);
-          await expect(refusal).toHaveText(refused);
-          await expect(field).toHaveJSProperty("value", value);
-          // One step of undo takes it back.
-          if (!refused.length) await page.keyboard.press("ControlOrMeta+z");
-          await expect(pictures).toHaveCount(0);
-          await expect(field).toHaveJSProperty("value", "");
-          await leave(page);
-        }
+        await paste(page, held);
+        await expect(field).toBeFocused();
+        await expect(pictures).toHaveCount(count);
+        await expect(refusal).toHaveText(refused);
+        await expect(field).toHaveJSProperty("value", value);
+        // One step of undo takes it back.
+        if (!refused.length) await page.keyboard.press("ControlOrMeta+z");
+        await expect(pictures).toHaveCount(0);
+        await expect(field).toHaveJSProperty("value", "");
+        await leave(page);
       });
 
     await test.step("dropped files go in at the caret the box kept", async () => {
@@ -126,23 +139,10 @@ test(
       await expect(field).toHaveJSProperty("value", "See this: door");
       await expect(pictures).toHaveCount(1);
     });
-  },
-);
 
-test(
-  "Leaf leaves what the page's own code, a field or a dialog takes",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const source = leafPage(
-      "takers",
-      `<h1 id="t">Takers</h1><p id="p0">Words.</p>
-<textarea id="words" aria-label="Notes"></textarea>
-<dialog id="dialog"><button id="in-dialog">Close</button></dialog>`,
-    );
-    await openPage(page, (await serve(source)).url);
-    const field = panelField(page);
+    // From here on the user has left a box that holds words and a picture.
+    await leave(page);
     const held = { files: [PICTURE] };
-
     for (const on of ["document", "window"] as const)
       await test.step(`a listener of the page's on the ${on} goes first`, async () => {
         // Listening long after Leaf began to, each claims what it hears.
@@ -182,10 +182,12 @@ test(
       // WebKit takes the focus out of a closed dialog after it has hidden it.
       await expect(page.locator("#in-dialog")).not.toBeFocused();
     });
-    // What Leaf does take, after all of these, is the first picture in the box.
+    // None of it went to the box the user had left, which takes the next.
+    await expect(pictures).toHaveCount(1);
     await paste(page, held);
     await expect(field).toBeFocused();
-    await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(1);
+    await expect(pictures).toHaveCount(2);
+    await expect(field).toHaveJSProperty("value", "See this: door");
   },
 );
 

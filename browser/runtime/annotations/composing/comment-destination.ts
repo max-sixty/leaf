@@ -39,7 +39,6 @@ import { eventSource } from "../../base/pointer.js";
 import { type AtomRead, readAtom, until, weakFamily } from "../../base/state-atom.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { focused, shownFocus } from "../../dom/focus.js";
-import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { takesWords } from "../../dom/focus-targets.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -47,7 +46,6 @@ import { nativeLayers } from "../../dom/layer-stack.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { under } from "../../lib/composed-tree.js";
-import { isElement } from "../../shared/shadow-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
@@ -387,15 +385,16 @@ const lastDraft = Atom.make(
  *  the page's own takes, go to the box `c` opens from where the user is (`openBox`), which
  *  takes them as it takes its own (records/comment-field.ts, `takerAt`). Where `c` opens
  *  none, in an exported page or behind a modal, they are left to the browser. */
-const hearPastes = (get: AtomRead, openBox: () => unknown, signal: AbortSignal) => {
-  const opens = () =>
-    get(runtimeAtoms.hostAvailable) &&
-    !nativeLayers(get).some(({ kind }) => kind === "modal");
+const hearPastes = Effect.fn(function* (openBox: () => unknown) {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const get: AtomRead = (atom) => registry.get(atom);
+  const signal = yield* Effect.abortSignal;
   const left = (event: Event, at: Node | null) =>
     !event.defaultPrevented &&
     !takesWords(at) &&
     !(at instanceof HTMLInputElement && at.type === "file") &&
-    opens();
+    get(runtimeAtoms.hostAvailable) &&
+    !nativeLayers(get).some(({ kind }) => kind === "modal");
   const give = async (event: Event, given: Given) => {
     if (!given.files.length && !given.plain) return;
     event.preventDefault();
@@ -426,33 +425,17 @@ const hearPastes = (get: AtomRead, openBox: () => unknown, signal: AbortSignal) 
       },
       capture,
     );
-  const givePaste = (event: ClipboardEvent) => {
-    const data = event.clipboardData;
-    void give(event, {
-      dropped: false,
-      files: [...(data?.files ?? [])],
-      html: data?.getData("text/html") ?? "",
-      plain: data?.getData("text/plain") || data?.getData("text/uri-list") || "",
-    });
-  };
-  // A paste is made where the user is. Firefox gives it to the words the selection last
-  // stood in, though the user has left them, and a field of Leaf's they left, which may no
-  // longer show, would take it.
+  // A paste is made where the user is. Firefox names where the selection stands instead.
   hearLast("paste", (event) => {
-    if (left(event, focused(get))) givePaste(event);
+    const data = event.clipboardData;
+    if (left(event, focused(get)))
+      void give(event, {
+        dropped: false,
+        files: [...(data?.files ?? [])],
+        html: data?.getData("text/html") ?? "",
+        plain: data?.getData("text/plain") || data?.getData("text/uri-list") || "",
+      });
   });
-  window.addEventListener(
-    "paste",
-    (event) => {
-      const at = eventSource(event);
-      // One a script sends a field is that field's.
-      if (!event.isTrusted || !isElement(at) || !at.matches(TEXT_FIELD)) return;
-      if (focused(get) === at) return;
-      event.stopPropagation();
-      if (opens()) givePaste(event);
-    },
-    capture,
-  );
   hearLast("drop", (event) => {
     const files = [...(event.dataTransfer?.files ?? [])];
     if (!own && left(event, eventSource(event)))
@@ -463,7 +446,7 @@ const hearPastes = (get: AtomRead, openBox: () => unknown, signal: AbortSignal) 
     const files = event.dataTransfer?.types.includes("Files");
     if (!own && files && left(event, eventSource(event))) event.preventDefault();
   });
-};
+});
 
 /** What every page keeps for as long as the document's root stands: the last box's editing
  *  session, so its passage opened again takes up its caret and history; and what the keys
@@ -487,12 +470,7 @@ export const commentLayer = (openPageField: () => unknown) =>
         openPageField,
         threads: yield* ThreadActions,
       };
-      const registry = yield* AtomRegistry.AtomRegistry;
-      hearPastes(
-        (atom) => registry.get(atom),
-        () => presses["comment.create"]!(here, acting),
-        yield* Effect.abortSignal,
-      );
+      yield* hearPastes(() => presses["comment.create"]!(here, acting));
       return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
     }),
   );

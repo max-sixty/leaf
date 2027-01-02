@@ -238,15 +238,14 @@ function editorViewOver({
       this.contentDOM.addEventListener("focus", () => {
         if (!this.#focusing) this.placeSelection();
       });
-      // WebKit alone edits wherever the selection stands, so keys pressed after the user
-      // left would go on changing these words, and it reveals a retained selection as
-      // focus arrives even where that prevents scrolling. So there the user leaves a
-      // caret just after the editor, where nothing takes keys and Leaf still reads that
-      // they were here (`userCaret`), and the state keeps their own caret or words for
-      // the return. In Firefox, that caret would send Tab back into an editor that
-      // ends its parent. A window that loses focus leaves the editor its document's
-      // active element, and moves nothing.
-      if (!WEBKIT) return;
+      // A selection left here would go on aiming input at an editor the user has left:
+      // Chromium and Firefox paste there, and WebKit edits there at every key, and reveals
+      // it as focus arrives even where that prevents scrolling. So the user leaves a caret
+      // just after the editor, where nothing takes input and Leaf still reads that they
+      // were here (`userCaret`), and the state keeps their own caret or words for the
+      // return. The caret has something after it, since from the end of an element Firefox
+      // takes Tab back to the element's start. A window that loses focus leaves the editor
+      // its document's active element, and moves nothing.
       this.contentDOM.addEventListener("blur", () => {
         const { root, contentDOM } = this;
         const selection = this.#selection();
@@ -255,10 +254,13 @@ function editorViewOver({
         const [range] = composedRanges(selection, inShadow ? [root] : []);
         if (!range || !contentDOM.contains(range.startContainer)) return;
         const after = document.createRange();
-        after.setStartAfter(inShadow ? root.host : this.dom);
+        let left: Element = inShadow ? root.host : this.dom;
+        while (!left.nextSibling && left.parentElement) left = left.parentElement;
+        after.setStartAfter(left);
         const caret: SelectionEnd = [after.startContainer, after.startOffset];
         selectEnds(caret, caret);
       });
+      if (!WEBKIT) return;
       // While a run of typing is open, WebKit inserts text of several lines one line at a
       // time, as a text replacement brings. The editor redraws after the first, and the
       // rest goes into nodes that have left. Writing the caret where it stands moves

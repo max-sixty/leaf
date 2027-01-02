@@ -1,0 +1,160 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef0f4, #14161f);
+  --lf-ink: light-dark(#1b1f3b, #e6e8f2);
+  --lf-accent: light-dark(#3d43a8, #aab1ff);
+  --lf-sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1rem/1.5 var(--lf-sans);
+}
+main {
+  container-type: inline-size;
+  max-inline-size: 84rem;
+  margin-inline: auto;
+  padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 5rem;
+}
+main > header { margin-block-end: 1rem; }
+h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+main > header p { margin: 0.35rem 0 0; max-inline-size: 110ch; font-size: 0.9375rem; }
+.after { max-inline-size: 70ch; font-size: 0.9375rem; }
+
+/* ---------- the pricing page, a light page of its own ---------- */
+.site {
+  --ink: #1b1f3b;
+  --soft: #555a78;
+  --line: #d4d7e3;
+  --sun: #ffcf3f;
+  container: site / inline-size;
+  color-scheme: light;
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding: 1.75rem 1.5rem 2.25rem;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 6px;
+}
+@container style(--lf-playground-field-screen: phone) {
+  .site { max-inline-size: 390px; padding-inline: 1rem; box-shadow: 0 0 0 1px var(--line); }
+}
+.site h2 { margin: 0; font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.02em; text-align: center; text-wrap: balance; }
+.site .lede { margin: 0.4rem 0 2.25rem; text-align: center; color: var(--soft); text-wrap: balance; }
+
+/* Which plan is picked out: one flag, read by everything inside that plan. */
+@container style(--lf-playground-field-pick: solo) { #plan-solo { --picked: 1; } }
+@container style(--lf-playground-field-pick: team) { #plan-team { --picked: 1; } }
+@container style(--lf-playground-field-pick: company) { #plan-company { --picked: 1; } }
+
+.plans { display: grid; gap: 1.5rem; }
+.card {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  block-size: 100%;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.card h3 { margin: 0; font-size: 1.375em; line-height: 1.2; }
+.card p { margin: 0; }
+.who { font-weight: 600; line-height: 1.35; }
+.start {
+  display: none;
+  position: absolute;
+  inset-block-start: -0.875rem;
+  inset-inline-start: 1.25rem;
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+  background: var(--sun);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.prices { display: flex; flex-direction: column; gap: 0.25rem; }
+.prices p { font-size: 0.875em; color: var(--soft); }
+.prices b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@container style(--lf-playground-field-price: monthly) {
+  .prices .monthly b { display: block; font-size: 2.75em; line-height: 1.05; letter-spacing: -0.03em; }
+}
+@container style(--lf-playground-field-price: yearly) {
+  .prices .yearly { order: -1; }
+  .prices .yearly b { display: block; font-size: 2.75em; line-height: 1.05; letter-spacing: -0.03em; }
+}
+.cta {
+  justify-self: stretch;
+  align-self: start;
+  padding: 0.55em 1em;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  font-weight: 600;
+  text-align: center;
+}
+.features { font-size: 0.9375em; }
+.features > p { color: var(--soft); }
+.features ul { margin: 0.4rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.35rem 1.25rem; align-content: start; }
+.features li { padding-inline-start: 1.5em; background: no-repeat 0 0.3em / 0.95em url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231b1f3b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 8.5 3.5 3.5 7.5-8'/%3E%3C/svg%3E"); }
+@container style(--lf-playground-field-features: 3) { .features li:nth-child(n + 4) { display: none; } }
+@container style(--lf-playground-field-features: 5) { .features li:nth-child(n + 6) { display: none; } }
+
+/* How it is picked out. */
+@container style(--picked: 1) and style(--lf-playground-field-mark: label) {
+  .start { display: block; }
+  .card { border-color: var(--ink); }
+}
+@container style(--picked: 1) and style(--lf-playground-field-mark: color) {
+  .card { background: var(--sun); border-color: var(--sun); }
+  .who, .prices p, .features > p { color: var(--ink); }
+  .cta { background: var(--ink); color: #fff; }
+}
+@container style(--picked: 1) and style(--lf-playground-field-mark: size) {
+  .card { font-size: 1.1875rem; }
+}
+
+/* Columns: the parts of each plan share rows, so they stand level. */
+@container style(--lf-playground-field-layout: columns) {
+  .card { row-gap: 0.75rem; }
+}
+@container site (width >= 44rem) {
+  @container style(--lf-playground-field-layout: columns) {
+    .plans { grid-template: repeat(5, auto) / repeat(3, minmax(0, 1fr)); row-gap: 0; }
+    .plan, .card { display: grid; grid-row: span 5; grid-template-rows: subgrid; }
+    .card { row-gap: 0.9rem; }
+  }
+  @container style(--lf-playground-field-layout: columns) and style(--lf-playground-field-mark: size) {
+    .plans { align-items: stretch; }
+    @container style(--lf-playground-field-pick: solo) { .plans { grid-template-columns: 1.35fr 1fr 1fr; } }
+    @container style(--lf-playground-field-pick: team) { .plans { grid-template-columns: 1fr 1.35fr 1fr; } }
+    @container style(--lf-playground-field-pick: company) { .plans { grid-template-columns: 1fr 1fr 1.35fr; } }
+  }
+  @container style(--lf-playground-field-layout: rows) {
+    .plans { gap: 1rem; }
+    .card {
+      grid-template: "name features prices" auto "who features prices" 1fr "who features cta" auto / 12rem minmax(0, 1fr) 12rem;
+      gap: 0.5rem 1.5rem;
+    }
+    .card h3 { grid-area: name; }
+    .who { grid-area: who; }
+    .prices { grid-area: prices; }
+    .cta { grid-area: cta; }
+    .features { grid-area: features; }
+    .features ul { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
+  }
+}
+/* On a phone, rows drop the boxes and put the price beside the name. */
+@container site (width < 44rem) {
+  @container style(--lf-playground-field-layout: rows) {
+    .plans { gap: 1rem; }
+    .card { grid-template-columns: minmax(0, 1fr) 9rem; gap: 0.6rem 1rem; padding: 1.25rem 1rem; }
+    .card h3 { grid-area: 1 / 1; }
+    .who { grid-area: 2 / 1; }
+    .prices { grid-area: 1 / 2 / 3 / 3; }
+    .features { grid-column: 1 / -1; }
+    .cta { grid-column: 1 / -1; grid-row: 4; }
+  }
+}

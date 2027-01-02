@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pricing page to publish</title>
+  <meta name="description" content="Try layouts for the scheduling software’s pricing page and send the one to publish.">
+  <link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Which pricing page should we publish?</h1>
+      <p>People keep emailing to ask which plan they need, so each plan here opens with who it is for. I made up the plans, prices and features: give me the real ones before this goes live. It opens on the version I’d publish, which answers “which one?” in words.</p>
+    </header>
+    <lf-playground id="pricing" label="Which pricing page should we publish?" controls="rail">
+      <form>
+        <fieldset>
+          <fieldset id="layout">
+            <legend>Plans in</legend>
+            <label id="layout-columns"><input type="radio" name="layout" value="columns" checked> Columns <small>Side by side, so prices line up across plans</small></label>
+            <label id="layout-rows"><input type="radio" name="layout" value="rows"> Rows <small>One under another, so each plan is read on its own</small></label>
+          </fieldset>
+          <fieldset id="pick">
+            <legend>Plan picked out</legend>
+            <label id="pick-solo"><input type="radio" name="pick" value="solo"> Solo <small>Steers people to the cheapest plan</small></label>
+            <label id="pick-team"><input type="radio" name="pick" value="team" checked> Team <small>Steers people to the middle plan</small></label>
+            <label id="pick-company"><input type="radio" name="pick" value="company"> Company <small>Steers people to the dearest plan</small></label>
+          </fieldset>
+          <fieldset id="mark">
+            <legend>Picked out by</legend>
+            <label id="mark-label"><input type="radio" name="mark" value="label" checked> Label <small>A tag that says “Not sure? Start here”</small></label>
+            <label id="mark-color"><input type="radio" name="mark" value="color"> Color <small>A yellow ground, with no words added</small></label>
+            <label id="mark-size"><input type="radio" name="mark" value="size"> Size <small>A larger plan, with no words added</small></label>
+          </fieldset>
+          <fieldset id="price">
+            <legend>Price first</legend>
+            <label id="price-monthly"><input type="radio" name="price" value="monthly" checked> Monthly <small>The price without a commitment is the big one</small></label>
+            <label id="price-yearly"><input type="radio" name="price" value="yearly"> Yearly <small>The lower price is the big one, and needs a year up front</small></label>
+          </fieldset>
+          <fieldset id="features">
+            <legend>Features each</legend>
+            <label id="features-3"><input type="radio" name="features" value="3" checked> 3 <small>Only the features that decide between plans</small></label>
+            <label id="features-5"><input type="radio" name="features" value="5"> 5 <small>The deciding three and two everyday ones</small></label>
+            <label id="features-8"><input type="radio" name="features" value="8"> 8 <small>The whole list for each plan</small></label>
+          </fieldset>
+        </fieldset>
+        <footer>
+          <button>Send this one to publish</button>
+          <button type="reset">Reset</button>
+        </footer>
+      </form>
+      <form>
+        <fieldset>
+          <fieldset id="screen">
+            <legend>Visitor’s screen</legend>
+            <label id="screen-computer"><input type="radio" name="screen" value="computer" checked> Computer <small>As wide as this window allows</small></label>
+            <label id="screen-phone"><input type="radio" name="screen" value="phone"> Phone <small>390 pixels wide</small></label>
+          </fieldset>
+        </fieldset>
+      </form>
+      <section class="site" id="site" aria-label="Pricing page preview">
+        <h2>Which plan do you need?</h2>
+        <p class="lede" id="site-lede">Count the people on your schedule. That picks your plan.</p>
+        <div class="plans">
+        <article class="plan" id="plan-solo">
+          <div class="card">
+            <span class="start">Not sure? Start here</span>
+            <h3>Solo</h3>
+            <p class="who" id="solo-who">Just you, taking bookings from clients.</p>
+            <div class="prices" id="solo-prices">
+              <p class="monthly"><b>$9</b> <span>a month, paid monthly</span></p>
+              <p class="yearly"><b>$7</b> <span>a month, paid yearly</span></p>
+            </div>
+            <span class="cta">Choose Solo</span>
+            <div class="features">
+              <p>Includes</p>
+              <ul>
+              <li id="solo-feature-1">One person’s calendar</li>
+              <li id="solo-feature-2">Your own booking page</li>
+              <li id="solo-feature-3">Email reminders to clients</li>
+              <li id="solo-feature-4">Google and Outlook calendar sync</li>
+              <li id="solo-feature-5">Gaps between bookings</li>
+              <li id="solo-feature-6">Clients can move their own booking</li>
+              <li id="solo-feature-7">Payment when they book</li>
+              <li id="solo-feature-8">Phone app</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+        <article class="plan" id="plan-team">
+          <div class="card">
+            <span class="start">Not sure? Start here</span>
+            <h3>Team</h3>
+            <p class="who" id="team-who">Two to twenty people sharing one schedule.</p>
+            <div class="prices" id="team-prices">
+              <p class="monthly"><b>$14</b> <span>per person a month, paid monthly</span></p>
+              <p class="yearly"><b>$11</b> <span>per person a month, paid yearly</span></p>
+            </div>
+            <span class="cta">Choose Team</span>
+            <div class="features">
+              <p>Everything in Solo, plus</p>
+              <ul>
+              <li id="team-feature-1">Up to 20 people</li>
+              <li id="team-feature-2">Everyone’s shifts in one place</li>
+              <li id="team-feature-3">Shift swaps, with your approval</li>
+              <li id="team-feature-4">Text message reminders</li>
+              <li id="team-feature-5">Time off requests</li>
+              <li id="team-feature-6">Bookings shared out in turn</li>
+              <li id="team-feature-7">Hours worked, ready for payroll</li>
+              <li id="team-feature-8">Live chat support</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+        <article class="plan" id="plan-company">
+          <div class="card">
+            <span class="start">Not sure? Start here</span>
+            <h3>Company</h3>
+            <p class="who" id="company-who">More than twenty people, or more than one location.</p>
+            <div class="prices" id="company-prices">
+              <p class="monthly"><b>$22</b> <span>per person a month, paid monthly</span></p>
+              <p class="yearly"><b>$18</b> <span>per person a month, paid yearly</span></p>
+            </div>
+            <span class="cta">Choose Company</span>
+            <div class="features">
+              <p>Everything in Team, plus</p>
+              <ul>
+              <li id="company-feature-1">Any number of people</li>
+              <li id="company-feature-2">A schedule for each location</li>
+              <li id="company-feature-3">Managers run only their own location</li>
+              <li id="company-feature-4">Single sign-on</li>
+              <li id="company-feature-5">Room and equipment booking</li>
+              <li id="company-feature-6">Staffing reports by location</li>
+              <li id="company-feature-7">A direct link to your payroll</li>
+              <li id="company-feature-8">Phone support from one named person</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+        </div>
+      </section>
+    </lf-playground>
+    <p class="after" id="what-next">When you send one, I’ll write it up as a finished web page with only that version in it, for you to put on your site. Sending doesn’t publish anything by itself.</p>
+  </main>
+</body>
+</html>

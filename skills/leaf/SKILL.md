@@ -205,6 +205,10 @@ on it:
 - “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
   run it against the production data. The page asks whether to commit it.”
 
+The user may read only the latest of these messages. So until they have answered or read
+it, each one also names what still waits on them and any news that changes something they
+decided, such as what it breaks, even where a thread or an earlier message says so.
+
 Put a question you'd ask next, such as whether to commit, on the page.
 
 Give the exact page URL, or the `sidecar_url` where `leaf server start` prints one. In

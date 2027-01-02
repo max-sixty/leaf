@@ -669,31 +669,41 @@ test("a double click on Resolve leaves the thread resolved while its card stays 
   await expect(card.getByRole("button", { name: "Reopen", exact: true })).toBeVisible();
 });
 
-test("a double click on a page's own link or toggle is one press", async ({
-  page,
-  serve,
-}) => {
+test(
+  "each of six quick clicks turns a page's own toggle",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Toggle",
+        `<h1>Toggle</h1><button id="after" aria-pressed="false">After</button><p id="turns"></p>
+<script type="module">
+  const after = document.querySelector("#after");
+  after.addEventListener("click", () => {
+    after.setAttribute("aria-pressed", String(after.ariaPressed !== "true"));
+    document.querySelector("#turns").append(after.ariaPressed === "true" ? "1" : "0");
+  });
+</script>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#after").click({ clickCount: 6 });
+    await expect(page.locator("#turns")).toHaveText("101010");
+  },
+);
+
+test("a double click on a page's own link is one press", async ({ page, serve }) => {
   const option = (id: string) =>
     `<lf-option id="${id}" label="${id}"><strong>${id}</strong><p style="height:200px">Its case.</p></lf-option>`;
   const served = await serve(
     leafPage(
       "Link",
-      `<h1>Link</h1><button id="agreed" aria-pressed="false">Agreed</button>
+      `<h1>Link</h1>
 <p><a href="#which" id="link">The question</a></p><div style="height:2000px"></div>
-<lf-group id="which"><h2>Which?</h2><lf-options id="pick">${["elm", "oak", "ash", "fir"].map(option).join("")}</lf-options></lf-group>
-<script type="module">
-  const agreed = document.querySelector("#agreed");
-  agreed.addEventListener("click", () =>
-    agreed.setAttribute("aria-pressed", String(agreed.ariaPressed !== "true")),
-  );
-</script>`,
+<lf-group id="which"><h2>Which?</h2><lf-options id="pick">${["elm", "oak", "ash", "fir"].map(option).join("")}</lf-options></lf-group>`,
     ),
   );
   await openPage(page, served.url);
-  const agreed = page.locator("#agreed");
-  await agreed.dblclick();
-  await expect(agreed).toHaveAttribute("aria-pressed", "true");
-
   const at = (await page.locator("#link").boundingBox())!;
   const point = [at.x + 20, at.y + at.height / 2] as const;
   await page.mouse.click(...point);

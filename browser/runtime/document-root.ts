@@ -62,7 +62,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { labelWords } from "./lib/text-format.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";

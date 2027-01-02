@@ -69,6 +69,12 @@
   inherits: true;
   initial-value: 1.6s;
 }
+/* One rise of the line up Leaf's icon while the agent works (floating-panel.css). */
+@property --lf-motion-icon-sap {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 2.2s;
+}
 /* How a walk's strip of pips moves (floating-panel.css, `.lf-stops`): each stop's share of
    it, and how far a pip has widened into the one the user is at, from 0 to 1. They are
    registered so that they can move, and here because registering one in a sheet that loads

@@ -9,7 +9,7 @@
  * (`touchControlsLayer`), and from then on reads the reading through `get` where the menu
  * reads it, so a row says what its owner reports now.
  */
-import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect.js";
 import { registerPageControl } from "../../base/page-controls.js";
 import { History, type HistoryService } from "../../records/history.js";
 import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";

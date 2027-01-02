@@ -20,7 +20,7 @@
 import { describeFailure } from "../../lib/exception.js";
 import { capitalized } from "../../lib/text-format.js";
 import { LEAF_SURFACE } from "../../readings/passages.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import type { Atom } from "/vendor/effect.js";
 import type { DrawingPicture, ShelfDrawing } from "../../records/comment-field.js";
 import { drawingGeometry } from "./drawing-geometry.js";
 import { pageImage, pageRenderer } from "../../host/page-image.js";

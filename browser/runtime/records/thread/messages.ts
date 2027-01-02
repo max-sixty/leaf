@@ -1154,3 +1154,10 @@ export const anchorLabel = (
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
 ): Inline => anchorLabelWith(readAtom, anchor, about);
+/** The name of what `anchor` points at, as a field that comments on it says it, without
+ *  the section sign a heading's name starts with. */
+export const targetNameWith = (
+  get: AtomRead,
+  anchor: Anchor | null,
+  about?: string | null,
+) => inlineText(anchorLabelWith(get, anchor, about)).replace(/^§\s*/, "");

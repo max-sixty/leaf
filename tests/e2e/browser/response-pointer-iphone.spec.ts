@@ -387,7 +387,7 @@ test("a held release leaves the next tap the control it lands on", async ({
   });
   await page.keyboard.press("s");
   await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
-  // Safari sends no click for a tap on plain words.
+  // Safari sends no click for a tap that stops a scroll.
   await page.evaluate(() => {
     (window as HeldTouchWindow).__dragging = true;
   });

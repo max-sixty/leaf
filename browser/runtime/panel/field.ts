@@ -26,7 +26,10 @@ import {
   PubSub,
 } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-import { commentOnWords, fieldWords } from "../annotations/composing/page-selection.js";
+import {
+  commentOnWords,
+  fieldTarget,
+} from "../annotations/composing/page-selection.js";
 import {
   longPressTarget,
   clearLongPressTarget,
@@ -118,6 +121,7 @@ import { turns } from "../state/thread/model.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 import { PageModes } from "../dom/page-modes.js";
 import { ThreadActions } from "../records/thread/actions.js";
+import { targetNameWith } from "../records/thread/messages.js";
 import { WritingResume } from "../records/app-services.js";
 import { boxElement, CommentBox, commentKeys } from "../annotations/composing/box.js";
 import { targetCommentHint } from "../annotations/composing/comment-destination.js";
@@ -681,7 +685,7 @@ export const createField = Effect.fnUntraced(function* (
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
-    const picked = offers && (page || coarsePointer.matches) ? fieldWords(get) : null;
+    const picked = offers && (page || coarsePointer.matches) ? fieldTarget(get) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
@@ -699,7 +703,9 @@ export const createField = Effect.fnUntraced(function* (
             : null,
       },
       selected: picked
-        ? `“${excerptWords(quotedWords(picked), 60)}”`
+        ? picked.quote
+          ? `“${excerptWords(quotedWords(picked), 60)}”`
+          : targetNameWith(get, picked)
         : (held?.label ?? null),
       notice: notice && {
         message: notice.message,
@@ -894,7 +900,7 @@ export const createField = Effect.fnUntraced(function* (
   }
 
   // A press on the page's editor while words stand selected on the page comments on
-  // them, as its placeholder says, rather than writing on the page (`fieldWords`), and
+  // them, as its placeholder says, rather than writing on the page (`fieldTarget`), and
   // one on a notice's words does what they offer (`opens`).
   // The words are the ones the field quotes as the press begins, so the press does what
   // the field says. The press's mousedown is cancelled, so the editor never takes
@@ -933,7 +939,7 @@ export const createField = Effect.fnUntraced(function* (
       taken = null;
       if (!pressedEditor(event)) return;
       const { says, opens } = read(reading);
-      const quoted = says === "selection" ? fieldWords(read) : null;
+      const quoted = says === "selection" ? fieldTarget(read) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (
         says === "selection" ||

@@ -299,6 +299,60 @@ const threadStart = (/** @type {string} */ id) => ({
   content_version: id,
 });
 
+test("threads on overlapping passages share one entry, across blocks too", () => {
+  applicationState.identify(1);
+  document.body.innerHTML =
+    '<main><p id="first">Alpha beta</p><p id="second">gamma delta epsilon</p></main>';
+  const [first, second] = ["first", "second"].map(
+    (id) => /** @type {Element} */ (document.getElementById(id)),
+  );
+  const [above, below] = [first, second].map(
+    (block) => /** @type {Text} */ (block.firstChild),
+  );
+  const placements = {
+    inside: [second, [{ node: below, start: 0, end: 5 }]],
+    apart: [second, [{ node: below, start: 12, end: 19 }]],
+    across: [
+      first,
+      [
+        { node: above, start: 6, end: 10 },
+        { node: below, start: 0, end: 11 },
+      ],
+    ],
+  };
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: Object.entries(placements).map(([id, [block]]) =>
+                servedThread([threadStart(id)], { anchor: { element: block.id } }),
+              ),
+            },
+          },
+        },
+      },
+    }),
+  );
+  const inventory = inventoryOf({
+    placedAt: (_get, /** @type {string} */ id) => {
+      const [place, segments] = placements[id];
+      return { ...resolvedPassage({ place, segments }), point: null };
+    },
+  });
+  try {
+    assert.deepEqual(
+      inventory
+        .collect(readingWith())
+        .map(({ items }) => items.map(({ thread }) => thread.id)),
+      [["inside", "across"], ["apart"]],
+    );
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
 // A thread on a part of a picture is at the picture only where focus there stands on
 // that part, as a chart's keys stand on a point, and then it is the thread there,
 // above one on the whole picture; a node inside another part is about that part alone,

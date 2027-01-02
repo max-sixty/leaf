@@ -14,6 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { PANEL } from "../../harness/panel.ts";
 import { mediaPath, PANEL_PAGE, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -30,6 +31,7 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { CHIPS } from "../navigation/helpers.ts";
+import { markerFor } from "../threads/support.ts";
 
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
@@ -45,23 +47,26 @@ const PASSAGE =
   "they background the app: one reconnect in about 40.";
 const MARKED = "one reconnect in about 40";
 
-async function markLine(page: Page, words: string) {
-  return page.evaluate((sought: string) => {
-    const text = document.getElementById("passage")!.firstChild as Text;
-    const at = text.data.indexOf(sought);
-    const range = document.createRange();
-    range.setStart(text, at);
-    range.setEnd(text, at + sought.length);
-    const rect = range.getClientRects()[0]!;
-    return {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-    };
-  }, words);
+async function markLine(page: Page, words: string, id = "passage") {
+  return page.evaluate(
+    ([sought, id]) => {
+      const text = document.getElementById(id)!.firstChild as Text;
+      const at = text.data.indexOf(sought);
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + sought.length);
+      const rect = range.getClientRects()[0]!;
+      return {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      };
+    },
+    [words, id] as const,
+  );
 }
 
 async function serveThreadOnPassage(serve: ServeFixture, more: number = 12) {
@@ -619,6 +624,115 @@ test("overlapping passages list their threads in reading order and click opens t
   );
 });
 
+// Three ways passages share words, each with the words a reader presses. The thread
+// with an unread answer is never the first in reading order.
+const OVERLAPS = [
+  ["in part", "red", ["red green blue", "blue pink gray"], "blue"],
+  ["one inside another", "elm", ["elm oak pine fir", "oak pine"], "oak"],
+  ["three", "one", ["one two three four", "two three", "three four five"], "three"],
+] as const;
+
+test(
+  "a press on words several threads share opens the unread one, and steps to the rest",
+  {
+    tag: ["@firefox", "@webkit"],
+  },
+  async ({ browser, browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Overlap",
+        '<p id="red">First red green blue pink gray last.</p><p>More.</p><p>More.</p>' +
+          '<p id="elm">First elm oak pine fir last.</p><p>More.</p><p>More.</p>' +
+          '<p id="one">First one two three four five last.</p>' +
+          "<p>More.</p>".repeat(6),
+      ),
+    );
+    const answer = async (element: string, quote: string) => {
+      const comment = await served.postEvent({
+        kind: "comment",
+        revision: 1,
+        text: `About ${quote}?`,
+        anchor: { element, quote },
+      });
+      return () =>
+        served.appendEvent({
+          kind: "reply",
+          author: "agent",
+          agent: "Claude",
+          parent: comment.id,
+          text: `Answer on ${quote}.`,
+        });
+    };
+    const answers = new Map<string, () => Promise<unknown>>();
+    for (const [, element, quotes] of OVERLAPS)
+      for (const quote of quotes) answers.set(quote, await answer(element, quote));
+    await openPage(page, served.url);
+    const card = page.locator(CARD);
+    const position = card.locator(".lf-margin-preview-position");
+
+    for (const [how, element, quotes, word] of OVERLAPS)
+      await test.step(`${how}, by mouse`, async () => {
+        const unread = quotes.at(-1)!;
+        await answers.get(unread)!();
+        const marker = markerFor(page, element);
+        await expect(marker).toHaveCount(1);
+        await expect(marker.locator(".lf-badge-count")).toHaveText(
+          String(quotes.length),
+        );
+        await expect(marker.locator(".lf-unread-dot")).toHaveCount(1);
+        const line = await markLine(page, word, element);
+        await page.mouse.move(line.left - 20, line.top - 20);
+        await page.mouse.move(line.left + 6, line.top + line.height / 2, {
+          steps: 3,
+        });
+        await expect(page.locator(NAME)).toHaveText(`${quotes.length} threads`);
+        await page.mouse.click(line.left + 6, line.top + line.height / 2);
+        await expect(card).toContainText(`Answer on ${unread}.`);
+        await expect(position).toHaveText(`${quotes.length}/${quotes.length}`);
+        for (const quote of quotes.slice(0, -1).reverse()) {
+          await card.getByRole("button", { name: "Previous thread" }).click();
+          await expect(card).toContainText(`About ${quote}?`);
+        }
+        await expect(position).toHaveText(`1/${quotes.length}`);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await expect(card).toHaveCount(0);
+      });
+
+    await test.step("from the keyboard, on the marker", async () => {
+      await answers.get("two three")!();
+      const marker = markerFor(page, "one");
+      await expect(marker.locator(".lf-unread-dot")).toHaveCount(1);
+      await marker.focus();
+      await page.keyboard.press("Enter");
+      await expect(card).toContainText("Answer on two three.");
+      await expect(position).toHaveText("2/3");
+    });
+
+    await test.step("by a tap on a phone", async () => {
+      const context = await browser.newContext({
+        viewport: { width: 393, height: 760 },
+        hasTouch: true,
+        ...(browserName === "firefox" ? {} : { isMobile: true }),
+      });
+      try {
+        const phone = await context.newPage();
+        await openPage(phone, served.url);
+        await answers.get("oak pine")!();
+        await expect(markerFor(phone, "elm").locator(".lf-unread-dot")).toHaveCount(1);
+        const line = await markLine(phone, "oak", "elm");
+        await phone.touchscreen.tap(line.left + 6, line.top + line.height / 2);
+        const panel = phone.locator(PANEL);
+        await expect(panel).toContainText("Answer on oak pine.");
+        await expect(panel.locator(".lf-margin-preview-position")).toHaveText("2/2");
+        await panel.getByRole("button", { name: "Previous thread" }).tap();
+        await expect(panel).toContainText("About elm oak pine fir?");
+      } finally {
+        await context.close();
+      }
+    });
+  },
+);
 test("Threads rows preview their thread and omit status and age once the row shows On it", async ({
   page,
   serve,

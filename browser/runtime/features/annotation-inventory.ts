@@ -376,11 +376,11 @@ export function createAnnotationInventory({
       items,
     );
   // One group per target, one more for each row inside it that pointing gestures stood
-  // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
-  // for each part of a picture threads are about (state/visual-parts.js): those threads stand
-  // there together, by what they are about, and everything else about the target (its
-  // other threads, a question's marker, a widget's actions) keeps the target's own
-  // row. `pointed` is `{ key, element, passage, name, surface }`: the row's key (a pointed
+  // threads at (readings/anchor-line.js), one more for each passage threads quote, with
+  // those that overlap it (`passageOwners`), and one more for each part of a picture
+  // threads are about (state/visual-parts.js): those threads stand there together, by
+  // what they are about, and everything else about the target (its other threads, a
+  // question's marker, a widget's actions) keeps the target's own row. `pointed` is `{ key, element, passage, name, surface }`: the row's key (a pointed
   // row's its first comment gave it, a passage's from its words, `passageRows`, a part's
   // its id), the element it stands by or the passage (a resolved anchor), the words
   // that name it, and, where that element is the part the row is about, the part's
@@ -411,10 +411,10 @@ export function createAnnotationInventory({
     return group;
   }
 
-  // The row key for threads quoting a passage of `target`: its words as the page reads
-  // them, and which occurrence of those words in the target's reading it is, counting
-  // the copies that stand wholly before it, one after another. Threads quoting the same
-  // words share it, and none settling or arriving changes it, so the row and a card
+  // The row key a passage of `target` gives: its words as the page reads them, and which
+  // occurrence of those words in the target's reading it is, counting the copies that
+  // stand wholly before it, one after another. Threads quoting the same words give the
+  // same key, and none of them settling or arriving changes it, so the row and a card
   // open on it outlive them. A re-render that removes an earlier occurrence renumbers it
   // and builds the row again, as a shifted path does an id-less target's.
   //
@@ -452,6 +452,37 @@ export function createAnnotationInventory({
       }
       return JSON.stringify([said, count]);
     });
+  }
+  // Which passages stand in one row: those that share a character, whatever targets they
+  // are in, and those that share one with a passage in it, since a press on shared words
+  // can name only one of their threads and the row's Previous and Next reach the rest.
+  // Each passage's row is named by the first of `passages` in it.
+  function passageOwners(passages: readonly (readonly Segment[] | null)[]): number[] {
+    const owners = passages.map((_, at) => at);
+    const ownerOf = (at: number): number =>
+      owners[at] === at ? at : (owners[at] = ownerOf(owners[at] as number));
+    const inText = new Map<Text, { at: number; start: number; end: number }[]>();
+    passages.forEach((segments, at) => {
+      for (const { node, start, end } of segments ?? []) {
+        if (end <= start) continue;
+        const pieces = inText.get(node) ?? [];
+        pieces.push({ at, start, end });
+        inText.set(node, pieces);
+      }
+    });
+    for (const pieces of inText.values()) {
+      pieces.sort((left, right) => left.start - right.start);
+      // The piece reaching furthest of those before.
+      let reach: (typeof pieces)[number] | null = null;
+      for (const piece of pieces) {
+        if (reach && piece.start < reach.end) {
+          const [one, other] = [ownerOf(piece.at), ownerOf(reach.at)];
+          owners[Math.max(one, other)] = Math.min(one, other);
+        }
+        if (!reach || piece.end > reach.end) reach = piece;
+      }
+    }
+    return owners.map((_, at) => ownerOf(at));
   }
   // A reading of each target made once a pass, however many of its groups ask.
   const perTarget = <T>(read: (target: Element) => T) => {
@@ -711,8 +742,14 @@ export function createAnnotationInventory({
     const rows: Map<Element, string[]> = new Map(
       [...quotedIn].map(([target, quoted]) => [target, passageRows(target, quoted)]),
     );
-    for (const item of standing) {
-      const { placement, target, point, passage, anchor } = item;
+    const passageKeys = standing.map(({ target, passage }) =>
+      passage ? (rows.get(target)?.shift() as string) : null,
+    );
+    const owners = passageOwners(standing.map(({ passage }) => passage));
+    standing.forEach((item, at) => {
+      const { placement, point, passage, anchor } = item;
+      const owner = owners[at] as number;
+      const { target } = standing[owner] as Standing;
       const pointed: Pointed | null = point
         ? {
             key: placement.pointRow,
@@ -723,10 +760,10 @@ export function createAnnotationInventory({
           ? partRow(target, placement, anchor.part)
           : passage
             ? {
-                key: rows.get(target)?.shift() as string,
+                key: passageKeys[owner] as string,
                 passage: placement,
                 name:
-                  pointName(inlineOfSegments(passage, target)) ??
+                  pointName(inlineOfSegments(passage, item.target)) ??
                   pointName(anchor.quote),
               }
             : null;
@@ -766,7 +803,7 @@ export function createAnnotationInventory({
           pointed,
         );
       }
-    }
+    });
     // A widget's question has a place on the page (records/work/place.js); the rest
     // have no node.
     for (const item of reading.work.user) {

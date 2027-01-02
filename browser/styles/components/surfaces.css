@@ -1502,7 +1502,8 @@ button.lf-thread-news {
    does (`quoteReading`), then where they stand (`anchorPlaceWith`, records/thread/messages.js),
    which a margin card's bracket already shows. A thread on a place with no quoted
    words draws the label alone.
-   The words stand over the thread's messages in three lines. Where three lines cut
+   The words stand over the thread's messages in three lines, a formula too wide for them
+   cut at their edge. Where three lines cut
    words the page no longer shows, the label is the press that opens them whole, above
    the words it grows. The head only says what the thread is about, since the
    container's way to the words, as the panel's Show on page, goes there: it takes no
@@ -1533,6 +1534,7 @@ button.lf-thread-news {
   border-inline-start-style: solid;
   border-inline-start-color: var(--lf-rule);
   min-width: 0;
+  max-width: 100%;
   color: var(--lf-muted);
   font: var(--lf-font-compact);
   overflow-wrap: anywhere;

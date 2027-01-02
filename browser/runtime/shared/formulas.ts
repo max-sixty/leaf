@@ -119,9 +119,23 @@ export const loadFormulas = (
   });
 };
 
-// LaTeX refuses a number on a formula among words, which is where Leaf echoes a numbered
-// one, as in the head of a thread about it, so an echo is drawn without.
+// Leaf echoes a display formula among words, as in the head of a thread about it, where
+// LaTeX refuses a number and the environments that set a display. So an echo is drawn
+// without its number, and in the form LaTeX gives each environment there: `equation` is
+// its contents, and the rest have one of their own.
 const unnumbered = () => ({ "\\tag@literal": { tokens: [], numArgs: 1 } });
+const AMONG_WORDS: Record<string, string> = {
+  align: "aligned",
+  alignat: "alignedat",
+  gather: "gathered",
+  multline: "gathered",
+  split: "aligned",
+};
+const amongWords = (latex: string) =>
+  latex.replace(
+    /\\(begin|end)\{(equation|align|alignat|gather|multline|split)\*?\}/g,
+    (_, edge, name) => (AMONG_WORDS[name] ? `\\${edge}{${AMONG_WORDS[name]}}` : ""),
+  );
 
 /** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
  *  Returns `null` before Temml has loaded or when Temml refuses the source. */
@@ -136,7 +150,7 @@ export function formulaElement(
   // Temml renders into an element, which a shadow root isn't.
   const into = document.createElement("span");
   try {
-    renderer.render(latex, into, {
+    renderer.render(echo ? amongWords(latex) : latex, into, {
       displayMode: display,
       wrap: "tex",
       throwOnError: true,

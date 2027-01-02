@@ -188,16 +188,66 @@ test(
       .filter({ hasText: "1" })
       .evaluate((el) => el.getBoundingClientRect().right);
     expect(number).toBeLessThan((await copy.boundingBox())!.x);
+  },
+);
 
-    // Echoed among words, where LaTeX allows no number, the formula is still drawn.
-    const { id } = await served.postEvent({
-      kind: "comment",
-      revision: 1,
-      text: "Why?",
-      anchor: { element: "short", quote: "a = b \\tag{1}" },
-    });
-    await openPanelThread(page, id);
-    await expect(page.locator(".lf-thread-quote math").first()).toBeVisible();
+test(
+  "a thread on a display formula is headed by the formula, whatever it is written with",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const wide = Array.from({ length: 24 }, (_, n) => `a_{${n}}`).join(" + ");
+    const formulas = [
+      "a = b \\tag{1}",
+      "\\begin{equation} a = b \\end{equation}",
+      "\\begin{align} a &= b \\\\ c &= d \\tag{3} \\end{align}",
+      "\\begin{alignat*}{2} a &= b & c &= d \\end{alignat*}",
+      "\\begin{gather} a = b \\\\ c = d \\end{gather}",
+      "\\begin{multline} a = b \\\\ + c \\end{multline}",
+      "\\begin{equation} \\begin{split} a &= b \\\\ &= c \\end{split} \\end{equation}",
+      `\\begin{align} a &= ${wide} \\\\ &= c \\end{align}`,
+    ];
+    const served = await serve(
+      leafPage(
+        "Display formulas",
+        "<h1>Cost</h1>" +
+          formulas
+            .map(
+              (latex, n) =>
+                `<pre id="f${n}"><code class="language-math">` +
+                `${latex.replaceAll("&", "&amp;")}</code></pre>`,
+            )
+            .join(""),
+      ),
+    );
+    const threads: string[] = [];
+    for (const [n, quote] of formulas.entries())
+      threads.push(
+        (
+          await served.postEvent({
+            kind: "comment",
+            revision: 1,
+            text: "Why?",
+            anchor: { element: `f${n}`, quote },
+          })
+        ).id,
+      );
+    await openPage(page, served.url);
+    for (const id of threads) {
+      const view = await openPanelThread(page, id);
+      await expect(view.locator(".lf-thread-quote math").first()).toBeVisible();
+      // A formula wider than the thread leaves the messages in view.
+      const past = await view.evaluate((el) => {
+        let scroller: Element = el;
+        while (
+          scroller.parentElement &&
+          getComputedStyle(scroller).overflowY !== "auto"
+        )
+          scroller = scroller.parentElement;
+        return scroller.scrollWidth - scroller.clientWidth;
+      });
+      expect(past).toBe(0);
+      await openThreads(page);
+    }
   },
 );
 

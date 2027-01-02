@@ -143,6 +143,17 @@
     background-color: var(--lf-mark-strong-on-light);
     color: var(--lf-mark-ink-text-on-light);
   }
+  /* A formula wears its mark in its own tree (shared/formulas.ts), in these colors. */
+  [data-lf-marked-drawing~="dark"] {
+    --lf-mark: var(--lf-mark-on-dark);
+    --lf-mark-strong: var(--lf-mark-strong-on-dark);
+    --lf-mark-ink-text: var(--lf-mark-ink-text-on-dark);
+  }
+  [data-lf-marked-drawing~="light"] {
+    --lf-mark: var(--lf-mark-on-light);
+    --lf-mark-strong: var(--lf-mark-strong-on-light);
+    --lf-mark-ink-text: var(--lf-mark-ink-text-on-light);
+  }
 }
 /* Where a page puts one element in full screen, as slides do, Leaf's margin and panel
    stand outside it, and the words in it drop their comments' marks too. */
@@ -152,6 +163,11 @@
   :fullscreen:not(:root) [data-lf-marked-words]::highlight(lf-pending) {
     background-color: transparent;
     color: currentcolor;
+  }
+  :fullscreen:not(:root) [data-lf-marked-drawing] {
+    --lf-mark: transparent;
+    --lf-mark-strong: transparent;
+    --lf-mark-ink-text: currentcolor;
   }
 }
 /* Page search matches (annotations/composing/page-search.js): every match on the page

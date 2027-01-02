@@ -67,7 +67,7 @@ import {
 import {
   composeRegistry,
   type ComposedRegistry,
-  declarationWarnings,
+  declarationFindings,
   elementDeclaration,
   findingsToRefusedError,
   HTML_NAME,
@@ -864,7 +864,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
-      ...declarationWarnings(
+      ...declarationFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,

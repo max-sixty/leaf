@@ -22,6 +22,7 @@ import {
   expectPanelSays,
   holdMatching,
   holdRoutes,
+  nextControl,
   openPage,
   PANEL,
   panelSettled,
@@ -1124,11 +1125,11 @@ const clickMiddle = async (page: Page, at: Locator) => {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 };
 /** Shift+Tab over whatever stands between the user and the tally. */
-const tabToNext = async (page: Page) => {
+const tabToNext = async (page: Page, browserName: string) => {
   const next = nextButton(page);
   for (let i = 0; i < 40; i++) {
     if (await next.evaluate((at) => at === document.activeElement)) break;
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(`Shift+${nextControl(browserName)}`);
   }
   await expect(next).toBeFocused();
 };
@@ -1138,6 +1139,7 @@ for (const way of ["an answer", "an answer by key", "Escape"])
     test(`a tally goes on from the question last stood on (${way}, ${press})`, async ({
       page,
       serve,
+      browserName,
     }) => {
       const served = await serve(talliedPage("90vh"));
       await openPage(page, served.url);
@@ -1154,7 +1156,7 @@ for (const way of ["an answer", "an answer by key", "Escape"])
         await expect(page.locator("#a4")).toHaveAttribute("selected", "");
       if (press === "mouse") await clickMiddle(page, nextButton(page));
       else {
-        await tabToNext(page);
+        await tabToNext(page, browserName);
         await page.keyboard.press("Enter");
       }
       await expect(page.locator("#q5")).toBeFocused();
@@ -1202,11 +1204,12 @@ test("a tally forgets the question walked to once the user goes to a thread", as
 test("a tally pressed from the keyboard moves on one question a press", async ({
   page,
   serve,
+  browserName,
 }) => {
   const served = await serve(talliedPage("90vh"));
   await openPage(page, served.url);
   for (const n of [1, 2, 3, 4, 5, 1]) {
-    await tabToNext(page);
+    await tabToNext(page, browserName);
     await page.keyboard.press("Enter");
     await expect(page.locator(`#q${n}`)).toBeFocused();
   }
@@ -1259,7 +1262,7 @@ test(
 test(
   "a tally inside what it counts goes on from the last question",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+  async ({ page, serve, browserName }) => {
     for (const counts of ["", ' for="whole"']) {
       const served = await serve(
         leafPage(
@@ -1269,7 +1272,7 @@ test(
       );
       await openPage(page, served.url);
       for (const key of ["first", "second", "third", "first"]) {
-        await tabToNext(page);
+        await tabToNext(page, browserName);
         await page.keyboard.press("Enter");
         await expect(page.locator(`#${key}-decision`)).toBeFocused();
       }

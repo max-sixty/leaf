@@ -1064,6 +1064,41 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
   }
 });
 
+test("a slider set past a new version's end stands at that end, and one that takes a word's place at its start", async ({
+  page,
+  serve,
+}) => {
+  const look = (max: number, size: string) =>
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="How round?"><form><label>Radius <input type="range" name="radius" min="0" max="${max}" value="4"></label><label>Size ${size}</label><button>Send</button></form></lf-playground>`,
+    );
+  const words =
+    '<select name="size"><option value="small">Small</option><option value="large">Large</option></select>';
+  const served = await openLive(serve, page, look(20, words));
+  const radius = page.getByLabel("Radius");
+  const size = page.getByLabel("Size");
+  await sending(page, "the radius", () => radius.fill("14"));
+  await sending(page, "the size", () => size.selectOption("large"));
+  const { revision } = await served.publish(
+    2,
+    look(10, '<input type="range" name="size" min="0" max="20" value="6">'),
+    "10 at most, and sizes by number",
+  );
+  await waitForRevision(page, revision);
+  for (let pass = 0; pass < 2; pass += 1) {
+    await expect(radius).toHaveValue("10");
+    await expect(size).toHaveValue("6");
+    if (!pass) await reloadReady(page);
+  }
+  await sending(page, "the answer", () => btn(page.locator("#look"), "Send").click());
+  const sent = (await served.readEvents()).filter((e) => e["verb"] === "choose").at(-1);
+  expect(sent?.["detail"]).toEqual({
+    values: { radius: 10, size: 6 },
+    changed: ["radius"],
+  });
+});
+
 test("a sent form with one setting asked again keeps the rest", async ({
   page,
   serve,
@@ -5999,7 +6034,7 @@ test("a playground records an edit made while loading or as the page leaves", as
     })
     .toEqual(["Loading note"]);
 
-  // Leaving records nothing else, even when a logged out-of-range value draws as default.
+  // Leaving records nothing else, even when a logged value is past the slider's end, where it stands.
   const values = {
     ...(await fieldValues(page.locator("#card-playground"))),
     radius: 40,
@@ -6014,10 +6049,10 @@ test("a playground records an edit made while loading or as the page leaves", as
   });
   const recorded = (await titles()).length;
   const radius = page.getByRole("slider", { name: "Corner radius" });
-  await expect(radius).toHaveValue("12");
+  await expect(radius).toHaveValue("28");
   for (let i = 0; i < 2; i += 1) {
     await reloadReady(page);
-    await expect(radius).toHaveValue("12");
+    await expect(radius).toHaveValue("28");
   }
   await title.fill("Last note");
   await reloadReady(page);

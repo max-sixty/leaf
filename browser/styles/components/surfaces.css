@@ -575,10 +575,16 @@ summary {
   box-sizing: border-box;
   min-width: 0;
   position: relative;
-  padding: var(--lf-sp-1);
+  padding: var(--lf-thread-frame);
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   overflow-wrap: anywhere;
+}
+/* The reply box of a package's reader, which draws no frame round the thread, is as wide
+   as the messages' ground (`--lf-transcript-start`), so its words stand under theirs. */
+:where(.lf-page-thread) .lf-thread-reply {
+  margin-inline-start: calc(-1 * var(--lf-thread-frame));
+  margin-inline-end: calc(-1 * var(--lf-thread-frame));
 }
 /* A whole thread a widget seats in its own flow (`data-lf-thread-surface`,
    records/thread/surfaces.js) stands as a card in the margin card's face
@@ -618,7 +624,6 @@ summary {
 [data-lf-thread-surface] > .lf-page-thread,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread {
   overflow: clip;
-  padding: var(--lf-thread-frame);
   border-radius: var(--lf-r-l);
   background: var(--lf-surface);
 }
@@ -665,11 +670,10 @@ summary {
   .lf-thread-reply {
     position: sticky;
     inset-block-end: 0;
-    /* Its ground is as wide as the messages' (`--lf-transcript-start`) and fades in over
-       the last message's half-gap, so what passes under is gone before it meets the box.
+    /* Its ground fades in over the last message's half-gap, so what passes under is gone before it meets the box.
        The scroller's own fade would thin the box too, so none is drawn here (controls.css). */
-    margin: -12px calc(-1 * var(--lf-sp-1)) 0;
-    padding: 12px var(--lf-sp-1) var(--lf-sp-2);
+    margin-block-start: -12px;
+    padding: 12px 0 var(--lf-sp-2);
     background: linear-gradient(transparent, var(--lf-surface) 8px);
     [data-lf-scrollable="end"]:has(&) {
       --lf-more-down: initial;
@@ -736,8 +740,8 @@ summary {
 .lf-thread-transcript {
   /* A message's ground runs to the sides of its thread, as in a package's reader, where
      no surface says otherwise. */
-  --lf-transcript-start: calc(var(--lf-thread-text-inset) + var(--lf-sp-1));
-  --lf-transcript-end: var(--lf-sp-1);
+  --lf-transcript-start: calc(var(--lf-thread-text-inset) + var(--lf-thread-frame));
+  --lf-transcript-end: var(--lf-thread-frame);
   min-width: 0;
   padding-inline-start: var(--lf-thread-text-inset);
   padding-inline-end: 0;

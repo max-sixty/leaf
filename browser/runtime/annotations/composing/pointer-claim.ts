@@ -8,8 +8,8 @@
  * pointer never acts on part of one: its pointer events, the mouse events its release
  * brings, and the second press of a double click, which does nothing but let what the
  * first began finish. So does a later press on something of Leaf's that the first drew or
- * uncovered, on what a link of the page's brought there, or on a toggle, whoever took the
- * first. The claim ends with its press, and a press the browser takes away, as when the
+ * uncovered, on what a link of the page's brought there, or on a toggle of Leaf's, whoever
+ * took the first. The claim ends with its press, and a press the browser takes away, as when the
  * window loses focus, ends the stroke or the area drawn with it. Mouse events with no
  * press before them are asked about as that press would have been. A keyboard's activation
  * of a control is no part of a press and always passes: eating one once lost a Ctrl+Enter
@@ -106,22 +106,25 @@ const take = (event: Event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 };
-const TOGGLES = "[aria-pressed]:not([popovertarget]), [aria-checked]";
-// What a press falls on: a control Leaf drew, in its chrome or in a widget, a link or a
-// toggle the page wrote, or the rest of either. The rest of the page is one place, since a
-// press may move a page on to its next slide or redraw what it fell on, and the next is
-// meant for what stands there. A link moves the page under the pointer instead.
+// What a press falls on: a control Leaf drew, in its chrome or in a widget, a link the
+// page wrote, or the rest of either. The rest of the page is one place, its own toggles
+// included, since a press may move a page on to its next slide or redraw what it fell on,
+// and the next is meant for what stands there: people flick a before-and-after toggle to
+// compare. A link moves the page under the pointer instead.
 const placeOf = (event: Event) => {
   const at = eventSource(event);
   const press = closestAcross(at, PRESSES);
   if (inChrome(at)) return press ?? "chrome";
-  return press?.matches(`[data-lf-offer], a[href], ${TOGGLES}`) ? press : "page";
+  return press?.matches("[data-lf-offer], a[href]") ? press : "page";
 };
 // The second press of a double one would undo the first. A menu's button may be pressed
 // too, as a filter's is while it hides rows, and what its press turns on is the menu.
 // Resolve turns into Reopen where it stands.
 const toggles = (on: Element | string) =>
-  on instanceof Element && on.matches(`${TOGGLES}, [data-lf-carry=resolution]`);
+  on instanceof Element &&
+  on.matches(
+    "[aria-pressed]:not([popovertarget]), [aria-checked], [data-lf-carry=resolution]",
+  );
 // A control its first press drew afresh is the same one by its key (records/form-preservation.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.

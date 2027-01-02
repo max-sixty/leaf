@@ -35,52 +35,55 @@ const files = (script: string) => ({
   "page/b/rows.json": "[1]",
 });
 
-test("a page that read a data file once shows its change", TAGS, async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SOURCE, { files: files(READ) });
-  await openPage(page, served.baseUrl);
-  await expect(page.locator("#words")).toHaveText("Dark");
-  fs.writeFileSync(path.join(served.pageDir, "page/words.json"), '"Deep shadows"');
-  await expect(page.locator("#words")).toHaveText("Deep shadows");
-});
+test(
+  "a page that read a data file once shows its change",
+  TAGS,
+  async ({ page, serve }) => {
+    const served = await serve(SOURCE, { files: files(READ) });
+    await openPage(page, served.baseUrl);
+    await expect(page.locator("#words")).toHaveText("Dark");
+    fs.writeFileSync(path.join(served.pageDir, "page/words.json"), '"Deep shadows"');
+    await expect(page.locator("#words")).toHaveText("Deep shadows");
+  },
+);
 
-test("a page that keeps reading a data file stays open as it changes", TAGS, async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SOURCE, {
-    files: files(`${READ}\nsetInterval(read, 200);`),
-  });
-  let reads = 0;
-  page.on("request", (request) => {
-    if (request.url().includes("/page/words.json")) reads++;
-  });
-  await openPage(page, served.baseUrl);
-  const typed = page.frameLocator("#a").locator("input");
-  await typed.fill("typed");
-  await expect.poll(() => reads).toBeGreaterThan(5);
-  for (const words of ["Half done", "Done"]) {
-    fs.writeFileSync(
-      path.join(served.pageDir, "page/words.json"),
-      JSON.stringify(words),
-    );
-    await expect(page.locator("#words")).toHaveText(words);
+test(
+  "a page that keeps reading a data file stays open as it changes",
+  TAGS,
+  async ({ page, serve }) => {
+    const served = await serve(SOURCE, {
+      files: files(`${READ}\nsetInterval(read, 200);`),
+    });
+    let reads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/page/words.json")) reads++;
+    });
+    await openPage(page, served.baseUrl);
+    const typed = page.frameLocator("#a").locator("input");
+    await typed.fill("typed");
+    await expect.poll(() => reads).toBeGreaterThan(5);
+    for (const words of ["Half done", "Done"]) {
+      fs.writeFileSync(
+        path.join(served.pageDir, "page/words.json"),
+        JSON.stringify(words),
+      );
+      await expect(page.locator("#words")).toHaveText(words);
+      await told(page);
+    }
+    await expect(typed).toHaveValue("typed");
+  },
+);
+
+test(
+  "words typed in a preview survive a change to another's data",
+  TAGS,
+  async ({ page, serve }) => {
+    const served = await serve(SOURCE, { files: files(READ) });
+    await openPage(page, served.baseUrl);
+    const typed = page.frameLocator("#b").locator("input");
+    await typed.fill("typed");
+    fs.writeFileSync(path.join(served.pageDir, "page/a/rows.json"), "[2]");
     await told(page);
-  }
-  await expect(typed).toHaveValue("typed");
-});
-
-test("words typed in a preview survive a change to another's data", TAGS, async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SOURCE, { files: files(READ) });
-  await openPage(page, served.baseUrl);
-  const typed = page.frameLocator("#b").locator("input");
-  await typed.fill("typed");
-  fs.writeFileSync(path.join(served.pageDir, "page/a/rows.json"), "[2]");
-  await told(page);
-  await expect(typed).toHaveValue("typed");
-});
+    await expect(typed).toHaveValue("typed");
+  },
+);

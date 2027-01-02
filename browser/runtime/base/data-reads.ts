@@ -12,7 +12,9 @@ const BY_CODE = ["fetch", "xmlhttprequest", "script"];
 export function readOnlyAtLoad(files: readonly string[]) {
   const presented =
     performance.getEntriesByName(PRESENTED_MARK, "mark")[0]?.startTime ?? Infinity;
-  const reads = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+  const reads = (
+    performance.getEntriesByType("resource") as PerformanceResourceTiming[]
+  )
     .filter(({ initiatorType }) => BY_CODE.includes(initiatorType))
     .map(({ name, startTime }) => ({ path: new URL(name).pathname, startTime }));
   return files.some((file) => {

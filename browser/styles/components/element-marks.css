@@ -564,8 +564,9 @@
      its sticky rule) stands above where the band starts, so it takes back the room the
      band leaves (`--lf-landing-room`, tokens.css) instead. Otherwise each Tab there would
      creep the page, and a key would center a name in a page tab strip.
-   A margin the page gives a box itself replaces this one, which is how a page clears a
-   header of its own (page-layout.md). */
+   A margin the page gives a box itself replaces this one. It covers the headers a page
+   declares, which is all the browser's scroll can clear; the runtime's landing also finds
+   those it doesn't (dom/geometry.js, `pastKept`). */
 :where(*) {
   scroll-margin-top: calc(
     var(--lf-top) - var(--lf-top-covered, var(--lf-top)) +

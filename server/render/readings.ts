@@ -103,36 +103,14 @@ export const openWidgets = (
 
 const canonicalJson = (value: unknown): string => JSON.stringify(sortJsonValue(value));
 
-type ProbeRecord = Readonly<Record<string, unknown>>;
-
-const placeKey = ({ code, place }: ProbeRecord): string =>
-  `${canonicalJson(place)}\0${String(code ?? "")}`;
-
-/**
- * The records the same box has at each of several widths, less those whose words stand
- * wholly past a clip (`away`) where no width shows them: a box the layout lost at one
- * width is whole at another, and a carousel's next slide is put away at every one.
- */
-export const lostByLayout = (
-  widths: ReadonlyArray<ReadonlyArray<ProbeRecord>>,
-): ReadonlyArray<ReadonlyArray<ProbeRecord>> => {
-  const clippedAt = new Map<string, number>();
-  for (const key of widths.flatMap((records) => [...new Set(records.map(placeKey))]))
-    clippedAt.set(key, (clippedAt.get(key) ?? 0) + 1);
-  return widths.map((records) =>
-    records.filter((r) => !r["away"] || clippedAt.get(placeKey(r))! < widths.length),
-  );
-};
-
 const keyedRecords = (
   records: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): Map<string, RenderFinding> => {
   const out = new Map<string, RenderFinding>();
   for (const record of records) {
-    out.set(
-      placeKey(record),
-      readProbeFinding(record, { dropKeys: ["place", "away"] }),
-    );
+    const code = typeof record["code"] === "string" ? record["code"] : "";
+    const key = `${canonicalJson(record["place"])}\0${code}`;
+    out.set(key, readProbeFinding(record, { dropKeys: ["place"] }));
   }
   return out;
 };
@@ -220,10 +198,8 @@ export const sweptFaults = (
     return found;
   };
 
-  const misplaced = lostByLayout(samples.map(([, reading]) => reading.misplaced));
   const byWidth = new Map<number, Array<GeometryReading>>();
-  for (const [i, [width, sample]] of samples.entries()) {
-    const reading = { ...sample, misplaced: misplaced[i]! };
+  for (const [width, reading] of samples) {
     let list = byWidth.get(width);
     if (list === undefined) {
       list = [];

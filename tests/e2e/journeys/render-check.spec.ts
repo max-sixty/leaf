@@ -610,7 +610,7 @@ test("the render check reports a box its container clips away", async ({
       "<div id='outside-viewport' style='--lf-drawing: 1; width: 180px; overflow: hidden'>" +
       "<div style='width: 300px; height: 30px; background: coral'></div></div></div>" +
       `<pre id='capped-log' style='max-height: 6rem'>${logLines}</pre>` +
-      "<div id='short-box' style='height: 4.5rem; overflow: hidden'>" +
+      "<div id='short-box' style='height: 3rem; overflow: hidden'>" +
       "<p>First of three.</p><p>Second of three.</p><p>Third of three.</p></div>" +
       "<div id='unwrapped' style='width: 120px; overflow: hidden; white-space: nowrap'>" +
       "A label written longer than its box</div>" +
@@ -681,7 +681,11 @@ test("the render check reports a box its container clips away", async ({
       ),
   );
   expect((cut.get("<pre id=capped-log>") ?? [0, 0])[0]).toBeGreaterThan(500);
-  expect((cut.get("<div id=short-box>") ?? [0, 0])[0]).toBeGreaterThan(0);
+  const hidden = (at: string) =>
+    advice
+      .filter((f) => f.code === "hidden-at-first" && f.at === at)
+      .flatMap((f) => f.values["content"]);
+  expect(hidden("<div id=short-box>")).toEqual(["Second of three.", "Third of three."]);
   expect((cut.get("<div id=unwrapped>") ?? [0, 0])[1]).toBeGreaterThan(0);
 
   const quiet = [
@@ -989,8 +993,8 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("in-the-margin", "logical")).toEqual([]);
   expect(naming("inner-word")).toEqual([]);
   expect(
-    reported("clipped-out", "<div id=off-window>").filter(
-      (f) => f.values["container"] === "the window",
+    reported("hidden-at-first", "the window").filter((f) =>
+      (f.values["content"] as string[]).includes("Gone."),
     ),
     JSON.stringify(findings),
   ).not.toEqual([]);
@@ -1096,7 +1100,7 @@ test("the render check reads a page that scrolls sideways only between viewports
 
   const cut = new Set(
     reading.advice
-      .filter((f) => f.code === "clipped-content")
+      .filter((f) => f.code === "hidden-at-first")
       .map((f) => JSON.stringify([f.at, f.widths])),
   );
   expect(cut).toEqual(

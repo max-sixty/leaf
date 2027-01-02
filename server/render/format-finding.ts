@@ -214,6 +214,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} is drawn ${num(v, "past")}px outside ${str(v, "container")}, which does not show it`,
   ),
+  "hidden-at-first": advice((at, v) => {
+    const content = strList(v, "content");
+    const more = content.length - 3;
+    return (
+      `${at} opens with ${content.slice(0, 3).map(formatQuoted).join(", ")}` +
+      `${more > 0 ? ` and ${more} more` : ""} hidden past its edge; check that the user can` +
+      " get to it, as by a button or a scroll"
+    );
+  }),
   "clipped-content": advice((at, v) => {
     const cuts: Array<string> = [];
     if (num(v, "down") > 0) {

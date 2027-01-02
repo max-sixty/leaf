@@ -65,7 +65,9 @@
    *
    * The chip is inline text opening with a zero-width space, which stays on the name's
    * line and takes the margin with it, so a chip that wraps starts at the name's edge. Its
-   * own no-break spaces pad it, since an inline box's padding would stay behind too. */
+   * own no-break spaces pad it, since an inline box's padding would stay behind too. So
+   * do the rounded corners at its start; `box-decoration-break: clone` would give them
+   * back, and indent the wrapped chip by the margin. */
   .lf-recommended::after {
     content: "\200b\a0\a0recommended\a0\a0";
     margin-inline-start: 0.85em;

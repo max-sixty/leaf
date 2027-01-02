@@ -594,6 +594,8 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     answers: _answers,
     ...activityBase
   } = work.activity;
+  // What it shows of a held call is in `activity`.
+  const { held: _held, ...presence } = input.presence;
 
   return {
     now: input.now,
@@ -606,7 +608,7 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     source_error: input.sourceError ?? null,
     data: input.data,
     files: servedFiles,
-    ...input.presence,
+    ...presence,
     activity: {
       ...activityBase,
       answers: work.answers.map((item) => item.task),

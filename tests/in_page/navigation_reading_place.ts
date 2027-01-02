@@ -399,7 +399,7 @@ export function landInClippingGroup() {
   const shown = alreadyShown(row);
   landOn(row);
   return {
-    room: Number.parseFloat(getComputedStyle(row).scrollMarginTop),
+    room: landingClearance(row),
     shown,
     moved: scrollY - y,
   };

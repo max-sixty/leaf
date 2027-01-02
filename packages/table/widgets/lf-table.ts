@@ -23,7 +23,9 @@
  * Enter does in a spreadsheet, and after the last it lands on Done. It stays on a row the
  * agent recommends nothing for until the user answers it, so nobody holding to Enter passes
  * the rows that need them most. A mark takes no focus, so a press on one leaves the user
- * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
+ * on its row, which Enter, the numbers and the arrows go on from. `c` then comments on the
+ * page, as after a press on any control, which the maintainer chose
+ * (comment-destination.ts). Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
  * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops

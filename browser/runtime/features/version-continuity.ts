@@ -423,16 +423,22 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
 
   // An arrival's view can name words the page's own script has yet to draw, as one that
   // fetches its data first does. Each change of the page's size until they stand looks
-  // for them, and the reader's own input ends the wait.
+  // for them, and the reader's own input ends the wait. New data can have reworded them, so
+  // their section stands for them once it has grown enough to stand where it did.
   function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
     restoreView(view, currentIntent);
     const { page } = view;
     const undrawn = () => currentIntent() && page && passageUndrawn(page);
     if (!undrawn()) return;
+    let stood = false;
     const drawing = sizeObserver(() => {
-      if (undrawn()) return;
-      drawing.disconnect();
-      if (currentIntent()) restoreView(view, currentIntent);
+      const waits = undrawn();
+      if (!waits) drawing.disconnect();
+      if (!currentIntent()) return;
+      if (waits && (stood || placeOffset(page!) === null)) return;
+      restoreView(view, currentIntent);
+      stood =
+        Math.abs(Number(placeOffset(page!)) - Number(page!.elementTop)) <= SCROLL_SLACK;
     });
     drawing.observe(pageDocument());
     whileOpen(() => drawing.disconnect());

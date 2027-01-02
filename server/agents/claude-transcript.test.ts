@@ -77,6 +77,16 @@ describe("what the agent says of the call it is making", () => {
     }),
   );
 
+  it.effect("says nothing of an earlier call while another tool's is open", () =>
+    Effect.gen(function* () {
+      const edit = call(13, "m2", "e", { name: "Edit", input: {} });
+      assert.deepStrictEqual(
+        yield* saying(call(11, "m1", "a") + result(12, "a"), edit, result(14, "e")),
+        ["Run a", null, "Run a"],
+      );
+    }),
+  );
+
   it.effect("finds the call behind what fills more than one read", () =>
     Effect.gen(function* () {
       const picture = { content: "x".repeat(700_000) };

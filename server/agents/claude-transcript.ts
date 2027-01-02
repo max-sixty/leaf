@@ -91,7 +91,8 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
 
   /**
    * The Bash call that says what the turn opened at `opened` is doing: the first of its
-   * latest message's that has yet to return, else the last the turn made.
+   * latest message's that has yet to return, else the last the turn made. None does while
+   * only another tool's call is open, such as an edit that waits for permission.
    */
   return Effect.fn("claudeTranscript.read")(
     function* (
@@ -121,13 +122,12 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
       const turn = calls.filter(({ since }) => !isBefore(since, opened));
       readings.set(path, { tail: state, calls: turn });
       const latest = turn.at(-1)?.message;
-      const described = turn.flatMap(({ text, ...call }) =>
-        text === null ? [] : [{ ...call, text }],
-      );
+      const open = turn.filter(({ message, returned }) => message === latest && !returned);
       const call =
-        described.find(({ message, returned }) => message === latest && !returned) ??
-        described.at(-1);
-      return call ? { text: call.text, since: call.since } : null;
+        open.length > 0
+          ? open.find(({ text }) => text !== null)
+          : turn.findLast(({ text }) => text !== null);
+      return call?.text ? { text: call.text, since: call.since } : null;
     },
     Effect.catchIf(isAbsentError, () => Effect.succeed(null)),
   );

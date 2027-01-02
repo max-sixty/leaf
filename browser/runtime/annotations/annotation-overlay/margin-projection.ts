@@ -29,7 +29,8 @@
    ends. It is margin chrome: target, cluster and card are one place. Being elsewhere on
    the page, releasing the target, or pressing outside that place dismisses it, but for a
    card the user is writing a reply in, which focus moving leaves standing
-   (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
+   (`followCurrentLocation`). Escape inside closes it onto the control the user left in the
+   target, else beside the target; Send keeps focus
    on its thread. The card shows the threads of the innermost target holding the user's
    place that has any, up to `questionBound` (records/current-target.js), and never those
    of a target inside it: a thread on a question's options shows from the options, not
@@ -137,6 +138,7 @@ import {
 import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement, supplyFocus } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
+import { keysLeft } from "../../readings/keys-left.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { KEY_SCOPE, keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -460,7 +462,10 @@ export class MarginOverlay extends Context.Service<
         openPageThread,
         openInPanel,
         onClose: closedPreview,
-        dismiss: () => closePreview("entry"),
+        dismiss: () => {
+          const left = leftInTarget();
+          closePreview(left && !unfoldedUnder() ? "page" : "entry", { onto: [left] });
+        },
       });
       const preview = () => card.element;
       const previewOpen = card.isOpen;
@@ -1124,6 +1129,7 @@ export class MarginOverlay extends Context.Service<
 
       // Closing the card hands a user who was in it on once the draw that closes it has
       // committed. A close aimed at the card itself, its Close or its Escape, hands them back
+      // to the control their keys were on in its target (`leftInTarget`), else its Close
       // to the margin control it hangs from as the rail draws it, or to More where that draw
       // folds the control behind it (`"entry"`; margin-rail.js, `landing`); any other, a mode
       // or a rerender, lets them go onto the page beside `from`, or puts them on `onto`
@@ -1187,7 +1193,8 @@ export class MarginOverlay extends Context.Service<
       // with the card coming back beside them, and a walk resumes from that thread. A target
       // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
       // the user back while it is in view, so those keys go on, a chart from the point the
-      // thread is about.
+      // thread is about, and so does the control in the target their keys were on, such as
+      // an ask's option.
       // One press is on trial, while the user tries it in use. Rejected:
       // a middle step out onto the target with the card still up, which only the focus
       // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1217,6 +1224,11 @@ export class MarginOverlay extends Context.Service<
           target.checkVisibility()
           ? target
           : undefined;
+      };
+      // The control in that target the user's keys were on (readings/keys-left.ts).
+      const leftInTarget = () => {
+        const target = besideTarget();
+        return target ? keysLeft(read, target) : null;
       };
       // Whether the user is in the element carrying the key scope `name`, as the keyboard
       // reads where they are (dom/keyboard/key-location.ts).
@@ -1271,7 +1283,11 @@ export class MarginOverlay extends Context.Service<
             closePreview(unfoldedUnder() ? "entry" : "page", {
               always: true,
               from,
-              onto: keyed ? [part ? addressedFocus(keyed, part) : null, keyed] : [],
+              onto: [
+                keyed && part ? addressedFocus(keyed, part) : null,
+                leftInTarget(),
+                keyed,
+              ],
             });
           },
         };

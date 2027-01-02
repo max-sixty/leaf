@@ -1,8 +1,7 @@
 /* The floating panel's navigation: the acts that turn, open and put away its views over
    the store's trail (panel-state.js), and what each does to the user standing there. It
    keeps the place the list under the view was left at (`place`), which only its own acts
-   write, and the widget the user's keys were in as they left the page for Leaf's chrome
-   (`interrupted`). The view's events, the page's keys and doors, history and the thread
+   write. The view's events, the page's keys and doors, history and the thread
    views all act through these, so a view opens, holds the user's place in the list it
    opened over and hands them back the same way whichever of them asked. What happened
    outside the view that lands the user in it goes to the view as a `PanelAct`
@@ -13,21 +12,9 @@ import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-a
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import {
-  isLocationWithin,
-  focusDestination,
-  focused,
-  keysStartAt,
-  lastPlace,
-  onLocationChange,
-  pressLed,
-} from "../dom/focus.js";
-import { drawn } from "../dom/focus-targets.js";
-import { clippedPlace, outOfWindow, placeBox } from "../dom/geometry.js";
-import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { inChrome } from "../base/ui-marks.js";
+import { isLocationWithin, focusDestination, focused, pressLed } from "../dom/focus.js";
 import { blurToReading } from "../readings/focus-return.js";
-import { registered } from "../lib/effect-helpers.js";
+import { keysLeft } from "../readings/keys-left.js";
 import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { earlierEntries, type EntryRecord } from "../records/history.js";
@@ -179,37 +166,10 @@ const makePanelNav = Effect.gen(function* () {
     registry,
   });
   const keepPlace = (list: PanelRoute, at: ListPlace) => place.set({ list, at });
-  // The widget whose keys the user last used on the page: the control their keys started
-  // from, then the widget, which stands where a redraw replaced the control. It follows
-  // them on the page and stands while they are in Leaf's chrome, since a comment passes
-  // through a box there before its thread opens in the panel.
-  const interrupted = createStateAtom<readonly Element[]>([], { registry });
-  const followKeys = () => {
-    const at = read(keysStartAt);
-    if (inChrome(at)) return;
-    const widget = closestAcross(at, `[${KEY_SCOPE}]`);
-    interrupted.set(at && widget ? [at, widget] : []);
-  };
-  // A press can move the keys with no focus move, as on a button in Safari. Focus that
-  // leaves a node for nothing waits for its cause: a box that a send took down dropped the
-  // user, who went nowhere.
-  yield* registered(() =>
-    registry.subscribe(keysStartAt, (at) => {
-      if (at !== document.body || !lastPlace().node) followKeys();
-    }),
-  );
-  yield* registered(() =>
-    onLocationChange((_node, cause) => {
-      if (cause !== "drop") followKeys();
-    }),
-  );
-  /** Takes a user in the panel back to the widget they left for it, while the page still
-   *  shows it, so its keys go on, else to where they read. */
+  /** Takes a user in the panel back to the widget they left for it (readings/keys-left.ts),
+   *  so its keys go on, else to where they read. */
   function leavePanel() {
-    const back = read(interrupted.atom).find((at) => {
-      const box = placeBox(at);
-      return drawn(at) && !outOfWindow(box) && clippedPlace(at, new Map(), box);
-    });
+    const back = keysLeft(read);
     if (!back || !focusDestination(back, "return")) blurToReading();
   }
 

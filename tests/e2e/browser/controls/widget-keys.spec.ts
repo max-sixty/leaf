@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import { appendComment } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { openPage, rendered, scrollSettled } from "../../harness/waits.ts";
+import { openPage, rendered, scrollSettled, sending } from "../../harness/waits.ts";
 
 test.use({
   watchShifts: false,
@@ -196,5 +196,51 @@ test(
     await expect(body).toBeFocused();
     await second("1");
     await first("0");
+  },
+);
+
+// The widgets' parts share one Tab stop, so a user put on the question, the card or nothing
+// finds the arrows dead.
+test(
+  "a comment about what holds a control goes back to the control, however it closes",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Back to the control",
+        '<lf-group id="ask"><h1>Which?</h1><p>Intro.</p><lf-options id="opts">' +
+          '<lf-option id="o0" label="One"><p>First.</p></lf-option>' +
+          '<lf-option id="o1" label="Two"><p>Second.</p></lf-option></lf-options></lf-group>' +
+          '<lf-tabs id="v"><lf-tab id="t0" label="Left"><p>Left words.</p></lf-tab>' +
+          '<lf-tab id="t1" label="Right"><p>Right words.</p></lf-tab></lf-tabs>',
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    const card = page.locator(".lf-margin-preview");
+    for (const [name, control, other] of [
+      ["an option", page.locator("#o1 .lf-pick"), page.locator("#o0 .lf-pick")],
+      [
+        "a tab",
+        page.getByRole("tab", { name: "Left" }),
+        page.getByRole("tab", { name: "Right" }),
+      ],
+    ] as const)
+      for (const close of ["Escape", "Send", "✕"] as const)
+        await test.step(`${name}, by ${close}`, async () => {
+          await other.focus();
+          await page.keyboard.press(name === "a tab" ? "ArrowLeft" : "ArrowDown");
+          await expect(control).toBeFocused();
+          await page.keyboard.press("c");
+          await expect(control).not.toBeFocused();
+          if (close !== "Escape") {
+            await page.keyboard.type("why this");
+            await sending(page, "the comment", () => page.keyboard.press("Enter"));
+            await expect(card).toBeVisible();
+          }
+          if (close === "✕") await card.locator(".lf-margin-preview-close").click();
+          else await page.keyboard.press("Escape");
+          await expect(card).toBeHidden();
+          await expect(control).toBeFocused();
+        });
   },
 );

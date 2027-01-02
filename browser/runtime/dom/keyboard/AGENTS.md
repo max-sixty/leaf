@@ -112,12 +112,16 @@ press there is no last step, so back leaves the page.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.
+- A comment box, a thread's card and the floating panel return the user to the control in
+  a widget, such as an option or a tab, that they were on as they left the page for
+  Leaf's chrome, while it is in view, so its keys go on (`readings/keys-left.ts`). The
+  box and the card do so where it stands inside what they are about. The rules below hold
+  where there is none.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
-- The floating panel, whether a view or its field, returns to the page: to the widget
-  whose keys the user was using as they left the page for Leaf's chrome, while it is in
-  view, so those keys go on (`panel/panel-nav.ts`, `leavePanel`), else to where they read.
+- The floating panel, whether a view or its field, returns to where they read on the page
+  (`panel/panel-nav.ts`, `leavePanel`).
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on

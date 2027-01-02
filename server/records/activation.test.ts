@@ -239,35 +239,18 @@ describe("records/activation", () => {
     );
   });
 
-  // An open page takes a picture in place, but a script reads a data file only once, so
-  // new bytes in one need a new document.
-  it.each([
-    {
-      holds: "an inline module",
-      head: '<script type="module">start();</script>',
-      reloads: true,
-    },
-    {
-      holds: "a script file",
-      head: '<script src="page/app.js"></script>',
-      reloads: true,
-    },
-    {
-      holds: "only a data block",
-      head: '<script type="application/json">{}</script>',
-      reloads: false,
-    },
-  ])("reloads ($reloads) a page that holds $holds for new data", ({ head, reloads }) =>
+  // An open page takes a picture in place, but code reads a data file only once, so new
+  // bytes in one need a new document, whatever reads it: this page names no script.
+  it("reloads for new data, and not for a picture", () =>
     runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const pageDir = yield* makeTempPage(
-          `<!doctype html><html><head><title>Rows</title>${head}</head><body><p>Rows.</p></body></html>`,
+          "<!doctype html><html><head><title>Rows</title></head><body><p>Rows.</p></body></html>",
         );
         const authored = pathService.join(pageDir, "page");
         yield* fs.makeDirectory(authored);
-        yield* fs.writeFileString(pathService.join(authored, "app.js"), "start();");
         const saved = Effect.fnUntraced(function* (file: string, text: string) {
           yield* fs.writeFileString(pathService.join(authored, file), text);
           return yield* withActivatedPage(pageDir, ({ activeReading }) =>
@@ -278,12 +261,11 @@ describe("records/activation", () => {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
         const filled = yield* saved("rows.json", "[1]");
         expect(yield* saved("plan.svg", svg)).toBe(filled);
-        expect((yield* saved("rows.json", "[1, 2]")) !== filled).toBe(reloads);
+        expect(yield* saved("rows.json", "[1, 2]")).not.toBe(filled);
         const quoted = yield* saved("shown.ts", "let a = 1;");
-        expect((yield* saved("shown.ts", "let a = 2;")) !== quoted).toBe(reloads);
+        expect(yield* saved("shown.ts", "let a = 2;")).not.toBe(quoted);
       }),
-    ),
-  );
+    ));
 
   it("activates a new revision atomically with a version event via activateCheckedEvent and computes authoredDigest", async () => {
     await runScoped(

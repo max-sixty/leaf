@@ -24,7 +24,7 @@ until the preview's own HTML changes. A picture or preview your page's script pu
 old until the script asks for it by another URL, such as one with a new query, so name it in
 the markup where you can.
 A change to the registry, to any captured JavaScript file under `page/` (a preview's or
-a stripped `page/widgets/*.ts` included), or to a data file on a page with a script
+a stripped `page/widgets/*.ts` included), or to a data file there, such as JSON or CSV,
 reloads the page, which clears script variables but keeps reading position, drafts,
 focus, and the state of each `<details>`, form control, hidden inputs included, and
 `<video>` or `<audio>` with `controls`, that keeps its `id` in your markup. That state

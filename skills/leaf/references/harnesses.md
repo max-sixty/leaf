@@ -5,10 +5,9 @@ sandbox. `SKILL.md`, "Hand over the page", covers what you send the user.
 
 ## Claude Code
 
-Claude Code puts `${CLAUDE_SKILL_DIR}/../../bin/leaf` on `PATH` and watches pages via its
-Stop hook. Unanswered updates return once in a turn of their own and again on the next user
-prompt; when nothing was watching (e.g., after an interrupted turn), Leaf delivers a notice
-through session messaging naming the page.
+Claude Code watches pages via its Stop hook. Unanswered updates return once in a turn of
+their own and again on the next user prompt; when nothing was watching (e.g., after an
+interrupted turn), Leaf delivers a notice through session messaging naming the page.
 
 ### Background sessions
 
@@ -77,8 +76,8 @@ child thread of its own.
 
 ## Pi
 
-Experimental. Pi's extension puts `leaf` on `PATH` and watches after each run; unanswered
-updates return on the next prompt. `pi --print` exits with its run with no later wakes.
+Experimental. Pi's extension watches after each run; unanswered updates return on the next
+prompt. `pi --print` exits with its run with no later wakes.
 
 ## Sandboxes
 

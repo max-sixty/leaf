@@ -261,9 +261,10 @@ give a thread message to does the same.
 
 ## Commands
 
-Every command takes the page directory. If `leaf` is not on `PATH`, run `../../bin/leaf`
-from this file's directory (if missing, report an incomplete plugin). Install Bun if
-needed (`references/installing-bun.md`).
+Every command takes the page directory. In Claude Code and Pi, `leaf` is on `PATH`.
+Elsewhere, if the shell can't find it, run `../../bin/leaf` from this file's directory (if
+missing, report an incomplete plugin). Install Bun if needed
+(`references/installing-bun.md`).
 
 If Leaf itself blocks what you need to do, explain how to the user and offer to file an
 issue in the Leaf repository with the improvement.

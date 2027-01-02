@@ -2862,17 +2862,36 @@ img[data-lf-media-zoom] {
     position: relative;
     background-color: transparent !important;
     border-color: transparent !important;
-    &::before {
-      content: "";
-      position: absolute;
-      box-sizing: border-box;
-      z-index: -1;
-      border-radius: inherit;
-      pointer-events: none;
-    }
+  }
+  [data-lf-mark-travels="::before"]::before,
+  fieldset:has(> [data-lf-mark-travels="::after"])::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    z-index: -1;
+    pointer-events: none;
   }
   .lf-row[aria-current][data-lf-mark-travels] {
     isolation: auto;
+  }
+  /* A segmented fieldset draws its mark itself, over its track and under every option's
+     words, so meanwhile each option gives the ground it brings to a box below the mark. */
+  fieldset:has(> [data-lf-mark-travels="::after"]) {
+    --lf-radio-passed: 1;
+  }
+  @container style(--lf-radio-passed: 1) {
+    :where(fieldset > label:has(> input[type="radio"])) {
+      isolation: auto;
+      background: none;
+      box-shadow: none;
+
+      &::after {
+        inset: 0;
+        border-radius: var(--lf-r-s);
+        background: var(--lf-radio-track);
+        box-shadow: 0 0 0 var(--lf-radio-pad) var(--lf-radio-track);
+      }
+    }
   }
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,

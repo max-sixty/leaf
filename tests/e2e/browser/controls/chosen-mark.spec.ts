@@ -1,4 +1,4 @@
-/** The one mark of a set of choices (`data-lf-one-mark`): it slides to the choice the
+/** The one mark of a set of choices (`data-lf-one-mark`, or segmented radios): it slides to the choice the
  *  user presses, and shows in place on one that a key steps to. */
 import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -116,6 +116,83 @@ test(
       expect((await markOf(tab("Risks"))).sliding).toBe(false);
       expect(await marksDrawn(strip)).toBe(1);
     });
+  },
+);
+
+// Where the ground of a segmented `fieldset`'s chosen option is drawn, from its left edge,
+// and how many grounds it draws by their edges, its slide held at `progress`.
+const groundOf = (set: Locator, progress?: number) =>
+  set.evaluate((fieldset, at) => {
+    const edge = fieldset.getBoundingClientRect().left;
+    const slide = document
+      .getAnimations()
+      .find(
+        ({ effect }) => effect instanceof KeyframeEffect && effect.target === fieldset,
+      );
+    slide?.pause();
+    if (slide && at !== undefined)
+      slide.currentTime = at * Number(slide.effect!.getTiming().duration);
+    const own = [...fieldset.querySelectorAll("label")].filter(
+      (label) => !getComputedStyle(label).borderTopColor.endsWith(", 0)"),
+    );
+    const drawn = getComputedStyle(fieldset, "::after");
+    return {
+      sliding: Boolean(slide),
+      grounds: own.length + Number(drawn.content !== "none"),
+      left: slide
+        ? parseFloat(drawn.left)
+        : own[0]!.getBoundingClientRect().left - edge,
+    };
+  }, progress);
+
+const toneRadios = `<fieldset id="tone" class="lf-radio-group"><legend>Tone</legend>${[
+  "Quiet",
+  "Bold",
+  "Loud",
+]
+  .map(
+    (name, i) =>
+      `<label><input type="radio" name="tone" value="${name}"${i ? "" : " checked"}> ${name}</label>`,
+  )
+  .join("")}</fieldset>`;
+
+test(
+  "the ground of a page's segmented radios slides to the option pressed",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Card", `<h1 id="h">Card</h1><form>${toneRadios}</form>`, {
+        head: "<style>:root { --lf-motion-fold: 60s; }</style>",
+      }),
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.url);
+    const set = page.locator("#tone");
+    const option = (name: string) => set.locator("label", { hasText: name });
+    const press = async (name: string) => {
+      await option(name).click();
+      await expect(option(name).getByRole("radio")).toBeChecked();
+      await oneFrame(page);
+      return groundOf(set, 0);
+    };
+    const quiet = await groundOf(set);
+    expect(quiet).toMatchObject({ sliding: false, grounds: 1 });
+
+    const first = await press("Loud");
+    expect(first).toMatchObject({ sliding: true, grounds: 1 });
+    expect(first.left).toBeCloseTo(quiet.left, 0);
+
+    const midway = await groundOf(set, 0.1);
+    expect(midway.left).toBeGreaterThan(quiet.left + 5);
+    const second = await press("Bold");
+    expect(second).toMatchObject({ sliding: true, grounds: 1 });
+    expect(second.left).toBeCloseTo(midway.left, 0);
+
+    // A key takes the ground with it, one still on its way included.
+    await page.keyboard.press("ArrowRight");
+    await expect(option("Loud").getByRole("radio")).toBeChecked();
+    await oneFrame(page);
+    expect(await groundOf(set)).toMatchObject({ sliding: false, grounds: 1 });
   },
 );
 

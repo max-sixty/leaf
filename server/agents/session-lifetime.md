@@ -16,6 +16,10 @@ again").
 The owner is what keeps the session alive: a process, or something that outlives one,
 such as a background job's record, a Claude Code terminal's saved conversation, a desktop
 chat, or a T3 Code thread (`ownerLives`).
+A Codex terminal's thread runs in a background process that Codex replaces as it updates.
+Codex holds a lock on a thread while any process has it loaded, and that lock is the
+owner. Codex lets go of it a minute after the user quits, or after the turn then running
+ends if that is later.
 A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
 owner names the process that last ran it, and the app opening again changes that process
 and keeps the generation, so the conversation goes on holding its pages.
@@ -26,9 +30,10 @@ owner outlives the process only has its turn closed, and it goes on holding its 
 Claude Code terminal's session does so only while it has pages to hold, and its owner then
 names no process until something runs the conversation again.
 Codex's word that a session ended can reach Leaf seconds late, after the user has
-resumed that session, so it ends nothing once a later turn has opened. In a session
-whose host starts the turns through Codex's App Server, that word does nothing, and the
-host or Codex's Stop hook closes each turn.
+resumed that session, so it ends nothing once a later turn has opened. Codex also gives
+it for every terminal thread as that background process restarts, so it does nothing to a
+session that such a thread owns. Nor does it in a session whose host starts the turns
+through Codex's App Server, where the host or Codex's Stop hook closes each turn.
 
 A turn is opened by a prompt, a claim that starts a generation, a host that drives App
 Server, or a hook or Codex transcript that names a new turn, and takes the harness's own

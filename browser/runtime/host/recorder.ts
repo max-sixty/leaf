@@ -62,7 +62,8 @@ export const copyOf = (recording: Recording): eventWithTime[] => {
 // alone says nothing until the key it goes with.
 const spelled = (event: KeyboardEvent) => {
   const { key, altKey, shiftKey } = event;
-  if (MODIFIER_KEYS.includes(key)) return null;
+  // A field the browser fills gets a press with no key (shared/latin-key.ts).
+  if (!key || MODIFIER_KEYS.includes(key)) return null;
   if (heldSecret(event.composedPath()[0])) return "•";
   const mod = event.ctrlKey || event.metaKey;
   const held = [

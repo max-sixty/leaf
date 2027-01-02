@@ -93,6 +93,17 @@ function startsAtItsRight(node: Element): boolean {
   );
 }
 
+/** Whether a box's words reach its right. */
+function endsAtItsRight(node: Element): boolean {
+  const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+  if (!words) return false;
+  const r = document.createRange();
+  r.selectNode(words);
+  return (
+    Math.abs(node.getBoundingClientRect().right - r.getBoundingClientRect().right) < 2
+  );
+}
+
 test("words read in their own direction", ALL_ENGINES, async ({ browser, serve }) => {
   for (const pageReads of ["ltr", "rtl"] as const) {
     await test.step(pageReads, async () => {
@@ -166,6 +177,8 @@ test(
         );
         try {
           const text = await placeholder.evaluate((el) => el.textContent.trim());
+          if (text === "Something else…")
+            expect(await placeholder.evaluate(endsAtItsRight)).toBe(true);
           return [text, await placeholder.evaluate(readsDirection, text)] as const;
         } finally {
           await placeholder.dispose();
@@ -175,6 +188,27 @@ test(
     expect(prompts).toHaveLength(2);
     expect(prompts).toContainEqual(["Something else…", "ltr"]);
     expect(new Set(prompts.map(([, dir]) => dir))).toEqual(new Set(["ltr"]));
+
+    // In the field too, where the caret stands beside the words until it holds some.
+    const field = page.locator("#pick leaf-text");
+    await field.click();
+    const hint = field.locator(".lf-compose-placeholder");
+    await expect(hint).toBeVisible();
+    const starts = () =>
+      field.evaluate((el) => {
+        const box = el as Element & { caretBox: { right: number } };
+        const words = el.querySelector(".lf-compose-placeholder")!;
+        return Math.abs(box.caretBox.right - words.getBoundingClientRect().right);
+      });
+    await expect.poll(starts).toBeLessThan(3);
+    for (const [words, direction] of [
+      ["Cancel", "ltr"],
+      ["هذا أوضح", "rtl"],
+    ] as const) {
+      await writeField(field, words);
+      expect(await field.evaluate(readsDirection, words)).toBe(direction);
+    }
+    await writeField(field, "");
 
     await openQuestions(page);
     expect(

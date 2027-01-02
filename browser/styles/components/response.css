@@ -140,10 +140,17 @@ leaf-composition-field,
   display: flex;
   align-items: baseline;
   gap: 0.25em;
+  min-width: 0;
   block-size: 1lh;
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
+}
+/* Words before or after the hint send it, or themselves, to the box's far end. */
+.lf-compose-placeholder:has(
+  > :is(.lf-compose-placeholder-lead, .lf-compose-placeholder-enters):not(:empty)
+) {
+  flex: 1;
 }
 .lf-compose-placeholder > span {
   min-width: 0;

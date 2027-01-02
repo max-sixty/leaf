@@ -130,7 +130,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     const owners = chain.slice(0, at + 1);
-    for (const closing of closings(a, chain[at + 1])) {
+    for (const closing of closings(a)) {
       openedUnder = inputCount();
       if (closing === "details") {
         const details = a as HTMLDetailsElement;

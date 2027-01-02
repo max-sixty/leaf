@@ -275,7 +275,8 @@ for (const how of ["collapsed", 'view="file"'])
       await page.locator("h1").click();
       for (const [words, counted] of [
         ["second_needle", "1 match"],
-        ["second.py", "1 of 1"],
+        ["second.py", "1 match"],
+        ["more lines", "3 matches"],
       ] as const) {
         await page.keyboard.press("/");
         await page.getByRole("searchbox", { name: "Search page text" }).fill(words);

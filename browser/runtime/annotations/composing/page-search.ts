@@ -89,7 +89,7 @@ import {
   skipper,
 } from "../../shared/shadow-tree.js";
 import { drawingWidget } from "../../base/widget-roots.js";
-import { widgetDataOf } from "../../base/ui-marks.js";
+import { isWidgetTag, widgetDataOf } from "../../base/ui-marks.js";
 import {
   addressedElement,
   anchoringIsReady,
@@ -593,36 +593,33 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
-      // The item of a widget's data a match stands in, where the widget keeps the words of
-      // places it hasn't drawn (`WidgetMeta["addressAt"]`).
-      const keptItem = (match: Match) => {
-        const item = closestAcross(match[0]!.node, DATUM);
-        const widget = item && drawingWidget(item);
-        const addressAt = widget && read(widgetMetaAtom(widget.localName))?.addressAt;
-        return addressAt ? { item, widget, addressAt } : null;
-      };
+      // What tells of a widget, where it has one, which row an offset in the words it keeps
+      // for rows not drawn is on.
+      const addressIn = (at: Element) =>
+        isWidgetTag(at) ? read(widgetMetaAtom(at.localName))?.addressAt : undefined;
       // Whether such a widget has closed the place a match stands in, as a diff closes a
-      // file, rather than the author's tab or disclosure around the widget.
-      const awaitsStep = (match: Match) => {
-        const kept = keptItem(match);
-        if (!kept) return false;
-        let inner: Node = match[0]!.node;
-        for (let at = renderedParent(inner); at && at !== kept.widget;) {
-          if (closings(at, inner).length) return true;
-          inner = at;
-          at = renderedParent(at);
-        }
-        return false;
+      // file, rather than the author's tab or disclosure around the widget. Travel opens
+      // it, for the file's name too, so typing leaves it to a step.
+      const waiting = () => {
+        const known = new Map<Element, boolean>();
+        return (match: Match) => {
+          const parent = match[0]!.node.parentElement!;
+          let waits = known.get(parent);
+          if (waits !== undefined) return waits;
+          let closed = false;
+          let at: Element | null = parent;
+          for (; at && !addressIn(at); at = renderedParent(at))
+            closed ||= closings(at).length > 0;
+          waits = closed && at !== null;
+          known.set(parent, waits);
+          return waits;
+        };
       };
-      const holderOf = (match: Match) => match[0]!.node.parentElement!;
       // How far down the window a match ends. Words that wait for the window or for a step
       // to be drawn end with the drawn box around them, since asking theirs lays them out.
-      const bottomOf = (match: Match) => {
-        let box = skipper(holderOf(match));
-        if (
-          !box ||
-          (getComputedStyle(box).contentVisibility !== "auto" && !awaitsStep(match))
-        )
+      const bottomOf = (match: Match, waits: boolean) => {
+        let box = skipper(match[0]!.node.parentElement!);
+        if (!box || (getComputedStyle(box).contentVisibility !== "auto" && !waits))
           return segmentsBox(match).bottom;
         while (!drawn(box)) box = renderedParent(box) ?? document.body;
         return box.getBoundingClientRect().bottom;
@@ -630,13 +627,16 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       // Words land on the first match from the top of the window down, else the first on the
       // page, passing over a widget's closed places, which a step opens and typing doesn't.
       const firstOf = (found: readonly Match[]) => {
-        const shows = (match: Match) => !awaitsStep(match);
-        const below = found.findIndex((match) => shows(match) && bottomOf(match) > 0);
-        return below < 0 ? found.findIndex(shows) : below;
+        const waits = waiting();
+        const below = found.findIndex(
+          (match) => !waits(match) && bottomOf(match, false) > 0,
+        );
+        return below < 0 ? found.findIndex((match) => !waits(match)) : below;
       };
       // The match a step goes to from none: on from the top of the window, or back from it.
       const fromHere = (found: readonly Match[], direction: Step) => {
-        const below = found.findIndex((match) => bottomOf(match) > 0);
+        const waits = waiting();
+        const below = found.findIndex((match) => bottomOf(match, waits(match)) > 0);
         if (direction > 0) return Math.max(below, 0);
         return (below > 0 ? below : found.length) - 1;
       };
@@ -668,11 +668,15 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       // before this one.
       const keptLine = (match: Match) => {
         const { node, start } = match[0]!;
-        const kept = keptItem(match);
-        if (!kept) return null;
-        const { widget, item, addressAt } = kept;
-        const key = item.getAttribute("data-lf-item")!;
-        const line = addressAt(key, start, widgetDataOf(widget));
+        const item = closestAcross(node, DATUM);
+        const widget = item && drawingWidget(item);
+        const line =
+          widget &&
+          addressIn(widget)?.(
+            item.getAttribute("data-lf-item")!,
+            start,
+            widgetDataOf(widget),
+          );
         if (!line) return null;
         const along = read(search.atom).found.filter(
           ([first]) =>

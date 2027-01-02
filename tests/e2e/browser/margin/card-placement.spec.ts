@@ -1108,6 +1108,12 @@ test.describe("margin card placement", () => {
         await expect(card).toHaveAttribute("data-lf-plane", "page");
         expectNear(at.card, at.bottom, 0.5, at);
 
+        // The card now stands above the window, Close included. Scroll it back the
+        // way a reader would before pressing Close: Playwright's own scroll into
+        // view carries Firefox's page far enough that the card pins to the window's
+        // top and the click lands on the page, which closes the card.
+        at = await scrollBy(at.card - at.window - 20);
+        expect(at.card, JSON.stringify(at)).toBeGreaterThanOrEqual(at.window - 0.5);
         await card.locator(".lf-margin-preview-close").click();
         await expect(card).toBeHidden();
       });

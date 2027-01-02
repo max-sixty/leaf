@@ -85,7 +85,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”, “Stopped”, “Waiting on CI” |
-| **Reason** | What the state leaves out: `awaiting_user`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `refused`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Refused in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |

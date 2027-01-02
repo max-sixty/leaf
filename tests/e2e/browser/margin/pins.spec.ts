@@ -18,6 +18,7 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import {
+  appendComment,
   commentOn,
   type Edges,
   readEdges,
@@ -690,6 +691,57 @@ test.describe("pin seating, folding, and controls", () => {
       expectNear(pinTop.top, at.top + beside, 1, { past, at: at.top });
     }
     expect((await readEdges(row)).top).toBeGreaterThanOrEqual(0);
+  });
+
+  // The sheet declares its height to what it covers, as `extending-styling.md` asks.
+  test("marks on what an open sheet covers wait beneath it", async ({
+    page,
+    serve,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const spots = ["shown", "covered-a", "covered-b", "covered-c"];
+    const source = leafPage(
+      "A map under a sheet",
+      `<div id="map">${spots
+        .map(
+          (id, i) =>
+            `<p id="${id}" style="position: absolute; left: 40px; width: 60px;
+              top: ${[120, 420, 560, 700][i]}px">Spot</p>`,
+        )
+        .join("")}</div><section id="sheet">Places you could both live</section>`,
+      {
+        head: `<style>html { overflow: hidden }
+          #map { position: absolute; inset: 0; --lf-bottom: 500px }
+          #sheet { position: fixed; inset: auto 0 0; height: 500px; z-index: 2;
+            background: white }</style>`,
+      },
+    );
+    const served = await serve(source);
+    for (const id of spots)
+      await appendComment(served, "Is this one right?", { anchor: { element: id } });
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    const drawn = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-lf-margin-for]")]
+          .filter((row) => {
+            const box = row.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            );
+            return hit !== null && row.contains(hit);
+          })
+          .map((row) => row.dataset.lfMarginFor),
+      );
+    await expect.poll(drawn).toEqual(["shown"]);
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLElement>("#map")!
+        .style.setProperty("--lf-bottom", "0px");
+      document.querySelector<HTMLElement>("#sheet")!.hidden = true;
+    });
+    await expect.poll(async () => (await drawn()).sort()).toEqual([...spots].sort());
   });
 
   test("a distant pin keeps a new control reachable on arrival", async ({

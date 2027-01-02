@@ -203,6 +203,10 @@ export const parseInlineMarkdown = (text: string) =>
 const fileWords = (text: string): string =>
   collapse(renderedWords(fileMd.render(text, {})));
 
+/** The words a message shows, collapsed, with a picture as its alt text. */
+export const messageWords = (text: string): string =>
+  collapse(renderedWords(messageMarkup(text), true));
+
 /** Render an agent message's Markdown with raw HTML kept when it holds raw HTML, else `""`. */
 export const drawnMarkup = (text: string): string => {
   if (!text.includes("<")) return "";

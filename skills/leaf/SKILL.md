@@ -210,23 +210,25 @@ there).
 
 ## End the turn
 
-From the first handoff on, let the page carry the options, findings, and results—do not
-duplicate them in chat. Name an option there by its title, never by a number: on the
-page a number is a key that picks an option, and the page's numbers needn't follow the
-options' order. Keep your closing message to two or three sentences: what is ready or
-done, what is the user's next step (if any), and any caveat before relying on it:
+From the first handoff on, let the page carry the options, findings, answers, and
+results—do not duplicate them in chat. In chat, name an option by its title, never by a
+number: on the page a number is a key that picks an option, and the page's numbers needn't
+follow the options' order. End each turn by what happened in it:
 
-- “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
-  build it with tests, uncommitted. Nothing in the repository has changed yet.”
-- “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
-  run it against production data. The page asks whether to commit it.”
+- **You did or ran something outside the page, something failed, a decision breaks
+  something, or you asked the user something new**: say that first, in two or three
+  sentences, even where a thread says it too. End with the page's exact `url` (or
+  `sidecar_url` when printed): “Paging by cursor is built, uncommitted on `main`, and its
+  tests pass. It breaks saved links to page numbers. The page asks whether to commit it:
+  <url>”
+- **You only answered or edited the page**: one short line, such as “Answered on the page.”
 
-The user may read only the latest of these messages. So until they have answered or read
-it, each one also names what still waits on them and any news that changes something they
-decided, such as what it breaks, even where a thread or an earlier message says so.
+The user may read only the latest of these messages. So until they have read what a decision
+of theirs breaks, end every one with it, whatever the turn did: “Renamed the file. Paging by
+cursor still breaks saved links to page numbers: <url>”
 
-Put follow-on questions (such as whether to commit) on the page. End Claude Code
-background sessions (`$CLAUDE_JOB_DIR`) with their status line
+Put follow-on questions (such as whether to commit) on the page. In a Claude Code
+background session (`$CLAUDE_JOB_DIR`), put its status line last, after the `url`
 (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes

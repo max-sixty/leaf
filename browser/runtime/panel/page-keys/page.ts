@@ -30,6 +30,8 @@ import {
   Equal,
   Schema,
 } from "/vendor/effect-ui.js";
+import { inPanel } from "../panel-nodes.js";
+import { leavePanel } from "../panel-nav.js";
 import { Margin } from "../../annotations/overlay.js";
 import { inSample, sendToHost } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
@@ -187,7 +189,7 @@ const pressPage = PressPage.toLayer(
           margin.closeCard();
           return blurToReading();
         case BACK_TO_PAGE:
-          return blurToReading();
+          return inPanel(get) ? leavePanel(get) : blurToReading();
         case BACK_TO_QUESTION: {
           const question = heldQuestion(get);
           return question && focusDestination(question, "return");

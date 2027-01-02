@@ -24,6 +24,8 @@ body {
   --hover: light-dark(rgb(23 25 29 / 5.5%), rgb(231 233 236 / 7%));
   --tint: light-dark(#e6ecf9, #232c42);
   --mark: light-dark(#dbe5fb, #2f3e66);
+  /* Every sheet has this margin, so that what is on them starts on one line. */
+  --edge: 28px;
   --pen: var(--lf-accent);
   --solid: light-dark(#17191d, #e7e9ec);
   --lift:
@@ -532,7 +534,7 @@ lf-triage :is(.notes, .out, .letter) {
   max-width: 38rem;
 }
 lf-triage .notes {
-  padding: 16px 28px 18px;
+  padding: 16px var(--edge) 18px;
   background: var(--tint);
   border-radius: 12px;
   font-size: 15px;
@@ -581,7 +583,7 @@ lf-triage .reply label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
-  margin-inline: 20px;
+  margin-inline: calc(var(--edge) - 8px);
   padding-inline: 8px;
   border-radius: 6px;
   cursor: text;
@@ -648,7 +650,7 @@ lf-triage .reply .text textarea {
   display: block;
   min-height: 7rem;
   max-height: none;
-  padding: 6px 28px;
+  padding: 6px var(--edge);
   font-size: max(var(--lf-input-text-min), 15px);
   line-height: 23px;
 }
@@ -661,7 +663,8 @@ lf-triage .reply lf-draft {
   max-inline-size: none;
   min-block-size: 7rem;
   flex: 1 0 auto;
-  margin: 6px 12px 0;
+  /* Leaf keeps 15px round its words, and a border. */
+  margin: 6px calc(var(--edge) - 16px) 0 calc(var(--edge) - 15px);
   background: none;
   border-color: transparent;
   border-radius: 6px;
@@ -677,7 +680,7 @@ lf-triage .sent :is(label, lf-draft) {
   pointer-events: none;
 }
 #mail :is(.reply .files, .forwarded, .placeless) {
-  padding: 4px 28px 10px;
+  padding: 4px var(--edge) 10px;
   color: var(--soft);
 }
 #mail .placeless {
@@ -692,8 +695,9 @@ lf-triage .reply footer {
   z-index: 2;
   display: flex;
   gap: 6px;
+  margin-top: 18px;
   align-items: center;
-  padding: 10px 28px 18px;
+  padding: 10px var(--edge) 18px;
   background: var(--sheet);
 }
 /* Words that run on under it fade, so that nobody sends a letter half read. */
@@ -719,7 +723,7 @@ lf-triage .sent footer .undo {
 /* What they decide is asked in the note, whose heading is the question already. */
 #mail .todo {
   margin-top: 0;
-  padding: 0 28px 24px;
+  padding: 0 var(--edge) 24px;
   background: var(--tint);
   border-radius: 0 0 12px 12px;
   font-size: 15px;
@@ -746,7 +750,7 @@ lf-triage .todo lf-options {
 #mail .out > .with {
   height: 0;
   margin-top: 0;
-  padding-inline: 28px;
+  padding-inline: var(--edge);
   translate: 0 -22px;
   color: var(--pen);
   font-size: 13px;
@@ -854,7 +858,7 @@ lf-triage .mail-card .head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 14px;
-  padding: 16px 28px 9px;
+  padding: 16px var(--edge) 9px;
   background: var(--sheet);
 }
 #mail .mail-card .subject {
@@ -871,7 +875,7 @@ lf-triage .mail-card .head {
 }
 #mail .mail-card .words {
   margin: 0;
-  padding-inline: 28px;
+  padding-inline: var(--edge);
   font-size: 15px;
   line-height: 23px;
 }
@@ -933,14 +937,14 @@ lf-triage leaf-text::part(placeholder) {
   line-height: 23px;
 }
 lf-triage .letter {
-  padding: 20px 28px 26px;
+  padding: 20px var(--edge) 26px;
   background: var(--sheet);
   border-radius: 12px;
   box-shadow: var(--lift);
 }
 /* What is on the day an email is about. */
 lf-triage .in > .events {
-  padding: 22px 28px;
+  padding: 22px var(--edge);
 }
 #mail .in > .events h4 {
   margin-bottom: 4px;
@@ -1119,18 +1123,14 @@ lf-triage .put-off input {
   lf-triage .in {
     padding-inline: 14px 30px;
   }
-  lf-triage .letter {
-    padding-inline: 22px;
-  }
   lf-triage .bar {
     padding-inline: 21px;
   }
   lf-triage .hand {
     padding-inline: 30px;
   }
-  lf-triage .notes,
-  #mail .todo {
-    padding-inline: 22px;
+  #mail {
+    --edge: 22px;
   }
 }
 
@@ -1200,18 +1200,8 @@ lf-triage .put-off input {
   lf-triage :is(.nothing, .done) .row {
     padding-block: 11px;
   }
-  lf-triage .reply label {
-    margin-inline: 8px;
-  }
-  lf-triage .reply lf-draft {
-    margin-inline: 0;
-  }
-  lf-triage .reply footer,
-  #mail :is(.reply .files, .forwarded, .placeless) {
-    padding-inline: 16px;
-  }
-  lf-triage .letter {
-    padding: 18px 16px 22px;
+  #mail {
+    --edge: 16px;
   }
   /* The bar keeps its signs, and its buttons their names for a listener. */
   lf-triage .bar {

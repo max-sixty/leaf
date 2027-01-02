@@ -407,8 +407,8 @@ const WatchDeck = Mount.makeStream(
             })();
             let lastBlock = 0;
             let handledMoveId = initial.move?.id ?? 0;
-            const noteIntent = () => {
-              intent = retainUserIntent({ source: host });
+            const noteIntent = (source: Element = host) => {
+              intent = retainUserIntent({ source });
             };
             const clearDrag = () => {
               const active = drag;
@@ -540,7 +540,10 @@ const WatchDeck = Mount.makeStream(
                 window.addEventListener(
                   "click",
                   (event) => {
+                    // A suggestion's Accept stands in the margin, for a place in the card.
+                    const at = focused();
                     if (event.composedPath().includes(host)) noteIntent();
+                    else if (at && under(placeOf(get, at), host)) noteIntent(at);
                   },
                   { signal, capture: true },
                 );
@@ -662,6 +665,16 @@ const WatchDeck = Mount.makeStream(
                   },
                   { signal },
                 );
+                // A double click's second press falls through the card that just came up
+                // (defaults.css, `data-lf-deck-settling`), and takes focus nowhere.
+                host.addEventListener(
+                  "mousedown",
+                  (event) => {
+                    if (event.target === host && event.detail > 1)
+                      event.preventDefault();
+                  },
+                  { signal },
+                );
                 const cancel = (event: PointerEvent) => {
                   if (event.pointerType === "touch" && drag?.id === event.pointerId)
                     clearDrag();
@@ -740,7 +753,7 @@ const WatchDeck = Mount.makeStream(
                     hidden.some((node) => under(selection.anchorNode, node))
                   )
                     selection.removeAllRanges();
-                  if (inside && (!under(here, host) || !canMove())) {
+                  if (inside && !canMove()) {
                     if (here instanceof HTMLElement || here instanceof SVGElement)
                       here.blur();
                   }
@@ -755,8 +768,7 @@ const WatchDeck = Mount.makeStream(
                   const pips = [...host.querySelectorAll(PIP)];
                   if (here && pips.includes(here))
                     Focus.to(pips[move.next ?? pips.length - 1]!, "move");
-                  if (inside && under(here, host) && canMove())
-                    send(Msg.FocusReady({ id: move.id }));
+                  if (inside && canMove()) send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())
                     scrollIntoView(host, {

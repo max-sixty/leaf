@@ -363,6 +363,15 @@
       "before": 0
     },
     {
+      "id": "the readings over a word are no part of the words",
+      "markup": "<p id=\"s\">この<ruby>仕事<rp>(</rp><rt>しごと</rt><rp>)</rp></ruby>の<ruby>人<rt>ひと</rt></ruby>に</p>",
+      "anchor": {
+        "element": "s",
+        "quote": "仕事の人に"
+      },
+      "before": 2
+    },
+    {
       "id": "a context reads no space before a closing mark or after an opening one",
       "markup": "<div id=\"s\">Keep ( beta ) ; MARK. <strong>Keep</strong> (<code>beta</code>); MARK.</div>",
       "anchor": {

@@ -57,9 +57,13 @@ export function grounds() {
     return judged.get(color);
   };
   const marks = new Map<Element, "saved" | "kept">();
-  // A page that states no ground stands on the browser's, which its words say the color of.
-  const words = groundOf(getComputedStyle(body).color);
-  const sheet = ground(body) ?? ground(root) ?? (words === "light" ? "dark" : "light");
+  // A page that states no color for its ground stands on the browser's or on a picture,
+  // such as a gradient, and its words say how dark either is.
+  const { backgroundImage, color } = getComputedStyle(body);
+  const sheet =
+    ground(body) ??
+    (backgroundImage === "none" ? ground(root) : null) ??
+    (groundOf(color) === "light" ? "dark" : "light");
   marks.set(body, sheet === "dark" ? "saved" : "kept");
   for (const el of body.querySelectorAll("*")) {
     const reads = ground(el);

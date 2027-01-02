@@ -123,6 +123,10 @@ export function createIsolatedSession(): IsolatedSession {
   env["CLAUDE_CODE_SESSION_ID"] = `playwright-${process.pid}`;
   env["CLAUDE_PID"] = String(process.pid);
   env["LEAF_DELIVERS"] = String(process.pid);
+  // Leaf reads this as neither an SSH session nor a container, on whatever runs the tests,
+  // so its pages say what they say to a user at the machine (`pageLinks`).
+  env["SSH_CONNECTION"] = "";
+  env["TERM_PROGRAM"] = "vscode";
   env["LEAF_RENDER_VIEWPORT"] = "fixed";
   env["LEAF_RENDER_PASS"] = "off";
   env["LEAF_BROWSER_EXECUTABLE"] = chromium.executablePath();

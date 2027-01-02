@@ -155,6 +155,7 @@ serve the new one with the same lifetime, and close and stop the old one.
    directory is still there.
 2. Run `leaf server start <page>`, which serves the page and claims it. If another live
    session holds it, that is refused: once the user asks for the page here, take it over
-   with `leaf page claim <page>`.
+   with `leaf page claim <page>`. Claim it before `leaf page init` too, which refuses a
+   page that isn't yours.
 3. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").

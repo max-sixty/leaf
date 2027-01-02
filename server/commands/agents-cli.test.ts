@@ -1557,6 +1557,49 @@ withAgentsCli(SUITE, (it) => {
     }),
   );
 
+  it.effect("page init keeps one session from writing over another's page", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-others-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      const run = (session: string, ...args: ReadonlyArray<string>) =>
+        runMainCli(args, { env: sessionEnv(pathService.join(dir, "state"), session) });
+      const init = (session: string, ...args: ReadonlyArray<string>) =>
+        run(session, "page", "init", page, ...args).pipe(
+          Effect.map(({ stdout }) => JSON.parse(stdout).error ?? null),
+        );
+      const title = "Retry budget";
+      // The session that made the page reruns it before and after it serves the page.
+      assert.isNull(yield* init("one"));
+      assert.isNull(yield* init("one", "--package", "diagram"));
+      assert.include(yield* init("two"), "from session one in ");
+      yield* fs.writeFileString(
+        pathService.join(page, "index.html"),
+        `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main><h1 id="h">${title}</h1></main></body></html>`,
+      );
+      assert.strictEqual((yield* run("one", "server", "start", page)).exitCode, 0);
+      yield* Effect.addFinalizer(() =>
+        run("one", "server", "stop", page).pipe(Effect.ignore),
+      );
+      assert.isNull(yield* init("one", "--package", "reading"));
+      const held = yield* init("two");
+      assert.include(held, `the page “${title}”, from session one in `);
+      assert.include(held, "that session has it open");
+
+      assert.strictEqual((yield* run("one", "page", "close", page)).exitCode, 0);
+      assert.include(yield* init("two", "--package", "diagram"), "it is closed");
+      const { packages } = JSON.parse(
+        yield* fs.readFileString(pathService.join(page, "layer.json")),
+      );
+      assert.deepStrictEqual(packages, ["reading"]);
+      // Claiming the page is how another session says it is continuing it.
+      assert.strictEqual((yield* run("two", "page", "claim", page)).exitCode, 0);
+      assert.isNull(yield* init("two", "--package", "diagram"));
+      assert.include(yield* init("one"), "from session two in ");
+    }),
+  );
+
   /** A page a session holds, with a user's comment waiting on it. */
   const heldPage = Effect.fnUntraced(function* (session: string, body = "") {
     const fs = yield* FileSystem.FileSystem;

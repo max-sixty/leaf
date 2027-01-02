@@ -94,16 +94,16 @@ function main(): number {
     return 1;
   }
 
-  const packages = existsSync(join(page, "layer.json"))
-    ? []
-    : ["--package", "ui", "--package", "inbox"];
-  const init = Bun.spawnSync([leaf, "page", "init", ...packages, page], {
-    stderr: "pipe",
-  });
-  if (init.exitCode !== 0) {
-    process.stdout.write(init.stdout);
-    process.stderr.write(init.stderr);
-    return init.exitCode ?? 1;
+  if (!existsSync(join(page, "layer.json"))) {
+    const init = Bun.spawnSync(
+      [leaf, "page", "init", "--package", "ui", "--package", "inbox", page],
+      { stderr: "pipe" },
+    );
+    if (init.exitCode !== 0) {
+      process.stdout.write(init.stdout);
+      process.stderr.write(init.stderr);
+      return init.exitCode ?? 1;
+    }
   }
 
   if (!existsSync(index)) writeFileSync(index, stubHtml(args.layout));

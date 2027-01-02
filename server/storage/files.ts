@@ -35,6 +35,7 @@ export const DATA_DIR = "data";
 export const EARLIER_DATA_DIR = "earlier-data";
 export const FILE_BINDINGS_FILE = "files.json";
 export const READER_FILE = "reader.json";
+export const SESSION_FILE = "session.json";
 export const DRAFTS_FILE = "drafts.json";
 export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
@@ -98,6 +99,7 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "drafts.json",
   "waiter.lock",
   "reader.json",
+  SESSION_FILE,
   "drafts.lock",
   "service.json",
   "server.lock",

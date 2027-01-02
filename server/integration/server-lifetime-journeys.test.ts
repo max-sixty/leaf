@@ -1271,30 +1271,32 @@ await watchExited;
               const sessions = yield* Sessions;
               const layerBefore = yield* readLayerRecord(page);
               if (state === "orphaned") yield* sessions.endSession(otherSid);
-              const callerEnv = {
-                ...baseEnv,
-                CLAUDE_CODE_SESSION_ID: "caller",
-                CLAUDE_PID: String(process.pid),
-              };
-              const res = yield* runLeaf(
-                ["page", "init", "--package", extraArg, page],
-                { env: callerEnv },
+              const init = (session?: string) =>
+                runLeaf(["page", "init", "--package", extraArg, page], {
+                  env: {
+                    ...baseEnv,
+                    CLAUDE_CODE_SESSION_ID: session,
+                    CLAUDE_PID: String(process.pid),
+                  },
+                });
+              const layer = Effect.map(readLayerRecord(page), (record) =>
+                JSON.stringify(record),
               );
-              const layerAfter = yield* readLayerRecord(page);
-              const changedLayer =
-                JSON.stringify(layerAfter) !== JSON.stringify(layerBefore);
-
-              if (state !== "orphaned") {
-                assert.strictEqual(res.exitCode, 1);
-                assert.include(
-                  res.stdout + res.stderr,
-                  `is held by session ${otherSid}`,
-                );
-                assert.isDefined(yield* pageServices.runningServer(page));
-                assert.isFalse(changedLayer);
-              } else {
-                assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
-                assert.isTrue(changedLayer);
+              // Another session is refused, whether or not the page's own has ended.
+              const res = yield* init("caller");
+              assert.strictEqual(res.exitCode, 1);
+              assert.include(
+                res.stdout,
+                state === "orphaned"
+                  ? "that session ended without closing it"
+                  : "that session has it open",
+              );
+              assert.isDefined(yield* pageServices.runningServer(page));
+              assert.strictEqual(yield* layer, JSON.stringify(layerBefore));
+              if (state === "orphaned") {
+                const outside = yield* init();
+                assert.strictEqual(outside.exitCode, 0, outside.stdout);
+                assert.notStrictEqual(yield* layer, JSON.stringify(layerBefore));
                 assert.isUndefined(yield* pageServices.runningServer(page));
                 assert.strictEqual(
                   (yield* pageServices.readService(page))?.enabled,

@@ -122,17 +122,16 @@ await runCommand(async () => {
         "Pass --page DIR to use a different directory.",
     );
 
-  // Preserve extra packages the user added when reusing an already-initialized page.
-  const packages = isFile(join(page, "layer.json"))
-    ? []
-    : ["--package", "ui", "--package", "fleet"];
-  const init = Bun.spawnSync([leaf, "page", "init", ...packages, page], {
-    stderr: "pipe",
-  });
-  if (init.exitCode !== 0) {
-    process.stdout.write(init.stdout);
-    process.stderr.write(init.stderr);
-    return init.exitCode ?? 1;
+  if (!isFile(join(page, "layer.json"))) {
+    const init = Bun.spawnSync(
+      [leaf, "page", "init", "--package", "ui", "--package", "fleet", page],
+      { stderr: "pipe" },
+    );
+    if (init.exitCode !== 0) {
+      process.stdout.write(init.stdout);
+      process.stderr.write(init.stderr);
+      return init.exitCode ?? 1;
+    }
   }
 
   if (!isFile(index)) writeFileSync(index, STUB_HTML);

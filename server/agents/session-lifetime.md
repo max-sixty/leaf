@@ -427,10 +427,17 @@ new commands while the last one finishes those it has.
 **Whose page it is to change.** While a session holding a page is open, only it serves
 the page or changes its layer record, whether the page's server is up or down
 (`refuseHeld`). Another session claims the page first. One whose terminal the user
-closed holds its page only for the user's input, so any session may run `leaf page init`
-on the page or serve it, and another session's `leaf server start` takes the page.
+closed holds its page only for the user's input, so any session may serve the page, and
+another session's `leaf server start` takes it.
 Whether the session that a claim names still holds the page is read from that session's
 own record, by the same rule for every harness.
+
+`leaf page init` refuses a session on a page that isn't its own, held, closed or not yet
+served (`refuseOthers`), since an agent that picked the directory for other work would
+write over the page and go on under its threads and answers. The page is the session's
+that made it, then of each that claimed it (`session.json`), so a session re-selects
+its packages freely, as does one that a cleared conversation moved to. Leaf can't tell
+who runs a command outside a session, so there only a held page is refused.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it (`../source/layer-registry.md`,

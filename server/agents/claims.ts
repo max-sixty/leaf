@@ -22,6 +22,7 @@ import { providing, randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
 import {
+  SESSION_FILE,
   canonicalPath,
   initialized,
   isPermissionDenied,
@@ -30,8 +31,34 @@ import {
 import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
-import { PAGE_CLAIM, type PageClaim, type ResolvedClaim, terminalPid } from "./schemas";
+import {
+  PAGE_CLAIM,
+  PAGE_SESSION,
+  type PageClaim,
+  type PageSession,
+  type ResolvedClaim,
+  terminalPid,
+} from "./schemas";
 import { isSessionLive, readClaims, Sessions } from "./sessions";
+
+const pageSessionPath = (pageDir: string) =>
+  Path.Path.useSync((pathService) => pathService.join(pageDir, SESSION_FILE));
+
+/** Whose page `pageDir` is (`PAGE_SESSION`), or `undefined` where no session has had it. */
+export const readPageSession = Effect.fn("claims.readPageSession")(function* (
+  pageDir: string,
+) {
+  return yield* PAGE_SESSION.read(yield* pageSessionPath(pageDir));
+});
+
+export const writePageSession = Effect.fn("claims.writePageSession")(function* (
+  pageDir: string,
+  next: PageSession,
+) {
+  const file = yield* pageSessionPath(pageDir);
+  if (!Equal.equals(yield* PAGE_SESSION.read(file), next))
+    yield* PAGE_SESSION.write(file, next);
+});
 
 /** Whether `claim` names `harness` (independent of liveness). */
 export const claimantMatches = (
@@ -236,6 +263,11 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           ),
         );
         yield* PAGE_CLAIM.write(payloadPath, toWrite);
+        yield* writePageSession(canonical, {
+          session: claim.id,
+          harness: claim.harness,
+          cwd: claim.cwd,
+        });
         if (previous !== undefined && previous.id !== claim.id) {
           yield* dropLocator(previous.id, payloadPath);
         }

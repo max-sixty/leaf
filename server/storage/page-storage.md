@@ -81,6 +81,10 @@ In the page directory:
   `leaf page state` gives its time as `viewed`. No question, task or widget state rests
   on it.
 
+- `session.json` — whose page it is: the session that made it, then each that claimed it
+  (`PAGE_SESSION`). It outlasts the claim, and only `leaf page init` reads it
+  ([session-lifetime.md](../agents/session-lifetime.md), "Whose page it is to change").
+
 - `observations.jsonl` — the page's private diagnostic trace ("Recording outcomes"). It
   never enters page state. The page's own server answers a browser holding the page's
   key with three types of its rows, `on_screen`, `activity` and `server_exit`, and only

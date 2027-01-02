@@ -22,7 +22,7 @@ const exact = new Set([
   PAGE_CONTROLS,
 ]);
 const vendorFile =
-  /^(?:browser|packages\/[^/.]+|server)\/vendor\/(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:c?js|css|LICENSES\.txt)$/;
+  /^(?:browser|packages\/[^/.]+|server)\/vendor\/(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:c?js|css|woff2|LICENSES\.txt)$/;
 const publicTypeFile =
   /^browser\/types\/public\/(?:[^/.][^/]*\/)*[^/.][^/]*\.d\.[cm]?ts$/;
 

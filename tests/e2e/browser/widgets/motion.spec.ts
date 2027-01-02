@@ -262,8 +262,9 @@ test("a motion failure shows beside the study and reaches the agent", async ({
   const time = timeSlider(sketch);
   await time.press("End");
   const box = sketch.locator(".lf-error");
-  await expect(box.locator(".lf-error-head")).toHaveText("<lf-motion> failed");
-  await expect(box.locator(".lf-error-reason")).toHaveText("the frame broke");
+  await expect(box.locator(".lf-error-reason")).toHaveText(
+    "<lf-motion> failed: the frame broke",
+  );
   await time.press("ArrowLeft");
   await sketch.locator(".lf-motion-play").click();
   await expect(box).toHaveCount(1);

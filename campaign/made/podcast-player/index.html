@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Podcast player options</title>
+<meta name="description" content="Try cover size, chapters, skip lengths and the sticky bar for the podcast player, then send the one to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/player.js"></script>
+</head>
+<body>
+<main class="layout-workspace">
+<header>
+<h1>Your new podcast player</h1>
+<p id="intro">Set it how you like, press <strong>Build this player</strong>, and I’ll build that one. Stand-in episode, colors and lettering, no sound: I haven’t seen your site.</p>
+</header>
+
+<lf-group id="which-player" label="Which podcast player should I build?">
+<lf-playground id="player" controls="rail">
+  <form>
+    <fieldset>
+      <label id="set-cover" for="cover">Cover size, <output for="cover">200</output> px
+        <input type="range" id="cover" name="cover" min="64" max="320" step="8" value="200">
+      </label>
+      <fieldset id="set-chapters">
+        <legend>Chapter list</legend>
+        <label id="chapters-on"><input type="radio" name="chapters" value="shown" checked> Shown</label>
+        <label id="chapters-off"><input type="radio" name="chapters" value="hidden"> Hidden</label>
+      </fieldset>
+      <fieldset id="set-back">
+        <legend>Skip back, seconds</legend>
+        <label id="back-5"><input type="radio" name="back" value="5"> <span class="dial back">5</span></label>
+        <label id="back-10"><input type="radio" name="back" value="10"> <span class="dial back">10</span></label>
+        <label id="back-15"><input type="radio" name="back" value="15" checked> <span class="dial back">15</span></label>
+        <label id="back-30"><input type="radio" name="back" value="30"> <span class="dial back">30</span></label>
+      </fieldset>
+      <fieldset id="set-forward">
+        <legend>Skip forward, seconds</legend>
+        <label id="forward-10"><input type="radio" name="forward" value="10"> <span class="dial forward">10</span></label>
+        <label id="forward-15"><input type="radio" name="forward" value="15"> <span class="dial forward">15</span></label>
+        <label id="forward-30"><input type="radio" name="forward" value="30" checked> <span class="dial forward">30</span></label>
+        <label id="forward-60"><input type="radio" name="forward" value="60"> <span class="dial forward">60</span></label>
+      </fieldset>
+      <fieldset id="set-bar">
+        <legend>On the sticky bar, with play</legend>
+        <label id="bar-cover"><input type="checkbox" name="bar" value="cover" checked> Cover</label>
+        <label id="bar-title"><input type="checkbox" name="bar" value="title" checked> Episode title</label>
+        <label id="bar-chapter"><input type="checkbox" name="bar" value="chapter"> Chapter</label>
+        <label id="bar-time"><input type="checkbox" name="bar" value="time" checked> Time left</label>
+        <label id="bar-skip"><input type="checkbox" name="bar" value="skip" checked> Skip buttons</label>
+        <label id="bar-progress"><input type="checkbox" name="bar" value="progress" checked> Progress line</label>
+        <label id="bar-speed"><input type="checkbox" name="bar" value="speed"> Speed</label>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Build this player</button>
+      <button type="reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <fieldset id="set-screen">
+        <legend>Screen</legend>
+        <label id="screen-phone"><input type="radio" name="screen" value="phone" checked> Phone</label>
+        <label id="screen-computer"><input type="radio" name="screen" value="computer"> Computer</label>
+      </fieldset>
+    </fieldset>
+  </form>
+  <div id="stage">
+    <figure id="player-example">
+      <figcaption><strong>The player</strong> at the top of an episode page</figcaption>
+      <div class="scroller"><div class="site" id="player-site">
+        <div class="masthead"><b>Long Way Home</b><span>Episodes</span></div>
+        <div class="player" id="player-box">
+          <img class="cover" id="player-cover" src="/page/cover.svg" alt="Cover: a striped lighthouse at night">
+          <div class="heading" id="player-heading"><small>Episode 42</small><strong>The last lighthouse keeper</strong></div>
+          <div class="works">
+            <input class="scrub" id="player-scrub" type="range" min="0" max="2520" step="1" aria-label="Position in the episode" form="">
+            <div class="times" id="player-times"><span data-now></span><span data-left></span></div>
+            <div class="buttons" id="player-buttons">
+              <button type="button" class="speed" id="player-speed" data-do="speed"></button>
+              <button type="button" class="skip" id="player-back" data-do="back"></button>
+              <button type="button" class="play" id="player-play" data-do="play"></button>
+              <button type="button" class="skip" id="player-forward" data-do="forward"></button>
+              <span class="speed-balance"></span>
+            </div>
+          </div>
+          <ol class="chapters" id="player-chapters" aria-label="Chapters"></ol>
+        </div>
+        <div class="notes" id="player-notes"><h3>About this episode</h3>
+        <p>Marta Lind kept the light on Skarv Island for 31 years. We went out with the supply boat for the last week before it was switched to automatic.</p></div>
+      </div></div>
+    </figure>
+    <figure id="bar-example">
+      <figcaption><strong>The sticky bar</strong> once you scroll past the player</figcaption>
+      <div class="scroller"><div class="site" id="bar-site">
+        <div class="notes" id="bar-notes"><p>The boat leaves at five, before the wind gets up. Marta is already on the jetty with a list: lamp oil they no longer need, two sacks of flour, and a letter from the harbor office.</p>
+        <p>She reads it aloud in the kitchen, then puts it behind the clock with the others. Outside, the light turns over once every twelve seconds.</p>
+        <p>Recorded on Skarv Island. Thanks to the crew of the supply boat.</p></div>
+        <div class="bar" id="bar-box">
+          <span class="line" id="bar-line" data-part="progress"><i></i></span>
+          <img id="bar-art" data-part="cover" src="/page/cover.svg" alt="Cover">
+          <div class="words" id="bar-words"><strong data-part="title" id="bar-name">The last lighthouse keeper</strong><span class="meta" id="bar-meta"></span></div>
+          <div class="buttons" id="bar-buttons">
+            <button type="button" class="speed" id="bar-rate" data-part="speed" data-do="speed"></button>
+            <button type="button" class="skip" id="bar-back" data-part="skip" data-do="back"></button>
+            <button type="button" class="play" id="bar-play" data-do="play"></button>
+            <button type="button" class="skip" id="bar-forward" data-part="skip" data-do="forward"></button>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+  </div>
+</lf-playground>
+</lf-group>
+</main>
+</body>
+</html>

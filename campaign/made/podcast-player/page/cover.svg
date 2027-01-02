@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+<rect width="320" height="320" fill="#123c46"/>
+<path d="M176 88 320 34v92L176 104z" fill="#f4c95d"/><path d="M144 88 0 62v60l144-18z" fill="#f4c95d" opacity=".35"/>
+<path d="M0 250q40-16 80 0t80 0 80 0 80 0v70H0z" fill="#0b2830"/>
+<path d="M92 262q68-46 136 0v20H92z" fill="#e4572e"/>
+<path d="M141 116h38l12 132h-62z" fill="#f7efe0"/><path d="M137 160h46l3 30h-52zM131 220h58l2 28h-62z" fill="#e4572e"/>
+<path d="M134 108h52v10h-52zM144 80h32v28h-32zM140 80l20-20 20 20z" fill="#f7efe0"/><circle cx="160" cy="95" r="9" fill="#f4c95d"/>
+<text x="20" y="306" font-family="Georgia,serif" font-weight="700" font-size="30" fill="#f7efe0">Long Way Home</text>
+</svg>

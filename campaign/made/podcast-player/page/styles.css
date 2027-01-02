@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f6f7f7, #15191a);
+  --lf-ink: light-dark(#1b2426, #e6ebeb);
+  --lf-accent: light-dark(#0c6573, #6cc3d0);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 2px; font-size: 22px; line-height: 1.2; letter-spacing: -.01em; }
+#intro { margin: 0; font-size: 15px; max-inline-size: none; }
+/* Each skip option is drawn as the button it gives. */
+.dial { position: relative; display: inline-grid; place-items: center; inline-size: 30px; block-size: 30px; padding-block-start: 1px; box-sizing: border-box; font: 600 10px/1 system-ui, sans-serif; }
+.dial::before { content: ""; position: absolute; inset: 0; background: currentColor; mask: url("/page/skip.svg") center / contain no-repeat; }
+.dial.forward::before { transform: scaleX(-1); }
+#stage { display: grid; gap: 16px 28px; align-items: start; }
+#stage figure { margin: 0; min-inline-size: 0; }
+#stage figcaption { margin-block-end: 6px; font-size: 14px; color: var(--lf-muted); }
+#stage figcaption strong { color: var(--lf-ink); }
+.scroller { overflow-x: auto; border-radius: 12px; border: 1px solid light-dark(#c4cccd, #465052); }
+[data-lf-playground-field-screen="phone"] #stage { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 390px)); }
+[data-lf-playground-field-screen="computer"] #stage { grid-template-columns: minmax(0, 1fr); }
+[data-lf-playground-field-screen="computer"] .site { min-inline-size: 700px; }
+
+/* The stand-in website. */
+.site {
+  color-scheme: light; container-type: inline-size; position: relative; overflow: hidden;
+  background: #fffdf8; color: #17282c; font: 15px/1.5 system-ui, sans-serif;
+
+  & [hidden] { display: none !important; }
+  & .masthead { display: flex; justify-content: space-between; align-items: center; block-size: 44px; padding-inline: 20px; border-block-end: 1px solid #e6e0d3; }
+  & .masthead b { font-family: Georgia, serif; }
+  & .masthead span { font-size: 14px; }
+  & .player { display: grid; gap: 14px; padding: 18px 20px; background: #f3ecdd; }
+  & .cover { inline-size: calc(var(--lf-playground-field-cover) * 1px); aspect-ratio: 1; display: block; border-radius: 8px; justify-self: center; }
+  & .heading { text-align: center; align-self: center; }
+  & .heading small { display: block; font-size: 13px; color: #5a6668; }
+  & .heading strong { display: block; font: 700 20px/1.25 Georgia, serif; }
+  & .player.small { grid-template-columns: auto minmax(0, 1fr); }
+  & .player.small .heading { text-align: start; }
+  & .player.small :is(.works, .chapters) { grid-column: 1 / -1; }
+  & .scrub { display: block; inline-size: 100%; margin: 0; accent-color: #b23a17; }
+  & .times { display: flex; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; color: #4d5a5c; }
+  & .buttons { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  & .buttons button {
+    flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; min-inline-size: 0;
+    margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; box-shadow: none;
+    font: 600 14px/1 system-ui, sans-serif;
+  }
+  & .buttons button:hover { background: #17282c14; }
+  & .buttons .play { background: #b23a17; color: #fff; }
+  & .buttons .play:hover { background: #962e10; }
+  & .works .play { inline-size: 56px; block-size: 56px; }
+  & .speed-balance { inline-size: 44px; }
+  & .buttons svg { grid-area: 1 / 1; inline-size: 36px; block-size: 36px; }
+  & .play svg { inline-size: 24px; block-size: 24px; }
+  & .skip span { grid-area: 1 / 1; font-size: 11px; padding-block-start: 2px; }
+  & :is(button, input):focus-visible { outline: 2px solid #0c6573; outline-offset: 2px; }
+  & .chapters { list-style: none; margin: 0; padding: 4px 0 0; border-block-start: 1px solid #d8cdb6; }
+  & .chapters button {
+    display: flex; justify-content: space-between; gap: 12px; inline-size: 100%; min-block-size: 32px; align-items: center;
+    margin: 0; padding: 4px 8px; border: 0; border-radius: 6px; background: none; box-shadow: none; color: inherit; cursor: pointer;
+    font: 14px/1.3 system-ui, sans-serif; text-align: start;
+  }
+  & .chapters button:hover { background: #17282c0d; }
+  & .chapters button[aria-current="true"] { background: #17282c14; font-weight: 600; }
+  & .chapters time { font-variant-numeric: tabular-nums; color: #4d5a5c; }
+  & .notes { padding: 16px 20px; }
+  & .notes h3 { margin: 0 0 4px; font: 700 17px/1.3 Georgia, serif; }
+  & .notes p { margin: 0 0 10px; max-inline-size: 62ch; }
+}
+/* One height whatever is picked, so the page never moves under the settings. */
+#player-site { block-size: 800px; }
+#bar-site { block-size: 300px; }
+.bar {
+  position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 12px;
+  box-sizing: border-box; block-size: 68px; padding: 0 14px; background: #f3ecdd; box-shadow: 0 -1px 0 #d8cdb6, 0 -6px 18px #17282c1f;
+
+  & img { flex: none; inline-size: 44px; block-size: 44px; border-radius: 5px; }
+  & .words { flex: 1; min-inline-size: 0; font-size: 14px; line-height: 1.35; }
+  & .words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .meta { font-size: 13px; color: #4d5a5c; font-variant-numeric: tabular-nums; }
+  & .buttons { flex: none; gap: 2px; }
+  & .line { position: absolute; inset: 0 0 auto; block-size: 3px; background: #d8cdb6; }
+  & .line i { display: block; block-size: 100%; background: #b23a17; }
+}
+@container (width >= 600px) {
+  .site .player, .site .player.small { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 24px; }
+  .site .cover { grid-row: 1 / 4; align-self: start; }
+  .site .player .heading { text-align: start; align-self: start; }
+  .site .player :is(.heading, .works, .chapters), .site .player.small :is(.works, .chapters) { grid-column: 2; }
+  .site .heading strong { font-size: 24px; }
+  .site .chapters { align-self: start; }
+}
+[data-lf-playground-field-screen="computer"] #player-site { block-size: 480px; }
+[data-lf-playground-field-screen="computer"] #bar-site { block-size: 200px; }
+/* On a computer-width preview the bar goes first, so it stays in view while its settings change. */
+[data-lf-playground-field-screen="computer"] #bar-example { order: -1; }
+[data-lf-playground-field-screen="computer"] #bar-site { block-size: 124px; }
+#set-bar { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+#set-bar legend { grid-column: 1 / -1; }
+@media (width < 44rem) { main > header { position: static; } }
+#set-bar { row-gap: 2px; }

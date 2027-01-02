@@ -175,7 +175,7 @@ export async function diffFileComment(
 }
 
 export async function callTree(page: Playwright.Page): Promise<void> {
-  await page.getByRole("tab", { name: "CallDiff", exact: true }).click();
+  await page.getByRole("tab", { name: "Calls in one function", exact: true }).click();
   const widget = page.locator("#pr-call-diagram");
   await widget.scrollIntoViewIfNeeded();
   await widget.getByRole("link").first().focus();

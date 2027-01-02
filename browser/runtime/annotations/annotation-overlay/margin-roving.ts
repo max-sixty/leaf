@@ -466,7 +466,7 @@ export function createMarginRoving({
   );
   // The room moving reads the rows again, for as long as a live page's root stands.
   const watching = Layer.effectDiscard(
-    registered(() => watchRoom(() => marginLayoutNow()?.rowsChanged())),
+    registered(() => watchRoom(() => marginLayoutNow()?.roomMoved())),
   );
 
   return {

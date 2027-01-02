@@ -711,11 +711,14 @@ export const commentMarksLayer = Layer.effectDiscard(
         resting = event.pointerType !== "touch" && !event.buttons;
         ask();
       };
-      // A scroll moves what stands under the pointer.
-      const scroll = () => {
-        if (told) scrolled = true;
-        ask();
-      };
+      // A scroll moves what stands under the pointer, the margin's rows included, whose
+      // layout is asked for as the frame's pass hears the scroll (dom/arrivals.ts,
+      // `hearScrollsIn`), so this asks there too, after it.
+      const scroll = () =>
+        nextRender(() => {
+          if (told) scrolled = true;
+          ask();
+        });
       document.addEventListener("pointermove", pointer, { signal });
       document.addEventListener("pointerdown", pointer, { signal });
       document.addEventListener("scroll", scroll, {

@@ -664,19 +664,30 @@ function standLayout(
     { root: document, rootMargin: "100% 0px" },
   );
   let wayIn = 0;
-  function rowsChanged() {
+  function readWayIn() {
     const read = () => {
       if (!signal.aborted) onRowsChanged(self);
     };
     cancelAnimation(wayIn);
+    // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
+    // can still measure where it stood before.
     wayIn = nextAnimation(() => {
-      // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
-      // can still measure where it stood before.
-      wayIn = nextAnimation(() => {
-        wayIn = 0;
-        read();
-      });
+      wayIn = 0;
       read();
+    });
+    read();
+  }
+  function rowsChanged() {
+    cancelAnimation(wayIn);
+    wayIn = nextAnimation(readWayIn);
+  }
+  // A scroll is heard in its frame's pass (dom/arrivals.ts, `hearScrollsIn`), so the rows
+  // are read in that pass too, and the frame that draws the scroll draws the rail's stop.
+  let roomFrame = 0;
+  function roomMoved() {
+    roomFrame ||= nextRender(() => {
+      roomFrame = 0;
+      readWayIn();
     });
   }
   // An element's registration while its row stands.
@@ -1762,6 +1773,7 @@ function standLayout(
     redrawn,
     near: near as ReadonlySet<HTMLElement>,
     rowsChanged,
+    roomMoved,
     row: (key: string) => rows.get(key)?.row,
     rowOf: (node: Node | null) => drawn.get(closestAcross(node, ROW)!)?.row ?? null,
     // The rail's nav, where the walk tells the rail's own focus from the page's.

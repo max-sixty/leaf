@@ -82,10 +82,11 @@
    * under the name and takes none. The word shows in a tooltip as the user points at the
    * button (readings/title-tips.ts), and a listener hears it in the button's name. The
    * maintainer chose the notch over a star, a thumb, a dotted line, bold type and the word
-   * beside the setting's name. The chip stays on paper, which has no tooltip, and on a
-   * button that wears the class itself, which leaves the notch no name to stand under. */
+   * beside the setting's name. The chip stays on paper, which has no tooltip, on a button
+   * that wears the class itself, which leaves the notch no name to stand under, and on one
+   * whose name isn't its last element, since the notch would cover a description there. */
   @media screen {
-    button {
+    button:has(> .lf-recommended:last-child) {
       --lf-recommended: notch;
     }
     @container style(--lf-recommended: notch) {

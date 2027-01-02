@@ -801,7 +801,9 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             assert.strictEqual(ccNudged.length, 1);
             assert.notInclude(ccNudged[0]!, "leaf wait");
 
-            // The process that the wake started reads idle until it takes its prompt.
+            // The process that the wake started reads idle until it takes its prompt, which
+            // can be after SUCCESSOR_SECONDS.
+            yield* TestClock.adjust(Duration.seconds(10));
             const loading = yield* claude("idle", true);
             assert.isNull(loading.unanswered_wake);
             assert.isTrue(loading.input_wakes);

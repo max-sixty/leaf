@@ -114,13 +114,13 @@ export function keepFieldKeys(host: HTMLElement) {
   const search = isHTML(host, "input");
   // A key still held from the press that brought the user here, as `c` opens a comment,
   // repeats as no words of theirs.
-  let begun = "";
-  host.addEventListener("focusin", () => (begun = ""));
+  let pressed = false;
+  host.addEventListener("focusin", () => (pressed = false));
   host.addEventListener(
     "keydown",
     (event) => {
-      if (!event.repeat) begun = event.code;
-      if (begun === event.code) return;
+      pressed ||= !event.repeat;
+      if (pressed) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     },

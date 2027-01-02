@@ -239,9 +239,10 @@ Whenever the user returns, the page should be the one you would write today for 
 work as it now stands. Each time the work moves on, as when the user redirects it
 or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
-sentences that mention the change: open work and open questions fill the column,
-answered questions become settled records, and finished work shrinks to
-its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
+sentences that mention the change: open work and open questions fill the column, the
+question the user answered last stays where it was with what came of it right under it,
+earlier ones become settled records, and finished work they have read shrinks to its
+outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
 current"). Keep open threads current too: when work promised in one finishes or changes, reply
 there with the outcome (`references/threads.md`, "Keeping a thread current").
 Work the user agreed to opens on that agreement: each decision in a line, theirs and any

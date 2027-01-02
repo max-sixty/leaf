@@ -1,7 +1,7 @@
 /* What the page says of each email, read from the markup and what the person did to it.
  *
  * What may change under the person's eyes is a fact: one string under a key. `<mail>.when`,
- * `.chase`, `.todo`, `.draft` and `.head` (who the reply goes to, and its subject). The
+ * `.chase`, `.step`, `.todo`, `.draft` and `.head` (who the reply goes to, and its subject). The
  * agent writes them in the markup. An email is marked as changed until the person opens it
  * where one of its facts isn't what it was when they last had it open. A reply's words are
  * its `lf-draft`'s, which keeps the person's own edits. */
@@ -77,45 +77,51 @@ export const headed = (kind, message, subject, me) => {
 export const holds = (mail, id) =>
   mail.id === id || all(mail.node, ({ attrs }) => attrs.id === id).length > 0;
 export const isMail = (node) => isElement(node) && node.tag === "article";
-const factsOf = ({ id, attrs, todo, reply }) =>
+const factsOf = ({ id, attrs, step, todo, reply }) =>
   Object.entries({
     when: dated(attrs["data-when"] ?? "now", attrs["data-why"]),
     chase: dated(reply?.attrs["data-chase"], reply?.attrs["data-chase-why"]),
+    step: step ? line(step) : null,
     todo: todo ? line(all(todo, ({ tag }) => /^h\d$/.test(tag))[0] ?? todo) : null,
     draft: reply ? markdown(reply.draft) : null,
     head: reply?.head.kind ? JSON.stringify(reply.head) : null,
   }).map(([name, value]) => [`${id}.${name}`, value]);
 
+const field = (of, name) => of.attrs[`data-${name}`];
+const message = (node) => ({
+  node,
+  id: node.attrs.id,
+  ...Object.fromEntries(
+    ["from", "to", "cc", "reply-to", "date", "subject"].map((name) => [
+      name,
+      field(node, name),
+    ]),
+  ),
+});
+
 const written = (children) => {
   const mails = (children ?? []).filter(isMail).map((node) => {
-    const [[gist], [todo], [reply], [person], messages] = [
+    const [[step], [gist], [background], [todo], [reply], messages] = [
+      "step",
       "gist",
+      "background",
       "todo",
       "reply",
-      "person",
       "message",
     ].map((name) => classed(node, name));
     const { id, ...attrs } = node.attrs;
     const title = tagged(node, "h3");
-    const field = (of, name) => of.attrs[`data-${name}`];
     return {
       id,
       node,
       attrs,
+      step,
       gist,
+      background,
       todo,
       // “Re:” says nothing that the thread doesn’t.
       subject: line(title).replace(/^(re: *)+/i, ""),
-      messages: messages.map((each) => ({
-        node: each,
-        id: each.attrs.id,
-        ...Object.fromEntries(
-          ["from", "to", "cc", "reply-to", "date"].map((name) => [
-            name,
-            field(each, name),
-          ]),
-        ),
-      })),
+      messages: messages.map(message),
       reply: reply && {
         node: reply,
         attrs: reply.attrs,
@@ -127,12 +133,20 @@ const written = (children) => {
           ]),
         ),
       },
-      person,
     };
   });
   const part = (id) => (children ?? []).find(({ attrs }) => attrs?.id === id);
   return {
     mails,
+    /** Emails that stand in no thread here, which a background rests on. */
+    earlier: elementChildren(part("earlier")?.children).map(message),
+    /** Who somebody is, by their address. */
+    known: new Map(
+      elementChildren(part("people")?.children).map((node) => [
+        field(node, "address"),
+        line(node),
+      ]),
+    ),
     events: elementChildren(part("calendar")?.children)
       .map((node) => ({
         node,
@@ -156,9 +170,9 @@ const by = (key) => (a, b) => (a[key] ?? "9999").localeCompare(b[key] ?? "9999")
 export function read({ attrs, children, state }, seen, questions) {
   const today = attrs?.["data-today"] ?? "";
   const me = attrs?.["data-me"] ?? "";
-  const own = new Set(people(me).map(addressOf));
-  const mine = (from) => own.has(addressOf(from));
-  const { mails, events, facts } = written(children);
+  const myself = new Set(people(me).map(addressOf));
+  const mine = (from) => myself.has(addressOf(from));
+  const { mails, earlier, known, events, facts } = written(children);
   // What the person set stands until the agent changes it in the markup.
   const fact = (key) => {
     const authored = facts[key] ?? null;
@@ -178,7 +192,9 @@ export function read({ attrs, children, state }, seen, questions) {
       return { day, why };
     });
     const todo = fact(`${id}.todo`);
-    const head = state?.reply?.units?.[id]?.detail ??
+    // A draft they took out stays out until the agent writes another.
+    const own = state?.reply?.units?.[id]?.detail;
+    const head = (own?.kind === "" && own.over !== reply?.attrs.id ? null : own) ??
       JSON.parse(fact(`${id}.head`) ?? "null") ??
       reply?.head ?? { kind: "" };
     const writing = Boolean(head.kind);
@@ -245,6 +261,8 @@ export function read({ attrs, children, state }, seen, questions) {
       first: mail.attrs["data-due"] ?? (todo ? undefined : ""),
       when,
       chase,
+      stepNode: mail.step,
+      step: fact(`${id}.step`),
       todoNode: mail.todo,
       answered,
       todo,
@@ -269,15 +287,16 @@ export function read({ attrs, children, state }, seen, questions) {
     };
   });
   // Everybody the emails name, for who is typed by name alone.
-  const named = every.flatMap(({ messages, reply }) =>
-    [...messages, ...(reply ? [reply.head] : [])].flatMap(({ from, to, cc }) =>
-      [from, to, cc].flatMap(people),
-    ),
+  const sent = [...every.flatMap(({ messages }) => messages), ...earlier];
+  const named = [...sent, ...every.flatMap(({ reply }) => reply?.head ?? [])].flatMap(
+    ({ from, to, cc }) => [from, to, cc].flatMap(people),
   );
   /** The address somebody means by `one`, a name or part of one. */
   const knownBy = (one) => {
+    const words = one.toLowerCase().split(/\s+/);
     const match = (each) =>
-      each.includes("<") && nameOf(each).toLowerCase().includes(one.toLowerCase());
+      each.includes("<") &&
+      words.every((word) => ` ${nameOf(each).toLowerCase()}`.includes(` ${word}`));
     const whole = (each) => match(each) && nameOf(each).length === one.length;
     return one.includes("@") ? one : (named.find(whole) ?? named.find(match) ?? one);
   };
@@ -298,6 +317,27 @@ export function read({ attrs, children, state }, seen, questions) {
       back: grouped("back", "back"),
       nothing: grouped("nothing"),
       done: grouped("done"),
+    },
+    /** The email `id` names, in a thread or among the earlier ones, with its subject. */
+    email: (id) => {
+      const mail = every.find(({ messages }) =>
+        messages.some((each) => each.id === id),
+      );
+      const found = sent.find((each) => each.id === id);
+      return found && { ...found, subject: found.subject ?? mail?.subject };
+    },
+    /** Somebody by their address, as the emails name them, and who they are. */
+    who: (one) => {
+      const address = addressOf(one);
+      const written = one.includes("<")
+        ? one
+        : named.find((each) => each.includes("<") && addressOf(each) === address);
+      return {
+        address,
+        name: nameOf(written ?? one),
+        says: known.get(address),
+        own: myself.has(address),
+      };
     },
     known: (list) => people(list).map(knownBy).join(", "),
     /** A list of addresses by name alone, where the name leads back to the address. */

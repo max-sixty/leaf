@@ -171,6 +171,7 @@ where a package answers with the browser's own call instead.
 | Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                            |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
+| Whether anything the user did here can't get through to the log now                                        | `state/semantic-state.js` `unsentAtom`                                                    |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |

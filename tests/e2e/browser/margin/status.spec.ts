@@ -961,31 +961,23 @@ test("a thread wears a halo while the agent works, and a reply's dot on it while
     await expect(place.locator(".lf-halo")).toBeVisible();
     await expect(place.locator(".lf-unread-dot:visible")).toHaveCount(0);
   }
-  // It rests, since an animation redraws the page for as long as it runs, and breathes
-  // three times as the user comes back to the page.
-  const breaths = (returning: boolean) =>
-    page.evaluate((returning) => {
-      for (const state of returning ? ["hidden", "visible"] : []) {
-        Object.defineProperty(document, "visibilityState", {
-          configurable: true,
-          get: () => state,
-        });
-        document.dispatchEvent(new Event("visibilitychange"));
-      }
-      const halos = document
+  // Each pulses for as long as the work runs, and all at one moment, whenever it was
+  // drawn, since every change of a pulse is a frame to draw.
+  const pulses = () =>
+    page.evaluate(() =>
+      document
         .getAnimations()
         .filter((played) => (played as CSSAnimation).animationName?.endsWith("-halo"))
-        .map((played) =>
-          [
-            played.playState,
-            played.effect!.getComputedTiming().iterations,
-            played.playState === "finished" ? "" : played.currentTime,
-          ].join(" "),
-        );
-      return [...new Set(halos)];
-    }, returning);
-  await expect.poll(() => breaths(false)).toEqual([expect.stringMatching(/^finished/)]);
-  expect(await breaths(true)).toEqual(["running 3 0"]);
+        .map((played) => [
+          played.playState,
+          played.effect!.getComputedTiming().iterations,
+          played.startTime === -performance.timeOrigin,
+        ]),
+    );
+  await expect
+    .poll(async () => new Set((await pulses()).map(String)))
+    .toEqual(new Set(["running,Infinity,true"]));
+  expect((await pulses()).length).toBeGreaterThan(1);
 
   // An answer that leaves more to do is still a reply, so it lights the dot.
   const { id: answer } = await served.appendEvent({

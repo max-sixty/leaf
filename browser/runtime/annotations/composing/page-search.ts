@@ -558,7 +558,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
               : found.map((match): StopMark => ({
                   mark: "plain",
                   unread: false,
-                  step: null,
+                  working: false,
                   ...(matchIsRangeable(match) && { label: describe(match, reading!) }),
                 })),
         };

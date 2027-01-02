@@ -1,16 +1,13 @@
-/* Pictures of a playground's preview, one for each option of a setting, drawn with that
- * option set and everything else as it stands.
+/* What the picture behind an option's ⓘ shows: the part of the preview that the option
+ * would change, as it stands over as it would stand, and nothing for an option that
+ * would change nothing.
  *
- * Each picture is a frame that runs the page again as its author wrote it (`openPages`),
- * so its styles and scripts draw the option as they would on the page, which hears and
- * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `framePreviews` then
- * finds what distinguishes the options and shows that part of each, all at one scale: as
- * large as fits, and never larger than life. It shows nothing where they all look the same. */
+ * Each half is a frame that runs the page again as its author wrote it (`openPages`), so
+ * its styles and scripts draw the option as they would on the page, which hears and loses
+ * nothing. The widget sets each one's form (`picture`, lf-playground.ts). */
 
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clamp, hasArea, shifted, union } from "/runtime/lib/rect.js";
-import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { contentsRects } from "/runtime/lib/shown-box.js";
 
 export type Appearance = Readonly<{
   attributes: Readonly<Record<string, string>>;
@@ -29,42 +26,56 @@ const STILL = `
   lf-playground > form { visibility: hidden !important; }
 `;
 
-// How many elements the pages of a setting's pictures may hold between them. Chromium and
-// Firefox each run and compare this many in about 0.2 s, soon enough to answer an aim.
-const MOST = 6000;
+// How many elements a page may hold and still be run again in time to answer an aim.
+const MOST = 2000;
 
 const copyOf = (host: HTMLElement, page: HTMLElement) =>
   page.querySelector<HTMLElement>(`#${CSS.escape(host.id)}`);
 
-/** How many copies of `page`, an `<html>`, can run at once to picture `host`'s
- *  preview, which is none where no copy could show it: Leaf's own elements are drawn by
- *  its modules, which no copy runs, a frame would load again in each, and a page too big would take too long to
- *  run for each. A live sample's page is sandboxed (`host/sample.ts`), so it can't read
- *  the frames it opens. The widget offers a picture only where this has room for one of
- *  each option, so that no control offers what `openPages` refuses. */
-export function picturesRoom(page: HTMLElement, host: HTMLElement): number {
-  return !copyOf(host, page) ||
-    window.origin === "null" ||
-    [...host.querySelectorAll(":not(form *)")].some(
-      (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
-    )
-    ? 0
-    : Math.floor(MOST / page.querySelectorAll("*").length);
+/** Whether a copy of `page`, an `<html>`, can picture `host`'s preview. None could show
+ *  Leaf's own elements, which are drawn by its modules, which no copy runs; a frame would
+ *  load again in each; and a page too big would take too long to run. A live sample's page
+ *  is sandboxed (`host/sample.ts`), so it can't read the frames it opens. */
+export const picturable = (page: HTMLElement, host: HTMLElement) =>
+  Boolean(copyOf(host, page)) &&
+  window.origin !== "null" &&
+  page.querySelectorAll("*").length < MOST &&
+  ![...host.querySelectorAll(":not(form *, .lf-playground-pictures *)")].some(
+    (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
+  );
+
+const write = (node: Element, name: string, value: string | null) => {
+  if (node.getAttribute(name) === value) return;
+  if (value === null) node.removeAttribute(name);
+  else node.setAttribute(name, value);
+};
+
+/** Gives a copy of the page, by its `<html>`, the page's window, what Leaf and the user
+ *  have set on its root, such as the color scheme, and `host` as wide as it stands. */
+export function matchPage(root: HTMLElement, host: HTMLElement) {
+  const real = document.documentElement;
+  for (const name of new Set([
+    ...root.getAttributeNames(),
+    ...real.getAttributeNames(),
+  ]))
+    write(root, name, real.getAttribute(name));
+  const own = copyOf(host, root)!;
+  const wide = `${host.offsetWidth}px`;
+  if (own.style.inlineSize !== wide) own.style.inlineSize = wide;
+  if (!root.isConnected) return;
+  const view = root.ownerDocument.defaultView!.frameElement!;
+  write(view, "width", String(innerWidth));
+  write(view, "height", String(innerHeight));
 }
 
-/** `page`, run in each of `frames`, with `host` as wide as it stands, or none where
- *  `picturesRoom` has no room for them all. */
+/** `page`, run in each of `frames`, which hold what they had until it is ready. */
 export function openPages(
   page: HTMLElement,
   host: HTMLElement,
   frames: readonly HTMLElement[],
 ): Promise<HTMLElement[]> {
-  const own = copyOf(host, page);
-  if (!own || frames.length > picturesRoom(page, host)) return Promise.resolve([]);
-  own.style.cssText += `;margin-inline: 0; inline-size: ${host.offsetWidth}px;`;
-  // What Leaf and the user have set on the root, such as the color scheme.
-  for (const { name, value } of document.documentElement.attributes)
-    page.setAttribute(name, value);
+  copyOf(host, page)!.style.marginInline = "0";
+  matchPage(page, host);
   const still = document.createElement("style");
   still.textContent = STILL;
   page.querySelector("head")!.append(still);
@@ -80,315 +91,290 @@ export function openPages(
           view.onload = () =>
             resolve(view.contentDocument!.getElementById(host.id) as HTMLElement);
           view.srcdoc = source;
-          frame.replaceChildren(view);
+          frame.prepend(view);
         }),
     ),
-  );
+  ).finally(() => {
+    for (const frame of frames)
+      for (const old of [...frame.children].slice(1)) old.remove();
+  });
 }
 
 type Box = ReturnType<typeof shifted>;
-// A changed region and one signature per copy, so framing knows which options it tells apart.
-type Change = Readonly<{ box: Box; as: readonly string[] }>;
-
-const wideOf = ({ left, right }: Box) => right - left;
-const tallOf = ({ top, bottom }: Box) => bottom - top;
-/** Where each of `nodes` stands, or its contents, from the corner of its own copy. */
-const boxesOf = (
-  nodes: readonly Element[],
-  corners: readonly DOMRect[],
-  contents: (at: number) => boolean = () => false,
-) =>
-  nodes.map((node, at): Box => {
-    const { x, y } = corners[at]!;
-    const box = contents(at) ? union(contentsRects(node)) : null;
-    return shifted(box ?? node.getBoundingClientRect(), -x, -y);
-  });
 
 const PAINT = (
-  "color background-color background-image border-color border-style border-width " +
-  "border-radius box-shadow outline outline-offset opacity visibility " +
-  "font-family font-size font-weight font-style letter-spacing text-transform " +
-  "text-align text-decoration-line transform filter object-fit fill stroke " +
-  "stroke-width stroke-dasharray d content"
+  "background-color background-image background-size background-position border-color border-style border-width " +
+  "border-radius box-shadow outline outline-offset opacity transform filter object-fit " +
+  "clip-path fill stroke stroke-width stroke-dasharray d content"
+).split(" ");
+// What shows only on words, so that a box that only holds others says nothing by it.
+const TYPE = (
+  "color font-family font-size font-weight font-style letter-spacing text-transform " +
+  "text-align text-decoration-line text-shadow"
 ).split(" ");
 
-// A canvas's marks, small enough to compare at once. The nodes compared belong to other
-// pages, so none is an instance of this one's classes.
+/** How an element or a run of words stands in the preview: its box from the playground's
+ *  corner, as much of it as shows, its look, its words, and what stands in it. */
+export type Look = Readonly<{
+  node: Element | Text;
+  box: Box;
+  seen: Box;
+  paint: string;
+  words: string;
+  kids: readonly Look[];
+}>;
+
+// A canvas's marks, small enough to compare at once, or nothing where it holds another
+// site's picture, which can't be read.
 const thumb = (canvas: HTMLCanvasElement) => {
-  if (!canvas.width || !canvas.height) return [];
+  if (!canvas.width || !canvas.height) return "";
   const small = document.createElement("canvas");
   small.width = small.height = 48;
   canvas2D(small).drawImage(canvas, 0, 0, 48, 48);
-  return small.toDataURL();
+  try {
+    return small.toDataURL();
+  } catch {
+    return "";
+  }
 };
 
-// Whether a box has no ground or edge of its own, so that only what is in it shows.
-const bare = (node: Element, style: CSSStyleDeclaration) =>
-  !("ownerSVGElement" in node) &&
-  style.backgroundColor === "rgba(0, 0, 0, 0)" &&
-  style.backgroundImage === "none" &&
-  style.borderTopStyle === "none";
+const overlap = (a: Box, b: Box): Box => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
 
-// How `node` is painted, or with `parts` how what CSS puts before and after its words is.
-const paintOf = (node: Element, style: CSSStyleDeclaration, parts: boolean) =>
-  (parts
-    ? ["::before", "::after"].map((part) => {
-        const drawn = getComputedStyle(node, part);
-        return ["none", "normal"].includes(drawn.content)
+const EVERYWHERE = { left: -1e5, top: -1e5, right: 1e5, bottom: 1e5 };
+const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0 };
+
+// Where the words of `text` from `start` to `end` stand.
+const boxOf = (text: Text, start = 0, end = text.length) => {
+  const range = text.ownerDocument.createRange();
+  range.setStart(text, start);
+  range.setEnd(text, end);
+  return range.getBoundingClientRect();
+};
+
+/** How the preview of `copy` stands. */
+export function lookAt(copy: HTMLElement): Look {
+  const { x, y } = copy.getBoundingClientRect();
+  const paint = (style: CSSStyleDeclaration, names: readonly string[]) =>
+    names.map((name) => style.getPropertyValue(name)).join("|");
+  const look = (node: Element, within: Box): Look[] => {
+    const style = getComputedStyle(node);
+    if (style.display === "none" || node.matches("lf-playground > form")) return [];
+    const shows = style.visibility === "visible";
+    const boxless = style.display === "contents";
+    const box = shifted(node.getBoundingClientRect(), -x, -y);
+    const seen = boxless ? within : overlap(box, within);
+    const holds = style.overflow === "visible" ? within : seen;
+    const kids = [...node.childNodes].flatMap((child): Look[] => {
+      if (child.nodeType === Node.ELEMENT_NODE) return look(child as Element, holds);
+      if (child.nodeType !== Node.TEXT_NODE || !child.textContent!.trim()) return [];
+      const text = child as Text;
+      const box = shifted(boxOf(text), -x, -y);
+      return [
+        {
+          node: text,
+          box,
+          seen: shows ? overlap(box, holds) : NOWHERE,
+          paint: paint(style, TYPE),
+          words: text.data.replace(/\s+/g, " "),
+          kids: [],
+        },
+      ];
+    });
+    const drawn = [
+      paint(style, PAINT),
+      ...["::before", "::after"].map((part) => {
+        const style = getComputedStyle(node, part);
+        return /^(none|normal)$/.test(style.content)
           ? ""
-          : PAINT.map((name) => drawn.getPropertyValue(name)).join();
-      })
-    : PAINT.map((name) => style.getPropertyValue(name))
-  )
-    .concat(node.matches("canvas") ? thumb(node as HTMLCanvasElement) : [])
-    .join("|");
-
-// What stands in `node`, without the forms, which no picture shows.
-const partsOf = (node: Element) =>
-  [...node.children].filter((child) => !child.matches("lf-playground > form"));
-
-const ownWords = (node: Element) =>
-  [...node.childNodes]
-    .map((child) => (child.nodeType === Node.TEXT_NODE ? child.nodeValue : ""))
-    .join();
-
-const differ = <T>(all: readonly T[]) => all.some((each) => each !== all[0]);
-const apart = (all: readonly number[]) => Math.max(...all) - Math.min(...all) >= 1;
-
-/** What differs between `copies` of one playground, each measured from its own `corners`:
- *  for each element that looks otherwise in one of them, or stands elsewhere in what holds
- *  it, the room it takes across them all and its signature in each copy. What only follows
- *  from that doesn't count: what the change pushes along, and a box that grew round it.
- *  Words a script rewrites count where nothing else differs, since a caption that names the
- *  option is beside the point where the option shows. `parts` looks at what CSS puts before
- *  and after an element, which takes Firefox longer than all the rest. */
-function changesIn(
-  copies: readonly Element[],
-  corners: readonly DOMRect[],
-  parts: boolean,
-): Change[] {
-  const looks: Change[] = [];
-  const words: Change[] = [];
-  const visit = (each: readonly Element[], before: readonly Box[]): readonly Box[] => {
-    const styles = each.map((node) => getComputedStyle(node));
-    const boxless = styles.every(({ display }) => display === "contents");
-    const boxes = boxless ? before : boxesOf(each, corners);
-    const said = each.map(ownWords);
-    // Words with no box of their own to show take only their own room, as a short line does
-    // in a wide paragraph.
-    const room = () =>
-      boxesOf(
-        each,
-        corners,
-        (at) => bare(each[at]!, styles[at]!) && /\S/.test(said[at]!),
-      ).filter((box, at) => hasArea(box) && styles[at]!.visibility === "visible");
-    const [look, word] = [looks.length, words.length];
-    const kids = each.map(partsOf);
-    const tags = kids.map((all) => all.map(({ localName }) => localName).join());
-    const other = differ(tags);
-    let last = boxes;
-    if (differ(said)) {
-      const drawn = union(room());
-      if (drawn) words.push({ box: drawn, as: said });
-    } else if (!other)
-      for (const at of kids[0]!.keys())
-        last = visit(
-          kids.map((all) => all[at]!),
-          last,
-        );
-    if (boxless) return last;
-    if (!boxes.some(hasArea)) return before;
-    // Whether it starts as far from one edge of what is before it in every copy.
-    const holds = (start: "left" | "top", end: "right" | "bottom") =>
-      [start, end].some(
-        (edge) => !apart(boxes.map((box, at) => box[start] - before[at]![edge])),
-      );
-    const paints = each.map((node, at) => paintOf(node, styles[at]!, parts));
-    const layoutChanged =
-      !holds("left", "right") ||
-      !holds("top", "bottom") ||
-      (looks.length === look &&
-        words.length === word &&
-        (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))));
-    if (other || differ(paints) || layoutChanged) {
-      const drawn = union(room());
-      // Ahead of what is in it, so where both tell as many apart the whole comes first.
-      if (drawn)
-        looks.splice(look, 0, {
-          box: drawn,
-          as: boxes.map((box, at) =>
-            [
-              tags[at],
-              paints[at],
-              layoutChanged &&
-                [
-                  box.left - before[at]!.left,
-                  box.top - before[at]!.top,
-                  wideOf(box),
-                  tallOf(box),
-                ].map(Math.round),
-            ].join("\0"),
-          ),
-        });
-    }
-    return boxes;
-  };
-  const corner = { left: 0, top: 0, right: 0, bottom: 0 };
-  visit(
-    copies,
-    copies.map(() => corner),
-  );
-  return looks.length ? looks : words;
-}
-
-// Padding left around the cropped difference.
-const CROP_PADDING = 14;
-
-/** Whether any of `copies` visibly differs from the others. */
-export function differs(copies: readonly HTMLElement[]): boolean {
-  const corners = copies.map((copy) => copy.getBoundingClientRect());
-  return (
-    changesIn(copies, corners, false).length > 0 ||
-    changesIn(copies, corners, true).length > 0
-  );
-}
-
-/** Show in `frames` what differs across `compare` (defaulting to `copies`), framing and
- *  sizing to `copies` alone, and return whether anything differs. When `room` holds a
- *  popover's inner height already measured from CSS `max-block-size`, reuses it without
- *  re-stretching the popover. */
-export function framePreviews(
-  frames: readonly HTMLElement[],
-  copies: readonly HTMLElement[],
-  compare: readonly HTMLElement[] = copies,
-  room?: { inner: number | null },
-): boolean {
-  const compareCorners = compare.map((copy) => copy.getBoundingClientRect());
-  let changes = changesIn(compare, compareCorners, false);
-  if (!changes.length) changes = changesIn(compare, compareCorners, true);
-
-  const corners =
-    compare === copies
-      ? compareCorners
-      : copies.map((copy) => copy.getBoundingClientRect());
-  // The preview of `copies`, and the room that keeps what stands at its edge clear.
-  const all = union(
-    copies.flatMap((copy, at) =>
-      boxesOf(
-        partsOf(copy),
-        partsOf(copy).map(() => corners[at]!),
-      ).filter(hasArea),
-    ),
-  );
-  if (!changes.length || !all) return false;
-  const whole = {
-    left: all.left - CROP_PADDING,
-    top: all.top - CROP_PADDING,
-    right: all.right + CROP_PADDING,
-    bottom: all.bottom + CROP_PADDING,
-  };
-
-  // The popover's CSS sets how wide and tall the picture may be: as wide as the preview
-  // at most, and as tall as `max-block-size` and the free space allow.
-  const frame = frames[0]!;
-  const pop = frame.closest<HTMLElement>(".lf-playground-pictures")!;
-  const popStyle = getComputedStyle(pop);
-  const edges =
-    parseFloat(popStyle.paddingInlineStart) +
-    parseFloat(popStyle.paddingInlineEnd) +
-    (frame.offsetWidth - frame.clientWidth);
-  const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
-  if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
-    pop.style.setProperty("--lf-playground-fit", fit);
-  let inner = room?.inner ?? null;
-  if (inner === null) {
-    const stretch = pop.hasAttribute("data-lf-playground-drawn");
-    if (stretch) pop.style.blockSize = "100dvh";
-    const pad =
-      parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
-    inner = Math.max(0, pop.clientHeight - pad);
-    if (stretch) pop.style.blockSize = "";
-    if (room) room.inner = inner;
-  }
-  const outcome = frame.closest<HTMLElement>(".lf-playground-outcome");
-  const chrome = outcome ? Math.max(0, outcome.offsetHeight - frame.clientHeight) : 0;
-  const capTall = Math.max(0, inner - chrome);
-  const wide = frames[0]!.clientWidth;
-  const scaleOf = (part: Box) => {
-    const across = wide / (wideOf(part) + 2 * CROP_PADDING);
-    const down = capTall / (tallOf(part) + 2 * CROP_PADDING);
-    return Math.min(
-      1,
-      Math.max(wide / wideOf(whole), Math.min(across, Math.max(down, across / 2))),
-    );
-  };
-  const frameOf = (part: Box) => {
-    const scale = scaleOf(part);
-    const tall = Math.min(
-      capTall,
-      tallOf(whole) * scale,
-      innerHeight * scale,
-      (tallOf(part) + 2 * CROP_PADDING) * scale,
-    );
-    // The window on each copy: about the middle of what changes, and within the preview.
-    const [across, down] = [wide / scale, tall / scale];
-    const x = clamp(
-      (part.left + part.right - across) / 2,
-      whole.left,
-      whole.right - across,
-    );
-    const y = clamp(
-      Math.min((part.top + part.bottom - down) / 2, part.top - CROP_PADDING),
-      whole.top,
-      whole.bottom - down,
-    );
-    return { scale, tall, x, y, down };
-  };
-
-  // Whether `box` shows in `frame`: whole when shorter than a quarter of the frame, or at
-  // least a quarter of the frame tall otherwise.
-  const shown = (box: Box, { y, down }: { y: number; down: number }) =>
-    Math.min(box.bottom, box.top + down / 4) <= y + down;
-
-  // Anchor on the first change that tells the most options apart. First bring in any other
-  // change that tells more options apart while keeping every chosen change visible in the
-  // frame; then bring in nearby changes, most-distinguishing first, that keep every chosen
-  // change visible in the frame and the anchor at least half as large.
-  const tells = (some: readonly Change[]) =>
-    new Set(compare.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
-  const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
-  let taken = ordered.slice(0, 1);
-  let part = taken[0]!.box;
-  const anchor = scaleOf(part);
-  const bring = (
-    from: readonly Change[],
-    worth: (more: readonly Change[], scale: number) => boolean,
-  ) => {
-    for (const next of from) {
-      const more = [...taken, next];
-      const both = union([part, next.box]);
-      const frame = frameOf(both);
-      if (worth(more, frame.scale) && more.every(({ box }) => shown(box, frame)))
-        [taken, part] = [more, both];
-    }
-  };
-  bring(changes, (more) => tells(more) > tells(taken));
-  bring(ordered, (_, scale) => scale * 2 >= anchor);
-
-  const { scale, tall, x, y } = frameOf(part);
-  for (const [at, copy] of copies.entries()) {
-    const page = copy.ownerDocument.defaultView!;
-    const [left, top] = [
-      page.scrollX + corners[at]!.left + x,
-      page.scrollY + corners[at]!.top + y,
+          : paint(style, [...PAINT, ...TYPE]);
+      }),
+      // The nodes belong to another page, so none is an instance of this one's classes.
+      node.matches("canvas") && thumb(node as HTMLCanvasElement),
+      node.matches("img") && (node as HTMLImageElement).currentSrc,
+      node.matches("input, textarea, select") && (node as HTMLInputElement).value,
+      (node as HTMLInputElement).checked,
     ];
-    if (scrollMoves(page.document.documentElement, { left, top }))
-      page.scrollTo({ left, top, behavior: "instant" });
-    const size = `${tall}px`;
-    if (frames[at]!.style.blockSize !== size) frames[at]!.style.blockSize = size;
-    const shift = `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
-    const view = page.frameElement as HTMLElement;
-    if (view.style.transform !== shift) view.style.transform = shift;
+    return [
+      {
+        node,
+        box,
+        seen: shows && !boxless ? seen : NOWHERE,
+        paint: drawn.join("\0"),
+        words: "",
+        kids,
+      },
+    ];
+  };
+  return look(copy, EVERYWHERE)[0]!;
+}
+
+/** One thing an option changes: where it stands now, and where it would. */
+type Change = Readonly<{ now: Box; then: Box }>;
+
+const said = ({ node, words, kids }: Look): string =>
+  `${node.nodeName}\0${words}\0${kids.map(said).join("\0")}`;
+
+// How many of `a` and `b` are the same at their start, and how many more at their end.
+function alike(a: readonly string[], b: readonly string[]) {
+  const least = Math.min(a.length, b.length);
+  let [start, end] = [0, 0];
+  while (start < least && a[start] === b[start]) start++;
+  while (end < least - start && a.at(-1 - end) === b.at(-1 - end)) end++;
+  return [start, end] as const;
+}
+
+// What stands in an element, now and then: each thing with the one that says the same,
+// wherever it has gone, and of the rest, each with what took its place where the same kinds
+// of thing stand there, or else what is gone and what is new.
+function paired(a: readonly Look[], b: readonly Look[]) {
+  const says = b.map(said);
+  const free = new Set(b.keys());
+  const pairs: [Look | undefined, Look | undefined][] = a.map((x) => {
+    const words = said(x);
+    const at = [...free].find((at) => says[at] === words);
+    if (at !== undefined) free.delete(at);
+    return [x, at === undefined ? undefined : b[at]];
+  });
+  const gone = pairs.filter(([, y]) => !y);
+  const names = (looks: readonly (Look | undefined)[]) =>
+    looks.map((look) => look!.node.nodeName).join();
+  const fresh = [...free].map((at) => b[at]!);
+  if (names(gone.map(([x]) => x)) === names(fresh))
+    for (const [at, pair] of gone.entries()) pair[1] = fresh[at];
+  else
+    for (const at of free) {
+      const last = at ? pairs.findIndex(([, y]) => y === b[at - 1]) : -1;
+      pairs.splice(last + 1, 0, [undefined, b[at]]);
+    }
+  return pairs;
+}
+
+// Where the words of `of` stand that `other` doesn't say in the same place, as much as
+// shows, or the edge they are hidden past.
+function wordsApart(of: Look, other: Look): Box {
+  const text = of.node as Text;
+  const split = ({ node }: Look) => (node as Text).data.match(/\s*\S+/g) ?? [];
+  const words = split(of);
+  const trimmed = (each: string[]) => each.map((word) => word.trim());
+  const [start, end] = alike(trimmed(words), trimmed(split(other)));
+  const length = (each: string[]) => each.join("").length;
+  const from = length(words.slice(0, start));
+  const box = boxOf(text, from, from + length(words.slice(start, words.length - end)));
+  const whole = boxOf(text);
+  const { left, top, right, bottom } = standing(of);
+  const [x, y] = [of.box.left - whole.left, of.box.top - whole.top];
+  return {
+    left: clamp(box.left + x, left, right),
+    top: clamp(box.top + y, top, bottom),
+    right: clamp(box.right + x, left, right),
+    bottom: clamp(box.bottom + y, top, bottom),
+  };
+}
+
+// What shows of it, or where it is where nothing does.
+const standing = ({ box, seen }: Look) => (hasArea(seen) ? seen : box);
+
+const wideOf = ({ left, right }: Box) => right - left;
+const tallOf = ({ top, bottom }: Box) => bottom - top;
+const areaOf = (box: Box) => wideOf(box) * tallOf(box);
+
+/** What differs between the preview `now` and `then`, in the order of the page: each thing
+ *  painted or worded otherwise, new, or gone. What one of these pushes along or stretches
+ *  doesn't count, so what moved or changed size counts only where nothing else differs. */
+export function changesBetween(now: Look, then: Look): Change[] {
+  const changes: Change[] = [];
+  const moved: Change[] = [];
+  const add = (to: Change[], now: Box, then: Box, ...of: (Look | undefined)[]) => {
+    if (of.some((look) => look && hasArea(look.seen))) to.push({ now, then });
+  };
+  const visit = (a: Look, b: Look) => {
+    const found = changes.length + moved.length;
+    if (a.words !== b.words) add(changes, wordsApart(a, b), wordsApart(b, a), a, b);
+    else if (a.paint !== b.paint) add(changes, standing(a), standing(b), a, b);
+    // What isn't there is shown by its place.
+    const [dx, dy] = [b.box.left - a.box.left, b.box.top - a.box.top];
+    for (const [x, y] of paired(a.kids, b.kids)) {
+      if (x && y) visit(x, y);
+      else if (x) add(changes, standing(x), shifted(standing(x), dx, dy), x);
+      else if (y) add(changes, shifted(standing(y), -dx, -dy), standing(y), y);
+    }
+    // What moved is shown by the place it left and the one it took.
+    const both = union([standing(a), standing(b)])!;
+    if (
+      found === changes.length + moved.length &&
+      (["left", "top", "right", "bottom"] as const).some(
+        (edge) => Math.abs(a.box[edge] - b.box[edge]) >= 1,
+      )
+    )
+      add(moved, both, both, a, b);
+  };
+  visit(now, then);
+  return changes.length ? changes : moved;
+}
+
+// Room kept round what the picture shows, and the smallest it is drawn, where its words
+// can still be read.
+const PAD = 14;
+const LEAST = 0.6;
+// How tall each half may be, and the least it takes.
+const TALL = 200;
+const LOW = 96;
+
+/** Show in `frames` the part of each copy that holds the largest of `changes` and as many of
+ *  the rest as fit at a size that can be read, both at one scale and never larger than
+ *  life. */
+export function show(
+  frames: readonly HTMLElement[],
+  looks: readonly [Look, Look],
+  changes: readonly Change[],
+) {
+  const wide = frames[0]!.clientWidth;
+  const fit = (box: Box) =>
+    Math.min(wide / (wideOf(box) + 2 * PAD), TALL / (tallOf(box) + 2 * PAD));
+  const sizeOf = ({ now, then }: Change) => Math.max(areaOf(now), areaOf(then));
+  const [largest, ...rest] = changes.toSorted((a, b) => sizeOf(b) - sizeOf(a));
+  let held = largest!;
+  for (const each of rest) {
+    const both = {
+      now: union([held.now, each.now])!,
+      then: union([held.then, each.then])!,
+    };
+    if (fit(both.now) >= LEAST && fit(both.then) >= LEAST) held = both;
   }
-  return true;
+  const scale = clamp(Math.min(fit(held.now), fit(held.then)), LEAST, 1);
+  const deep = Math.max(tallOf(held.now), tallOf(held.then));
+  const [w, h] = [wide / scale, clamp((deep + 2 * PAD) * scale, LOW, TALL) / scale];
+  // Centred, or from its start where it is larger, and within the preview.
+  const place = (at: number, size: number, room: number, from: number, to: number) =>
+    Math.max(
+      from - PAD,
+      Math.min(at - Math.max(PAD, (room - size) / 2), to + PAD - room),
+    );
+  for (const [at, box] of [held.now, held.then].entries()) {
+    const copy = looks[at]!.node as HTMLElement;
+    const preview = union(looks[at]!.kids.map(({ box }) => box).filter(hasArea)) ?? box;
+    const page = copy.ownerDocument.defaultView!;
+    const corner = copy.getBoundingClientRect();
+    const left =
+      corner.left + place(box.left, wideOf(box), w, preview.left, preview.right);
+    const top = corner.top + place(box.top, deep, h, preview.top, preview.bottom);
+    // The frame draws only what is in its window, so it scrolls there as far as it can.
+    const was = [page.scrollX, page.scrollY] as const;
+    const { scrollWidth, scrollHeight } = copy.ownerDocument.documentElement;
+    const to = {
+      left: clamp(Math.round(was[0] + left), 0, scrollWidth - page.innerWidth),
+      top: clamp(Math.round(was[1] + top), 0, scrollHeight - page.innerHeight),
+    };
+    if (to.left !== was[0] || to.top !== was[1])
+      page.scrollTo({ ...to, behavior: "instant" });
+    const [x, y] = [page.scrollX - was[0] - left, page.scrollY - was[1] - top];
+    frames[at]!.style.blockSize = `${h * scale}px`;
+    (page.frameElement as HTMLElement).style.transform =
+      `scale(${scale}) translate(${x}px, ${y}px)`;
+  }
 }

@@ -97,44 +97,28 @@ export async function caretTruthfulProbe(
 
 type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
 
+/** The glyphs a saved draft draws that its open field draws elsewhere, or not at all. The
+ *  field's read is taken with all its words selected, which shows none of their Markdown. */
 export function movedGlyphs(
-  drawn: DrawnGlyphsResult,
-  reopenedEnd: DrawnGlyphsResult,
-  reopenedStart: DrawnGlyphsResult,
+  drawn: DrawnGlyphsResult["glyphs"],
+  opened: DrawnGlyphsResult,
 ) {
-  const startShift = reopenedStart.caretHeight
-    ? reopenedStart.caretHeight - reopenedEnd.firstHeight
-    : 0;
-  type Entry = readonly [string, number, number, number, boolean, number, number];
-  const toMap = (r: DrawnGlyphsResult, shift: number) =>
-    new Map<number | null, Entry>(
-      r.glyphs.map(([g, at, l, t, w, aside]) => [
-        at,
-        [g, l, t, w, aside, r.scroll, shift],
-      ]),
-    );
-  const endMap = toMap(reopenedEnd, 0);
-  const startMap = toMap(reopenedStart, startShift);
+  const places = new Map(opened.glyphs.map((glyph) => [glyph[1], glyph]));
   const moved: unknown[] = [];
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  for (const [glyph, at, x, y, w] of drawn.glyphs) {
-    const ce = endMap.get(at);
-    const cs = startMap.get(at);
-    const match = ce && !ce[4] ? ce : cs && !cs[4] ? cs : (ce ?? cs);
+  for (const [glyph, at, x, y, w] of drawn) {
+    const match = places.get(at);
     if (!match || match[0] !== glyph) {
       moved.push([glyph, at, [r2(x), r2(y), r2(w)], "missing"]);
       continue;
     }
-    const [, left, rawTop, width, aside, scroll, shift] = match;
-    const top = rawTop + scroll - shift;
+    const [, , left, top, width] = match;
     if (
-      !aside &&
-      (Math.abs(left - x) > 0.35 ||
-        Math.abs(top - y) > 0.35 ||
-        Math.abs(width - w) > 0.15)
-    ) {
+      Math.abs(left - x) > 0.35 ||
+      Math.abs(top + opened.scroll - y) > 0.35 ||
+      Math.abs(width - w) > 0.15
+    )
       moved.push([glyph, at, [r2(x), r2(y), r2(w)], [r2(left), r2(top), r2(width)]]);
-    }
   }
   return moved;
 }
@@ -142,7 +126,11 @@ export function movedGlyphs(
 export function draftBoxParityDiffs(
   savedGeo: DraftBoxGeometry,
   openedGeo: DraftBoxGeometry,
-  opts?: { readonly scroll?: number; readonly checkHeight?: boolean },
+  opts?: {
+    readonly scroll?: number;
+    readonly checkHeight?: boolean;
+    readonly checkItemTops?: boolean;
+  },
 ): string[] {
   const tol = 1.5;
   const scroll = opts?.scroll ?? 0;
@@ -173,6 +161,7 @@ export function draftBoxParityDiffs(
       ["right", s[2], o[2]],
       ["top", s[3], o[3] + scroll],
     ] as const) {
+      if (axis === "top" && s[0] === "item" && opts?.checkItemTops === false) continue;
       if (Math.abs(ov - sv) > tol)
         diffs.push(
           `box[${i}] ${s[0]} ${axis} saved=${sv.toFixed(1)} opened=${ov.toFixed(1)}`,

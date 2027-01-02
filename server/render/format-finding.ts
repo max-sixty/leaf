@@ -253,14 +253,14 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} puts ${JSON.stringify(v["words"])} under .lf-ui, where no comment can reach it`,
   ),
-  "unstyled-words": advice(
-    (at, v) =>
-      `nothing sets a font for ${at}` +
-      (num(v, "others") > 0 ? ` or ${num(v, "others")} more elements with words` : "") +
-      ", so they show in the browser's default type; unless the user's own page looks" +
-      " that way, set the page's type, colors, spacing and table padding in its CSS" +
-      ' (page-authoring.md, "Style the page")',
-  ),
+  "default-font": advice((at, v) => {
+    const others = num(v, "others");
+    const more = others === 1 ? "1 more element" : `${others} more elements`;
+    return (
+      `the text in ${at}${others > 0 ? ` and ${more}` : ""} uses the browser's default` +
+      ' font family; if that was unintended, see "Style the page" in page-authoring.md'
+    );
+  }),
   "covered-words": advice(
     (at, v) =>
       `${at} draws ${JSON.stringify(v["words"])} in the same place as ${str(v, "under")}'s` +

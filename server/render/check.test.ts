@@ -74,6 +74,20 @@ describe("render/check end-to-end (real browsers)", () => {
           assert.strictEqual(clean.exitCode, 0, clean.stdout + clean.stderr);
           const cleanReport = JSON.parse(clean.stdout);
           assert.strictEqual(cleanReport.status, 0);
+          assert.deepStrictEqual(
+            cleanReport.findings.map((f: { severity: string; text: string }) => [
+              f.severity,
+              f.text,
+            ]),
+            [
+              [
+                "warning",
+                "the text in <h1 id=title> and 1 more element uses the browser's default" +
+                  ' font family; if that was unintended, see "Style the page" in' +
+                  " page-authoring.md",
+              ],
+            ],
+          );
           assert.strictEqual(cleanReport.browser.browser, "Chrome");
           assert.deepStrictEqual(cleanReport.browser.asked, [
             "page code",

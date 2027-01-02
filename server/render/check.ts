@@ -16,7 +16,7 @@ import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
 import { PlaywrightOpError, type Viewport } from "./probes";
 import { SERVED_TIMEOUT_MS } from "./readiness";
-import { unstyledWords } from "./readings";
+import { probeFindings } from "./readings";
 import {
   outOfReachOnAPhone,
   type SavedScreens,
@@ -78,7 +78,7 @@ export const runBrowserPageCheck = (
           );
           lookedAt.push(
             ...(yield* outOfReachOnAPhone(page)),
-            ...(yield* unstyledWords(page)),
+            ...(yield* probeFindings(page, "defaultFont")),
           );
         }).pipe(Effect.provideService(StateHome, stateHome));
       const stopped = yield* renderPage(browser, request.url, {

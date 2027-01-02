@@ -353,59 +353,42 @@ export const sweep = (
     return { readings, slow: [] };
   });
 
+/** Run a probe that returns findings, and read them. */
+export const probeFindings = (page: Playwright.Page, probe: string) =>
+  Effect.map(
+    evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(page, probe),
+    (records) => records.map((record) => readProbeFinding(record)),
+  );
+
 const widgetFindingsOnPage = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
-    const invalidPaints = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "invalidPaints");
-    const unreachable = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "unreachableWords");
-    let relative: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
+    const found = [
+      ...(yield* probeFindings(page, "invalidPaints")),
+      ...(yield* probeFindings(page, "unreachableWords")),
+    ];
     if (context.replayed) {
       yield* evaluateProbe(page, "replayStates");
       yield* waitForProbe(page, "replayDrawn");
-      relative = yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
-        page,
-        "relativeReplays",
-      );
+      found.push(...(yield* probeFindings(page, "relativeReplays")));
     }
     yield* oneFrame(page);
-    return [
-      ...invalidPaints.map((r) => readProbeFinding(r)),
-      ...unreachable.map((r) => readProbeFinding(r)),
-      ...relative.map((r) => readProbeFinding(r)),
-    ];
+    return found;
   });
-
-/** Return the finding of words the page leaves in the browser's default type. */
-export const unstyledWords = (page: Playwright.Page) =>
-  Effect.map(
-    evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
-      page,
-      "unstyledWords",
-    ),
-    (records) => records.map((record) => readProbeFinding(record)),
-  );
 
 export const pageFindings = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
-    const unmarkable = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "unmarkableElements");
+    const unmarkable = yield* probeFindings(page, "unmarkableElements");
     const widgets = yield* widgetFindingsOnPage(context);
-    const deadLabels = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "deadLabels");
-    const unstyled = yield* unstyledWords(page);
+    const deadLabels = yield* probeFindings(page, "deadLabels");
+    const defaultFont = yield* probeFindings(page, "defaultFont");
     return [
       ...context.errors,
       ...widgets,
-      ...unmarkable.map((r) => readProbeFinding(r)),
-      ...deadLabels.map((r) => readProbeFinding(r)),
-      ...unstyled,
+      ...unmarkable,
+      ...deadLabels,
+      ...defaultFont,
       ...context.unsettled,
     ];
   });

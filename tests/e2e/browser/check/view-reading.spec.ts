@@ -204,20 +204,20 @@ test("a label that labels no control is reported", async ({ page, serve }) => {
   expect(astray!.text).toBe('<label id=astray> says "Email" but labels no control');
 });
 
-test("words that nothing gives a font are reported, until the page or a theme sets one", async ({
+test("text in the browser's default font is reported until the page sets one", async ({
   page,
   serve,
 }) => {
   const words = "<h1>Hosts</h1><table><tr><td>Fly</td><td>$5</td></tr></table>";
-  const read = async (html: string, reading: boolean) => {
-    await openPage(page, (await serve(leafPage("Hosts", html), { reading })).url);
-    return evaluateProbe<ProbeFinding[]>(page, "unstyledWords");
+  const read = async (html: string) => {
+    await openPage(
+      page,
+      (await serve(leafPage("Hosts", html), { reading: false })).url,
+    );
+    return evaluateProbe<ProbeFinding[]>(page, "defaultFont");
   };
-  expect(await read(words, false)).toEqual([
-    { code: "unstyled-words", at: "<h1>", others: 2 },
-  ]);
-  expect(
-    await read(`<style>body { font: 1rem system-ui }</style>${words}`, false),
-  ).toEqual([]);
-  expect(await read(words, true)).toEqual([]);
+  expect(await read(words)).toEqual([{ code: "default-font", at: "<h1>", others: 2 }]);
+  expect(await read(`<style>body { font: 1rem system-ui }</style>${words}`)).toEqual(
+    [],
+  );
 });

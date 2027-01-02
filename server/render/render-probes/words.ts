@@ -5,9 +5,9 @@ import { labelWords } from "/runtime/lib/text-format.js";
 import { at, atItem, place, type Place, unique } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 
-/** The page's words that nothing gives a font, which the browser draws in its own
- *  default. A page with such words usually leaves its tables and spacing unset too. */
-export function unstyledWords() {
+/** The page's words drawn in the browser's default font family. A page with such words
+ *  usually leaves its tables and spacing unset too. */
+export function defaultFont() {
   const unset = document.createElement("i");
   unset.style.setProperty("font-family", "initial", "important");
   document.head.append(unset);
@@ -19,7 +19,7 @@ export function unstyledWords() {
       getComputedStyle(el).fontFamily === initial,
   );
   return found.length
-    ? [{ code: "unstyled-words", at: at(found[0]!), others: found.length - 1 }]
+    ? [{ code: "default-font", at: at(found[0]!), others: found.length - 1 }]
     : [];
 }
 

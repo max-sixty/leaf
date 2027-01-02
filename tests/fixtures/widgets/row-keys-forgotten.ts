@@ -1,5 +1,6 @@
-/* Two boxes drawn by one view with the same keys, whose author forgot each one's `key`. */
-import { Html, Schema } from "/vendor/effect-ui.js";
+/* Boxes drawn from data by one view, whose author gave none of them a `key`, and two of
+ * which the data names alike: an arrow moves the box it is pressed in. */
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   type WidgetComponent,
   renderHost,
@@ -7,26 +8,44 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 
+const NAMES = ["Ann", "Ann", ""];
+const Message = UiSchema.TaggedEnum({
+  Moved: { at: Schema.Number },
+});
+
 const RowKeysForgotten = Html.component({
   name: "RowKeysForgotten",
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Array(Schema.Number),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
+  init: () => NAMES.map(() => 0),
+  update: {
+    Moved: ($, { at }) => $.set($.model.map((by, each) => by + Number(each === at))),
+  },
+  view: (h, moved) =>
     renderHost(h, (root) =>
       root.children(
-        ["a", "b"].map((id) =>
-          h.p.key(id).children(
+        NAMES.map((name, at) =>
+          h.p.key(String(at)).children(
             withKeys(
               h,
               {
-                title: "On a box",
-                rows: [{ id: "box.move", title: "Move", keys: ["ArrowRight"] }],
+                title: `On ${name}`,
+                rows: [
+                  {
+                    id: "box.move",
+                    title: "Move",
+                    keys: ["ArrowRight"],
+                    message: Message.Moved({ at }),
+                  },
+                ],
               },
-              (keys) => keys.scope(h.span).children(id),
+              (keys) =>
+                keys
+                  .scope(h.span)
+                  .attr("tabindex", "0")
+                  .children(`${name} at ${moved[at]}`),
             ),
           ),
         ),

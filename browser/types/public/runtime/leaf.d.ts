@@ -163,8 +163,8 @@ export type RenderedRow<Msg> = {
 export type RenderedKeys<Msg> = {
     readonly title: string | null;
     readonly rows: readonly RenderedRow<Msg>[];
-    /** Tells these keys from others one view draws under the same title, as its row's id
-     *  does in a list. */
+    /** Which row of a list these keys are, as an element's own `key` says, where they
+     *  stand around the row itself: a list that reorders keeps the row's nodes by it. */
     readonly key?: string | undefined;
     readonly at?: "host" | undefined;
 };
@@ -190,7 +190,7 @@ export type WidgetKeys = ScopeKeysParts & {
  *  `answer`, their digits (records/questions/digits.ts), which report while the user is
  *  in the question's own scope, whose name Leaf puts on the widget's host and on each
  *  place that stands for the question (state/work/source.ts, `questionScope`). */
-export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at, key }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | Exclude<View.Requirements<V>, never>>;
+export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at, key }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | Exclude<Exclude<View.Requirements<V>, never>, never>>;
 /** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
  *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
  *    presentation, and waits before marking bound data. Each keyed `Tell` with

@@ -43,13 +43,14 @@ import {
   captureDocumentBoundary,
   documentCapability,
 } from "./base/document-context.js";
+import { objectIds } from "./base/ids.js";
 import type { SampleHost, SampleMountOptions } from "./base/sample-protocol.js";
 import { widgetAt } from "./base/widget-roots.js";
 import { focusDestination } from "./dom/focus.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
-import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
+import type { KeyRow } from "./dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import { retainUserIntent } from "./dom/user-intent.js";
@@ -423,8 +424,8 @@ export type RenderedRow<Msg> = {
 export type RenderedKeys<Msg> = {
   readonly title: string | null;
   readonly rows: readonly RenderedRow<Msg>[];
-  /** Tells these keys from others one view draws under the same title, as its row's id
-   *  does in a list. */
+  /** Which row of a list these keys are, as an element's own `key` says, where they
+   *  stand around the row itself: a list that reorders keeps the row's nodes by it. */
   readonly key?: string | undefined;
   readonly at?: "host" | undefined;
 };
@@ -456,6 +457,19 @@ const HostKeyScope = Component.define({
     },
   },
 }).logic({ init: () => null, update: {} });
+
+const drawings = objectIds();
+/** Names one drawing of a widget's keys. Each has a name of its own, whatever its title,
+ *  so a key pressed in one row of a list never runs in a row drawn like it. */
+const KeysName = Html.component({
+  name: "KeysName",
+  model: Schema.String,
+  message: Schema.Never,
+}).make({
+  init: () => `widget:${drawings({})}`,
+  update: {},
+  parts: (_p, name) => ({ name }),
+});
 
 const keyRow = <Msg>(row: RenderedRow<Msg>): KeyRow => {
   const description = inlineText(row.description);
@@ -507,19 +521,10 @@ export function withKeys<
   { title, rows, at, key }: RenderedKeys<Msg>,
   view: (keys: WidgetKeys) => V,
 ) {
-  // A view that draws two scopes gives each its own title or `key`.
   const own = [title ?? "", ...(key === undefined ? [] : [key])].join(":");
-  const name = `widget:${h.id("keys", own)}`;
   const pressed = {
     Pressed: ({ command }: { command: string }) =>
       rows.find(({ id }) => id === command)?.message as Msg,
-  };
-  // An answer with no keys of its own stands in the question's scope alone.
-  const scope: KeyScope = {
-    scope: name,
-    title,
-    stands: "around",
-    rows: rows.filter(({ answer, keys }) => !answer || keys?.length).map(keyRow),
   };
   // An answer with no message is one the browser gives itself.
   const answers = rows.filter(({ answer, message }) => answer && message !== undefined);
@@ -529,40 +534,59 @@ export function withKeys<
   };
   const question =
     answers.length && asking && !readonly ? questionScope(`widget:${asking}`) : null;
-  return ScopeKeys(h, {
+  return KeysName(h, {
     key: `keys:${own}`,
     // The keys stand around the widget's own drawing, so a failure there is the
     // widget's.
     fallback: failWidget,
-    // The keys of the question's answers too, for a badge or a tooltip to show.
-    props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
-    view: (keys) =>
-      contents(h, [
-        KeyScopeRows(h, {
-          key: "keys",
-          fallback: failWidget,
-          props: { scope, sole: true },
-          onEmit: pressed,
-        }),
-        at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
-        question &&
-          AnswerDigits(h, {
-            key: "digits",
-            props: { question, of: name, title, answers: answers.map(keyRow) },
-            onEmit: pressed,
-          }),
-        question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
-        // A view may give several nodes as an array, which stand in its place in order.
-        ...([
-          view({
-            ...keys,
-            field: fieldMarks(
-              name,
-              rows.flatMap(({ id }) => keys.keys(id)),
-            ),
-          }),
-        ].flat(Infinity) as View.Children<Msg, View.Requirements<V>>),
-      ]),
+    view: ({ name }) =>
+      ScopeKeys(h, {
+        fallback: failWidget,
+        // The keys of the question's answers too, for a badge or a tooltip to show.
+        props: {
+          scope: name,
+          ...(question && { answers: { scope: question, of: name } }),
+        },
+        view: (keys) =>
+          contents(h, [
+            KeyScopeRows(h, {
+              key: "keys",
+              fallback: failWidget,
+              props: {
+                scope: {
+                  scope: name,
+                  title,
+                  stands: "around",
+                  // An answer with no keys of its own stands in the question's scope alone.
+                  rows: rows
+                    .filter(({ answer, keys }) => !answer || keys?.length)
+                    .map(keyRow),
+                },
+              },
+              onEmit: pressed,
+            }),
+            at === "host" &&
+              HostKeyScope(h, { key: "host", props: { keyScope: name } }),
+            question &&
+              AnswerDigits(h, {
+                key: "digits",
+                props: { question, of: name, title, answers: answers.map(keyRow) },
+                onEmit: pressed,
+              }),
+            question &&
+              HostKeyScope(h, { key: "question", props: { keyScope: question } }),
+            // A view may give several nodes as an array, which stand in its place in order.
+            ...([
+              view({
+                ...keys,
+                field: fieldMarks(
+                  name,
+                  rows.flatMap(({ id }) => keys.keys(id)),
+                ),
+              }),
+            ].flat(Infinity) as View.Children<Msg, View.Requirements<V>>),
+          ]),
+      }),
   });
 }
 

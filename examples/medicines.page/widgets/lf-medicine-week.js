@@ -2076,6 +2076,7 @@ function visitLine({ h, page }, { id, contact, day }, lane) {
     h,
     {
       title: `The day to collect from ${contact.name}`,
+      key: id,
       rows: [
         step("sooner", "Collect sooner", "ArrowLeft", -1),
         step("later", "Collect later", "ArrowRight", 1),

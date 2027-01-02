@@ -1938,9 +1938,12 @@
       }
     }
   }
+  .lf-fp-work {
+    --lf-fp-work-mark: 16px;
+  }
   .lf-fp-work-mark {
     place-items: center;
-    inline-size: 16px;
+    inline-size: var(--lf-fp-work-mark);
   }
   /* The mark of a goal that waits on a question is the way to it, by a press over it. */
   .lf-fp-work-item:has(> .lf-fp-work-waits) {
@@ -1957,7 +1960,9 @@
   .lf-fp-work-waits {
     z-index: 1;
     height: auto;
-    margin-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
+    margin-inline-start: calc(
+      var(--lf-row-pad) + (var(--lf-fp-work-mark) - var(--lf-symbol-action-hit)) / 2
+    );
     > svg {
       visibility: hidden;
     }
@@ -1975,7 +1980,7 @@
   /* What a line opens to starts under its title. A card has a ground, which a message in
      it stands its controls on. */
   .lf-fp-work-steps {
-    padding: 0 0 8px 24px;
+    padding: 0 0 8px calc(var(--lf-fp-work-mark) + var(--lf-row-pad));
   }
   .lf-fp-work-item:has(> .lf-fp-work-body) {
     --lf-surface: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-fp-surface));
@@ -1993,10 +1998,10 @@
     }
   }
   .lf-fp-work-body {
-    padding: 0 8px max(4px, var(--lf-reach-room));
+    padding: 0 var(--lf-row-pad) max(4px, var(--lf-reach-room));
   }
   .lf-fp-work-item:has(> .lf-row > .lf-fp-work-mark) > .lf-fp-work-body {
-    padding-inline-start: 32px;
+    padding-inline-start: calc(2 * var(--lf-row-pad) + var(--lf-fp-work-mark));
   }
   .lf-fp-work-words {
     flex: 1 1 10em;

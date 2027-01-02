@@ -66,7 +66,7 @@ const VersionView = <Msg>(
     .children(
       tooltip(
         h,
-        menuRow(h, label, null)
+        menuRow(h, label)
           .ref(PanelRowRef.at(key))
           .attrs(walkRow(key, isStop))
           .attr("data-lf-key", key)

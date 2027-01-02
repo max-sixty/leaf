@@ -1006,7 +1006,6 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       )
       .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
       .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
-  const marks = waitingMarks(h, unread, counters).filter((drawn) => drawn !== null);
   return [
     // A session without a page has no standing to mark, and keeps the mark's room.
     beneath
@@ -1020,9 +1019,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
         h.span.class("lf-fleet-row-title").children(title),
         beneath ? words : null,
       ),
-    marks.length > 0
-      ? h.span.class("lf-row-end lf-fleet-row-end").children(marks)
-      : null,
+    waitingMarks(h, unread, counters),
     beneath
       ? null
       : h.div
@@ -1667,7 +1664,7 @@ function pageMenuItems(
   ) =>
     h.button
       .key(key)
-      .attrs(buttonAttributes("row", "lf-fleet-pop-item"))
+      .attrs(buttonAttributes("row"))
       .attrs({ popovertarget: popId, popovertargetaction: "hide" })
       .attr("disabled", readonly ? "" : undefined)
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))

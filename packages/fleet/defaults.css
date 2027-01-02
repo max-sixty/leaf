@@ -554,7 +554,7 @@ lf-fleet {
 
   .lf-fleet-unpaged > .lf-fleet-more-slot {
     inset-block: auto 2px;
-    inset-inline-end: var(--lf-sp-2);
+    inset-inline-end: var(--lf-row-pad);
   }
 
   .lf-fleet-more-btn,
@@ -573,6 +573,13 @@ lf-fleet {
   }
 
   @media not (pointer: coarse) {
+    /* A finished row's × stands over its ···, each 2px in from the row's edge, and every
+     * two-line row is as tall as the two, so finishing moves nothing. */
+    .lf-fleet-row:has(> .lf-fleet-row-sub) {
+      min-block-size: calc(2 * var(--lf-target-min) + 4px);
+      align-content: center;
+    }
+
     .lf-fleet-row-shell:has(> .lf-fleet-end-btn)
       :is(.lf-fleet-row-end, .lf-fleet-row-main:not(:has(+ .lf-fleet-row-end))) {
       padding-inline-end: var(--lf-target-min);
@@ -807,14 +814,8 @@ lf-fleet {
   }
 
   .lf-fleet-summary-icon {
-    flex: none;
     inline-size: var(--lf-fleet-lead);
     block-size: var(--lf-fleet-lead);
-    color: var(--lf-muted);
-  }
-
-  .lf-fleet-row[aria-current="page"] .lf-fleet-summary-icon {
-    color: var(--lf-ink);
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in
@@ -1191,6 +1192,7 @@ lf-fleet {
     display: flex;
     flex-direction: column;
     gap: var(--lf-sp-2);
+    font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-label[data-lf-tone="ok"] {
@@ -1199,10 +1201,6 @@ lf-fleet {
 
   .lf-fleet-pop-label[data-lf-tone="accent"] {
     color: var(--lf-accent);
-  }
-
-  .lf-fleet-pop-item {
-    font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-changes {

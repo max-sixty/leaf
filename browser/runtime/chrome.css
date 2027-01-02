@@ -752,16 +752,15 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* A dialog's list runs the dialog's width, so its groups' bands (controls.css,
      `.lf-rows-group`) do, and a scroller starts the sticky-header slot and its landing
-     band again at its own top. It keeps 6px of the dialog's padding, which with a row's
-     own inset (controls.css, `.lf-row`) makes the dialog's 14px, so the rows' marks and
-     their bands' names start where the title and the search do, and the rows' ends stop
-     where the search does. The line standing in the rows' place stands on the same edge. */
+     band again at its own top. It keeps the part of the dialog's padding that a row's
+     own inset leaves, so the rows' marks and their bands' names start where the title and
+     the search do, and the rows' ends stop where the search does. The line standing in the rows' place stands on the same edge. */
   .lf-page-map-list,
   .lf-command-reference-results {
     --lf-top: 0px;
     --lf-top-covered: 0px;
     --lf-landing-room: 0px;
-    --lf-rows-bleed: 6px;
+    --lf-rows-bleed: calc(var(--lf-dialog-inset) - var(--lf-row-pad));
     min-height: 0;
     overflow: auto;
     margin-inline: calc(-1 * var(--lf-dialog-inset));

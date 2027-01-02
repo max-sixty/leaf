@@ -219,6 +219,7 @@ tooltip alone.
   works, and stops in a page out of sight: the sheen over working words, the icon's midrib
   sap pulse, and the halo, which stands once for each thing in hand and pulses in a way
   that a list of them can carry all day (`styles/components/controls.css`, "The halo").
+  `leaf-dev bench-idle` measures what these marks cost in Fleet on a phone.
   Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
   reduced-motion setting.
 

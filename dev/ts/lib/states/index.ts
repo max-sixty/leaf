@@ -153,6 +153,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: "lf-fleet",
   }),
+  makeState("fleet-composer-long", "fleet", fleet.fleetComposerLong, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-composer-options", "fleet", fleet.fleetComposerOptions, {
     region: "lf-fleet",
   }),

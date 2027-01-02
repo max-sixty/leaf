@@ -27,9 +27,19 @@ function served(kind, changes) {
 }
 
 // A thread holding `msgs`, opened by the first of them: nobody's turn, nothing unread,
-// until `changes` say otherwise.
-export const servedThread = (msgs, changes = {}) =>
-  served("thread", { id: msgs[0].id, msgs, ...changes });
+// until `changes` say otherwise. One that stands on an `anchor` opened there, unless a
+// message says where it was placed.
+export const servedThread = ([first, ...rest], changes = {}) =>
+  served("thread", {
+    id: first.id,
+    msgs: [
+      changes.anchor && ![first, ...rest].some(({ anchor }) => anchor)
+        ? { ...first, anchor: changes.anchor }
+        : first,
+      ...rest,
+    ],
+    ...changes,
+  });
 
 /** What `foldThreads` reads of an undo on its way that takes `id` back: one the log
  *  holds, or, with `unsent`, one still being sent at the press. */

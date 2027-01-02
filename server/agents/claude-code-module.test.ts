@@ -877,7 +877,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
     "a turn the user stops at a call is cut short, and one that ends wordless is not",
     () =>
       Effect.gen(function* () {
-        const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher);
+        const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher, {}, true);
         const wordless = { ...ENDED, answer: "" };
         yield* cc.emit("turn.start");
         yield* cc.emit("tool.call", call("ls"));

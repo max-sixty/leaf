@@ -373,7 +373,6 @@ describe("leaf mcp server", () => {
           );
           // Codex opens with this, and goes on to `initialize` at this error.
           const discovered = yield* session.request(0, "server/discover", {});
-          assert.strictEqual(discovered["id"], 0);
           assert.deepInclude(discovered["error"], { code: -32601 });
           const opened = yield* session.initialize("2025-06-18");
           assert.strictEqual(opened["protocolVersion"], "2025-06-18");

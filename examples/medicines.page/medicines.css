@@ -1091,7 +1091,8 @@ lf-medicine-week .presses.small .answer-press {
   font-size: 15px;
 }
 @media (hover: hover) {
-  lf-medicine-week :is(.answer-press, .quiet-press):not([disabled]):hover {
+  lf-medicine-week
+    :is(.answer-press, .quiet-press):not([disabled], [aria-pressed="true"]):hover {
     background: color-mix(in srgb, var(--lf-ink) 9%, var(--field));
   }
 }

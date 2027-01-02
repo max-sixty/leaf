@@ -250,7 +250,8 @@ const pickupsOf = (pageDir: string) =>
           (e) =>
             [
               e["phase"],
-              e["turn"] ?? null,
+              // A queued one names the turn before the one it waits for.
+              e["phase"] === "queued" ? null : (e["turn"] ?? null),
               e["events"] as ReadonlyArray<string>,
             ] as const,
         ),
@@ -1322,6 +1323,47 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           );
         }),
       ),
+  );
+
+  it.live("says why Codex gave up before Leaf recorded what it queued", () =>
+    Effect.gen(function* () {
+      let giveUp: Effect.Effect<void> = Effect.void;
+      yield* withCodexTask(
+        {
+          onSpawn: (_command, args) =>
+            (args[1] === "--thread" ? giveUp : Effect.void).pipe(
+              Effect.as({ exitCode: 0 }),
+            ),
+        },
+        (t) =>
+          Effect.gen(function* () {
+            giveUp = t.rollout.started("fast-turn").pipe(
+              Effect.andThen(
+                t.rollout.write("event_msg", {
+                  type: "task_complete",
+                  turn_id: "fast-turn",
+                  error: {
+                    message: "Limit.",
+                    codex_error_info: "usage_limit_exceeded",
+                  },
+                }),
+              ),
+              Effect.andThen(Effect.sleep("5 millis")),
+              Effect.provide(BunServices.layer),
+              Effect.orDie,
+            );
+            const asked = yield* t.comment();
+            assert.isTrue(yield* t.adapterStep());
+            assert.isFalse(yield* t.adapterStep());
+            assert.deepStrictEqual(
+              (yield* readEvents(t.pageDir)).flatMap((e) =>
+                e.kind === "reply" ? [[e.responds, e.failure]] : [],
+              ),
+              [[asked.id, "usage_limit_exceeded"]],
+            );
+          }),
+      );
+    }),
   );
 
   it.live("follows a task's turns, past a rewind, where Codex runs no hooks", () =>

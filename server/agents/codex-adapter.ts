@@ -145,14 +145,19 @@ export const makeOffers = (
   harness: HarnessInstance,
 ): OffersHandle => {
   const sessionId = harness.session;
-  let handed: DeliveryPayload | null = null;
-  let queued: { readonly atMs: number; readonly turn: string | null } | null = null;
+  let queued: {
+    readonly payload: DeliveryPayload;
+    readonly atMs: number;
+    /** The latest turn as Codex was handed it. */
+    readonly turn: string | null;
+  } | null = null;
+  let recorded = true;
   let ended: string | null = null;
 
   const settle: OffersHandle["settle"] = Effect.gen(function* () {
-    if (handed !== null) {
-      yield* recordTaken(handed, sessionId, null);
-      handed = null;
+    if (queued !== null && !recorded) {
+      yield* recordTaken(queued.payload, sessionId, null, { after: queued.turn });
+      recorded = true;
     }
   });
 
@@ -217,8 +222,8 @@ export const makeOffers = (
 
     yield* queueDelivery(codexPath, sessionId, deliveryPointerXml(payload.id));
     const nowMs = yield* Clock.currentTimeMillis;
-    handed = payload;
-    queued = { atMs: nowMs, turn: turnIdOf(observed) };
+    queued = { payload, atMs: nowMs, turn: turnIdOf(observed) };
+    recorded = false;
     yield* settle;
     if (latest?.owner.kind === "codex-chat") yield* wakeDesktopQueue(sessionId);
     return true;

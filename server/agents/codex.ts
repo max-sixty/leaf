@@ -95,12 +95,13 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
 
 /**
  * Record on each page of `payload` that Codex has its batch (in `turn` as
- * `opened` + ack, or queued when `turn === null`).
+ * `opened` + ack, or queued for the turn after `after` when `turn === null`).
  */
 export const recordTaken = Effect.fn("codex.recordTaken")(function* (
   payload: DeliveryPayload,
   sessionId: string,
   turn: string | null,
+  options?: { readonly after?: string | null },
 ): Effect.fn.Return<
   ReadonlyArray<string>,
   PlatformError.PlatformError | FileLockError | LockTimeoutError,
@@ -126,7 +127,7 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
           delivery.recordPickup(txn, matched, {
             phase: turn !== null ? "opened" : "queued",
             session: sessionId,
-            turn,
+            turn: turn ?? options?.after ?? null,
           }),
       ),
     ).pipe(

@@ -31,7 +31,7 @@ import {
   turnAnswers,
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import { type EventRecord, readEvents } from "../records/events";
+import { type EventMap, type EventRecord, readEvents } from "../records/events";
 import { noteObservation } from "../records/observations";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
@@ -812,18 +812,19 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         const events = yield* readEvents(pageDir);
         const opened = DateTime.toEpochMillis(turn.openedAt);
         const closed = DateTime.toEpochMillis(turn.closedAt);
-        /** When the session was last handed each input, up to the end of that turn. */
-        const handed = new Map<string, number>();
+        const handed = new Map<string, EventMap["delivery"]>();
         for (const e of events) {
           if (e.kind !== "delivery" || e.session !== claim.id) continue;
-          const at = DateTime.toEpochMillis(DateTime.makeUnsafe(e.ts));
-          if (at <= closed) for (const id of e.events) handed.set(id, at);
+          for (const id of e.events) handed.set(id, e);
         }
         const { answers } = (yield* presence.readWork(pageDir, events)).work;
-        const taken = answers.filter(({ input, queued }) => {
-          const at = handed.get(input);
-          // What the harness queued, and no turn has read, came before the turn it opened.
-          return at !== undefined && (queued || at >= opened);
+        const taken = answers.filter(({ input }) => {
+          const last = handed.get(input);
+          if (last === undefined) return false;
+          // Codex can fail a turn before Leaf has recorded what it queued for it.
+          if (last.phase === "queued") return last.turn !== turnIdOf(session);
+          const at = DateTime.toEpochMillis(DateTime.makeUnsafe(last.ts));
+          return at >= opened && at <= closed;
         });
         if (taken.length === 0) return;
         const came = yield* harnesses.lastAnswer(harness, turn.openedAt, turn.closedAt);

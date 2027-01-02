@@ -78,7 +78,8 @@ Recorded by Leaf itself, as author `page`:
   next revision ("Revisions").
 - <a id="kind-delivery"></a>**`delivery`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them, or
-  the website's host did, and they wait there for a turn to read them, `opened` that
+  the website's host did, and they wait there for the turn after the one it names,
+  `opened` that
   they were handed into the context of the turn it names, and `failed` that the harness
   gave up on them. An `opened` `delivery` event with `reminder` reminds the session of
   work it owes, which may be a task of the agent's own (`reminded` in

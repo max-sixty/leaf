@@ -63,7 +63,6 @@ lf-playground {
     block-size: var(--lf-playground-badge);
     background: var(--lf-surface);
     mask: var(--lf-playground-ticks);
-    pointer-events: none;
     forced-color-adjust: none;
     print-color-adjust: exact;
   }
@@ -93,7 +92,6 @@ lf-playground {
     inset-inline: -9px min(0px, 9px + 100% - var(--lf-target-min));
     inline-size: auto;
     block-size: auto;
-    pointer-events: auto;
     mask-position: left top;
     mask-repeat: no-repeat;
     mask-size: var(--lf-playground-badge) var(--lf-playground-badge);

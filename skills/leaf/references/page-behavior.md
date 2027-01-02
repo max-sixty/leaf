@@ -70,6 +70,11 @@ Leaf asks this of page code:
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can
   zoom to, see `picture-parts.md`.
+- **Hide a part so that Leaf can show it**: where your script shows one part at a time,
+  such as a slide, a step or a tab, give each hidden part `hidden="until-found"`, which
+  needs no CSS of yours. When one gets `beforematch`, which bubbles from it, show that
+  part and hide the rest. Then a thread, a question's **Show**, a link and the browser's
+  find all open the part they lead to, which they can't where CSS hides it.
 - **Persist user answers through widgets**: send every answer through a widget that
   declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
   calls `RecordAction` (`extending-verbs.md`).

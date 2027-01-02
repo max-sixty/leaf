@@ -840,7 +840,7 @@ test("the page stands presented after a publication only once a consumer that an
   // What the consumer showed when the page next stood presented after the producer
   // published "Published", which a wait started as it published reads.
   let presentedShowing = null;
-  window.lfOutputPublished = ({ widget, outputs }) => {
+  window.lfOutputReported = ({ widget, outputs }) => {
     if (widget !== "feed" || outputs.rows?.[0]?.value !== "Published") return;
     void whenApplicationPresented().then(() => {
       presentedShowing = host.querySelector(consumer.tag)?.textContent ?? null;
@@ -855,7 +855,7 @@ test("the page stands presented after a publication only once a consumer that an
     await settle();
     assert.equal(presentedShowing, "Published");
   } finally {
-    delete window.lfOutputPublished;
+    delete window.lfOutputReported;
     tree.close();
     host.remove();
   }

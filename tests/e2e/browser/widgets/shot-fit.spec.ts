@@ -193,6 +193,7 @@ test("a shot narrower than its box keeps its labels on its frames", async ({
   });
   await shot.getByRole("button", { name: "Image options" }).click();
   await shot.getByRole("radio", { name: "100%", exact: true }).click();
+  await page.keyboard.press("Escape");
   expect(
     await shot
       .locator(".lf-shotstage")

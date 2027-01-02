@@ -311,6 +311,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
         "        if (browser.android && browser.chrome && !event.synthetic &&",
         "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
       ],
+      // A selection can end beside a block that replaces whole lines, as a drawn formula
+      // does, where no line holds its end, so CodeMirror ends the browser's selection in
+      // the line beside. It asked that line for a position past the line's end and got
+      // its start, which it then read back as the user's own selection: Shift+Right onto a
+      // formula ending the draft selected backward. End it at the line's near end, and
+      // mark the place as standing in for another, so it isn't read back.
+      // CodeMirror 6.44.5.
+      [
+        "        return before && side < 0 || !after ? before.domIn(beforeOff, side) : after.domIn(afterOff, side);",
+        `        let [near, off] = before && side < 0 || !after ? [before, beforeOff] : [after, afterOff];
+        let at = Math.max(0, Math.min(near.length, off)), dom = near.domIn(at, side);
+        return at == off ? dom : new DOMPos(dom.node, dom.offset, false);`,
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },
@@ -590,6 +603,9 @@ const bundles = {
             'token_o.markup = ">";',
             'token_o.lfSource = { markers }; token_o.markup = ">";',
           ],
+          // A quote with no words ends at its own last line. The parser skips the blank lines
+          // after one before it notes where the quote ends.
+          ["lines[1] = state.line;", "lines[1] = Math.min(state.line, nextLine);"],
           [
             "function escapedSplit(str) {\n\tconst result = [];",
             "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",

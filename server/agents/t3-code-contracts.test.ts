@@ -25,7 +25,13 @@ import { T3_CODE_SPEC } from "./harnesses/t3-code";
 import { Inference, RateLimitedError } from "./inference/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-import { eventually, makeAgentTestLayer, withDir } from "./test-helpers";
+import {
+  claimSession,
+  eventually,
+  makeAgentTestLayer,
+  startItem,
+  withDir,
+} from "./test-helpers";
 import { Wake } from "./wake";
 
 const HTML =
@@ -539,6 +545,41 @@ process.exit(0);
               state: "idle",
               since: "2026-12-24T12:02:00.000Z",
             });
+
+            // A run that ends leaves the turn open, and only T3 Code says it was cut short.
+            const page = yield* makePage(dir, fs, p);
+            yield* claimSession(page, {
+              id: "thread-lt",
+              harness: "t3-code",
+              agent: "T3 Code",
+              owner,
+            });
+            const asked = yield* appendComment(page, "Tighten the lede.");
+            yield* startItem(page, asked.id, "Cutting it", "thread-lt", "T3 Code");
+            const stands = Effect.fnUntraced(function* (status: string) {
+              t3.withDb((db) => {
+                db.run("UPDATE orchestration_v2_projection_runs SET status = ?", [
+                  status,
+                ]);
+              });
+              yield* TestClock.adjust("2 seconds");
+              const { activity } = yield* Presence.use((service) =>
+                Effect.flatMap(readEvents(page), (events) =>
+                  service.readWork(page, events),
+                ),
+              ).pipe(Effect.map(({ work }) => work));
+              return [activity.state, activity.reason, activity.workflows[0]?.state];
+            });
+            assert.deepStrictEqual(yield* stands("completed"), [
+              "running",
+              null,
+              "running",
+            ]);
+            assert.deepStrictEqual(yield* stands("interrupted"), [
+              "stalled",
+              "stopped",
+              "stalled",
+            ]);
 
             // Dead server PID turns inputWakes false once cache expires
             yield* fs.writeFileString(

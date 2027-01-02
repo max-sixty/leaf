@@ -17,7 +17,7 @@ import {
 } from "../../harness/waits.ts";
 import {
   childOf,
-  sampleControl,
+  pressSampleControl,
   sampleReady,
   scrolledTo,
 } from "../sample-reading-helpers.ts";
@@ -206,7 +206,7 @@ test("a sample a live revision adds is allocated from that revision, and Reset d
   );
   await expect(page.locator("#heading")).toHaveText("Practice together");
   await waitUntilReady(page);
-  await sampleControl(sample, "Reset").click();
+  await pressSampleControl(sample, "Reset");
   await expect(sample.locator("iframe")).not.toHaveAttribute("src", childUrl);
   await expect(arrival).toHaveText("Added in the revision");
 });

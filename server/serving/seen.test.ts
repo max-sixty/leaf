@@ -134,7 +134,7 @@ describe("server/serving/seen", () => {
         yield* revise(pageDir, "A revision the user has not been shown.");
 
         const after = (yield* cmdPageState(pageDir)) as WholePageState;
-        expect(after.seen).toEqual({ revision: first, label: "Unpublished" });
+        expect(after.seen).toEqual({ revision: first, label: "Unnumbered" });
         expect(after.active!.revision).toBeGreaterThan(after.seen!.revision);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );

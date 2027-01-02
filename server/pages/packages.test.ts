@@ -119,6 +119,50 @@ describe("package check on TypeScript widgets", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("refuses a worked example that a page would refuse", () =>
+    Effect.gen(function* () {
+      const kit = starterElementDeclaration("lf-kit");
+      const checked = (size: Record<string, unknown>) =>
+        checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": {
+              ...kit,
+              attributes: { properties: { choice: { enum: ["yes", "no"] }, size } },
+              example:
+                '<lf-group id="q" label="Go ahead?"><lf-kit id="kit" size="3"></lf-kit></lf-group>',
+            },
+          }),
+        });
+      // An attribute's value is text, so no value a page writes is an integer.
+      assert.deepStrictEqual(
+        [yield* checked({ type: "string" }), yield* checked({ type: "integer" })].map(
+          ({ found, status }) => [status, ...found.map(([code]) => code)],
+        ),
+        [[0], [1, "attribute-schema"]],
+      );
+
+      // What the example links within itself has to fit; `elsewhere` is the page's.
+      const joined = (contract: string) =>
+        checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": {
+              ...kit,
+              inputs: { choice: { contract, reference: "for" } },
+              example:
+                '<lf-group id="q" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option></lf-options>' +
+                '<lf-kit id="kit" for="pick"></lf-kit><lf-kit id="far" for="elsewhere"></lf-kit></lf-group>',
+            },
+          }),
+        });
+      assert.deepStrictEqual(
+        [yield* joined("choice"), yield* joined("text-document")].map(({ found }) =>
+          found.some(([code]) => code === "output-contract"),
+        ),
+        [false, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("holds a widget to the types copied from the packages it reads", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

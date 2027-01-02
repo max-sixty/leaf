@@ -147,8 +147,8 @@ began it, open a task. The page shows it with its line, so write a new line when
 phase changes, in the same command as the work, and end the task when its work ends:
 
 ```bash
-leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-leaf task status <page> <task> running --text "checking its links in Firefox" && <command>
+leaf task create <page> page --title "Add a glossary" --status running --text "Drafting the glossary entries"
+leaf task status <page> <task> running --text "Checking its links in Firefox" && <command>
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 

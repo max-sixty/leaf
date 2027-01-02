@@ -50,7 +50,7 @@ any task or question that comes up on the way, since no later command can add it
 
 ```bash
 leaf task create <page> page --title "Choose the chart library"
-leaf task create <page> page --title "List what each can draw" --parent <task> --status running --text "reading their docs"
+leaf task create <page> page --title "List what each can draw" --parent <task> --status running --text "Reading their docs"
 leaf task create <page> page --title "Time both on the sales data" --parent <task> --status later
 leaf thread create <page> --title "Chart library" --question --parent <task> --text "…"
 ```

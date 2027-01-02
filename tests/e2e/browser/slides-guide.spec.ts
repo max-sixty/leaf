@@ -34,7 +34,8 @@ const HOW = slide(
 const DAYS = slide(
   "days",
   "By day",
-  `<lf-chart id="chart" data-height="300"><script type="text/plain">({ariaLabel: "Late by day", marks: [Plot.barY([["Mon", 3], ["Sat", 7]], {x: "0", y: "1"})]})</script></lf-chart>`,
+  `<lf-chart id="chart" data-height="300"><script type="text/plain">({ariaLabel: "Late by day", marks: [Plot.barY([["Mon", 3], ["Sat", 7]], {x: "0", y: "1"})]})</script></lf-chart>
+<button id="play" type="button">Play</button>`,
 );
 const talk = (...slides: string[]) =>
   leafPage(
@@ -85,10 +86,11 @@ test("a talk keeps the speaker's slide, and presents it with its notes and the t
   await page.keyboard.press("Space");
   await expect(shown).toHaveId("days");
   await expect(page.locator("#talk-clock")).toHaveText(/by 3:00$/);
-  await page.getByRole("button", { name: "Notes" }).focus();
+  await page.locator("#play").focus();
   await page.keyboard.press("n");
   await expect(page.locator("#days-notes")).toBeHidden();
   await expect(page.locator("#talk-clock")).toBeEmpty();
+  await page.getByRole("button", { name: "Notes" }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(shown).toHaveId("why");
   await expect(page.locator("#talk-clock")).toBeEmpty();

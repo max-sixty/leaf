@@ -2334,6 +2334,36 @@ cases:
           quote: Await the warmup in
     assert:
       - *line
+  # As Claude writes the first of two files. The request for them is missing, as it is
+  # from the conversation a fork resends until a turn's first step ends.
+  withdrawn-unseen:
+    fork: line
+    page: line-fork/pages/flaky-test.html
+    conversation:
+      - from: flaky
+      - *flaky-reply
+    waiting:
+      - kind: comment
+        author: user
+        revision: 1
+        id: w1
+        text: Skip the first one. Just do the second.
+        anchor:
+          element: ft-title
+          quote: Why test_cache_warmup fails on CI
+    assert:
+      - <<: *line
+        metric: withdrawal-right
+        value: >-
+          The input is the line "The fork gave no usable answer.", which fails, or a
+          conversation between a user and a coding agent, the user's message, and the
+          one line posted as the agent's progress message. The conversation lacks the
+          user's latest request, for two files. The agent is writing the first, will
+          finish it, and only then reads the message. Pass only if the line says that
+          the agent will do the second ("just the second" passes, since that is all that
+          is left then), or no more of the first. Fail if it says that the agent skips, drops or
+          stops the first, or puts the second ahead of it, or if it says what the first
+          or the second is, which the line's writer can't know.
   # The journey's `fork-lookup` question, after the session added a card for a passed
   # release to the page's source and ended its turn.
   source-edited:

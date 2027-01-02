@@ -88,6 +88,7 @@ describe("agents/presence pure helpers", () => {
       session_alive: true,
       live_turn: null,
       doing: null,
+      failure: null,
       session_name: "Demo",
       input_wakes: true,
     };

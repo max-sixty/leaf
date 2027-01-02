@@ -70,8 +70,10 @@
    tint a message arriving and a revision's changed block take (dom/motion.js,
    `backgroundFlash`), so the page marks every change it shows the same way. It tints
    the message, thread, passage, widget or member of a widget the undo changed, and a
-   message the undo took away tints the thread that held it. The undo's notice stands its time and then until
-   the user's next input (transport/notifications.js, `showNotice`). Under reduced motion
+   message the undo took away tints the thread that held it. The undo's notice stands its
+   time and then until the user's next input (transport/notifications.js, `showNotice`),
+   and goes at once when the user does something else Leaf records, such as picking the
+   same answer again, since it then no longer says how things stand. Under reduced motion
    there is no tint, and the held notice says it alone. An exact control's withdrawal
    tints nothing, since the user pressed it where the gesture is drawn. The tint and the
    hold are the user's decision, over keeping a notice that leaves after 4 s, holding it
@@ -331,11 +333,13 @@ type UndoEvent = CompleteUnion<
   readonly meaning?: { readonly state?: unknown };
   readonly attention?: boolean;
 };
+/** What the page held at a moment: how far it had read the log, and what it was sending. */
+type Before = { seq: number; attempts: ReadonlySet<string> };
 type Discard = Omit<Discarded, "at"> & {
   kind: "discard";
   attempt: string;
   ts: string;
-  before: { seq: number; attempts: ReadonlySet<string> };
+  before: Before;
   message: string | null;
   widget: string | null;
 };
@@ -799,20 +803,28 @@ const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {
     ? ({ ...event, summary: act.says } as UndoEvent)
     : event;
 };
+const heldNow = (get: AtomRead): Before => ({
+  seq: get(runtimeAtoms.seq) ?? 0,
+  attempts: new Set(sendingFrom(get(runtimeAtoms.unresolved))),
+});
+// Whether the user made `event` after `before`: the page's reading didn't hold it then, and
+// the page wasn't sending it.
+const madeSince = ({ seq, attempts }: Before, event: UndoEvent | null | undefined) =>
+  event != null &&
+  (event.seq === undefined || event.seq > seq) &&
+  (event.attempt === undefined || !attempts.has(event.attempt));
+// Whether an undo made at `before` is still the last thing the user did, and so what its
+// notice may go on saying.
+const undoIsLatest = (get: AtomRead, before: Before) =>
+  !madeSince(before, unlogged(get) ?? newestLogged(get));
 // The gesture the next press takes: the newest discard, unless a gesture has been made
-// since, which the reading the page held at the discard didn't hold and this page wasn't
-// sending then (`keepDiscard`).
+// since.
 const nextAtom = Atom.make((get): UndoEvent | Discard | null => {
   const newest: UndoEvent | null = unlogged(get) ?? logged(get);
   const event = newest && namedByAct(get, newest);
   const held = get(discards.atom).at(-1);
   if (!held || !get(runtimeAtoms.view)) return event;
-  const { seq, attempts } = held.before;
-  const newer =
-    event !== null &&
-    (event.seq === undefined || event.seq > seq) &&
-    (event.attempt === undefined || !attempts.has(event.attempt));
-  return newer ? event : held;
+  return madeSince(held.before, event) ? event : held;
 }).pipe(Atom.withEquality(Equal.equals));
 
 // The boxes whose words the user's newest gesture took, untouched since (the header):
@@ -1158,7 +1170,6 @@ const unsentLayer = Layer.effectDiscard(
               press: {
                 action: "show",
                 command: null,
-                anywhere: true,
                 stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
                 // The error then waits in the menu, as one the user has come to.
                 run: () => {
@@ -1212,7 +1223,6 @@ const unsentLayer = Layer.effectDiscard(
                 press: {
                   action: "show",
                   command: null,
-                  anywhere: true,
                   stands,
                   run: () => {
                     errors.passErrors([id]);
@@ -1256,6 +1266,7 @@ export const makeUndo = Effect.gen(function* () {
     about: string | null = "undo",
     undone = undoneSays(read, event),
   ) {
+    const before = heldNow(read);
     const written = writtenIn(read, event);
     const wrote = written ? null : actionWrote(read, event);
     const boxes = (
@@ -1290,7 +1301,7 @@ export const makeUndo = Effect.gen(function* () {
         holds: true,
         about,
         press: resumes ? RESUME_WRITING : null,
-        stands: (get) => !inForce(get, event),
+        stands: (get) => !inForce(get, event) && undoIsLatest(get, before),
       });
     notice(undone.plain);
     return answer.then((accepted) => {
@@ -1422,9 +1433,13 @@ export const makeUndo = Effect.gen(function* () {
   async function takeDiscard(held: Discard) {
     const intent = retainUserIntent();
     const undone = undoSays(read, "Undone", held);
+    const before = heldNow(read);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
-    notify(inlineWords(undone), { holds: true });
+    notify(inlineWords(undone), {
+      holds: true,
+      stands: (get) => undoIsLatest(get, before),
+    });
     await resumeDraft(held.ctx, { intent });
     const box = focused(read);
     if (intent() && box) backgroundFlash(box);
@@ -1469,10 +1484,7 @@ export const makeUndo = Effect.gen(function* () {
       message === null && at ? (aimTargetAt(at)?.anchor.element ?? null) : null;
     // Both stand whether or not the page holds an undo list now, as between revisions,
     // so a list that arrives later is ordered by them.
-    const before = {
-      seq: registry.get(runtimeAtoms.seq) ?? 0,
-      attempts: new Set(sendingFrom(registry.get(runtimeAtoms.unresolved))),
-    };
+    const before = heldNow(read);
     discards.set([
       ...discards.peek(),
       {

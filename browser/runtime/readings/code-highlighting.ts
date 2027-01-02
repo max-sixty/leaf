@@ -12,9 +12,12 @@ import {
   Context,
   Effect,
   FiberHandle,
+  Layer,
   type Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { withRenderingHold } from "../base/rendering.js";
+import { attachApplicationPresentation } from "../state/semantic-state.js";
 import { ServerClient } from "../transport/server-client.js";
 import { boxLines } from "./code-lines.js";
 import { clearHighlights, highlightBlocks } from "./syntax.js";
@@ -37,12 +40,21 @@ export const highlightCode = (
 
 /** Runs work that finishes what a draw placed, holding the page's presentation and its
  *  rendering until the work ends: the presentation of the widget whose seat stands
- *  nearest in the tree that drew it, or the page's where none does
- *  (host/presentation-claims.ts). */
+ *  nearest in the tree that drew it, or the page's where none does. */
 export class FinishDrawing extends Context.Service<
   FinishDrawing,
   <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
 >()("leaf/FinishDrawing") {}
+
+/** Finishes what is drawn while holding `region` of the page's presentation. */
+export const finishDrawingLayer = (region: string) =>
+  Layer.succeed(FinishDrawing, (work) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => attachApplicationPresentation(region)),
+      () => withRenderingHold(work),
+      (release) => Effect.sync(release),
+    ),
+  );
 
 /** The body of a Mount that dresses `element` each time a draw changes its markup, after
  *  `place` has put the new markup there. A later draw's dressing takes the place of one

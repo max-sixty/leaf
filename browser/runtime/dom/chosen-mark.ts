@@ -13,12 +13,12 @@
  *
  * One box anchored in CSS to the chosen choice, with a transition on its insets, would
  * need no script. It would be the mark at rest too, so a browser that can't anchor it, as
- * Safari before 26 can't, would show none, and WebKit leaves such a box where it was when
- * the anchor's name moves (browser-support.md). It would also travel on every change. */
+ * Safari before 26 can't, would show none, and Firefox moves such a box at once, without
+ * its transition, when the anchor's name moves. It would also travel on every change. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../shared/frame-pass.js";
 import { motionTime } from "../shared/motion-timing.js";
-import { motion } from "./motion.js";
+import { motion, motionPlays } from "./motion.js";
 
 const SET = "data-lf-one-mark";
 const TRAVELS = "data-lf-mark-travels";
@@ -53,7 +53,7 @@ function drawnAt(mark: Element) {
 // Draws `to`, the mark now in `set`, on its way there from `from`.
 function travel(set: Element, from: DOMRect, to: Element) {
   const ms = motionTime("--lf-motion-mark", to);
-  if (!(ms > 0)) return;
+  if (!motionPlays() || !(ms > 0)) return;
   const { top, right, bottom, left } = paddingBox(to);
   const { backgroundColor, borderColor, borderStyle, borderWidth } =
     getComputedStyle(to);
@@ -74,16 +74,15 @@ function travel(set: Element, from: DOMRect, to: Element) {
   const keyframes = [at(from), at(to.getBoundingClientRect())];
   // First, since Chrome draws no animation begun on a box that isn't there yet.
   to.setAttribute(TRAVELS, "");
-  const moving = motion(to, keyframes, ms, { pseudoElement: "::before" });
+  const moving = motion(to, keyframes, ms, { pseudoElement: "::before" })!;
   // A choice that loses the mark before it arrives gives it up in the same frame.
   const lost = new MutationObserver(() => {
-    if (markIn(set) !== to) moving?.cancel();
+    if (markIn(set) !== to) moving.cancel();
   });
   const arrived = () => {
     lost.disconnect();
     to.removeAttribute(TRAVELS);
   };
-  if (!moving) return arrived();
   lost.observe(set, { attributes: true, childList: true, subtree: true });
   moving.finished.then(arrived, arrived);
 }
@@ -98,7 +97,8 @@ export const chosenMarkLayer = Layer.effectDiscard(
         const set = event
           .composedPath()
           .find(
-            (node): node is Element => node instanceof Element && node.hasAttribute(SET),
+            (node): node is Element =>
+              node instanceof Element && node.hasAttribute(SET),
           );
         const left = set && markIn(set);
         if (!left) return;

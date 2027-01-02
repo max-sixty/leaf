@@ -1672,20 +1672,20 @@ function pageMenuItems(
       .attr("disabled", readonly ? "" : undefined)
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
       .children(
-        h.span.class("lf-fleet-pop-glyph").attr("aria-hidden", "true").children(glyph),
+        h.span.class("lf-row-lead").attr("aria-hidden", "true").children(glyph),
         h.span
-          .class("lf-fleet-pop-text")
+          .class("lf-row-main")
           .attr("data-lf-voice", key === "awaiting_user" ? "leaf" : undefined)
           .children(text),
-        kind && h.span.class("lf-fleet-pop-kind").children(kind),
+        kind && h.span.class("lf-row-end").children(kind),
       );
   if (waits === null && page.questions.length === 0 && unread.length === 0) return null;
 
   return h.div.class("lf-fleet-pop-body").children(
     waits !== null || page.questions.length > 0
-      ? h.div.class("lf-fleet-pop-section").children(
+      ? h.div.class("lf-rows").children(
           h.div
-            .class("lf-fleet-pop-label")
+            .class("lf-rows-head lf-fleet-pop-label")
             .attr("data-lf-tone", "ok")
             .children("Questions"),
           waits !== null
@@ -1710,9 +1710,9 @@ function pageMenuItems(
         )
       : null,
     unread.length > 0
-      ? h.div.class("lf-fleet-pop-section").children(
+      ? h.div.class("lf-rows").children(
           h.div
-            .class("lf-fleet-pop-label")
+            .class("lf-rows-head lf-fleet-pop-label")
             .attr("data-lf-tone", "accent")
             .children("Unread threads"),
           unread.map(({ id, title }) =>

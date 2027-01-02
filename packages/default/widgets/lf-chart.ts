@@ -44,6 +44,7 @@ import {
   widgetProps,
   withKeys,
   onLocationChange,
+  onPress,
 } from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -540,6 +541,12 @@ const ChartSurface = Mount.makeStream(
 
         let compiled: { source: string; body: Function } | undefined;
         let drawnValues: unknown;
+        let pressed = false;
+        const unhear = onPress(() => {
+          pressed = true;
+          return () => void (pressed = false);
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(unhear));
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
             const bundle = yield* Effect.promise(loadPlot);
@@ -574,12 +581,8 @@ const ChartSurface = Mount.makeStream(
             place = again(place);
             away = again(away);
             drawing = next;
-            // While the user drags a slider, the bars stay under their hand.
-            if (
-              before &&
-              values !== drawnValues &&
-              !document.querySelector("input[type=range]:active")
-            )
+            // While the user holds a press, as to drag a slider, the bars stay with it.
+            if (before && values !== drawnValues && !pressed)
               next.moveFrom(before, motionTime("--lf-motion-fold", node));
             drawnValues = values;
             clearWalk();

@@ -1262,33 +1262,33 @@ test(
   },
 );
 
-test(
-  "a chart's bars move to the numbers the user sets, and stay under a dragged slider",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    // The axis rises with the numbers, so a bar whose number rose ends up shorter.
-    const served = await serve(
-      leafPage(
-        "Signups",
-        `<h1>Signups</h1>${SETTINGS}` +
-          chartMarkup(
-            "signups",
-            `{
+// The axis rises with the numbers, so a bar whose number rose is drawn shorter than before.
+const MOVING_PAGE = leafPage(
+  "Signups",
+  `<h1>Signups</h1>${SETTINGS}` +
+    chartMarkup(
+      "signups",
+      `{
   ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
   marks: [
     Plot.barY(SIGNUPS, {x: "plan", y: "n"}),
     Plot.text(SIGNUPS, {x: "plan", y: "n", text: "n", dy: -6}),
   ],
 }`.replaceAll(
-              "SIGNUPS",
-              `{April: [{plan: "Free", n: 80}, {plan: "Team", n: 10}], May: [{plan: "Free", n: 200 + values.growth}, {plan: "Team", n: 700}]}[values.month]`,
-            ),
-            'for="settings"',
-          ),
-        // A move lasting a minute stays under way, so each reading places it by hand.
-        { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+        "SIGNUPS",
+        `{April: [{plan: "Free", n: 80}, {plan: "Team", n: 10}], May: [{plan: "Free", n: 200 + values.growth}, {plan: "Team", n: 700}]}[values.month]`,
       ),
-    );
+      'for="settings"',
+    ),
+  // A move lasting a minute stays under way, so each reading places it by hand.
+  { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+);
+
+test(
+  "a chart's bars move to the numbers the user sets, and stay under a dragged slider",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(MOVING_PAGE);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openPage(page, served.baseUrl);
     const chart = page.locator("#signups");
@@ -1342,6 +1342,36 @@ test(
     expect(await drawnAt(0)).toBeNull();
   },
 );
+
+test("a chart's bars stay under a finger on a slider, and move at a tap", async ({
+  browser,
+  serve,
+}) => {
+  const page = await mobilePage(browser, (await serve(MOVING_PAGE)).url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const chart = page.locator("#signups");
+  const moves = () =>
+    chart
+      .locator("svg[role=img]")
+      .evaluate((svg) => svg.getAnimations({ subtree: true }).length);
+  await page.getByRole("radio", { name: "May" }).tap();
+  await expect(chart).toHaveAccessibleName(/in May, at 0%/);
+  expect(await moves()).toBe(4);
+
+  const slider = await boxOf(page.getByRole("slider", { name: "Growth" }));
+  const y = slider.y + slider.height / 2;
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [[slider.x + 10, y]]);
+  for (const share of [0.25, 0.5, 0.75])
+    await dispatchTouch(cdp, "touchMove", [[slider.x + slider.width * share, y]]);
+  await expect(chart).toHaveAccessibleName(/in May, at 7\d%/);
+  expect(await moves()).toBe(0);
+  await dispatchTouch(cdp, "touchEnd", []);
+
+  await page.getByRole("radio", { name: "April" }).tap();
+  await expect(chart).toHaveAccessibleName(/in April/);
+  expect(await moves()).toBe(4);
+});
 
 test("a chart in a closed thread draws at its visible width when opened", async ({
   page,

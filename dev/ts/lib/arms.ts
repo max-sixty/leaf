@@ -151,12 +151,16 @@ export const armLeafRunner =
       stdin !== undefined ? { ...options, stdin } : options,
     );
 
-/** Start `leaf server run --lifetime temporary` for `pageDir` inside `Scope` and return its URL. */
+/** Start `leaf server run` for `pageDir` inside `Scope` and return its URL. A temporary
+ *  server is in no listing of the machine's live pages; a persistent one is. */
 export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
   armDir: string,
   stateDir: string,
   pageDir: string,
-  options?: { readonly traceFile?: string | undefined },
+  options?: {
+    readonly traceFile?: string | undefined;
+    readonly lifetime?: "temporary" | "persistent";
+  },
 ): Effect.fn.Return<
   string,
   CliError.UserError,
@@ -167,7 +171,7 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
     .spawn(
       ChildProcess.make(
         path.join(armDir, "bin", "leaf"),
-        ["server", "run", "--lifetime", "temporary", pageDir],
+        ["server", "run", "--lifetime", options?.lifetime ?? "temporary", pageDir],
         {
           cwd: REPO_ROOT,
           env: armEnvironment({

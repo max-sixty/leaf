@@ -382,7 +382,11 @@ leaf-composition-field,
   opacity: 0;
   pointer-events: none;
 }
-/* What the user chose there stands on the words' last row, short of Send. */
+/* What the user chose there stands on the words' last row, short of Send. Under a mouse
+   the words cover it once they reach it (`:state(foot-taken)`, text-field.js), and it
+   comes back over them for focus, and with Send as the pointer comes to the corner. It
+   then stands on the field's paper, over the fade Send gives the words, and the letters
+   before it fade as they do before Send, except where its ring ends them. */
 .lf-compose-field > leaf-text > .lf-field-chosen {
   margin-inline-end: calc(var(--lf-compose-corner) - var(--lf-compose-pad-inline-end));
   min-inline-size: 0;
@@ -391,6 +395,28 @@ leaf-composition-field,
   white-space: nowrap;
   font: var(--lf-font-small);
   line-height: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lf-compose-field > leaf-text:state(foot-taken) > .lf-field-chosen {
+    position: relative;
+    z-index: 2;
+    /* The fade's room, taken back, so the field reads the words against the same box. */
+    margin-inline-start: -1em;
+    padding-inline-start: 1em;
+    background: linear-gradient(to right, transparent, var(--lf-field-ground) 1em);
+    &:focus-visible {
+      margin-inline-start: 0;
+      padding-inline-start: 0;
+      background: var(--lf-field-ground);
+      box-shadow: 0 0 0 var(--lf-focus-ring-gap) var(--lf-field-ground);
+    }
+  }
+  .lf-compose-field:not([data-lf-send-pointed])
+    > leaf-text:state(foot-taken)
+    > .lf-field-chosen:not(:hover, :focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 /* The key that enters a box whose words cover its placeholder (comment-field.js),
    while it reaches the box, stands just before the action in the corner on its line,

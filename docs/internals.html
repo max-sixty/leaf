@@ -1333,9 +1333,10 @@ flowchart TD
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
-                  message the session through its socket, or resume a retired background
-                  session, or one whose terminal was closed, with
-                  <code>claude --bg --resume</code>. The socket accepting a message
+                  message the session through its socket, resume a retired background
+                  session with <code>claude --bg --resume</code>, or run one turn of a
+                  conversation whose terminal was closed with
+                  <code>claude -p --resume</code>. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
               </details>
@@ -3699,9 +3700,10 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a turn cut short has stopped, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
+  Work --&gt;|otherwise| Cut["Takes input, turn cut short&lt;br/&gt;Status: Stopped"]
+  Cut --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Won't wake"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
@@ -3789,6 +3791,13 @@ flowchart TD
                           menu’s full status counts it.</span
                         ></lf-gloss
                       >
+                    </td>
+                  </tr>
+                  <tr id="updates-reading-stopped">
+                    <th scope="row">Stopped — ask Claude to go on</th>
+                    <td>
+                      The user interrupted the turn, or a request of the agent’s failed,
+                      before it answered an update or finished what it had started.
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">

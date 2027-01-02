@@ -271,19 +271,26 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
    link's words on their last line (annotations/composing/field-editor-preview.js,
    `externalLink`). A link in a message or a draft, and an author's own on a themed page,
    take the same mark from code-face.css.
-   It is the padding of an empty inline box at the link's end. Line breaks fall between
-   characters, and an empty inline box adds none, so the mark stays on the line of the
-   link's last character; an inline-block would allow a break on each side of it (CSS
-   Text 3, "Line Breaking Details"). The symbol is centered in the box, which is as tall as
-   the link's font. Its height applies only in a link that lays out its contents as a flex
-   or grid container, which makes the mark a block. The second, transparent mask layer
-   stops WebKit painting the box's background where the symbol doesn't reach. */
+   It is the padding of an inline box at the link's end, which holds only a zero-width
+   joiner, kept out of the link's name by its empty alternative text. Lines don't break
+   before a joiner, so the mark stays on the line of the link's last character; an
+   inline-block would allow a break on each side of it (CSS Text 3, "Line Breaking
+   Details"). An address too long for a line can break anywhere: `nowrap` keeps Firefox
+   from parting the mark there, but WebKit can still leave it alone on the next line. An
+   empty box would do in Firefox and WebKit, but Chromium leaves one that ends a
+   block out of the line's width, so the mark would hang past the edge, and an address
+   would wrap differently in a field, whose every line is a block. The symbol is centered
+   in the box, which is as tall as the link's font. Its height applies only in a link
+   that lays out its contents as a flex or grid container, which makes the mark a block.
+   The second, transparent mask layer stops WebKit painting the box's background where
+   the symbol doesn't reach. */
 :host a[data-lf-external]::after,
 a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
     [data-lf-authored] *
   )::after,
 ::part(lf-external-mark)::after {
-  content: "";
+  content: "\200d" / "";
+  white-space: nowrap;
   margin-inline-start: 0.24em;
   padding-inline-start: 0.75em;
   height: 0.75em;

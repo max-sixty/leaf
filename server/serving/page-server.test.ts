@@ -392,14 +392,11 @@ it.layer(PageServerTestLayer, {
         expect(redirRes.status).toBe(307);
         expect(redirRes.headers.get("location")).toBe(`${server.pageRoot}/`);
 
-        // 3. The favicon has no content, and routes no contract names return 404
-        const faviconRes = yield* server.fetch(
-          `${server.origin}${server.pageRoot}/favicon.ico`,
-          {
-            headers: { Cookie: cookieHeader },
-          },
-        );
-        expect(faviconRes.status).toBe(204);
+        // 3. The favicon is an image that needs no key, and routes no contract names
+        // return 404
+        const faviconRes = yield* server.fetch(`${server.origin}/favicon.ico`);
+        expect(faviconRes.status).toBe(200);
+        expect(faviconRes.headers.get("content-type")).toMatch(/^image\//);
 
         for (const removed of ["/api/health", "/api/nudge", "/api/stop"]) {
           const res = yield* server.fetch(
@@ -1981,7 +1978,7 @@ it.layer(PageServerTestLayer, {
         expect((yield* post(`${page}/api/event`, { kind: "comment" })).status).toBe(
           400,
         );
-        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(204);
+        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(200);
         const requests = (yield* readObservations(pageDir))
           .filter((entry) => entry["type"] === "request")
           .map(({ method, path, status }) => ({ method, path, status }));

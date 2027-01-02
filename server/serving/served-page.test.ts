@@ -343,7 +343,7 @@ describe("server/serving/served-page", () => {
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
       presence: {
         ...UNCLAIMED,
-        doing: { text: "Fix the other project", since: NOW },
+        doing: { text: "Fix the other project", since: NOW, open: false },
       },
     });
 

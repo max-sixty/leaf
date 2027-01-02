@@ -34,6 +34,7 @@ import {
   readThreads,
   type WidgetComponent,
   renderHost,
+  reveal,
   Focus,
   Kept,
   scrollIntoView,
@@ -469,6 +470,22 @@ function follow(
   for (const change of ["toggle", "lf-layout"])
     main.addEventListener(change, soon, { capture: true, signal });
   addEventListener("resize", soon, { signal });
+  // What Go-to shows can come under a resting pointer, which then isn't on the map by the
+  // user's choice, so the map goes as Go-to ends.
+  const map = box.closest("lf-toc")!;
+  for (const type of ["pointerenter", "pointerleave"])
+    map.addEventListener(
+      type,
+      () =>
+        tell(
+          TocMessage.Pointed({
+            strayed:
+              type === "pointerenter" &&
+              document.body.hasAttribute("data-lf-go-to-active"),
+          }),
+        ),
+      { signal },
+    );
   return () => {
     heard.abort();
     cancelRender(frame);
@@ -480,6 +497,7 @@ function follow(
 export const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number, covered: Schema.Boolean },
   Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
+  Pointed: { strayed: Schema.Boolean },
   Entered: {},
   Left: {},
   Folded: { open: Schema.Boolean },
@@ -532,12 +550,10 @@ const GoToSection = Command.make(
       const target = readAtom(drawnAtom({ id, maxLevel })).starts[row];
       if (!(target instanceof HTMLElement)) return Component.noop;
       history.pushState(null, "");
-      for (let at: Element | null = target; at; at = at.parentElement)
-        if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
-        else if (at.getAttribute("hidden") === "until-found")
-          at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      scrollIntoView(target, { block: "start" });
-      Focus.to(target, "move");
+      reveal(target, () => {
+        scrollIntoView(target, { block: "start" });
+        Focus.to(target, "move");
+      });
       return Component.noop;
     }),
 );
@@ -574,6 +590,7 @@ export const Toc = Html.component({
     held: Schema.Boolean,
     current: Schema.Number,
     covered: Schema.Boolean,
+    strayed: Schema.Boolean,
     mapped: Schema.Boolean,
     off: Schema.Array(Schema.Number),
   }),
@@ -587,12 +604,14 @@ export const Toc = Html.component({
     held: false,
     current: 0,
     covered: false,
+    strayed: false,
     mapped: false,
     off: [],
   }),
   update: {
     Read: ($, { current, covered }) => $.evolve({ current, covered }),
     Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
+    Pointed: ($, { strayed }) => $.evolve({ strayed }),
     // Focus entering the map opens the list, so a window narrowed around it keeps it.
     Entered: ($) => $.evolve({ held: true }),
     Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
@@ -652,6 +671,7 @@ export const Toc = Html.component({
     const marked = {
       "data-lf-toc-empty": rows.length ? undefined : "",
       "data-lf-toc-covered": model.covered ? "" : undefined,
+      "data-lf-toc-strayed": model.strayed ? "" : undefined,
     };
     return renderHost(h, (root) =>
       root.attrs(marked).children(

@@ -73,7 +73,9 @@ sequenceDiagram
               The first HTML response sets an HTTP-only cookie holding a random 128-bit
               id. The cookie ends with the browser session until the visitor changes a
               page; from then it lasts seven days after their last visit to a page they
-              changed. The 12-digit session reference copied by
+              changed. A browser that refuses it reads every page, and its visitor is
+              told to allow cookies where they would need a copy of their own. The
+              12-digit session reference copied by
               <em>About this page</em> is derived from it for support only; no endpoint
               accepts it as identity.
             </p>

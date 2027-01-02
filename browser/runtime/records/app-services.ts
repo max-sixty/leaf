@@ -2,7 +2,7 @@
    the modules that ask for it, or reaches more than they may: each owner's Layer
    provides its own (`application.ts` composes them). A tag holds no code, so any module
    from `records/` up may ask for it. */
-import { Context, type Effect } from "/vendor/effect-ui.js";
+import { Context, type Effect } from "/vendor/effect.js";
 import type { Caret } from "../base/saved-position.js";
 import type { Arrive } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
@@ -99,9 +99,12 @@ export class PageNavigation extends Context.Service<
     /** Goes to the question or task `id` names, answering whether the user arrived.
      *  `from` is the widget that asked, where one did. */
     goTo: (id: string, from?: WidgetIdentity) => Promise<boolean>;
-    /** Steps to the next question waiting on the user inside `region`. */
-    nextWithin: (region: Element) => Promise<boolean>;
-    /** The walk `q` steps. */
+    /** Steps to the next question waiting on the user inside `region`, or on the whole
+     *  page where it is null, for the widget `from`. */
+    nextQuestion: (region: Element | null, from: WidgetIdentity) => Promise<boolean>;
+    /** The walk `q` steps, over the questions waiting on the user. */
     questions: Walk;
+    /** The one it steps while none waits on them, over every open question. */
+    openQuestions: Walk;
   }>
 >()("leaf/PageNavigation") {}

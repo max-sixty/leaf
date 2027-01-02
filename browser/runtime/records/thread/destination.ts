@@ -77,7 +77,9 @@
    is drawn, and changes the opening by the acts the routes and views call. A revision
    leaves the opening as it stands: it changes what the readers report, and travel
    carries a user who was in the thread to where it is drawn now, from the anchors the
-   log serves (anchor-placement.js, `placeAgain`).
+   log serves (anchor-placement.js, `placeAgain`). A revision can move the open thread's
+   passage into a closed box that it then opens for the user, so until it has put them
+   back, the thread stays where it was drawn, as in a navigation (`reportRevision`).
 
    Held identity is the focused Thread across shadow roots. An unheld conversation
    drawn with its page target, by the preview accompanying the target or by a widget's
@@ -85,7 +87,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -312,6 +314,9 @@ const travel = createStateAtom<{
   readonly intent: UserIntent;
   readonly thread: string | null;
 } | null>(null);
+// The user's intent while a revision being installed has yet to put them back where they
+// were (features/version.js).
+const revising = createStateAtom<UserIntent | null>(null);
 /** The primary thread view holding the place now. */
 export const primaryNow = () => readAtom(primary);
 /** Whether `at` stands in a reader that keeps the user where they write as they send. */
@@ -352,6 +357,9 @@ export const openMarkOutlet = (get: AtomRead) =>
  *  one's ends. */
 export const reportTravel = (intent: UserIntent | null, thread: string | null = null) =>
   travel.set(intent ? { intent, thread } : null);
+/** A revision reports the user's intent as it starts to draw, and null once it has put
+ *  them back where they were, or failed to. */
+export const reportRevision = (intent: UserIntent | null) => revising.set(intent);
 /** Whether a navigation to `thread` is under way, read through `get`. */
 export const traveling = (get: AtomRead, thread: string) =>
   get(travel.atom)?.thread === thread;
@@ -393,7 +401,8 @@ const placedIn = (
       (!last.drawn.placed || isLocationWithin(get, owner));
     return { id, at: stays ? "primary" : at, placed: false };
   }
-  if (last?.drawn?.id === id && get(travel.atom)?.intent()) return last.drawn;
+  const moving = get(travel.atom)?.intent() || get(revising.atom)?.();
+  if (last?.drawn?.id === id && moving) return last.drawn;
   return owner ? { id, at: "primary", placed: true } : null;
 };
 // Where the open thread is drawn (the header), kept with the request it answers, since a
@@ -463,7 +472,7 @@ export const leave = (key: string) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in, and an open one where the user was in its card (`inCard`), stay open
+ *  being written in or holding an unsent reply, and an open one where the user was in its card (`inCard`), stay open
  *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
  *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
  *  the user asked for, or closes where there is none. One resolved elsewhere with the
@@ -478,7 +487,8 @@ export const leaveMargin = (
 ): "stays" | "steps" | "travels" | "closes" => {
   const threads = get(threadStateAtom);
   const thread = threadNamed(key, threads);
-  const editing = replyIsEditing(get, key);
+  const editing =
+    replyIsEditing(get, key) || draftedThreads(get(draftsAtom), threads).has(key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(outletThreadsAtom).has(thread.id)) return "stays";
   if (open && (editing || inCard)) return "stays";
@@ -629,11 +639,18 @@ export function createThreadDestinations({
   const threadHere = (get: AtomRead, active = focused(get)) => threadAt(get, active);
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
-  // to a place they let go of returns to the thread they left.
-  const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
+  // to a place they let go of returns to the thread they left. Without `spots` it is a
+  // thread on the whole place, and passes over those a ring or an arrow puts on one spot.
+  const threadAtCurrentLocation = (
+    get: AtomRead,
+    active = focused(get),
+    { spots = true } = {},
+  ) => {
+    const counts = (id: string) =>
+      spots || !threadNamed(id, get(threadStateAtom))?.root.drawing;
     const here = drawnThreadId(threadAt(get, active));
-    if (here) return here;
-    const ids = active ? threadIdsAt(get, active) : [];
+    if (here && counts(here)) return here;
+    const ids = active ? threadIdsAt(get, active).filter(counts) : [];
     const last = get(lastIn.atom);
     return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };

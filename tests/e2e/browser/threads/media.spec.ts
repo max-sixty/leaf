@@ -573,6 +573,67 @@ test("Left and Right step through the images the page opens", async ({
   await expect(page.locator("#dark")).toBeFocused();
 });
 
+test(
+  "an image grows from its place on the page, which stays empty while the image shows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    // A cropped picture, and a growth that lasts a minute, so each reading places it.
+    const served = await serve(
+      leafPage(
+        "Images",
+        `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>` +
+          `<p><img src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>`,
+        {
+          head: "<style>:root{--lf-motion-fold:60s}#solo{width:90px;height:90px;object-fit:cover}</style>",
+        },
+      ),
+      { files: shotFiles() },
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.url);
+    const solo = page.locator("#solo");
+    const viewer = viewerOf(page);
+    const shown = viewer.locator("img.pswp__img");
+    const at = (progress: number) =>
+      shown.evaluate((image, progress) => {
+        for (const played of document.getAnimations()) {
+          if (played.effect?.getTiming().duration !== 60_000) continue;
+          played.pause();
+          played.currentTime = progress * 60_000;
+        }
+        const { x, y, width, height } = image.getBoundingClientRect();
+        return { x, y, width, height };
+      }, progress);
+    const place = (await solo.boundingBox())!;
+
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await expect(btn(viewer, "Close image viewer")).toBeFocused();
+    const start = await at(0);
+    for (const side of ["x", "y", "width", "height"] as const)
+      expect(start[side]).toBeCloseTo(place[side], 0);
+    await expect(solo).toHaveCSS("opacity", "0");
+    expect((await at(0.3)).width).toBeGreaterThan(start.width);
+
+    await closeEsc(page, viewer);
+    await expect(solo).toHaveCSS("opacity", "1");
+
+    // The page shows through the viewer's ground, so its copy stays out of sight after
+    // the growth, until the viewer shows another image.
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await shown.evaluate((image) => {
+      for (const played of image.getAnimations()) played.finish();
+    });
+    await rendered(page);
+    expect((await shown.boundingBox())!.width).toBeGreaterThan(place.width);
+    await expect(solo).toHaveCSS("opacity", "0");
+    await page.keyboard.press("ArrowRight");
+    await expect(shown).toHaveAttribute("alt", "Next");
+    await expect(solo).toHaveCSS("opacity", "1");
+  },
+);
+
 test("a step to a captioned image clamps in the top bar with details popover", async ({
   browser,
   serve,
@@ -1403,7 +1464,7 @@ test(
       ),
       { files: shotFiles() },
     );
-    const thread = await appendComment(served, "Too dark", {
+    await appendComment(served, "Too dark", {
       anchor: { element: "discussed" },
     });
     await openPage(page, served.url);
@@ -1476,7 +1537,72 @@ test(
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await commentFromViewer();
-    expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+    // The picture takes a thread of its own, past the one on the paragraph around it.
+    expect((await storedDrafts(page))['comment:[["element","third"]]']?.text).toBe(
+      words,
+    );
+  },
+);
+
+test(
+  "Comment in the viewer passes over the threads rings are drawn in",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Ringed pictures",
+        `<h1>Ringed pictures</h1><p><img id="wall" src="${SHOT_SRC.before}" width="300" height="150" alt="Wall"></p>` +
+          `<lf-shot id="pair" alt="the wall" before="${SHOT_SRC.before}" after="${SHOT_SRC.after}"></lf-shot>`,
+      ),
+      { files: shotFiles() },
+    );
+    const ring = (anchor: { element: string; part?: string }) =>
+      served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is this rotten?",
+        anchor,
+        drawing: {
+          strokes: [
+            [
+              [20, 20],
+              [50, 40],
+              [20, 20],
+            ],
+          ],
+          box: [300, 150],
+          viewport: [1280, 720],
+          scheme: "light",
+        },
+      });
+    await ring({ element: "wall" });
+    const whole = await appendComment(served, "Which wall is this?", {
+      anchor: { element: "wall" },
+    });
+    await ring({ element: "pair", part: "image:before" });
+    await openPage(page, served.url);
+    const fromViewer = async (picture: Locator, words: string) => {
+      await picture.click();
+      await viewerOf(page)
+        .getByRole("button", { name: "Comment on the image" })
+        .click();
+      await page.keyboard.type(words);
+      await sending(page, words, () => page.keyboard.press("Enter"));
+      return (await served.readEvents()).at(-1)!;
+    };
+
+    // The thread on the whole picture stands behind the ring's.
+    const reply = await fromViewer(page.locator("#wall"), "The north one?");
+    expect([reply.kind, reply["parent"]]).toEqual(["reply", whole]);
+    const pair = page.locator("#pair img").first();
+    const own = await fromViewer(pair, "And the crack?");
+    expect([own.kind, own["anchor"]]).toEqual([
+      "comment",
+      expect.objectContaining({ element: "pair", part: "image:before" }),
+    ]);
+    const next = await fromViewer(pair, "How long is it?");
+    expect([next.kind, next["parent"]]).toEqual(["reply", own["id"]]);
   },
 );
 
@@ -1502,10 +1628,9 @@ test(
     await expect(zoom).toHaveText("Fit");
     await zoom.tap();
     await expect(zoom).toHaveText("100%");
-    const beside = async () => {
-      const { x, y, height } = (await image.boundingBox())!;
-      await page.touchscreen.tap(x + 20, y + height + 60);
-    };
+    // One place for every tap, since an image just opened is still growing.
+    const { x, y, height } = (await image.boundingBox())!;
+    const beside = () => page.touchscreen.tap(x + 20, y + height + 60);
     await beside();
     await expect(viewer).toBeHidden();
     await page.locator("#shot").tap();

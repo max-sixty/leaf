@@ -179,6 +179,8 @@ export function nativeFocusTarget(element: Element) {
 // It is `0`, since Firefox starts Tab at the top of the page from a caret in a `-1` stop.
 const { lentReachStop: LENT_STOP } = PAGE_PAINT_ATTRIBUTE;
 const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
+/** Whether `element` takes focus only by the stop Leaf lends it. */
+export const onLentStop = (element: Element) => element.hasAttribute(LENT_STOP);
 /** Lends the stop, and says whether it did. */
 export function claimReachStop(element: Element) {
   if (element.hasAttribute(TAB_INDEX)) return false;

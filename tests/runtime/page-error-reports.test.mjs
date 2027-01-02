@@ -14,7 +14,7 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Cause, Context, Effect, FetchHttpClient, Layer } from "/vendor/effect-ui.js";
+import { Cause, Context, Effect, FetchHttpClient, Layer } from "/vendor/effect.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Errors } from "/runtime/transport/errors.js";

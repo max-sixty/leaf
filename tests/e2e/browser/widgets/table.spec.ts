@@ -112,6 +112,63 @@ test(
   },
 );
 
+// The rows share one Tab stop, so a user left at nothing by a row finds the arrows dead and
+// Done the next Tab, where the Enter meant for a row sends the answers.
+test(
+  "a comment goes back to the row it was made from",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const view = page.locator(".lf-fp-view");
+    const comment = async (close = () => page.keyboard.press("Escape")) => {
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await expect(view).toBeFocused();
+      await close();
+      await expect(view).toBeHidden();
+    };
+
+    await test.step("from an answer clicked, which comments on the page", async () => {
+      await answer(page, "nav", "Keep").locator(".lf-table-mark").click();
+      await stands(page, { nav: ["answered", "Keep"] });
+      await comment();
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("from an answer keyed, in a window with no room for a card", async () => {
+      await resized(page, 600, 800);
+      await page.keyboard.press("1");
+      await stands(page, { tax: ["answered", "Delete"] });
+      await comment();
+      await expect(page.locator("#tax")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#pdf")).toBeFocused();
+    });
+
+    await test.step("by the thread's ✕", async () => {
+      await comment(() => page.locator(".lf-fp-close").click());
+      await expect(page.locator("#pdf")).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("by the ✕ of a thread's card, in a window with room for one", async () => {
+      await resized(page, 1200, 800);
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await page.locator(".lf-margin-preview-close").click();
+      await expect(page.locator("#nav")).toBeFocused();
+    });
+  },
+);
+
 test(
   "Escape goes back to the row once its thread has moved to other words",
   { tag: ["@firefox", "@webkit"] },
@@ -429,6 +486,22 @@ test(
     await done.focus();
     await page.keyboard.press(nextControl(browserName));
     await expect(page.getByRole("link", { name: "Next row left" })).toBeFocused();
+  },
+);
+
+// Firefox loses rows that stack only as it lays out the sheet (browser-support.md), and
+// Playwright can't print from it, so this reads the layout its paper takes.
+test(
+  "Firefox's paper stacks a table that had its columns",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(browserName !== "firefox", "another engine prints what the sheet stacks");
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const row = page.locator("#csv");
+    await expect(row).toHaveCSS("display", "table-row");
+    await page.emulateMedia({ media: "print" });
+    await expect(row).not.toHaveCSS("display", "table-row");
   },
 );
 

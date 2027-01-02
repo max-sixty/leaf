@@ -740,9 +740,9 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   let threadsList: Array<ThreadSummaryEntry> = [];
 
   if (activeLoaded !== null) {
-    const docReading = durable.document!;
-    const parser = docReading.document;
-    const docProjection = docReading.projection;
+    const page = durable.page!;
+    const parser = page.document;
+    const docProjection = page.projection;
     const threadReading = durable.thread;
     title = parser.title;
 
@@ -816,7 +816,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
       answered: answered(record),
     }));
     const allRecords: ReadonlyArray<WorkRecord> = [...allQuestions, ...allTasks];
-    lists = workLists(work.workflows, allRecords, durable.threads, docReading.within);
+    lists = workLists(work.workflows, allRecords, durable.threads, page.within);
 
     const unreadByThread = unreadContent(events, durable.threads, threadReading);
     const rawThreadSummaries = [...durable.threads.entries()].map(

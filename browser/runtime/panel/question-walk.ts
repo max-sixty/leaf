@@ -9,7 +9,9 @@
    each place a question is arrived at. `q` goes to the next seat waiting on the user
    after the one they are at or last let go of; only from a place at no question does it
    take the nearest. What waits is the server's reading, less a thread the page draws
-   resolved before the server has the resolve.
+   resolved before the server has the resolve. While none waits on them, `q` goes through
+   the open questions that are with the agent, as one they commented on is until it
+   replies, since they can still answer those (`openQuestions`).
 
    Each stop is arrived at by its item's owner: a widget's question by the question view,
    a thread by the opening `t` uses, and an action handed back, which has none, by travel.
@@ -17,12 +19,12 @@
    for a mouse's press, and for `q` or a finger on the message that asks, where a card's
    Show lands too, since Reply stands beside it.
 
-   A walk can also keep to one region of the page, as a tally's Next question does
-   (`nextWithin`). Pressed from outside the region, it goes on from the seat the user last
-   went to there, else from what they see of the region.
+   A widget's own Next question steps the walk too, or as much of it as one region of the
+   page holds (`nextQuestion`). Pressed from outside that region, or from the widget
+   itself, it goes on from the seat the user last went to there, else from what they see.
 
    Experimental: change this freely. */
-import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer } from "/vendor/effect.js";
 import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
 import { onLocationChange } from "../dom/focus.js";
 import { createQuestionArrival } from "../features/question-view.js";
@@ -33,7 +35,7 @@ import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { drawnWidget } from "../readings/references.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { readingBlock } from "../readings/reading-place.js";
+import { pageReadingBlock, readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import {
   placeOf,
@@ -73,7 +75,12 @@ import { PanelStore } from "./panel-state.js";
 import { workListTitleWith } from "./work-list-title.js";
 
 type PlacedStop = QuestionStop &
-  Stop & { record: WorkListItem["record"]; waits: boolean; holds: readonly string[] };
+  Stop & {
+    record: WorkListItem["record"];
+    open: boolean;
+    waits: boolean;
+    holds: readonly string[];
+  };
 
 const QUESTION: StopMark = Object.freeze({
   mark: "user",
@@ -108,11 +115,12 @@ const seatsAtom = Atom.make((get): readonly PlacedStop[] => {
     // Resolved here, and the list hasn't heard. What the list holds of a thread whose
     // resolve the log has, such as a reply that failed since, still waits on the user.
     const resolved = thread && thread.resolved && thread.resolved.seq === undefined;
-    const waits = item.record.next_actor === "user" && !resolved;
+    const open = item.record.next_actor !== null && !resolved;
+    const waits = open && item.record.next_actor === "user";
     const before = seats.get(at);
     const holds = [...(before?.holds ?? []), item.id];
     if (before && (!waits || before.waits)) {
-      seats.set(at, { ...before, holds });
+      seats.set(at, { ...before, holds, open: before.open || open });
       continue;
     }
     seats.set(at, {
@@ -120,6 +128,7 @@ const seatsAtom = Atom.make((get): readonly PlacedStop[] => {
       holds,
       record: item.record,
       place,
+      open,
       waits,
       mark: thread && isNews(thread) ? QUESTION_NEWS : QUESTION,
       name: (read) => workListTitleWith(read, item.record),
@@ -255,7 +264,13 @@ export const pageNavigationLayer = Layer.effect(
         }),
     });
     const questions = arriving(QUESTION_WALK);
+    const openQuestions = {
+      ...questions,
+      stops: Atom.make((get) => get(seatsAtom).filter(({ open }) => open)),
+    };
+    // A control's press steps these, and no key goes on with them.
     const within = weakFamily((region: Element) => arriving(walkOver(region)));
+    const pressed = arriving({ ...QUESTION_WALK, keys: [] });
 
     // A question that waits says where it stands in the walk only where the user is then
     // on its own stop: one Questions doesn't hold can stand inside a stop that waits. One
@@ -279,17 +294,20 @@ export const pageNavigationLayer = Layer.effect(
       return arrived;
     }
 
-    /** Steps to the next question waiting on the user inside `region`. */
-    function nextWithin(region: Element) {
-      const inRegion = within(region);
-      const step = (from: WalkOrigin | { stop: string }) =>
-        walks.step(inRegion, 1, from);
+    function nextQuestion(region: Element | null, from: WidgetIdentity) {
+      const walk = region ? within(region) : pressed;
+      const step = (from: WalkOrigin | { stop: string }) => walks.step(walk, 1, from);
       const here = walkOrigin();
       const on = here.kind === "current-location" || here.kind === "enter";
-      if (on && isWithin(here.place, region)) return step(here);
-      if (last && readAtom(inRegion.seats!).some(({ key }) => key === last))
+      const widget = drawnWidget(from);
+      const onWidget = widget && isWithin(here.node, widget);
+      if (on && !onWidget && (!region || isWithin(here.place, region)))
+        return step(here);
+      if (last && readAtom(walk.seats!).some(({ key }) => key === last))
         return step({ stop: last });
-      const reading = readingBlock(readingRegionFor(region) ?? null, region);
+      const reading = region
+        ? readingBlock(readingRegionFor(region) ?? null, region)
+        : pageReadingBlock();
       return step(reading ? { node: reading, place: reading, kind: "view" } : here);
     }
 
@@ -297,8 +315,9 @@ export const pageNavigationLayer = Layer.effect(
       navigateToDatum: travel.navigateToDatum,
       restoreSelection: travel.restoreSelection,
       goTo,
-      nextWithin,
+      nextQuestion,
       questions,
+      openQuestions,
     });
   }),
 );

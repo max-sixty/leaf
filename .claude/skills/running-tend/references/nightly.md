@@ -25,25 +25,35 @@ for each stale section, whether it still holds research or a plan for a design n
 built. Delete what describes shipped or abandoned work, point each citation of it at
 the code or the commit that acted on it, and correct references only in what remains.
 
-## Skill file sizes
+## Guides that have grown
 
-Check the sizes of skill markdown files so daytime PRs never hit hard compaction or
-single-read ceilings without headroom:
+Every agent who works in an area reads its guides whole, and each incident adds a
+clause, until a guide is a list of cases. Rewriting it around the goals those clauses
+share shortens it for all of them. Splitting it helps only the agents who can skip a
+part.
 
-- **Long-session `SKILL.md` files** (`.claude/skills/developing-leaf/SKILL.md`,
-  `.claude/skills/running-tend/SKILL.md`, `skills/leaf/SKILL.md`): keep each at or
-  below **18,000 bytes** (leaving ~2,000 bytes of headroom below Claude Code's
-  20,000-character post-compaction re-attachment limit). When one crosses 18,000 bytes,
-  move occasion-specific procedures into `references/` and open a PR.
-- **Skill reference and instruction files** (`skills/**/*.md`, `.claude/skills/**/*.md`
-  under `references/` or `instructions/`): keep each at or below **25,000 characters**
-  (leaving 5,000 characters of headroom below single-read limits). When one crosses
-  25,000 characters, trim or split it along a cohesive topic boundary, update
-  `SKILL.md` routing and inbound citations, and open a PR. Exception:
-  `.claude/skills/developing-leaf/references/glossary.md` is a single-file alphabetical
-  lookup table consulted by search (already excluded from formatting in
-  `oxfmt.config.ts`); keep it at or below 30,000 characters as one file rather than
-  splitting it.
+So look at what the `AGENTS.md` files, skills, references and packages' `instructions/`
+have gained since each was last rewritten, and weigh it by who reads them: root
+`AGENTS.md` reaches every session. When one has outgrown its last rewrite, rewrite what
+grew, unless another such rewrite still waits for the maintainer, who approves each.
+Most nights none has.
+
+Before dropping a rule, read the commit that added it, since the mistake it answers
+still has to be prevented. Score the old and new text on situations from those commits
+(`.claude/skills/developing-leaf/references/instruction-changes.md`, "Score an
+instruction change"). The pull request gives the words before and after, the scores, and
+the dropped rule likeliest to be missed.
+
+An agent can lose the end of a long file without knowing, so some have a limit, and one
+over it is brought under that night, whatever else waits. Where a rewrite isn't enough
+or has to wait, move out what few readers need, and update routing and citations.
+
+- **`SKILL.md` files that long sessions hold** (`developing-leaf`, `running-tend` and
+  `skills/leaf/SKILL.md`): 18,000 bytes, as Claude Code cuts a skill off at 20,000
+  characters after a compaction.
+- **References and package instructions**: 25,000 characters, as one read can stop at
+  30,000. `.claude/skills/developing-leaf/references/glossary.md`, which agents search,
+  may reach 30,000 and stays one file.
 
 ## Model and harness releases
 

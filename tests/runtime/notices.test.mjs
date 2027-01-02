@@ -15,7 +15,7 @@ import {
   Exit,
   Layer,
   Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { ANNOUNCE } from "/runtime/shared/widget-events.js";

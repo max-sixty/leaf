@@ -101,7 +101,7 @@ test("a source widget releases its fallback face when it renders", async ({
         },
         {
           "lf-source-view.js": widgetFixture("rendered-evidence"),
-          "lf-source-stage.js": widgetFixture("shadow-source-stage"),
+          "lf-source-stage.js": widgetFixture("shadow-staged"),
         },
       ),
     },

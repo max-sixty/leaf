@@ -37,7 +37,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents, objectSchema } from "../lib/effect-helpers.js";
 import { shifted } from "../lib/rect.js";

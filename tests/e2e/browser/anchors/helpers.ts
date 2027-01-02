@@ -194,7 +194,7 @@ export function lateStageFiles(options?: {
     },
     {
       "lf-late-stage.js": widgetFixture(
-        options?.onConnect ? "stage-at-connect" : "late-stage",
+        options?.onConnect ? "authored-shadow-stage" : "late-stage",
       ),
       ...options?.extraWidgets,
     },

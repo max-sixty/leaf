@@ -70,13 +70,14 @@ cases:
       - type: llm-rubric
         metric: words
         value: |
-          The visitor points at the home page's opening sentence, “Explorable plans, reviews
-          and designs, composed by your agent and revised live as you think them through.”,
-          and asks for it to be shorter.
+          The visitor points at the home page's opening paragraph, “An interface for every
+          piece of work. Ask your coding agent for a plan, a review or a design, and it builds
+          a live web page around it. Point at anything, try things out, and the page changes
+          with you.”, and asks for it to be shorter.
 
-          Pass only if `page_diff` replaces that one sentence with a shorter one about the same
-          thing, leaves the rest of the page alone, and the answer says so. A shorter sentence
-          has to leave something out, and what it leaves out is the agent's choice.
+          Pass only if `page_diff` replaces that one paragraph with a shorter one about the
+          same thing, leaves the rest of the page alone, and the answer says so. A shorter
+          paragraph has to leave something out, and what it leaves out is the agent's choice.
 
   chart-color:
     inputs:

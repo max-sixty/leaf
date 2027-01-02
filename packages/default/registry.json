@@ -4,7 +4,7 @@
       "choice": {
         "description": "A pick among options, shaped like a `<select>`'s. `value` is the value of the picked option, the one value every picked option carries where the pick holds several, and the empty string where the pick is empty or its options carry different values. `options` lists each option in order, with the `value` it answers with and the `label` that names it. `disabled` is true while the user can't change the pick.",
         "instructions": {
-          "producer": "Take the invoker command `--choose`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, make the pick that option, or empty it, and record it as the user's change, named by the button's words. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
+          "producer": "Take the invoker command `--set`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, pick it as the user's own press would, or empty a pick that can be empty. Setting what already stands changes nothing. Where that records it, the button's words name the change. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
         },
         "schema": {
           "type": "object",
@@ -26,6 +26,23 @@
           },
           "required": ["value", "options", "disabled"],
           "additionalProperties": false
+        }
+      },
+      "rows": {
+        "description": "The ids of the rows that match a filter, in order. A row with no id isn't listed.",
+        "schema": { "type": "array", "items": { "type": "string" } }
+      },
+      "values": {
+        "description": "What the user has set in a widget, by name: each field of a form, each row's answer in a table, the column of each card on a board. A value is text, a number, true or false, a list where several are picked, and null where none is. It follows each change as the user makes it, sent or not.",
+        "instructions": {
+          "producer": "Take the invoker command `--set`, whose button's `value` is one name and its value as form data (`gym=Cancel`): give that name that value as the user's own change would, and leave the rest. Setting what already stands changes nothing. An empty value clears a name that can hold none. Ignore a name or a value the widget doesn't offer. Where that records this change alone, the button's words name it."
+        },
+        "schema": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean", "null", "array"],
+            "items": { "type": "string" }
+          }
         }
       },
       "file-list": {
@@ -191,6 +208,7 @@
     "example": "<section id=\"recent\">\n  <h2>Recent activity</h2>\n  <lf-activity id=\"page-activity\"></lf-activity>\n</section>"
   },
   "lf-filter": {
+    "outputs": { "rows": { "contract": "rows" } },
     "description": "Search a table, a list or a selectable option group, and narrow it by its fields, with a count of matching rows. A field of numbers draws how its values spread, and the reader drags across the part to keep. Filters stay in the reader’s tab.",
     "attributes": {
       "properties": {
@@ -344,8 +362,11 @@
       }
     },
     "content": "data",
+    "inputs": {
+      "values": { "contract": "values", "reference": "for", "property": "values" }
+    },
     "visual": { "prefixes": ["point:", "axis:", "legend:", "text:"] },
-    "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. The expression runs in the user's browser with their access, so to show a chart from someone else's page or file, write your own from its numbers rather than copying theirs. The chart requires an `ariaLabel` describing it. Leave `width` and `height` out of the options: read `width` to fit the ticks to the room. A height in your CSS, or `data-height` on the element, sets the chart's height (`data-height` in pixels at 16px text, growing with larger text): `height: 100%` fills a row, and an `aspect-ratio` needs `height: auto` beside it. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Names along an axis stand in the order your data first gives them. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. Title the chart in the heading or prose around it rather than with Plot's `title`. The reader sees each point's value by pointing at it or tapping it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point by where it stands, as in `point:line;x=2026-05-11;y=hours`, so it stays while its number changes. A point whose place isn't its own, whose column two marks of one kind measure, or whose axes both measure, is named by its values, as in `point:0;x=3;y=26`, and the comment comes off when one changes. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. Leaf widens the margins to fit the words beside the plot, up to two thirds of the chart, so leave `marginLeft` and the others out, and shorten or wrap a name too long for a phone, as `Plot.axisY({lineWidth: 10})` does. When `page check --render` reports overlapping labels, use fewer category ticks, or choose them by `width`. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
+    "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. The expression runs in the user's browser with their access, so to show a chart from someone else's page or file, write your own from its numbers rather than copying theirs. For a chart that follows what the user sets, such as a month or a growth rate, name in `for` the widget they set it in, such as an `lf-playground`. Then `values` is in scope too, with each setting by its name, and the chart draws again at each change. Look the numbers up, as in `{April: [...], May: [...]}[values.month]`, or work them out, as in `y: (d) => d.n * (1 + values.growth / 100)`, and name the setting in `ariaLabel`. The chart requires an `ariaLabel` describing it. Leave `width` and `height` out of the options: read `width` to fit the ticks to the room. A height in your CSS, or `data-height` on the element, sets the chart's height (`data-height` in pixels at 16px text, growing with larger text): `height: 100%` fills a row, and an `aspect-ratio` needs `height: auto` beside it. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Names along an axis stand in the order your data first gives them. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. Title the chart in the heading or prose around it rather than with Plot's `title`. The reader sees each point's value by pointing at it or tapping it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point by where it stands, as in `point:line;x=2026-05-11;y=hours`, so it stays while its number changes. A point whose place isn't its own, whose column two marks of one kind measure, or whose axes both measure, is named by its values, as in `point:0;x=3;y=26`, and the comment comes off when one changes. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. Leaf widens the margins to fit the words beside the plot, up to two thirds of the chart, so leave `marginLeft` and the others out, and shorten or wrap a name too long for a phone, as `Plot.axisY({lineWidth: 10})` does. When `page check --render` reports overlapping labels, use fewer category ticks, or choose them by `width`. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
     "example": "<lf-chart id=\"review-latency\"><pre>\n{\n  ariaLabel: \"Hours to first review by week: backend fell from 31 to 12, frontend from 18 to 11\",\n  x: {type: \"utc\", ticks: \"monday\", label: null},\n  y: {grid: true, label: \"hours to first review\"},\n  color: {legend: true},\n  marks: [\n    Plot.lineY(\n      [\n        {week: \"2026-05-04\", team: \"backend\", hours: 31},\n        {week: \"2026-05-11\", team: \"backend\", hours: 26},\n        {week: \"2026-05-18\", team: \"backend\", hours: 12},\n        {week: \"2026-05-04\", team: \"frontend\", hours: 18},\n        {week: \"2026-05-11\", team: \"frontend\", hours: 21},\n        {week: \"2026-05-18\", team: \"frontend\", hours: 11},\n      ],\n      {x: \"week\", y: \"hours\", stroke: \"team\", marker: true},\n    ),\n  ],\n}\n</pre></lf-chart>"
   },
   "lf-shot": {
@@ -395,6 +416,7 @@
     "example": "<h3>The option cards</h3>\n<p>The chips now sit above the title, so a scanning eye reads cost before prose.</p>\n<lf-shot id=\"shot-cards\" alt=\"the decision page's option cards\" before=\"/media/0f2c91a4b7de3105.png\" after=\"/media/6b40ac7719ee5d82.png\"></lf-shot>"
   },
   "lf-board": {
+    "outputs": { "values": { "contract": "values" } },
     "description": "Cards grouped into columns for scanning work and status, with movement and reordering available.",
     "content": "members",
     "space": "available",
@@ -456,6 +478,7 @@
     "instructions": "Give the card its name in `label`, which names it wherever Leaf does, such as when the user moves it, and its title and prose as content, the title its first `<strong>`: the card draws none of its label. Keep the card's face to what a scan of the board needs: `.lf-tag` chips for facts such as size, owner or a blocked state, leading the title, then the title and a sentence of where it stands. Put its history and reasoning in a closed `<details>` at the card's foot, or in a section of the page the card links to, so one long story doesn't stretch its column. Keep its id stable across moves. Use `$invalidated` to withdraw the user's moves. `for` makes the card a view of a decision widget's answer: it stands in the column whose `value` that answer names, and moving it changes the answer (read the `lf-board` instructions for the composition). A title written directly in such a card, rather than inside a paragraph, links to the question, unless you put a link of your own in it. Name a widget in the card's own page or message that holds its pick as a `choice`, as an `lf-options` does; `page check`, and the check of a message that holds the card, refuse any other."
   },
   "lf-tabs": {
+    "outputs": { "choice": { "contract": "choice" } },
     "description": "Several views shown one at a time: page navigation, a tabbed box, or a queue beside its open item.",
     "attributes": {
       "properties": {
@@ -476,7 +499,7 @@
     "example": "<lf-tabs id=\"views\">\n  <lf-tab id=\"tab-implementation\" label=\"Implementation\">\n    <p id=\"rollout-plan\">Wire the first site this week.</p>\n  </lf-tab>\n  <lf-tab id=\"tab-vision\" label=\"Vision\">\n    <p id=\"product-vision\">Keep the original outcome and constraints in reach.</p>\n  </lf-tab>\n</lf-tabs>"
   },
   "lf-tally": {
-    "description": "A count of the open questions in one region, such as the decisions left in a queue, split into those waiting on the user and those waiting on the agent, with an optional control that goes to the next one waiting on the user.",
+    "description": "A count of the open questions on the page, or in one region such as a queue, split into those waiting on the user and those waiting on the agent, with an optional control that goes to the next one waiting on the user.",
     "attributes": {
       "properties": {
         "for": { "type": "string" },
@@ -484,14 +507,14 @@
           "type": "boolean"
         }
       },
-      "required": ["id", "for"]
+      "required": ["id"]
     },
     "content": "empty",
     "refers": {
       "for": {}
     },
     "inline": true,
-    "instructions": "Write it empty with a stable id, and set `for` to the region whose questions it counts, such as a side-list `lf-tabs` queue. Place it where the reader looks for the queue's state, such as a workspace header beside its `.lf-tag` chips. Omit `next` in headers by default — the floating panel already offers Next question (`q`) — and add `next` only where a region needs its own inline Next question button (it hides once nothing waits on the user).",
+    "instructions": "Write it empty with a stable id. It counts every question on the page, those asked in threads included; set `for` to count only one region's, such as a side-list `lf-tabs` queue's. Place it where the reader looks for the queue's state, such as a workspace header beside its `.lf-tag` chips. Omit `next` in headers by default — the floating panel already offers Next question (`q`) — and add `next` only where the count needs its own inline Next question button (it hides once nothing waits on the user).",
     "example": "<header>\n  <h1>Release triage</h1>\n  <p><lf-tally id=\"triage-left\" for=\"triage-queue\"></lf-tally></p>\n</header>\n<lf-tabs id=\"triage-queue\" list=\"side\">\n  <lf-tab id=\"triage-retries\" label=\"Retry storm\">\n    <lf-group id=\"retries-ask\">\n      <h3>Ship the retry cap?</h3>\n      <lf-options id=\"retries-choice\">\n        <lf-option id=\"retries-ship\">Ship the retry cap</lf-option>\n        <lf-option id=\"retries-hold\">Canary the retry cap first</lf-option>\n      </lf-options>\n    </lf-group>\n  </lf-tab>\n  <lf-tab id=\"triage-flag\" label=\"Stale flag\">\n    <lf-group id=\"flag-ask\">\n      <h3>Remove the flag?</h3>\n      <lf-options id=\"flag-choice\">\n        <lf-option id=\"flag-remove\">Remove the stale flag</lf-option>\n        <lf-option id=\"flag-keep\">Keep the flag for another release</lf-option>\n      </lf-options>\n    </lf-group>\n  </lf-tab>\n</lf-tabs>"
   },
   "lf-tab": {

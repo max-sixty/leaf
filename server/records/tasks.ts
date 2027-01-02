@@ -7,6 +7,7 @@
 import type { Types } from "effect";
 import { followStarts, startEntry } from "../../browser/runtime/shared/task-starts";
 import { ended, on } from "../../browser/runtime/shared/work-status";
+import { messageWords } from "../source/passages";
 import { quotePath } from "../source/urls";
 import { sessionKey } from "../platform/session-paths";
 import type { EventMap, EventRecord } from "./events";
@@ -105,13 +106,15 @@ const ownTaskReading = (
 export const startedItem = (event: EventRecord): string | undefined =>
   startEntry(event)?.[0];
 
+/** A progress message is written in Markdown, and the status and lists that show its line
+ *  as the work's draw none. */
 const startReading = (
   event: EventRecord,
   [item, text]: readonly [string, string | null],
 ): ServedStart => ({
   id: event.id,
   item,
-  text,
+  text: event.kind === "reply" && event.start ? messageWords(text ?? "") : text,
   seq: event.seq,
   ts: event.ts,
   agent: event.agent ?? null,

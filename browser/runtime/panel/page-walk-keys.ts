@@ -13,7 +13,7 @@ import {
   Effect,
   Equal,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
@@ -118,7 +118,7 @@ export const walkKeysLayer = PressWalkKey.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const walks = yield* Walks;
-    const { questions } = yield* PageNavigation;
+    const { questions, openQuestions } = yield* PageNavigation;
     const threads = yield* ThreadWalk;
     const changes = createChangeWalk((yield* AnchorTravel).arrive);
     const { notice } = yield* Notifications;
@@ -136,7 +136,7 @@ export const walkKeysLayer = PressWalkKey.toLayer(
         ),
       );
     const walkQuestions = (dir: Step) =>
-      walk(questions, dir, () =>
+      walk(registry.get(questions.stops).length ? questions : openQuestions, dir, () =>
         notice(emptyWorkList(registry.get(workListsAtom).phase, "user")),
       );
     const walkChanges = (dir: Step) =>

@@ -132,6 +132,9 @@ export interface HarnessSpec {
   /** Set where nothing the agent does outlasts its turn, so the turn is its last chance to
    *  answer a message, even one it has marked running. */
   readonly endsWithTurn?: true | undefined;
+  /** Set where no hook runs for the user's interrupt and a Stop hook runs at every other
+   *  end of a turn, so a turn still open at the next prompt was cut short. */
+  readonly silentInterrupt?: true | undefined;
   readonly hookContextBytes: number | null;
   readonly inference: InferenceTransport | null;
   readonly sandboxBridge: boolean;
@@ -230,6 +233,11 @@ export interface HarnessRuntime {
     event: string,
     message: string,
   ) => Readonly<Record<string, unknown>>;
+  /** Whether a subagent or fork of the session's has worked on since its turn `ended`. */
+  readonly worksPast?: (
+    sessionId: string,
+    ended: DateTime.Utc,
+  ) => Effect.Effect<boolean>;
   readonly reconcileTurn?: (
     harness: HarnessInstance,
     payload: HookPayload,

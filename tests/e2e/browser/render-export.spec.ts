@@ -1582,11 +1582,16 @@ test("a link and a frame open the files beside the page", async ({
   expect((await download("#importer")).text).not.toContain(DRAWING_ORIGIN);
 });
 
-for (const [ground, property, printed] of [
-  ["#111", "background-color", "rgb(17, 17, 17)"],
-  ["linear-gradient(#111, #222)", "background-image", /gradient/],
+for (const [ground, style, property, printed] of [
+  ["color", "background: #111; color: #eee", "background-color", "rgb(17, 17, 17)"],
+  [
+    "gradient",
+    "background-image: linear-gradient(#111, #222); color: rgb(255 255 255 / 0.87)",
+    "background-image",
+    /gradient/,
+  ],
 ] as const)
-  test(`the copy of a page on ${ground} prints its words dark, its marks in color and its boxes whole`, async ({
+  test(`the copy of a page on a dark ${ground} prints its words dark, its marks in color and its boxes whole`, async ({
     browser,
     isolatedSession: session,
     serve,
@@ -1594,7 +1599,7 @@ for (const [ground, property, printed] of [
     const served = await serve(
       leafPage(
         "Dark",
-        `<style>body { background: ${ground}; color: #eee; }</style>
+        `<style>body { ${style}; }</style>
         <p id="words">Words <i id="chip" style="background:#b33">Late</i></p>
         <div id="down" style="overflow-y:auto;height:30px"><p>First</p><p>Last</p></div>`,
       ),

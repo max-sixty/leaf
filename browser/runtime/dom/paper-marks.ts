@@ -9,7 +9,7 @@
    the marks on them keep their colors. */
 import { TEXT_BOX } from "./control-selectors.js";
 import { userScrollport } from "../shared/scroll-range.js";
-import { groundOf } from "../base/color-scheme.js";
+import { groundBehind, groundOf, groundUnder } from "../base/color-scheme.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 
@@ -49,7 +49,7 @@ export const growing = (opened: Iterable<Element>) => {
 
 /** The grounds whose ink is saved, and the marks whose color is kept. */
 export function grounds() {
-  const { documentElement: root, body } = document;
+  const { body } = document;
   const judged = new Map<string, ReturnType<typeof groundOf>>();
   const ground = (el: Element) => {
     const color = getComputedStyle(el).backgroundColor;
@@ -57,13 +57,8 @@ export function grounds() {
     return judged.get(color);
   };
   const marks = new Map<Element, "saved" | "kept">();
-  // A page that states no color for its ground stands on the browser's or on a picture,
-  // such as a gradient, and its words say how dark either is.
-  const { backgroundImage, color } = getComputedStyle(body);
-  const sheet =
-    ground(body) ??
-    (backgroundImage === "none" ? ground(root) : null) ??
-    (groundOf(color) === "light" ? "dark" : "light");
+  // A page that states no ground stands on the browser's, which its words say the color of.
+  const sheet = groundBehind(body) ?? groundUnder(body);
   marks.set(body, sheet === "dark" ? "saved" : "kept");
   for (const el of body.querySelectorAll("*")) {
     const reads = ground(el);

@@ -13,7 +13,6 @@ import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { TRACE_FILE_ENV } from "../../../server/serving/tracer.ts";
-import distributionPayload from "../../distribution-payload.json" with { type: "json" };
 import { decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
 import type { LeafRunner } from "./fixtures.ts";
 import { armEnvironment, scrubApiKeys } from "./harnesses/environment.ts";
@@ -39,7 +38,29 @@ export {
 
 /** The plugin payload's paths. An eval's arm holds these alone, so that a child agent
  *  can't read its way to the other arm. */
-export const PAYLOAD: ReadonlyArray<string> = distributionPayload;
+export const PAYLOAD: ReadonlyArray<string> = [
+  ".claude/skills/developing-leaf",
+  ".claude/skills/ui-sweep",
+  ".agents/plugins",
+  ".antigravity-plugin",
+  ".claude-plugin",
+  ".codex-plugin",
+  "LICENSE",
+  "bin",
+  "hooks",
+  "hooks.json",
+  "sidecars",
+  "skills",
+  "server",
+  "browser",
+  "packages",
+  "package.json",
+  "leaf-distribution.json",
+  "worker/server",
+  "worker/hosted-agent",
+  "worker/hosted-agent.md",
+  "worker/codex-config.toml",
+];
 
 export interface Arm {
   readonly directory: string;

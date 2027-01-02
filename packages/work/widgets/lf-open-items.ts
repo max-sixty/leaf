@@ -743,6 +743,7 @@ const OpenItems = Html.component({
     ) =>
       h.button
         .attrs(buttonAttributes("inline", "lf-oi-title-link"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-hint", opts?.muted ? "" : undefined)
         .attr("data-lf-oi-focus", opts?.focusKey)
         .attr("disabled", readonly ? "" : undefined)

@@ -105,7 +105,7 @@ class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
-    const { commands, keepsWriter } = yield* ThreadActions;
+    const { threadActions, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
@@ -126,7 +126,7 @@ const sendLayer = SendReply.toLayer(
         const sent = sendMessage(
           ctx,
           () => activeDraftRecord(ctx)?.text === raw,
-          (attempt) => commands.reply.actions.reply(thread, raw, { attempt }),
+          (attempt) => threadActions.reply(thread, raw, { attempt }),
           back,
         );
         if (!sent) {

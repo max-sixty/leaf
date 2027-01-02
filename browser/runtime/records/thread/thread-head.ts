@@ -5,7 +5,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
 import { PRESS } from "../../lib/keys.js";
 import {
@@ -65,7 +65,7 @@ export const Resolution = Html.component({
     const { reopen, label } = h.props;
     const command = reopen ? "thread.resolution.reopen" : "thread.resolution.resolve";
     const keys = h.reads.bindings[command] ?? [];
-    return actionPress(
+    return buttonView(
       h,
       "symbol",
       reopen ? "lf-reopen" : "lf-resolve",
@@ -99,7 +99,7 @@ export const nextUnreadView = <M>(
 ) =>
   left === null
     ? null
-    : actionPress(h, "inline", "lf-next-unread", undefined, { key }, (press) =>
+    : buttonView(h, "inline", "lf-next-unread", undefined, { key }, (press) =>
         press
           .attr("disabled", left ? undefined : "")
           .attr("data-lf-unoffered", left ? undefined : "")
@@ -119,7 +119,7 @@ export const threadNavView = <M>(
         .key("nav")
         .class("lf-margin-preview-nav")
         .children(
-          actionPress(
+          buttonView(
             h,
             "symbol",
             "lf-margin-preview-step",
@@ -135,7 +135,7 @@ export const threadNavView = <M>(
             .key("position")
             .class("lf-margin-preview-position")
             .children(`${place.index + 1}/${place.count}`),
-          actionPress(
+          buttonView(
             h,
             "symbol",
             "lf-margin-preview-step",

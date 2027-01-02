@@ -287,6 +287,10 @@ const SuggestionMountArgs = Schema.Struct({
 });
 type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 
+// The ids of the suggestions this document has shown undecided, whose decision therefore
+// came while it was open. It outlives the element, which a fault in drawing replaces.
+const seenOpen = new Set<string>();
+
 const SuggestionMount = Mount.makeStream(
   "SuggestionMount",
   { args: SuggestionMountArgs.fields },
@@ -300,10 +304,9 @@ const SuggestionMount = Mount.makeStream(
         let folding: Animation | null = null;
         let margin: ReturnType<typeof registerContribution> | null = null;
         let pendingFocus = false;
-        // Whether the decision came while this document was open.
-        let decidedHere = false;
         let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
+        if (!initial.outcome) seenOpen.add(initial.id);
         const oldSlot = () => host.querySelector(":scope > lf-old");
         const newSlot = () => host.querySelector(":scope > lf-new");
 
@@ -314,7 +317,7 @@ const SuggestionMount = Mount.makeStream(
           changeSubject(current.children, current.id, readAtom, cap);
 
         const offered = () =>
-          current.outcome && !decidedHere && !current.keys.undo?.length
+          current.outcome && !seenOpen.has(current.id) && !current.keys.undo?.length
             ? []
             : offeredFor(current.outcome, current.undoable);
 
@@ -485,8 +488,8 @@ const SuggestionMount = Mount.makeStream(
               next.asked && next.asked.count !== current.asked?.count
                 ? next.asked.answer
                 : null;
-            if (next.outcome && !current.outcome) decidedHere = true;
             current = next;
+            if (!next.outcome) seenOpen.add(next.id);
             ensureOffer();
             const outcome = next.outcome;
             const changing = outcome !== presentedOutcome;

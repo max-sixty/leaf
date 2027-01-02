@@ -180,10 +180,11 @@ export const AdvertisesKeys = UiAtom.share(
   Atom.make((get) => advertisesKeys(get)),
   { name: "AdvertisesKeys" },
 );
-/** Whether the user points with a finger. */
-export const UnderFinger = UiAtom.share(
-  Atom.make((get) => underFinger(get)),
-  { name: "UnderFinger" },
+/** Whether a field names what it takes by its word alone, as to a finger or with quick
+ *  keyboard shortcuts off, since no letter enters it. */
+export const NamesByWord = UiAtom.share(
+  Atom.make((get) => underFinger(get) || !get(quickShortcutsAtom)),
+  { name: "NamesByWord" },
 );
 
 /** The keys a scope's elements show. `scope` names the scope on the element its commands

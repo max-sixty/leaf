@@ -1353,15 +1353,17 @@ test("quick shortcuts turned off stay off, leave every command runnable, and com
     await expect(page.locator("#map-street")).not.toHaveAttribute("selected", "");
   });
 
-  await test.step("a button stands without the key it showed", async () => {
-    await focusInPage.call("releaseFocus", page);
+  await test.step("the field keeps its button and its word, without their keys", async () => {
     const next = page.locator(".lf-floating-panel .lf-compose-press");
-    await expect(next).toHaveText("Next question");
     await note.focus();
-    await expect(next).toHaveCount(0);
-    await focusInPage.call("releaseFocus", page);
+    await expect(next).toHaveText("Next question");
     await next.click();
     await expect(page.locator("#map-ask")).toBeFocused();
+    await pick.click();
+    await focusInPage.call("releaseFocus", page);
+    await expect(panelField(page)).toHaveAttribute("placeholder", /Comment…$/);
+    await pick.click();
+    await expect(page.locator("#map-street")).not.toHaveAttribute("selected", "");
   });
 
   await test.step("the reference still runs commands, and Select mode walks by Tab", async () => {

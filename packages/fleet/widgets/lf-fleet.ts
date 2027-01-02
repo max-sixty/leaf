@@ -62,34 +62,35 @@
  * Fleet's agent is doing, with a page holding the user's words, and the request's row
  * stands until that page's row takes its place (`fleetRequests`). End session, beside Park
  * in a session's `···`, saying how many pages it takes where the session holds several,
- * and the × on a finished session's row record the `end` action naming one of the
- * session's pages, which gives Fleet's agent a task (`instructions/author.md`): it ends
- * that session in its harness, or asks the user first where ending it would lose work.
- * Close page, in the `···` of each page beneath its session's row, records the `close` action naming that page: Fleet's agent asks the
- * session holding it to close it. No confirmation precedes either press, since the
- * agent's check stands between it and the end, ⌘Z takes the request back, and each
- * harness keeps an ended session's conversation.
+ * and the × on a finished session's row record the `end` action naming the session. That
+ * verb `runs` `scripts/end.ts`, which ends the session in its harness at once, and the row
+ * left in its place offers Reopen, which records `end` again with `reopen`. No confirmation precedes the press, since the row says first what work isn't
+ * committed, pushed or merged, ending deletes none of it, and each harness keeps an ended
+ * session's conversation. Close page, in the `···` of each page beneath its session's row,
+ * records the `close` action naming that page: Fleet's agent asks the session holding it
+ * to close it.
  *
  * Sessions without a page, a band folded at the foot of the sidebar, lists the
  * machine's running agent sessions that hold no page Fleet lists, from the
  * `fleet-sessions` data that `scripts/sessions.ts` keeps from each harness's own list
- * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
+ * (`sessionsWithoutPage`), each as a session's row with nothing beneath, and before them
+ * those Fleet ended, each with its Reopen, which its head then names too. Ask for a
  * page, which stands on the row where other rows show their `···`, records the `ask`
- * action naming the session, which asks for the agent's attention as End session does:
+ * action naming the session, which asks for the agent's attention as Close page does:
  * Fleet's agent messages that session to open a page.
  *
  * Each of these shows in the rail (`model.ts`, "What the user asks"). A press on a
- * listed page or session shows its result there at once, "End requested", "Close
+ * listed page or session shows its result there at once, "Ending", "Close
  * requested" or "Page requested" on its row, and moves neither the list nor its filter,
  * since the user may be working down it. The agent's answer shows there too, and the
  * row's `···` opens it, or a press on the row where its session has no page. One that
  * needs the user has a row of its own instead. A launch has no such place, so its row
  * draws at once, and the list clears its filter and scrolls to it (`revealed`) as Send
  * closes the dialog; a refusal opens the dialog again on the words. The `answers` input
- * (`fleet-answers` data) says how each request was answered, a launch by the script that
- * starts it and any other by Fleet's agent (`scripts/answer.ts`), and a row whose answer
- * names a thread opens that thread. The verb's state keeps each request apart, by the id
- * it carries.
+ * (`fleet-answers` data) says how each request was answered, a launch or an end by the
+ * script that carries it out and any other by Fleet's agent (`scripts/answer.ts`), and a
+ * row whose answer names a thread opens that thread. The verb's state keeps each request
+ * apart, by the id it carries.
  *
  * A page the user picks opens with focus in it: a press on its row, on its session's
  * row, or on a question or thread its `···` menu lists, or Enter in the filter, which
@@ -174,7 +175,9 @@ import {
   type FleetPage,
   type FleetRequest,
   fleetRequests,
-  finishedAs,
+  leftAs,
+  atStake,
+  isGone,
   launchedSessions,
   isHeld,
   isParked,
@@ -280,7 +283,8 @@ const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
   goal: Schema.NullOr(Schema.String),
-  finished: Schema.NullOr(Schema.Struct({ turn: Schema.NullOr(Schema.String) })),
+  finished: Schema.Boolean,
+  turn: Schema.NullOr(Schema.String),
   waiting: WaitingSchema,
 });
 const GoalSchema = Schema.Struct({
@@ -292,8 +296,16 @@ const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 // A request of Fleet's agent about one page or session, made from a press.
 const RequestSpec = Schema.Union([
   Schema.Struct({
-    verb: Schema.Literals(["end", "close"]),
+    verb: Schema.Literal("close"),
     detail: Schema.Struct({ page_key: Schema.String, title: Schema.String }),
+  }),
+  Schema.Struct({
+    verb: Schema.Literal("end"),
+    detail: Schema.Struct({
+      session: Schema.String,
+      title: Schema.String,
+      reopen: Schema.optionalKey(Schema.Literal(true)),
+    }),
   }),
   Schema.Struct({
     verb: Schema.Literal("ask"),
@@ -448,6 +460,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   PopoverToggled: { key: Schema.String, open: Schema.Boolean },
   TogglePark: { key: Schema.String },
   EndSession: { key: Schema.String },
+  Reopen: { session: Schema.String, title: Schema.String },
   ClosePage: { pageKey: Schema.String },
   AskForPage: { harness: Harness, session: Schema.String, name: Schema.String },
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
@@ -974,7 +987,7 @@ type RowLines = {
   readonly counters?: readonly PriorityCounter[];
   readonly subtitle: RowSubtitle | null;
   readonly ts: string | null;
-  readonly changes?: FleetSession["changes"];
+  readonly changes?: FleetSession["changes"] | undefined;
 };
 
 /** A row's parts: its mark, title, and unread dot and counts, over its subtitle and what its
@@ -994,7 +1007,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
     changes = [],
   } = row;
   const age = liveAge(h, ts);
-  const open = changes.filter(({ landed }) => !landed);
+  const open = changes.filter(({ state }) => state !== "landed");
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
   const words =
@@ -1006,7 +1019,13 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
         subtitle.voice === "interface" ? undefined : subtitle.voice,
       )
       .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
-      .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
+      .children(
+        subtitle.stake
+          ? h.span.attr("data-lf-tone", "warn").children(subtitle.stake, " · ")
+          : null,
+        subtitle.text,
+        subtitle.dated && age ? [" ", age] : null,
+      );
   return [
     // A session without a page has no standing to mark, and keeps the mark's room.
     beneath
@@ -1036,10 +1055,10 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
   ];
 }
 
-/** What a row says of a request: Leaf's `words` until the agent answers, and then the
- *  agent's. */
-const requestLine = ({ line, failed }: FleetRequest, words: string): RowSubtitle => ({
-  text: line ?? words,
+/** What a row says of a request: Leaf's `words` until it is answered, and then the
+ *  answer's. */
+const requestLine = ({ line, failed, words, ended }: FleetRequest): RowSubtitle => ({
+  text: ended ? "Ended" : (line ?? words),
   voice: line === null ? "leaf" : "agent",
   tone: failed ? "danger" : "default",
   dated: false,
@@ -1084,7 +1103,7 @@ function menuHead(
  *  directory where HEAD is detached. */
 function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
   const listed = changes.filter(
-    ({ added, removed, landed }) => landed || added > 0 || removed > 0,
+    ({ added, removed, state }) => state === "landed" || added > 0 || removed > 0,
   );
   if (listed.length === 0) return null;
   const several = new Set(listed.map(({ repository }) => repository)).size > 1;
@@ -1094,7 +1113,7 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
     .attr("role", "list")
     .attr("aria-label", "Changes")
     .children(
-      listed.map(({ path, repository, branch, added, removed, landed }) => {
+      listed.map(({ path, repository, branch, added, removed, state }) => {
         const own = branch ?? path?.split("/").at(-1) ?? "";
         const name = several ? `${repository} · ${own}` : own;
         return h.div
@@ -1105,7 +1124,7 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
               .class("lf-fleet-pop-change-name")
               .onMount(TitleWhereCut({}))
               .children(name),
-            landed
+            state === "landed"
               ? h.span.class("lf-fleet-landed").children("landed")
               : lineCounts(h, added, removed),
           );
@@ -1248,16 +1267,32 @@ const rowPress = (
     .on("click", message)
     .children(lines);
 
-/** The × that asks to end a finished session from its row, and waits while that request,
- *  `ending`, does. */
+/** The press that brings back `session`. */
+const reopenPress = (
+  h: Html.H<FleetMessage>,
+  session: string,
+  title: string,
+  disabled: boolean,
+) =>
+  h.button
+    .attrs(buttonAttributes("word", "lf-fleet-reopen-btn"))
+    .attr("aria-label", `Reopen ${title}`)
+    .attr("disabled", disabled ? "" : undefined)
+    .on("click", FleetMessage.Reopen({ session, title }))
+    .children("Reopen");
+
+/** The × that ends a finished session from its row, or the Reopen of one that has gone,
+ *  which waits while the last press of either, `ending`, does. */
 function endPress(
   h: Html.H<FleetMessage>,
-  { key, title }: RailEntry,
+  entry: RailEntry,
   { finished, readonly }: EntryOptions,
   ending: FleetRequest | undefined,
 ) {
+  const { key, title } = entry;
+  const pending = ending?.line === null && !ending.ended;
+  if (isGone(entry)) return reopenPress(h, key, title, readonly || pending);
   if (!finished) return null;
-  const pending = ending?.line === null;
   return actionPress(
     h,
     "symbol",
@@ -1383,17 +1418,18 @@ function drawRow(
     );
 }
 
-/** The user's request to end the entry's session, while its row speaks for it. */
+/** The user's request to end the entry's session, while its row speaks for it. One that
+ *  ended it says nothing of a session that has since come back. */
 const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
   requests.find(
-    ({ verb, about }) =>
-      verb === "end" && entry.pages.some((page) => page.page_key === about),
+    ({ verb, about, ended }) =>
+      verb === "end" && about === entry.key && !(ended && entry.session !== null),
   );
 
 /** What the session holding the entry has changed, as the machine's list says of the id
  *  its pages' listings name, since they name no harness. */
 const changesOf = (entry: RailEntry, running: readonly FleetSession[]) =>
-  running.find(({ session }) => session === entry.session)?.changes ?? [];
+  running.find(({ session }) => session === entry.session)?.changes;
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row, which says
@@ -1412,9 +1448,9 @@ function renderPageRow(
     ({ verb, about }) => verb === "close" && about === page.page_key,
   );
   const request = ending ?? closing;
-  const asked =
-    request && requestLine(request, ending ? "End requested" : "Close requested");
+  const asked = request && requestLine(request);
   const { standing } = entry?.entry ?? page;
+  const changes = entry ? changesOf(entry.entry, options.running) : undefined;
   return drawRow(
     h,
     page.page_key,
@@ -1426,9 +1462,20 @@ function renderPageRow(
         counters: priorityCounters([page], entry?.entry ?? null),
         subtitle:
           asked ??
-          (entry ? rowSubtitle(entry.entry, group, entry.options.reason) : null),
-        ts: request?.asked ?? entry?.entry.standing.ts ?? null,
-        changes: entry ? changesOf(entry.entry, options.running) : [],
+          (entry
+            ? rowSubtitle(
+                entry.entry,
+                group,
+                entry.options.reason,
+                atStake(entry.entry, changes),
+              )
+            : null),
+        // One that has gone has its Reopen there.
+        ts:
+          entry && isGone(entry.entry)
+            ? null
+            : (request?.asked ?? entry?.entry.standing.ts ?? null),
+        changes,
       },
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
@@ -1472,6 +1519,7 @@ function renderSession(
 ) {
   const { standing, pages } = entry;
   const ending = endingOf(entry, options.requests);
+  const changes = changesOf(entry, options.running);
   return [
     drawRow(
       h,
@@ -1482,10 +1530,15 @@ function renderSession(
           title: entry.title,
           counters: priorityCounters([], entry),
           subtitle: ending
-            ? requestLine(ending, "End requested")
-            : rowSubtitle(entry, options.group, options.reason),
-          ts: ending?.asked ?? standing.ts,
-          changes: changesOf(entry, options.running),
+            ? requestLine(ending)
+            : rowSubtitle(
+                entry,
+                options.group,
+                options.reason,
+                atStake(entry, changes),
+              ),
+          ts: isGone(entry) ? null : (ending?.asked ?? standing.ts),
+          changes,
         },
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
@@ -1522,7 +1575,7 @@ function renderUnpaged(
   const thread = asking?.thread;
   const place = sessionPlace(session);
   const subtitle: RowSubtitle = asking
-    ? requestLine(asking, "Page requested")
+    ? requestLine(asking)
     : { text: place, voice: "interface", tone: "default", dated: false };
   const tip = {
     side: "inline-end",
@@ -1599,6 +1652,7 @@ function renderRequest(
 ) {
   const { revealed, readonly } = options;
   const { id, title, asked, line, failed, thread, session, userTurn, unread } = request;
+  const { about, ended } = request;
   const shell = h.div
     .key(id)
     .class("lf-fleet-row-shell lf-fleet-request")
@@ -1609,18 +1663,20 @@ function renderRequest(
       ? "failed"
       : userTurn
         ? "waiting_me"
-        : line === null || session !== null
+        : (line === null && !ended) || session !== null
           ? "asked"
           : "idle",
     title,
     unread: { count: unread ? 1 : 0, userTurn },
     counters: userTurn ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
-    subtitle: requestLine(request, "Starting"),
-    ts: asked,
+    subtitle: requestLine(request),
+    ts: about && thread === null ? null : asked,
   });
   if (thread === null) {
     return shell.children(
       h.div.class("lf-fleet-row lf-row-plain").attr("title", title).children(lines),
+      // One about a session whose row has gone.
+      about && reopenPress(h, about, title, readonly || (line === null && !ended)),
     );
   }
   return shell.children(
@@ -2030,8 +2086,6 @@ export const Fleet = Html.component({
       const { fields, record, focus } = parking($, entry);
       return $.evolve(fields).run(record, ...focus);
     },
-    // End session names one of the session's pages, by which Fleet's agent finds the
-    // session (`scripts/end.ts`).
     EndSession: ($, { key }) => {
       const entry = railOf($).entries.find((each) => each.key === key);
       if (!entry) return $.model;
@@ -2039,14 +2093,22 @@ export const Fleet = Html.component({
       return $.run(
         DateRequest.make({
           subject: key,
-          spec: { verb: "end", detail: { page_key: pages[0].page_key, title } },
+          spec: { verb: "end", detail: { session: key, title } },
           says:
             pages.length > 1
-              ? `Asked to end ${title} and its ${pages.length} pages`
-              : `Asked to end ${title}`,
+              ? `Ended ${title} and its ${pages.length} pages`
+              : `Ended ${title}`,
         }),
       );
     },
+    Reopen: ($, { session, title }) =>
+      $.run(
+        DateRequest.make({
+          subject: session,
+          spec: { verb: "end", detail: { session, title, reopen: true } },
+          says: `Reopened ${title}`,
+        }),
+      ),
     ClosePage: ($, { pageKey }) => {
       const page = ($.reads.pages ?? NO_PAGES).find(
         (each) => each.page_key === pageKey,
@@ -2081,11 +2143,17 @@ export const Fleet = Html.component({
               detail: { request, asked, ...spec.detail },
               summary: says,
             })
-          : RecordAction.make({
-              verb: spec.verb,
-              detail: { request, asked, ...spec.detail },
-              summary: says,
-            }),
+          : spec.verb === "end"
+            ? RecordAction.make({
+                verb: spec.verb,
+                detail: { request, asked, ...spec.detail },
+                summary: says,
+              })
+            : RecordAction.make({
+                verb: spec.verb,
+                detail: { request, asked, ...spec.detail },
+                summary: says,
+              }),
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
@@ -2445,7 +2513,6 @@ export const Fleet = Html.component({
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
         const band = order[entry.key]?.band ?? entry.band;
-        const outcome = entryParked ? null : finishedAs(entry, latest);
         const options = {
           ...rowOptions,
           held:
@@ -2455,10 +2522,9 @@ export const Fleet = Html.component({
             isHeld(entry, order),
           parked: entryParked,
           showInlineUnpark: section.showInlineUnpark,
-          finished: outcome !== null,
+          finished: !entryParked && entry.session !== null && entry.band === "finished",
           reason:
-            outcome ??
-            (group !== "repo" &&
+            group !== "repo" &&
             !entryParked &&
             (band === "new" || band === "needs_attention" || band === "unread")
               ? (agentReason(
@@ -2466,7 +2532,9 @@ export const Fleet = Html.component({
                   ranks,
                   heldFor(model)?.waiting[entry.key] ?? entry.waiting,
                 ) ?? waitingTitle(entry.pages))
-              : null),
+              : entryParked
+                ? null
+                : leftAs(entry, latest),
         };
         return entry.pages.length > 1
           ? renderSession(h, entry, options)

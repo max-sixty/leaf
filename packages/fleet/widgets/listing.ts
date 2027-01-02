@@ -20,6 +20,7 @@ interface LivePageListing {
       readonly kind: "working" | "background" | "awaiting_user";
       readonly since: string | null;
     } | null;
+    readonly rest?: { readonly since: string; readonly command: boolean } | null;
   };
   readonly questions: readonly { readonly id: string }[];
   readonly unread_threads: readonly { readonly last_unread: string }[];
@@ -88,16 +89,13 @@ export function sessionWaiting(pages: readonly LivePageListing[]): Waiting {
   };
 }
 
-/** What the agent says of a session that has done all the user asked: the turn the session
- *  had last taken when the agent read it. */
-export type Finished = Readonly<{ turn: string | null }>;
-
-/** Whether `finished`, the agent's word on the session holding `pages`, still stands. A
- *  turn taken since may have left something open that the agent hasn't seen. */
-export const stillFinished = (
-  finished: Finished | null | undefined,
+/** Whether what the agent said of the session holding `pages` still stands: `turn` is the
+ *  one the session had last taken then, and another may have done or left open something
+ *  the agent hasn't seen. */
+export const stillSaid = (
+  said: Readonly<{ turn: string | null }>,
   pages: readonly LivePageListing[],
-): boolean => finished != null && pages.every(({ turn }) => turn === finished.turn);
+): boolean => pages.every(({ turn }) => turn === said.turn);
 
 /** What the session holding `pages` is doing now, on whichever of them, or null where its
  *  harness shows nothing. Each page's server publishes it for itself, so for a moment the

@@ -271,6 +271,18 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* startItem(p1, c1.id, "Cutting the lede", "s1", "Claude");
   assert.strictEqual((yield* actOf(p1)).counts.running, 1);
 
+  // What the agent said it has in hand stands beside what its harness shows: a command it
+  // left running, or nothing.
+  for (const [status, command] of [
+    ["shell", true],
+    ["idle", false],
+  ] as const) {
+    yield* setReg("s1", status);
+    const at = yield* actOf(p1);
+    expectFields(at, { state: "running", step: null });
+    assert.strictEqual(at.rest?.command, command);
+  }
+
   yield* setReg("s1", "waiting");
   expectFields((yield* actOf(p1)).answers[0]!, {
     state: "running",

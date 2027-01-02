@@ -317,7 +317,7 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
     branch,
     added: 0,
     removed: 0,
-    landed: false,
+    state: "pushed",
     ...extra,
   });
   const long = "launch/uncut-film-at-every-size-the-page-can-take";
@@ -332,12 +332,12 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
             removed: 283,
           }),
           change("launch/untouched", { path: `${home}/leaf` }),
-          change(long, { added: 12, removed: 3, landed: true }),
+          change(long, { added: 12, removed: 3, state: "landed" }),
           change(null, { path: `${home}/leaf.trial`, added: 5 }),
         ],
       }),
       running("solo", "Survey", {
-        changes: [change("survey", { added: 3, removed: 1, landed: true })],
+        changes: [change("survey", { added: 3, removed: 1, state: "landed" })],
       }),
     ],
   };
@@ -674,8 +674,8 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     s.send({ _tag: "EndSession", key: "prose" });
     resolveDateRequest(s, {
       subject: "prose",
-      spec: { verb: "end", detail: { page_key: baffles, title: "Campaign: prose" } },
-      says: "Asked to end Campaign: prose and its 2 pages",
+      spec: { verb: "end", detail: { session: "prose", title: "Campaign: prose" } },
+      says: "Ended Campaign: prose and its 2 pages",
     });
     s.expectExact(
       RecordAction.make({
@@ -683,10 +683,10 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
         detail: {
           request: `prose@${NOW}`,
           asked: NOW,
-          page_key: baffles,
+          session: "prose",
           title: "Campaign: prose",
         },
-        summary: "Asked to end Campaign: prose and its 2 pages",
+        summary: "Ended Campaign: prose and its 2 pages",
       }),
     ).resolve(RecordAction, Component.noop);
 
@@ -732,12 +732,12 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     s.click(endBtn);
     resolveDateRequest(s, {
       subject: "prose",
-      spec: { verb: "end", detail: { page_key: poles, title: "Mount the poles" } },
-      says: "Asked to end Mount the poles",
+      spec: { verb: "end", detail: { session: "prose", title: "Mount the poles" } },
+      says: "Ended Mount the poles",
     });
     s.resolve(RecordAction, Component.noop);
 
-    // Once end is recorded, row shows "End requested" and keeps it after leaving sidebar.
+    // Once end is recorded, row shows "Ending" and keeps it after leaving sidebar.
     s.props(
       fleetProps({
         state: {
@@ -746,18 +746,18 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
             [`prose@${NOW}`]: {
               request: `prose@${NOW}`,
               asked: NOW,
-              page_key: poles,
+              session: "prose",
               title: "Mount the poles",
             },
           }),
         },
       }),
     );
-    s.expect(rowBtn("Mount the poles")).toHaveText(/End requested/);
+    s.expect(rowBtn("Mount the poles")).toHaveText(/Ending/);
   });
 });
 
-test("the × on a finished session's row asks to end it, as End session does", () => {
+test("the × on a finished session's row ends it, as End session does", () => {
   const baffles = "b".repeat(32);
   const key = `session-${baffles}`;
   const title = "Fit the baffles";
@@ -768,14 +768,15 @@ test("the × on a finished session's row asks to end it, as End session does", (
         session: key,
         title,
         why: "all 14 fitted",
-        finished: { turn: null },
+        finished: true,
+        turn: null,
         waiting: { questions: [], unread: [] },
       },
     ],
   };
   const pages = fleetPages(rawPage(baffles, title, { state: "idle" }));
-  const detail = { page_key: baffles, title };
-  const says = `Asked to end ${title}`;
+  const detail = { session: key, title };
+  const says = `Ended ${title}`;
   const ending = { request: `${key}@${NOW}`, asked: NOW, ...detail };
   const cross = Locator.className("lf-fleet-end-btn");
   sceneTest(Fleet, fleetProps({ order }), (s) => {
@@ -789,7 +790,7 @@ test("the × on a finished session's row asks to end it, as End session does", (
 
     const state = { end: unitMap({ [ending.request]: ending }) };
     s.props(fleetProps({ order, state }));
-    s.expect(rowBtn(title)).toHaveText(/End requested/);
+    s.expect(rowBtn(title)).toHaveText(/Ending/);
     s.expect(cross).toHaveAttribute("aria-disabled", "true");
     s.expect(popAct(title, "End session")).toHaveAttribute("aria-disabled", "true");
   });
@@ -802,7 +803,8 @@ test("an ended session's row holds its place until the reader leaves the sidebar
     session: `session-${key}`,
     title,
     why: "merged",
-    finished: { turn: null },
+    finished: true,
+    turn: null,
     waiting: { questions: [], unread: [] },
   });
   const order = {
@@ -837,9 +839,47 @@ test("an ended session's row holds its place until the reader leaves the sidebar
       assert.match(rows()[1], /Mount the poles.*merged/);
       assert.equal(crosses(), 1);
     }
+    // It can be brought back from there, and from the foot once the reader has left. The
+    // foot doesn't also offer to ask it for a page while the machine's list is behind.
+    const session = `session-${first}`;
+    const reopens = () => {
+      s.click(Locator.className("lf-fleet-reopen-btn"));
+      resolveDateRequest(s, {
+        subject: session,
+        spec: {
+          verb: "end",
+          detail: { session, title: "Fit the baffles", reopen: true },
+        },
+        says: "Reopened Fit the baffles",
+      });
+      s.resolve(RecordAction, Component.noop);
+    };
+    reopens();
+    const ended = { request: "e", asked: NOW, session, title: "Fit the baffles" };
+    const sessions = [
+      { harness: "codex", session, name: "Fit the baffles", cwd: null, changes: [] },
+    ];
+    s.props(
+      fleetProps({
+        order,
+        state: { end: unitMap({ e: ended }) },
+        answers: { answers: { e: { failed: false } } },
+        sessions: { agent: null, sessions },
+      }),
+    );
+    // Where Reopen stands, no row shows when it was asked.
+    assert.match(rows()[0], /Ended$/);
+    const agesBy = (title) =>
+      s.expect(Locator.inside(rowBtn(title), Locator.tag("lf-age")));
+    agesBy("Mount the poles").toHaveCount(1);
+    agesBy("Fit the baffles").toHaveCount(0);
     s.fire(rail, "pointerleave", { pointerType: "mouse" });
     assert.equal(rows().length, 1);
     assert.match(rows()[0], /Mount the poles/);
+    s.shared(FleetKept, { ...defaultFleetKept, sessionsOpen: true });
+    assert.equal(rows().length, 2);
+    assert.match(rows()[1], /Fit the baffles.*Ended/);
+    reopens();
   });
 });
 
@@ -960,7 +1000,7 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
             "end-1": {
               request: "end-1",
               asked: NOW,
-              page_key: survey,
+              session: "s2",
               title: "Mount the poles",
             },
           }),

@@ -50,7 +50,7 @@ export function resolved(anchor: Anchor): {
   return {
     passage: target.kind === "passage",
     status: target.status,
-    exact: target.exact,
+    exact: target.status === "exact",
     element: element?.id ?? null,
     item: element?.getAttribute("data-lf-item") ?? null,
     words: element?.textContent.trim() ?? null,

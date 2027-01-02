@@ -214,7 +214,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     unmarked:
       Boolean(status) ||
       standsIn(thread.anchor, placement) ||
-      Boolean(words && !placement?.exact),
+      Boolean(words && placement?.status !== "exact"),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual item). Only a
     // resolved passage of those words can supply the quote's complete reading, which

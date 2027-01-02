@@ -24,7 +24,7 @@ export function holdsRun(name: string, run: string): boolean {
  *  exactly on lies in, or null where it stands on no passage exactly. */
 export function passageLines(anchor: Anchor): (string | null)[] | null {
   const target = resolveAnchor(anchor);
-  if (!target?.exact || target.kind !== "passage") return null;
+  if (target?.status !== "exact" || target.kind !== "passage") return null;
   return target.segments.map(
     ({ node }) =>
       node.parentElement?.closest<HTMLElement>(".lf-code-line")?.dataset.lfLine ?? null,

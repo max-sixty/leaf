@@ -26,5 +26,11 @@ export function anchorReading(
   const thread = readThreads(readAtom).threads.find((one) => one.id === id);
   if (!thread?.anchor) throw new Error(`the page holds no thread ${id} on an anchor`);
   const target = resolveAnchor(thread.anchor);
-  return target && { kind: target.kind, exact: target.exact, status: target.status };
+  return (
+    target && {
+      kind: target.kind,
+      exact: target.status === "exact",
+      status: target.status,
+    }
+  );
 }

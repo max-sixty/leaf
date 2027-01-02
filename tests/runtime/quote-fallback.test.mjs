@@ -30,7 +30,6 @@ test("words their section no longer shows stand on the section", () => {
   const placed = resolveAnchor({ element: "s", quote: "The retry budget" });
   assert.equal(placed?.kind, "element");
   assert.equal(placed.element, section);
-  assert.equal(placed.exact, false);
   assert.equal(placed.status, "fallback");
   assert.equal(resolveAnchor({ element: null, quote: "The retry budget" }), null);
   assert.equal(resolveAnchor({ element: "gone", quote: "The retry budget" }), null);
@@ -46,7 +45,7 @@ test("words a section shows once stand on them, whatever the anchor left out", (
   page('<p id="s">The cutoff moved.</p>', "quote-fallback-once");
   const placed = resolveAnchor({ element: "s", quote: "cutoff" });
   assert.equal(placed?.kind, "passage");
-  assert.equal(placed.exact, true);
+  assert.equal(placed.status, "exact");
 });
 
 test("an agent's quote of words its section shows twice names neither copy", () => {

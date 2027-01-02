@@ -360,7 +360,7 @@ test("a part's thread is at its picture where focus there stands on the part", (
   const inventory = inventoryOf({
     placedAt: (_get, /** @type {keyof typeof elements} */ id) => ({
       ...resolvedElement({ element: elements[id], place: plot }),
-      ...(id === "undrawn" && { exact: false, status: "fallback" }),
+      ...(id === "undrawn" && { status: "fallback" }),
       point: null,
     }),
   });
@@ -407,7 +407,6 @@ test("a passage's thread is at its drawn row while its first one isn't drawn", (
     placedAt: (_get, /** @type {string} */ id) => ({
       ...resolvedElement({ element: id === "run" ? row : diff }),
       datumElement: null,
-      exact: false,
       status: "fallback",
       point: null,
     }),

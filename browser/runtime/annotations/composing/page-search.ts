@@ -18,7 +18,7 @@
  * comes from one reading of the page, in the task that asks. A change to the page's words
  * is answered a task later, so several changes find once. Until then a match in the list
  * can have left the page: a press that steps or selects finds again first (`refresh`), and
- * the walk and a press on the marked match ask `matchIsRangeable`.
+ * the walk and a press on the marked match ask `segmentsStand` (readings/resolved-target.js).
  *
  * The marks, the count, the walk's pips and what widgets read (`PageSearch`) all derive
  * from that one state. */
@@ -84,6 +84,7 @@ import {
 } from "../../shared/shadow-tree.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { exposes } from "../../readings/key-badges/exposes.js";
+import { segmentsStand } from "../../readings/resolved-target.js";
 import {
   passageStart,
   rangeOf,
@@ -173,13 +174,6 @@ export const SearchSteps = UiAtom.share(Atom.make(searchStands), {
 
 // ---------- a match ----------
 
-// Whether a match's segments still stand where the search found them.
-const matchIsRangeable = (segments: Match) =>
-  segments.length > 0 &&
-  segments.every(
-    ({ node, start, end }) =>
-      node.isConnected && start >= 0 && start <= end && end <= node.length,
-  );
 const staticRange = (from: Segment, to: Segment) => {
   const [startContainer, startOffset] = segmentBounds(from);
   const [, , endContainer, endOffset] = segmentBounds(to);
@@ -554,7 +548,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const walkStands = (get: AtomRead) => {
         const { found, active, reading } = get(search.atom);
         const segments = found[active];
-        if (!segments || !matchIsRangeable(segments)) return null;
+        if (!segments || !segmentsStand(segments)) return null;
         if (!pageSearchOpen(get)) {
           get(selectionAtom);
           if (!selectionIs(segments)) return null;
@@ -571,7 +565,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
               ? undefined
               : found.map((match): StopMark => ({
                   ...PLAIN,
-                  ...(matchIsRangeable(match) && { label: describe(match, reading!) }),
+                  ...(segmentsStand(match) && { label: describe(match, reading!) }),
                 })),
         };
       };
@@ -778,7 +772,7 @@ export const onMarkedMatch = (event: MouseEvent) => {
   const { found, active } = search.peek();
   const segments = found[active];
   if (!pageSearchOpen(readAtom) || event.button !== 0) return false;
-  if (!segments || !matchIsRangeable(segments)) return false;
+  if (!segments || !segmentsStand(segments)) return false;
   const path = event.composedPath();
   return segmentPieces(segments).some(
     ({ block, lines }) =>

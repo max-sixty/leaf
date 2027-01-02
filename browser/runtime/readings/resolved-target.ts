@@ -19,7 +19,6 @@ import { rangeOf, segmentLines, segmentsBox } from "./passage-geometry.js";
 import type { Segment } from "./passages.js";
 
 type Resolution = {
-  exact: boolean;
   status: "exact" | "fallback" | "outdated";
   datumElement: Element | null;
 };
@@ -57,7 +56,6 @@ export const resolvedElement = ({
   surface?: Element | null;
   label?: string | null;
 }): ElementTarget => ({
-  exact: true,
   status: "exact",
   datumElement: null,
   kind: "element",
@@ -76,7 +74,6 @@ export const resolvedPassage = ({
   segments: Segment[];
   whole?: boolean;
 }): PassageTarget => ({
-  exact: true,
   status: "exact",
   datumElement: null,
   kind: "passage",
@@ -86,7 +83,6 @@ export const resolvedPassage = ({
 });
 
 export const resolvedInMessage = ({ message }: { message: string }): MessageTarget => ({
-  exact: true,
   status: "exact",
   datumElement: null,
   kind: "message",
@@ -149,25 +145,27 @@ export const targetPlace = (resolved: ResolvedTarget | null | undefined) =>
   resolved?.place ?? null;
 
 export const exactTarget = (resolved: ResolvedTarget | null | undefined) =>
-  resolved?.exact ? (targetElement(resolved) ?? targetPlace(resolved)) : null;
+  resolved?.status === "exact"
+    ? (targetElement(resolved) ?? targetPlace(resolved))
+    : null;
+
+/** Whether a passage's segments still stand in the page's text. A revision can shorten a
+ *  live text node before the next anchor reading, and old offsets no longer describe a
+ *  passage in it. */
+export const segmentsStand = (segments: readonly Segment[]) =>
+  segments.length > 0 &&
+  segments.every(
+    ({ node, start, end }) =>
+      node.isConnected && start <= node.length && end <= node.length,
+  );
 
 // A passage's whole box decides visibility; its first nonempty fragment attaches
 // chrome. A later line can begin further left without changing that attachment.
 // Native selections and durable passages read the same Range geometry.
 export const targetRange = (resolved: ResolvedTarget | null | undefined) => {
   const segments = targetSegments(resolved);
-  // A document revision can shorten a live text node before the next anchor reading.
-  // Its old offsets no longer describe a passage; callers use the place until the
-  // publication resolves the anchor again.
-  if (
-    !segments.length ||
-    segments.some(
-      ({ node, start, end }) =>
-        !node.isConnected || start > node.length || end > node.length,
-    )
-  )
-    return null;
-  return rangeOf(segments);
+  // Callers use the place until the publication resolves the anchor again.
+  return segmentsStand(segments) ? rangeOf(segments) : null;
 };
 
 // The node a range's start stands on: a text node directly, or the child at an element

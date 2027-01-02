@@ -371,7 +371,7 @@ export async function dragEachJoin() {
     // A cross-cell selection remains a real native selection and a writable comment.
     // It must not acquire an exact semantic highlight by ignoring the reading's walls.
     // Generated wordless faces and identified data can also retain an element fallback.
-    if (!resolved?.exact || resolved.kind !== "passage") {
+    if (resolved?.status !== "exact" || resolved.kind !== "passage") {
       nonexact.push(reading(anchor));
       if (range.collapsed || !range.toString().trim())
         missed.push(`unusable native selection: ${range.toString().slice(0, 70)}`);

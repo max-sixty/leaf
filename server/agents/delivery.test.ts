@@ -14,6 +14,7 @@ import { Claims } from "./claims";
 import {
   CUT_SHORT,
   Delivery,
+  type HeldTexts,
   type PresentedDelivery,
   deliveryPointerXml,
   inlineContext,
@@ -218,6 +219,7 @@ describe("agents/delivery", () => {
             transcriptPath,
             `\n${JSON.stringify({
               type: "attachment",
+              timestamp: "2027-01-02T03:00:00.000Z",
               attachment: {
                 type: "hook_additional_context",
                 content: [contextText],
@@ -255,6 +257,29 @@ describe("agents/delivery", () => {
               return yield* delivery.recordDelivery([batch]);
             }),
           );
+
+          // While the conversation holds the first delivery, the second points to the
+          // texts it gave. A compaction drops them, so the next gives them whole.
+          yield* sessions.recordTranscript(turn, transcriptPath);
+          const given = (held?: HeldTexts) =>
+            Object.values(
+              (inlineDelivery(inlineContext(secondPayload, held))![0]["handling"] ??
+                {}) as Record<string, string>,
+            );
+          const pointed = given(yield* delivery.heldTexts(harness));
+          assert.isNotEmpty(pointed);
+          for (const text of pointed) assert.include(text, `read ${payload.id}`);
+          yield* fs.writeFileString(
+            transcriptPath,
+            `${JSON.stringify({
+              type: "system",
+              subtype: "compact_boundary",
+              timestamp: "2027-01-02T04:00:00.000Z",
+            })}\n`,
+            { flag: "a" },
+          );
+          assert.deepStrictEqual(given(yield* delivery.heldTexts(harness)), given());
+
           const acked = yield* delivery.cmdDeliveryAck(secondPayload.id);
           assert.deepStrictEqual(acked, {
             id: secondPayload.id,

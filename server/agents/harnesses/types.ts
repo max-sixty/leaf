@@ -238,6 +238,12 @@ export interface HarnessRuntime {
     payload: HookPayload,
     marker: string,
   ) => Effect.Effect<ReadonlyArray<string>>;
+  /** The contexts holding `marker` that the conversation still holds: those Leaf gave
+   * since its last compaction. A harness that can't tell leaves it out. */
+  readonly keptContext?: (
+    harness: HarnessInstance,
+    marker: string,
+  ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>;
   readonly transcriptPath?: (
     sessionId: string,
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;

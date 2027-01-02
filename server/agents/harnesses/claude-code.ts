@@ -170,6 +170,8 @@ const decodeClaudeAnswer = Schema.decodeUnknownOption(ClaudeAnswerSchema);
 const decodeClaudeSaid = Schema.decodeUnknownOption(
   Schema.Tuple([Schema.Struct({ text: Schema.String })]),
 );
+// The transcript's line where Claude Code compacted the conversation.
+const COMPACTION = '"subtype":"compact_boundary"';
 // Claude Code writes the session's permission mode before each request.
 const PERMISSION_MODE_MARK = '"type":"permission-mode"';
 const decodeClaudePermissionMode = Schema.decodeUnknownOption(
@@ -888,6 +890,20 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return parseClaudeEnteredLines(lines);
       });
 
+    const keptContext = (
+      harness: HarnessInstance,
+      marker: string,
+    ): Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError> =>
+      Effect.gen(function* () {
+        const saved = yield* transcriptPath(harness.session);
+        if (saved === undefined) return [];
+        const at = (line: string) => /"timestamp":"([^"]+)"/.exec(line)?.[1] ?? "";
+        const compacted = (yield* linesHolding(saved, COMPACTION)).at(-1);
+        const since = compacted === undefined ? "" : at(compacted);
+        const lines = yield* linesHolding(saved, marker);
+        return parseClaudeEnteredLines(lines.filter((line) => at(line) > since));
+      });
+
     const hooksSilent = (): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const delivers = yield* readEnv("LEAF_DELIVERS");
@@ -934,6 +950,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       normalizeHookPayload,
       reconcileTurn,
       enteredContext,
+      keptContext,
       hooksSilent,
       standsAside,
       inputReaches,

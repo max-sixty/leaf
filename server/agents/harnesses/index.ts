@@ -196,6 +196,10 @@ export interface HarnessesService {
     payload: HookPayload,
     marker: string,
   ) => Effect.Effect<ReadonlyArray<string>>;
+  readonly keptContext: (
+    harness: HarnessInstance,
+    marker: string,
+  ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>;
   readonly transcriptPath: (
     harness: HarnessInstance,
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
@@ -513,6 +517,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         enteredContext: (harness, payload, marker) =>
           runtimes[harness.name].enteredContext?.(harness, payload, marker) ??
           Effect.succeed([]),
+        keptContext: (harness, marker) =>
+          runtimes[harness.name].keptContext?.(harness, marker) ?? Effect.succeed([]),
         transcriptPath: (harness) =>
           runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
         hooksCarry,

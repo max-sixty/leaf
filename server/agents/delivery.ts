@@ -11,7 +11,9 @@
  * Inside Leaf each event carries the texts of the clauses that say how to answer it.
  * `presented` writes every delivery an agent reads, and gives each text once there,
  * however many pages share it. So a delivery of only some of the pages, or an event
- * taken from one, holds the texts of its own events and no others.
+ * taken from one, holds the texts of its own events and no others. A delivery a hook
+ * puts in a conversation that still holds a text names the earlier delivery instead
+ * (`heldTexts`), since these texts are most of a short comment's delivery.
  */
 import {
   Context,
@@ -222,11 +224,17 @@ export const pointerContext = (delivery: DeliveredBatches): string => {
   return `${opening}\n\n${deliveryPointerXml(delivery.id)}`;
 };
 
+/** Each handling text a conversation still holds, with the words that point to it. */
+export type HeldTexts = ReadonlyMap<string, string>;
+
 /** Wrap a delivery payload as an agent-facing object. */
 export const presented = (
   delivery: DeliveredBatches,
   acknowledge: string | null = null,
-  options?: { readonly printed?: boolean | undefined },
+  options?: {
+    readonly printed?: boolean | undefined;
+    readonly held?: HeldTexts | undefined;
+  },
 ): PresentedDelivery => {
   const ids = new Map<string, string>();
   const batches = delivery.batches.map((batch) => ({
@@ -245,14 +253,16 @@ export const presented = (
     ack: acknowledge ? "required" : "confirmed",
     acknowledge,
     ...(options?.printed ? { cut_short: CUT_SHORT } : {}),
-    handling: Object.fromEntries([...ids].map(([text, id]) => [id, text])),
+    handling: Object.fromEntries(
+      [...ids].map(([text, id]) => [id, options?.held?.get(text) ?? text]),
+    ),
     batches,
   };
 };
 
 /** Build inline hook context. */
-export const inlineContext = (delivery: DeliveredBatches): string =>
-  `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery))}`;
+export const inlineContext = (delivery: DeliveredBatches, held?: HeldTexts): string =>
+  `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery, null, { held }))}`;
 
 /** Parse an inline delivery back out of model context. */
 export const inlineDelivery = (
@@ -973,6 +983,9 @@ export interface DeliveryService {
     harness: HarnessInstance,
     payload: HookPayload,
   ) => Effect.Effect<ReadonlyArray<Readonly<Record<string, unknown>>>>;
+  readonly heldTexts: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<HeldTexts, PlatformError.PlatformError>;
   readonly confirmEntered: (
     harness: HarnessInstance,
     payload: HookPayload,
@@ -1444,6 +1457,27 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         return batches;
       });
 
+      const heldTexts: DeliveryService["heldTexts"] = Effect.fn("Delivery.heldTexts")(
+        function* (harness) {
+          const held = new Map<string, string>();
+          for (const context of yield* harnesses.keptContext(harness, INLINE_OPENING)) {
+            const [given] = inlineDelivery(context) ?? [];
+            if (!Predicate.isObject(given?.["handling"])) continue;
+            const from = String(given["id"]);
+            for (const [id, text] of Object.entries(given["handling"])) {
+              getOrInsert(
+                held,
+                String(text),
+                () =>
+                  `As ${id} in delivery ${from} above ` +
+                  `(\`leaf delivery read ${from}\` prints it again).`,
+              );
+            }
+          }
+          return held;
+        },
+      );
+
       const awaitingAck: DeliveryService["awaitingAck"] = Effect.fn(
         "Delivery.awaitingAck",
       )(function* (pageDir, events, cursor) {
@@ -1904,6 +1938,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         awaitingAck,
         deliverable,
         enteredBatches,
+        heldTexts,
         confirmEntered,
         receiveBatch,
         receiveOne,

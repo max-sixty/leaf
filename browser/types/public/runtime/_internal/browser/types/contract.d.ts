@@ -59,10 +59,6 @@ export type ServedReading = {
     "turn": string | null;
     "turn_closed": string | null;
     "turn_cut": boolean;
-    "held"?: {
-        "call": ServedCall;
-        "refused_turn"?: string | null;
-    } | null;
     "turn_opened": string | null;
     "session_began": string | null;
     "claimed_at": string | null;

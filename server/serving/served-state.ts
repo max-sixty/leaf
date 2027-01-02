@@ -48,7 +48,6 @@ import {
   logged,
   named,
 } from "../records/served-readings";
-import { HeldCallSchema } from "../agents/schemas";
 import { FileSnapshotSchema } from "../source/file-bindings";
 import { VerbSpecSchema } from "../source/registry";
 import type { JsonSchemaObject } from "../source/schema";
@@ -383,10 +382,6 @@ const ServedReading = named(
     turn_cut: doc(
       Schema.Boolean,
       "Whether that turn was cut short, by the user's interrupt or a request that failed.",
-    ),
-    held: doc(
-      Schema.optionalKey(Schema.NullOr(HeldCallSchema)),
-      "The call a dialog in the claimant's own window asks the user about, or the last one its harness refused, in `refused_turn`.",
     ),
     turn_opened: doc(
       NullableString,

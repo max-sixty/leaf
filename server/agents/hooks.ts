@@ -50,6 +50,7 @@ import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
+import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
 import {
   type HarnessInstance,
@@ -314,25 +315,31 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           event === "PermissionDenied" ||
           event === "CallsSettled"
         ) {
-          const { agent_id, tool_name, tool_input, settled = [] } = payload;
-          const call = callOf(payload);
-          // A turn's id starts with its prompt's, which a subagent's call keeps.
-          const turn = turnIdOf(yield* sessions.readLifecycle(sid));
-          const refused_turn = turn?.split("#")[0] === payload.prompt_id ? turn : null;
-          const key = sha256Hex(
-            JSON.stringify([agent_id ?? null, tool_name, tool_input]),
+          let held: (state: SessionState) => SessionState;
+          if (event === "PermissionDenied") {
+            // A subagent's call keeps the prompt of the turn that started it.
+            const turn = turnIdOf(yield* sessions.readLifecycle(sid));
+            const own = turn !== null && claudeCodePrompt(turn) === payload.prompt_id;
+            const refused = { call: callOf(payload), refused_turn: own ? turn : null };
+            held = (state) => ({ ...state, refused });
+          } else if (event === "PermissionRequest") {
+            const { agent_id, tool_name, tool_input } = payload;
+            const key = sha256Hex(
+              JSON.stringify([agent_id ?? null, tool_name, tool_input]),
+            );
+            const ask = { key, call: callOf(payload) };
+            held = ({ asks = [], ...state }) => ({ ...state, asks: [...asks, ask] });
+          } else {
+            // Each key settles one call, the older of two alike.
+            const over = new Set((payload.settled ?? []).map(sha256Hex));
+            held = ({ asks = [], ...state }) => ({
+              ...state,
+              asks: asks.filter((ask) => !over.delete(ask.key)),
+            });
+          }
+          yield* sessions.updateState(sid, (state) =>
+            Effect.succeed([held(state), undefined] as const),
           );
-          const over = new Set(settled.map(sha256Hex));
-          yield* sessions.updateState(sid, ({ asks = [], ...state }) => {
-            const next: SessionState =
-              event === "PermissionDenied"
-                ? { ...state, asks, refused: { call, refused_turn } }
-                : event === "PermissionRequest"
-                  ? { ...state, asks: [...asks, { key, call }] }
-                  : // Each key settles one call, the older of two alike.
-                    { ...state, asks: asks.filter((ask) => !over.delete(ask.key)) };
-            return Effect.succeed([next, undefined] as const);
-          });
           return;
         }
 

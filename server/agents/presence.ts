@@ -301,6 +301,7 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.live_turn,
       facts.session_name,
       facts.input_wakes,
+      facts.held,
     ]),
   ).slice(0, 8);
 

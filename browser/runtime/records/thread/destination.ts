@@ -420,7 +420,9 @@ const placedIn = (
         (isLocationWithin(get, owner) && (!last.lost || writingAt(get, focused(get)))));
     return { id, at: stays ? "primary" : at, placed: false };
   }
-  const moving = get(travel.atom)?.intent() || get(revising.atom)?.();
+  // A thread with no anchor has no passage a revision could still show.
+  const moving =
+    get(travel.atom)?.intent() || (thread.anchor && get(revising.atom)?.());
   if (last?.drawn?.id === id && moving) return last.drawn;
   return owner ? { id, at: "primary", placed: true } : null;
 };

@@ -101,7 +101,9 @@ export class PageNavigation extends Context.Service<
     goTo: (id: string, from?: WidgetIdentity) => Promise<boolean>;
     /** Steps to the next question waiting on the user inside `region`. */
     nextWithin: (region: Element) => Promise<boolean>;
-    /** The walk `q` steps. */
+    /** The walk `q` steps, over the questions waiting on the user. */
     questions: Walk;
+    /** The one it steps while none waits on them, over every open question. */
+    openQuestions: Walk;
   }>
 >()("leaf/PageNavigation") {}

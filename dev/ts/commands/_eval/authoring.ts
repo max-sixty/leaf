@@ -3,8 +3,9 @@
  *
  * Each call owns a scratch workspace, credential home, temporary directory and Leaf
  * state. The author initializes the page with the arm's launcher, as in a real authoring
- * run, so the packages the page selects, its theme among them, are the author's choice
- * and a case can score it. The agent may edit, run commands and check rendering; this
+ * run, or revises the `reading` page a case seeds (`metadata.seed`). Either way, the
+ * packages the finished page selects, its theme among them, are the author's choice, and
+ * a case can score them. The agent may edit, run commands and check rendering; this
  * executor then checks the final page itself, plain and with `--render`, without
  * repairing it. The plain HTML control gets the same request with no Leaf in reach,
  * writes `index.html` itself, and is captured and judged from a static server.
@@ -49,6 +50,7 @@ import {
   type Trace,
   traceSummary,
 } from "../../lib/harnesses/traces.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   DEFAULT_VIEWPORTS,
   definition,
@@ -61,17 +63,28 @@ import {
 import { capturePhase, evalRun, isLeaf, pinnedShell } from "./eval-pages.ts";
 import { type ExecutorOptions, pageServices, spent } from "./executor.ts";
 import { loadPlainHtml, servePlainHtml } from "./plain-html.ts";
+import { draft, stamp } from "./usability-fixtures.ts";
 
 const WORKFLOW = definition<{
   readonly prompt: string;
   readonly delivery: Readonly<Record<string, string>>;
+  readonly target: Readonly<Record<"create" | "revise", string>>;
 }>("authoring_eval");
+
+/** An initial `reading` page and optional workspace files staged before revising. */
+interface AuthoringSeed {
+  /** Path under `evals/` to the initial `index.html`. */
+  readonly html: string;
+  /** Optional directory under `evals/` copied into the author's working directory. */
+  readonly workspace?: string;
+}
 
 /** What a case's `metadata` says of how to author it (`evals/README.md`, "Case format"). */
 export interface AuthoringCase {
   readonly case: string;
   readonly files?: string;
   readonly installed?: ReadonlyArray<string>;
+  readonly seed?: AuthoringSeed;
   readonly conditions?: ReadonlyArray<string>;
 }
 
@@ -297,6 +310,19 @@ export const executeAuthoring = Effect.fn("authoring.execute")(function* (
     for (const installed of metadata.installed ?? []) {
       yield* runArmLeaf(payload, at.state, ["package", "install", installed]);
     }
+    if (metadata.seed !== undefined) {
+      const evalsDir = path.join(REPO_ROOT, "evals");
+      if (metadata.seed.workspace !== undefined) {
+        yield* tryUser(() =>
+          copyTree(path.join(evalsDir, metadata.seed!.workspace!), cwd),
+        );
+      }
+      const initial = yield* tryUser(() =>
+        fs.readFileSync(path.join(evalsDir, metadata.seed!.html), "utf8"),
+      );
+      yield* draft(at, initial);
+      yield* stamp(at, "Initial revision");
+    }
   } else {
     yield* tryUser(() => fs.mkdirSync(at.page));
   }
@@ -305,8 +331,10 @@ export const executeAuthoring = Effect.fn("authoring.execute")(function* (
   const browser = yield* sandboxedBrowser(yield* pinnedShell, childHome(cwd));
   const request = fill(WORKFLOW.prompt, {
     prompt,
+    target: fill(WORKFLOW.target[metadata.seed ? "revise" : "create"], {
+      page: at.page,
+    }),
     delivery: WORKFLOW.delivery[condition]!,
-    page: at.page,
     cwd,
     browser,
   });

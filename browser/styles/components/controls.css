@@ -501,7 +501,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale disc, wider
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale square, wider
    than a dot so a glance tells them apart, which an unread reply's dot stands on. It
    takes the dot's box, so nothing beside it moves as work starts. */
 .lf-halo {
@@ -521,19 +521,29 @@ input[data-lf-voice="leaf"]::placeholder {
   position: absolute;
   inset: calc(50% - 8px);
 }
-/* It breathes once as it is drawn, as it is at each step of the work, and again as the
-   user comes back to the page (host/halo-returns.js). Between, it rests in a face that
-   reads by itself, since an animation redraws the page for as long as it runs. It holds
-   its end, where `getAnimations` finds it to play again. */
+/* It pulses for as long as the agent is at work (the maintainer's choice), on a page that
+   may stand open all day. So only the opacity and scale of a whole box change, which the
+   browser's compositor does by itself: animating a shape inside the SVG, or a box that
+   wears a mask, redraws the page on the thread that takes the user's keys. It changes in
+   steps, since each change is a frame to composite, and all the halos change together
+   (host/halo-time.js). At its faintest it still tells work from an idle mark, and at its
+   strongest a dot standing on it stays clear of it. That leaves too small a change of
+   strength to see, so the swell carries most of the motion, as far as the room round the
+   mark allows (`--lf-halo-swell`). */
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
-  opacity: 0.7;
-  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) ease-in-out both;
+  opacity: 0.5;
+  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) steps(10) infinite;
 }
 @keyframes lf-runtime-4f3c2a8d-halo {
+  from,
+  to {
+    opacity: 0.35;
+    scale: 1;
+  }
   50% {
-    opacity: 1;
-    scale: var(--lf-halo-swell, 1.2);
+    opacity: 0.5;
+    scale: var(--lf-halo-swell, 1.35);
   }
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
@@ -623,9 +633,10 @@ svg[data-lf-symbol="activity"],
   height: var(--lf-badge-dot);
 }
 /* The halo is a size up here, as the dot is, and covers what it stands over with paper as
-   a dot does, which it reaches past. */
+   a dot does, which it reaches past. It swells no farther than that paper. */
 .lf-badges > .lf-halo {
-  border-radius: 50%;
+  --lf-halo-swell: 1.12;
+  border-radius: var(--lf-r-xs);
   background: var(--lf-paper);
   box-shadow: 0 0 0 4px var(--lf-paper);
 }
@@ -2584,7 +2595,6 @@ img[data-lf-media-zoom] {
    Questions (`user`) and Threads (`thread`) from neutral actions, each setting its
    role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
-  --lf-key-badge-size: 16px;
   gap: 5px;
   min-height: 24px;
   padding: 0 6px;
@@ -2597,9 +2607,6 @@ img[data-lf-media-zoom] {
 }
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
-}
-.lf-inline-action[data-lf-control] .lf-key-badge {
-  padding: 0 3px;
 }
 .lf-inline-action[data-lf-control][data-lf-tone="user"] {
   color: var(--lf-ok-ink);
@@ -2692,6 +2699,8 @@ img[data-lf-media-zoom] {
   text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
+  /* The stronger fill, of the open tab and of an accent pill. */
+  --lf-row-accent: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
 }
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
@@ -2736,7 +2745,7 @@ img[data-lf-media-zoom] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
     isolation: isolate;
-    background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    background-color: var(--lf-row-accent);
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
     --lf-muted: var(--lf-ink);
@@ -2792,7 +2801,8 @@ img[data-lf-media-zoom] {
 /* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside colored status
    marks: borderless with rounded corners, neutral fill for the current item, neutral
    hover, and instant tonal press, so status dots and badges carry all color without
-   competing against an accent stripe or wash. */
+   competing against an accent stripe or wash. Its current item takes the accent's fill
+   (`data-lf-pill="accent"`) where the list has to show that it holds the keys. */
 .lf-row[data-lf-pill] {
   border-radius: var(--lf-r);
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
@@ -2802,8 +2812,11 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 11%, var(--lf-surface)),
     color-mix(in srgb, var(--lf-ink) 14%, var(--lf-surface))
   );
-  /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
-     qualifiers such as subtitles and timestamps step up. */
+  &[data-lf-pill="accent"] {
+    background-color: var(--lf-row-accent);
+  }
+  /* The muted ink holds 4.5:1 on paper, not on these stronger fills, so qualifiers such
+     as subtitles and timestamps step up. */
   --lf-muted: var(--lf-ink);
   --lf-offer-hover: transparent;
   @media (forced-colors: active) {

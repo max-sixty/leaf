@@ -545,6 +545,48 @@ describe("authoring", () => {
     ).rejects.toThrow("claude exited 1");
     expect(fs.existsSync(path.join(broken, "page", "index.html"))).toBe(true);
   });
+
+  it("seeds an initialized page and workspace files before revising", async () => {
+    const work = fresh("seeded-work");
+    let seenPrompt = "";
+    let seenGuide = "";
+    let seenLayer: ReadonlyArray<string> = [];
+    authorWith(({ cwd, prompt }) =>
+      Effect.sync(() => {
+        seenPrompt = prompt;
+        seenGuide = fs.readFileSync(
+          path.join(cwd, "docs", "deployment-guide.md"),
+          "utf8",
+        );
+        const layer = JSON.parse(
+          fs.readFileSync(path.join(cwd, "page", "layer.json"), "utf8"),
+        ) as { readonly packages: ReadonlyArray<string> };
+        seenLayer = layer.packages;
+        const page = path.join(cwd, "page", "index.html");
+        const existing = fs.readFileSync(page, "utf8");
+        fs.writeFileSync(
+          page,
+          existing.replace("</main>", '<p id="added">Revised</p></main>'),
+        );
+      }),
+    );
+    const response = await run(
+      executeAuthoring("Revise it.", REPO_ROOT, work, {
+        case: "revision-shows-markdown-edit",
+        seed: {
+          html: "revision-shows-markdown-edit/initial.html",
+          workspace: "revision-shows-markdown-edit/workspace",
+        },
+      }),
+    );
+    expect(seenLayer).toEqual(["reading"]);
+    expect(seenGuide).toContain("Friday triage");
+    expect(seenPrompt).toContain("Revise the existing page in ");
+    expect(seenPrompt).not.toContain("revision-shows-markdown-edit");
+    expect(response.metadata.checks).toEqual({ completed: true, "page-valid": true });
+    expect(response.output).toContain('id="added"');
+    expect(response.output).toContain('id="audit-findings"');
+  });
 });
 
 // ============================================================================

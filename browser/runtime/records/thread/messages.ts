@@ -57,7 +57,7 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadLeading,
-  threadStep,
+  threadAtWork,
   threadTurn,
   threadWord,
   workflowWord,
@@ -461,23 +461,20 @@ export const threadHeadingNodes = <Msg>(
 
 /** What a thread's row wears in Threads and Page Map, for a view that draws it later
  *  (`threadRowParts`). */
-export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => {
-  const turn = threadTurn(thread);
-  return {
-    key: thread.id,
-    heading: threadHeadingWords(get, thread),
-    unread: isNews(thread),
-    step: threadStep(thread),
-    userTurn: turn?.turn === "user",
-  };
-};
+export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => ({
+  key: thread.id,
+  heading: threadHeadingWords(get, thread),
+  unread: isNews(thread),
+  working: threadAtWork(thread),
+  userTurn: threadTurn(thread)?.turn === "user",
+});
 
 /** The parts of that row: its dot, for news, green on the user's turn, which the
  *  row's `data-lf-unread` shows (controls.css), on the halo while the agent works there;
  *  its name; and what pointing at it says. */
 export const threadRowParts = <Msg>(
   h: Html.H<Msg>,
-  { key, heading, unread, step, userTurn }: ReturnType<typeof threadRowWords>,
+  { key, heading, unread, working, userTurn }: ReturnType<typeof threadRowWords>,
 ) => {
   const dot = h.span
     .class("lf-unread-dot")
@@ -486,7 +483,7 @@ export const threadRowParts = <Msg>(
     // that CSS doesn't collapse keeps apart.
     .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null);
   return {
-    dot: step === null ? dot : halo(h, step, dot),
+    dot: working ? halo(h, dot) : dot,
     name: threadHeadingNodes(h, heading),
     says: ThreadsSay(h, { props: { threads: [key], row: true } }),
   };

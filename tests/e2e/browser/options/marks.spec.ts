@@ -828,11 +828,12 @@ test.describe("marks at rest and picked", () => {
       expect((await marksOf("#c-rec > strong")).after).toContain("recommended");
     });
 
-    await test.step("paper keeps the star and a plain check for the pick", async () => {
+    await test.step("paper spells the recommendation out and keeps a plain check for the pick", async () => {
       await page.emulateMedia({ media: "print" });
-      expect(await marksOf("#p-rec")).toEqual(RECOMMENDED);
+      const after = '"\u00a0★ recommended"';
+      expect(await marksOf("#p-rec")).toEqual({ before: "none", after });
       expect(await marksOf("#p-other")).toEqual({ before: "none", after: "none" });
-      expect(await marksOf("#p-both")).toEqual({ ...RECOMMENDED, before: '"✓"' });
+      expect(await marksOf("#p-both")).toEqual({ before: '"✓"', after });
       expect((await marksOf("#c-rec")).after).toBe("none");
       expect((await marksOf("#c-rec > strong")).before).toContain("✓");
       for (const checked of ["#p-both", "#c-rec > strong"]) {

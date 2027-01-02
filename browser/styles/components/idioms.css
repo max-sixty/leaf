@@ -70,6 +70,12 @@
     color: var(--lf-accent);
     font: normal 0.85em / 0 var(--lf-sans);
   }
+  /* Paper reaches people who have never used Leaf, and has room for the word. */
+  @media print {
+    .lf-recommended::after {
+      content: "\a0★ recommended";
+    }
+  }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
      body and looser. `min(var(--lf-text-lg), 1.18em)` keeps

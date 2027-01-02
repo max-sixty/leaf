@@ -36,8 +36,9 @@
   authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `renderSource`. Where
   the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone.
 - **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.
-  Raise `--lf-top` by its height for the content under it, or links and focus land
-  beneath it:
+  Raise `--lf-top` by its height for the content under it. Comment marks and Copy then
+  pass beneath the header, and an element that a script scrolls to with the browser's own
+  `scrollIntoView` stops below it:
 
   ```css
   lf-x {
@@ -63,13 +64,17 @@
   a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
   header from sticking.
 
-  Where a box sticks at the foot, set two properties on the content above it:
-  `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
-  `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
+  Where a box sticks at the foot, set `--lf-bottom` to its height on the content above
+  it, which keeps comment marks from drawing over the box.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
-- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`.
+- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`. Where the chosen
+  one of a set wears a ground or a border, as an open tab does, `data-lf-one-mark` on the
+  set slides that mark to the choice the user presses. Its value selects the mark, as in
+  `data-lf-one-mark='[aria-selected="true"]'`. That element's whole ground and border
+  slide, in its `::before`, so draw anything else it shows in another box. `radioGroup`
+  sets it already. A later Leaf may change or drop it.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.
 

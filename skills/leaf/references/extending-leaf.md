@@ -256,8 +256,7 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments, search and print unless the
-element has `data-lf-said`. Give it to a name the user presses to open, and to the answer
-they picked, or paper shows the question alone.
+element has `data-lf-said`, as a name the user presses to open it needs.
 
 ## Keyboard commands, focus, and input
 

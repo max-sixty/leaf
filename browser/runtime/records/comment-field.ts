@@ -31,7 +31,7 @@
    Return sends from a fine pointer's keyboard, where Shift+Return makes a line, which the
    box's hint and Send's tooltip say; Mod+Enter sends from every box. A press on Send is that Return pressed
    from the box, so it leaves the user where Return does: wherever the send hands them
-   on to, or else in the box, never on the control (`BackToWords`). While an input
+   on to, or else in the box, never on the control (`backFrom`). While an input
    method holds unfinished words, a press on Send takes the focus, which finishes them
    before the click sends them. A send key on a box holding nothing says so aloud.
 
@@ -533,7 +533,6 @@ const atWordsEnd = (editor: InputField) => {
   const end = editor.value.length;
   focusDestination(editor, "move", { caret: [end, end] });
 };
-const ToWordsEnd = onEditor("CommentField.toWordsEnd", atWordsEnd);
 const ReturnToWords = onEditor("CommentField.returnToWords", (editor) =>
   focusDestination(editor, "return"),
 );
@@ -547,9 +546,9 @@ const RememberWriting = onEditor("CommentField.rememberWriting", (editor) =>
 // would fall elsewhere. It starts before its owner's send, which a component's update
 // issues after its own commands, so where the user stood at the press is where they
 // stand as it starts.
-const backFrom = <R>(
+const backFrom = (
   get: AtomRead,
-  editorOf: Effect.Effect<InputField | null, never, R>,
+  editorOf: Effect.Effect<InputField | null, never, Renderer.Refs>,
 ) =>
   Effect.gen(function* () {
     const from = focused(get);
@@ -562,9 +561,6 @@ const backFrom = <R>(
     if (editor && from !== editor && (stayed || focusLost(get)))
       focusDestination(editor, "return");
   });
-const BackToWords = Command.make("CommentField.backToWords", {}, () =>
-  backFrom(readAtom, ownEditor).pipe(Effect.as(Component.noop)),
-);
 // A change to the box's pictures is a step of its history, which ⌘Z takes back and ⌘⇧Z
 // redoes, whichever field the session's history stands in then.
 const RecordPictures = Command.make(
@@ -587,9 +583,9 @@ const RecordPictures = Command.make(
 // What the box asks of Leaf's services: passing the errors over it as the user comes
 // back to it, refusing a picture, saying a send found nothing, and the dictation and
 // uploads of its session (records/editor-sessions.js), which land pictures in whichever
-// box presents the session once their bytes are there. A send its owner seats outside
-// the box (`SeatedSend`) asks too for what the frame's Send does in its own editor
-// (`ToWordsEnd`, `BackToWords`), in the box presenting the session.
+// box presents the session once their bytes are there. Where a send puts the user in the
+// box (`words-end`, `back`), that is the box's own editor, or for a send its owner seats
+// outside the box (`SeatedSend`), the one presenting the session.
 const Act = Schema.Literals([
   "pass",
   "refuse",
@@ -618,10 +614,11 @@ const fieldServices = Layer.mergeAll(
       const notifications = yield* Notifications;
       const sessions = yield* EditorSessions;
       const registry = yield* AtomRegistry.AtomRegistry;
-      const presenting = (draft: string) => {
-        const editor = sessions.field(draft);
-        return editor?.isConnected ? editor : null;
-      };
+      const editorOf = (draft: string) =>
+        Effect.map(ownEditor, (own) => {
+          const editor = own ?? sessions.field(draft);
+          return editor?.isConnected ? editor : null;
+        });
       return ({ act, draft, words }) =>
         act === "dictate"
           ? // The box pressed presents the dictation, where two show one draft.
@@ -631,24 +628,21 @@ const fieldServices = Layer.mergeAll(
               yield* Effect.sync(() => sessions.dictate(draft, editor));
             })
           : act === "back"
-            ? backFrom(
-                (atom) => registry.get(atom),
-                Effect.sync(() => presenting(draft)),
-              )
-            : Effect.sync(() => {
-                if (act === "pass") errors.passErrorsAt(draft);
-                else if (act === "refuse") errors.raiseError(words, { subject: draft });
-                else if (act === "say") notifications.announce(words);
-                else if (act === "keep-send" || act === "keep-alternate") {
-                  sessions.keepSend(draft, act === "keep-alternate");
-                  notifications.notice("Sending once the image is added", {
-                    stands: (get) => get(sessionAtom(draft)).send !== null,
-                  });
-                } else if (act === "words-end") {
-                  const editor = presenting(draft);
-                  if (editor) atWordsEnd(editor);
-                } else sessions.cancelDictation(draft);
-              });
+            ? backFrom((atom) => registry.get(atom), editorOf(draft))
+            : act === "words-end"
+              ? Effect.map(editorOf(draft), (editor) => editor && atWordsEnd(editor))
+              : Effect.sync(() => {
+                  if (act === "pass") errors.passErrorsAt(draft);
+                  else if (act === "refuse")
+                    errors.raiseError(words, { subject: draft });
+                  else if (act === "say") notifications.announce(words);
+                  else if (act === "keep-send" || act === "keep-alternate") {
+                    sessions.keepSend(draft, act === "keep-alternate");
+                    notifications.notice("Sending once the image is added", {
+                      stands: (get) => get(sessionAtom(draft)).send !== null,
+                    });
+                  } else sessions.cancelDictation(draft);
+                });
     }),
   ),
   Upload.toLayer(
@@ -914,17 +908,17 @@ const takesSend = (props: CommentFieldProps, reads: SendReads) =>
     holdsWith(props, shownDraft(props, reads.draft).raw));
 
 // A send: a covered box only lifts its cover and puts the caret at the words' end
-// (`toWordsEnd`); one held sends nothing; one whose picture is still uploading keeps the
+// (`words-end`); one held sends nothing; one whose picture is still uploading keeps the
 // press until the picture lands (`PutMedia`); and a send key on a box holding nothing says
 // the nothing out loud, since silence reads as a send that happened.
-const sending = <M, S, R, L, W>(
+const sending = <M, S, R, L>(
   $: Component.Step<M, S, FieldEvent, R, L>,
   props: CommentFieldProps,
   reads: SendReads,
   alternate: boolean,
-  toWordsEnd: Command.Command<Component.Noop, W>,
 ) => {
-  if (reads.error !== null) return $.run(acting("pass", props)).run(toWordsEnd);
+  if (reads.error !== null)
+    return $.run(acting("pass", props)).run(acting("words-end", props));
   if (props.busy) return $;
   const stopped = $.run(acting("stop-dictating", props));
   if (reads.session.uploading !== null)
@@ -1294,16 +1288,15 @@ const CommentFieldNoDeps = Html.component({
       });
     },
     PressedSend: ($, { alternate }) =>
-      sending($, $.props, $.reads, alternate, ToWordsEnd.make({})).run(
-        BackToWords.make({}),
-      ),
+      sending($, $.props, $.reads, alternate).run(acting("back", $.props)),
     PressedKey: ($, { command }) =>
       command === "text.send"
-        ? sending($, $.props, $.reads, false, ToWordsEnd.make({}))
+        ? sending($, $.props, $.reads, false)
         : $.emit(CommentFieldEvents.PressedKey({ command })),
     PressedLeave: ($) => $.run(Leave.make({})),
-    PressedEnter: ($) => $.run(ToWordsEnd.make({})),
-    PressedCover: ($) => $.run(acting("pass", $.props)).run(ToWordsEnd.make({})),
+    PressedEnter: ($) => $.run(acting("words-end", $.props)),
+    PressedCover: ($) =>
+      $.run(acting("pass", $.props)).run(acting("words-end", $.props)),
     // The frame asks for a dictation only of a microphone that would act.
     PressedDictate: ($) => $.run(acting("dictate", $.props)),
     PressedRest: ($) => $.emit(CommentFieldEvents.PressedRest()),
@@ -1568,10 +1561,7 @@ const SeatedSendNoDeps = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) =>
-      sending($, $.props, $.reads, false, acting("words-end", $.props)).run(
-        acting("back", $.props),
-      ),
+    Pressed: ($) => sending($, $.props, $.reads, false).run(acting("back", $.props)),
   },
   view: (h) => {
     const props = h.props;

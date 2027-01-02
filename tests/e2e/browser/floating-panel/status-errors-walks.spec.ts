@@ -32,6 +32,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
 import { reactionOn } from "../reactions/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
@@ -961,6 +962,14 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await appendComment(served, "Or drop it?");
     await expect(peek).toHaveCount(0);
   });
+
+  // The peek rides the panel's edge as the arriving reply makes the thread taller.
+  drainBrowserErrors(
+    page,
+    ({ code, values }) =>
+      code === "moved-without-input" &&
+      JSON.stringify(values["beside"]).includes("div.lf-fp-peek"),
+  );
 });
 
 test("what the user did says it waits for as long as it can't get through", async ({

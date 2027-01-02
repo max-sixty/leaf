@@ -1270,7 +1270,7 @@ test("an addressed page keeps its place over the line, and sessions without a pa
       ["stopped", "stalled", /^Needs attention.*Is stopped.*Stopped/],
       ["working", "running", /^Running.*Working/],
       ["command", "command", /^Running.*Command running/],
-      ["idle", "idle", /^Quiet.*Changes unknown · Claude Code · aviary/],
+      ["idle", "idle", /^Quiet.*Claude Code · aviary/],
     ]) {
       const band = Locator.make(`${state} band`, (root) =>
         Locator.elements(root).filter(

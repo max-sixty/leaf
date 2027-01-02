@@ -15,7 +15,8 @@
  *   later `watch PAGE` takes over. It includes the session running the script, named as
  *   `agent`, since that session can hold other pages. A session's changes are the
  *   worktrees and branches its agent named with `leaf session set`, or else the worktree
- *   it works in. It also takes a launch off its row once the session it started has held
+ *   it works in where no other session does, since nothing says whose the changes in a
+ *   shared one are. It also takes a launch off its row once the session it started has held
  *   a page or ended (`lib/answers.ts`, `dropRows`). Where a harness or Leaf fails, PAGE
  *   keeps the list it has until a later reading works. It exits with the error where its
  *   first reading fails, or `RETRIES` more in a row after one that failed.
@@ -393,6 +394,7 @@ export async function watch(
     const where = new Map(
       sessions.map(({ session, cwd }) => [session, placesOf(cwd, named.get(session))]),
     );
+    const sharing = Map.groupBy([...where.values()].flat(), placeKey);
     const found = changes.read(
       [...where.values()].flat(),
       new Set(moved.flatMap(({ session }) => where.get(session)!.map(placeKey))),
@@ -404,6 +406,10 @@ export async function watch(
         ...session,
         changes: where
           .get(session.session)!
+          .filter(
+            (place) =>
+              named.has(session.session) || sharing.get(placeKey(place))!.length === 1,
+          )
           .flatMap((place) => found.get(placeKey(place)) ?? []),
       })),
       pages: every,

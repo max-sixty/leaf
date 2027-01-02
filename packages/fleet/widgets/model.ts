@@ -59,8 +59,8 @@
  * in its place offers Reopen, as the session does afterwards among those without a page.
  * The agent never ends one unasked (the maintainer's pick, 30 Dec 2026).
  *
- * The row of a session in Finished or Quiet says first how far its work is from landing, or
- * that Fleet can't tell (`atStake`), and that of a session at rest what the agent says it
+ * The row of a session in Finished or Quiet says first how far its work is from landing
+ * (`atStake`), and that of a session at rest what the agent says it
  * left (`leftAs`).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
@@ -532,14 +532,13 @@ const LEFT_BEHIND = [
 ] as const;
 
 /** How far the work of a session in Finished or Quiet is from landing, by what of it is
- *  nearest to being lost, or that Git can read none of it. */
+ *  nearest to being lost. */
 export function atStake(
   { band, session }: RailEntry,
   changes: FleetSession["changes"] | undefined,
 ): string | null {
   if (!changes || session === null || (band !== "finished" && band !== "quiet"))
     return null;
-  if (changes.length === 0) return "Changes unknown";
   const states = new Set<string>(changes.map(({ state }) => state));
   return LEFT_BEHIND.find(([state]) => states.has(state))?.[1] ?? null;
 }

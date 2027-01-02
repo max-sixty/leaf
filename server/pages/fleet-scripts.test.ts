@@ -1766,6 +1766,34 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
   );
 
   inTempDir(
+    "gives the changes of a shared worktree to no session but one whose agent named it",
+    function* ({ path, dir }) {
+      const work = yield* makeWorkFixture(dir);
+      const fix = yield* work.worktree("fix");
+      yield* work.commit(fix, "b.txt", "b\n");
+      const { state, makeSession } = work.listed;
+      state.sessions = [
+        makeSession("s1", fix, 1),
+        makeSession("s2", path.join(fix, "."), 1),
+        makeSession("s3", work.proj, 1),
+      ];
+      const passes = yield* work.watchSteps(
+        Effect.sync(() => {
+          state.named = [{ session: "s1", worktrees: [fix], branches: [] }];
+          state.sessions[0]!.acted = 2;
+        }),
+      );
+      assert.deepStrictEqual(
+        passes.map(([found]) => ["s1", "s2", "s3"].map((s) => found[s]!.length)),
+        [
+          [0, 0, 1],
+          [1, 0, 1],
+        ],
+      );
+    },
+  );
+
+  inTempDir(
     "replaces a session's working tree with agent-named worktrees and branches",
     function* ({ fs, path, dir }) {
       const work = yield* makeWorkFixture(dir);

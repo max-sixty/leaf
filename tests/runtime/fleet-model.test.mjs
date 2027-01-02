@@ -909,7 +909,7 @@ test("a resting row says first what of the session's work is nearest to being lo
   assert.equal(at("pushed", "unpushed"), "Not pushed");
   assert.equal(at("landed", "pushed"), "Not merged");
   assert.equal(at("landed", "unchanged"), null);
-  assert.equal(at(), "Changes unknown");
+  assert.equal(at(), null);
   // The machine's list hasn't come, or the session isn't at rest.
   assert.equal(atStake(entry, undefined), null);
   assert.equal(atStake({ ...entry, band: "working" }, [{ state: "pushed" }]), null);

@@ -1646,7 +1646,10 @@ const handleEdgeFetch = (
         return document;
       }
     }
-    if (existing === null) {
+    // A file the page shows and a live sample are read without a copy of the visitor's own:
+    // a sample's address names its container.
+    const reads = request.method === "GET" || route.inside === "api/samples";
+    if (existing === null && !reads) {
       const answer = refusal(COOKIE_NEEDED, 400);
       answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
       return answer;

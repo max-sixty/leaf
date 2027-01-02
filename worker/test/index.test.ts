@@ -377,6 +377,16 @@ describe("product-site delivery", () => {
       page: `/api/samples/${sampleId}~${objectId}`,
     });
     expect(pages.idFromName).toHaveBeenCalledExactlyOnceWith(containerId(sessionId));
+    // Its address names its container, so a browser that refuses the cookie shows it too.
+    const unnamed = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/samples", {
+        method: "POST",
+        body: JSON.stringify({ template: "practice" }),
+      }),
+      env,
+      ctx,
+    );
+    expect(unnamed.status).toBe(200);
 
     const paths = [
       ["GET", `${sample}/`],
@@ -1564,7 +1574,7 @@ describe("product-site delivery", () => {
 
   it("gives back the words of a visitor whose browser sends no cookie, and starts nothing", async () => {
     const env = environment();
-    for (const path of ["api/event", "api/draft", "api/samples"]) {
+    for (const path of ["api/event", "api/draft"]) {
       const refused = await worker.fetch(
         new Request(`https://leaf.page/examples/triage-board/${path}`, {
           method: "POST",

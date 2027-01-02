@@ -1427,7 +1427,7 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
 const Props = Schema.Struct({ ...widgetProps, value: Schema.optional(Value) });
 const languageOf = ({ attrs, children }: typeof Props.Type) => {
   const named = sourceCodeLanguage(attrs, children);
-  return named === undefined ? (attrs?.preview ?? null) : named;
+  return named === undefined ? (attrs.preview ?? null) : named;
 };
 // Whether a value can draw, its rows with their color: its language's grammar has loaded.
 const loaded = (props: typeof Props.Type, grammar: Query.Result<typeof Grammar>) =>
@@ -1483,7 +1483,7 @@ export const TextDocument = Html.component({
     previewBlock: null,
   }),
   onPropsChange: (props, previous) =>
-    props.attrs?.preview !== previous.attrs?.preview || props.id !== previous.id
+    props.attrs.preview !== previous.attrs.preview || props.id !== previous.id
       ? TextDocumentMessage.Revised({})
       : undefined,
   update: {
@@ -1526,7 +1526,7 @@ export const TextDocument = Html.component({
       const before = model.drawn?.value ?? null;
       const id = props.id ?? "";
       const previewNodes =
-        props.attrs?.preview !== "markdown"
+        props.attrs.preview !== "markdown"
           ? null
           : bindingOf(drawn.value) !== bindingOf(value.value)
             ? model.previewNodes
@@ -1567,7 +1567,7 @@ export const TextDocument = Html.component({
     },
   ) => {
     const id = h.props.id ?? "";
-    const attrs = h.props.attrs ?? {};
+    const attrs = h.props.attrs;
     const label = attrs.label ?? null;
     const sourceAttr = attrs.source ?? null;
     const reference = attrs.for ?? null;

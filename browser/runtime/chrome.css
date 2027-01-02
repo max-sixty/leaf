@@ -928,7 +928,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     & > * {
       grid-area: 1 / 1;
     }
-    & > .lf-unread-dot {
+    & > :is(.lf-unread-dot, .lf-halo) {
       place-self: start;
       box-shadow: 0 0 0 2px var(--lf-surface);
     }
@@ -1379,13 +1379,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   /* Place (panel/page-views/place.ts). */
-  .lf-place-map {
+  .lf-page-view-map {
     display: flex;
     gap: 28px;
     padding-top: 16px;
     overflow: hidden auto;
   }
-  .lf-place-column {
+  .lf-page-view-column {
     position: relative;
     flex: none;
     background-repeat: no-repeat;
@@ -1406,7 +1406,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     stroke: var(--lf-ink);
     stroke-width: 1.5;
   }
-  .lf-place-part {
+  .lf-page-view-part {
     position: absolute;
     inset-inline-end: 0;
     /* Parts stand as close as the page's lines do, so a finger's reach past one's own box
@@ -1416,17 +1416,17 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   /* What a part's press looks like, over the picture. */
-  .lf-place-wash {
+  .lf-page-view-wash {
     display: block;
     height: 100%;
     border-radius: var(--lf-r-s);
   }
   @media (hover: hover) {
-    .lf-place-part:hover > .lf-place-wash {
+    .lf-page-view-part:hover > .lf-page-view-wash {
       background: var(--lf-offer-hover);
     }
   }
-  .lf-place-part[aria-pressed="true"] > .lf-place-wash {
+  .lf-page-view-part[aria-pressed="true"] > .lf-page-view-wash {
     background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
   }
   /* The name of a part the picture doesn't show, where the picture would show it. */
@@ -1542,6 +1542,76 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & .lf-life-round::before {
       border-radius: 50%;
+    }
+  }
+  /* Unseen (panel/page-views/unseen.ts). */
+  .lf-unseen-strip {
+    position: absolute;
+    width: 4px;
+    background: color-mix(
+      in srgb,
+      var(--lf-ink) var(--lf-unseen-wear),
+      var(--lf-surface)
+    );
+    forced-color-adjust: none;
+  }
+  .lf-unseen [data-lf-standing="new"] {
+    box-shadow: 0 0 0 1.5px var(--lf-accent);
+  }
+  .lf-unseen [data-lf-standing="changed"] {
+    box-shadow: 0 0 0 1.5px var(--lf-warn);
+  }
+  .lf-unseen-story {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+    min-height: 0;
+    & .lf-page-view-show {
+      margin-inline-start: auto;
+    }
+  }
+  .lf-unseen-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    min-height: var(--lf-control-height);
+    color: var(--lf-muted);
+  }
+  .lf-unseen-words {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    outline-offset: var(--lf-focus-ring-inset);
+    & p + p {
+      margin-top: var(--lf-sp-2);
+    }
+  }
+  .lf-unseen-key {
+    display: grid;
+    gap: var(--lf-sp-2);
+    margin: 0;
+    padding: 2px;
+    color: var(--lf-muted);
+    list-style: none;
+    & li {
+      display: flex;
+      align-items: center;
+      gap: var(--lf-sp-2);
+    }
+    & span {
+      width: 20px;
+      height: 10px;
+      border-radius: var(--lf-r-s);
+    }
+    & [data-lf-standing="seen"] {
+      height: 4px;
+      border-radius: 0;
+      background: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--lf-ink) 12%, var(--lf-surface)),
+        color-mix(in srgb, var(--lf-ink) 90%, var(--lf-surface))
+      );
+      forced-color-adjust: none;
     }
   }
   .lf-page-map-search {

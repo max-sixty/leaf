@@ -96,6 +96,23 @@ user's access.
 { "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }
 ```
 
+Where plugins' hooks are off (`disableAllHooks`, or an organization's
+`allowManagedHooksOnly`), nothing bridges the command, and `leaf` says so. Installing,
+reloading or restarting won't help, so tell the user. Leaf works once the hooks are on
+again. To keep them off, the user can have `leaf` run outside the sandbox instead, by
+typing `/sandbox exclude leaf *` for this project, or in `~/.claude/settings.json` for
+every project. Every `leaf` command then runs with the user's access, after Claude Code's
+usual permission checks. A Bash call that runs another command too, such as `cd x && leaf
+page list` or a pipe into `jq`, stays in the sandbox, so give `leaf` calls of its own.
+
+```json
+{ "sandbox": { "excludedCommands": ["leaf *"] } }
+```
+
+Where the user's organization manages the hooks or the sandbox, the choice is the
+organization's, so offer the user no setting of their own. Say what to ask whoever manages
+the computer for: `leaf *` in the managed `sandbox.excludedCommands`.
+
 **Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
 commands through its `run` tool with the user's access. To approve the tool without asking,
 the user can add this to `~/.codex/config.toml`:

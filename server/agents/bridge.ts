@@ -68,6 +68,7 @@ import { readLeaseRecord } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
+import { sandboxRemedy } from "../platform/sandbox";
 import {
   STDIN_PIPED_ENV,
   providing,
@@ -758,12 +759,10 @@ export const runBridgeClient = (
           yield* Effect.sleep(BRIDGE_RETIRE_RETRY);
           continue;
         }
-        yield* writeFdLine(
-          2,
-          "leaf: found no Leaf bridge to take this command out of Claude " +
-            "Code's sandbox. Leaf's hook starts one before a Bash command " +
-            "whose own text runs `leaf`, not one inside a script or `bash -c`",
-        ).pipe(Effect.ignore);
+        const remedy = yield* sandboxRemedy;
+        yield* writeFdLine(2, `leaf: found no Leaf bridge: ${remedy}`).pipe(
+          Effect.ignore,
+        );
         return 1;
       }
       missingSinceMs = undefined;

@@ -328,7 +328,7 @@ describe("agents/claims contracts", () => {
       yield* inEnv(hiddenEnv, function* () {
         const msg = yield* expectRefused(cmdClaim(page));
         assert.include(msg, "SANDBOX_RUNTIME=1");
-        assert.include(msg, "outside the sandbox");
+        assert.include(msg, "it needs Leaf's hooks");
         assert.isNull(yield* readClaim(page));
       });
 
@@ -372,7 +372,7 @@ describe("agents/claims contracts", () => {
           assert.strictEqual(res.exitCode, 1, res.stdout + res.stderr);
           assert.include(
             res.stdout,
-            "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox",
+            "(SANDBOX_RUNTIME=1), so it needs Leaf's hooks",
           );
           assert.notInclude(res.stdout + res.stderr, "Traceback");
         }

@@ -66,6 +66,7 @@ import {
   contentLabel,
   textNodesUnder,
 } from "../runtime/readings/passages.js";
+import { slotIn, suggestedChange } from "../runtime/readings/addressable-names.js";
 import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
@@ -90,11 +91,6 @@ const WORDS: Record<Answer, string> = {
 const offeredFor = (outcome: Outcome | null, undoable: boolean): Answer[] =>
   outcome ? (undoable ? ["undo"] : []) : ["accept", "reject"];
 
-// A suggestion's `<lf-old>` or `<lf-new>` slot in its Source.
-const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
-  children.find(
-    (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
-  ) ?? null;
 // What the change says, old words to new, which names the suggestion wherever Leaf
 // names it, its failure receipt and its margin entry included; its id where its slots
 // hold no words. A slot's words are those its author wrote, which name the change
@@ -307,15 +303,8 @@ const SuggestionMount = Mount.makeStream(
         const oldSlot = () => host.querySelector(":scope > lf-old");
         const newSlot = () => host.querySelector(":scope > lf-new");
 
-        // What the change is about, for the button's label and failure receipt: the
-        // proposal where there is one, since that is what accepting brings about.
-        // A deletion has only the words it would remove, so it says it is one.
-        const label = () => {
-          const put = slotIn(current.children, "lf-new");
-          const slot = put || slotIn(current.children, "lf-old");
-          const text = (slot && inlineText(contentLabel(readAtom, slot))) || current.id;
-          return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
-        };
+        // What the change is about, for the button's label and failure receipt.
+        const label = () => suggestedChange(readAtom, current.children, current.id);
 
         const subject = (cap?: number) =>
           changeSubject(current.children, current.id, readAtom, cap);
@@ -465,9 +454,6 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // "Accept all" (`features/question-view.ts`) accepts each suggestion by this.
-        Reflect.set(host, "accept", () => triggerDecide("accept"));
-
         ensureOffer();
         const drawn = Atom.make((get) => {
           followDrawn(get, host);
@@ -484,7 +470,6 @@ const SuggestionMount = Mount.makeStream(
             stopFocus();
             withdrawOffer();
             clearEmphasis(host);
-            Reflect.deleteProperty(host, "accept");
           }),
         );
 

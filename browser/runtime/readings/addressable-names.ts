@@ -42,7 +42,13 @@ import {
   passageText,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { excerptInline, inlineText, joinInline, type Inline } from "../lib/inline.js";
+import {
+  excerptInline,
+  inlineText,
+  joinInline,
+  quotedInline,
+  type Inline,
+} from "../lib/inline.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { openingTitle } from "../lib/element-title.js";
@@ -64,14 +70,34 @@ const widgetSays = (get: AtomRead, node: Nameable) => {
   return source ? (get(widgetMetaAtom(source.tag))?.says?.(source, get) ?? "") : "";
 };
 
+/** A suggestion's slot of `tag` among its `children` in its Source. */
+export const slotIn = (children: SourceElement["children"], tag: "lf-old" | "lf-new") =>
+  children.find(
+    (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
+  );
 const suggestionWord = (children: SourceElement["children"]) => {
-  const holds = (tag: string) =>
-    children.some((child) => typeof child !== "string" && child.tag === tag);
-  return holds("lf-old") && holds("lf-new")
-    ? "rewrite"
-    : holds("lf-new")
-      ? "insertion"
-      : "deletion";
+  if (!slotIn(children, "lf-new")) return "deletion";
+  return slotIn(children, "lf-old") ? "rewrite" : "insertion";
+};
+
+/** What a sentence calls an element: its label in quotes, else the word for its kind. */
+export const quotedName = (get: AtomRead, node: Nameable): Inline => {
+  const label = addressableLabelWith(get, node);
+  return label ? quotedInline(label) : `the ${kindWord(node)}`;
+};
+
+/** What deciding a suggestion is about, from its Source: the proposal where there is one,
+ *  since that is what accepting brings about. A deletion has only the words it would
+ *  remove, so it says it is one. */
+export const suggestedChange = (
+  get: AtomRead,
+  children: SourceElement["children"],
+  id: string,
+) => {
+  const put = slotIn(children, "lf-new");
+  const words = put ?? slotIn(children, "lf-old");
+  const text = (words && inlineText(contentLabel(get, words))) || id;
+  return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
 };
 
 // The label is rooted at the addressable and reads its authored words. Generated annotation
@@ -107,7 +133,7 @@ export const kindWord = (node: Nameable | null | undefined) => {
 // for their sections" without saying which element is the section, and an element that
 // opens with its heading is the case where the two agree. No other element is named by
 // a heading inside it, and a <strong> names nothing. The words are the ones the author
-// wrote less a popover's and a tag chip's (the `named` reading), so neither a gloss's
+// wrote less a popover's and a tag chip's (the `contentLabel` reading), so neither a gloss's
 // explanation nor a "new" chip is part of a heading's name, and generated chrome names
 // nothing: chrome inside the element,
 // asked about the element's own insides, since a section an agent sent in a reply
@@ -190,7 +216,7 @@ export type Naming<N extends Nameable = Element> =
   | { by: N; inline: Inline };
 
 // Where a name comes from: an attribute's words, or an element whose words, in the
-// `named` reading, are the name (captured once by `namedBy`). A reader that reads names
+// `contentLabel` reading, are the name (captured once by `namedBy`). A reader that reads names
 // as something else draws them, as a preview reads them as the page draws them, reads
 // the same `by` element.
 const namingInline = (naming: Naming<Nameable> | null): Inline =>

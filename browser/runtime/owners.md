@@ -84,7 +84,7 @@ where a package answers with the browser's own call instead.
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included                   | `dom/keyboard/key-location.js` `keyLocation`                                              |
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                     |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                    |
-| The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                       |
+| The text of a control's `<label>` and `aria-labelledby` labels, excluding its own options and asides       | `dom/control-labels.js` `labelText`                                                       |
 | The keys that would make a command's press now                                                             | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                        |
 | Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                                  |

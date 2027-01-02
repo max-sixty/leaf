@@ -568,12 +568,14 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
-      // Words in a box that `content-visibility: auto` skips stand above the window or below
-      // it with the box, which is asked for them, since asking for theirs lays it out.
+      // Words in a box whose content the browser skips, as `content-visibility: auto` or a
+      // closed disclosure has it, stand above the window or below it with the box, which is
+      // asked for them, since asking for theirs lays it out.
       const bottomOf = (match: Match) => {
-        const box = skipper(match[0]!.node.parentElement!);
-        return box && getComputedStyle(box).contentVisibility === "auto"
-          ? box.getBoundingClientRect().bottom
+        const parent = renderedParent(match[0]!.node);
+        const box = (parent && skipper(parent))?.getBoundingClientRect();
+        return box && (box.bottom <= 0 || box.top >= 0)
+          ? box.bottom
           : segmentsBox(match).bottom;
       };
       // Words land on the first match from the top of the window down, else the first.

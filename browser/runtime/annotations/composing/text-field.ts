@@ -147,10 +147,11 @@
  * width with the key, read on the same row (`:state(key-corner-taken)`), so the key
  * gives way to the words as the action does.
  *
- * What the box keeps in view beside its words, such as the harness a new session starts
- * in, it gives the field as a child in the slot `foot`. That stands at the end of the
- * words' last row, and once the row reaches it, on a row of its own below
- * (`:state(foot-taken)`), so the words never cover it.
+ * What the box names beside its words, such as the harness a new session starts in, it
+ * gives the field as a child in the slot `foot`. That stands at the end of the words' last
+ * row and gives way as the action does once the row reaches it (`:state(foot-taken)`):
+ * under a mouse the box hides it, and under a finger, where the action always shows, it
+ * stands on a row of its own below.
  *
  * `:state(words-focused)` says the words hold focus, which a press in the field's light
  * tree never turns on. Every stylesheet reads it, since the field's `:focus` inside a
@@ -268,12 +269,14 @@ sheet.replaceSync(`
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
   :host(:state(slot-held)) .lf-field { overflow: visible; }
-  /* What the box keeps beside its words, as quiet as the placeholder, stands over the end
-     of their last row until the row reaches it. */
+  /* What the box names beside its words, as quiet as the placeholder, stands over the end
+     of their last row. */
   :host(:state(foot-held)) .lf-field-foot { display: flex; grid-row: 2; justify-self: end;
     max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh;
     color: var(--lf-muted); }
-  :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
+  @media not ((hover: hover) and (pointer: fine)) {
+    :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
+  }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   ${markdownStyles}

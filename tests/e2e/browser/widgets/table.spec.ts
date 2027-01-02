@@ -489,19 +489,38 @@ test(
   },
 );
 
-// Firefox loses rows that stack only as it lays out the sheet (browser-support.md), and
-// Playwright can't print from it, so this reads the layout its paper takes.
+// A sheet is narrower than the window, where the rows would stack.
 test(
-  "Firefox's paper stacks a table that had its columns",
-  { tag: "@firefox" },
-  async ({ browserName, page, serve }) => {
-    test.skip(browserName !== "firefox", "another engine prints what the sheet stacks");
+  "paper keeps the columns, with a ring to tick or the answer given",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
     const served = await serve(branches(...FOUR), { packages: ["table"] });
     await openPage(page, served.baseUrl);
-    const row = page.locator("#csv");
-    await expect(row).toHaveCSS("display", "table-row");
+    await tabOnto(page.locator("#csv"));
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    await page.keyboard.press("ArrowDown");
+    await resized(page, 600, 900);
+    // The key that agrees stands in the ring of the recommendation the user is on.
+    const ring = answer(page, "nav", "Delete").locator(".lf-table-mark");
+    const opacity = () =>
+      ring.evaluate((mark) => getComputedStyle(mark, "::before").opacity);
+    expect(await opacity()).toBe("0");
+    await expect(page.locator("thead")).toBeHidden();
     await page.emulateMedia({ media: "print" });
-    await expect(row).not.toHaveCSS("display", "table-row");
+    await expect(page.getByRole("columnheader", { name: "Keep" })).toBeVisible();
+    expect(await opacity()).toBe("1");
+    for (const row of ["csv", "nav", "tax", "pdf"])
+      for (const value of ["Delete", "Keep"]) {
+        const mark = answer(page, row, value).locator(".lf-table-mark");
+        await expect(mark).toBeVisible();
+        const [at, head] = await Promise.all([
+          boxOf(mark),
+          boxOf(page.locator("th.lf-table-answer", { hasText: value })),
+        ]);
+        expect(at.x + at.width / 2).toBeCloseTo(head.x + head.width / 2, 0);
+      }
+    await expect(answer(page, "csv", "Keep").locator(".lf-picked")).toBeVisible();
+    await page.emulateMedia({ media: null });
   },
 );
 

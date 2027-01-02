@@ -88,36 +88,42 @@
   let recording = null;
   window.lfJumps = {
     begin() {
-      // For each input: each element's moves, frame by frame, and what animated, with the
-      // ancestors it had then, since what leaves the page has none by the end.
-      const acts = new Map();
+      // For each input, and any that arrive before its motions end, such as the key being
+      // let go: each element's moves, frame by frame, and what animated, with the ancestors
+      // it had then, since what leaves the page has none by the end.
+      const acts = [];
       let last = places();
       let running = new Map();
-      let drawn = performance.now();
+      let drawn = 0;
       // How far the motions under way ran since the last frame: none, for those that
-      // begin in this one.
-      const ran = () => {
+      // begin in this one, and for one that has ended, the time between the two frames. A
+      // busy page reads frames drawn far apart in quick succession, so that time is the
+      // frames' own.
+      const ran = (at) => {
         const was = running;
-        const gap = performance.now() - drawn;
-        drawn += gap;
+        const gap = at - drawn;
+        drawn = at;
         running = new Map(
           document
             .getAnimations()
             .filter((animation) => moving(animation).length)
             .map((animation) => [animation, Number(animation.currentTime)]),
         );
-        if (!running.size) return was.size ? gap : 0;
-        return Math.max(...[...running].map(([one, at]) => at - (was.get(one) ?? 0)));
+        const ended = [...was.keys()].some((one) => !running.has(one));
+        return Math.max(
+          ended ? gap : 0,
+          ...[...running].map(([one, time]) => time - (was.get(one) ?? 0)),
+        );
       };
-      const read = (_at, inputs) => {
-        if (!acts.has(inputs))
-          acts.set(inputs, { moves: new Map(), movers: new Map() });
-        const { moves, movers } = acts.get(inputs);
+      const read = (at, inputs) => {
+        if (!acts.length || (acts.at(-1).inputs !== inputs && !running.size))
+          acts.push({ inputs, moves: new Map(), movers: new Map() });
+        const { moves, movers } = acts.at(-1);
         const now = places();
-        const late = ran() > LATE;
+        const late = ran(at) > LATE;
         const frame = new Map();
-        for (const [el, at] of now) {
-          const by = last.has(el) ? moved(last.get(el), at) : [0, 0];
+        for (const [el, place] of now) {
+          const by = last.has(el) ? moved(last.get(el), place) : [0, 0];
           if (by[0] || by[1]) frame.set(el, by);
         }
         for (const [el, by] of frame) {
@@ -141,7 +147,7 @@
     },
     end() {
       const found = new Map();
-      for (const [input, { moves, movers }] of recording?.acts ?? [])
+      for (const { inputs, moves, movers } of recording?.acts ?? [])
         for (const [el, steps] of moves) {
           const parent = up(el);
           if (!parent || !el.isConnected || !inFlow(el)) continue;
@@ -165,12 +171,12 @@
             },
           );
           if (!beside.length) continue;
-          const key = `${input} ${name(parent)} ${jumped}`;
+          const key = `${inputs} ${name(parent)} ${jumped}`;
           const same = found.get(key);
           if (same) same.of++;
           else
             found.set(key, {
-              inputs: input,
+              inputs,
               part: `${name(parent)} > ${name(el)}`,
               by: jumped,
               of: 1,

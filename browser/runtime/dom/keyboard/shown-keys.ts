@@ -64,6 +64,8 @@ const settled = Atom.make((get) => {
   return get.once(keyboard);
 });
 const shown = heldInPress(settled);
+/** What each key does now, during a press too, for what runs a command or says one ran. */
+export const keysNow = (get: AtomRead) => get(keyboard);
 /** The keyboard's reading as the last script left it, or as a press under way found it,
  *  for what shows the keys. */
 export const keyReading = (get: AtomRead) => get(shown);

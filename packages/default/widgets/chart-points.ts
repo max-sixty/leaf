@@ -95,6 +95,9 @@ type Scale = {
   type?: string;
   label?: string;
   bandwidth?: () => number;
+  copy: () => Scale;
+  /** Only on a continuous scale. */
+  clamp?: (on: boolean) => Scale;
 } & ((value: unknown) => number);
 type Channel = {
   value: ArrayLike<unknown>;

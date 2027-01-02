@@ -37,7 +37,8 @@ import {
   type RecordCorruptError,
 } from "../platform/refusals";
 import { NonNegativeInt } from "../platform/util";
-import { PageServices, pageUrl } from "../serving/service-record";
+import { PageServices } from "../serving/service-record";
+import type { LockedRecordError } from "../storage/records";
 import {
   authoredDigest,
   authoredFiles,
@@ -621,7 +622,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   nowIsoOverride?: string,
 ): Effect.fn.Return<
   LoadedPageContext,
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | RecordCorruptError | LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | RevisionCache
@@ -653,9 +654,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   const readRunningServer = Effect.gen(function* () {
     const running = yield* pageServices.runningServer(resolvedPageDir);
     if (running === undefined) return null;
-    const token = yield* pageServices.readHostKey;
-    if (token === undefined) return null;
-    const url = pageUrl(resolvedPageDir, running.host, running.port, token);
+    const { url } = yield* pageServices.pageLink(resolvedPageDir, running);
     return {
       host: running.host,
       port: running.port,

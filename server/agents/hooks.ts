@@ -24,7 +24,11 @@ import { FileLock } from "../platform/file-lock";
 import { isExecutable, writeFdLine, writeFdLineQuiet } from "../platform/fs-ops";
 import { providing, readEnv } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { ExitStatusError, type SourceFinding } from "../platform/refusals";
+import {
+  ExitStatusError,
+  type RecordCorruptError,
+  type SourceFinding,
+} from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
 import { openWatchFeed } from "../serving/page-inputs";
@@ -126,7 +130,7 @@ export interface HooksService {
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
       readonly maxPasses?: number | undefined;
     },
-  ) => Effect.Effect<void, ExitStatusError | LockedRecordError>;
+  ) => Effect.Effect<void, ExitStatusError | RecordCorruptError | LockedRecordError>;
   readonly cmdFork: (
     payload: HookPayload,
   ) => Effect.Effect<Readonly<Record<string, unknown>> | null, DeliveryWriteError>;
@@ -134,7 +138,7 @@ export interface HooksService {
     harnessName: HookHarnessName,
     payload: HookPayload,
     options?: DispatchHookOptions,
-  ) => Effect.Effect<void, ExitStatusError | DeliveryWriteError>;
+  ) => Effect.Effect<void, ExitStatusError | RecordCorruptError | DeliveryWriteError>;
 }
 
 // The terminal's copy of the conversation ends with the run's wake and never gets its
@@ -507,9 +511,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
           const preview = yield* pageServices.isPreview(pageDir);
+          const service = yield* pageServices.readService(pageDir);
           pagesOut.push({
             page_key: listing.page_key,
-            url: listing.url,
+            url:
+              service === undefined
+                ? listing.url
+                : (yield* pageServices.pageLink(pageDir, service)).url,
             title: listing.title,
             threads: listing.threads,
             activity: listing.activity,

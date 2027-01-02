@@ -55,7 +55,8 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
-import { PageServices, pageUrl } from "../serving/service-record";
+import { PageServices } from "../serving/service-record";
+import type { LockedRecordError } from "../storage/records";
 import {
   type LoadedRevision,
   pageUnreadable,
@@ -923,7 +924,7 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
   canonicalPageDir: string,
 ): Effect.fn.Return<
   UnlistedPageStatus,
-  RecordCorruptError | PlatformError.PlatformError,
+  RecordCorruptError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome | PageServices
 > {
   const home = yield* StateHome;
@@ -940,13 +941,11 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
     }
   }
   const service = yield* pageServices.runningServer(canonicalPageDir);
-  if (service !== undefined) {
-    const token = yield* pageServices.readHostKey;
-    const url =
-      token !== undefined
-        ? pageUrl(canonicalPageDir, service.host, service.port, token)
-        : null;
-    return { listing: undefined, url };
+  if (service !== undefined && (yield* pageServices.readHostKey) !== undefined) {
+    return {
+      listing: undefined,
+      url: (yield* pageServices.pageLink(canonicalPageDir, service)).url,
+    };
   }
   return { listing: undefined, url: null };
 });

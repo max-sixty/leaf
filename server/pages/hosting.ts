@@ -1282,7 +1282,8 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
         reason: `${canonicalDir} was stopped, or no session holds it; not reviving`,
       });
     }
-    return yield* restartServer(canonicalDir, service, options?.deadline);
+    const url = yield* restartServer(canonicalDir, service, options?.deadline);
+    return url && (yield* pageServices.pageLink(canonicalDir, service)).url;
   });
 
   return yield* effect.pipe(

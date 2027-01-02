@@ -169,6 +169,9 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
             .readService(page)
             .pipe(Effect.orElseSucceed(() => undefined))
         : undefined;
+    if (service !== undefined) {
+      url = (yield* pageServices.pageLink(page, service)).url;
+    }
 
     listed.push({
       page,

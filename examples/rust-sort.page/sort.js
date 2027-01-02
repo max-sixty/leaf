@@ -467,6 +467,7 @@ export function trace(values) {
   );
   let end = n;
   while (end > 0) {
+    phase = "scan";
     let start = end - 1;
     focus = { start, end };
     if (start > 0) {

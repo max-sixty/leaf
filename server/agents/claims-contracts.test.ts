@@ -747,7 +747,9 @@ describe("agents/claims contracts", () => {
         "--permission-mode",
         "acceptEdits",
       ]);
-      assert.include(printed!.slice(allow + 1, rest), "Bash(leaf thread:*)");
+      const allowed = printed!.slice(allow + 1, rest);
+      assert.include(allowed, "Bash(leaf thread:*)");
+      assert.notInclude(allowed, "Bash(leaf page init:*)");
       assert.isTrue(printed!.at(-1)!.startsWith(line));
       assert.strictEqual(spawnedIn, dir);
       const removed = {

@@ -355,14 +355,17 @@
      behind it would show from lip to lip as a pale line. So the mark is the outline
      whole, or brackets in a border image on the box's edge where the box has room for
      them there (`open`, dom/geometry.js, `insideAt`). The image takes the place of the
-     box's border while the mark shows. */
+     box's border while the mark shows. A box that wears the ring of a control focused in
+     it keeps its outline. */
   &:where([data-lf-flush~="inside"]) {
     clip-path: none;
     &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
       clip-path: inset(0);
     }
   }
-  &:where([data-lf-flush~="open"]) {
+  &:where(
+    [data-lf-flush~="open"]:not(:has(:focus-visible, leaf-text:state(words-focused)))
+  ) {
     outline-style: none !important;
     border-image: linear-gradient(
         to right,
@@ -399,9 +402,7 @@
     )
 ) {
   outline: var(--lf-focus-ring);
-  outline-style: solid !important;
   outline-offset: var(--lf-band-gap);
-  border-image: none !important;
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);

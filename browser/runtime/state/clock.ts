@@ -3,6 +3,7 @@
 // accidentally render against a second clock.
 import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { isCalendarDate } from "../lib/clock-time.js";
 import type { ServedState } from "../../types/contract.js";
 
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
@@ -85,19 +86,27 @@ export class ServerClock extends Context.Service<ServerClock, ServerClockService
 export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
   name: "Clock",
 });
-// How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
-// sentence (and for `lf-age`, age.js), switching to its calendar date (`dayWords`) once
-// it reaches 30 days so old timestamps stay readable instead of counting days
-// indefinitely. `shortAgo` keeps the compact elapsed figure (`45d`) where a seat has
-// room for the figure alone or reads as a duration ("the longest for 45d"), rounding the
-// same way under 30 days so two seats never give one moment two different ages. A
-// timestamp that names no moment has no age. A reader that follows the clock reads each
-// through `get`; one that reads an age once, as a tooltip does, says at which moment
-// (`agoAt`).
+// How long ago a server timestamp was, rounded to its nearest unit, or how long until a
+// moment ahead. `ago` formats for a sentence (and for `lf-age`, age.js), switching to
+// its calendar date (`dayWords`) once it reaches 30 days so old timestamps stay readable
+// instead of counting days indefinitely. `shortAgo` keeps the compact elapsed figure
+// (`45d`) where a seat has room for the figure alone or reads as a duration ("the
+// longest for 45d"), rounding the same way under 30 days so two seats never give one
+// moment two different ages. A calendar date, which only an `lf-age` names, counts the
+// reader's days from today, however many, since its author asked for the count and not
+// the date. A timestamp that names no moment has no age. A reader that follows the clock
+// reads each through `get`; one that reads an age once, as a tooltip does, says at which
+// moment (`agoAt`).
 const DATE_AFTER_DAYS = 30;
+const dayCount = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
   const then = Date.parse(ts ?? "");
   if (Number.isNaN(then)) return "";
+  // A date alone parses as its midnight in UTC, which `dayOf` counts from.
+  if (isCalendarDate(ts))
+    return dayCount.format(then / 86400000 - dayOf(new Date(now)), "day");
+  const until = compact ? null : elapsed(now, then);
+  if (until) return `in ${until[0]}${until[1]}`;
   const span = elapsed(then, now);
   if (!compact && span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
     return dayWords(new Date(then), dayOf(new Date(now)));

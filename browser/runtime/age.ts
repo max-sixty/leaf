@@ -1,9 +1,10 @@
-/* `lf-age`: how long ago a moment was, in the wording every age on the page has
-   (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
-   every time has, the clock time behind it, which its own `title` says
+/* `lf-age`: how far a moment or a day is from now, in the wording every age on the page
+   has (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
+   every time has, the clock time or date behind it, which its own `title` says
    (readings/title-tips.js).
 
      <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>
+     <lf-age datetime="2027-01-30"></lf-age>
 
    An author writes it in the page, in a message or in a widget's template, with
    the time in their own words inside it or with nothing, and changes its `datetime`

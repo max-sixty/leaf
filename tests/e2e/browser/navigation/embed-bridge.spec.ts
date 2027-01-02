@@ -359,7 +359,7 @@ test(
 
     // Hub rail -> click into framed page shifts focus surface, and the color of the shown
     // page's row, once its folded band is open.
-    await page.locator("lf-fleet .lf-fleet-band-head").click();
+    await page.getByRole("button", { name: /^Open · no agent/ }).click();
     await page.mouse.click(headBox.x + 4, headBox.y + 4);
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "hub");
     const shownRow = page.locator('lf-fleet .lf-fleet-row[aria-current="page"]');

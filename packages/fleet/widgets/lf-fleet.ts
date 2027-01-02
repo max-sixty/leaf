@@ -2623,8 +2623,10 @@ export const Fleet = Html.component({
                         readonly,
                       },
                       onEmit: {
-                        Picked: ({ id }) =>
-                          FleetMessage.SetGroup({ group: id as RailGroup }),
+                        Picked: ({ id }) => {
+                          const item = GROUP_ITEMS.find((one) => one.id === id);
+                          return item && FleetMessage.SetGroup({ group: item.id });
+                        },
                       },
                     }),
               ),

@@ -350,7 +350,10 @@ export const Summary = Html.component({
                 readonly: false,
               },
               onEmit: {
-                Picked: ({ id }) => Message.PickedShows({ shows: id as SummaryShows }),
+                Picked: ({ id }) => {
+                  const item = SHOWS.find((one) => one.id === id);
+                  return item && Message.PickedShows({ shows: item.id });
+                },
               },
             }),
           ),

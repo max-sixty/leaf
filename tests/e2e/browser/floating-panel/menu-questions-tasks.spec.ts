@@ -14,7 +14,6 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -534,7 +533,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   );
 });
 
-test("Questions shows an answer in its row, with Undo, and Comment opens the anchored comment box", async ({
+test("Questions shows an answer in its row, with Undo, and a line goes to its question, where c comments on it", async ({
   page,
   serve,
 }) => {
@@ -574,13 +573,11 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
     await expect(view).toHaveCount(0);
   });
 
-  await test.step("Comment on the line travels and opens anchored comment box", async () => {
+  await test.step("a line goes to its question, where c comments on it", async () => {
     await openQuestions(page);
-    const commentBtn = cards.first().locator(".lf-fp-comment");
-    await expect(commentBtn).toHaveCSS("color", await tokenColor(page, "--lf-faint"));
-    await expect(commentBtn).toBeVisible();
-
-    await commentBtn.click();
+    await cards.first().locator(".lf-fp-work-line").click();
+    await panelSettled(page, false);
+    await pressKeys(page, "c");
     const editor = page.locator(".lf-response-control");
     await expect(editor).toBeFocused();
     expect((await threadReading.call("composingAbout", page))?.element).toBe(

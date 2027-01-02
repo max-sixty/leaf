@@ -1272,6 +1272,48 @@ test("data-lf-widens and data-lf-rises permit only the measured step and transcr
   }
 });
 
+test("an answer's rise stays permitted in the run its card's own opening began", async ({
+  browser,
+}) => {
+  // The run the press's opening began still goes on, as on a slow machine, when the card
+  // travels with its anchor and then rises for the answer. The opening's size effect is
+  // credited with the rise alone, and with nothing where the two are read together.
+  for (const overgrown of [false, true])
+    await stepPage(
+      browser,
+      `rise in an opening's run overgrown=${overgrown}`,
+      async (page) => {
+        await openDoc(
+          page,
+          `<!doctype html><body style="margin:0;font:16px monospace"><button id="start">Start</button>
+        <div id="scroller" style="position:absolute;top:400px;left:300px;width:100px;height:150px;overflow:auto"><div style="height:80px"></div><i style="display:block;height:10px;anchor-name:--at"></i><div style="height:600px"></div></div>
+        <section id="port" data-lf-runtime data-lf-rises style="position:fixed;left:0;width:280px;position-anchor:--at;bottom:anchor(top)">
+        <button id="head" style="display:block">Close</button><div id="source" data-lf-reflow="append"><p id="old" style="margin:0;height:40px">Reading.</p></div></section>
+        <div id="spinner" style="position:absolute;top:0;right:0;width:10px;height:10px"></div>
+        <script>start.addEventListener("pointerdown",()=>{
+          spinner.animate([{rotate:"0deg"},{rotate:"360deg"}],{duration:1000,iterations:Infinity});
+          const height=port.offsetHeight+"px";port.animate([{height},{height}],{duration:300});});</script></body>`,
+        );
+        await page.locator("#start").click();
+        await page.evaluate(
+          `Promise.all(port.getAnimations().map((a)=>a.finished)).then(()=>null)`,
+        );
+        await paint(page);
+        const top = () => page.evaluate<number>(`head.getBoundingClientRect().top`);
+        const before = await top();
+        await page.evaluate(`scroller.scrollTop=20`);
+        await paint(page);
+        expect(await top()).toBe(before - 20);
+        await page.evaluate(
+          `(()=>{const p=Object.assign(document.createElement("p"),{textContent:"The answer."});p.style.cssText="margin:0;height:40px";source.append(p);${overgrown ? 'port.style.paddingBottom="7px";' : ""}})()`,
+        );
+        await paint(page);
+        expect(await top()).toBe(before - (overgrown ? 67 : 60));
+        if (overgrown) await expectNamedMove(page, "button#head");
+      },
+    );
+});
+
 test("append reflow credits suffix growth, tail rules, outer scrollports, and focused in-page threads", async ({
   browser,
 }) => {

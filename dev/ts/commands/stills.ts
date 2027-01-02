@@ -37,6 +37,7 @@ import {
 } from "../lib/browser.ts";
 import { runDirectory, tryAsync, tryUser } from "../lib/cli.ts";
 import { type CanvasBox, type CanvasRect, openImageEditor } from "../lib/images.ts";
+import type * as BaselinesMod from "../../in_page/baselines.ts";
 import type * as FrameEdgesMod from "../../in_page/frame_edges.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { resolveStates } from "../lib/states/index.ts";
@@ -59,6 +60,7 @@ const ORIGIN = "http://stills.invalid";
 const CROP_MARGIN = 32;
 const SCALE = 2;
 
+const baselinesInPage = inPage<typeof BaselinesMod>("dev/in_page/baselines.js");
 const frameEdgesInPage = inPage<typeof FrameEdgesMod>("dev/in_page/frame_edges.js");
 
 export const STYLED: ReadonlyArray<string> = [
@@ -172,6 +174,14 @@ const readGeometry = (
       tab,
       idioms,
     );
+    for (const { row, words, off } of await baselinesInPage.call("splits", tab))
+      findings.push({
+        kind: "baseline",
+        side: "",
+        box: words.join(" | "),
+        frame: row,
+        said: `${off}px`,
+      });
     const browser = tab.context().browser();
     if (upgraded && browser?.browserType().name() === "chromium") {
       await rendered(tab);
@@ -290,7 +300,9 @@ export const geometryAdded = (
 export const geometrySaid = (f: GeometryFinding): string =>
   f.kind === "ring"
     ? `ring on ${f.box}: ${f.said ?? ""}`
-    : `${f.kind} ${f.side} ${f.gap}px: ${f.box} in ${f.frame}`;
+    : f.kind === "baseline"
+      ? `words off one baseline by ${f.said ?? ""}: ${f.box} in ${f.frame}`
+      : `${f.kind} ${f.side} ${f.gap}px: ${f.box} in ${f.frame}`;
 
 const styleChanges = (
   base: Readonly<Record<string, ReadonlyArray<string>>>,

@@ -255,9 +255,7 @@ export const bindDocumentBoundary = (
   );
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
-const AuthoredRootShare = UiAtom.share(authoredRootAtom, {
-  name: "AuthoredRoot",
-});
+const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
 const waitingAtom = Atom.make((get) =>
   get(runtimeAtoms.hostAvailable) ? get(questionsCountAtom) : 0,
 );
@@ -265,9 +263,7 @@ const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
-const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), {
-  name: "PressesMark",
-});
+const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
 
 const ChromeMessage = UiSchema.TaggedEnum({
   // A close put the comment box away.
@@ -315,10 +311,7 @@ const ChromeRoot = Html.component({
         // own annotations stands it in the floating panel's row instead. It stands
         // first, as the box Tab leaves for the page behind it and the panel after it.
         h.reads.comment === "floating"
-          ? AnchoredCommentBox(h, {
-              key: "comment",
-              props: { surface: "floating" },
-            })
+          ? AnchoredCommentBox(h, { key: "comment", props: { surface: "floating" } })
           : null,
         // The margin's chrome, its thread card, which the overlay draws on a page whose
         // annotations it presents (annotations/margin-chrome.js), ahead of the chips and
@@ -456,22 +449,39 @@ const scriptsTitle = (waiting: number, written: string) => {
   return written.startsWith(count) ? written.slice(count.length) : written;
 };
 
-/** A title other than `shown`, the one the root draws, as the page's own script sets it
- *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
- *  ends this watch rather than reaching it, and any other change in the head, as a
- *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
-const TitleWrites = (shown: string) =>
-  Subscription.make("leaf/TitleWrites", [shown], ([shown]) =>
+/** A title the page's own script sets by `document.title` over `shown`, the one the root
+ *  draws from the authored `title` and the `waiting` count. Keyed on both, so the head's
+ *  own write of a new title ends this watch rather than reaching it, and any other change
+ *  in the head, as a revision replacing its authored nodes, leaves the title as it was and
+ *  says nothing. A script writing the page's current title again gives the head nothing
+ *  new to draw, and Effect UI hands the document a head only when it changes
+ *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
+ *  back itself. It also leaves the count out while the page prints, when a browser writes
+ *  the title at the head of every sheet and names a saved PDF by it. */
+const TitleWrites = (waiting: number, title: string) =>
+  Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
+          let shown = tabTitle(waiting, title);
+          const show = (next: string) => {
+            shown = next;
+            if (document.title !== shown) document.title = shown;
+          };
+          const printing = new AbortController();
+          const { signal } = printing;
+          addEventListener("beforeprint", () => show(title), { signal });
+          addEventListener("afterprint", () => show(tabTitle(waiting, title)), {
+            signal,
+          });
           const watch = new MutationObserver(() => {
-            if (document.title !== shown)
+            if (document.title === shown) return;
+            const written = scriptsTitle(waiting, labelWords(document.title));
+            if (written === title) document.title = shown;
+            else
               Queue.offerUnsafe(
                 queue,
-                DocumentMessage.TitleWritten({
-                  title: labelWords(document.title),
-                }),
+                DocumentMessage.TitleWritten({ title: written }),
               );
           });
           watch.observe(document.head, {
@@ -479,32 +489,12 @@ const TitleWrites = (shown: string) =>
             characterData: true,
             subtree: true,
           });
-          return watch;
+          return () => {
+            watch.disconnect();
+            printing.abort();
+          };
         }),
-        (watch) => Effect.sync(() => watch.disconnect()),
-      ),
-    ),
-  );
-
-/** The count is for the tab, so the title leaves it out while the page prints, when a
- *  browser writes it at the head of every sheet and names a saved PDF by it. The title
- *  is then the page's own, which `TitleWrites` takes for no change. */
-const TitleOnPaper = (title: string, shown: string) =>
-  Subscription.make("leaf/TitleOnPaper", [title, shown], ([title, shown]) =>
-    Stream.callback<typeof DocumentMessage.Type>(() =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const listening = new AbortController();
-          const { signal } = listening;
-          addEventListener("beforeprint", () => (document.title = title), {
-            signal,
-          });
-          addEventListener("afterprint", () => (document.title = shown), {
-            signal,
-          });
-          return listening;
-        }),
-        (listening) => Effect.sync(() => listening.abort()),
+        (end) => Effect.sync(end),
       ),
     ),
   );
@@ -550,12 +540,8 @@ const LeafDocument = Html.component({
     Counted: ($, { waiting }) => $.evolve({ waiting }),
     // The page's own title from then on, with what waits on the user still counted in
     // front of it.
-    TitleWritten: ($, { title: written }) => {
-      const title = scriptsTitle($.model.waiting, written);
-      return title === $.model.authored.title
-        ? $.model
-        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
-    },
+    TitleWritten: ($, { title }) =>
+      $.run(AuthoredRootShare.set({ ...$.model.authored, title })),
     Dressed: ($, { appearance }) =>
       $.model.sample
         ? $.evolve({ sample: { ...$.model.sample, appearance } })
@@ -568,10 +554,7 @@ const LeafDocument = Html.component({
     Heard: ($, { message }) => $.run(HearHost.make({ message })),
   },
   subscriptions: ({ model: { authored, waiting, sample } }) => [
-    TitleWrites(tabTitle(waiting, authored.title)),
-    ...(waiting > 0
-      ? [TitleOnPaper(authored.title, tabTitle(waiting, authored.title))]
-      : []),
+    TitleWrites(waiting, authored.title),
     hearDocumentLayers,
     KeepTypedInputs,
     SourceDrawn,
@@ -820,6 +803,7 @@ export const mountDocument = <Provided = never>(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
           const history = yield* History;
+          const serverClient = yield* ServerClient;
           return yield* mountRoot(
             LeafRoot,
             { ...props, waiting: registry.get(waitingAtom) },
@@ -831,7 +815,7 @@ export const mountDocument = <Provided = never>(
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
                 history.holdCheckpoint();
-                queueMicrotask(() => history.reloadAt(new URL(location.href)));
+                queueMicrotask(() => serverClient.reloadDocument());
                 return h.span;
               },
             },

@@ -128,11 +128,14 @@ An authoring case's `metadata` may also declare:
 
 - `files`: another task whose pinned files the case takes, instead of those the asset pin
   holds under `evals/<case>/` (`.config/leaf-assets.json`). Cite the staged files' paths
-  in the prompt; a file in this tree there is not copied. Give a text fixture, such as a
-  page's source, in the prompt itself.
+  in the prompt; a file in this tree there is not copied. Give a text fixture in the
+  prompt itself unless the case starts from a seeded page or workspace (`seed`).
 - `installed`: package directories, relative to the repository, that
   `leaf package install` adds before the agent starts, as packages the user installed on
   the machine.
+- `seed`: an initial `reading` page and optional workspace staged before the agent
+  starts (`html` names an HTML file under `evals/` published as revision 1; `workspace`
+  names a directory under `evals/` copied into the author's working directory).
 - `harnesses` and `conditions`: where it runs.
 
 A prompt may reuse a complete task's request by naming it, as

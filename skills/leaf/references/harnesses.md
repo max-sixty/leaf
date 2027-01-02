@@ -96,6 +96,20 @@ user's access.
 { "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }
 ```
 
+Where plugins' hooks are off (`disableAllHooks`, or an organization's
+`allowManagedHooksOnly`), nothing bridges the command, and `leaf` says so. Installing,
+reloading or restarting won't help. If the user turned the hooks off, Leaf works once they
+turn them on again. If their organization did, or its managed settings keep the sandbox
+from `127.0.0.1`, promise no setting that fixes it. Give the user a request to pass on,
+which whoever manages the computer can weigh:
+
+- **What Leaf needs:** its hooks to run in Claude Code, and sandboxed commands to reach
+  `127.0.0.1`, which is how the hooks run `leaf` outside the sandbox.
+- **What that gives:** commands a way to run outside the sandbox, with the user's own
+  access to files and the network, and sandboxed commands a way to reach any other server
+  on the computer. Leaf keeps its pages' records in the user's home folder, and serves
+  pages to the user's own browser from `127.0.0.1`.
+
 **Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
 commands through its `run` tool with the user's access. To approve the tool without asking,
 the user can add this to `~/.codex/config.toml`:

@@ -807,10 +807,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         };
         assert.deepStrictEqual(claudeJson.findings, []);
         assert.include(claudeJson.error, "EPERM");
-        assert.include(
-          claudeJson.error,
-          "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox",
-        );
+        assert.include(claudeJson.error, "SANDBOX_RUNTIME=1");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -158,22 +158,8 @@ test("an arrival with a place to land on shows no words until it is there", asyn
   });
 });
 
-test("a page that can't start shows its words, whatever follows its source", async ({
-  page,
-  serve,
-}) => {
+test("a page that can't start shows its words", async ({ page, serve }) => {
   const served = await serve(PAGE, { files });
-  // As a page published to leaf.page ends (worker/server/live-shell.ts).
-  const { pathname } = new URL(served.url);
-  const document = (url: URL) => url.pathname === pathname;
-  await page.route(document, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(
-      "</body>",
-      "<noscript>It needs scripts.</noscript></body>",
-    );
-    await route.fulfill({ response, body });
-  });
   await page.route("**/leaf.js", refuse);
   for (const arrival of ["", "#line59"])
     await test.step(`arriving at "${arrival}"`, async () => {

@@ -59,6 +59,16 @@ const antigravitySandboxRemedy = (
   });
 
 /**
+ * Whether Leaf's hooks module isn't serving this Claude Code session: it names the
+ * process it serves in `LEAF_DELIVERS`, which a session started inside that one inherits,
+ * and takes the variable away while Leaf is paused (`hooks/claude-code.ts`, `announce`).
+ */
+export const claudeCodeHooksSilent: Effect.Effect<boolean> = Effect.gen(function* () {
+  const delivers = yield* readEnv("LEAF_DELIVERS");
+  return delivers === undefined || delivers !== (yield* readEnv("CLAUDE_PID"));
+});
+
+/**
  * When an agent harness's sandbox confines this command, return the clause a
  * sandbox-explained refusal ends with; otherwise `undefined`.
  */
@@ -71,14 +81,20 @@ export const sandboxRemedy: Effect.Effect<
     yield* pluginRoot().pipe(Effect.orDie),
     "skills/leaf/references/harnesses.md",
   );
+  const claudeCodeRemedy = (yield* claudeCodeHooksSilent)
+    ? "it needs Leaf's hooks, which take `leaf` out of the sandbox and aren't running in " +
+      "this session. Either Leaf paused after a failure, and the user's next message " +
+      "starts it again, or a setting turns plugins' hooks off. Tell the user which, and " +
+      `what Leaf needs ("Sandboxes" in ${docsPath})`
+    : "rerun it as a Bash command whose own text runs `leaf`, not one inside a script " +
+      "or `bash -c`, since Leaf's hook before such a command takes it out of the " +
+      `sandbox ("Sandboxes" in ${docsPath})`;
   const codexRemedy =
     "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside " +
     "the sandbox; if Codex refuses that call for want of approval, ask the user to " +
     `allow the tool ("Sandboxes" in ${docsPath})`;
   const remedies: Readonly<Record<(typeof SANDBOX_ENV_VARS)[number], string>> = {
-    SANDBOX_RUNTIME:
-      `rerun it outside the sandbox; "Sandboxes" in ${docsPath} says how leaf runs ` +
-      "from that sandbox without asking",
+    SANDBOX_RUNTIME: claudeCodeRemedy,
     CODEX_SANDBOX: codexRemedy,
     CODEX_SANDBOX_NETWORK_DISABLED: codexRemedy,
   };

@@ -52,8 +52,26 @@ describe("platform/sandbox", () => {
         );
         assert.isDefined(claude);
         assert.include(claude!, "EPERM: operation not permitted");
-        assert.include(claude!, "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox");
+        assert.include(claude!, "(SANDBOX_RUNTIME=1), so it needs Leaf's hooks");
         assert.include(claude!, "skills/leaf/references/harnesses.md");
+
+        // Where Leaf's hooks serve this session, and where they serve the one around it.
+        for (const [CLAUDE_PID, remedy] of [
+          ["7", "so rerun it as a Bash command"],
+          ["8", "so it needs Leaf's hooks"],
+        ] as const) {
+          const worded = yield* sandboxRefusal(eperm).pipe(
+            Effect.provide(
+              withEnv({
+                SANDBOX_RUNTIME: "1",
+                LEAF_RAN: "/tmp/leaf-ran-s",
+                LEAF_DELIVERS: "7",
+                CLAUDE_PID,
+              }),
+            ),
+          );
+          assert.include(worded!, remedy);
+        }
 
         // Codex sandbox on EROFS
         const codex = yield* sandboxRefusal(erofs).pipe(
@@ -235,10 +253,7 @@ describe("platform/sandbox", () => {
         };
         assert.deepStrictEqual(parsed.findings, []);
         assert.include(parsed.error, "EPERM: operation not permitted");
-        assert.include(
-          parsed.error,
-          "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox",
-        );
+        assert.include(parsed.error, "(SANDBOX_RUNTIME=1), so it needs Leaf's hooks");
         assert.strictEqual(stderr.length, 1);
         assert.include(stderr[0]!, "leaf: EPERM: operation not permitted");
       }).pipe(Effect.provide(BunServices.layer)),

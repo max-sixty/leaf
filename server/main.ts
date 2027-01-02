@@ -45,6 +45,7 @@ const main = async () => {
       { LiveBridgeLayer },
       { runMain },
       { writeFdLineQuiet },
+      { sandboxRefusal },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
@@ -52,6 +53,7 @@ const main = async () => {
       import("./agents/live-layer"),
       import("./platform/run-main"),
       import("./platform/fs-ops"),
+      import("./platform/sandbox"),
     ]);
 
     const args = rawArgs.slice(1);
@@ -64,7 +66,11 @@ const main = async () => {
         Effect.provide(LiveBridgeLayer),
         Effect.catchTag("RefusedError", (refused) => {
           process.exitCode = 1;
-          return writeFdLineQuiet(2, `leaf: ${refused.reason}`);
+          return sandboxRefusal(refused).pipe(
+            Effect.flatMap((worded) =>
+              writeFdLineQuiet(2, `leaf: ${worded ?? refused.reason}`),
+            ),
+          );
         }),
         Effect.tapCause((cause) =>
           Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),

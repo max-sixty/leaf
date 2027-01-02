@@ -79,6 +79,63 @@ test("reading precedes modules and widgets restore their view", async ({
   await expect(page.locator("#feed .lf-activity-row")).toBeHidden();
 });
 
+test("a browser that blocks scripts shows the page's words, and says what is missing", async ({
+  browser,
+  serve,
+}) => {
+  const source = initialSource().replace(
+    "</main>",
+    '<input aria-label="Name"><div id="box" contenteditable>Draft</div>' +
+      "<button>Apply</button></main>",
+  );
+  const served = await serve(source);
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.goto(served.url);
+  await expect(page.getByRole("note")).toContainText("blocking the page’s scripts");
+  await expect(page.getByRole("heading", { name: "Report" })).toBeVisible();
+  await expect(page.locator("#prose")).toBeVisible();
+  await expect(page.locator("#yes")).toBeVisible();
+  // Nothing here could keep what a control took.
+  await expect(page.getByLabel("Name")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+  const box = (await page.locator("#box").boundingBox())!;
+  await page.mouse.click(box.x + 5, box.y + 5);
+  await page.keyboard.type("more");
+  await expect(page.locator("#box")).toHaveText("Draft");
+  await page.close();
+});
+
+test("a page whose every script a policy blocks says why it is blank", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(initialSource());
+  const { pathname } = new URL(served.url);
+  let policy = "script-src 'none'";
+  await page.route(
+    (url) => url.pathname === pathname,
+    async (route) => {
+      const response = await route.fetch();
+      const headers = { ...response.headers(), "content-security-policy": policy };
+      await route.fulfill({ response, headers });
+    },
+  );
+  const said = () =>
+    page.evaluate(() => {
+      const line = getComputedStyle(document.documentElement, "::before");
+      return line.visibility === "visible" ? line.content : "none";
+    });
+  await page.goto(served.url);
+  await expect.poll(said).toContain("its scripts didn’t run");
+  await consumeBrowserErrors(page, (problem) =>
+    /content.security.policy/i.test(String(problem.values["text"] ?? "")),
+  );
+  policy = "";
+  await page.goto(served.url);
+  await expect(page.getByRole("heading", { name: "Report" })).toBeVisible();
+  expect(await said()).toBe("none");
+});
+
 test("a registry that never arrives releases every authored tab", async ({
   page,
   serve,

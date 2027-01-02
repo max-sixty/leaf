@@ -45,7 +45,11 @@ import {
   runtimeSettings,
   spliceText,
 } from "../serving/delivery";
-import { jsonScript } from "../serving/document-markers";
+import {
+  UNSCRIPTED_LOCK,
+  UNSTARTED_CSS,
+  jsonScript,
+} from "../serving/document-markers";
 import { parseByteRange } from "../serving/http-policy";
 import {
   type ExecutingArtifact,
@@ -669,7 +673,9 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
       htmlAttributes: { "data-lf-export-pending": "" },
       head:
         "<style>[data-lf-export-pending] body {visibility:hidden}</style>" +
-        "<noscript><style>[data-lf-export-pending] body {visibility:visible}</style></noscript>" +
+        // An extension that blocks scripts can draw this itself, and the page isn't blank then.
+        "<noscript><style>[data-lf-export-pending] body {visibility:visible} " +
+        "html::before {display:none !important}</style></noscript>" +
         `<script type="application/gzip" data-lf-export>${packed}</script>`,
     },
   });
@@ -679,16 +685,14 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
 
   const note =
     '<noscript><p role="note">This file needs JavaScript to display embedded ' +
-    "images, fonts, and recordings. The captured text is shown below.</p></noscript>";
+    "images, fonts, and recordings, and its controls are off without it. The captured " +
+    `text is shown below.</p>${UNSCRIPTED_LOCK}</noscript>`;
+  // The line's wait starts here, past the bundle, which can take longer to arrive.
+  const start = `<style data-lf-unstarted>${UNSTARTED_CSS}</style><script>${bootstrap}</script>`;
   if (bodyInsertAt < 0) {
-    return `${fallback}${note}<script>${bootstrap}</script>`;
+    return `${fallback}${note}${start}`;
   }
-  return (
-    fallback.slice(0, bodyInsertAt) +
-    note +
-    `<script>${bootstrap}</script>` +
-    fallback.slice(bodyInsertAt)
-  );
+  return fallback.slice(0, bodyInsertAt) + note + start + fallback.slice(bodyInsertAt);
 });
 
 /**

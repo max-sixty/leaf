@@ -9,6 +9,8 @@
    import maps and declarative shadow trees; it creates no alternate renderer. */
 type Resource = { mime: string; text: string } | { mime: string; base64: string };
 (async () => {
+  // Says the file's scripts never ran (server/serving/document-markers.ts).
+  document.querySelector("style[data-lf-unstarted]")?.remove();
   const bundleScript = document.querySelector("script[data-lf-export]");
   if (!bundleScript) throw new Error("Offline delivery has no resource bundle");
   // Chrome before 140 has no `Uint8Array.fromBase64`, and Safari refuses to fetch a

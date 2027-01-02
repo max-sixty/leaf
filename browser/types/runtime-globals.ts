@@ -102,7 +102,10 @@ declare global {
      * in its Errors list (`transport/errors.js`). */
     "lf-error": CustomEvent<string>;
     /** The prepaint's first startup fault, said once (`bootstrap.js`, `recover`). */
-    "lf-startup-fault": CustomEvent<{ page: boolean }>;
+    "lf-startup-fault": CustomEvent<{
+      page: boolean;
+      missing: "scripts" | "styles" | null;
+    }>;
   }
 
   interface DocumentEventMap {

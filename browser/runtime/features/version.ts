@@ -258,6 +258,10 @@ export const authoredDocument = (
   ).pipe(
     Effect.flatMap((html) =>
       Effect.try(() => {
+        // These parses run no scripts, so delivery's markup would hide its template from
+        // them as it does in a browser that blocks scripts (`SOURCE_TEMPLATE_OPEN`,
+        // server/serving/document-markers.ts).
+        html = html.replace("<!--</noscript>", "</noscript>");
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (!parsed.body) throw new Error(`${url} holds no authored document`);
         // The browser's own parse of the whole document finds the template, in the live document.
@@ -321,11 +325,12 @@ export function authoredPage(get: AtomRead): HTMLElement {
   const page = inert.documentElement.cloneNode(true) as HTMLElement;
   page.append(source.cloneNode(true));
   // Leaf's module preloads go too: a frame holds its `load` until they arrive, which
-  // Firefox takes hundreds of milliseconds to do.
-  for (const script of page.querySelectorAll(
-    'script[data-lf-runtime]:not([type="importmap"]), link[data-lf-runtime][rel="modulepreload"]',
+  // Firefox takes hundreds of milliseconds to do. So does the style that says why a page
+  // is blank, which one of the scripts takes away.
+  for (const own of page.querySelectorAll(
+    'script[data-lf-runtime]:not([type="importmap"]), link[data-lf-runtime][rel="modulepreload"], style[data-lf-unstarted]',
   ))
-    script.remove();
+    own.remove();
   const first = inert.createElement("script");
   first.textContent = `(${storeApart})()`;
   page.querySelector("head")!.prepend(first);

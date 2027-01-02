@@ -136,7 +136,10 @@ export default Html.component({
               .control(press, "flight.book")
               .attr("disabled", !can || trying === booked ? "" : undefined)
               .on("click", Message.Booked())
-              .children(booked && trying === booked ? "Booked" : "Book this flight"),
+              .children(
+                keys.badge(h.kbd, "flight.book"),
+                booked && trying === booked ? "Booked" : "Book this flight",
+              ),
           ),
         ),
       ),

@@ -54,7 +54,7 @@ export const ENDED = { ended: true };
 /** Its process died with work in hand, which nobody goes on with. */
 export const DIED = { ended: true, died: true };
 export const ABSENT = { listed: false };
-export const PAGELESS = { listed: true, band: "Sessions without a page" };
+export const PAGELESS = { listed: true, mark: "idle", band: "Quiet" };
 /** A session with no page: what the list should say if it says anything of it. */
 export const PAGELESS_WAITS = { listed: true, waits: true };
 
@@ -134,7 +134,11 @@ life("start-pageless", async (L) => {
   const s = await L.session();
   await L.is("runs, no page, nothing said", PAGELESS, { at: s.startedAt });
   const t = await s.play(1);
-  await L.is("at work, no page", PAGELESS, { at: t });
+  await L.is(
+    "at work, no page",
+    { listed: true, mark: "running", band: "Running" },
+    { at: t },
+  );
   await s.shows(/One done/, 90e3);
   await s.play(2);
   await L.is("takes up a page", IDLE, { at: await s.shows(/Page up/) });

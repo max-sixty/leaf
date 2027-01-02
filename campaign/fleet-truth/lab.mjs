@@ -246,7 +246,7 @@ const readFleet = () => {
     words(document.querySelector(".lf-fleet-ribbon .lf-badge-count")),
   ];
   for (const band of document.querySelectorAll(
-    ".lf-rows-head, .lf-fleet-row-shell:not(.lf-fleet-summary-row)",
+    ".lf-rows-head:has(.lf-fleet-band-label), .lf-fleet-row-shell:not(.lf-fleet-summary-row)",
   )) {
     if (band.matches(".lf-rows-head")) {
       out.bands.push({

@@ -24,7 +24,8 @@ export function claimsOf(said, life) {
     band = null;
   for (const b of said.bands)
     for (const r of b.rows) {
-      band = b.label;
+      // A list inside a row's menu has a heading too, with no band's name.
+      band = b.label ?? band;
       if (r.place === "session") {
         session = { ...r, band };
         continue;
@@ -32,6 +33,7 @@ export function claimsOf(said, life) {
       if (r.place === "unpaged") {
         if (
           new RegExp(`· ${life}(-b)?$`).test(r.sub ?? "") ||
+          new RegExp(`^${life}-[0-9a-f]{2}$`).test(r.title) ||
           own.test(r.title)
         )
           rows.push({ row: r, entry: r, band });

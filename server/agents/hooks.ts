@@ -792,16 +792,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         ) {
           const hooked = yield* harnesses.fromHook(harnessName, sid);
           if (harnesses.specFor(hooked.name).sandboxBridge) {
-            // Missing owner env skips opportunistic bridge setup.
-            const owner = yield* harnesses
-              .owner(hooked)
-              .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
-            if (owner !== undefined) {
+            const pid = yield* harnesses.processPid(hooked);
+            if (pid !== undefined) {
               yield* Effect.gen(function* () {
                 const needsStart = yield* sandboxBridge.ensureSession(
                   hooked.name,
                   hooked.session,
-                  owner,
+                  pid,
                 );
                 if (needsStart) {
                   yield* sandboxBridge.startDetachedServer(hooked.name);

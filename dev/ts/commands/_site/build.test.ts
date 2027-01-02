@@ -282,7 +282,7 @@ describe("built site and edge shells", () => {
     const assetRoot = manifest.pages["/examples/triage-board"]!.assets;
     const exampleLayer = path.join(exampleRoot, triageRev);
     expect(document).toContain(`data-lf-release="${release}"`);
-    expect(document).toContain(`src="${assetRoot}/${triageRev}/leaf.js"`);
+    expect(document).toContain(`data-lf-entry="${assetRoot}/${triageRev}/leaf.js"`);
     expect(document).not.toContain("sitenote.js");
     expect(isFile(path.join(exampleLayer, "runtime", "check-api.js"))).toBe(true);
     expect(isFile(path.join(exampleLayer, "registry.json"))).toBe(true);

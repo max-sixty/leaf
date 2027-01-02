@@ -3,7 +3,7 @@
  * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
  * HTML says what each part is:
  * - The form with a submit button holds the choices. It is sent, and answers the
- *   playground's question. A playground with none is marked `settled`, which asks nothing. Any other form sets the scene: what is set there is recorded
+ *   playground's question. A playground with none is marked `settled`, which asks nothing. Any other form is a view form, which sets how the preview is seen: what is set there is recorded
  *   (`tune`), which wakes nobody, and never sent.
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
  *   its value is form data, as a URL's query holds it.
@@ -1222,7 +1222,7 @@ function check(host: HTMLElement) {
     const named = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
     if (sent && fields.get(named ?? key)?.some(({ form }) => form !== sent))
       wrong(
-        `<output for="${key}"> stands in an <output name>, which is sent, and names a field of the scene, which isn't`,
+        `<output for="${key}"> stands in an <output name>, which is sent, and names a field of a view form, which isn't`,
       );
   }
   const known = [...fields].map(([name, all]) => ({
@@ -1350,7 +1350,7 @@ type Parts = Readonly<{
   /** Each node the view draws itself, and those that hold one. */
   drawn: ReadonlySet<SourceElement>;
   /** The settings of the choices whose options draw nothing of themselves, each of which
-   *  takes an ⓘ where its pictures can open. The scene's take none, since the preview
+   *  takes an ⓘ where its pictures can open. A view form's take none, since the preview
    *  under them shows what they set. */
   plain: ReadonlySet<SourceElement>;
 }>;
@@ -1432,7 +1432,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
     const radio = node.tag === "label" && node.attrs.for && byId.get(node.attrs.for);
     if (radio) picks.set(node, radio);
   }
-  const scene = new Set(
+  const viewSections = new Set(
     all.flatMap(({ node, around }) =>
       node.tag === "fieldset" &&
       around.some((each) => each.tag === "form" && each !== forms[0])
@@ -1459,7 +1459,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
       all.flatMap(({ node }) => {
         const options = node.tag === "fieldset" ? optionsOf(node, id) : [];
         return options.length &&
-          !scene.has(node) &&
+          !viewSections.has(node) &&
           !options.some((option) => drawsItself(option.node))
           ? [node]
           : [];
@@ -1524,9 +1524,9 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
     for (const each of presets.filter(plain)) name(each, "Presets");
     const [first, ...others] = parts.filter((node) => !presets.includes(node));
     const holdsAll = first && !others.length && plain(first);
-    // Where nothing is sent, every form sets the scene, and the first is headed for them all.
+    // Where nothing is sent, every form is a view form, and the first is headed for them all.
     if (sent || form === forms[0])
-      name(holdsAll ? first : form, form === sent ? "Choices" : "Scene");
+      name(holdsAll ? first : form, form === sent ? "Choices" : "View");
   }
   return names;
 }

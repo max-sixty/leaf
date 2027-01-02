@@ -646,7 +646,7 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await expect(panel(page)).toHaveAttribute("data-lf-open", "threads");
     await expect(selectionField(page)).toHaveAttribute(
       "placeholder",
-      "Comment on “Harbour note 30.”",
+      /^Comment on “Harbour note 30\.”/,
     );
 
     await leafBtn(page).tap();

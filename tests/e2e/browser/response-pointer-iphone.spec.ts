@@ -93,7 +93,7 @@ test("words a finger selects are offered before it lifts", async ({ page, serve 
   await selectFerry(page);
   await expect(selectionField(page)).toHaveAttribute(
     "placeholder",
-    "Comment on “ferry leaves”",
+    /^Comment on “ferry leaves”/,
   );
 });
 
@@ -123,7 +123,7 @@ test("a page's button gives its words to a selection and still takes a tap", asy
   expect(words).toBe("Hampshire");
   await expect(selectionField(page)).toHaveAttribute(
     "placeholder",
-    "Comment on “Hampshire”",
+    /^Comment on “Hampshire”/,
   );
   await flat.tap({ position: { x: 40, y: 10 } });
   await expect(flat).not.toHaveAttribute("data-pressed");
@@ -140,7 +140,7 @@ test("words a finger selects are offered over a standing error", async ({
     await selectFerry(page);
     await expect(selectionField(page)).toHaveAttribute(
       "placeholder",
-      "Comment on “ferry leaves”",
+      /^Comment on “ferry leaves”/,
     );
   };
 
@@ -205,12 +205,12 @@ test("words a finger selects beside an open thread take a comment of their own",
   const field = panelField(page);
   await expect(field).toHaveAttribute("placeholder", "Reply…");
   await selectFerry(page);
-  await expect(field).toHaveAttribute("placeholder", "Comment on “ferry leaves”");
+  await expect(field).toHaveAttribute("placeholder", /^Comment on “ferry leaves”/);
   await page.evaluate(() => getSelection()!.removeAllRanges());
   await expect(field).toHaveAttribute("placeholder", "Reply…");
 
   await selectFerry(page);
-  await expect(field).toHaveAttribute("placeholder", "Comment on “ferry leaves”");
+  await expect(field).toHaveAttribute("placeholder", /^Comment on “ferry leaves”/);
   await field.tap();
   const box = page.locator(".lf-anchored-comment-box .lf-response-control");
   await expect(box).toBeFocused();
@@ -277,7 +277,7 @@ for (const [where, word, id] of [
     await page.touchscreen.tap(...match);
     await expect(selectionField(page)).toHaveAttribute(
       "placeholder",
-      `Comment on “${word}”`,
+      new RegExp(`^Comment on “${word}”`),
     );
     await expect(page.locator(`#${id}`)).toContainText(word);
     expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);

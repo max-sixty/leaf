@@ -29,6 +29,7 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { consumeBrowserErrors } from "../harness/watches.ts";
 import { widgetFixture } from "../harness/widget-fixture.ts";
 import { solidPng } from "./drafts/helpers.ts";
 import { claimPage } from "./margin/helpers.ts";
@@ -1395,6 +1396,38 @@ test("an export without scripts keeps text, layout, and alt text", async ({
   expect(await page.locator("script[src]").count()).toBe(0);
   expect((await boxOf(page.locator("body"))).width).toBeLessThanOrEqual(390);
   expect(readRequests()).toEqual([docUrl]);
+});
+
+test("a live export whose every script a policy blocks says why it is blank", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(leafPage("Blocked", "<h1>Blocked</h1>"));
+  const { out, docUrl } = await exportPage(session, served.pageDir, "blocked.html", {
+    runtime: true,
+  });
+  const page = await browser.newPage();
+  const said = () =>
+    page.evaluate(() => {
+      const line = getComputedStyle(document.documentElement, "::before");
+      return line.visibility === "visible" ? line.content : "none";
+    });
+  await page.goto(docUrl);
+  await expect(page.getByRole("heading", { name: "Blocked" })).toBeVisible();
+  expect(await said()).toBe("none");
+  const policy =
+    '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'">';
+  fs.writeFileSync(
+    out,
+    fs.readFileSync(out, "utf8").replace("<meta", `${policy}<meta`),
+  );
+  await page.goto(docUrl);
+  await expect.poll(said).toContain("its scripts didn’t run");
+  await consumeBrowserErrors(page, (problem) =>
+    /content.security.policy/i.test(String(problem.values["text"] ?? "")),
+  );
+  await page.close();
 });
 
 test("an export draws the widgets its markup names and brings no others", async ({

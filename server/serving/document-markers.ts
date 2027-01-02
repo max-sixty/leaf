@@ -10,11 +10,12 @@
 export const SOURCE_TEMPLATE_TAG = '<template id="lf-source">';
 
 /**
- * Head styles that say why a page is blank, for a browser whose first script hasn't run
- * after a few seconds. That script removes them (`browser/runtime/prepaint.ts`). An
- * extension or a policy can block every script in a browser that runs them, and that
- * browser still reads `<noscript>` as text, so nothing takes the body out of its template.
- * Some extensions then draw `<noscript>` themselves, so these hide the note inside it.
+ * Styles that say why a page is blank, for a browser whose first script hasn't run after
+ * a few seconds. That script removes them (`browser/runtime/prepaint.ts`, or an export's
+ * `browser/runtime/base/offline-delivery.ts`). An extension or a policy can block every
+ * script in a browser that runs them, and that browser still reads `<noscript>` as text,
+ * so nothing takes the body out of its template. Some extensions then draw `<noscript>`
+ * themselves, so these hide the note inside it.
  */
 export const UNSTARTED_CSS = `@media (scripting: enabled) {
   html::before {

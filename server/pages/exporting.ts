@@ -45,7 +45,11 @@ import {
   runtimeSettings,
   spliceText,
 } from "../serving/delivery";
-import { UNSCRIPTED_LOCK, jsonScript } from "../serving/document-markers";
+import {
+  UNSCRIPTED_LOCK,
+  UNSTARTED_CSS,
+  jsonScript,
+} from "../serving/document-markers";
 import { parseByteRange } from "../serving/http-policy";
 import {
   type ExecutingArtifact,
@@ -669,8 +673,7 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
       htmlAttributes: { "data-lf-export-pending": "" },
       head:
         "<style>[data-lf-export-pending] body {visibility:hidden}</style>" +
-        "<noscript><style>[data-lf-export-pending] body {visibility:visible} " +
-        "html::before {display:none !important}</style></noscript>" +
+        "<noscript><style>[data-lf-export-pending] body {visibility:visible}</style></noscript>" +
         `<script type="application/gzip" data-lf-export>${packed}</script>`,
     },
   });
@@ -682,15 +685,12 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
     '<noscript><p role="note">This file needs JavaScript to display embedded ' +
     "images, fonts, and recordings, and its controls are off without it. The captured " +
     `text is shown below.</p>${UNSCRIPTED_LOCK}</noscript>`;
+  // The line's wait starts here, past the bundle, which can take longer to arrive.
+  const start = `<style data-lf-unstarted>${UNSTARTED_CSS}</style><script>${bootstrap}</script>`;
   if (bodyInsertAt < 0) {
-    return `${fallback}${note}<script>${bootstrap}</script>`;
+    return `${fallback}${note}${start}`;
   }
-  return (
-    fallback.slice(0, bodyInsertAt) +
-    note +
-    `<script>${bootstrap}</script>` +
-    fallback.slice(bodyInsertAt)
-  );
+  return fallback.slice(0, bodyInsertAt) + note + start + fallback.slice(bodyInsertAt);
 });
 
 /**

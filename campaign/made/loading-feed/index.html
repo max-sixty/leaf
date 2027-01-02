@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feed loading state</title>
+<meta name="description" content="Try what the feed shows during its two-second load, and send the version to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/feed.js"></script>
+</head>
+<body>
+<main class="layout-workspace">
+  <header>
+    <h1>What should the feed show while it loads?</h1>
+    <p id="intro">It takes two seconds and feels like ten. Change a setting and these stand-in posts load again. “Build this” sends me your settings.</p>
+  </header>
+  <lf-playground id="loading" label="What should the feed show while it loads?" controls="rail">
+  <form>
+    <fieldset>
+      <fieldset id="first">
+        <legend>At first</legend>
+        <label id="first-shapes"><input type="radio" name="first" value="shapes" checked> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3h5v5H1zM8 3h7v2H8zM8 6.500h5v1.500H8zM1 10.500h14V13H1z"/></svg> Gray shapes <small>One plain post, repeated. Real posts vary in height.</small></label>
+        <label id="first-spinner"><input type="radio" name="first" value="spinner"> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.500" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="25 10"/></svg> Spinner <small>A turning ring near the top of the feed.</small></label>
+        <label id="first-nothing"><input type="radio" name="first" value="nothing"> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.500" width="12" height="11" rx="1.500" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg> Nothing <small>The feed stays empty until the posts are in.</small></label>
+      </fieldset>
+      <label id="delay-setting" for="delay">Shows after <output for="delay">200</output> ms
+        <input type="range" id="delay" name="delay_ms" min="0" max="1500" step="50" value="200">
+      </label>
+      <label id="speed-setting" for="speed">Each sweep or turn takes <output for="speed">1.5</output> s
+        <input type="range" id="speed" name="cycle_s" min="0.4" max="4" step="0.1" value="1.5">
+      </label>
+      <fieldset id="arrive">
+        <legend>Posts arrive</legend>
+        <label id="arrive-appear"><input type="radio" name="arrive" value="appear"> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2z"/></svg> At once <small>No motion. The posts replace what was there.</small></label>
+        <label id="arrive-fade"><input type="radio" name="arrive" value="fade" checked> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h3v10H2z" opacity=".25"/><path d="M5 3h3v10H5z" opacity=".5"/><path d="M8 3h3v10H8z" opacity=".75"/><path d="M11 3h3v10h-3z"/></svg> Fade in <small>All together, over 0.25 s.</small></label>
+        <label id="arrive-slide"><input type="radio" name="arrive" value="slide"> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500 13 7H9.200v7H6.800V7H3z"/></svg> Slide up <small>All together, rising 24 px over 0.35 s.</small></label>
+        <label id="arrive-one"><input type="radio" name="arrive" value="one"> <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v3H2z"/><path d="M2 6.500h12v3H2z" opacity=".55"/><path d="M2 11h12v3H2z" opacity=".25"/></svg> One by one <small>Each fades and rises, 0.12 s after the one above.</small></label>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Build this</button>
+      <button type="reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <button type="button" id="load">Load the feed</button>
+      <label id="wait-setting" for="wait">Load takes <output for="wait">2</output> s
+        <input type="range" id="wait" name="load_s" min="0.1" max="6" step="0.1" value="2">
+      </label>
+      <label id="motion" hidden><input type="checkbox" name="motion"> Play motion here, though this device asks for less</label>
+    </fieldset>
+  </form>
+  <figure id="preview">
+    <figcaption id="plan"></figcaption>
+    <div id="screen">
+      <div class="bar"><strong>Feed</strong></div>
+      <div class="stage">
+          <div class="posts" id="posts" data-scrollable="start">
+            <article class="post" id="post-noor" style="--n:0">
+              <span class="face noor" aria-hidden="true">N</span>
+              <p class="who"><strong>Noor Haddad</strong> <span>12 min</span></p>
+              <p class="words">First swim of the year. The water was eleven degrees and nobody stayed in long.</p>
+              <svg class="pic" id="pic-lake" viewBox="0 0 320 180" role="img" aria-label="A lake below two hills at sunrise"><rect width="320" height="180" fill="#f6cfa4"/><circle cx="222" cy="70" r="20" fill="#fff2d6"/><path d="M0 104 70 52l62 44 50-30 138 48v20H0z" fill="#7f8fa9"/><path d="M0 112 48 88l96 26H0z" fill="#4f6380"/><rect y="112" width="320" height="68" fill="#5f8ba0"/><path d="M196 122h52M186 134h72M202 146h40M192 158h60" stroke="#fbe3bd" stroke-width="3" stroke-linecap="round"/></svg>
+            </article>
+            <article class="post" id="post-theo" style="--n:1">
+              <span class="face theo" aria-hidden="true">T</span>
+              <p class="who"><strong>Theo Lindqvist</strong> <span>40 min</span></p>
+              <p class="words">Does anyone have a ladder I could borrow on Saturday? Three metres is plenty. I’ll bring it back the same evening, with cake.</p>
+              
+            </article>
+            <article class="post" id="post-ines" style="--n:2">
+              <span class="face ines" aria-hidden="true">I</span>
+              <p class="who"><strong>Inês Carvalho</strong> <span>1 h</span></p>
+              <p class="words">The tomatoes finally turned.</p>
+              <svg class="pic" id="pic-tomatoes" viewBox="0 0 320 180" role="img" aria-label="Ripe tomatoes on the vine"><rect width="320" height="180" fill="#cfdcc0"/><path d="M0 34C90 10 210 58 320 26" fill="none" stroke="#55713f" stroke-width="7"/><path d="M84 30v34M164 38v40M244 38v28" stroke="#55713f" stroke-width="5"/><circle cx="84" cy="92" r="33" fill="#cf4631"/><circle cx="164" cy="112" r="38" fill="#d9563a"/><circle cx="244" cy="96" r="34" fill="#e08a3c"/><path d="m68 62 16 8 16-8-8 14H76zM147 77l17 8 17-8-8 15h-18zM228 65l16 8 16-8-8 14h-16z" fill="#55713f"/></svg>
+            </article>
+            <article class="post" id="post-sam" style="--n:3">
+              <span class="face sam" aria-hidden="true">S</span>
+              <p class="who"><strong>Sam Okoro</strong> <span>2 h</span></p>
+              <p class="words">Our street gets its trees on the 14th. Two limes and a cherry.</p>
+              
+            </article>
+            <article class="post" id="post-yuki" style="--n:4">
+              <span class="face yuki" aria-hidden="true">Y</span>
+              <p class="who"><strong>Yuki Mori</strong> <span>3 h</span></p>
+              <p class="words">Repair café is open until six. Bring the toaster.</p>
+              
+            </article>
+          </div>
+          <div class="shapes" id="shapes" aria-hidden="true">
+            <div class="shape"><i class="face"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="pic"></i></div>
+            <div class="shape"><i class="face"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="pic"></i></div>
+            <div class="shape"><i class="face"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="pic"></i></div>
+          </div>
+          <div class="spinner" id="spinner" aria-hidden="true"></div>
+      </div>
+    </div>
+  </figure>
+  </lf-playground>
+</main>
+</body>
+</html>

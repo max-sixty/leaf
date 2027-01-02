@@ -1,0 +1,141 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f4f5f7, #15171a);
+  --lf-ink: light-dark(#1d2126, #e7e9ec);
+  --lf-accent: light-dark(#2456c7, #8fb0ff);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1rem/1.5 var(--lf-sans);
+}
+header h1 { margin: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -0.01em; }
+header p { margin: 0.25rem 0 0; color: var(--lf-muted); font-size: 0.9rem; }
+.glyph { inline-size: 1em; block-size: 1em; fill: currentColor; flex: none; vertical-align: -0.125em; }
+#motion[hidden] { display: none; }
+#loading label:has(> input:disabled) { opacity: 0.45; }
+
+#preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+#plan {
+  min-block-size: 1.5em;
+  text-align: center;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The stand-in app */
+#screen {
+  --app: light-dark(#fff, #1f2226);
+  --line: light-dark(#e3e5e9, #33373d);
+  --gray: light-dark(#dfe2e7, #3a3f46);
+  --soft: light-dark(#666d77, #a0a7b1);
+  box-sizing: border-box;
+  inline-size: min(100%, 390px);
+  block-size: clamp(22rem, 100dvh - 15.5rem, 44rem);
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border: 1px solid light-dark(#c9cdd4, #4a4f57);
+  border-radius: 22px;
+  background: var(--app);
+  font-size: 15px;
+  line-height: 1.45;
+}
+#screen .bar { padding: 12px 16px; border-block-end: 1px solid var(--line); font-size: 17px; }
+#screen .stage { position: relative; flex: 1; min-block-size: 0; }
+#screen .posts { position: absolute; inset: 0; max-block-size: none; overflow: auto; }
+#screen .shapes { position: absolute; inset: 0; overflow: hidden; display: none; }
+#screen .post,
+#screen .shape {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 14px 16px;
+  border-block-end: 1px solid var(--line);
+}
+#screen .face {
+  grid-row: 1 / 3;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 600;
+}
+.face.noor { background: #356a7c; }
+.face.theo { background: #8a4f2f; }
+.face.ines { background: #93405f; }
+.face.sam { background: #4b6a35; }
+.face.yuki { background: #5a4f96; }
+#screen p { grid-column: 2; margin: 0; }
+#screen .who span { color: var(--soft); font-size: 13px; }
+#screen .pic { grid-column: 2; margin-block-start: 10px; inline-size: 100%; block-size: auto; aspect-ratio: 16 / 9; border-radius: 12px; display: block; }
+
+#screen .shape i { background: var(--gray); border-radius: 5px; }
+#screen .shape .face { border-radius: 50%; }
+#screen .shape :is(.l1, .l2, .l3) { grid-column: 2; block-size: 12px; margin-block: 5px; }
+#screen .shape .l1 { inline-size: 45%; }
+#screen .shape .l3 { inline-size: 70%; }
+#screen .shape .pic { border-radius: 12px; }
+#screen .shapes::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--app) 75%, transparent) 50%, transparent 80%);
+  animation: sweep var(--cycle, 1.5s) linear infinite;
+}
+#screen .spinner {
+  position: absolute;
+  inset: 72px auto auto calc(50% - 16px);
+  box-sizing: border-box;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 3px solid var(--gray);
+  border-block-start-color: var(--soft);
+  border-radius: 50%;
+  display: none;
+  animation: turn var(--cycle, 1.5s) linear infinite;
+}
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* One load: blank, then wait, then arrive. With no phase, the posts stand loaded. */
+#screen:is([data-phase="blank"], [data-phase="wait"]) .posts { visibility: hidden; }
+#screen:is([data-phase="wait"], [data-phase="arrive"][data-shown])[data-first="shapes"] .shapes,
+#screen:is([data-phase="wait"], [data-phase="arrive"][data-shown])[data-first="spinner"] .spinner { display: block; }
+#screen[data-phase="arrive"] :is(.shapes, .spinner) { opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+#screen[data-phase="arrive"][data-arrive="appear"] :is(.shapes, .spinner) { display: none; }
+#screen[data-phase="arrive"][data-arrive="fade"] .post { animation: fade 0.25s ease-out both; }
+#screen[data-phase="arrive"][data-arrive="slide"] .post { animation: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both; --rise: 24px; }
+#screen[data-phase="arrive"][data-arrive="one"] .post { animation: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--n) * 0.12s) both; --rise: 12px; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } }
+#screen[data-still] :is(.shapes::after, .spinner) { animation: none; }
+#screen[data-still] .shapes::after { display: none; }
+
+/* Wide enough for the three first looks on one row, so every setting shows at laptop height. */
+@container (width >= 44rem) {
+  #loading { grid-template-columns: minmax(0, 1fr) clamp(15rem, 33%, 25.5rem); }
+}
+/* On a phone the settings hold the lower half, so what stands over the feed is kept short. */
+@container (width < 44rem) {
+  header h1 { font-size: 1.05rem; }
+  header p { font-size: 0.8rem; line-height: 1.35; }
+  #loading > form ~ form { padding-block: 0 4px; margin: 0; }
+  #loading > form ~ form::before { display: none; }
+  #loading > form ~ form > fieldset { flex-flow: row wrap; align-items: end; gap: 0 14px; }
+  #loading #wait-setting { flex: 1 1 8rem; inline-size: auto; }
+  #loading #motion { flex: 1 0 100%; }
+  #preview { gap: 0.25rem; }
+  #plan { font-size: 0.8rem; }
+  #screen { block-size: max(13rem, 50dvh - 11.5rem); }
+  #screen .bar { padding-block: 7px; }
+  #screen .spinner { inset-block-start: 48px; }
+}

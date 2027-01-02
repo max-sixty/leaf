@@ -21,12 +21,15 @@ const Message = UiSchema.TaggedEnum({
 const flightsOf = (props) => props.plans?.value?.flights ?? [];
 const bookedIn = (props) => props.state?.book.value ?? "";
 /** The flight the widgets show: the one tried last, else the one booked, else the
- *  cheapest ticket, whose costs the page is about. */
-const shown = ({ trying }, props) =>
-  trying ??
-  (bookedIn(props) ||
-    flightsOf(props).toSorted((a, b) => ticket(a) - ticket(b))[0]?.id ||
-    "");
+ *  cheapest ticket, whose costs the page is about. New data can drop either of the first
+ *  two, so each counts only while the data has it. */
+const shown = ({ trying }, props) => {
+  const flights = flightsOf(props);
+  const kept = [trying, bookedIn(props)].find((id) =>
+    flights.some((flight) => flight.id === id),
+  );
+  return kept ?? flights.toSorted((a, b) => ticket(a) - ticket(b))[0]?.id ?? "";
+};
 
 export default Html.component({
   name: "FlightList",

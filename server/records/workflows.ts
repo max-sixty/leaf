@@ -26,9 +26,9 @@ import {
 } from "./projection";
 import {
   type QuestionRecord,
-  answeredInMarkup,
   applyTaskGates,
   pageQuestions,
+  settledClears,
   threadQuestionReadings,
 } from "./questions";
 import type { ServedAsk, ServedStart, ServedWorkflow } from "./served-readings";
@@ -71,11 +71,11 @@ interface Handoff {
 }
 
 /** What the agent must hear of a change to: the questions that wait on someone or have an
- *  answer, each with the event that answered it, the settled ones whose markup holds the
- *  answer, and the answers the agent owes. */
+ *  answer, each with the event that answered it, the clears on settled ones, and the
+ *  answers the agent owes. */
 interface AttentionReading {
   readonly questions: ReadonlyArray<readonly [id: string, answer: string | null]>;
-  readonly inMarkup: ReadonlyArray<string>;
+  readonly clears: ReadonlyArray<string>;
   readonly answers: ReadonlyArray<string>;
 }
 
@@ -83,7 +83,7 @@ export const attentionReading = (work: WorkReading): AttentionReading => ({
   questions: work.questions.all
     .filter(({ next_actor, answer }) => next_actor !== null || answer !== null)
     .map(({ id, answer }) => [id, answer?.event?.id ?? null]),
-  inMarkup: work.answeredInMarkup,
+  clears: work.settledClears,
   answers: work.updates.all
     .filter((record) => record.next_actor === "agent")
     .map((record) => record.id),
@@ -539,19 +539,17 @@ export class WorkReading {
     return this._questions;
   }
 
-  get answeredInMarkup(): ReadonlyArray<string> {
+  get settledClears(): ReadonlyArray<string> {
     const { page, thread, structure, registry } = this;
-    const inThreads = questionSources(structure, registry).asking;
     return [
       ...(page !== null
-        ? answeredInMarkup(
-            page.reading.questionSources.asking,
-            page,
-            page.document.byId,
-            page.registry,
-          )
+        ? settledClears(page.reading.questionSources, page.projection, page.registry)
         : []),
-      ...answeredInMarkup(inThreads, thread, thread.byId, registry),
+      ...settledClears(
+        questionSources(structure, registry),
+        thread.projection,
+        registry,
+      ),
     ];
   }
 

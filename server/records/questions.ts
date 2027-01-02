@@ -8,17 +8,21 @@ import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { answeredInWords, ended, on } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
+import type { LfElementRecord } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import { type ComposedRegistry, elementDeclaration } from "../source/registry";
-import { type EventRecord, type FoldedMessage, type ServedAnchor } from "./events";
+import {
+  type EventMap,
+  type EventRecord,
+  type FoldedMessage,
+  type ServedAnchor,
+} from "./events";
 import { ownWords } from "./facts";
 import {
   type PageReading,
   type StateProjection,
   type ThreadMarkupReading,
-  attributeMarks,
-  markupValue,
   onceAsked,
   foldedValue,
   retirementOutcomes,
@@ -226,6 +230,18 @@ export const applyTaskGates = (
   }
 };
 
+/** The user's act in force on the verb that answers a widget's question. */
+const questionAct = (
+  { attrs, tag }: LfElementRecord,
+  projection: StateProjection,
+  registry: ComposedRegistry,
+): EventMap["action"] | null => {
+  const { question: verb } = elementDeclaration(registry, tag)!;
+  const unit = attrs.id ?? "";
+  const act = projection.actions.get(coordinateKey([unit, unit, verb!]))?.event;
+  return act?.kind === "action" ? act : null;
+};
+
 const reduceQuestions = (params: {
   readonly sources: QuestionSources;
   readonly projection: StateProjection;
@@ -262,9 +278,8 @@ const reduceQuestions = (params: {
     const local = exists && localAsks;
     const { question: verb, verbs } = elementDeclaration(registry, record.tag)!;
     const spec = verbs![verb!]!;
-    const held = projection.actions.get(coordinateKey([unit, unit, verb!]))?.event;
-    const answer =
-      held?.kind === "action" && held.meaning.answer !== undefined ? held : null;
+    const held = questionAct(record, projection, registry);
+    const answer = held?.meaning.answer !== undefined ? held : null;
     const isAnswered = answer !== null;
 
     if (!exists && !(settledAway.has(unit) && isAnswered)) continue;
@@ -295,29 +310,20 @@ const reduceQuestions = (params: {
 };
 
 /**
- * The settled widgets whose markup holds the answer, as where the user gave it in chat or
- * a thread, and on which no act of theirs stands. Such an answer isn't on the question's
- * record, which holds only what they answered on the widget.
+ * The clears in force on settled widgets outside samples. A widget offers a clear only
+ * where it shows an answer, so each took one back, even one that only the markup held, as
+ * where the user gave it in chat.
  */
-export const answeredInMarkup = (
-  asking: QuestionSources["asking"],
-  { projection, spoken }: Pick<PageReading, "projection" | "spoken">,
-  byId: ThreadMarkupReading["byId"],
+export const settledClears = (
+  { asking }: QuestionSources,
+  projection: StateProjection,
   registry: ComposedRegistry,
-): Array<string> => {
-  const settled = asking.filter(([record]) => !asks(record, registry));
-  if (settled.length === 0) return [];
-  const marks = attributeMarks(byId, spoken, registry);
-  return settled.flatMap(([{ attrs, tag }]) => {
-    const { question: verb, verbs } = elementDeclaration(registry, tag)!;
-    const spec = verbs![verb!]!;
-    const unit = attrs.id;
-    if (!unit || !spec.record) return [];
-    if (projection.actions.has(coordinateKey([unit, unit, verb!]))) return [];
-    const value = markupValue(unit, spec, byId, marks);
-    return (Array.isArray(value) ? value.length > 0 : Boolean(value)) ? [unit] : [];
+): Array<string> =>
+  asking.flatMap(([record, shown]) => {
+    if (shown || asks(record, registry)) return [];
+    const act = questionAct(record, projection, registry);
+    return act !== null && act.meaning.answer === undefined ? [act.id] : [];
   });
-};
 
 /** The questions the page's document asks. */
 export const pageQuestions = (

@@ -18,6 +18,7 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
@@ -71,7 +72,6 @@ import type { ComposedRegistry } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
 import { extractJsImportSpans } from "../source/scripts";
 import {
-  BOUND_FILE_RE,
   decodeUtf8Strict,
   dependencyReference,
   posixNormPath,

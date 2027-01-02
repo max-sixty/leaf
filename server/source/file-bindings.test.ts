@@ -947,7 +947,7 @@ it.layer(FileBindingsWorkspaceLayer, {
           assert.strictEqual((yield* readFile(copy, binding))!.text, "tried\n");
           assert.strictEqual(yield* fs.readFileString(files[binding]), `${binding}\n`);
         }
-        const handed = (yield* linkedFile(copy, "report"))!;
+        const handed = (yield* linkedFile((yield* namedBindings(copy)).get("report")))!;
         assert.notStrictEqual(handed, report);
         assert.deepStrictEqual(yield* fs.readFile(handed), yield* fs.readFile(report));
         yield* refused(readFile(copy, "gone"));

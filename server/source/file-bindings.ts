@@ -234,6 +234,17 @@ export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   return out;
 });
 
+/** The path of each text file among `named` that the page may read, in its order. */
+const textPaths = (
+  named: ReadonlyMap<string, NamedFileBinding>,
+): Map<string, string> => {
+  const out = new Map<string, string>();
+  for (const [binding, entry] of named) {
+    if (entry.granted && entry.text) out.set(binding, entry.path);
+  }
+  return out;
+};
+
 /** The path of each text file the page may read, in sorted binding order. */
 export const boundPaths = Effect.fn("fileBindings.boundPaths")(function* (
   pageDir: string,
@@ -242,22 +253,15 @@ export const boundPaths = Effect.fn("fileBindings.boundPaths")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const named = yield* namedBindings(pageDir);
-  const out = new Map<string, string>();
-  for (const [binding, entry] of named) {
-    if (entry.granted && entry.text) out.set(binding, entry.path);
-  }
-  return out;
+  return textPaths(yield* namedBindings(pageDir));
 });
 
-/** The file of any kind that the page was given as `binding`, where it can be read and no
- *  link has taken its place. */
+/** The path of the file of any kind that `entry` gave the page, where it can be read and
+ *  no link has taken its place. */
 export const linkedFile = Effect.fn("fileBindings.linkedFile")(function* (
-  pageDir: string,
-  binding: string,
+  entry: NamedFileBinding | undefined,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const entry = (yield* namedBindings(pageDir)).get(binding);
   if (entry?.granted !== true) return undefined;
   const { path } = entry;
   return yield* fs.access(path, { readable: true }).pipe(
@@ -279,11 +283,7 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const named = yield* namedBindings(pageDir);
-  const grantedMap = new Map<string, string>();
-  for (const [binding, entry] of named) {
-    if (entry.granted && entry.text) grantedMap.set(binding, entry.path);
-  }
-  const shown = labels(grantedMap);
+  const shown = labels(textPaths(named));
   const out: Record<string, GrantedFileEntry> = {};
   for (const [binding, entry] of named) {
     if (entry.granted) {
@@ -442,7 +442,7 @@ const targetForBinding = Effect.fnUntraced(function* (
   FileSystem.FileSystem | Path.Path
 > {
   yield* validateBindingId(binding);
-  const paths = yield* boundPaths(pageDir).pipe(
+  const named = yield* namedBindings(pageDir).pipe(
     Effect.mapError(
       (err) =>
         new FileBindingError({
@@ -450,18 +450,10 @@ const targetForBinding = Effect.fnUntraced(function* (
         }),
     ),
   );
-  const filePath = paths.get(binding);
-  if (filePath === undefined) {
-    if (
-      (yield* linkedFile(pageDir, binding).pipe(
-        Effect.orElseSucceed(() => undefined),
-      )) === undefined
-    )
-      return null;
-    return yield* new FileBindingError({ message: NOT_TEXT });
-  }
-  const shown = labels(paths);
-  return [filePath, shown.get(binding)!] as const;
+  const entry = named.get(binding);
+  if (entry?.granted !== true) return null;
+  if (!entry.text) return yield* new FileBindingError({ message: NOT_TEXT });
+  return [entry.path, labels(textPaths(named)).get(binding)!] as const;
 });
 
 /** Read one granted bound file, or `null` when unbound. */
@@ -745,10 +737,11 @@ export const copyBoundFiles = Effect.fn("fileBindings.copyBoundFiles")(function*
     prefix: "bound-files-",
   });
   const bindings: Record<string, FileBinding> = {};
-  for (const [binding, { path, text }] of bound) {
+  for (const [binding, entry] of bound) {
+    const { path, text } = entry;
     const target = pathService.join(folder, path);
     bindings[binding] = { path: pathService.relative(copy, target), text };
-    const file = yield* linkedFile(pageDir, binding);
+    const file = yield* linkedFile(entry);
     if (file === undefined) continue;
     const read = yield* Effect.option(readRegularFileNoFollow(file));
     if (Option.isNone(read)) continue;

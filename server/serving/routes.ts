@@ -21,7 +21,7 @@ import {
   keptInteractionEntries,
 } from "../records/observations";
 import { observeReader } from "../records/reader";
-import { boundPaths, linkedFile, readFile, saveFile } from "../source/file-bindings";
+import { linkedFile, namedBindings, readFile, saveFile } from "../source/file-bindings";
 import { readPageHistory } from "../source/page-history";
 import { readTurns } from "../records/turns";
 import { pageWork } from "../records/workflows";
@@ -486,9 +486,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
           return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        if (!(yield* boundPaths(ctx.source.pageDir)).has(binding))
-          return yield* notFound;
-        const bound = yield* linkedFile(ctx.source.pageDir, binding);
+        const entry = (yield* namedBindings(ctx.source.pageDir)).get(binding);
+        if (entry?.text !== true) return yield* notFound;
+        const bound = yield* linkedFile(entry);
         if (bound === undefined) return yield* notFound;
         const pathService = yield* Path.Path;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
@@ -524,7 +524,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const name = (yield* HttpRouter.params)["name"] ?? "";
         const file =
           ctx.keyed && !ctx.isSample && ctx.source.writable
-            ? yield* linkedFile(ctx.source.pageDir, name)
+            ? yield* linkedFile((yield* namedBindings(ctx.source.pageDir)).get(name))
             : undefined;
         return file === undefined
           ? yield* servePageFile(`/page/files/${name}`)

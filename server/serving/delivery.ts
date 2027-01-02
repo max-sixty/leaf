@@ -7,6 +7,7 @@
  * serving, preview serving, and offline/static export (`server/pages/exporting.ts`).
  */
 import { Predicate, Result } from "effect";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
@@ -36,7 +37,6 @@ import {
 import { LATEST_DIR } from "../source/page-paths";
 import { extractJsImportSpans } from "../source/scripts";
 import {
-  BOUND_FILE_RE,
   decodeUtf8Strict,
   MEDIA_DIR,
   posixNormPath,

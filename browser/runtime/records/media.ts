@@ -159,10 +159,6 @@ const MEDIA_SUFFIX = new RegExp(
 export const isCanonicalMediaUrl = (href: string) =>
   href.startsWith(CANONICAL_MEDIA_ROOT);
 
-/** Whether `href` is a file bound to the page (`leaf file bind`), which answers at the
- *  page's address as its media does (`BOUND_FILE_RE` in server/source/urls.ts). */
-export const isBoundFileUrl = (href: string) => /^\/files\/[a-z][a-z0-9-]*$/.test(href);
-
 const MEDIA_ZOOM = RUNTIME_PAINT_ATTRIBUTE.mediaZoom;
 
 /** Whether `node` is an authored non-decorative image that opens the media viewer

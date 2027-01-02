@@ -12,7 +12,7 @@
    placement names for as long as the reading stands, and says which of those quotes a
    change can have moved, so only they are searched for again. */
 
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import {
   EDGE,
@@ -31,9 +31,10 @@ const SPACE = new RegExp(`[${COLLAPSE_CHARS}]`);
 export const spellingOf = (text: string) => text.replace(GAPS, "");
 
 type Letters = { spelling: string; places: Int32Array };
-const spelled = new WeakMap<SearchableReading, Letters>();
+type Raw = Pick<SearchableReading, "raw">;
+const spelled = new WeakMap<Raw, Letters>();
 // A reading's letters, and where each stands in raw.
-function lettersOf(reading: SearchableReading): Letters {
+function lettersOf(reading: Raw): Letters {
   let letters = spelled.get(reading);
   if (!letters) {
     const { raw } = reading;
@@ -56,7 +57,9 @@ export function* eachPlace(text: string, string: string) {
 // A copy of a quote: its span of raw, and of the reading's letters.
 type Copy = { from: number; to: number; first: number; end: number };
 
-function* copiesOf(reading: SearchableReading, quote: string): Generator<Copy> {
+/** Each copy of `quote` in a reading, copies that overlap included. Page search asks it
+ *  of its own folding of the page's words (passage-search.js). */
+export function* copiesOf(reading: Raw, quote: string): Generator<Copy> {
   const words = quote.split(COLLAPSE).filter(Boolean);
   const spaced = new Set<number>();
   let length = 0;
@@ -108,7 +111,7 @@ function candidates<S extends RawSegment>(
   copies: readonly Copy[],
   within?: Element | null,
 ) {
-  const stands = (at: number) => under(pointAt(reading, at)?.node, within);
+  const stands = (at: number) => isWithin(pointAt(reading, at)?.node, within);
   let past = -1;
   return copies.filter(({ from, to }) => {
     if (from < past || (within && !(stands(from) && stands(to - 1)))) return false;

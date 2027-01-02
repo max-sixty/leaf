@@ -411,3 +411,20 @@ test("exhibit mode disables controls and phone width stays within viewport", asy
   );
   expect(overflow).toBe(false);
 });
+
+test("paper names every open item and leaves out what acts on one", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve.authored("open-items")).url);
+  const oi = page.locator("lf-open-items");
+  const names = oi.locator(".lf-oi-head");
+  await expect(names.filter({ visible: true })).toHaveCount(13);
+  const take = oi.getByRole("button", { name: /^Take:/ });
+  await expect(take.first()).toBeVisible();
+
+  await page.emulateMedia({ media: "print" });
+  // A name is a press of its own where the item has other presses beside it.
+  for (const name of await names.all()) await expect(name).toBeVisible();
+  await expect(take.filter({ visible: true })).toHaveCount(0);
+});

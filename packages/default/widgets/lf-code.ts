@@ -40,7 +40,7 @@ import {
 } from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { upFrom } from "/runtime/lib/composed-tree.js";
 import {
@@ -258,8 +258,8 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-// Brings the playhead's row into the source's view, unless the reader took the pane
-// from the widget it follows (`follow`); `followed` is the id the block's `for` names.
+// Brings the playhead's row into the source's view where the reader's latest touch was on
+// the widget it follows (`follow`); `followed` is the id the block's `for` names.
 const FollowPlayhead = Command.make(
   "FollowCodePlayhead",
   { args: { followed: Schema.NullOr(Schema.String) } },
@@ -309,7 +309,7 @@ function follow(row: HTMLSpanElement, id: string | null) {
     id && (root instanceof Document || root instanceof ShadowRoot)
       ? root.getElementById(id)
       : null;
-  if ((hands.get(scroller) ?? 0) > (followed ? (hands.get(followed) ?? 0) : 0)) return;
+  if ((hands.get(scroller) ?? 0) >= (followed ? (hands.get(followed) ?? 0) : 0)) return;
   const frame = scroller.getBoundingClientRect();
   const { top, bottom } = row.getBoundingClientRect();
   if (
@@ -553,11 +553,11 @@ export const Code = Html.component({
               ),
             // Notes first, then Copy, last in the block's toolbar.
             h.div
-              .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
+              .attrs(controlAttributes("div", "lf-code-bar lf-mark-bar"))
               .attr("data-lf-joined", "")
               .children(
                 hasNotes
-                  ? actionPress(
+                  ? buttonView(
                       h,
                       "mark",
                       "lf-code-notes-toggle",

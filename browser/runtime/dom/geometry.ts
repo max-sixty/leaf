@@ -2,7 +2,7 @@
  * window the page shows, where sticky boxes stand and how far a scroll carries what
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import {
   excludedByInert,
   renderedParent,
@@ -202,7 +202,7 @@ export const coverBoxes = (
   isElement(item) && nativeLayerHolding(item)
     ? []
     : [...covers].flatMap((cover) => {
-        if (item && under(item, cover.surface)) return [];
+        if (item && isWithin(item, cover.surface)) return [];
         const at = rest ? cover.rest() : cover.box();
         return at && hasArea(at) ? [at] : [];
       });
@@ -706,8 +706,8 @@ export function pastKept(
   };
   const x = wordsX(where);
   const own = (el: Element) =>
-    under(holder, el) ||
-    (where instanceof Range ? where.intersectsNode(el) : under(el, where));
+    isWithin(holder, el) ||
+    (where instanceof Range ? where.intersectsNode(el) : isWithin(el, where));
   let past = at;
   for (let depth = 4; depth === 4 || depth < Math.min(size, foot); depth *= 2)
     for (const el of elementsAt(x, past + inward * depth)) {
@@ -1405,7 +1405,7 @@ export function outOfWindow({ top, bottom }: Box) {
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (target-boxes.js, `clearPart`).
+// (annotations/composing/page-search.js, `matchShows`).
 export function inFront(box: Box, item: Node, rest: boolean = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);

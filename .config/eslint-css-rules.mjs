@@ -469,7 +469,7 @@ export function leaksPackageTag(selectorText) {
   return found.sort();
 }
 
-const KERNEL_ALLOWED_CLASS_PREFIXES = ["lf-", "layout-", "density-", "pswp", "cm-"];
+const KERNEL_ALLOWED_CLASS_PREFIXES = ["lf-", "layout-", "pswp", "cm-"];
 const MARKED_IDIOMS = new Set(["lf-drawing"]);
 
 function classesInCvs(cvs, nested = true) {
@@ -531,15 +531,7 @@ export function coinedClasses(preludeText) {
 // =============================================================================
 
 // 1. leaf-css/property-prefix
-const DEPENDENCY_PREFIXES = [
-  "--pele-",
-  "--trees-",
-  "--pswp-",
-  "--diffs-",
-  "--plot-",
-  "--divider-width",
-  "--handle-size",
-];
+const DEPENDENCY_PREFIXES = ["--pele-", "--trees-", "--pswp-", "--plot-"];
 
 const propertyPrefixRule = {
   meta: { type: "problem", schema: [] },

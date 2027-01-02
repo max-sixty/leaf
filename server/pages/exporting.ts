@@ -18,6 +18,7 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
@@ -65,10 +66,11 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
-  sha256Digest,
 } from "../source/html";
+import { isShippedPackage, resolvePackages } from "../source/layer";
 import type { ComposedRegistry } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
+import { writesFormula } from "../source/passages";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -78,12 +80,14 @@ import {
   safeUnquote,
 } from "../source/urls";
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
+import { readSealed, sealOf } from "../source/seal";
 import { capturePageSnapshot } from "./snapshot";
-import { versionDocument } from "../source/page-paths";
 
 const textEncoder = new TextEncoder();
 
-const DRAWING_ORIGIN = "https://leaf.invalid";
+// Chrome connects to an address as it navigates there, before `page.route` answers, so
+// this names the machine itself: any other name goes to the DNS server or the proxy.
+const DRAWING_ORIGIN = "http://leaf.localhost";
 const DRAWING_EMBEDDED = `${DRAWING_ORIGIN}/embedded/`;
 
 const PUT_LIVE_FIELDS: ReadonlySet<string> = new Set([
@@ -227,7 +231,15 @@ abstract class ExportAssets {
   abstract embed(resource: ServingResource, identity?: string): string | undefined;
 
   address = (reference: string): string | undefined =>
-    this.embedReference(reference, []);
+    BOUND_FILE_RE.test(reference)
+      ? this.boundFile(reference)
+      : this.embedReference(reference, []);
+
+  /** A bound file stays with the page's server, and `shutFileLinks`
+   *  (`shared/copied-controls.ts`) finds the links to it by this address. */
+  boundFile(reference: string): string | undefined {
+    return reference;
+  }
 
   stylesheet = (logicalPath: string): string => this.css(logicalPath, []);
 
@@ -284,6 +296,10 @@ class AssetInliner extends ExportAssets {
 }
 
 class ReadableAssets extends ExportAssets {
+  override boundFile(): undefined {
+    return undefined;
+  }
+
   embed(resource: ServingResource): string | undefined {
     return resource.mime === "text/css" ? dataUrlOf(resource) : undefined;
   }
@@ -495,30 +511,35 @@ const pageFileFetchScript = (resources: Readonly<Record<string, string>>): strin
   );
 };
 
+/** The maths font Leaf ships for a computer with none (`browser/runtime/shared/formulas.ts`). */
+const MATH_FONT = "/vendor/stix-two-math.woff2";
+
+/** Whether the page may draw a formula. What its author's own script or package draws
+ *  can't be read, so a page with either may. */
+const mayDrawFormula = Effect.fn("exporting.mayDrawFormula")(function* (
+  executing: ExecutingArtifact,
+  document: SourceDocument,
+  state: ServedState,
+) {
+  const scripts = [...document.inlineScripts, ...document.externalScripts];
+  if (scripts.some(({ attrs }) => isExecutableScript(attrs))) return true;
+  const roots = yield* resolvePackages(executing.artifact.packages, executing.pageDir);
+  const shipped = yield* Effect.forEach(roots, isShippedPackage);
+  return shipped.includes(false) || writesFormula(document, executing.registry, state);
+});
+
 const composeOffline = (options: {
   readonly executing: ExecutingArtifact;
   readonly document: SourceDocument;
   readonly state: ServedState;
   readonly revision: number;
   readonly version: number | null;
-  readonly dataResources: ReadonlyMap<string, ServingResource>;
+  readonly resources: ReadonlyMap<string, ServingResource>;
   readonly inliner: AssetInliner;
   readonly modules: Readonly<Record<string, string>>;
 }): string => {
-  const {
-    executing,
-    document,
-    state,
-    revision,
-    version,
-    dataResources,
-    inliner,
-    modules,
-  } = options;
-  const resources = new Map<string, ServingResource>([
-    ...executing.resources,
-    ...dataResources,
-  ]);
+  const { executing, document, state, revision, version, resources, inliner, modules } =
+    options;
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
@@ -583,6 +604,7 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
     ...executing.resources,
     ...dataResources,
   ]);
+  if (!(yield* mayDrawFormula(executing, document, state))) resources.delete(MATH_FONT);
   const readResource: ResourceReader = (logical) => {
     const res = resources.get(logical);
     if (res === undefined) {
@@ -599,7 +621,7 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
     state,
     revision,
     version,
-    dataResources,
+    resources,
     inliner,
     modules: mods.urls,
   });
@@ -754,7 +776,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
     state,
     revision,
     version,
-    dataResources,
+    resources,
     inliner,
     modules,
   });
@@ -797,25 +819,16 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
   });
 });
 
-const SEALED = "<!--leaf-export ";
-
-/** The digest a copy ends in, of its text before it. An editor's ordinary save keeps the
- *  digest, since it may change the line endings or drop the byte order mark. */
-const sealOf = (html: string): string => {
-  const text = html.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
-  return `${SEALED}${sha256Digest(textEncoder.encode(text))}-->`;
-};
+const SEAL = "leaf-export";
 
 /** Why an export may not replace `file`, or null where it's a copy as Leaf wrote it. */
 const whyKept = (path: string, file: Uint8Array): string | null => {
   if (file.length === 0) return null;
-  const text = Result.getOrElse(decodeUtf8Strict(file), () => "");
-  const at = text.lastIndexOf(SEALED);
-  if (at < 0)
+  const sealed = readSealed(SEAL, file);
+  if (sealed === undefined)
     return `${path} isn't a copy Leaf made, and an export would replace it. Name another file, or move that one away first.`;
-  const html = text.slice(0, at);
-  if (text.slice(at).trimEnd() === sealOf(html)) return null;
-  const revision = /<meta name="lf-revision" content="(\d+)"/.exec(html)?.[1];
+  if (sealed.asWritten) return null;
+  const revision = /<meta name="lf-revision" content="(\d+)"/.exec(sealed.text)?.[1];
   return (
     `${path} was edited after Leaf exported it${revision ? ` from revision ${revision}` : ""}, and an export would lose that. ` +
     "Find what the edit changed in the file's <body>, bring it into the page's source, rename the edited file beside itself, and export again."
@@ -890,7 +903,6 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const kept =
     there?.type === "File" ? whyKept(outPath, yield* fs.readFile(outPath)) : null;
   if (kept !== null) return yield* new RefusedError({ reason: kept });
-  const url = version === null ? "/" : `/${versionDocument(version)}`;
 
   const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
   const document = loaded.reading.document;
@@ -906,7 +918,6 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const filteredData = yield* pageData(canonicalDir, document, executing.registry);
 
   const snapshot = yield* capturePageSnapshot(canonicalDir, document, revision, {
-    url,
     executing,
     process: false,
     log: filteredLog,
@@ -936,7 +947,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   yield* fs.makeDirectory(pathService.dirname(outPath), { recursive: true });
   // Prepend a UTF-8 BOM so local HTML files open with UTF-8 encoding.
   const bom = new Uint8Array([0xef, 0xbb, 0xbf]);
-  const bodyBytes = textEncoder.encode(html + sealOf(html));
+  const bodyBytes = textEncoder.encode(html + sealOf(SEAL, html));
   const full = new Uint8Array(bom.byteLength + bodyBytes.byteLength);
   full.set(bom, 0);
   full.set(bodyBytes, bom.byteLength);

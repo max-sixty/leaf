@@ -30,7 +30,13 @@ import {
   answerCommand,
   workState,
 } from "../records/activity";
-import type { EventMap, EventRecord } from "../records/events";
+import {
+  type EventMap,
+  type EventRecord,
+  acknowledged,
+  knownInput,
+} from "../records/events";
+import { actionSummary } from "../records/facts";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
@@ -42,7 +48,7 @@ import {
   InForce,
   coordinateKey,
   idSubject,
-  threadNames,
+  isAnswer,
   unsent,
 } from "../records/threads";
 import { type PageLinks, tunnelCommand } from "../serving/service-record";
@@ -318,6 +324,26 @@ export const agentFindings = {
       `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --blocks <id>\`, with a \`--blocks\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
       { questions },
     ),
+  changedMeanwhile: (
+    pageDir: string,
+    changes: ReadonlyArray<{
+      readonly widget: string;
+      readonly did: "made" | "took back";
+      readonly act: object;
+    }>,
+    handling: ReadonlyArray<string>,
+  ): StructuredFinding => {
+    const widgets = [...new Set(changes.map(({ widget }) => widget))];
+    const reads = widgets.map(
+      (widget) => `\`${shellJoin("leaf", "page", "state", pageDir, widget)}\``,
+    );
+    return makeStructuredFinding(
+      "changed-meanwhile",
+      "warning",
+      `since you last heard from the page, the user ${changes.map(({ widget, did, act }) => `${did} ${JSON.stringify(act)} on \`${widget}\``).join("; ")}. ${reads.join(" and ")} prints what stands now. ${handling.join(" ")}`,
+      { changes },
+    );
+  },
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "owed-response",
@@ -1153,16 +1179,6 @@ export const pageSubject = (
   return undefined;
 };
 
-/**
- * The message id an event written into `thread` hangs from:
- * `name` itself when `name` is a message in `thread`, else the thread's opening comment id.
- */
-export const threadMessage = (
-  events: ReadonlyArray<EventRecord>,
-  thread: string,
-  name: string,
-): string => (threadNames(events).get(name) === thread ? name : thread);
-
 // ============================================================================
 // Standing actions & user changes
 // ============================================================================
@@ -1226,6 +1242,59 @@ export const changesSince = (
     }
   }
   return out;
+};
+
+/**
+ * What the user has changed without sending it since the agent last heard from the page,
+ * in a delivery or from `changedMeanwhile`. One that came to nothing, such as a card moved
+ * and moved back, is still among them, as it is in a delivery: the page's state shows it.
+ */
+const changesUnheard = (
+  work: WorkState,
+): ReadonlyArray<readonly [change: EventRecord, acted: EventMap["action"]]> => {
+  const { events, page, thread } = work.durable;
+  const handed = knownInput(events);
+  let told = acknowledged(events);
+  for (const event of events) {
+    if (event.kind === "task_status" || isAnswer(event) || handed.has(event.id)) {
+      told = Math.max(told, event.seq);
+    }
+  }
+  return changesSince(events, work, told).flatMap((change) => {
+    const named = change.kind === "undo" ? change.undoes : change.id;
+    const { event } =
+      page?.projection.classified.get(named) ??
+      thread.projection.classified.get(named) ??
+      {};
+    return change.seq > told && event !== undefined && unsent(event)
+      ? [[change, event] as const]
+      : [];
+  });
+};
+
+/** What to tell the agent, as it acts on the user's input or reports it done, of changes
+ *  it hasn't heard of. */
+export const changedMeanwhile = (
+  pageDir: string,
+  work: WorkState,
+): ReadonlyArray<StructuredFinding> => {
+  const changes = changesUnheard(work);
+  const registry = work.durable.page?.registry;
+  if (changes.length === 0 || registry === undefined) return [];
+  const clauses = (act: object) =>
+    eventClauses({ kind: "action", ...act }, registry).map(({ text }) => text);
+  const always = new Set(clauses({}));
+  return [
+    agentFindings.changedMeanwhile(
+      pageDir,
+      changes.map(([change, acted]) => ({
+        widget: acted.widget,
+        did: change === acted ? "made" : "took back",
+        act: actionSummary(acted),
+      })),
+      clauses({ sent: false }).filter((text) => !always.has(text)),
+    ),
+  ];
 };
 
 /** The actions a delivery may tell of: each the projection classifies, less exhibits. */
@@ -1331,25 +1400,6 @@ export const quietActsAsWritten = (
     dirty.clear();
   }
   return [...out.values()];
-};
-
-/** Map of message id -> latest edited text across `events`. */
-export const editedTexts = (
-  events: ReadonlyArray<EventRecord>,
-): ReadonlyMap<string, string> => {
-  const out = new Map<string, string>();
-  for (const ev of events) {
-    if (
-      ev.kind === "edit" &&
-      Predicate.isString(ev["message"]) &&
-      Predicate.isString(ev["text"])
-    ) {
-      out.set(ev["message"], ev["text"]);
-    } else if (Predicate.isString(ev["text"])) {
-      out.set(ev.id, ev["text"]);
-    }
-  }
-  return out;
 };
 
 const formatUnansweredStrings = (

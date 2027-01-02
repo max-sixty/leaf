@@ -1,6 +1,8 @@
 Third-party licenses for effect-ui-devtools
 
 ===== @effect/ui-devtools 4.2.3 (MIT) =====
+Source: https://github.com/Effect-TS/effect
+
 MIT License
 
 Copyright (c) 2023 Effectful Technologies Inc
@@ -24,6 +26,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== effect 4.2.3 (MIT) =====
+Source: https://github.com/Effect-TS/effect
+
 MIT License
 
 Copyright (c) 2023 Effectful Technologies Inc

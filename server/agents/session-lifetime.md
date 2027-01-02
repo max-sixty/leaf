@@ -99,11 +99,12 @@ The page reads one of four states, the first that holds:
   update into its running turn.
 - `stalled`, with the session taking no step: an update's turn has gone silent; an update
   is stopped or undelivered and nothing takes input; or the turn was cut short with an
-  update it took in unanswered or something it started. Nothing goes on with that until the user says so, so the page and
-  each such item say it stopped. Where the harness shows the session still busy, as
-  Claude Code does for a fork or a subagent, what the turn started stands until that
-  ends. A command still running in the background doesn't count, since it may be a server
-  that never ends.
+  update it took in unanswered or something it started. Nothing goes on with that until the user says so, so the page and each such
+  item say it stopped. Where a request failed, as at a usage limit, the page also gives
+  what the harness told the user of it (`failure`). Where the harness shows the session
+  still busy, as Claude Code does for a fork or a subagent, what the turn started stands
+  until that ends. A command still running in the background doesn't count, since it may
+  be a server that never ends.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
@@ -331,8 +332,7 @@ conversation keeps its model. Leaf starts it in the conversation's own folder (`
 in the session's record), the only one Claude Code finds it from, and in the permission
 mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
 page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
-commands the Leaf skill's `allowed-tools` lists, less `leaf page init`
-(`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
+commands that a comment may have Claude run (`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
 
 One process owns a conversation's turn. While a printed run is at its turn, the hooks of
 a terminal that opens the conversation do nothing, so it takes none of the run's

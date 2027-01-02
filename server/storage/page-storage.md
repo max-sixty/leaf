@@ -55,7 +55,7 @@ In the page directory:
   `seq` from N up, or the current value where there is none. Nothing removes one, and
   no reading of the page rests on them.
 
-- `files.json` — which local text files the page may show and save, as `leaf file bind`
+- `files.json` — which local files the page may show, save and let the user download, as `leaf file bind`
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,
   outside revisions and the log. A grant on a file inside the page directory, links
   followed, is kept relative to it, so it moves with the page; one on any other file
@@ -138,7 +138,7 @@ In the state home:
   (`serving/connections.ts`). It is outside the page so that copying or publishing a
   page confers no access.
 
-- `<state-home>/file-bindings/<page-key>.json` — which text files outside the page
+- `<state-home>/file-bindings/<page-key>.json` — which files outside the page
   directory `leaf file bind` gave the page on this machine (`source/file-bindings.ts`).
   Copying or publishing a page confers none of them.
 
@@ -159,6 +159,10 @@ In the state home:
   (`agents/delivery.ts`). It is outside pages because one can carry input from several.
   It never changes. `leaf delivery read` gives the events, with their threads, as the
   page's log now has them, and any update since that owes the answer in their place.
+
+- `<state-home>/README.md` — how to save the pages before removing Leaf, which each page
+  server keeps current as it starts (`pages/state-home-readme.ts`). One that the user
+  edited, or put there, stays as it is.
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files

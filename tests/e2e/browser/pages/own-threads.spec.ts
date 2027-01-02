@@ -4,7 +4,7 @@ import type { Locator, Page } from "playwright/test";
 import { appendAgentReply, textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import type { ServedPage } from "../../harness/serve.ts";
-import { openPage, sending } from "../../harness/waits.ts";
+import { openPage, sending, told } from "../../harness/waits.ts";
 import { dragWords } from "../send-placement/helpers.ts";
 
 /** Write `words` in `box`, send them, and return the message the log holds for them. */
@@ -77,4 +77,23 @@ test("the lunch chat carries a comment on a passage to its answer", async ({
   await chat.getByRole("button", { name: "Back to the chat" }).click();
   const last = await send(page, served, reply, "thanks");
   expect(last.parent).toBe("lc-main");
+});
+
+test("a message arriving in the chat waits for the press on a button to end", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve.authored("lunch-chat");
+  await openPage(page, served.url);
+  const chat = page.locator("#chat");
+  await chat.getByRole("listitem").last().hover();
+  const react = chat.getByRole("button", { name: "Add reaction" }).last();
+  await react.hover();
+  await page.mouse.down();
+  await appendAgentReply(served, "lc-main", "The butcher rang.");
+  await told(page);
+  await expect(chat.getByText("The butcher rang.")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(chat.getByText("The butcher rang.")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "👍" }).first()).toBeVisible();
 });

@@ -9,7 +9,9 @@
    each place a question is arrived at. `q` goes to the next seat waiting on the user
    after the one they are at or last let go of; only from a place at no question does it
    take the nearest. What waits is the server's reading, less a thread the page draws
-   resolved before the server has the resolve.
+   resolved before the server has the resolve. While none waits on them, `q` goes through
+   the open questions that are with the agent, as one they commented on is until it
+   replies, since they can still answer those (`openQuestions`).
 
    Each stop is arrived at by its item's owner: a widget's question by the question view,
    a thread by the opening `t` uses, and an action handed back, which has none, by travel.
@@ -29,7 +31,7 @@ import { createQuestionArrival } from "../features/question-view.js";
 import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { registered } from "../lib/effect-helpers.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { drawnWidget } from "../readings/references.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
@@ -73,7 +75,12 @@ import { PanelStore } from "./panel-state.js";
 import { workListTitleWith } from "./work-list-title.js";
 
 type PlacedStop = QuestionStop &
-  Stop & { record: WorkListItem["record"]; waits: boolean; holds: readonly string[] };
+  Stop & {
+    record: WorkListItem["record"];
+    open: boolean;
+    waits: boolean;
+    holds: readonly string[];
+  };
 
 const QUESTION: StopMark = Object.freeze({
   mark: "user",
@@ -108,11 +115,12 @@ const seatsAtom = Atom.make((get): readonly PlacedStop[] => {
     // Resolved here, and the list hasn't heard. What the list holds of a thread whose
     // resolve the log has, such as a reply that failed since, still waits on the user.
     const resolved = thread && thread.resolved && thread.resolved.seq === undefined;
-    const waits = item.record.next_actor === "user" && !resolved;
+    const open = item.record.next_actor !== null && !resolved;
+    const waits = open && item.record.next_actor === "user";
     const before = seats.get(at);
     const holds = [...(before?.holds ?? []), item.id];
     if (before && (!waits || before.waits)) {
-      seats.set(at, { ...before, holds });
+      seats.set(at, { ...before, holds, open: before.open || open });
       continue;
     }
     seats.set(at, {
@@ -120,6 +128,7 @@ const seatsAtom = Atom.make((get): readonly PlacedStop[] => {
       holds,
       record: item.record,
       place,
+      open,
       waits,
       mark: thread && isNews(thread) ? QUESTION_NEWS : QUESTION,
       name: (read) => workListTitleWith(read, item.record),
@@ -147,7 +156,7 @@ function seatAt(get: AtomRead, at: WalkOrigin | null) {
     asking(questionAt(get, at.place)?.id) ||
     seats.findLast((one) => {
       const element = one.kind === "subject" && stopElement(get, one);
-      return element && under(at.place, element);
+      return element && isWithin(at.place, element);
     });
   return seat ? seat.key : null;
 }
@@ -161,7 +170,7 @@ const walkOver = (region: Element | null): ActiveWalk => {
     const work = readWork(get, region);
     const held = new Set([...work.all, ...work.user].map(({ id }) => id));
     return all.filter(
-      ({ record, place }) => held.has(record.id) || (place && under(place, region)),
+      ({ record, place }) => held.has(record.id) || (place && isWithin(place, region)),
     );
   });
   const stops = Atom.make((get) => get(seats).filter(({ waits }) => waits));
@@ -255,6 +264,10 @@ export const pageNavigationLayer = Layer.effect(
         }),
     });
     const questions = arriving(QUESTION_WALK);
+    const openQuestions = {
+      ...questions,
+      stops: Atom.make((get) => get(seatsAtom).filter(({ open }) => open)),
+    };
     const within = weakFamily((region: Element) => arriving(walkOver(region)));
 
     // A question that waits says where it stands in the walk only where the user is then
@@ -286,7 +299,7 @@ export const pageNavigationLayer = Layer.effect(
         walks.step(inRegion, 1, from);
       const here = walkOrigin();
       const on = here.kind === "current-location" || here.kind === "enter";
-      if (on && under(here.place, region)) return step(here);
+      if (on && isWithin(here.place, region)) return step(here);
       if (last && readAtom(inRegion.seats!).some(({ key }) => key === last))
         return step({ stop: last });
       const reading = readingBlock(readingRegionFor(region) ?? null, region);
@@ -299,6 +312,7 @@ export const pageNavigationLayer = Layer.effect(
       goTo,
       nextWithin,
       questions,
+      openQuestions,
     });
   }),
 );

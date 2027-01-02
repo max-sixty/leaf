@@ -1548,7 +1548,7 @@ function foot(h, model, r) {
             `, and ${listed(broken.slice(0, 2).map((g) => g.name))}${broken.length > 2 ? ` and ${broken.length - 2} more` : ""} ${broken.length === 1 ? "breaks" : "break"} it`,
           )
       : r.wider
-        ? does("pass in a larger mix")
+        ? does("pass together in a larger batch")
         : ", a mix nobody has run together yet";
   return h.div
     .key("foot")

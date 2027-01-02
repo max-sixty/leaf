@@ -8,9 +8,9 @@ import { focused } from "../../dom/focus.js";
 import { selectionAtom } from "../../dom/native-selection.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { replyDraftsHold } from "../../records/thread/replies.js";
-import { pageSelection, selectionAnchor } from "./capture.js";
-import { writingAt } from "../../records/editor-sessions.js";
-import { elementById } from "../../readings/passages.js";
+import { selectionAnchor } from "./capture.js";
+import { sessionAt, writingAt } from "../../records/editor-sessions.js";
+import { elementById, pageSelection } from "../../readings/passages.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
 import { box, boxAnchor, capturing } from "./box.js";
 import { standingReactions } from "../margin-reactions.js";
@@ -19,15 +19,14 @@ import { standingReactions } from "../margin-reactions.js";
 // passage, the comment box's or the reactions' anchor needs its complete authored scope
 // kept, since preserving a paragraph alone can still leave its durable quote ambiguous.
 // An editor of the page the user is writing in needs kept whole, as the one unit a carry
-// keeps or moves their words by (records/form-preservation.js, `keepTyped`). Each fact that can end a
-// hold is read through `get`, so a reading of this one reads again as any of them moves.
+// keeps or moves their words by (records/form-preservation.js, `keepTyped`). A fresh
+// document keeps nothing (no `intact`), and its caller judges an editor of the page, which
+// holds only while the user can be typing there. Each fact that can end a hold is read
+// through `get`, so a reading of this one reads again as any of them moves.
 export function midComposition(
   fieldOf: (context: string, get: AtomRead) => Element | null,
 ) {
-  return (
-    get: AtomRead,
-    intact: (node: Element | null | undefined) => boolean = () => false,
-  ) => {
+  return (get: AtomRead, intact?: (node: Element | null | undefined) => boolean) => {
     const active = focused(get);
     get(selectionAtom);
     const selection = pageSelection();
@@ -39,7 +38,7 @@ export function midComposition(
     ].filter((anchor) => anchor != null);
     const keptPassages =
       anchors.length > 0 &&
-      anchors.every((anchor) => intact(elementById(anchor.element)));
+      anchors.every((anchor) => intact?.(elementById(anchor.element)));
     return Boolean(
       ((on || anchors.length > 0) && !keptPassages) ||
       isPageModeActive(get, "select-mode") ||
@@ -47,9 +46,9 @@ export function midComposition(
       isPageModeActive(get, "capture-area") ||
       capturing(get) ||
       dragHeld(get) ||
-      replyDraftsHold(get, intact, fieldOf) ||
+      replyDraftsHold(get, (field) => intact?.(field) ?? false, fieldOf) ||
       (active !== null &&
-        !intact(active) &&
+        (intact ? !intact(active) : sessionAt(active) !== null) &&
         typesText(active) &&
         writingAt(get, active)),
     );

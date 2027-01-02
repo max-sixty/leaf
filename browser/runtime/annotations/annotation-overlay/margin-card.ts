@@ -87,13 +87,13 @@
    send (`keptLine`). News at the thread's end waits behind the thread's notice while it
    would move what the user has in hand, and shows once they let go (`endNewsMoves`;
    records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
-   in, unless the line kept is that box's own. Over words selected in the thread the
-   card keeps its height, so news goes on below them, behind New reply. Held by its foot, the card also keeps
-   still what they read above it, except on a question they have answered there, where
-   they wait for the reply. Otherwise news shows at once. A pointer resting on
-   Resolve or a message's control has nothing in hand, so that news may carry the
-   control from under it, as the floating panel's growth does (panel/panel.js, the
-   user's choice).
+   in, unless the line kept is that box's own or the box is an empty reply. Over
+   words selected in the thread the card keeps its height, so news goes on below
+   them, behind New reply. Held by its foot, the card also keeps still what they read
+   above it, except on a question they have answered there, where they wait for the
+   reply. Otherwise news shows at once. A pointer resting on Resolve or a message's
+   control has nothing in hand, so that news may carry the control from under it, as
+   the floating panel's growth does (panel/panel.js, the user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI
@@ -268,7 +268,7 @@ import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { gripView } from "../composing/grip-view.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import {
   renderedOrder,
   renderedUnder,
@@ -368,7 +368,6 @@ type Reading = {
 
 type ShownCardProps = {
   readonly threadKey: string;
-  readonly itemId: string;
   readonly entryKey: string;
   readonly route: string | null;
   readonly ariaLabel: string;
@@ -431,7 +430,7 @@ class MarginCardAct extends Command.Service<MarginCardAct>()("MarginCard.act", {
 // Whether `node` is the first of the card's tab stops.
 const firstIn = (card: Element, node: Element | null) =>
   node !== null &&
-  under(node, card) &&
+  isWithin(node, card) &&
   !tabStops(card).some(
     (stop) =>
       stop !== node && !renderedUnder(node, stop) && renderedOrder(stop, node) < 0,
@@ -642,7 +641,6 @@ export function createMarginCard({
     return {
       shown: shown && {
         threadKey: shown.threadKey,
-        itemId: shown.item.id,
         entryKey: shown.entry.key,
         route: shown.intent.route,
         ariaLabel: cardAriaLabel(shown.entry, shown.item),
@@ -661,7 +659,7 @@ export function createMarginCard({
   function keptLine(card: Element, side: Side) {
     const active = focused(readAtom);
     const typing = Boolean(
-      active && under(active, card) && typesText(active) && focusInSight(),
+      active && isWithin(active, card) && typesText(active) && focusInSight(),
     );
     const words = typing
       ? closestAcross(active, ".lf-thread-reply")?.querySelector(TEXT_FIELD)
@@ -693,8 +691,8 @@ export function createMarginCard({
     const { active, line } = keptLine(card, standing.side);
     // Held by its top the card still rises for an answer that outgrows the room under it,
     // and widens for a long one, so either moves what the user has in hand.
-    if (line === "top") return Boolean(hand && under(hand, card));
-    const at = active && under(active, card) ? focusInSight() : null;
+    if (line === "top") return Boolean(hand && isWithin(hand, card));
+    const at = active && isWithin(active, card) ? focusInSight() : null;
     // On a question they have answered in the card they wait for the reply, as on the
     // thread, where a send leaves them. While they still choose, its answers keep their
     // place. A question the thread is about (`questionAt`) says nothing of where they are.
@@ -1387,16 +1385,16 @@ export function createMarginCard({
                 const stopLocation = onLocationChange((node, cause, left) => {
                   const into =
                     node &&
-                    under(node, card) &&
+                    isWithin(node, card) &&
                     closestAcross(node, ".lf-thread-reply") &&
                     cause !== "return" &&
                     cause !== "drop";
                   const row =
                     left &&
-                    under(left, card) &&
+                    isWithin(left, card) &&
                     closestAcross(left, ".lf-thread-reply");
                   if (into) schedule();
-                  else if (row && !(node && under(node, row))) afterPress(schedule);
+                  else if (row && !(node && isWithin(node, row))) afterPress(schedule);
                 });
                 const offFlow = declareOffFlowSurface(card, {
                   standing: () => {
@@ -1602,23 +1600,20 @@ export function createMarginCard({
                   ? h.div
                       .key(active.threadKey)
                       .class("lf-margin-thread")
-                      .attr("data-lf-margin-entry", active.itemId)
                       .children(
-                        h.div.class("lf-margin-thread-body").children(
-                          ThreadCard(h, {
-                            key: active.threadKey,
-                            props: {
-                              thread: active.threadKey,
-                              surface: "margin",
-                              folded: false,
-                              leaving: fading,
-                              line: active.line,
-                              region: "margin-thread",
-                            },
-                            onEmit: (event: ThreadCardEvents) =>
-                              MarginCardMessage.Heard({ event }),
-                          }),
-                        ),
+                        ThreadCard(h, {
+                          key: active.threadKey,
+                          props: {
+                            thread: active.threadKey,
+                            surface: "margin",
+                            folded: false,
+                            leaving: fading,
+                            line: active.line,
+                            region: "margin-thread",
+                          },
+                          onEmit: (event: ThreadCardEvents) =>
+                            MarginCardMessage.Heard({ event }),
+                        }),
                       )
                   : null,
               ),

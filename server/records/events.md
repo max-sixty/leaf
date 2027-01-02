@@ -122,14 +122,17 @@ An anchor on something other than authored words uses other fields:
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
 - **`shown`** is what the user saw, which the browser records for the agent. It
-  identifies nothing: the thread stands by the fields above. Both its fields are read as
-  the user begins the comment, cut at 500 characters. `label` is what the page calls an
-  item or part, such as “The copper box”, which their comment box shows. `excerpt` is an
-  item's words, where they quoted none, or the words they selected inside an open shadow
-  tree, as drawn, where `quote` holds all the tree stands for, as a typeset formula's
-  LaTeX. An item's words leave out hidden ones and what a widget inside draws, and are
-  left off where the user can edit them in place. A draft returned to keeps `shown`, so
-  it can be older than the `source_revision` beside it.
+  identifies nothing: the thread stands by the fields above. Its fields are read as the
+  user begins the comment, the words cut at 500 characters. `label` is what the page
+  calls an item or part, such as “The copper box”, which their comment box shows.
+  `excerpt` is an item's words, where they quoted none, or the words they selected
+  inside an open shadow tree, as drawn, where `quote` holds all the tree stands for, as
+  a typeset formula's LaTeX. An item's words leave out hidden ones and what a widget
+  inside draws, and are left off where the user can edit them in place. On a photo,
+  canvas or video, `excerpt` ends with where they pressed, in its own pixels from its
+  top left corner, as `Pressed at (412, 88) of 1200 × 800 on revision 3`. A draft
+  returned to keeps `shown`, so it can be older than the event's `revision` and the
+  `source_revision` beside it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it
@@ -266,7 +269,9 @@ or took back before the agent heard of it, and a quiet act made before an answer
 widget has given since, which sent what it held (`changesSince` in
 `../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
 stood as they wrote them, which the words may be about (`goesAlong` in
-`../agents/delivery.ts`). A quiet act in it says `sent: false`, one that ran a package's script
+`../agents/delivery.ts`). `leaf task status` and a reply
+that answers also tell the agent what the user has changed since it last heard
+(`changesUnheard` in `../agents/page-ops.ts`). A quiet act in a delivery says `sent: false`, one that ran a package's script
 (`$verbs.runs`) included. A script that fails is a page error, which has `attention`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.

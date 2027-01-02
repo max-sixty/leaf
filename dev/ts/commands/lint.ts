@@ -78,8 +78,6 @@ const ALLOW_RENDERING_GLOBALS = new Set([
   "browser/runtime/shared/frame-pass.ts",
   // Counts pending rendering callbacks for Leaf's settled reading.
   "browser/runtime/base/rendering.ts",
-  // Prepaint runs before the module graph, so it cannot call the scheduler.
-  "browser/runtime/prepaint.ts",
 ]);
 const isBrowserTs = (rel: string): boolean =>
   isShippedAssetPath(rel) ||

@@ -12,20 +12,19 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 
 ## New sessions
 
-Fleet's New session button starts the session without you: the page's server runs `new-session.ts` on the press. The session starts in the user's home folder, in the harness and model they picked from the box's ⋯, or else in your harness if Fleet starts sessions there and otherwise in Claude Code, with the user's words as its first message, and it finds the repository itself. It starts with a Leaf page that holds those words, so the user can open it and say more at once: Fleet gives a Claude Code session its page, and a session in another harness, which can only take one itself, is told to. Until the user has opened the page it stands under New, above the order you give. The press reaches you as a `launch` action marked `sent: false`, in the next delivery something else causes.
+Fleet's New session button starts the session without you: the page's server runs `new-session.ts` on the press. The session starts in the user's home folder, or in your working directory where Claude Code refuses to start there, in the harness and model they picked from the box's ⋯, or else in your harness if Fleet starts sessions there and otherwise in Claude Code, with the user's words as its first message, and it finds the repository itself. It starts with a Leaf page that holds those words, so the user can open it and say more at once: Fleet gives a Claude Code session its page, and a session in another harness, which can only take one itself, is told to. Until the user has opened the page it stands under New, above the order you give. The press reaches you as a `launch` action marked `sent: false`, in the next delivery something else causes.
 
 Nobody reads the user's words before the session does. Where you know something it needs and can't find, such as which box on Fleet "this text box" means, send it that as for an ask request.
 
-A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Start the session then. From the `launch` action's id the launcher takes the user's words and their page, and resolves the thread:
+A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Run the press again then, with the `launch` action's id. It chooses the folder as the press does, goes on with the user's words and their page, and resolves the thread once the session starts:
 
 ```bash
-echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}' \
-  | leaf package run fleet launch.ts <page> <action id>
+leaf package run fleet new-session.ts <page> <action id>
 ```
 
-The repository is one the user's words name, or else the one the task is about, and `~` where you can't tell. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one. Where they picked a harness or a model, the action's `detail` holds it.
+Where the start fails again, the command exits nonzero with the harness's new error and leaves the thread as it was, so reply there with that error and what would fix it. Only where the user asks there for another repository, harness or model, pipe `{"repo": "<path>", "harness": "<claude-code, codex or antigravity>", "model": null}` to `leaf package run fleet launch.ts <page> <action id>` instead.
 
-A page error that names `new-session.ts` and the action says what stopped the script. Where it names a session, that one has started, so ask it for a page, as for an ask request. Otherwise start the session as above.
+A page error that names `new-session.ts` and the action says what stopped the script. Where it names a session, that one has started, so ask it for a page, as for an ask request. Otherwise run the press again, as above.
 
 ## Answering a request
 

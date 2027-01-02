@@ -423,10 +423,10 @@ const takeDebug = (cc: CC, prefix: string) =>
   takeUntil(cc.debug, (l) => l.startsWith(prefix), prefix);
 const writeLeaf = (dir: string, body: string) =>
   Path.Path.use((p) =>
-    Effect.all([
-      writeStub(p.join(dir, "bin/leaf"), body),
+    Effect.andThen(
       writeStub(p.join(dir, "server/platform/start.js"), ""),
-    ]),
+      writeStub(p.join(dir, "bin/leaf"), body),
+    ),
   );
 // What Claude Code's cleanup of a replaced copy can leave: the launcher and no more.
 const keepLauncherAlone = Effect.fnUntraced(function* (dir: string) {

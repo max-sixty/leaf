@@ -32,15 +32,10 @@ marked. Then state the worst failure it could cause, whether it can be undone, a
 you will do to prevent it.
 
 Open with one concrete case right under the title. Start with what a person does and sees
-now, show that same case after the change, and explain the mechanism and measurements
-afterward. A page answering “Why does the upload fail?” opens “You drop in a 3 GB video
-and the bar stops at 99%.” The reader does not know the internal names you have been
-working with.
-
-To explain how something works, such as a colleague's change, open with one simple picture
-of its steps in that case, with what is new marked. Follow it with a sentence or two on
-each step, then the code. Hand the page over once you have read the code, before you run
-any of it, so that the reader can start. Then try what the page says and correct it there.
+now, and show that same case after the change. Then explain the mechanism with one simple
+picture of its steps and a sentence or two on each, and put code and measurements after
+that. A page answering “Why does the upload fail?” opens “You drop in a 3 GB video and the
+bar stops at 99%.” The reader does not know the internal names you have been working with.
 
 Pick the form that fits the material:
 
@@ -169,25 +164,27 @@ comments, reading position, and comparisons follow the work.
 
 ## Code reviews on a page
 
-A code review is for someone who asks what is wrong with a change or whether to accept it.
-Someone who asks to be walked through a change wants to understand it, even one that is
-waiting to be merged, so explain it ("Show the subject") and start no review.
+Explain a change when the person asks how it works, as in “walk me through this pull
+request”, even one that is waiting to be merged. Review it when they ask for a judgment,
+such as what is wrong with it or whether to merge it. When they ask for both, explain what
+you read in the code while the reviewer checks it, and keep the verdict for the review.
+Hand over an explanation once it rests on the code you have read, and give what is left to
+check to a worker (`SKILL.md`, "Stay responsive").
 
-A review has two jobs: finding faults and showing the change. Do both yourself only
-when you cannot start a subagent or every check runs at once from existing setup.
-Otherwise delegate fault-finding to a fresh background subagent without this session's
-history in the same turn, deciding from reading the change without running tests first so
-neither review nor page stalls.
+Review a change yourself only when you cannot start a subagent or every check runs at once
+from existing setup. Otherwise delegate fault-finding to a fresh background subagent
+without this session's history in the same turn, deciding from reading the change without
+running tests first so neither review nor page stalls.
 
 Give the subagent only the user's request in their own words and where the change is,
 leaving out anything about showing it on a Leaf page. Have it message you each fault as
 soon as it has shown it, with what shows it, before looking for the next, and send its
 full review at the end. Meanwhile put the change on the page: what its author says it
-does, presented as their claim, and the diff with the parts that matter first. You have tested
-none of it, so state that there is no verdict yet and add nothing of your own about how it
-works. Reserve places for the verdict and findings from the start so they fill in without
-moving the reader. Check, serve, hand over the URL in one short line, and open a review
-task. Add each fault as it arrives in your own voice without widening the subagent's
-claims or redoing the review. Once the whole review is in, add the verdict, minor faults
-in a collapsed list, what went unchecked, and any user decisions. Route follow-up
-questions to the same subagent.
+does, presented as their claim, and the diff with the parts that matter first. You have
+tested none of it, so state that there is no verdict yet, and where only a review was
+asked for, add nothing of your own about how it works. Reserve places for the verdict and
+findings from the start so they fill in without moving the reader. Check, serve, hand over
+the URL in one short line, and open a review task. Add each fault as it arrives in your
+own voice without widening the subagent's claims or redoing the review. Once the whole
+review is in, add the verdict, minor faults in a collapsed list, what went unchecked, and
+any user decisions. Route follow-up questions to the same subagent.

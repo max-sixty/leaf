@@ -128,6 +128,7 @@ import {
   isText,
   renderedParent,
 } from "../shared/shadow-tree.js";
+import { WEBKIT } from "../shared/webkit.js";
 import { isAuthoredNode, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onLocationChange } from "../dom/focus.js";
@@ -722,11 +723,12 @@ export const ReadingPlace = flushSubscription(
     let holds: typeof standsInWindow | undefined;
     let keep: (() => void) | null = null;
     // Safari holds the reader's words still from a place it notes before a layout, except a
-    // layout it runs inside a style update, as an answer's can be. So a reading gets a
+    // layout it runs inside a style update, as an answer's can be. So there a reading gets a
     // layout of its own before it draws, which notes the place, and one after, which
     // brings the page back to it. Changing the live region's width, which nobody sees,
     // makes each.
     const layOut = () => {
+      if (!WEBKIT) return;
       const said = document.querySelector<HTMLElement>("body > .lf-chrome > .lf-live");
       if (!said) return;
       said.style.width = said.style.width ? "" : "2px";

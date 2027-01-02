@@ -1015,8 +1015,8 @@ lets a change of height above the window move what the user reads. It skips noti
 they are for a layout it runs inside a style update
 ([`LocalFrameView::willDoLayout`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp)),
 which such a box needs. The floating panel is one, on every page. An answer that also
-changes the panel comes in such a layout, so Leaf has a layout of its own run before it
-draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
+changes the panel comes in such a layout, so in WebKit Leaf has a layout of its own run
+before it draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
 
 Leaf leaves the other case as it is: setting or clearing `hidden` on a box above the
 reader. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is what brings it

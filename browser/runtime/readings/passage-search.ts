@@ -32,7 +32,9 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // `usage: "search"` is made for whole words: asked of one letter, it reads 국 as 구 and,
 // in Safari, a Thai vowel as nothing. The collator reads a small, voiced or katakana kana
 // as the plain one, which no reader's find does for all three, so kana stay as written.
-const letters = new Intl.Collator("und", { sensitivity: "base" });
+// It reads in English for everyone: "und" means the browser's own language, and Korean's
+// order takes thousands of Chinese characters for one letter.
+const letters = new Intl.Collator("en", { sensitivity: "base" });
 const KANA = /[\p{sc=Hira}\p{sc=Kana}\u3099\u309a]/u;
 // The first letter met of each that the collator reads as one, in its order, and ""
 // for what is no letter. ASCII comes first, since `foldLetters` takes it as it is.

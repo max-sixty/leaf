@@ -43,8 +43,8 @@ const Revealing = Html.component({
       root.children(
         h.div.children(
           itemMarks(h.p, "a", null).children("Row a"),
-          itemMarks(h.p, "dup", null).key("first").children("First copy"),
-          itemMarks(h.p, "dup", null).key("second").children("Second copy"),
+          itemMarks(h.p, "dup", null).children("First copy"),
+          itemMarks(h.p, "dup", null).children("Second copy"),
           more.map((key) => itemMarks(h.p, key, null).children(`Row ${key}`)),
         ),
       ),

@@ -47,7 +47,7 @@ where a package answers with the browser's own call instead.
 | Question                                                                                                   | Owner                                                                                     |
 | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or while a press is under way                                    | `dom/focus.js` `focused(get, tree)` (_lint_)                                              |
-| Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                       |
+| Whether a field holds a secret, such as a password or a card number, or has held one                       | `dom/user-inputs.js` `heldSecret`                                                         |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                               |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/user-attention.js` `isUserViewing`, `isUserFocused`                            |
 | Whether this document currently shows (visible tab and containing frame)                                   | `base/frame-visibility.js` `pageShows`                                                    |
@@ -230,4 +230,5 @@ where a package answers with the browser's own call instead.
 | Whether a framed page may notify its embedding host, and sending it a message                              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`               |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them        | `readings/passages.js` `PageWalk`                                                         |
 | The page's whole log and the server's reading of its turns, for a page view                                | `panel/page-views/page-history.js` `pageLogAtom`                                          |
+| Which of the page's passages have been on the user's screen, and in which wording                          | `panel/page-views/unseen-history.js` `unseenAtom`                                         |
 | What each revision of the page said, and which passages it kept, rewrote, moved, added or cut              | `panel/page-views/page-history.js` `historyAtom`                                          |

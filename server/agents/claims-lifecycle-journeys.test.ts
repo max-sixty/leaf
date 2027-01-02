@@ -295,6 +295,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             page_key: pageKeyOfCanonical(page),
             title,
             url: null,
+            lifetime: null,
             questions: null,
             threads: null,
             harness: null,
@@ -308,6 +309,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           assert.deepStrictEqual(JSON.parse(listed.stdout)["pages"], [
             row(held, "Held page", {
               url: heldUrl,
+              lifetime: "session",
               questions: 0,
               threads: { open: 0, unread: 0 },
               harness: "claude-code",
@@ -324,6 +326,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             }),
             row(unclaimed, "Unclaimed page", {
               url: unclaimedUrl,
+              lifetime: "session",
               questions: 0,
               threads: { open: 0, unread: 0 },
             }),

@@ -176,6 +176,10 @@ tooltip alone.
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
+- **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
+  user looks for a fraction of a second, too short to see a slow change. So any one
+  instant of the mark, its faintest included, tells it from an idle mark and from an
+  unread dot. Motion may add to that, and never carries it alone.
 
 ### Motion is brief and keeps the user oriented
 
@@ -189,11 +193,12 @@ tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
-  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
-  in Fleet. Script plays
-  motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
-  setting.
+- An animation ends by itself. Only the sheen over working words and the icon's midrib
+  sap pulse run on while the agent works, and both pause when the document is hidden. A
+  mark that stands once for each thing in hand, as the halo does, rests between breaths
+  (`runtime/host/halo-returns.ts`), since a list of them in motion would redraw the page
+  for hours. Script plays motion through
+  `motion` (`runtime/dom/motion.js`), which answers the reduced-motion setting.
 
 ### A region that must scroll behaves like the document
 

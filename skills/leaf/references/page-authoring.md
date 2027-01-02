@@ -75,12 +75,13 @@ previews its target on hover or focus.
 
 ## Read the page reference
 
-Read the selected packages' instructions, scan the names and descriptions, and read the
-entry of each element you use, with those of the other Leaf elements its `example` uses:
+Read the selected packages' instructions, scan the page's elements and unselected
+packages (`$available-packages`), and read the entry of each element you use, with those
+of the other Leaf elements its `example` uses:
 
 ```bash
 leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
-leaf page reference <page> | jq -r 'to_entries[] | select(.key | startswith("$") | not) | "\(.key): \(.value.description?)"'
+leaf page reference <page> | jq -r '(to_entries[] | select(.key | startswith("$") | not) | "\(.key): \(.value.description?)"), (.["$available-packages"][] | "--package \(.name)\(if .installed then " (installed)" else "" end): \(.description)\(if (.entries | length) > 0 then " [\(.entries | join(", "))]" else "" end)")'
 leaf page reference <page> lf-options lf-option
 ```
 
@@ -120,8 +121,8 @@ links, labels and inline code, and a heavier one (`button:hover`, `.card button`
 `!important` reaches all of them. To restyle one widget, name its id (`#triage button`).
 
 On `<main>`, directly inside `<body>`, `layout-column` gives a prose-led document a reading
-measure, with `data-width="available"` for a chart, comparison or diagram that needs the
-window, and `layout-workspace` gives a dashboard or tool regions that scroll by themselves
+measure, with `data-width="available"` for a chart or comparison that needs the window,
+and `layout-workspace` gives a dashboard or tool regions that scroll by themselves
 (`page-layout.md`). Or write a layout of your own. Leaf’s panel floats over the foot of
 the window and reserves no space.
 

@@ -1989,8 +1989,8 @@
     border-radius: var(--lf-r);
     background: var(--lf-surface);
   }
-  /* A question on the page is one press, which goes to it, with what else its line offers
-     beside it. */
+  /* A question on the page is one press, which goes to it, with its answer's Undo beside
+     it. */
   .lf-fp-work-item:has(> .lf-fp-work-ways) {
     display: flex;
     align-items: center;

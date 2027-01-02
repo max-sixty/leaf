@@ -17,7 +17,10 @@ import {
   type Scope,
 } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
-import { quotedWords } from "../../browser/runtime/shared/thread-readings";
+import {
+  quotedWords,
+  withoutPlace,
+} from "../../browser/runtime/shared/thread-readings";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { providing } from "../platform/util";
@@ -96,12 +99,13 @@ const firstWords = (thread: FoldedThread): string | null =>
  */
 const passageWords = (thread: FoldedThread): string | null => {
   const { shown, name } = thread.anchor ?? {};
-  // A press on a picture shows its place alone, which the picture's name goes before.
-  const item = [shown?.label || name, shown?.excerpt].filter(Boolean).join("\n");
+  const words = withoutPlace(shown?.excerpt ?? "");
+  const item = [shown?.label, words].filter(Boolean).join("\n");
   return (
     thread.root.drawing?.excerpt ||
     quotedWords(thread.anchor) ||
     item ||
+    name ||
     threadElement(thread)?.excerpt ||
     null
   );

@@ -23,6 +23,7 @@ import {
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
+import { pressedPlace } from "../shared/thread-readings.js";
 import { holdRendering } from "../base/rendering.js";
 import { elementFrame } from "../dom/element-frame.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
@@ -272,7 +273,7 @@ export function pressedAt(
   const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
   if (x < 0 || y < 0 || x >= width || y >= height) return target;
   const { revision } = get(applicationState.atom).document;
-  const place = `Pressed at (${x}, ${y}) of ${width} × ${height} on revision ${revision}`;
+  const place = pressedPlace([x, y], frame, revision);
   const anchor = withShown(get, target.anchor);
   const says = excerptWords(anchor.shown?.excerpt, SHOWN_WORDS - place.length - 1);
   const excerpt = says ? `${says}\n${place}` : place;

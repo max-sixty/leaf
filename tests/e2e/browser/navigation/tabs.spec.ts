@@ -388,6 +388,44 @@ test("a link into a tab lands while another widget is still drawing", async ({
   expect(await page.locator("#fold [data-stand-in]").count()).toBe(1);
 });
 
+// The form `skills/leaf/references/page-behavior.md` gives a page's own script.
+test(
+  "a thread opens the slide a page's own script hid",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const slides = ["one", "two", "three"];
+    const served = await serve(
+      leafPage(
+        "Slides",
+        slides
+          .map((id) => `<section id="${id}"><h2>Slide ${id}</h2></section>`)
+          .join("") +
+          `<script>
+            let [shown, ...rest] = document.querySelectorAll("section");
+            for (const slide of rest) slide.setAttribute("hidden", "until-found");
+            document.addEventListener("beforematch", ({ target }) => {
+              shown.setAttribute("hidden", "until-found");
+              shown = target;
+            });
+          </script>`,
+      ),
+    );
+    await appendComment(served, "Shorter?", { anchor: { element: "three" } });
+    await openPage(page, served.url);
+    const showing = async (id: string) => {
+      for (const slide of slides) {
+        const heading = page.locator(`#${slide} h2`);
+        if (slide === id) await expect(heading).toBeInViewport();
+        else await expect(heading).not.toBeInViewport();
+      }
+    };
+    await showing("one");
+    await openThreads(page);
+    await page.locator(".lf-fp-thread").click();
+    await showing("three");
+  },
+);
+
 test(
   "Back from a thread in another tab returns to the line read and the Threads list",
   { tag: "@webkit" },

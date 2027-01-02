@@ -1,20 +1,12 @@
 /* The isolated child's explicit interface to its containing page. Values cross the
  * port (base/sample-port.js); documents, DOM nodes, functions and browser owners remain
- * in this realm. The document root (document-root.js) hears what the host sends through
- * `hostMessages` for as long as it stands: its head writes what the host has the page
+ * in this realm. The document root (document-root.js) hears what the host sends
+ * (`hostMessages`) for as long as it stands: its head writes what the host has the page
  * wear (`appearanceHead`) and whether the page lays out as a block, while `HearHost`
  * answers window layout requests after the draw commits and passes the rest to
  * `hearHost`. `ready` announces the usable, upgraded interface. Commands that need the
  * page presented wait at their owning child capability. */
-import {
-  Command,
-  Effect,
-  HtmlHead,
-  Layer,
-  Schema,
-  Stream,
-  Subscription,
-} from "/vendor/effect-ui.js";
+import { Command, Component, Effect, HtmlHead, Schema } from "/vendor/effect-ui.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { onLocationChange } from "../dom/focus.js";
 import { declaresCustomProperty } from "../lib/css-property.js";
@@ -22,7 +14,7 @@ import { nextDraw } from "../lib/effect-helpers.js";
 import { exceptionRecord } from "../shared/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-readiness.js";
 import { hearFrameNotice } from "../base/frame-visibility.js";
-import { inSample, SamplePort, sendToHost } from "../base/sample-port.js";
+import { inSample, sendToHost } from "../base/sample-port.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
@@ -118,59 +110,26 @@ export function appearanceHead(
   return entries;
 }
 
-/** Tells the host `message` (base/sample-port.js). */
-export class TellHost extends Command.Service<TellHost>()("leaf/TellHost", {
-  args: { message: Schema.Unknown },
-}) {}
-
-/** Handles a host message that needs an async reply or side effect: answers `window`
- *  requests with `bodyHeight()` once the root's head flush commits, and passes every
- *  other non-head message to `hearHost`. */
-export class HearHost extends Command.Service<HearHost>()("leaf/HearHost", {
-  args: { message: Schema.Unknown },
-}) {}
-
-/** The port the handshake connected, or none in a document no host frames, with the
- *  Commands that talk to the host through it. */
-export const hostedSampleLayer = (port: MessagePort | undefined) =>
-  Layer.mergeAll(
-    TellHost.toLayer(
-      Effect.gen(function* () {
-        const host = yield* SamplePort;
-        return ({ message }) => host.send(message as ChildMessage);
-      }),
-    ),
-    HearHost.toLayer(
-      Effect.gen(function* () {
-        const host = yield* SamplePort;
-        return ({ message }) => {
-          const parent = message as ParentMessage;
-          if (parent.type === undefined && parent.method === "window") {
-            return nextDraw.pipe(
-              Effect.andThen(() =>
-                host.send({ id: parent.id, result: { height: bodyHeight() } }),
-              ),
-            );
-          }
-          return Effect.promise(() => hearHost(parent)).pipe(
-            Effect.flatMap((reply) => (reply ? host.send(reply) : Effect.void)),
-          );
-        };
-      }),
-    ),
-  ).pipe(Layer.provideMerge(SamplePort.layer(port)));
-
-/** Subscribes to messages the sample's host posts over its port. */
-export const hostMessages = <Msg>(map: (message: ParentMessage) => Msg) =>
-  Subscription.make(
-    "leaf/Host",
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const { messages } = yield* SamplePort;
-        return messages.pipe(Stream.map(map));
-      }),
-    ),
-  );
+/** Answers a host message the document's head doesn't draw: a `window` request with
+ *  `bodyHeight()` once the root's head flush commits, and any other through `hearHost`. */
+export const HearHost = Command.make(
+  "leaf/HearHost",
+  { args: { message: Schema.Unknown } },
+  ({ message }) => {
+    const parent = message as ParentMessage;
+    const answer: Effect.Effect<ChildMessage | null> =
+      parent.type === undefined && parent.method === "window"
+        ? Effect.map(nextDraw, () => ({
+            id: parent.id,
+            result: { height: bodyHeight() },
+          }))
+        : Effect.promise(() => hearHost(parent));
+    return Effect.map(answer, (reply) => {
+      if (reply) sendToHost(reply);
+      return Component.noop;
+    });
+  },
+);
 
 if (inSample) {
   let upgraded = false;

@@ -62,6 +62,10 @@ Pick the form that fits the material:
 - **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
   when one side wraps (`leaf page reference`).
 
+Where a widget the user can change already shows a fact, such as the order of cards on a
+board, leave the fact out of the words beside it, since the user's next change makes them
+false.
+
 When page controls change a verdict or calculation, update every place that states it,
 including the heading and opening, and make clear which control sends you an answer
 (`authoring-questions.md`).
@@ -194,8 +198,8 @@ full review at the end. Meanwhile put the change on the page: what its author sa
 does, presented as their claim, and the diff with the parts that matter first. You have
 tested none of it, so state that there is no verdict yet, and where only a review was
 asked for, add nothing of your own about how it works. Reserve places for the verdict and
-findings from the start so they fill in without moving the reader. Check, serve, hand over
-the URL in one short line, and open a review task. Add each fault as it arrives in your
-own voice without widening the subagent's claims or redoing the review. Once the whole
-review is in, add the verdict, minor faults in a collapsed list, what went unchecked, and
-any user decisions. Route follow-up questions to the same subagent.
+findings from the start so they fill in without moving the reader. Hand over the page and
+open a review task. Add each fault as it arrives in your own voice without widening the
+subagent's claims or redoing the review. Once the whole review is in, add the verdict,
+minor faults in a collapsed list, what went unchecked, and any user decisions. Route
+follow-up questions to the same subagent.

@@ -416,6 +416,14 @@ tr[data-lf-table-row="settled"] > :first-child::after {
 /* A sheet keeps the columns at any width, since a row on it holds nothing to press: each
  * page names them again, and a mark is a ring to tick by hand, or the answer given. */
 @media print {
+  /* The table's width counts, so what holds it makes room or the browser shrinks the page. */
+  lf-table {
+    container-type: normal;
+    contain: none !important;
+  }
+  .lf-table-bar {
+    min-inline-size: 0;
+  }
   /* A box that Leaf can shrink to the sheet (dom/printing.js), as a theme's table is,
    * where one drawn as a table grows past it. */
   lf-table > table {

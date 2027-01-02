@@ -3595,6 +3595,57 @@ test("a click on a reply's draft opens it in the panel", async ({ page, serve })
   await expect(draft.locator("leaf-text")).toBeFocused();
 });
 
+test("an empty draft takes what the user types from a press or the keyboard", async ({
+  page,
+  serve,
+}) => {
+  const box = (id: string, words: string) =>
+    `<lf-draft id="${id}"><pre>${words}</pre></lf-draft>`;
+  await serveDraft(
+    serve,
+    page,
+    "Remarks",
+    `<h1 id="title">Remarks</h1>${box("blank", "")}${box("spaces", "\n  \n")}${box("emptied", "Old.")}${box("last", "")}`,
+  );
+  const words = "Grove is short because the van is off the road.";
+  const saved = (id: string) => page.locator(`#${id} .lf-draft-body`);
+
+  await openEdit(page, "emptied");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await sending(page, "the emptying", () => page.keyboard.press("Escape"));
+
+  for (const id of ["blank", "spaces", "emptied"])
+    await test.step(id, async () => {
+      const draft = page.locator(`#${id}`);
+      await expect(draft).toHaveCSS("cursor", "text");
+      await draft.click();
+      await page.keyboard.type(words);
+      await sending(page, "the save", () => page.keyboard.press("Escape"));
+      await expect(saved(id)).toHaveText(words);
+    });
+  await expect(page.locator(".lf-compose, .lf-margin-preview:visible")).toHaveCount(0);
+
+  await test.step("from the keyboard", async () => {
+    const draft = page.locator("#last");
+    await page.locator("#title").click();
+    // Each of the three drafts above it has two marks.
+    for (let stop = 0; stop < 7; stop += 1) await page.keyboard.press("Tab");
+    await expect(draft.locator('[data-lf-draft-action="edit"]')).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(words);
+    await sending(page, "the save", () => page.keyboard.press("Escape"));
+    await expect(saved("last")).toHaveText(words);
+    await openEdit(page, "last");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await sending(page, "the emptying", () => page.keyboard.press("Escape"));
+    await expect(draft).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(draft.locator("leaf-text")).toBeFocused();
+  });
+});
+
 test("an empty draft survives reload and a live revision", async ({ page, serve }) => {
   // Empty text is a real replacement, not the absence of a saved draft. Deleting
   // the whole body must survive a live revision and reload, then arrive in the log

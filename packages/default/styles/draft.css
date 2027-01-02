@@ -103,6 +103,7 @@ lf-draft > pre {
   box-shadow: none;
 }
 @media not screen {
+  .lf-draft-prompt,
   .lf-draft-tools,
   lf-draft > .lf-draft-saved {
     display: none;
@@ -117,8 +118,21 @@ lf-draft > pre {
      ready field replaces the reading, taking the reader away from the clicked word. */
   lf-draft .lf-draft-body,
   lf-draft > .lf-markdown-body,
+  lf-draft > .lf-draft-prompt,
   lf-draft .lf-draft-edit {
     grid-area: 1 / 1;
+  }
+  /* A draft with no words looks like the field a press makes of it. */
+  lf-draft:has(> .lf-draft-prompt) {
+    cursor: text;
+    border-color: var(--lf-muted);
+    & > .lf-draft-body::before {
+      content: none;
+    }
+  }
+  .lf-draft-prompt {
+    color: var(--lf-muted);
+    pointer-events: none;
   }
   lf-draft:has(.lf-draft-edit) {
     border-color: var(--lf-muted);

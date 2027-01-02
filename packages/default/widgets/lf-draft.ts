@@ -9,7 +9,8 @@
  * shared source/visible alignment, and touch keeps plain tap-to-edit. While ⌘ (or Ctrl off a
  * Mac) is held over a hovered editable draft, its frame and Edit mark arm as a visual
  * cue. Links and selections keep their native gestures. Quoted drafts are read-only
- * exhibits.
+ * exhibits. A draft with no words in it has none to select, so it reads as the field it
+ * is, and a plain press or Enter on it opens the editor.
  *
  * Editing controls belong to the box, as marks on a small toolbar in its corner —
  * inside the top-right corner and sticking while tall blocks scroll for a pointer, and
@@ -139,6 +140,7 @@ const hasEditModifier = (event: {
   (MAC ? !!event.metaKey && !event.ctrlKey : !!event.ctrlKey && !event.metaKey) &&
   !event.altKey &&
   !event.shiftKey;
+const isBlank = (words: string) => !words.trim();
 const canTouchTap = (event: MouseEvent) =>
   (matchMedia("(hover: none)").matches ||
     (event instanceof PointerEvent && event.pointerType === "touch")) &&
@@ -370,7 +372,8 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
 // watch, local editor undo history, and pointer-discard fold.
 // - At rest, ⌘-click (Ctrl-click off a Mac) on prose or the frame opens on `mousedown`
-//   (carrying the pressed prose caret where on prose), touch tap opens on `click`, and
+//   (carrying the pressed prose caret where on prose), a touch tap, or any plain press on
+//   a draft with no words, opens on `click`, and
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
@@ -460,7 +463,7 @@ const HostDraft = Mount.makeStream(
               event.detail === 0 ||
               event.button !== 0 ||
               args.editing ||
-              !canTouchTap(event)
+              !(canTouchTap(event) || (isBlank(args.fresh.over) && plainPress(event)))
             )
               return;
             if (event.target === host) {
@@ -915,6 +918,8 @@ const live = (
   tool === "edit"
     ? !editing && submitted === null && available
     : editing && (tool === "cancel" || available);
+const WRITE_KEY = "draft.write";
+const PROMPT = "Write here…";
 const draftKeys = (
   model: {
     editing: boolean;
@@ -924,10 +929,22 @@ const draftKeys = (
     wrote: string | null;
   },
   available: boolean,
+  writes: boolean,
 ): RenderedKeys<DraftMsg> => ({
   title: "On a draft",
   at: "host",
   rows: [
+    ...(writes
+      ? [
+          {
+            id: WRITE_KEY,
+            keys: ["Enter"],
+            title: "Edit",
+            message: DraftMessage.PressedTool({ tool: "edit" }),
+            itself: true,
+          },
+        ]
+      : []),
     {
       id: "draft.save",
       keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
@@ -950,12 +967,12 @@ const draftKeys = (
 });
 // Enter on the draft itself, where Leaf returns the user after a save, copies its
 // Markdown as Copy does, under the name a code block's Enter goes by; a code block in its
-// words keeps its own Enter. The open editor keeps Enter for its lines, so the row stands
-// only while the draft is closed.
-const copyKeys = (editing: boolean): RenderedKeys<DraftMsg> => ({
+// words keeps its own Enter. The open editor keeps Enter for its lines, and a draft with no
+// words opens on it (`draftKeys`), so the row stands only on a closed draft with words.
+const copyKeys = (offered: boolean): RenderedKeys<DraftMsg> => ({
   title: CODE_BLOCK_KEYS,
   at: "host",
-  rows: editing ? [] : [copyRow("draft", DraftMessage.PressedCopy())],
+  rows: offered ? [copyRow("draft", DraftMessage.PressedCopy())] : [],
 });
 
 // Keeps the draft where it stood as its editor closes on the same words. While the body
@@ -1216,15 +1233,17 @@ export const Draft = Html.component({
     const { editing, opened, submitted, failed, confirming, typing, armed, fold } =
       model;
     const id = h.props.id ?? "";
-    return withKeys(h, draftKeys(model, available), (keys) =>
-      withKeys(h, copyKeys(editing), (copying) =>
+    // A closed draft with no words, which a plain press or Enter opens.
+    const writes = isBlank(saved) && available && !editing;
+    return withKeys(h, draftKeys(model, available, writes), (keys) =>
+      withKeys(h, copyKeys(!editing && !writes), (copying) =>
         renderHost(h, (root) =>
           // A save in flight is the draft's own business, which it says on its element
           // as Leaf says its loading there.
-          copying
+          (writes ? keys : copying)
             .control(
               submitted !== null ? root.attr("aria-busy", "true") : root,
-              COPY_KEY,
+              writes ? WRITE_KEY : COPY_KEY,
             )
             .ref(DraftRoot)
             .attr("data-lf-focus-face", "")
@@ -1240,6 +1259,14 @@ export const Draft = Html.component({
             )
             .children(
               body,
+              // Leaf's part, so a static copy, where nobody can write, leaves it out.
+              writes
+                ? h.span
+                    .class("lf-draft-prompt")
+                    .attr("data-lf-voice", "leaf")
+                    .attr("data-lf-runtime", "")
+                    .children(PROMPT)
+                : null,
               // The editor stands where the body did, and wears its faces (`body`). The
               // draft's keys work in it, ahead of the keys its text claims
               // (`keys.field`).
@@ -1251,6 +1278,8 @@ export const Draft = Html.component({
                     .attr("data-lf-runtime", "")
                     .attr("body", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
+                    .attr("placeholder", PROMPT)
+                    .attr("data-lf-voice", "leaf")
                     .attrs(keys.field)
                     // The words it opened on, which the field takes before it
                     // connects, so it draws them from its first frame.

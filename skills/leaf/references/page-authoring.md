@@ -22,6 +22,8 @@ it in your message or in a thread on its words, and add nothing around it.
 
 - **HTML** becomes `index.html` with its own styles and scripts, changed only where Leaf
   needs it, such as an `id` or a path.
+- **A file it loads or links to** goes under `page/`, and the link to it names
+  `/page/…`. Copy the whole folder where it links within itself.
 
 ## Show the subject
 

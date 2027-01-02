@@ -638,6 +638,39 @@ describe("records/markup-checks & records/source-checks", () => {
           ),
         ).toEqual(["h3", "p", "strong"]);
 
+        // A link to a file beside the source opens an error, where the page serves others
+        const links = yield* checkHtml(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>\n<p>" +
+              [
+                "../admin/setup.md#cron",
+                "meetings.html",
+                "file:///home/ada/notes.md",
+                "#plan",
+                "?focus=plan",
+                "/using/",
+                "https://example.com/setup.md",
+                "mailto:ada@example.com",
+              ]
+                .map((href) => `<a href="${href}">${href}</a>`)
+                .join("\n") +
+              "</p>",
+          ),
+        );
+        expect(links.errors).toEqual([]);
+        const [unserved] = matchFindings(links.notes, "unserved-link");
+        expect(unserved?.severity).toBe("warning");
+        expect(
+          (unserved?.values["links"] as ReadonlyArray<{ href: string }>).map(
+            ({ href }) => href,
+          ),
+        ).toEqual([
+          "../admin/setup.md#cron",
+          "meetings.html",
+          "file:///home/ada/notes.md",
+        ]);
+
         // 6. Loose content in items container, tabs structural violations, suggestion shapes
         const looseContainer = yield* checkHtml(
           TEST_PAGE.replace(

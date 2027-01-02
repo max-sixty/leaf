@@ -843,6 +843,20 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
   ),
+  "unserved-link": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly links: ReadonlyArray<{ readonly href: string; readonly line: number }>;
+      },
+    ) =>
+      `links that open nothing \u2014 the page serves no file beside index.html: ${v.links
+        .map(({ href, line }) => `${formatQuoted(href)} (line ${line})`)
+        .join(
+          ", ",
+        )}; put each file under page/ and link it as /page/\u2026, or link its ` +
+      "address on the web",
+  ),
   "unpointable-section": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a reader cannot point at a whole section with no id: ${authoredBlocks(v.elements)}; give each an id`,

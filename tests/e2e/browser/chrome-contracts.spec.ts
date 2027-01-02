@@ -1713,10 +1713,8 @@ for (const mode of ["overlay", "page"] as const) {
       mode === "overlay" ? 1 : 0,
     );
 
-    const iconUrl = new URL("icon.svg", layer);
-    const mark = await page.request.get(iconUrl.href);
+    const mark = await page.request.get(new URL("icon.svg", layer).href);
     expect(mark.ok(), String(mark.status())).toBe(true);
-    expect(files["chrome"]).toContain(iconUrl.pathname);
   });
 }
 

@@ -31,9 +31,10 @@ const SPACE = new RegExp(`[${COLLAPSE_CHARS}]`);
 export const spellingOf = (text: string) => text.replace(GAPS, "");
 
 type Letters = { spelling: string; places: Int32Array };
-const spelled = new WeakMap<SearchableReading, Letters>();
+type Raw = Pick<SearchableReading, "raw">;
+const spelled = new WeakMap<Raw, Letters>();
 // A reading's letters, and where each stands in raw.
-function lettersOf(reading: SearchableReading): Letters {
+function lettersOf(reading: Raw): Letters {
   let letters = spelled.get(reading);
   if (!letters) {
     const { raw } = reading;
@@ -56,7 +57,9 @@ export function* eachPlace(text: string, string: string) {
 // A copy of a quote: its span of raw, and of the reading's letters.
 type Copy = { from: number; to: number; first: number; end: number };
 
-function* copiesOf(reading: SearchableReading, quote: string): Generator<Copy> {
+/** Each copy of `quote` in a reading, copies that overlap included. Page search asks it
+ *  of its own folding of the page's words (passage-search.js). */
+export function* copiesOf(reading: Raw, quote: string): Generator<Copy> {
   const words = quote.split(COLLAPSE).filter(Boolean);
   const spaced = new Set<number>();
   let length = 0;

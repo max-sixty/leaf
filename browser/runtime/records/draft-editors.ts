@@ -40,11 +40,13 @@ import {
   keepWritingPlace,
   savedWritingSelection,
   updateWritingSelection,
+  widgetHome,
 } from "./drafts.js";
 import type { Caret } from "../base/saved-position.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
 import type { FocusKey } from "./form-preservation.js";
 import { sameFields } from "../base/snapshot.js";
+import { presentedAtom } from "../readings/presentation.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 export type DraftField = HTMLElement & { value: string };
@@ -204,23 +206,41 @@ export const fieldShows = (field: DraftField, get: AtomRead) => {
   return Boolean(drawn(field));
 };
 
-// The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
+// Whether a box shows the words of `ctx`. The draft the user is typing in counts as shown
+// without asking `shownIn`, whose style read would otherwise run in the task of the
+// draft's first key; once focus leaves its field, the reading asks again.
+const inSight = (get: AtomRead, ctx: string) =>
+  writingEditor(get)?.ctx === ctx || Boolean(shownIn(ctx, get));
+
+/** The drafts Threads lists: every message's (`draftsAtom`), and a widget's while no box
+ *  shows its words, as once the page lacks the widget, where a fold hides its field, or
+ *  where a field drawn behind a press hasn't been drawn again after a reload. Until the
+ *  page has presented, a widget may still have its field to draw, and a widget in a
+ *  message draws it again whenever its thread opens. */
+export const listedDraftsAtom = Atom.make((get) => {
+  const drafts = get(draftsAtom);
+  if (!drafts.some(({ part }) => part === "widget")) return drafts;
+  const presented = get(presentedAtom);
+  return drafts.filter(
+    (draft) =>
+      draft.part !== "widget" ||
+      (presented &&
+        widgetHome(get, draft.widget) !== "thread" &&
+        !inSight(get, draft.context)),
+  );
+}).pipe(Atom.withEquality(sameFields));
+
+// The drafts the user has put away: listed drafts (`listedDraftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled
 // out of the window. Leaf's gray draft marks show only these, so typing in a box marks
 // nothing, and closing the box with words in it marks the draft: the icon's dot
 // (panel/icon-press.js, `marks`), a thread's margin entry and a new comment's own entry
-// (features/annotation-inventory.js). The draft the user is typing in counts as open
-// without asking `shownIn`, whose style read would otherwise run in the task of the
-// draft's first key; once focus leaves its field, the list asks again. A list holding
-// the same drafts is the last one, so a box that opens or closes without putting a
-// draft away or taking one out wakes no reader.
-export const putAwayDraftsAtom = Atom.make((get) => {
-  const drafts = get(draftsAtom);
-  if (!drafts.length) return drafts;
-  get(boxesMoved);
-  const writing = writingEditor(get)?.ctx;
-  return drafts.filter((draft) => draft.context !== writing && !shownIn(draft.context));
-}).pipe(Atom.withEquality(sameFields));
+// (features/annotation-inventory.js). A list holding the same drafts is the last one, so
+// a box that opens or closes without putting a draft away or taking one out wakes no
+// reader.
+export const putAwayDraftsAtom = Atom.make((get) =>
+  get(listedDraftsAtom).filter((draft) => !inSight(get, draft.context)),
+).pipe(Atom.withEquality(sameFields));
 
 // Reveal capabilities belong to each draft owner's registered `DraftHost`
 // (`registerDraftHost`, or `Draft.register(..., { resume })`). Where no owner says more,

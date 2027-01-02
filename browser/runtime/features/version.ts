@@ -169,8 +169,6 @@ import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
 
-const PRIVATE_REVISION_PARAM = "_leaf-revision";
-
 // ---------- Authored document baselines, root attributes, head activation ----------
 
 // The head's authored nodes a revision brings, which it replaces as they change. The
@@ -419,10 +417,11 @@ const listed = (revision: number) =>
     (entry) => entry?.revision === revision,
   );
 
-/** The one token that names a revision shown: its version, or Unpublished where none is
- *  stamped (version-picker.js says why the picker's closed control holds to it). */
-export const versionToken = (currentStamp: number | null) =>
-  currentStamp === null ? "Unpublished" : `v${currentStamp}`;
+/** The one token that names a revision shown: its version, or where none is stamped,
+ *  Current on the live page, as Versions calls it, and Unnumbered on an older one
+ *  (version-picker.js says why the picker's closed control holds to it). */
+export const versionToken = (currentStamp: number | null, live: boolean) =>
+  currentStamp !== null ? `v${currentStamp}` : live ? "Current" : "Unnumbered";
 
 // ---------- live comparison state ----------
 // The comparison, read from the base the user asked for and the page as the root has
@@ -571,18 +570,18 @@ export const changeAccount = (change: Change, { comparison }: Comparing) =>
   comparison ? formatChangeAccount(change, comparison.paired, comparison.words) : "";
 
 /** What a change's words and card say of the comparison: the comparison standing, the
- * change whose card stands open, and the stamp of the revision shown, as a reader through
+ * change whose card stands open, and the token of the revision shown, as a reader through
  * `get` reads them (`comparingWith`), or as a reading that holds them passes them
  * (features/annotation-inventory.js, `inventoryReading`). */
 export type Comparing = Readonly<{
   comparison: Comparison | null;
   opened: Change | null;
-  stamp: number | null;
+  token: string;
 }>;
 export const comparingWith = (get: AtomRead): Comparing => ({
   comparison: get(comparisonAtom),
   opened: get(openedChangeAtom),
-  stamp: get(runtimeAtoms.currentStamp),
+  token: versionToken(get(runtimeAtoms.currentStamp), get(runtimeAtoms.showsActive)),
 });
 
 /** What a change did and since which version: "1 paragraph removed since v1". */
@@ -590,19 +589,19 @@ export const changeSince = (change: Change, comparing: Comparing) =>
   `${changeAccount(change, comparing)}${comparing.comparison ? ` since ${comparing.comparison.base.name}` : ""}`;
 
 /** What a change's card reads, or null where it has nothing to show. */
-export function changeRedline(change: Change, { comparison, stamp }: Comparing) {
+export function changeRedline(change: Change, { comparison, token }: Comparing) {
   if (!comparison) return null;
   const { base, paired, words } = comparison;
-  return buildChangeRedline(change, base, versionToken(stamp), paired, words);
+  return buildChangeRedline(change, base, token, paired, words);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
-export const changeCard = (change: Change, { comparison, opened, stamp }: Comparing) =>
+export const changeCard = (change: Change, { comparison, opened, token }: Comparing) =>
   comparison && hasChangeWords(change, comparison.words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
-        offer: `${comparison.base.name} → ${versionToken(stamp)}`,
+        offer: `${comparison.base.name} → ${token}`,
       }
     : null;
 
@@ -1118,22 +1117,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         }
 
         // A changed reload digest requires a fresh document.
-        const reloadInto = (target: ServedRevision): Effect.Effect<never> =>
-          Effect.sync(() => {
-            latestAsked.set(false);
-            const marked = new URL(location.href);
-            // The mark has the server hold the old page on screen until the runtime
-            // arrives. Firefox lays nothing out meanwhile, so it looks for a fragment's
-            // target only after `load`, which would undo what the user did since
-            // (prepaint.js, `named`).
-            if (!marked.hash)
-              marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-            history.reloadAt(marked);
-          }).pipe(
-            // The new document owns the continuation. Keeping this activation pending
-            // prevents the old realm from applying state while navigation commits.
-            Effect.andThen(Effect.never),
-          );
+        const reloadInto = Effect.sync(() => {
+          latestAsked.set(false);
+          serverClient.reloadDocument();
+        }).pipe(
+          // The new document owns the continuation. Keeping this activation pending
+          // prevents the old realm from applying state while navigation commits.
+          Effect.andThen(Effect.never),
+        );
 
         // The move a state asks of the live root, prepared ahead of the commit that
         // makes it: its admission, which answers the install and the revision that
@@ -1197,7 +1188,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
-              reloadInto(target),
+              reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;

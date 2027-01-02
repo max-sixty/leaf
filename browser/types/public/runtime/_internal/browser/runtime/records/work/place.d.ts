@@ -29,6 +29,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -64,6 +67,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -101,6 +107,9 @@ export declare const workAtom: Atom.Atom<{
                 readonly emoji?: string;
             };
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -149,6 +158,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: null;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -247,6 +259,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -282,6 +297,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -319,6 +337,9 @@ export declare const workAtom: Atom.Atom<{
                 readonly emoji?: string;
             };
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -367,6 +388,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: null;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -465,6 +489,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -500,6 +527,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -537,6 +567,9 @@ export declare const workAtom: Atom.Atom<{
                 readonly emoji?: string;
             };
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -585,6 +618,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: null;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -683,6 +719,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -718,6 +757,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: unknown;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -755,6 +797,9 @@ export declare const workAtom: Atom.Atom<{
                 readonly emoji?: string;
             };
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -803,6 +848,9 @@ export declare const workAtom: Atom.Atom<{
         readonly answer: {
             readonly value: null;
             readonly words?: ReadonlyArray<string>;
+            readonly removed?: {
+                readonly [x: string]: string;
+            };
             readonly summary?: string;
             readonly event: {
                 readonly id: string;
@@ -904,6 +952,9 @@ export declare const workAtom: Atom.Atom<{
             readonly answer: {
                 readonly value: unknown;
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -939,6 +990,9 @@ export declare const workAtom: Atom.Atom<{
             readonly answer: {
                 readonly value: unknown;
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -976,6 +1030,9 @@ export declare const workAtom: Atom.Atom<{
                     readonly emoji?: string;
                 };
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -1024,6 +1081,9 @@ export declare const workAtom: Atom.Atom<{
             readonly answer: {
                 readonly value: null;
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -1122,6 +1182,9 @@ export declare const workAtom: Atom.Atom<{
             readonly answer: {
                 readonly value: unknown;
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -1157,6 +1220,9 @@ export declare const workAtom: Atom.Atom<{
             readonly answer: {
                 readonly value: unknown;
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -1194,6 +1260,9 @@ export declare const workAtom: Atom.Atom<{
                     readonly emoji?: string;
                 };
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;
@@ -1242,6 +1311,9 @@ export declare const workAtom: Atom.Atom<{
             readonly answer: {
                 readonly value: null;
                 readonly words?: ReadonlyArray<string>;
+                readonly removed?: {
+                    readonly [x: string]: string;
+                };
                 readonly summary?: string;
                 readonly event: {
                     readonly id: string;

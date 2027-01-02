@@ -382,19 +382,110 @@ test("a question goes on taking answers once a version removes a picked option",
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
 
+  // The user's answer still says so, by the name the option had.
+  await expect(picked).toHaveText([
+    /camera first/,
+    "Oil the gate",
+    "Replace the M8 mounts no longer offered",
+  ]);
+  const { questions } = await served.leafJson<{
+    questions: { answer: { removed?: Record<string, string>; words?: string[] } }[];
+  }>(["page", "state", served.pageDir, "jobs"]);
+  expect(questions[0]!.answer).toMatchObject({
+    removed: { "job-mounts": "Replace the M8 mounts" },
+    words: ["Oil the gate"],
+  });
+
   await sending(page, "another pick", () => page.locator("#job-heater").click());
-  await expect(picked).toHaveCount(3);
+  await expect(picked).toHaveText([
+    /Heat the bird bath/,
+    /camera first/,
+    "Oil the gate",
+  ]);
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expectQuestionsAnswered(page, "0/3");
   await sending(page, "Done again", () => done.click());
   await expectQuestionsAnswered(page, "1/3");
-  const sent = { value: ["job-camera", "job-heater"], words: ["Oil the gate"] };
+  const sent = {
+    value: ["job-camera", "job-heater"],
+    words: ["Oil the gate"],
+  };
   expect(
     (await loggedActions(served)).slice(-2).map(({ verb, detail }) => [verb, detail]),
   ).toEqual([
     ["mark", sent],
     ["choose", sent],
   ]);
+});
+
+test("a user takes back a removed option where only listed options answer", async ({
+  page,
+  serve,
+}) => {
+  const listed = QUESTION_PAGE.replace('<lf-options id="jobs"', "$& no-other");
+  const served = await serve(listed);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the pick", () => page.locator("#job-mounts").click());
+  await served.publish(2, listed.replace("job-mounts", "job-bolts"), "Renamed.");
+  await waitForRevision(page, 2);
+  const removed = page.getByRole("checkbox", {
+    name: "no longer offered: Replace the M8 mounts",
+  });
+  await expect(removed).toBeVisible();
+  await sending(page, "taking it back", () => removed.click());
+  await expect(removed).toHaveCount(0);
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+  await expect(removed).toBeVisible();
+
+  // An answer holds only what is offered now.
+  const done = page.locator("#jobs").getByRole("button", { name: "Done" });
+  await sending(page, "another pick", () => page.locator("#job-camera").click());
+  await sending(page, "Done", () => done.click());
+  await expect(removed).toHaveCount(0);
+  await expectQuestionsAnswered(page, "1/3");
+  expect((await loggedActions(served)).at(-1)!.detail).toEqual({
+    value: ["job-camera"],
+  });
+});
+
+test("a question asks again, showing the answer, once a version removes what the user picked", async ({
+  page,
+  serve,
+}) => {
+  const single = QUESTION_PAGE.replace(/(<lf-options id="jobs"[^>]*?) multiple/, "$1");
+  const served = await serve(single);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the pick", () => page.locator("#job-mounts").click());
+  await expectQuestionsAnswered(page, "1/3");
+
+  await served.publish(2, single.replace("job-mounts", "job-bolts"), "Renamed.");
+  await waitForRevision(page, 2);
+  await expectQuestionsAnswered(page, "0/3");
+  const removed = page.getByRole("checkbox", {
+    name: "no longer offered: Replace the M8 mounts",
+  });
+  await expect(removed).toBeVisible();
+
+  // Its name is no words of the user's, so another pick gives back only what they typed.
+  const field = page.locator("#jobs [part~='write'] leaf-text");
+  await field.click();
+  await page.keyboard.type("My own draft");
+  await sending(page, "another pick", () => page.locator("#job-camera").click());
+  await expect(removed).toHaveCount(0);
+  await expect
+    .poll(() => field.evaluate((el) => (el as HTMLElement & { value: string }).value))
+    .toBe("My own draft");
+  expect((await loggedActions(served)).at(-1)!.detail).toEqual({
+    value: ["job-camera"],
+  });
+
+  // Undoing it brings the removed pick back, and a press takes that back too.
+  await page.locator("#job-camera").getByRole("checkbox").focus();
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+  await sending(page, "taking it back", () => removed.click());
+  await expect(removed).toHaveCount(0);
+  await expectQuestionsAnswered(page, "0/3");
+  expect((await loggedActions(served)).at(-1)!.detail).toEqual({ value: null });
 });
 
 test("a pick that arrives after its option was removed holds back no other", async ({

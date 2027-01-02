@@ -562,6 +562,52 @@ describe("a comment the agent posted a progress line under", () => {
     expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
+  const task = said("task", "k1", 2, "agent", {
+    title: "Ship it",
+    subject: { kind: "page" },
+    state: "running",
+    detail: "waiting for the link check in CI",
+    session: "s1",
+    turn: "t1",
+    ts: "2026-12-24T11:57:00.000+00:00",
+  });
+  const activityOf = (events: ReadonlyArray<EventRecord>, rest: object) =>
+    workState("/tmp/p", events, source, 1, { ...present, ...rest }, NOW).activity;
+  const calledAt = (since: string) => ({
+    doing: { text: "Push the branch", since: `2026-12-24T${since}:00.000Z` },
+  });
+
+  test("the newer of a task's line and the turn's call says what the agent is doing", () => {
+    const activity = activityOf([task], calledAt("11:58"));
+    expect(activity.doing?.text).toBe("Push the branch");
+    expect(activity.detail).toBe("waiting for the link check in CI");
+    expect(activityOf([task], calledAt("11:56")).doing).toBeNull();
+  });
+
+  test("a page with no work in hand says nothing of the session's call", () => {
+    const activity = activityOf([], calledAt("11:58"));
+    expect([activity.step?.kind, activity.doing]).toEqual(["working", null]);
+  });
+
+  test("a dialog is not said to be about the turn's last call", () => {
+    const live_turn = {
+      state: "awaiting_user",
+      since: "2026-12-24T11:59:00.000+00:00",
+    };
+    const activity = activityOf([task], { ...calledAt("11:58"), live_turn });
+    expect([activity.step?.kind, activity.doing]).toEqual(["awaiting_user", null]);
+  });
+
+  test("once only background work is left, the agent's line says what it waits on", () => {
+    const turn_closed = "2026-12-24T11:59:00.000+00:00";
+    const activity = activityOf([task], { ...calledAt("11:58"), turn_closed });
+    expect([activity.step?.kind, activity.doing, activity.detail]).toEqual([
+      "background",
+      null,
+      "waiting for the link check in CI",
+    ]);
+  });
+
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
     const answer = said("reply", "a1", 3, "agent", { parent: "c1", text: "This one." });
     expect(messages([comment, line, answer, undo])).toEqual([
@@ -1041,7 +1087,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     ]);
     expect(revisionLabels(revLog, [1, 2])).toEqual({
       1: "v1",
-      2: "Unpublished after v1",
+      2: "Edited since v1",
     });
 
     const groupReg: ComposedRegistry = {

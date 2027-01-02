@@ -332,12 +332,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(404)),
     );
 
+    // The runtime draws the tab's icon; this answers the browser's own request for one.
+    // Firefox blocks an empty answer to a keyless request, from a sample's sandboxed tab,
+    // and warns in the console.
     yield* router.add(
       "GET",
       "/favicon.ico",
-      HttpServerResponse.empty({
-        status: 204,
-        headers: { "Content-Type": "image/x-icon" },
+      HttpServerResponse.text('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        contentType: "image/svg+xml",
       }),
     );
 
@@ -459,7 +461,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (!ctx.source.writable) {
+        if (!ctx.source.readsFiles) {
           return jsonFor(API_ENDPOINTS["GET /api/files/:name"].response, null);
         }
         const binding = (yield* HttpRouter.params)["name"] ?? "";
@@ -488,7 +490,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
+        if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
+          return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
         if (boundPath === undefined) return yield* notFound;

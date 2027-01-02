@@ -12,7 +12,7 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
-const SCOPE = /^\d{1,4}\.\d{1,4}$/;
+const SCOPE = /^\d{1,4}(?:\.\d{1,4}){1,2}$/;
 
 /** Where a release's files stand once this version isn't the one that holds them: its
  * version of the Worker in `releases.toml`, which `wrangler-deploy.sh` uploads by this

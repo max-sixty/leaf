@@ -220,7 +220,7 @@ lf-fleet {
   /* On the head rather than the band, so a band arriving above doesn't change an
    * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
   .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
-    margin-block-start: 10px;
+    margin-block-start: var(--lf-sp-1);
   }
 
   /* A folded band that ends the list takes up the list's foot padding, so it meets the
@@ -308,9 +308,13 @@ lf-fleet {
 
   .lf-fleet-row-main {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--lf-sp-2);
     min-inline-size: 0;
+  }
+
+  .lf-fleet-row-main > :is(.lf-fleet-mark, .lf-fleet-unread, .lf-fleet-count) {
+    align-self: center;
   }
 
   .lf-fleet-mark {
@@ -951,18 +955,8 @@ lf-fleet {
     display: flex;
     flex-wrap: wrap;
     /* Clear of the mark on a picked choice's corner. */
-    --lf-fleet-mark: round(1.25em, 1px);
     gap: var(--lf-sp-3);
-    margin-block: calc(var(--lf-fleet-mark) / 2) var(--lf-sp-2);
-  }
-
-  /* Before the choice's words the mark would widen it and move the choices after it, so
-     it stands on the corner, as a picked option's does on its page. */
-  .lf-fleet-choices .lf-picked {
-    position: absolute;
-    inset-block-start: calc(var(--lf-fleet-mark) / -2);
-    inset-inline-start: calc(var(--lf-fleet-mark) / -2);
-    margin: 0;
+    margin-block: round(0.625em, 1px) var(--lf-sp-2);
   }
 
   @container lf-fleet-goals (width >= 40rem) {

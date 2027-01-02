@@ -560,7 +560,7 @@
                   >
                 </th>
                 <td>The agent runs a <code>leaf</code> command</td>
-                <td>The sessions using it have ended</td>
+                <td>Every Claude Code that used it has closed</td>
               </tr>
               <tr id="process-mcp">
                 <th scope="row">
@@ -909,8 +909,9 @@
             <code>~/.config/leaf/config.toml</code> holds your settings.
           </li>
           <li id="machine-reads">
-            Leaf reads your agent’s session files, and changes none of the agent’s
-            files.
+            Leaf reads your agent’s session files, and changes none of them. After an
+            update, it deletes older copies of Leaf that Claude Code has replaced, and
+            keeps any that a session or process is still using.
           </li>
         </ul>
         <details id="files-more">

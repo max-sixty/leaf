@@ -15,6 +15,19 @@ previews a file without running its scripts, and neither `<noscript>` nor
 another part of the page asks to leave the preview. So use plain tick boxes, and keep what
 needs a script, such as a count, `hidden` until the script shows it.
 
+## For someone else
+
+A page's link is for its user alone, on any of their devices. Whoever holds it can read
+every Leaf page this machine serves, with its questions, threads and unsent words, and
+act on it as the user. So when someone else will read a page or comment on it, give the
+user a copy to send as a file, even where they asked for a link, and say in a sentence
+what the link would give that person. Serve the page to someone else only if the user,
+told that, still asks for the link.
+
+With a copy for someone else, write the line or two the user can send with it: what it
+is, what you need to know from its reader, and that they answer by replying to that
+message.
+
 ## Exported files
 
 When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check and
@@ -66,11 +79,10 @@ forward to run on their own machine, with PORT and ADDRESS from the URL:
 `127.0.0.1` in place of its address.
 
 Or restart with `leaf server start <page> --host <name>` and a name their browser can
-reach. That opens every Leaf page this computer serves to that network, where anyone who
-gets the link can read them all and act on them as the user, so ask first. An
-overlay-network name works even where this machine
-can't resolve it, and a container with a published port takes the name of the machine
-that runs it. Export the page if no route works.
+reach. Anyone on that network who gets the link can then use it ("For someone else"), so
+ask first. An overlay-network name works even where this machine can't resolve it, and a
+container with a published port takes the name of the machine that runs it. Export the
+page if no route works.
 
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.

@@ -121,7 +121,7 @@ const adoptOnPage = (rules: string) => {
 const mathFontReady = async () => {
   const sources = INSTALLED.map((name) => `local("${name}")`);
   // An interactive export leaves the font out where its page holds no formula.
-  const address = documentDelivery.addressOf("/vendor/stix-two-math.woff2");
+  const address = documentDelivery().addressOf("/vendor/stix-two-math.woff2");
   if (address) sources.push(`url("${address}") format("woff2")`);
   adoptOnPage(`@font-face { font-family: ${MATH_FACE}; src: ${sources.join(", ")}; }`);
   const load = () => document.fonts.load(`1em ${MATH_FACE}`).catch(() => {});

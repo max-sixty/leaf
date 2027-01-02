@@ -48,7 +48,7 @@ export function readDocumentConfig(): DocumentConfigShape {
   const served = document.querySelector<HTMLScriptElement>(
     "script[data-lf-runtime][data-lf-server]",
   );
-  const { marker: offlineMarker, payload: offline, addressOf } = documentDelivery;
+  const { marker: offlineMarker, payload: offline, addressOf } = documentDelivery();
   const delivery: DocumentDelivery = Object.freeze({
     layer: (served ?? offlineMarker)?.dataset.lfLayer,
     release: served?.dataset.lfRelease,

@@ -79,13 +79,18 @@ import {
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft } from "../records/draft-resume.js";
-import { agentAtom } from "../state/semantic-state.js";
+import { agentAtom, unsentAtom } from "../state/semantic-state.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import { type RenderedThread, panelDrawnAtom } from "../records/thread/card.js";
-import { datedWords, RESOLVED, threadLeading } from "../records/thread/workflow.js";
+import {
+  datedWords,
+  RESOLVED,
+  threadLeading,
+  WAITING_TO_SEND,
+} from "../records/thread/workflow.js";
 import { walkStops, type WalkStops } from "../records/walk-pips.js";
 import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
 import { walkLeads, type Stop, type Walk } from "../records/walks.js";
@@ -104,7 +109,7 @@ import {
   Notifications,
   noticeReadingAtom,
 } from "../transport/notifications.js";
-import { passingWords, readField } from "./field-readings.js";
+import { passingWords, readField, separated } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
@@ -368,8 +373,9 @@ export const createField = Effect.fnUntraced(function* (
   const fieldError = (get: AtomRead = read) => sayable(get)[0] ?? null;
 
   // Where the user stands on the page, which leads the page field's words for as long
-  // as the user's own choice stands (field-readings.js, `lead`), each fact with its
-  // words in the order they are said (`STATUS_PREFIX_PARTS`): that a Leaf update waits to
+  // as it holds (field-readings.js, `lead`), each fact with its
+  // words in the order they are said (`STATUS_PREFIX_PARTS`): that something they did
+  // waits to send (state/semantic-state.js, `unsentAtom`), that a Leaf update waits to
   // reload the page (transport/server-client.js, `reloadOwedAtom`), the newer revision
   // ready on the live page, or the revision a pinned page shows where it is older than the
   // latest (features/version-picker.js, `ready`, `shownBehind`), how many
@@ -387,6 +393,7 @@ export const createField = Effect.fnUntraced(function* (
     string,
     (get: AtomRead) => ReturnType<typeof leafText> | null,
   ][] = [
+    ["unsent", (get) => (get(unsentAtom) ? WAITING_TO_SEND : null)],
     ["reload", (get) => (get(reloadOwedAtom) ? leafText(LEAF_UPDATED) : null)],
     [
       "version",
@@ -459,8 +466,19 @@ export const createField = Effect.fnUntraced(function* (
           !(shows(get) && get(reading).says === "status" && pageWaits(get) === null)))
     );
   });
-  const unsaidStatus = (get: AtomRead) =>
-    get(statusShownAtom) ? panelStatus(get).summaryParts : null;
+  // What the user did that waits to send leads it at once, where the user can't see the
+  // page field's words and the open thread doesn't say so.
+  const unsaidStatus = (get: AtomRead) => {
+    const status = get(statusShownAtom) ? panelStatus(get).summaryParts : [];
+    const unsent =
+      get(unsentAtom) &&
+      !(shows(get) && !panel.top(get)?.thread) &&
+      !openThreadSays(WAITING_TO_SEND.text, get)
+        ? separated([WAITING_TO_SEND], status.length > 0)
+        : [];
+    const words = [...unsent, ...status];
+    return words.length ? words : null;
+  };
   // A staying error whenever the empty field isn't already showing it (panel.ts,
   // `peekProps`).
   function unsaidError(get: AtomRead) {

@@ -27,11 +27,11 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
+import { registered } from "../lib/effect-helpers.js";
 import { capitalized } from "../lib/text-format.js";
 import { runtimeAtoms } from "../state/context.js";
-import { deriveEventId } from "../shared/event-id.js";
-import { applicationState, sendingAtom } from "../state/semantic-state.js";
-import { isReaction, turns } from "../state/thread/model.js";
+import { applicationState, sendingAtom, unsentAtom } from "../state/semantic-state.js";
+import { isReaction } from "../state/thread/model.js";
 import {
   ServerClient,
   type CompletedState,
@@ -52,6 +52,7 @@ import type { Answer, Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
 import { closeRewrite } from "../records/thread/message-edit.js";
 import { messageText } from "../records/thread/messages.js";
+import { WAITING_TO_SEND } from "../records/thread/workflow.js";
 import type { Command, Event, PendingCommand } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
 import { Sending } from "../records/app-services.js";
@@ -103,26 +104,12 @@ export type DeliveryOptions = Readonly<{
 export type DeliveryService = Readonly<{
   /** Take a gesture into the queue, drawn at once: null where its attempt already names one. */
   enqueue: (event: PendingCommand) => Sent | null;
-  drain: (sent?: Sent) => void;
+  drain: () => void;
   drainEffect: Effect.Effect<void>;
   deliverBookkeeping: (
     event: BrowserCommand,
   ) => Promise<"accepted" | "refused" | "unreached">;
 }>;
-
-// Whether a message on the page draws the receipt of the send under `attempt`, which says
-// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
-// thread draws.
-const drawsReceipt = (
-  { effective }: ReturnType<typeof applicationState.peek>,
-  attempt: string,
-) => {
-  const id = deriveEventId(attempt);
-  const send = effective.workflows.find((workflow) => workflow.id === id);
-  return effective.thread.collection.threads.some((thread) =>
-    turns(thread).some(({ id }) => id === send?.message),
-  );
-};
 
 export class Delivery extends Context.Service<Delivery, DeliveryService>()(
   "leaf/Delivery",
@@ -339,6 +326,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         });
 
+        // The panel shows the words for as long as they hold (panel/field.js, `standing`).
+        yield* registered(() =>
+          registry.subscribe(unsentAtom, (unsent) => {
+            if (unsent) notifications.announce(WAITING_TO_SEND);
+          }),
+        );
+
         // Send one bookkeeping event and apply the state its answer carries. Resolves
         // "accepted" once that state is applied, "refused" when the server's answer is final,
         // and "unreached" when no complete answer came back, which a later send may still get.
@@ -361,13 +355,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         return {
           enqueue,
-          drain: (sent) => {
-            if (
-              sent &&
-              unreachable() &&
-              !drawsReceipt(registry.get(applicationState.atom), sent.event.attempt)
-            )
-              notifications.notice("Waiting to send");
+          drain: () => {
             runDrain(
               drainEffect.pipe(
                 Effect.ignoreCause({ log: "Unhandled", message: "event delivery" }),
@@ -410,7 +398,7 @@ export const sendingLayer = Layer.effect(
       } catch (error) {
         serverClient.reportPageError(error, "optimistic presentation");
       } finally {
-        delivery.drain(entry);
+        delivery.drain();
       }
       return entry;
     };

@@ -19,6 +19,7 @@ import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   expectNear,
   expectPanelSays,
+  holdRoutes,
   oneFrame,
   panelMenu,
   panelSettled,
@@ -913,6 +914,35 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await appendComment(served, "Or drop it?");
     await expect(peek).toHaveCount(0);
   });
+});
+
+test("what the user did says it waits for as long as it can't get through", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await page.clock.install();
+  await floating(page, served.url);
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#shim .lf-pick").click();
+    await held;
+    await expect(peek).toHaveCount(0);
+    await page.clock.runFor(2100);
+    await expectPlaceholder(page, /^Waiting to send · /);
+    await expect(peek).toHaveCount(0);
+
+    // Longer than any notice stands.
+    await page.clock.runFor(5000);
+    await expectPlaceholder(page, /^Waiting to send · /);
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await expect(peek).toHaveText("Waiting to send");
+  });
+  await expect
+    .poll(async () => (await served.readEvents()).map(({ kind }) => kind))
+    .toContain("action");
+  await expect(peek).toHaveCount(0);
 });
 
 test("a call waiting for the user is named whole on a phone", async ({

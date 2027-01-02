@@ -9,7 +9,11 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Context, Effect, Latch, Layer, Queue, Stream } from "/vendor/effect-ui.js";
 import { openLayer } from "./open-layer.mjs";
-import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
+import {
+  applicationState,
+  sendingAtom,
+  unsentAtom,
+} from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { effectTest } from "./effect-test.mjs";
@@ -33,7 +37,6 @@ const { Versions } = await import("/runtime/features/version.js");
 const { PAGE_DRAFT, loadDraft, replyContext, saveDraft } =
   await import("/runtime/records/drafts.js");
 const { sendMessage } = await import("/runtime/records/draft-delivery.js");
-const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 
 applicationState.identify(1);
 applicationState.captureDocument({
@@ -503,32 +506,42 @@ effectTest("a send while the server can't be reached waits without an error", (t
   }),
 );
 
-test("a notice says what waits for the server, where no message draws its receipt", (t) => {
-  const { delivery } = setupDelivery(t);
-  t.mock.method(globalThis, "fetch", async () => {
-    throw new TypeError("Failed to fetch");
-  });
-  const held = servedState({ taken: ++seq, reading: `held-${seq}` });
-  held.browser.views[1].thread.threads = [
-    servedThread([servedMessage("asked", { kind: "comment" })]),
-  ];
-  applicationState.adopt(held);
-  applicationState.setReach({ reach: "unreachable" });
-  t.after(() =>
-    applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
-  );
-  const notices = (event) => {
-    const before = readAtom(noticeReadingAtom);
-    delivery.drain(
-      delivery.enqueue({ revision: 1, attempt: `waiting-${++attempts}`, ...event }),
-    );
-    return readAtom(noticeReadingAtom) !== before;
-  };
-  assert.equal(notices({ kind: "comment", text: "Anyone?" }), false);
-  assert.equal(notices({ kind: "reply", parent: "asked", text: "Yes" }), false);
-  assert.equal(notices({ kind: "reply", parent: "asked", emoji: "👍" }), true);
-  assert.equal(notices({ kind: "resolve", thread: "asked" }), true);
-});
+effectTest("an act that draws no message waits to send from when the page knows", (t) =>
+  Effect.gen(function* () {
+    const { delivery } = yield* setupDeliveryEffect(t);
+    const held = servedState({ taken: ++seq, reading: `held-${seq}` });
+    held.browser.views[1].thread.threads = [
+      servedThread([servedMessage("asked", { kind: "comment" })]),
+    ];
+    applicationState.adopt(held);
+    applicationState.setReach({ reach: "reached" });
+    const started = yield* Queue.unbounded();
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      if (new URL(url, location.href).pathname === "/api/interaction")
+        return new Response(null, { status: 204 });
+      await new Promise((resolve) => Queue.offerUnsafe(started, resolve));
+      return accepts(JSON.parse(String(init?.body)).attempt);
+    });
+    for (const [act, knows] of [
+      [{ kind: "resolve", thread: "asked" }, TestClock.adjust(2000)],
+      [
+        { kind: "reply", parent: "asked", emoji: "👍" },
+        Effect.sync(() => applicationState.setReach({ reach: "unreachable" })),
+      ],
+    ]) {
+      delivery.enqueue({ revision: 1, attempt: `waiting-${++attempts}`, ...act });
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      const answer = yield* Queue.take(started);
+      assert.equal(readAtom(unsentAtom), false, act.kind);
+      yield* knows;
+      assert.equal(readAtom(unsentAtom), true, act.kind);
+      answer();
+      yield* Fiber.join(fiber);
+      assert.equal(readAtom(unsentAtom), false, act.kind);
+    }
+    applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` }));
+  }),
+);
 
 effectTest(
   "observing admission through a poll interrupts an active retry pause immediately",

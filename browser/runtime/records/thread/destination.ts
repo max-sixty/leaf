@@ -77,7 +77,9 @@
    is drawn, and changes the opening by the acts the routes and views call. A revision
    leaves the opening as it stands: it changes what the readers report, and travel
    carries a user who was in the thread to where it is drawn now, from the anchors the
-   log serves (anchor-placement.js, `placeAgain`).
+   log serves (anchor-placement.js, `placeAgain`). A revision can move the open thread's
+   passage into a closed box that it then opens for the user, so until it has put them
+   back, the thread stays where it was drawn, as in a navigation (`reportRevision`).
 
    Held identity is the focused Thread across shadow roots. An unheld conversation
    drawn with its page target, by the preview accompanying the target or by a widget's
@@ -312,6 +314,9 @@ const travel = createStateAtom<{
   readonly intent: UserIntent;
   readonly thread: string | null;
 } | null>(null);
+// The user's intent while a revision being installed has yet to put them back where they
+// were (features/version.js).
+const revising = createStateAtom<UserIntent | null>(null);
 /** The primary thread view holding the place now. */
 export const primaryNow = () => readAtom(primary);
 /** Whether `at` stands in a reader that keeps the user where they write as they send. */
@@ -352,6 +357,9 @@ export const openMarkOutlet = (get: AtomRead) =>
  *  one's ends. */
 export const reportTravel = (intent: UserIntent | null, thread: string | null = null) =>
   travel.set(intent ? { intent, thread } : null);
+/** A revision reports the user's intent as it starts to draw, and null once it has put
+ *  them back where they were, or failed to. */
+export const reportRevision = (intent: UserIntent | null) => revising.set(intent);
 /** Whether a navigation to `thread` is under way, read through `get`. */
 export const traveling = (get: AtomRead, thread: string) =>
   get(travel.atom)?.thread === thread;
@@ -393,7 +401,8 @@ const placedIn = (
       (!last.drawn.placed || isLocationWithin(get, owner));
     return { id, at: stays ? "primary" : at, placed: false };
   }
-  if (last?.drawn?.id === id && get(travel.atom)?.intent()) return last.drawn;
+  const moving = get(travel.atom)?.intent() || get(revising.atom)?.();
+  if (last?.drawn?.id === id && moving) return last.drawn;
   return owner ? { id, at: "primary", placed: true } : null;
 };
 // Where the open thread is drawn (the header), kept with the request it answers, since a

@@ -2050,7 +2050,9 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             ["p2", "Stop", { turn_cut: true }],
           ] as const) {
             const left = yield* say(page, "Did CI pass?");
+            yield* say(page, "Which tests are slow?");
             yield* cc("UserPromptSubmit", "s1", { prompt_id: prompt });
+            // The turn starts the first and is cut before it reaches the second.
             yield* cmdTaskStatus(page, left.id, "running", { text: "Looking" });
             yield* cc(event, "s1", { prompt_id: prompt, ...extra });
             assert.strictEqual(yield* stands(left.id), "stopped");

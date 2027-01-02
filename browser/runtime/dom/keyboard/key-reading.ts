@@ -43,7 +43,7 @@
 
    A scope is read as it is reported (`readScope`), so a row that takes a key another has,
    or misspells one, loses that key and leaves everything else standing. */
-import { HtmlKeyboard, Schema, type Html } from "/vendor/effect-ui.js";
+import { HtmlKeyboard, Schema, type Html } from "/vendor/effect.js";
 import {
   COMMAND_ID,
   bindingEnabledFor,

@@ -35,6 +35,7 @@ import {
   expectKeyFaces,
   expectPanelSays,
   heldFrames,
+  nextControl,
   openPage,
   panelSettled,
   paneScrollBehavior,
@@ -1761,6 +1762,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
 });
 
 test("q leaves an enclosing section's thread card behind and comments on the question", async ({
+  browserName,
   page,
   serve,
 }) => {
@@ -1830,7 +1832,7 @@ test("q leaves an enclosing section's thread card behind and comments on the que
 
   await test.step("desktop non-question control in the section still accompanies and continues on c", async () => {
     await page.locator("h1").click();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(nextControl(browserName));
     await expect(page.locator("#calls-action")).toBeFocused();
     await expect(thread).toBeVisible();
     await page.keyboard.press("c");

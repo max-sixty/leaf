@@ -15,36 +15,34 @@ For example, `**bold**` is drawn in bold, and Backspace after it takes one `*`, 
 Exceptions:
 
 - **Return in a list or a quote** starts the next line with a bullet, the next number or a
-  `>`, because nearly everyone who starts a list wants another item. On an empty item or
-  an empty line of one, Return ends the list. It leaves an empty line below the list,
-  because Markdown reads words right under a list or a quote as part of it.
+  `>`, because nearly everyone who starts a list wants another item. On an item or a line
+  of a quote with no words in it, Return ends the list or the quote instead. It leaves an
+  empty line below, because Markdown reads words right under either one as part of it.
 - **Cmd+Backspace on a Mac** deletes back to the first word of a list item, a quote or a
-  heading, and keeps its `-`, `>` or `#`. Pressed again, it deletes those too.
-- **Pasting several lines** into a list or a quote keeps them all in it.
-- **Pasting formatted text** writes the Markdown for it, because plain text would lose its
-  links and lists.
+  heading, and keeps its `-`, `>` or `#`, so you can write the line again. Pressed again,
+  it deletes those too.
+- **Pasting** fits the text to where it goes. Several lines pasted into a list or a quote
+  all stay in it, where the first blank line would end it. Formatted text keeps its links
+  and lists, as Markdown.
 
 Test: the "Record" rule in `tests/runtime/field-editor.test.mjs`.
 
 ## 2. What you see is what will be sent
 
 While you write, each word is in the same place, and looks the same, as in the sent
-message.
+message. Only the Markdown at the caret differs (principle 3), and each line you type keeps
+a row of its own. So code in a sentence that runs over a line break stays on two rows, where
+the sent message joins them.
 
 Exceptions:
 
-- **The line that shows its Markdown** (principle 3).
-- **A right-aligned column in a table too wide for the box** wraps, so you can see all of
-  its words. The sent table scrolls sideways instead.
-- **Two lines that the sent message joins** stay on two rows while you edit, so the caret
-  has a row for each line you typed. This happens to code in a sentence that runs over a
-  line break, and to a `-` whose words are on the line below it.
 - **A line you have only begun**, such as a `-` or a `- *`, looks like the line it is
   becoming while the caret is on it. Markdown gives those first keys other meanings: a `-`
   under a line of words makes that line a heading. Move the caret to another line and it
   looks as it will be sent.
 
-Test: "a draft edits where it reads" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.
+Tests: "a draft edits where it reads" and "a table too wide for its draft stands in the
+field as it does in the body" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.
 
 ## 3. Markdown shows where the caret is
 
@@ -79,12 +77,11 @@ caret is in them" in
 Showing Markdown can push words along on the caret's own line. Every other line stays
 still.
 
-Exceptions, where the Markdown takes more lines than what it replaces, or fewer:
+Exceptions:
 
-- **Markdown that wraps onto another line**, such as a link's long address, pushes the lines
-  below it down.
-- **A picture** stays visible below its Markdown.
-- **A formula on lines of its own** is replaced by the lines of its Markdown.
+- **Markdown that takes more rows than what it replaces, or fewer**, moves the lines below
+  it. A link's long address wraps onto another row, a picture stays visible below its
+  Markdown, and a formula on lines of its own turns into the lines of its Markdown.
 - **A line you have only begun**, such as a `-` under a line of words, can restyle the words
   above it as the caret comes or goes (principle 2).
 
@@ -96,8 +93,10 @@ Test: "the caret moves no line but its own" in
 Left and Right move one character. Up and Down move one line on screen. They stop at all of
 the Markdown, such as a table's `| --- |` row or each line of a formula.
 
-Home and End go to the start and the end of the row the caret is on. On a line's first row,
-Home stops at the first word, and pressed again, goes to the very start.
+Home and End go to the start and the end of the caret's row on screen. On a line's first
+row, Home stops at the first word, and pressed again, goes to the very start. In a table,
+End stops after the last cell's words, `| a | b▏ |`, and pressed again, goes past the
+closing `|`. Words typed after that `|` are outside the table.
 
 ```text
 Before:        • hello wo▏rld
@@ -105,28 +104,23 @@ Home:          • ▏hello world
 Home again:    ▏- hello world
 ```
 
-Exceptions:
-
-- **End in a table's row** goes to the end of the last cell's words, `| a | b▏ |`. Pressed
-  again, it goes past the closing `|`. Words typed after that `|` are outside the table.
+No exceptions.
 
 Test: "arrow keys stop at every line and every character" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.
 
 ## 6. The caret goes where you click
 
-The caret lands beside the character you clicked, on the nearer side. A click selects
-nothing unless you drag past the middle of a character, as in a plain text box. A double
-click selects the word you clicked. The next letter you type appears where the caret was.
+The caret lands beside the character you clicked, on the nearer side. A click in the margin,
+on a bullet or beside a quote, goes to the line's first word. A click selects nothing unless
+you drag past the middle of a character, as in a plain text box. A double click selects the
+word you clicked.
 
-Exceptions:
+The next letter you type appears where the caret was, unless it makes the line something
+else in Markdown. On the empty line right under a list, for example, it joins the list's
+last item and appears in line with that item's words.
 
-- **A quote's `>`** stands in the margin, beside the quote's line. A click there goes to the
-  line's first word.
-- **An empty line right under a list or a quote** takes what you type into it, because
-  Markdown reads those words as part of it. The first letter appears in line with the
-  words above it, right of where the caret was. So does a letter typed right after a `-`
-  there, in place of the space that would begin a new item.
+No exceptions.
 
 Test: `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`, which clicks as a hand does, moving a
 little before it lets go.

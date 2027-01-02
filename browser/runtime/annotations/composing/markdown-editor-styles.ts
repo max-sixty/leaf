@@ -103,8 +103,9 @@ export const markdownStyles = `
      A row's source stands in a first cell of no width, and its words run over the row's
      other cells, as wide as the room around the table. Those cells stand unseen and keep
      the row's place. A drawn row begins with an empty cell, so its words start in the same
-     column. */
-  .lf-md-table-room { container-type: inline-size; }
+     column. Where even wrapping can't fit the columns, the room scrolls sideways, and a
+     row's source stays in view in it. */
+  .lf-md-table-room { container-type: inline-size; overflow: auto hidden; }
   .lf-md-table { display: table; border-collapse: collapse;
     font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
   /* Each row draws the line above it as well as the one below, and the two collapse into
@@ -125,6 +126,8 @@ export const markdownStyles = `
   .lf-md-align-center { text-align: center; }
   .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
     justify-content: flex-end; }
+  .lf-md-row-room { display: table-cell; vertical-align: top; position: sticky;
+    inset-inline-start: 0; }
   .lf-md-row-source { display: block; padding-block: 8px;
     inline-size: 100cqi; margin-inline-end: -100cqi; }
   .lf-md-drawn-cells { display: contents; visibility: hidden; }

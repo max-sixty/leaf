@@ -17,6 +17,10 @@ declare global {
   interface Window {
     /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
     lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
+    /** Has the address's fragment name what Leaf draws, as the entry starts: a document
+     *  Leaf reloads starts without the fragment (bootstrap.js), and any other with an
+     *  empty element bearing the name (prepaint.js). */
+    lfNameFragment?: () => void;
     /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
      *  storage (prepaint.js, records/history.js). */
     lfCheckpoint: {

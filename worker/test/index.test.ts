@@ -1769,7 +1769,7 @@ describe("product-site delivery", () => {
       executionContext(),
     );
     const marked = await worker.fetch(
-      new Request("https://leaf.page/examples/triage-board/?_leaf-revision=2", {
+      new Request("https://leaf.page/examples/triage-board/?_leaf-reload=", {
         headers,
       }),
       env,

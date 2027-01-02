@@ -265,21 +265,8 @@ const LiveTurnSchema = Schema.Struct({
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 
-const BridgeAddressRecordSchema = Schema.Struct({
-  port: Schema.Int,
-  token: Schema.NonEmptyString,
-  pid: Schema.Int,
-});
-
-export const BRIDGE_ADDRESS = defineRecord({
-  kind: "bridge",
-  schema: BridgeAddressRecordSchema,
-  mode: 0o600,
-});
-
 const BridgeSessionRecordSchema = Schema.Struct({
-  id: Schema.NonEmptyString,
-  owner: SessionOwnerSchema,
+  pid: Schema.Int,
 });
 
 export const BRIDGE_SESSION = defineRecord({
@@ -325,6 +312,9 @@ export const DeliveryReadResultSchema = Schema.Struct({
   }),
   cut_short: Schema.optional(Schema.String).annotateKey({
     description: "recovery command when a harness truncates long output",
+  }),
+  handling: Schema.Record(Schema.String, Schema.String).annotateKey({
+    description: "the clauses that say how to answer, by the ids events name them with",
   }),
   batches: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description: "per-page delivery batches as they now stand",

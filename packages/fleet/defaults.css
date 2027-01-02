@@ -1438,13 +1438,6 @@ lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
   visibility: inherit;
 }
 
-/* While the sidebar holds keyboard focus, its selected row takes an accent fill instead of
- * a current pill row's neutral one (controls.css). The maintainer chose to show focus by
- * this as well as the line above. */
-lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-row[data-lf-pill][aria-current="page"] {
-  background-color: color-mix(in srgb, var(--lf-accent) 22%, var(--lf-surface));
-}
-
 /* The rail is put away, by its toggle or in a container too narrow to dock it: the ribbon
  * shows, and the rail opens over the page. */
 lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {

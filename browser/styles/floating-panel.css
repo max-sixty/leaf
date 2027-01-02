@@ -157,8 +157,8 @@
      never stack over the Leaf menu.
 
      The panel looks the same whether or not the page has the keys (the maintainer's
-     choice). Fleet, which frames a page, shows which side has them, and the panel's key
-     hints hide while the page can't take them. */
+     choice). What frames a page shows which side has them, and the panel's key hints hide
+     while the page can't take them. */
   .lf-fp-card {
     --lf-fp-card-headroom: max(
       var(--lf-floating-row),

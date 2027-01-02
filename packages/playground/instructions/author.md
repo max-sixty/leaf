@@ -53,9 +53,13 @@ settings and the preview together.
 CSS reads a setting from `--lf-playground-field-NAME`, which holds the value set nearest
 the drawing, so one set of rules draws the preview, every option and a part that shows
 one state, such as Existing. A script draws the preview from the
-`data-lf-playground-field-NAME` attributes, which also show what a preset would set
-before its press (`references/page-behavior.md`, "Follow widget state"). The form's
-controls don't.
+`data-lf-playground-field-NAME` attributes (`references/page-behavior.md`, "Follow
+widget state"). While the reader points at a preset, these hold what it would set and
+the form's controls keep their own values, so a script that edits a field starts from
+the control.
+
+Letters typed while a button has focus are Leaf's shortcuts, so a button that reveals a
+text field moves focus to it.
 
 Show every alternative with the same real content at the same scale, whole designs all
 at once with none picked. Keep the controls and previews in place as values change: a

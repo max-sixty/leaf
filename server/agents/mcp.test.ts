@@ -773,7 +773,7 @@ describe("leaf mcp server", () => {
     );
 
     it.effect(
-      "does not leak LEAF_STDIN_PIPED=0 into nested scripts piping to `leaf data set`, while forwarding MCP stdin when given",
+      "does not leak LEAF_STDIN_PIPED=0 into nested scripts piping to `leaf data set`, while forwarding the MCP call's stdin when given",
       () =>
         Effect.gen(function* () {
           const { dir, stateHome, at, fs, path: pathService } = yield* Workspace;
@@ -814,6 +814,7 @@ esac
           );
           yield* fs.chmod(launcherPath, 0o700);
 
+          yield* fs.writeFileString(at("value.json"), '"from a file by mcp"');
           const session = yield* spawnStdioMcpServer({
             dir,
             launcher: launcherPath,
@@ -839,11 +840,11 @@ esac
             "piped from nested script",
           );
 
-          // Explicit MCP `stdin`: LEAF_STDIN_PIPED=1 lets `leaf data set` read the socketpair stdin.
+          // Explicit MCP `stdin_file`: LEAF_STDIN_PIPED=1 lets `leaf data set` read the socketpair stdin.
           yield* session.callRun(2, {
             args: ["direct-data-set"],
             cwd: dir,
-            stdin: '"direct from mcp stdin"',
+            stdin_file: "value.json",
           });
           const directRes = yield* session.receive();
           const directResult = directRes["result"] as {
@@ -852,10 +853,7 @@ esac
           };
           assert.strictEqual(directResult.isError, false, JSON.stringify(directResult));
           const afterDirect = yield* readData(pageDir, candidate!.registry);
-          assert.strictEqual(
-            afterDirect.sources["notes"]?.value,
-            "direct from mcp stdin",
-          );
+          assert.strictEqual(afterDirect.sources["notes"]?.value, "from a file by mcp");
 
           yield* session.closeStdin();
           yield* session.handle.exitStatus;

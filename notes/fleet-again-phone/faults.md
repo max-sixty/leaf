@@ -28,7 +28,7 @@ Picture: 3.
 ## a row's words say a session rests or has nothing to decide when it is stuck or working
 
 Saw: the benchmark said "first run queued for a runner" at 13:28 and "nothing to decide yet", under Running, from 13:34 on, while it only waited. Hyphenation said "idle at 2 of 5" beside a mark that pulsed.
-How often: 3 wrong calls of 4 for the benchmark after its words changed, 1 for Hyphenation.
+How often: 3 wrong calls of 3 for the benchmark after its words changed, 1 for Hyphenation.
 main: the same rule for the words (agentReason); there the benchmark said "Running the first benchmark", which misleads as much.
 Cause: agentReason (model.ts:505) drops the agent's words when what waits on the user changes, and not when the session takes a turn. The benchmark's words are the agent's choice.
 

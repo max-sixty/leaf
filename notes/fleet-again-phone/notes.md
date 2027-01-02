@@ -96,7 +96,7 @@ Tried again on `fleet-next` and on `main` (e44b6d6), the same stand-ins, iPhone 
 | First words typed in Find match nothing | 6 of 6 | "tide tables" and "pdf fonts" find nothing either, and no Ask Fleet |
 | The list stays filtered after the press it was for | 3 of 3 | 1 of 1 |
 | The green count by the title is no button | 1 of 1 | 1 of 1 |
-| A link in Fleet's chat opens a tab without Fleet | 1 of 1 | the same link mark; not pressed |
+| A link in Fleet's chat opens a tab without Fleet | 1 of 1 | 1 of 1 |
 | Send beside New session's open ... sends nothing | 1 of 1 | known from last night |
 | A real terminal session with a page, killed mid-turn | "Stopped just now" at once | reads idle (last night's fault) |
 

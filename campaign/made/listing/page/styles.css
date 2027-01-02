@@ -1,0 +1,59 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f1f4f2, #171c1b);
+  --lf-ink: light-dark(#1c2b2a, #e3eae7);
+  --lf-accent: light-dark(#0b6158, #6cc5b8);
+  --lf-sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+body { font: 16px/1.5 var(--lf-sans); }
+h1 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0 0 0.25rem; }
+main.layout-column { padding-block-start: 1.5rem; }
+#intro { margin-block: 0 1rem; }
+#intro p { margin: 0; color: var(--lf-muted); }
+#next { margin-block-start: 2.5rem; }
+#next h2 { font-size: 1.1rem; margin: 1.5rem 0 0.35rem; }
+#next p { margin: 0; max-inline-size: 44rem; }
+#next a { color: var(--lf-accent); }
+#next .fine { margin-block-start: 1.5rem; color: var(--lf-muted); font-size: 0.875rem; }
+
+#site { margin: 0; }
+#site-note { margin-block: 0 0.5rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+
+/* The listings site keeps its own light look, apart from the page's */
+@scope (#site-frame) {
+  :scope {
+    color-scheme: light;
+    background: #fff; color: #23263a;
+    border: 1px solid #c3c8d4; border-radius: 10px; overflow: clip;
+    font: 14px/1.5 Arial, "Helvetica Neue", sans-serif;
+    container-type: inline-size;
+  }
+  .homes { min-block-size: 35rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: baseline; padding: 0.6rem 1rem; background: #33286b; color: #fff; }
+  .bar strong { font-size: 1.05rem; }
+  .bar span { color: #d9d5ef; }
+  .homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; padding: 1rem; align-items: start; }
+  .home { border: 1px solid #d9dce6; border-radius: 6px; overflow: clip; padding-block-end: 0.9rem; }
+  .ours { border-color: #33286b; box-shadow: 0 0 0 1px #33286b; }
+  .home > :not(.pic) { margin-inline: 0.85rem; }
+  .pic svg { display: block; inline-size: 100%; block-size: 7rem; }
+  .price { font-size: 1.25rem; font-weight: 700; margin-block: 0.6rem 0; }
+  h3 { font-size: 0.875rem; line-height: 1.35; margin-block: 0.1rem 0; min-block-size: 2.7em; }
+  .agent { margin-block: 0.15rem 0.6rem; font-size: 0.8rem; color: #5d6278; }
+  .desc p { margin: 0 0 0.6em; }
+  .desc p:last-child { margin-block-end: 0; }
+  @container (width < 36rem) {
+    .homes { grid-template-columns: 1fr; min-block-size: 0; }
+    h3 { min-block-size: 0; }
+  }
+}
+/* Search results show only the first lines */
+@container style(--lf-playground-field-view: results) {
+  #site-frame .desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  #site-frame .desc p { display: inline; }
+  #site-frame .desc p + p::before { content: " "; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #site-frame .fresh { animation: fresh 1.4s ease-out; }
+  @keyframes fresh { from { background: #ffe9a8; } to { background: #ffe9a800; } }
+}

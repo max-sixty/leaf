@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Listing description</title>
+<meta name="description" content="Try the opening, length, warmth and honesty of a made-up house listing beside two rivals.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/listing.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <header id="intro" data-width="available">
+    <h1>How should your listings read?</h1>
+    <p>It starts on the usual wording, so all three houses sound alike. Change yours until it doesn’t.</p>
+  </header>
+  <lf-playground id="listing" label="How should your listings read?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <fieldset id="set-opening"><legend>Opens with</legend>
+          <label id="opening-usual"><input type="radio" name="opening" value="usual" checked> <span>The usual</span> <small>“We are delighted to bring to the market…”</small></label>
+          <label id="opening-facts"><input type="radio" name="opening" value="facts"> <span>The facts</span> <small>Bedrooms, size and price in the first line</small></label>
+          <label id="opening-room"><input type="radio" name="opening" value="room"> <span>Best room</span> <small>Straight into the kitchen</small></label>
+          <label id="opening-buyer"><input type="radio" name="opening" value="buyer"> <span>Who it suits</span> <small>Speaks to one kind of buyer</small></label>
+        </fieldset>
+        <fieldset id="set-length"><legend>Length</legend>
+          <label id="length-short"><input type="radio" name="length" value="short"> <span>Short</span> <small>The opening and one highlight</small></label>
+          <label id="length-medium"><input type="radio" name="length" value="medium" checked> <span>Medium</span> <small>Adds the other rooms and what’s nearby</small></label>
+          <label id="length-long"><input type="radio" name="length" value="long"> <span>Long</span> <small>Adds the garden, the loft and the practical details</small></label>
+        </fieldset>
+        <fieldset id="set-tone"><legend>Sounds</legend>
+          <label id="tone-plain"><input type="radio" name="tone" value="plain"> <span>Plain</span> <small>Short statements, no persuasion</small></label>
+          <label id="tone-friendly"><input type="radio" name="tone" value="friendly" checked> <span>Friendly</span> <small>How you’d describe it on the phone</small></label>
+          <label id="tone-warm"><input type="radio" name="tone" value="warm"> <span>Warm</span> <small>Helps them picture living there</small></label>
+        </fieldset>
+        <fieldset id="set-road"><legend>Admits the noisy road</legend>
+          <label id="road-out"><input type="radio" name="road" value="out" checked> <span>No</span> <small>Buyers find out at the viewing</small></label>
+          <label id="road-late"><input type="radio" name="road" value="late"> <span>At the end</span> <small>My advice: admitted, after the good points</small></label>
+          <label id="road-early"><input type="radio" name="road" value="early"> <span>Early</span> <small>Straight after the opening</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Send this version</button>
+        <button type="reset">Start again</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="set-view">
+          <legend>Show</legend>
+          <label id="view-full"><input type="radio" name="view" value="full" checked> Whole descriptions</label>
+          <label id="view-results"><input type="radio" name="view" value="results"> Search results</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <figure id="site">
+      <figcaption id="site-note">Yours is <strong>Larch Road</strong>, <span id="your-count"></span>. The rivals run to <span id="rival-count"></span>.</figcaption>
+      <div class="browser" id="site-frame">
+        <div class="bar" id="site-bar"><strong>homefinder</strong><span>3-bed houses up to £300,000</span></div>
+        <div class="homes">
+        <article class="home ours" id="home-yours">
+          <div class="pic"><svg id="pic-brick" viewBox="0 0 320 170" role="img" aria-label="Drawing of a brick mid-terrace with a bay window and a blue door" preserveAspectRatio="xMidYMid slice"><rect width="320" height="170" fill="#d5e3ea"/><path d="M0 50L320 50L320 18L0 18Z" fill="#555b63"/><rect y="48" width="320" height="104" fill="#975040"/><rect x="82" y="48" width="156" height="104" fill="#a9583f"/><path d="M82 18v134M238 18v134" stroke="#0003" stroke-width="2"/><rect x="70" y="4" width="24" height="26" fill="#975040"/><rect x="226" y="4" width="24" height="26" fill="#975040"/><rect x="104" y="60" width="30" height="32" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M119.0 60v32M104 76.0h30" stroke="#fff" stroke-width="2"/><rect x="184" y="60" width="30" height="32" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M199.0 60v32M184 76.0h30" stroke="#fff" stroke-width="2"/><rect x="20" y="60" width="30" height="32" fill="#b9cdd6" stroke="#eee" stroke-width="3"/><path d="M35.0 60v32M20 76.0h30" stroke="#eee" stroke-width="2"/><rect x="270" y="60" width="30" height="32" fill="#b9cdd6" stroke="#eee" stroke-width="3"/><path d="M285.0 60v32M270 76.0h30" stroke="#eee" stroke-width="2"/><path d="M94 102h56l-5-8H99Z" fill="#5a5f66"/><rect x="96" y="102" width="52" height="44" fill="#f5f1ea"/><rect x="100" y="106" width="12" height="30" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M106.0 106v30M100 121.0h12" stroke="#fff" stroke-width="2"/><rect x="115" y="106" width="18" height="30" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M124.0 106v30M115 121.0h18" stroke="#fff" stroke-width="2"/><rect x="136" y="106" width="9" height="30" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M140.5 106v30M136 121.0h9" stroke="#fff" stroke-width="2"/><rect x="186" y="100" width="28" height="52" fill="#f5f1ea"/><rect x="190" y="110" width="20" height="42" fill="#2c5a86"/><rect x="190" y="103" width="20" height="6" fill="#b9cdd6"/><circle cx="206" cy="132" r="1.6" fill="#e8d28a"/><rect y="152" width="320" height="18" fill="#a9a9a4"/><path d="M82 152v-12h98v12" fill="#4f7350"/></svg></div>
+          <p class="price">£285,000</p>
+          <h3>3 bed terraced house, Larch Road</h3>
+          <p class="agent">Your agency</p>
+          <div class="desc" id="your-words"></div>
+        </article>
+        <article class="home " id="home-ashby">
+          <div class="pic"><svg id="pic-yellow-brick" viewBox="0 0 320 170" role="img" aria-label="Drawing of a yellow-brick mid-terrace with a green door" preserveAspectRatio="xMidYMid slice"><rect width="320" height="170" fill="#dfe6e4"/><path d="M0 50L320 50L320 18L0 18Z" fill="#6a5f58"/><rect y="48" width="320" height="104" fill="#bba374"/><rect x="82" y="48" width="156" height="104" fill="#cdb482"/><path d="M82 18v134M238 18v134" stroke="#0003" stroke-width="2"/><rect x="70" y="4" width="24" height="26" fill="#bba374"/><rect x="226" y="4" width="24" height="26" fill="#bba374"/><rect x="104" y="60" width="30" height="32" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M119.0 60v32M104 76.0h30" stroke="#fff" stroke-width="2"/><rect x="184" y="60" width="30" height="32" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M199.0 60v32M184 76.0h30" stroke="#fff" stroke-width="2"/><rect x="20" y="60" width="30" height="32" fill="#b9cdd6" stroke="#eee" stroke-width="3"/><path d="M35.0 60v32M20 76.0h30" stroke="#eee" stroke-width="2"/><rect x="270" y="60" width="30" height="32" fill="#b9cdd6" stroke="#eee" stroke-width="3"/><path d="M285.0 60v32M270 76.0h30" stroke="#eee" stroke-width="2"/><rect x="100" y="104" width="42" height="34" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M121.0 104v34M100 121.0h42" stroke="#fff" stroke-width="2"/><rect x="186" y="100" width="28" height="52" fill="#f5f1ea"/><rect x="190" y="110" width="20" height="42" fill="#3b6a4c"/><rect x="190" y="103" width="20" height="6" fill="#b9cdd6"/><circle cx="206" cy="132" r="1.6" fill="#e8d28a"/><rect y="152" width="320" height="18" fill="#a9a9a4"/><path d="M82 152v-12h98v12" fill="#4f7350"/></svg></div>
+          <p class="price">£279,950</p>
+          <h3>3 bed terraced house, Ashby Street</h3>
+          <p class="agent">A rival agent</p>
+          <div class="desc"><p>We are delighted to offer to the market this beautifully presented three-bedroom terraced home, ideally situated in a sought-after residential location.</p>
+          <p>The property briefly comprises entrance hall, spacious lounge, stunning modern fitted kitchen/diner, three well-proportioned bedrooms and a contemporary family bathroom. Externally, the property benefits from a low-maintenance rear garden.</p>
+          <p>Conveniently positioned for excellent transport links. An internal inspection is highly recommended to fully appreciate the accommodation on offer.</p></div>
+        </article>
+        <article class="home " id="home-marlow">
+          <div class="pic"><svg id="pic-cream" viewBox="0 0 320 170" role="img" aria-label="Drawing of a cream semi-detached house with a red door" preserveAspectRatio="xMidYMid slice"><rect width="320" height="170" fill="#d9e4ee"/><rect y="140" width="320" height="30" fill="#8fae7c"/><path d="M40 64L90 18H230L280 64Z" fill="#70574b"/><rect x="52" y="62" width="216" height="84" fill="#efe9dc"/><path d="M160 20v126" stroke="#0003" stroke-width="2"/><rect x="150" y="8" width="20" height="22" fill="#8a5a45"/><rect x="68" y="72" width="42" height="24" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M89.0 72v24M68 84.0h42" stroke="#fff" stroke-width="2"/><rect x="210" y="72" width="42" height="24" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M231.0 72v24M210 84.0h42" stroke="#fff" stroke-width="2"/><rect x="68" y="106" width="42" height="28" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M89.0 106v28M68 120.0h42" stroke="#fff" stroke-width="2"/><rect x="210" y="106" width="42" height="28" fill="#b9cdd6" stroke="#fff" stroke-width="3"/><path d="M231.0 106v28M210 120.0h42" stroke="#fff" stroke-width="2"/><rect x="126" y="104" width="20" height="42" fill="#3f4a44"/><rect x="174" y="104" width="20" height="42" fill="#7d2f33"/><path d="M174 146h20l14 24h-44Z" fill="#c9c3b6"/></svg></div>
+          <p class="price">£299,950</p>
+          <h3>3 bed semi-detached house, Marlow Drive</h3>
+          <p class="agent">Another rival agent</p>
+          <div class="desc"><p>A rare opportunity to acquire this stunning three-bedroom semi-detached residence, offering the perfect blend of character and contemporary living.</p>
+          <p>Boasting a light and airy reception room, a high-specification kitchen and a delightful private garden. Close to well-regarded schools. Early viewing is strongly advised to avoid disappointment.</p></div>
+        </article>
+        </div>
+      </div>
+    </figure>
+  </lf-playground>
+  <section id="next" data-width="available">
+    <h2>What I’ll do with the one you send</h2>
+    <p>I’ll rewrite your other listings with the same opening, length and tone, using only facts already in each one. Your choice about the road becomes how I treat each home’s own main drawback. I don’t have those listings yet, so paste them into our chat.</p>
+    <h2 id="road-advice">Why I’d admit the road</h2>
+    <p>Anyone who views the house will hear it, so leaving it out mostly buys wasted viewings. It may also be a legal risk. The UK government’s <a href="https://www.gov.uk/government/consultations/material-information-in-property-listings">consultation on property listings</a> says a listing shouldn’t leave out something that could make a buyer rule the home out later. It leaves what counts to the agent’s judgement, and I found nothing official that names road noise, so check with whoever handles compliance for you.</p>
+    <p class="fine">All three houses, their prices and the listings site are invented.</p>
+  </section>
+</main>
+</body>
+</html>

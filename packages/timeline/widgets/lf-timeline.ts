@@ -54,8 +54,8 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { nextPass, noop, observeSize } from "/runtime/lib/effect-helpers.js";
@@ -73,10 +73,12 @@ import {
   onCalendar,
   AXIS_EDGE as EDGE,
   AXIS_LABEL_GAP as LABEL_GAP,
-  AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/text-format.js";
+
+// What a mark's label adds to the width of its words: its padding and its stroke.
+const LABEL_CHROME = 12;
 
 type TimelineRun = {
   readonly label: string;
@@ -570,7 +572,7 @@ export const Timeline = Html.component({
         ? counted(reading.steps.length, "step")
         : "No events";
     const stepButton = (keys: WidgetKeys, action: "previous" | "next", row: StepRow) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         `lf-timeline-${action}`,
@@ -663,14 +665,14 @@ export const Timeline = Html.component({
         .children(
           withKeys(h, steps, (keys) => [
             h.div
-              .attrs(offerAttributes("div", "lf-timeline-controls"))
+              .attrs(controlAttributes("div", "lf-timeline-controls"))
               .attr("role", "group")
               .attr("aria-label", label)
               .children(
                 stepButton(keys, "previous", steps.previous),
                 stepButton(keys, "next", steps.next),
                 h.span
-                  .attrs(offerAttributes("span", "lf-timeline-position"))
+                  .attrs(controlAttributes("span", "lf-timeline-position"))
                   .children(position),
               ),
             h.div

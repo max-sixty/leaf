@@ -264,7 +264,6 @@
     --lf-breakout-end: 0px;
   }
   .layout-column {
-    max-inline-size: var(--lf-col);
     margin-inline: auto;
     padding-inline: var(--lf-col-pad);
     /* A page that makes the column a grid keeps one track the column's width. */
@@ -275,13 +274,11 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
-  /* A sheet is the column, so a wide block takes all of one turned on its side. */
-  @media print {
-    .layout-column {
-      max-inline-size: none;
-    }
-  }
   @media screen {
+    /* A sheet is the column, so a wide block takes all of one turned on its side. */
+    .layout-column {
+      max-inline-size: var(--lf-col);
+    }
     [data-lf-layout-box].layout-column {
       anchor-name: --lf-column;
       --lf-shell-width: 100cqi;

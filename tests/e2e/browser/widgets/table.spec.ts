@@ -496,12 +496,19 @@ test(
   async ({ page, serve }) => {
     const served = await serve(branches(...FOUR), { packages: ["table"] });
     await openPage(page, served.baseUrl);
-    await sending(page, "the answer", () => answer(page, "csv", "Keep").click());
+    await tabOnto(page.locator("#csv"));
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    await page.keyboard.press("ArrowDown");
     await resized(page, 600, 900);
+    // The key that agrees stands in the ring of the recommendation the user is on.
+    const ring = answer(page, "nav", "Delete").locator(".lf-table-mark");
+    const opacity = () =>
+      ring.evaluate((mark) => getComputedStyle(mark, "::before").opacity);
+    expect(await opacity()).toBe("0");
     await expect(page.locator("thead")).toBeHidden();
     await page.emulateMedia({ media: "print" });
     await expect(page.getByRole("columnheader", { name: "Keep" })).toBeVisible();
-    await expect(page.locator("#branches .lf-table-mark")).toHaveCount(8);
+    expect(await opacity()).toBe("1");
     for (const row of ["csv", "nav", "tax", "pdf"])
       for (const value of ["Delete", "Keep"]) {
         const mark = answer(page, row, value).locator(".lf-table-mark");

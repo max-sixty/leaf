@@ -161,8 +161,10 @@ th.lf-table-answer {
   grid-area: 1 / 1;
   justify-self: center;
 }
-.lf-table-mark:has(> .lf-key-badge:not([hidden]))::before {
-  opacity: 0;
+@media screen {
+  .lf-table-mark:has(> .lf-key-badge:not([hidden]))::before {
+    opacity: 0;
+  }
 }
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {
@@ -170,8 +172,10 @@ th.lf-table-answer {
 }
 /* A ground, since WebKit paints no inset hover shadow on a table row. The row the user is
  * on keeps it, so a press on Next shows where it went. */
-lf-table > table > tbody > tr[data-lf-table-row]:focus {
-  background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
+@media screen {
+  lf-table > table > tbody > tr[data-lf-table-row]:focus {
+    background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
+  }
 }
 @media (hover: hover) {
   lf-table > table > tbody > tr[data-lf-table-row]:hover {
@@ -425,18 +429,18 @@ tr[data-lf-table-row="settled"] > :first-child::after {
     min-inline-size: 0;
   }
   /* A box that Leaf can shrink to the sheet (dom/printing.js), as a theme's table is,
-   * where one drawn as a table grows past it. */
+   * where one drawn as a table grows past it. Set close and a little small, a register
+   * with a paragraph of notes in each row prints several rows to a sheet. */
   lf-table > table {
     display: block;
+    zoom: 0.85;
+    --lf-cell-inset: var(--lf-sp-1);
   }
   .lf-table-answer .lf-key-badge,
   .lf-table-next,
   .lf-table-press,
   .lf-table-track {
     display: none;
-  }
-  lf-table > table > tbody > tr[data-lf-table-row]:focus {
-    background: none;
   }
   /* A group's heading stays with its rows. */
   lf-table > table > tbody > tr:not([data-lf-table-row]) {

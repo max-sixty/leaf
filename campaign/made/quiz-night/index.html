@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pub quiz rules tryout</title>
+<meta name="description" content="Change the rules of a pub quiz and watch eight made-up teams play the night, to stop the same table winning by round three.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/page.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pub quiz rules that keep the night open</h1>
+    <p id="lede">One table of regulars has the quiz won by round three. Change the rules and the same answers are scored again. I’d start from Closer finish: your regulars still win about three nights in four, but far fewer are over by round three. The teams are invented, so your own numbers will differ.</p>
+  </header>
+
+  <div class="room">
+  <lf-playground id="quiz-rules" label="Which quiz rules should I print?" controls="rail">
+    <form id="rules-form">
+      <fieldset>
+        <button id="preset-plain" commandfor="quiz-rules" command="--set" value="rounds=6&amp;question-points=1&amp;last-round=1&amp;joker=false&amp;bottom-half-bonus=0">Plain quiz <small>One point a question and nothing else</small></button>
+        <button id="preset-closer" commandfor="quiz-rules" command="--set" value="rounds=6&amp;question-points=1&amp;last-round=2&amp;joker=true&amp;bottom-half-bonus=3"><span class="lf-recommended">Closer finish</span> <small>Joker, double last round, 3-point bonus</small></button>
+        <button id="preset-anyone" commandfor="quiz-rules" command="--set" value="rounds=5&amp;question-points=1&amp;last-round=3&amp;joker=true&amp;bottom-half-bonus=4">Wide open <small>Five rounds, joker, triple last round, 4-point bonus</small></button>
+      </fieldset>
+      <fieldset>
+        <label id="set-rounds" for="rounds">Rounds: <output for="rounds">6</output>
+          <input type="range" id="rounds" name="rounds" min="4" max="10" value="6"></label>
+        <label id="set-points" for="question-points">Points per question: <output for="question-points">1</output>
+          <input type="range" id="question-points" name="question-points" min="1" max="5" value="1"> <small>Changes the winner only when there’s a bonus</small></label>
+        <label id="set-last" for="last-round">Last round counts
+          <select id="last-round" name="last-round">
+            <option value="1" selected>the same</option>
+            <option value="2">double</option>
+            <option value="3">triple</option>
+          </select></label>
+        <label id="set-joker" for="joker"><input type="checkbox" id="joker" name="joker"> Joker for each table</label>
+        <label id="set-bonus" for="bottom-half-bonus">Bottom-half bonus, each round: <output for="bottom-half-bonus">0</output>
+          <input type="range" id="bottom-half-bonus" name="bottom-half-bonus" min="0" max="10" value="0"></label>
+      </fieldset>
+      <footer>
+        <button>Send these rules to print</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+
+    <form id="view-form">
+      <fieldset>
+        <label id="set-night" for="night">Showing night <output for="night">1</output> of 30
+          <input type="range" id="night" name="night" min="1" max="30" value="1"></label>
+      </fieldset>
+    </form>
+
+    <div id="results">
+      <section id="odds" aria-labelledby="odds-title">
+        <h2 id="odds-title">Out of 100 nights</h2>
+        <dl id="odds-list"></dl>
+      </section>
+
+      <section id="one-night" aria-labelledby="night-title">
+        <h2 id="night-title"></h2>
+        <p id="night-story"></p>
+        <h3>Points behind the leader after each round</h3>
+        <figure id="race"></figure>
+        <h3>Scoreboard</h3>
+        <div class="lf-scroll"><table id="scoreboard"><thead id="score-head"></thead><tbody id="score-body"></tbody></table></div>
+        <p id="score-key"></p>
+      </section>
+
+      <section id="sheet" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">The rules as they’ll be printed</h2>
+        <p>Send them and I’ll lay out this wording as a one-page sheet for the tables. To change a line, comment on it.</p>
+        <output id="rules-text" name="rules" form="rules-form"></output>
+      </section>
+
+      <details id="method">
+        <summary>How the nights are made up</summary>
+        <p>Every round has ten questions. Each team has a fixed chance of getting a question right, which goes up 14 points on its best subject and down 14 on its worst. The 100-night figures are rounded from 1,000 simulated nights. Night 1 to 30 are the first thirty of those.</p>
+        <p>Half the time a team plays its joker on its best subject, and otherwise on any round but the last. Ties for first are broken at random, standing in for a tie-break question. Nobody in this simulation throws a round to collect the bonus. Real tables might.</p>
+        <p>If you send me a few nights of real scores, I can replace the invented teams with yours.</p>
+        <div class="lf-scroll"><table id="teams"><thead><tr><th>Team</th><th>Who they are</th><th class="n">Right answers in 10</th></tr></thead><tbody id="team-rows"></tbody></table></div>
+      </details>
+    </div>
+  </lf-playground>
+  </div>
+</main>
+</body>
+</html>

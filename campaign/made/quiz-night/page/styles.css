@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f3f5f1, #14201b);
+  --lf-ink: light-dark(#17251f, #e9efe9);
+  --lf-accent: light-dark(#a83a1c, #ff9b73);
+  --soft: light-dark(#55645c, #a6b5ac);
+  --line: light-dark(#cdd5ce, #34453c);
+  --pack: light-dark(#8b9a91, #72857a);
+  --other: light-dark(#0b6b63, #5fd0c0);
+  --card: light-dark(#ffffff, #1b2a23);
+  --slab: Rockwell, "Rockwell Nova", "Roboto Slab", "DejaVu Serif", Georgia, serif;
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 96px; box-sizing: border-box; }
+h1, h2 { font-family: var(--slab); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 30px; margin: 0 0 6px; }
+#lede { max-width: 110ch; margin: 0 0 12px; color: var(--soft); }
+.room { container-type: inline-size; }
+#results { min-width: 0; }
+#results section { margin: 0 0 36px; }
+#results h2 { font-size: 21px; margin: 0 0 10px; }
+#results h3 { font-size: 14px; margin: 18px 0 6px; }
+#results p { max-width: 72ch; margin: 0 0 10px; }
+
+#odds-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin: 0; }
+#odds-list > div { display: flex; flex-direction: column; border-top: 2px solid var(--line); padding-top: 8px; }
+#odds-list dt { order: 2; font-size: 14px; line-height: 1.35; }
+#odds-list dd { margin: 0; font-variant-numeric: tabular-nums; }
+#odds-list .now { font: 700 34px/1.1 var(--slab); }
+#odds-list .was { order: 3; font-size: 13px; color: var(--soft); margin-top: 4px; }
+
+#night-story { min-height: 3em; }
+#race { margin: 0; }
+#race svg { display: block; width: 100%; height: 300px; overflow: visible; }
+#race text { font-size: 13px; fill: var(--lf-ink); }
+#race .tick { fill: var(--soft); }
+#race .grid { stroke: var(--line); }
+#race .line { fill: none; stroke: var(--pack); stroke-width: 1.5; stroke-linejoin: round; }
+#race .dot { fill: var(--pack); stroke: var(--lf-paper); stroke-width: 1.5; }
+#race .suspects .line { stroke: var(--lf-accent); stroke-width: 3; }
+#race .suspects .dot { fill: var(--lf-accent); }
+#race .suspects text { fill: var(--lf-accent); font-weight: 700; }
+#race .winner:not(.suspects) .line { stroke: var(--other); stroke-width: 3; }
+#race .winner:not(.suspects) .dot { fill: var(--other); }
+#race .winner:not(.suspects) text { fill: var(--other); font-weight: 700; }
+#race .leader-line { stroke: var(--line); }
+
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-weight: 600; vertical-align: bottom; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#scoreboard td.n { min-width: 2.2em; }
+#scoreboard .team { white-space: nowrap; }
+#scoreboard .suspects .team { color: var(--lf-accent); font-weight: 700; }
+#scoreboard .total { font-weight: 700; }
+#scoreboard .odds { border-left: 1px solid var(--line); }
+#scoreboard .bonus { display: block; font-size: 12px; line-height: 1.2; min-height: 1.2em; color: var(--soft); }
+#scoreboard .joker { background: var(--lf-ink); color: var(--lf-paper); border-radius: 3px; padding: 0 4px; }
+#scoreboard td { vertical-align: top; }
+#score-key { margin-top: 8px !important; font-size: 13px; color: var(--soft); min-height: 4.5em; }
+
+#rules-text { display: block; min-height: 490px; max-width: 620px; background: var(--card); border: 1px solid var(--line); padding: 28px 32px; box-sizing: border-box; font-size: 17px; }
+#rules-text strong { display: block; font: 700 26px/1.2 var(--slab); margin-bottom: 14px; }
+#rules-text ol { margin: 0; padding-left: 1.4em; }
+#rules-text li { margin-bottom: 10px; padding-left: 4px; }
+summary { cursor: pointer; font-weight: 600; }
+details p:first-of-type { margin-top: 10px !important; }
+
+@container (max-width: 860px) { #odds-list { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) {
+  main { padding: 16px 16px 72px; }
+  h1 { font-size: 25px; }
+  #night-story, #score-key { min-height: 6em; }
+  #rules-text { padding: 20px; min-height: 680px; }
+}

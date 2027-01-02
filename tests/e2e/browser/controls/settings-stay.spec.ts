@@ -251,7 +251,7 @@ test(
 );
 
 test(
-  "a scene's choice stays under the press as the preview takes another width",
+  "a view's choice stays under the press as the preview takes another width",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

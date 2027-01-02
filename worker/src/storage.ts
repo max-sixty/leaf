@@ -16,9 +16,9 @@
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
  * answer, or the one freshness event a saved `api/stream` response says, is served with the
- * stored drafts in place of those it was captured with. Drafts carry no version. A stored
- * draft that doesn't fit `DraftsStoreSchema` fails the request, so a change that breaks
- * the schema moves `STORE_FORMAT`.
+ * stored drafts in place of those it was captured with. A stored draft that
+ * doesn't fit `DraftsStoreSchema` fails the request, so a change that breaks the schema
+ * moves the page protocol, whose range is in the session's key too.
  * GET /records is one uncompressed TAR snapshot: records.json first contains the
  * committed file descriptors and each page's drafts store; each referenced chunk
  * follows once as a regular file named by its hex digest. Capture and stream
@@ -40,7 +40,7 @@
  * moved to the deployed code was written by the deployed release's image.
  * The store itself also outlives deploys, so every later release reads the tables and
  * stored values an earlier one wrote. `STORE_FORMAT` names their shape: the tables
- * (`STORE_TABLES`) and `DraftsStoreSchema` (both pinned to the format by a test), the
+ * (`STORE_TABLES`, pinned to the format by a test), the
  * encodings stored in their columns, and the session object's own keys (`index.ts`). A
  * change to any of them moves it, which, as a page protocol bump does, starts every
  * visitor on the published page,

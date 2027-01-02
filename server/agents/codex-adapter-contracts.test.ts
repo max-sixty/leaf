@@ -31,7 +31,7 @@ import { startMockUnixAppServer } from "../../worker/server/test-fixtures";
 import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { isDarwin } from "../platform/fs-ops";
-import { Leases, readAdapterLeaf } from "../platform/leases";
+import { Leases, readLeaseRecord } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { readEnv } from "../platform/util";
@@ -549,7 +549,7 @@ const nearCodexLimitText = (pageDir: string, headroom = 40) =>
           [probe],
         );
         const bytes = utf8Encoder.encode(
-          inlineContext({ id: "0".repeat(16), batches: [{ ...batch }] }),
+          inlineContext({ id: "0".repeat(16), batches: [batch] }),
         ).byteLength;
         return "x".repeat(Math.max(1, limit - bytes - headroom));
       }),
@@ -678,13 +678,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           const rr = makeRollout(`${t.dir}/race.jsonl`, "hosted-thread");
           yield* rr.init;
           yield* rr.started("app-turn");
-          yield* rr.toolOutput(
-            "app-turn",
-            inlineContext({
-              id: started.id,
-              batches: started.batches.map((b) => ({ ...b })),
-            }),
-          );
+          yield* rr.toolOutput("app-turn", inlineContext(started));
           assert.strictEqual(
             yield* hostHook("PostToolUse", { transcript_path: rr.path }),
             "",
@@ -2464,15 +2458,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             assert.include(after, olderRef);
           } else {
             const read = yield* delivery.readDelivery(pointedId(reason));
-            assert.isTrue(
-              fitsHookContext(
-                "codex",
-                inlineContext({
-                  id: read.id,
-                  batches: read.batches.map((b) => ({ ...b })),
-                }),
-              ),
-            );
+            assert.isTrue(fitsHookContext("codex", inlineContext(read)));
             assert.include(reason, pointerContext(read));
           }
         }),
@@ -2493,15 +2479,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
           yield* t.comment(yield* nearCodexLimitText(t.pageDir));
           const ctx = hookContext(yield* t.hook("PostToolUse", "provider"));
           const read = yield* delivery.readDelivery(pointedId(ctx));
-          assert.isTrue(
-            fitsHookContext(
-              "codex",
-              inlineContext({
-                id: read.id,
-                batches: read.batches.map((b) => ({ ...b })),
-              }),
-            ),
-          );
+          assert.isTrue(fitsHookContext("codex", inlineContext(read)));
           assert.isTrue(fitsHookContext("codex", ctx));
           assert.include(ctx, pointerContext(read));
           assert.include(ctx, "a fork fixed the summary");
@@ -2642,7 +2620,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* fs.writeFileString(
                 pathService.join(t.pageDir, "layer.json"),
                 JSON.stringify({
-                  format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                  format: "leaf-layer/0.1",
                   packages: ["default"],
                 }),
               );
@@ -2650,7 +2628,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* leases.supersede(waitPath, {
                 commit: "000000000000",
                 path: "/old-leaf",
-                protocol: KERNEL_PROTOCOL - 1,
+                protocol: "0.1",
               });
 
               yield* reconnect.serveAgain(
@@ -2659,10 +2637,10 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 t.dir,
               );
               assert.deepStrictEqual(unrenewableSpawns, []);
-              assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+              assert.deepStrictEqual(yield* readLeaseRecord(waitPath), {
                 commit: "000000000000",
                 path: "/old-leaf",
-                protocol: KERNEL_PROTOCOL - 1,
+                protocol: "0.1",
               });
               assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
             }),
@@ -2705,7 +2683,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* fs.writeFileString(
                 pathService.join(t.pageDir, "layer.json"),
                 JSON.stringify({
-                  format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                  format: "leaf-layer/0.1",
                   packages: ["default"],
                 }),
               );
@@ -2713,7 +2691,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* leases.supersede(waitPath, {
                 commit: "000000000000",
                 path: "/old-leaf",
-                protocol: KERNEL_PROTOCOL - 1,
+                protocol: "0.1",
               });
 
               yield* reconnect.serveAgain(

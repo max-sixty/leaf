@@ -327,6 +327,59 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* lease.release;
   }
 
+  // A dialog names its call, even a subagent's once the turn that started it has ended. A
+  // refusal stands on what its turn left, until that is answered or withdrawn.
+  {
+    const sid = "s-held";
+    const page = yield* initPage(path.join(dir, sid));
+    yield* claimSession(page, { id: sid });
+    const [push, sum] = [
+      yield* appendComment(page, "Push it."),
+      yield* appendComment(page, "What is the sum?"),
+    ];
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t1" });
+    const call = { tool: "Bash", purpose: "Push the branch" };
+    const payload = {
+      prompt_id: "t1",
+      tool_name: "Bash",
+      tool_input: { command: "git push", description: call.purpose },
+    };
+    yield* hook("claude-code", "PermissionRequest", sid, payload);
+    yield* setReg(sid, "waiting", { ago: 5 });
+    yield* hook("claude-code", "Stop", sid, { prompt_id: "t1" });
+    assert.deepStrictEqual((yield* actOf(page)).step?.call, call);
+
+    // The next dialog, a question of its own, is none of that call's. Of two calls that
+    // ask at once, nothing says which the dialog shows.
+    yield* setReg(sid, "waiting", { ago: -1 });
+    assert.isUndefined((yield* actOf(page)).step?.call);
+    yield* setReg(sid, "waiting", { ago: 5 });
+    yield* hook("claude-code", "PermissionRequest", sid, payload);
+    const unnamed = (yield* actOf(page)).step;
+    assert.strictEqual(unnamed?.kind, "awaiting_user");
+    assert.isUndefined(unnamed?.call);
+
+    yield* hook("claude-code", "PermissionDenied", sid, payload);
+    yield* setReg(sid, "idle");
+    const reading = actOf(page).pipe(
+      Effect.map((act) => [
+        act.refused,
+        act.answers.filter((item) => item.reason === "refused").map((i) => i.input),
+      ]),
+    );
+    assert.deepStrictEqual(yield* reading, [call, [push.id, sum.id]]);
+    const answered = { parent: sum.id, responds: sum.id, text: "Four." };
+    yield* appendEvent(page, { kind: "reply", author: "agent", ...answered });
+    assert.deepStrictEqual(yield* reading, [call, [push.id]]);
+    // What another tool calls a description can be what it sends.
+    const filing = { ...payload, tool_name: "mcp__tracker__create" };
+    yield* hook("claude-code", "PermissionDenied", sid, filing);
+    assert.deepStrictEqual(yield* reading, [{ tool: filing.tool_name }, [push.id]]);
+    // The user withdraws it.
+    yield* appendEvent(page, { kind: "undo", author: "user", undoes: push.id });
+    assert.deepStrictEqual(yield* reading, [null, []]);
+  }
+
   // 2. Coordinator background subagents keep the session working, then shell/idle/prompt.
   const p2 = yield* initPage(path.join(dir, "coord"));
   const sid2 = "s-coord";

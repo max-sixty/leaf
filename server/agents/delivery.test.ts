@@ -62,6 +62,24 @@ describe("agents/delivery", () => {
     assert.strictEqual(pres.ack, "required");
     assert.strictEqual(pres.cut_short, CUT_SHORT);
 
+    // Pages share each clause's text, and a page delivered alone brings only its own.
+    const first = {
+      page: "/tmp/a",
+      events: [{ id: "e1", handling: ["Reply.", "A."] }],
+    };
+    const second = {
+      page: "/tmp/b",
+      events: [{ id: "e2", handling: ["B.", "Reply."] }, { id: "e3" }],
+    };
+    const both = presented({ id: "0123456789abcdef", batches: [first, second] });
+    assert.deepStrictEqual(both.handling, { h1: "Reply.", h2: "A.", h3: "B." });
+    assert.deepStrictEqual(both.batches, [
+      { page: "/tmp/a", events: [{ id: "e1", handling: ["h1", "h2"] }] },
+      { page: "/tmp/b", events: [{ id: "e2", handling: ["h3", "h1"] }, { id: "e3" }] },
+    ]);
+    const alone = presented({ id: "0123456789abcdef", batches: [second] });
+    assert.deepStrictEqual(alone.handling, { h1: "B.", h2: "Reply." });
+
     const events: ReadonlyArray<EventRecord> = [
       {
         seq: 1,
@@ -192,10 +210,7 @@ describe("agents/delivery", () => {
 
           // Write inline delivery into a Claude Code JSONL transcript & confirmEntered!
           const transcriptPath = pathService.join(dir, "transcript.jsonl");
-          const contextText = inlineContext({
-            id: payload.id,
-            batches: payload.batches.map((b) => ({ ...b })),
-          });
+          const contextText = inlineContext(payload);
           // A hole stands for a session longer than one string can hold.
           yield* fs.writeFileString(transcriptPath, "{}\n");
           yield* fs.truncate(transcriptPath, 2 ** 31);
@@ -362,8 +377,9 @@ describe("agents/delivery", () => {
 
           // Registry $events.handling and $events.answering clauses include thread anchor/actions.
           const batch0 = firstBatch.batches[0]!;
-          assert.isDefined(batch0.handling);
-          const handlingTexts = Object.values(batch0.handling ?? {});
+          const handlingTexts = batch0.events.flatMap(
+            (ev) => (ev["handling"] ?? []) as ReadonlyArray<string>,
+          );
           assert.isTrue(
             handlingTexts.some((t) =>
               t.includes("The user already sees the action applied."),

@@ -183,13 +183,8 @@ export const TraceComparison = Html.component({
       }),
     MeasuredHeader: ($, { height }) => $.evolve({ headHeight: height }),
   },
-  view: (h, { selected: chosen, paired, headHeight }) => {
-    const { activeView } = h.props;
+  view: (h, { selected, paired, headHeight }) => {
     const views = recordingViews(h.props.children);
-    // Leaf's view store decides where it names a recording, so a switch draws inside the
-    // hold `viewsOf(host).show` keeps on the page's place.
-    const selected =
-      (activeView && views.find(({ ids }) => ids.includes(activeView))?.id) || chosen;
     return renderHost(h, (root) =>
       root
         .ref(ComparisonRoot)

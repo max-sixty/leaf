@@ -84,6 +84,8 @@ export const KeyRow = Schema.Struct({
       // It acts from where the reader stands, so the menu hands them back to it before
       // the press.
       retains: Schema.optional(Schema.Boolean),
+      // It changes a setting its words show, so the menu stays open over it.
+      stays: Schema.optional(Schema.Boolean),
     }),
   ),
   // A door: the command whose press opens the scope where `binding` runs this one, as `g`
@@ -321,6 +323,7 @@ export const KeyReading = Schema.Struct({
       at: KeyAddress,
       words: Schema.String,
       retains: Schema.Boolean,
+      stays: Schema.Boolean,
       runs: Schema.Boolean,
     }),
   ),
@@ -454,6 +457,7 @@ const touchRows = (steps: readonly Step[]) => {
               at: addressOf({ from, row }),
               words: row.touch.words,
               retains: row.touch.retains ?? false,
+              stays: row.touch.stays ?? false,
               runs: row.does === "runs",
             },
           ];

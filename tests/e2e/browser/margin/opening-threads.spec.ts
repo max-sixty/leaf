@@ -135,6 +135,11 @@ const MOVED_TO_CLOSED_TAB = MOVED_PASSAGE_PAGE.replace(MOVED_WORDS, "").replace(
   '<p id="other-words">Other words.</p>',
   `<p>Other words.</p>${MOVED_WORDS}`,
 );
+// Words with nothing to open, which a revision can't show again in place.
+const MOVED_OUT_OF_SIGHT = MOVED_PASSAGE_PAGE.replace(
+  MOVED_WORDS,
+  `<div style="display: none">${MOVED_WORDS}</div>`,
+);
 
 const REWORDED_PAGE = leafPage(
   "words a revision rewords",
@@ -802,7 +807,10 @@ test("a card open across a revision opens where its passage stands", async ({
         expect(
           (await page.evaluate(() => performance.timeOrigin)) !== firstDocument,
         ).toBe(installation === "fresh");
-        if (passage === "drawn") {
+        // A revision installed in place opens the tab its card's passage moved into; one
+        // that reloads the page leaves the tab closed and the thread to the panel.
+        if (passage === "drawn" || installation === "in-place") {
+          await expect(page.locator("#moved-words")).toBeVisible();
           await expect(card).toBeVisible();
           await expect(page.locator(".lf-margin-preview-close")).toBeFocused();
           await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
@@ -835,7 +843,7 @@ test(
     const link = card.locator(".lf-msg .lf-msg-link").first();
     await link.focus();
     await expect(link).toBeFocused();
-    await served.publish(2, MOVED_TO_CLOSED_TAB, "Revise it");
+    await served.publish(2, MOVED_OUT_OF_SIGHT, "Revise it");
     await waitForRevision(page, 2);
     await expect(card).toBeHidden();
     await expect(

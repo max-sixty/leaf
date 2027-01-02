@@ -34,6 +34,7 @@ import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { holdsRange, pageRange } from "../../dom/native-selection.js";
 import { linesFrom } from "../../readings/segment-text.js";
+import { holdingElement } from "../../shared/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
@@ -120,11 +121,12 @@ export function quoteSelected(box: Element | null) {
   const selection = getSelection();
   if (!holdsRange(selection)) return "";
   const range = pageRange(selection);
-  const thread = threadIn(range.startContainer) ?? threadIn(range.endContainer);
-  if (range.collapsed || !box || !thread || threadReplyInput(thread) !== box) return "";
-  const covered = [...wholeThread(thread).querySelectorAll(MESSAGE_BODY)].map((body) =>
-    lineSegmentsIn(range, body),
-  );
+  if (range.collapsed || !box) return "";
+  const within = holdingElement(range.commonAncestorContainer);
+  const body = within?.closest(MESSAGE_BODY);
+  const covered = [...(body ? [body] : (within?.querySelectorAll(MESSAGE_BODY) ?? []))]
+    .filter((message) => threadReplyInput(threadIn(message)) === box)
+    .map((message) => lineSegmentsIn(range, message));
   let words = covered
     .map((segments) => linesFrom(segments).replace(/^\s*\n|\s+$/g, ""))
     .filter(Boolean)

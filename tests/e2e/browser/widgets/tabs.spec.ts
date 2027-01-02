@@ -397,45 +397,47 @@ for (const [head, list, width] of [
   });
 }
 
-test("a press on a side list pushed up by its set's end opens the panel at its start", async ({
-  page,
-  serve,
-}) => {
-  const filler = rep(60, (n) => `<p>Filler paragraph ${n}.</p>`);
-  const tabs = rep(
-    12,
-    (n) =>
-      `<lf-tab id="t${n}" label="Tab ${n}"><p id="start${n}">Start ${n}.</p>${filler}</lf-tab>`,
-  );
-  const served = await serve(
-    leafPage(
-      "A pushed list",
-      `<h1>A pushed list</h1><section><lf-tabs id="views" list="side">${tabs}</lf-tabs></section>${filler}`,
-    ),
-  );
-  await openPage(page, served.url);
-  await resized(page, 1280, 720);
-  const views = page.locator("#views");
-  const strip = views.locator(":scope > .lf-tabstrip");
-  await page.evaluate(() => {
-    const set = document.getElementById("views")!;
-    const list = set.querySelector(":scope > .lf-tabstrip")!;
-    const { bottom } = set.getBoundingClientRect();
-    scrollBy({
-      top: bottom - list.getBoundingClientRect().height / 2,
-      behavior: "instant",
+for (const length of ["long", "short"] as const) {
+  test(`a press on a side list pushed up by its set's end opens a ${length} panel at its start`, async ({
+    page,
+    serve,
+  }) => {
+    const filler = rep(60, (n) => `<p>Filler paragraph ${n}.</p>`);
+    const tabs = rep(
+      12,
+      (n) =>
+        `<lf-tab id="t${n}" label="Tab ${n}"><p id="start${n}">Start ${n}.</p>${n === 10 && length === "short" ? "" : filler}</lf-tab>`,
+    );
+    const served = await serve(
+      leafPage(
+        "A pushed list",
+        `<h1>A pushed list</h1><section><lf-tabs id="views" list="side">${tabs}</lf-tabs></section>${filler}`,
+      ),
+    );
+    await openPage(page, served.url);
+    await resized(page, 1280, 720);
+    const views = page.locator("#views");
+    const strip = views.locator(":scope > .lf-tabstrip");
+    await page.evaluate(() => {
+      const set = document.getElementById("views")!;
+      const list = set.querySelector(":scope > .lf-tabstrip")!;
+      const { bottom } = set.getBoundingClientRect();
+      scrollBy({
+        top: bottom - list.getBoundingClientRect().height / 2,
+        behavior: "instant",
+      });
     });
+    await scrollSettled(page);
+    expect((await boxOf(strip)).y).toBeLessThan(-100);
+    await clickCenter(page, views.getByRole("tab", { name: "Tab 10", exact: true }));
+    const start = page.locator("#start10");
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await scrollSettled(page);
+    expect((await boxOf(start)).y).toBeGreaterThanOrEqual((await boxOf(strip)).y);
+    // With the set's end gone below, the list comes back to where it sticks.
+    await consumeBrowserErrors(page, { code: "gesture-scrolled", input: "click" });
   });
-  await scrollSettled(page);
-  expect((await boxOf(strip)).y).toBeLessThan(-100);
-  await clickCenter(page, views.getByRole("tab", { name: "Tab 10", exact: true }));
-  const start = page.locator("#start10");
-  await expect(start).toBeInViewport({ ratio: 1 });
-  await scrollSettled(page);
-  expect((await boxOf(start)).y).toBeGreaterThanOrEqual((await boxOf(strip)).y);
-  // With the set's end gone below, the list comes back to where it sticks.
-  await consumeBrowserErrors(page, { code: "gesture-scrolled", input: "click" });
-});
+}
 
 test("embedded tab selection preserves the document reading position", async ({
   page,

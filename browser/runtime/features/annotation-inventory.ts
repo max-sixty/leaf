@@ -585,7 +585,7 @@ export function createAnnotationInventory({
   // maintainer's choice), and neither is the widget that asks.
   function standsOnOwn(get: AtomRead, place: Element, target: Element) {
     const aim = focusTargetAt(place);
-    if (aim?.anchor.part) return aim.element === place || !under(place, aim.element);
+    if (aim?.anchor.part) return aim.element === place || !isWithin(place, aim.element);
     if (place === target || aim?.element !== place) return false;
     if (aim.anchor.item || place instanceof SVGElement) return true;
     const question = questionAt(get, place);

@@ -152,14 +152,14 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   }
 }
 /* A widget or element failure shown in place, in the document or a `shadow` widget's
- * stage (`runtime/lib/failure.ts`). Leaf's boxes wear `lf-callout` with
- * `data-lf-tone="danger"` for the callout wash (`idioms.css`), keep only the tag/status
- * head in `--lf-danger-ink`, and set the reason and preserved drafts in body ink. */
+ * stage (`runtime/lib/failure.ts`). The user reads Leaf's sentence and their
+ * preserved drafts in body ink; the error is for whoever mends it, so it is small and
+ * muted. A package's own box can ask for the danger tone. */
 .lf-error {
   margin: 0;
   max-inline-size: none;
-  border: 1px solid color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
-  color: var(--lf-danger-ink);
+  border: 1px solid var(--lf-rule);
+  color: var(--lf-ink);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3) 14px;
   font: var(--lf-font-ui);
@@ -168,22 +168,20 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   overflow-wrap: anywhere;
   --lf-block-frame: 1;
 }
+.lf-error[data-lf-tone="danger"] {
+  border-color: color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
+  color: var(--lf-danger-ink);
+}
 .lf-error:not(:first-child) {
   margin-block-start: var(--lf-sp-3);
 }
 .lf-error-head {
-  font: var(--lf-font-error);
-}
-.lf-error-tag {
-  font: var(--lf-font-small);
-  font-family: var(--lf-mono);
-  background: color-mix(in srgb, var(--lf-danger) 12%, transparent);
-  border-radius: var(--lf-r-s);
-  padding: 1px 5px;
+  display: block;
 }
 .lf-error-reason {
   margin: var(--lf-sp-1) 0 0;
-  color: var(--lf-ink);
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
 }
 .lf-error > .lf-error-source {
   margin: var(--lf-sp-2) 0 0;
@@ -191,7 +189,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r-s);
   background: var(--lf-card);
-  color: var(--lf-ink);
+  color: var(--lf-muted);
   font: var(--lf-font-small);
   font-family: var(--lf-mono);
   white-space: pre-wrap;

@@ -83,12 +83,13 @@ sequenceDiagram
         <section id="sessions">
           <h2>Private sessions</h2>
           <p id="sessions-activation" class="gist">
-            The first mutation on a page routes it to the visitor’s private session
-            Durable Object and starts their Leaf container. While the container sleeps,
-            the Durable Object serves the saved private document, revisions, and state
-            directly without waking the container. A container sleeps once its visitor
-            has done nothing for ten minutes and its agent isn’t working, even with the
-            page open in front of them.
+            Putting the cursor in a text box starts the visitor’s Leaf container, and
+            the first mutation on a page routes it to their private session Durable
+            Object. While the container sleeps, the Durable Object serves the saved
+            private document, revisions, and state directly without waking the
+            container. A container sleeps once its visitor has done nothing for ten
+            minutes and its agent isn’t working, even with the page open in front of
+            them.
           </p>
           <p id="sessions-scope">
             Each private session belongs to one browser identity, page protocol, and
@@ -372,10 +373,16 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Accepted events are counted in Analytics Engine, which keeps them for
-              three months, without content, widget ids, IP addresses, or cookies.
-              Worker and container execution timings are logged to Workers Logs for at
-              most seven days (details in the Worker README).
+              Analytics Engine keeps a row, for three months, each time a visitor
+              changes a page, as by a comment or a choice, and, once they have, each
+              time a reply or a new version is shown to them or the page reports an
+              error. It holds the page, the kind and the visitor’s 12-digit session
+              reference, without content, widget ids, IP addresses, or cookies. Workers
+              Logs hold, for at most seven days, each request’s headers, how long the
+              Worker and container took, and what the visitor’s tab observed: clicks,
+              scrolling, when something was selected and when keys were pressed, without
+              the words selected or typed. An error’s details can quote something the
+              visitor entered (details in the Worker README).
             </p>
           </details>
         </section>

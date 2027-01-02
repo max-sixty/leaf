@@ -19,7 +19,8 @@
    the press: a mark's move uses `--lf-motion-disclosure` over a short way, and this
    is a taller distance traveled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
-   over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
+   over it, and a picture's zoom (runtime/records/media.js) takes the same time, as does
+   the mark of a set on its way to the choice pressed (runtime/dom/chosen-mark.js). */
 @property --lf-motion-fold {
   syntax: "<time>";
   inherits: true;
@@ -161,6 +162,9 @@
      a band that folds its group is a press with no room for a reach, and a list's bands
      share one height. */
   --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-target-min));
+  /* The room at a row's sides and between its mark and its name (controls.css, `.lf-row`).
+     What lines up with a row's words or marks, such as a band's name, is placed by it. */
+  --lf-row-pad: 8px;
   /* Stacking: one ascending ladder for everything the runtime lifts over the page.
      A number local to a component's own stacking context stays where it is written.
      A popover or modal dialog takes no rung: the top layer paints over every z-index,
@@ -455,9 +459,11 @@
      in pixels, which an inline SVG reads as its own units, because the shapes around the
      words are numbers in those units. In rem, or at a rung a density restates, a
      reader's larger default size or a working page would change the words and leave the
-     boxes that hold them as drawn. The viewBox scales words and shapes together. */
-  --lf-drawing-size: 11.5px;
-  --lf-drawing-small-size: 10px;
+     boxes that hold them as drawn. The viewBox scales words and shapes together. A
+     drawing as wide as the page shows at about its own size, so these are sizes to read
+     at, the first a diagram's own (`lf-diagram`). */
+  --lf-drawing-size: 14px;
+  --lf-drawing-small-size: 12px;
   /* Inline code, a quote, a code block's inset, a list's inset, a table cell's inset and
      a link, as the element rules below draw them. They are tokens because the anchored comment box draws a draft
      in the same faces (runtime/annotations/composing/text-field.js), inside a shadow root those

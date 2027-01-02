@@ -294,12 +294,12 @@ if (args[0] === "page" && args[1] === "init") {
   process.stdout.write(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
 } else if (args[0] === "page" && args[1] === "state") {
   const { pages } = JSON.parse(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
-  const { local_url, harness = null, session_alive = false } = pages[0];
+  const { local_url, harness = null, session_cwd = null, session_alive = false } = pages[0];
   const made = calls().some(([group, verb]) => group === "task" && verb === "create");
   const said = { id: "c1", subject: { kind: "thread", id: "c1" } };
   const task = { id: "task1", subject: { kind: "page" } };
   const work_lists = { tasks: made ? [said, task] : [] };
-  console.log(JSON.stringify({ server: { local_url }, harness, session_alive, work_lists }));
+  console.log(JSON.stringify({ server: { local_url }, harness, session_cwd, session_alive, work_lists }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));
 } else if (args[0] === "thread" && args[1] === "create") {

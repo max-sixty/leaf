@@ -626,7 +626,7 @@ describe("records/activation", () => {
             fs.writeFileString(pathService.join(pageDir, "data", "feed.json"), "{"),
           bound: (pageDir: string) =>
             FILE_BINDINGS_RECORD.write(pathService.join(pageDir, FILE_BINDINGS_FILE), {
-              bindings: { feed: "feed.log" },
+              bindings: { feed: { path: "feed.log", text: true } },
             }),
         };
         for (const [arrival, arrive] of Object.entries(arrivals)) {

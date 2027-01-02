@@ -28,7 +28,7 @@ import {
 } from "/runtime/check-api.js";
 import { hasArea } from "/runtime/lib/rect.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
-import { at as element, place, type Place } from "./locate.js";
+import { at as element, AUTHORED_PANE, place, type Place } from "./locate.js";
 import { drawnPage, memo, openRoots } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
@@ -357,8 +357,6 @@ function arrangedBoxes(open: string[]) {
     ];
   });
 }
-
-const AUTHORED_PANE = '[data-lf-reading-role="pane"]:not([data-lf-generated])';
 
 // Each region of a screen that runs past its room. A full-height workspace is a screen
 // rather than a page to scroll (page-layout.md, A workspace), so each region of it the

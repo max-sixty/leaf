@@ -7,7 +7,9 @@ import { opensElsewhere } from "../base/links.js";
 import { offerContentElement } from "../base/element-markers.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
+import { PAGE_ROOT, pageUrl } from "../state/context.js";
 import { reviseSource } from "./source-revision.js";
+import { BOUND_FILE_RE } from "../shared/bound-file.js";
 import { markdownBodyFragment, type MarkdownLinks } from "../shared/markdown.js";
 import type { SourceNode } from "../state/page-source.js";
 
@@ -21,9 +23,11 @@ export const pageLinks = {
   link: (href: string) =>
     isCanonicalMediaUrl(href)
       ? { href: scopedMediaUrl(href) }
-      : opensElsewhere(href)
-        ? { target: "_blank" }
-        : undefined,
+      : BOUND_FILE_RE.test(href) && PAGE_ROOT !== null
+        ? { href: new URL(pageUrl(href.slice(1))).pathname }
+        : opensElsewhere(href)
+          ? { target: "_blank" }
+          : undefined,
   picture: (image: HTMLImageElement) => {
     const href = image.getAttribute("src");
     if (href === null || !isCanonicalMediaUrl(href)) return image;

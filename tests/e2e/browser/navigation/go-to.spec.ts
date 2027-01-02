@@ -52,6 +52,8 @@ import {
   CONTROL_LABEL_PAGE,
   expectWalkPosition,
   goToAddress,
+  heardList,
+  heardRoutes,
   ROUTE_CHIPS,
   withDeckKeys,
 } from "./helpers.ts";
@@ -119,34 +121,6 @@ const chipFor = (page: Page, target: string) =>
 async function armGoTo(page: Page): Promise<void> {
   await page.keyboard.press("g");
   await expect(page.locator(CHIPS).first()).toBeVisible();
-}
-
-/** Walk the armed map aloud, each hint once, returning `[routeLabel, code]` pairs in order
- *  without collapsing repeated announcements. */
-async function heardList(page: Page): Promise<readonly (readonly [string, string])[]> {
-  await rendered(page);
-  const live = page.locator(".lf-live");
-  await expect(live).toHaveText(/^Go to — \d+ visible target/);
-  const count = await page.locator(CHIPS).count();
-  const heard: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    await page.keyboard.press("Tab");
-    await expect(live).toHaveText(/^Hint \S+: /);
-    if (heard.length > 0) {
-      await expect(live).not.toHaveText(heard.at(-1)!);
-    }
-    heard.push((await live.textContent()) ?? "");
-  }
-  return heard.map((one) => {
-    const match = /^Hint (\S+): (.+?)\.? Enter.*$/.exec(one);
-    expect(match, `unexpected live text: ${one}`).not.toBeNull();
-    return [match![2]!, match![1]!] as const;
-  });
-}
-
-/** Walk the armed map aloud, each hint once, returning `{ routeLabel: code }`. */
-async function heardRoutes(page: Page): Promise<Record<string, string>> {
-  return Object.fromEntries(await heardList(page));
 }
 
 test("external link marks survive text redraw, unrelated revisions, and detached shadow-stage arrival", async ({

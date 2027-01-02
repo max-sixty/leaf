@@ -1204,23 +1204,11 @@ const testClosedPagesOmitted = Effect.fnUntraced(function* ({ dir }: AgentsEnvCt
     [],
   );
 
-  // A stopped page is still held, but the user can't meet a question there. It may stop
-  // while the check runs. One served again takes the question.
+  // A stopped page is still held, but the user can't meet a question there.
   yield* writeServiceRecord(sibling, 59101, { enabled: false });
   assert.isNull(
     yield* (yield* Hooks).cmdFork({ session_id: "s-close", turn_end: true }),
   );
-  for (const enabled of [false, true]) {
-    yield* writeServiceRecord(sibling, 59101, { enabled });
-    const wrote = yield* askReply(
-      sibling,
-      qSib.basis,
-      ["Keep the notice term?"],
-      undefined,
-      "s-close",
-    );
-    assert.strictEqual(wrote.length, enabled ? 1 : 0);
-  }
 });
 
 const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({

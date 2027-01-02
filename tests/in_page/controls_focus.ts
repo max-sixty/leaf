@@ -17,9 +17,9 @@ export function holdIn(scope: Element): void {
 }
 
 /** Whether the hold `holdIn` took handed the user back to their place. */
-export async function handHeldBack(): Promise<boolean> {
+export function handHeldBack(): boolean {
   if (!restore) throw new Error("no hold to hand back");
-  return await restore();
+  return restore();
 }
 
 /** Whether a hold taken in `scope` once it has left the document holds anything. */

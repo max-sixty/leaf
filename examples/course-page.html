@@ -425,9 +425,9 @@
         }
       }
 
-      /* On a phone the page is already drawn at a phone's width, so there is no window to
-         choose. */
-      @media (width < 40rem) {
+      /* Beside the settings, a narrow window draws the page at a phone's width, so there
+         is no window to choose. */
+      @container (width < 57rem) {
         #look form:has(#look-window) {
           display: none;
         }

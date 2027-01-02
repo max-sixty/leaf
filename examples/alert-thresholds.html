@@ -109,10 +109,14 @@
         background: var(--lf-card);
       }
 
-      /* Threshold and Route stand side by side, as tall as the evidence beside them. */
+      /* Threshold and Route stand side by side where both fit. */
       .alert-settings {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(
+          auto-fit,
+          minmax(max(8.5rem, 50% - var(--lf-sp-3)), 1fr)
+        );
+        align-content: start;
         align-items: start;
         gap: var(--lf-sp-3);
       }
@@ -222,6 +226,10 @@
       .alert-note,
       .alert-owner {
         margin: var(--lf-sp-2) 0 0;
+      }
+
+      .alert-owner {
+        grid-column: 1 / -1;
       }
 
       .alert-replay {

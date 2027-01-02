@@ -60,6 +60,7 @@ type Model = typeof Model.Type;
 const Message = UiSchema.TaggedEnum({
   Answered: { answer: Schema.String },
   Explained: {},
+  LeftField: {},
   Stepped: { by: Schema.Number },
   WentOn: {},
   PressedDone: {},
@@ -186,6 +187,19 @@ const rowKeys: RenderedKeys<Message> = {
   ],
 };
 
+const fieldKeys: RenderedKeys<Message> = {
+  title: "One by one",
+  key: "field",
+  rows: [
+    {
+      id: "table.row",
+      keys: ["Escape"],
+      title: "Back to the row",
+      message: Message.LeftField(),
+    },
+  ],
+};
+
 /** What a row is judged by, apart so that a press draws none of the others again. */
 const Body = Html.component({
   name: "OneByOneBody",
@@ -225,6 +239,7 @@ export const OneByOne = Html.component({
     },
     Explained: ($) =>
       $.run(Focus.make({ ref: Reason, selector: "leaf-text", cause: "move" })),
+    LeftField: ($) => $.run(Focus.make({ ref: Card, cause: "return" })),
     Stepped: ($, { by }) => {
       const { list, index, row } = read($.props, $.model.at);
       const to = list.at((index + by) % list.length);
@@ -300,7 +315,6 @@ export const OneByOne = Html.component({
         .attr("id", cardId(props, each.id))
         .class("lf-one-card")
         .attr("data-lf-view", "")
-        .attr("data-lf-authored", "")
         .attr("hidden", shows ? undefined : "")
         .attr("tabindex", props.readonly ? undefined : "-1")
         // The page is for this, so its keys work as it opens.
@@ -333,7 +347,7 @@ export const OneByOne = Html.component({
             .control(press, id)
             .on("click", Message.Stepped({ by: action === "next" ? 1 : -1 })),
       );
-    const bar = (keys: WidgetKeys, why: WidgetKeys) =>
+    const bar = (keys: WidgetKeys, why: WidgetKeys, field: WidgetKeys) =>
       h.div
         .key("bar")
         .attrs(controlAttributes("div", "lf-one-bar"))
@@ -356,29 +370,31 @@ export const OneByOne = Html.component({
                   .children(keys.badge(h.kbd, id), answer),
             );
           }),
-          h.div
-            .key("field")
-            .ref(Reason)
-            .class("lf-one-field")
-            .children(
-              WidgetField(h, {
-                key: row.id,
-                props: {
-                  widget: props.id ?? "",
-                  verb: "mark",
-                  unit: row.id,
-                  name: "reason",
-                  label: "Why",
-                  hint: "Why, if it needs saying…",
-                  sends: "go on",
-                  refusesMedia: "Images can’t go in a reason",
-                  cornerAtRest: false,
-                  busy: !takes,
-                },
-                onEmit: { RequestedSend: () => Message.WentOn() },
-              }),
-              h.reads.draft ? null : why.badge(h.kbd, "table.why"),
-            ),
+          field.scope(
+            h.div
+              .key("field")
+              .ref(Reason)
+              .class("lf-one-field")
+              .children(
+                WidgetField(h, {
+                  key: row.id,
+                  props: {
+                    widget: props.id ?? "",
+                    verb: "mark",
+                    unit: row.id,
+                    name: "reason",
+                    label: "Why",
+                    hint: "Why, if it needs saying…",
+                    sends: "save",
+                    refusesMedia: "Images can’t go in a reason",
+                    cornerAtRest: false,
+                    busy: !takes,
+                  },
+                  onEmit: { RequestedSend: () => Message.WentOn() },
+                }),
+                h.reads.draft ? null : why.badge(h.kbd, "table.why"),
+              ),
+          ),
           h.div.class("lf-one-place").children(
             list.length > 1 ? step(keys, "previous", "table.back") : null,
             h.span.attr("role", "status").children(row.name),
@@ -420,10 +436,16 @@ export const OneByOne = Html.component({
         .onMount(FollowViews({}))
         .children(
           withKeys(h, keysOf(takes ? answers : [], list.length), (keys) => [
-            withKeys(h, rowKeys, (why) => [
-              ...list.map((each, place) => card(each, place, why)),
-              props.readonly ? null : bar(keys, why),
-            ]),
+            withKeys(h, rowKeys, (why) =>
+              withKeys(h, fieldKeys, (field) => [
+                // Where Leaf looks for the widget's views.
+                h.div
+                  .key("rows")
+                  .attr("data-lf-authored", "")
+                  .children(list.map((each, place) => card(each, place, why))),
+                props.readonly ? null : bar(keys, why, field),
+              ]),
+            ),
           ]),
         ),
     );

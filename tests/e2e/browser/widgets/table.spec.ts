@@ -738,15 +738,19 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
   await press("Tab");
   await press("ControlOrMeta+A");
   await press("Backspace");
+  await press("Escape");
   await press("Enter");
 
-  // Words typed before a break wait for the user to go on.
   await expect(shown).toContainText("Reply three");
   await press("2");
   await press("Tab");
   await page.keyboard.type("curt");
   await storedDrafts(page);
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1)?.detail)
+    .toEqual({ row: "a-three", answer: "Bad" });
   await page.reload();
+  // The tab keeps the row, and the words typed there.
   await expect(shown).toContainText("Reply three");
   await expect(why).toHaveJSProperty("value", "curt");
 
@@ -756,7 +760,7 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
   await press("1");
   await press("Tab");
   await page.keyboard.type("unsure");
-  await page.getByRole("button", { name: "Good" }).click();
+  await page.locator(".lf-one-answer", { hasText: "Good" }).click();
   await expect(marked).toHaveCount(0);
   await sending(page, "Done", () =>
     page.getByRole("button", { name: "Done" }).press("Enter"),
@@ -772,6 +776,9 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
     });
 
   // Paper holds every row with its answer and reason.
+  await why.click();
+  await press("ControlOrMeta+A");
+  await press("Backspace");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".lf-one-said:visible")).toHaveText([
     "Bad: 18 months is made up",

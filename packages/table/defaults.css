@@ -512,8 +512,8 @@ tr[data-lf-table-row="settled"] > :first-child::after {
     display: none;
   }
 }
-lf-table:has(> .lf-one-card ~ .lf-one-card):not(:has(> .lf-one-card[hidden])) {
-  & > .lf-one-card {
+lf-table:has(.lf-one-card ~ .lf-one-card):not(:has(.lf-one-card[hidden])) {
+  & .lf-one-card {
     min-block-size: 0;
     border-block-end: 1px solid var(--lf-rule);
   }

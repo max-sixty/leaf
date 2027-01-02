@@ -555,18 +555,21 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const named = yield* asked({ element: "daily", name: "Cost chart" });
       assert.include(named, "<passage>\nCost chart\n</passage>");
 
-      const circled = yield* asked({ element: "daily" }, {
-        strokes: [
-          [
-            [0, 0],
-            [10, 10],
+      const circled = yield* asked(
+        { element: "daily" },
+        {
+          strokes: [
+            [
+              [0, 0],
+              [10, 10],
+            ],
           ],
-        ],
-        box: [640, 120],
-        viewport: [1200, 900],
-        scheme: "light",
-        excerpt: "nightly",
-      });
+          box: [640, 120],
+          viewport: [1200, 900],
+          scheme: "light",
+          excerpt: "nightly",
+        },
+      );
       assert.include(circled, "<passage>\nnightly\n</passage>");
     }),
   );

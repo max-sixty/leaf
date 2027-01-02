@@ -373,14 +373,15 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Analytics Engine keeps a row for each request it accepts for three months,
-              with its page, its kind and the visitor’s 12-digit session reference, and
-              without content, widget ids, IP addresses, or cookies. Workers Logs hold,
-              for at most seven days, each request’s headers, how long the Worker and
-              container took, and what the visitor’s tab observed: clicks, scrolling,
-              when something was selected and when keys were pressed, without the words
-              selected or typed. An error’s details can quote something the visitor
-              entered (details in the Worker README).
+              Analytics Engine keeps a row for each comment, choice or other change a
+              visitor makes to a page, for three months, with its page, its kind and the
+              visitor’s 12-digit session reference, and without content, widget ids, IP
+              addresses, or cookies. Workers Logs hold, for at most seven days, each
+              request’s headers, how long the Worker and container took, and what the
+              visitor’s tab observed: clicks, scrolling, when something was selected and
+              when keys were pressed, without the words selected or typed. An error’s
+              details can quote something the visitor entered (details in the Worker
+              README).
             </p>
           </details>
         </section>

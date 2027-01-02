@@ -228,6 +228,15 @@ input mid-turn or by waking an idle session, so hold the turn with `leaf wait` o
 server run` only if Leaf says to. Once the user is done with it, run
 `leaf page close <page>` (`references/page-checkpoints.md`, "Ending").
 
+## While planning
+
+In Claude Code's plan mode you may make and serve a page, since it changes nothing in
+the project: run `leaf page init` in the default pages directory, write its `index.html`
+with Write or Edit, then `leaf server start`. Put the plan there with the choices it
+leaves to the user, end your turn while they answer, and revise it as they do. Once no
+choice is open, write the settled plan to the plan file and ask to leave plan mode, which
+the user approves in the terminal as usual.
+
 ## Respond to input
 
 An update arrives as a delivery. Each event's `handling` says how to answer it, with the

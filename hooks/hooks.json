@@ -36,6 +36,16 @@
     ],
     "PermissionRequest": [
       {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && command -v bun >/dev/null || exit 0; exec bun hooks/scripts/plan-write.ts",
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "ExitPlanMode",
         "hooks": [
           {

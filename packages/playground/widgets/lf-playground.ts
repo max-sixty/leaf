@@ -1559,8 +1559,8 @@ const sentIn = (state: Props["state"]): Values | null => {
  *  out, its name, and whether the settings stand there. */
 const keptIn = (state: Props["state"], fields: readonly Field[]) =>
   Object.entries(state?.keep?.units ?? {}).flatMap(([query, { detail }]) => {
-    const stands = holds(valuesOf(fields), settingsOf(query, fields));
-    return detail.name ? [{ ...detail, name: detail.name, query, stands }] : [];
+    const current = holds(valuesOf(fields), settingsOf(query, fields));
+    return detail.name ? [{ ...detail, name: detail.name, query, current }] : [];
   });
 
 // ---------- messages & model ----------
@@ -2091,7 +2091,7 @@ export const Playground = Html.component({
     PressedKeep: ($) => {
       const { props, model } = $;
       if (!props.state?.keep?.available) return $;
-      const stands = keptIn(props.state, model.fields).find((each) => each.stands);
+      const old = keptIn(props.state, model.fields).find((each) => each.current);
       const fields = model.fields.filter(({ sent }) => sent || settled(props));
       const scripted = scriptedIn(model.mine);
       const said = fields
@@ -2099,13 +2099,13 @@ export const Playground = Html.component({
           ({ name, value, start }) => !same(value, start) && !scripted.includes(name),
         )
         .map(({ name, value }) => calledIn(partsOf(props).picks, name, value));
-      const name = stands?.name ?? (said.join(" · ") || "As first shown");
-      const settings = stands?.query ?? queryOf(valuesOf(fields));
+      const name = old?.name ?? (said.join(" · ") || "As first shown");
+      const settings = old?.query ?? queryOf(valuesOf(fields));
       return $.run(
         RecordAction.make({
           verb: "keep",
-          detail: { settings, scripted, name: stands ? null : name },
-          summary: `${stands ? "Stopped keeping" : "Kept"} “${name}”`,
+          detail: { settings, scripted, name: old ? null : name },
+          summary: `${old ? "Stopped keeping" : "Kept"} “${name}”`,
         }),
       );
     },
@@ -2384,15 +2384,20 @@ export const Playground = Html.component({
     };
 
     const kept = interactive ? keptIn(props.state, model.fields) : [];
-    // A toggle: pressed while the settings stand at a kept preset, and a press then takes
-    // that one away, so no kept preset carries a control of its own.
-    const asKeep = (button: PressButton<Msg>) =>
-      button
-        .attrs({ type: "button", commandfor: props.id, command: "--keep" })
-        .attr("aria-pressed", kept.some(({ stands }) => stands) ? "true" : "false");
+    // On a kept preset the button takes it away, so none carries a control of its own.
+    const isKept = kept.some((each) => each.current);
     const drawShelf = () => [
       laidOut &&
-        actionPress(h, "symbol", "", "Keep these settings", { action: "keep" }, asKeep),
+        model.fields.some(({ sent }) => sent) &&
+        actionPress(
+          h,
+          "symbol",
+          "",
+          isKept ? "Stop keeping these settings" : "Keep these settings",
+          { action: "keep" },
+          (press) =>
+            press.attrs({ type: "button", commandfor: props.id, command: "--keep" }),
+        ),
       kept.length > 0 &&
         h.div
           .key("kept")
@@ -2548,7 +2553,7 @@ export const Playground = Html.component({
       if (said.includes(node))
         return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (isPreset(node, props.id, "--keep") && interactive)
-        return asKeep(asButton(renderSource(h, node)));
+        return renderSource(h, node, { attrs: { "aria-pressed": String(isKept) } });
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];

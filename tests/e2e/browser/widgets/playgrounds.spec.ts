@@ -2286,6 +2286,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   const served = await openLive(serve, page, html("Cards"));
   const pg = page.locator("#card");
   const keep = btn(pg, "Keep these settings");
+  const stop = btn(pg, "Stop keeping these settings");
   const kept = pg.getByRole("group", { name: "Kept settings" }).getByRole("button");
   const held = () =>
     pg
@@ -2306,14 +2307,14 @@ test("settings the user keeps come back whole, over a reload and a new version",
   for (let size = 20; size < 26; size++) await page.keyboard.press("ArrowRight");
   await sending(page, "the first kept", () => keep.click());
   await expect(kept).toHaveText(["Framed · size 26"]);
-  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await expect(stop).toBeVisible();
   const first = "style=framed&size=26&photo=on&area=676";
   expect(await held()).toBe(first);
 
   await pick("Plain");
   await pick("Loud");
   await pg.getByRole("checkbox").click();
-  await expect(keep).toHaveAttribute("aria-pressed", "false");
+  await expect(stop).toHaveCount(0);
   await sending(page, "the second kept", () => keep.click());
   await expect(kept).toHaveText(["Framed · size 26", "Loud · no photo"]);
   const second = "style=plain&mood=loud&size=12&area=144";
@@ -2340,7 +2341,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   expect(await held()).toBe(second);
 
   // Pressed on a kept one, the button takes it away, which Undo takes back.
-  await sending(page, "one taken away", () => keep.click());
+  await sending(page, "one taken away", () => stop.click());
   await expect(kept).toHaveText(["Framed · size 26"]);
   expect(await held()).toBe(second);
   await undo(page);
@@ -2381,6 +2382,7 @@ test("an author's own button keeps the settings, and holds what it keeps beside 
   await page.getByRole("radio", { name: "Blue" }).click();
   await sending(page, "the ink", () => btn(page, "Keep", true).click());
   await expect(btn(page.locator("#own p"), "Blue", true)).toBeVisible();
+  await expect(btn(page, "Keep", true)).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#bare").getByRole("button")).toHaveCount(1);
 });
 

@@ -252,6 +252,7 @@ lf-playground fieldset:has(> label > [type="radio"]:user-invalid)::before {
 /* The presets the user keeps, each named by its settings, which can be many. */
 .lf-playground-kept {
   display: flex;
+  flex: 1 0 100%;
   flex-wrap: wrap;
   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
 

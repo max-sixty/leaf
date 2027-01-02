@@ -4,7 +4,7 @@
    (records/thread/reply-landing.js, `readingIn`), and the working place the menu holds
    for a press (records/history.js, `readPlace`, `returnPlace`). */
 
-import { Schema } from "/vendor/effect-ui.js";
+import { Schema } from "/vendor/effect.js";
 
 const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
 

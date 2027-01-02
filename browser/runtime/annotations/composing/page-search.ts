@@ -37,7 +37,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameSegments } from "../../readings/resolved-target.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
@@ -47,6 +47,7 @@ import { sameFields } from "../../base/snapshot.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { closeNativeLayer, landAtReading } from "../../readings/focus-return.js";
 import type { NavigationStep } from "../../dom/arrival-plan.js";
+import { nearObserver } from "../../dom/geometry.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import {
@@ -76,6 +77,7 @@ import { type ClipCache, inFront, shownRect } from "../../dom/geometry.js";
 import { hasArea } from "../../lib/rect.js";
 import { holds, intersect } from "../../shared/rect.js";
 import {
+  drawn,
   holdingElement,
   isNativeLayer,
   renderedParent,
@@ -231,6 +233,19 @@ const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words
 
 // ---------- what follows the search ----------
 
+// WebKit walks a highlight's ranges for each one added, so a letter found 90,000 times held
+// the page for ten seconds. It takes them all at once, where Chromium, which adds quickly,
+// refuses a call of so many arguments.
+function highlightOf(ranges: readonly AbstractRange[]) {
+  try {
+    return new Highlight(...ranges);
+  } catch {
+    const all = new Highlight();
+    for (const range of ranges) all.add(range);
+    return all;
+  }
+}
+
 type Marks = Pick<Search, "found" | "active">;
 /** Marks an open search's matches, for as long as the document's root stands. */
 export const searchMarksLayer = Layer.effectDiscard(
@@ -238,30 +253,71 @@ export const searchMarksLayer = Layer.effectDiscard(
     const registry = yield* AtomRegistry.AtomRegistry;
     const holders = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.searchWords);
     let painted: Marks = NONE;
+    let all = new Highlight();
+    const holding = new Map<Element, string>();
+    // The matches in words the browser doesn't draw, each marked once a box holding it
+    // that isn't drawn either nears the window (browser/browser-support.md, "A highlight
+    // over words WebKit doesn't draw"). Two boxes are watched for each: the outermost,
+    // and the one holding the words, since an element that is `display: contents` never
+    // has a box.
+    const undrawn = new Map<Element, StaticRange[]>();
+    const near = nearObserver((entries) => {
+      const due = new Set<StaticRange>();
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        near.unobserve(target);
+        for (const range of undrawn.get(target) ?? []) due.add(range);
+        undrawn.delete(target);
+      }
+      if (!due.size) return;
+      for (const range of due) if (marksNow(range)) all.add(range);
+      holders(new Map(holding));
+    });
+    // Whether the browser draws the words of `range`, which otherwise waits.
+    const marksNow = (range: StaticRange) => {
+      const element = holdingElement(range.startContainer);
+      if (!element) return true;
+      if (!skipped(element)) {
+        holding.set(element, "");
+        return true;
+      }
+      let outermost = element;
+      for (let at = renderedParent(element); at && !drawn(at); at = renderedParent(at))
+        outermost = at;
+      for (const box of new Set([outermost, element])) {
+        if (undrawn.has(box)) undrawn.get(box)!.push(range);
+        else {
+          undrawn.set(box, [range]);
+          near.observe(box);
+        }
+      }
+      return false;
+    };
     const paint = ({ found, active }: Marks) => {
       if (found !== painted.found) {
-        const all = Object.assign(new Highlight(), { priority: 4 });
-        const holding = new Map<Element, string>();
-        // One at a time, since a call takes only so many arguments.
-        for (const match of found)
-          for (const range of matchRanges(match)) {
-            all.add(range);
-            for (const node of [range.startContainer, range.endContainer]) {
-              const element = holdingElement(node);
-              if (element) holding.set(element, "");
-            }
-          }
-        holders(holding);
-        if (all.size) CSS.highlights.set(SEARCH_MATCH, all);
+        near.disconnect();
+        undrawn.clear();
+        holding.clear();
+        const ranges = found.flatMap(matchRanges).filter(marksNow);
+        all = Object.assign(highlightOf(ranges), { priority: 4 });
+        holders(new Map(holding));
+        if (found.length) CSS.highlights.set(SEARCH_MATCH, all);
         else CSS.highlights.delete(SEARCH_MATCH);
       }
       const current = found[active];
-      if (current && current !== painted.found[painted.active])
+      if (current && current !== painted.found[painted.active]) {
+        const ranges = matchRanges(current);
+        // The step draws these words, so they don't wait to come near.
+        const unheld = ranges
+          .map(({ startContainer }) => holdingElement(startContainer))
+          .filter((element) => element && !holding.has(element));
+        for (const element of unheld) holding.set(element!, "");
+        if (unheld.length) holders(new Map(holding));
         CSS.highlights.set(
           SEARCH_ACTIVE,
-          Object.assign(new Highlight(...matchRanges(current)), { priority: 5 }),
+          Object.assign(new Highlight(...ranges), { priority: 5 }),
         );
-      else if (!current) CSS.highlights.delete(SEARCH_ACTIVE);
+      } else if (!current) CSS.highlights.delete(SEARCH_ACTIVE);
       painted = { found, active };
     };
     yield* registered(() =>

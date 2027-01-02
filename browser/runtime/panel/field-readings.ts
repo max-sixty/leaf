@@ -43,13 +43,13 @@
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
- *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
- *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) while `c`
- *   shows; else Comment… and its key. The user chose Questions alone at rest over
- *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
- *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
- *   thread), else Reply… and its key, after whose turn it is or a notice's words;
+ *   another, since on a walk's only stop its press leaves them where they are), or Next
+ *   thread while its walk would and an open thread holds a reply they haven't read, as
+ *   the icon's dot says (field.ts, `pagePress`); else a quiet `commentPress` hint naming
+ *   the ringed target `c` would open a box on (`Comment on <target>… c` / `Reply… c`,
+ *   `targetCommentHint`) while `c` shows; else Comment… and its key. In a thread, in a
+ *   mode its Close; else the thread's own press (Reopen and R on a resolved thread),
+ *   else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
@@ -75,6 +75,8 @@
  * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
  * Comment and c, since from reading or backing out `q` is the press they most often make
  * next; `c` still enters the field, and Comment and c stand again once nothing waits.
+ * They chose Next thread at rest only while a reply is unread, over one that stood while
+ * any thread was open, though its walk passes the threads they have read too.
  * Rejected: Next question only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.
@@ -106,12 +108,13 @@ import { noticeWords } from "../transport/notifications.js";
  *  its word, the keys that make it now, what it does (`run`), or that it is the open
  *  thread's Reopen, which the panel's view presses itself as its head line's
  *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
- *  and an optional tone. */
+ *  an optional tone, and whether a passing notice offers it (`notice`). */
 export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
   tone?: "user" | "thread";
+  notice?: boolean;
 } & ({ run: () => unknown } | { reopens: true });
 
 type End = "key" | "comment" | "moment" | "none";

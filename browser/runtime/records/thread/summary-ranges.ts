@@ -6,7 +6,7 @@
    widgets in messages, direct arrivals, and focus identities keep their native lifetime.
    Progress stands in no range: the transcript draws it as the working message, at its
    foot. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom } from "../../base/state-atom.js";
 import type { Thread } from "../../../types/domain.js";

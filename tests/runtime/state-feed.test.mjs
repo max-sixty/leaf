@@ -26,7 +26,7 @@ const {
   Layer,
   Queue,
   Stream,
-} = await import("/vendor/effect-ui.js");
+} = await import("/vendor/effect.js");
 const { openLayer } = await import("./open-layer.mjs");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const coreScope = openLayer(coreServicesLayer);

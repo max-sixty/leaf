@@ -5,7 +5,7 @@
    A thread's stop opens the thread where it is read. A draft's opens where the draft is
    written, or its row in Threads where no box stands for it, with the user on that rather
    than in it, so the next `t` walks on and `c` or Enter acts on the draft. */
-import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";
@@ -133,9 +133,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
             : { noun: drafts ? "Draft" : "Thread", qualifier: "" };
         },
         // A thread's target, with the thread's card beside it, is at the thread, not on it.
-        on: (get, at) =>
-          draftStoodAt(get) ??
-          (at?.kind === "current-location" ? stopOf(get, at.thread) : null),
+        on: (get, at) => draftStoodAt(get) ?? stopOf(get, at?.thread),
         near: (at) =>
           at.kind === "enter"
             ? null

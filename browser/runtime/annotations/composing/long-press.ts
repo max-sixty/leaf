@@ -10,7 +10,7 @@
  * The user chose this over opening the comment box straight from the hold, which needs its
  * own way to raise a phone's keyboard, and over a button in the panel that starts Select
  * mode, which also reaches whole paragraphs and options. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { clearSelection } from "../../dom/native-selection.js";

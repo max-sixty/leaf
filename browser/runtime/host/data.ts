@@ -15,7 +15,7 @@
    the producer's `Output(scopedId)` atoms (`state/widget-output.ts`), message-local
    first and page-level second. Readers share each value, frozen, rather than copy it
    for each. */
-import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect.js";
 import { immutable } from "../base/snapshot.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { valueDigest } from "../lib/digest.js";

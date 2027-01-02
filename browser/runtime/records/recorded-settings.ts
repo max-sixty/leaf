@@ -8,7 +8,7 @@
 
    The widget says which controls hold each field and what it starts on (`lfFields`). Of several that share a
    name, as a list of boxes does, the ones whose own value differs are what changed. */
-import { Equal } from "/vendor/effect-ui.js";
+import { Equal } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { labelText } from "../dom/control-labels.js";
 import { memberElement } from "../readings/anchor-resolution.js";

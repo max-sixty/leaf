@@ -872,6 +872,12 @@ test("scrolling the hints measures no target inside a closed disclosure", async 
   await page.waitForFunction(() => scrollY > 0);
   await scrollSettled(page);
   await rendered(page);
+  // The reader's place is read at the summary, whose next sibling the disclosure hides.
+  await page.locator("#evidence").evaluate((el) => {
+    scrollTo(0, scrollY + el.getBoundingClientRect().top);
+  });
+  await scrollSettled(page);
+  await rendered(page);
   const counted = await reads.jsonValue();
   expect(counted.all).toBeGreaterThan(0);
   expect(counted.hidden, counted.stacks.join("\n----\n")).toBe(0);

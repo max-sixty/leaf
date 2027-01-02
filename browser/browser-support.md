@@ -142,6 +142,20 @@ Recheck: in a page with `body { color: red }`, give `[data-m]::highlight(a)` a b
 same words. The gap closes once WebKit paints the words blue.
 `test_marked_words_are_seen_and_told_apart` reads the ink off the drawn page.
 
+### A highlight over words WebKit doesn't draw
+
+Before the next frame, WebKit lays out the page again for each highlight range in words
+it doesn't draw: in a closed `<details>`, a `hidden` box, or an off-screen
+`content-visibility: auto` one. One letter typed in page search matches thousands of
+words of a large diff, whose files off screen aren't drawn, and the page froze for
+minutes. So page search marks such a match only once its words are near the
+window (`browser/runtime/annotations/composing/page-search.ts`, `searchMarksLayer`).
+
+Recheck: put 4,000 short paragraphs, 200 to each closed `<details>`, and highlight one
+range in each of 500 of them. The frame after `CSS.highlights.set` took 6 s on January
+2, 2027 in Playwright's WebKit (build 2413), and 25 ms with the disclosures open or in
+Chromium. The gap closes once the closed ones take no longer.
+
 ### Font style in syntax highlights
 
 `::highlight()` carries only properties that don't change layout (css-highlight-api-1),
@@ -630,8 +644,8 @@ toggling their parent's `display`, with and without
 
 Where laying out the sheet changes what an `@container` rule answers, and the rule gives an
 element another `display` or a `::before` or `::after`, Firefox 162 prints nothing of that
-element. So on its paper the rows of an `lf-table` always stack, whatever the sheet's width
-(`packages/table/defaults.css`). Recheck by printing
+element. So the rows of an `lf-table` stack only on a screen, and print as a table at any
+width (`packages/table/defaults.css`). Recheck by printing
 `div { container-type: inline-size } @container (width > 1px) { p { display: flex } }`
 with a `<p>` in the `<div>`; its words print once the gap closes.
 
@@ -823,6 +837,20 @@ listener calls `setTimeout(() => {}, 250)`, and read the time from `pointerup` t
 The gap closes once that is the same without the timer. For the dropped click, have the
 `:hover` rule of a box holding the `div` show a hidden button, and see whether the first
 tap clicks.
+
+### A caret left behind by a growing box
+
+An iPhone draws the caret in the layer its text field paints in, and draws it again only
+once the caret's place in the window, or its color, has changed. A box held at its end or
+its foot grows the other way as the user types, and carries the drawn caret with it while
+the caret's place in the window stays as it was. So a comment box that widened to the left
+showed the caret before the letters just typed, and the floating panel's box showed it a
+line up after a blank line. What was typed still went in at the right place. Each edit
+therefore changes the caret's color by less than the eye sees
+(`annotations/composing/text-field.ts`, `#redrawCaret`). Seen in iOS 26.1 on a simulated
+iPhone, and in Firefox on an iPhone. Recheck there with `#redrawCaret` taken out, since
+Playwright's WebKit draws its caret another way: press Return twice in the floating
+panel's box. The gap has closed once the caret stands on the last line.
 
 ### Selecting words inside a button by mouse in WebKit
 

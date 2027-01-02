@@ -2,10 +2,10 @@
  * and saved as one HTML file that plays in any browser with nothing else beside it.
  *
  * The player is one module that draws its own controls (`build/entries/rrweb/player.ts`),
- * here in a `Mount` and there in the file, so the file shows what the user saw here. What
- * the recording names by address is put in it before either plays it: its stylesheets and
- * its pictures, which don't open away from this machine. The file's policy refuses every
- * request, so opening it tells nobody, and a picture from another server is missing. */
+ * here in a `Mount` and there in the file (`playback.html`), so the file shows what the
+ * user saw here. What the recording names by address is put in it before either plays it:
+ * its stylesheets and its pictures, which don't open away from this machine. A picture
+ * from another server is missing from the file, whose policy refuses every request. */
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
 import {
   AsyncResult,
@@ -18,7 +18,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { asDataUrl } from "../../host/page-image.js";
 import { copyOf } from "../../host/recorder.js";
 import { buttonAttributes } from "../../lib/controls.js";
@@ -29,6 +29,7 @@ import { recordingAtom, ViewEvents } from "./dialog.js";
 
 // The address is computed, so no export embeds the bundle.
 const PLAYER = runtimeResource("/vendor/rrweb-replay.esm.js");
+const FILE = runtimeResource("/runtime/panel/page-views/playback.html");
 const player = (): Promise<typeof import("/vendor/rrweb-replay.esm.js")> =>
   import(PLAYER);
 
@@ -132,36 +133,26 @@ const playbackAtom = Atom.make((get) => {
 });
 const PlaybackReading = UiAtom.share(playbackAtom, { name: "PagePlayback.reading" });
 
-const POLICY =
-  "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; " +
-  "img-src data:; font-src data:; media-src data:";
-const fileOf = async ({ title: named, events }: Playback) => {
-  const module = await asDataUrl(await (await fetched(PLAYER)).blob());
-  const title = document.createElement("title");
-  title.textContent = `${named}, ${new Date().toLocaleString()}`;
-  // Inside a script element only a `<` can end it.
-  const recording = JSON.stringify(events).replaceAll("<", "\\u003c");
-  const html = `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${POLICY}">
-${title.outerHTML}
-<style>
-:root { color-scheme: light dark; }
-small { color: GrayText; }
-body { box-sizing: border-box; height: 100vh; margin: 0; padding: 16px; }
-</style>
-<main><small>${title.innerHTML}</small></main>
-<script type="application/json" id="recording">${recording}</script>
-<script type="module">
-import { openPlayer } from "${module}";
-const events = JSON.parse(document.getElementById("recording").textContent);
-// Firefox goes on loading a page whose frame is written to before it has loaded.
-addEventListener("load", () => openPlayer(document.querySelector("main"), events));
-</script>
-`;
+const fileOf = async ({ title, events }: Playback) => {
+  const html = await (await fetched(FILE)).text();
+  const file = new DOMParser().parseFromString(html, "text/html");
+  const fill = (id: string, held: unknown) => {
+    // Inside a script element only a `<` can end it.
+    const json = JSON.stringify(held).replaceAll("<", "\\u003c");
+    file.getElementById(id)!.textContent = json;
+  };
+  file.title = `${title}, ${new Date().toLocaleString()}`;
+  file.querySelector("small")!.textContent = file.title;
+  fill("imports", {
+    imports: { player: await asDataUrl(await (await fetched(PLAYER)).blob()) },
+  });
+  fill("recording", events);
   const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
-  return new window.File([html], `leaf-playback-${stamp}.html`, { type: "text/html" });
+  return new window.File(
+    ["<!doctype html>", file.documentElement.outerHTML],
+    `leaf-playback-${stamp}.html`,
+    { type: "text/html" },
+  );
 };
 
 const Message = UiSchema.TaggedEnum({

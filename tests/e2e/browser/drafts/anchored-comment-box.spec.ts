@@ -559,6 +559,9 @@ for (const [label, through] of [
     await compose(page, "#p3");
     await expect(box).toHaveJSProperty("value", "Kept");
     await expect(box).toHaveAttribute("aria-busy", "true");
+    // The editor undoes words together only when they come within half a second of each
+    // other, and a slow machine takes longer to land the picture between them.
+    await page.clock.setFixedTime(Date.now());
     await page.keyboard.insertText(" early");
     await expect(box).toHaveJSProperty("value", "Kept early");
     await uploadRoute.continue();

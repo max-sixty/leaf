@@ -55,13 +55,12 @@
         border-radius: var(--lf-r);
         background: var(--p-surface);
         color: var(--p-ink);
-        box-shadow:
-          0 0 0 1px var(--p-border),
-          var(--lf-raise-1);
+        border: 1px solid var(--p-border);
+        box-shadow: var(--lf-raise-1);
         overflow: hidden;
         transition:
           background var(--lf-motion-disclosure) ease-out,
-          box-shadow var(--lf-motion-disclosure) ease-out,
+          border-color var(--lf-motion-disclosure) ease-out,
           color var(--lf-motion-disclosure) ease-out;
       }
 

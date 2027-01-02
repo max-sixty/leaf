@@ -1,6 +1,8 @@
 Third-party licenses for markdown-file
 
 ===== dompurify 3.5.2 ((MPL-2.0 OR Apache-2.0)) =====
+Source: https://github.com/cure53/DOMPurify
+
 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -579,6 +581,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ===== js-yaml 5.6.1 (MIT) =====
+Source: https://github.com/nodeca/js-yaml
+
 (The MIT License)
 
 Copyright (C) 2011-2015 by Vitaly Puzrin

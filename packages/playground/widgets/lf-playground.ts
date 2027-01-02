@@ -66,7 +66,6 @@ import {
   drawnFrom,
   heldSecret,
   onPress,
-  PresentCopy,
   says as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
@@ -1354,15 +1353,12 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
   visit(children, []);
 
   const forms: SourceElement[] = [];
-  const said: SourceElement[] = [];
   const radios = new Map<string | undefined, SourceElement>();
   const picks = new Map<SourceElement, SourceElement>();
   const settings = new Map<SourceElement, Options>();
   const plain = new Set<SourceElement>();
   for (const { node, around } of all) {
     if (node.tag === "form") forms.push(node);
-    if (node.tag === "output" && node.attrs.name && around.at(-1)?.tag === "footer")
-      said.push(node);
     if (isControl(node) && attrOf(node, "type") === "radio" && node.attrs.name) {
       radios.set(node.attrs.id, node);
       const label = around.find(({ tag }) => tag === "label");
@@ -1390,12 +1386,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
         ? forms.find(({ attrs }) => attrs.id === node.attrs.form)
         : around.find(({ tag }) => tag === "form");
     if (form && sends(node, form)) submits.push({ node, form });
-    if (
-      ["button", "form"].includes(node.tag) ||
-      isControl(node) ||
-      said.includes(node) ||
-      picks.has(node)
-    )
+    if (["button", "form"].includes(node.tag) || isControl(node) || picks.has(node))
       for (const each of [...around, node]) drawn.add(each);
   }
   if (new Set(submits.map(({ form }) => form)).size > 1)
@@ -1410,8 +1401,6 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
     submits: submits.map(({ node }) => node),
     /** The form they send. */
     sent: submits[0]?.form,
-    /** The words sent with the answer that stand among the buttons. */
-    said,
     /** Each radio button's labels, with the button. */
     picks,
     /** Each node the view draws itself, and those that hold one. */
@@ -1768,10 +1757,6 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
 
-// The words the agent gets, as the page's script last wrote them.
-const saidBeside = (button: HTMLButtonElement) =>
-  button.closest("[popover]")!.querySelector("output")!.innerText;
-
 const AWAY = PlaygroundMessage.AimedOption({ option: null });
 
 /** An author's button as drawn, which may still take events. */
@@ -2075,15 +2060,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.readonly;
-    const {
-      submits,
-      sent: sending,
-      said,
-      picks,
-      drawn,
-      settings,
-      plain,
-    } = partsOf(props);
+    const { submits, sent: sending, picks, drawn, settings, plain } = partsOf(props);
     const children = props.children ?? [];
     const controls = Object.hasOwn(props.attrs, "controls");
     const named = controls
@@ -2156,59 +2133,6 @@ export const Playground = Html.component({
         }),
       );
       return tooltip(h, button, { key: node.key, name });
-    };
-    // The words sent with the answer, over the page only as the user asks for them. Here
-    // they would take more room than the settings that write them. One element takes the
-    // place of theirs, so the page's own rules for what stands in the footer hold.
-    const drawSaid = (node: SourceElement) => {
-      const id = h.id("said", node.key);
-      const name = `What ${h.reads.agent} gets`;
-      return h.div
-        .key(node.key)
-        .class("lf-playground-more")
-        .children(
-          actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
-            press.attrs({ popovertarget: id, "aria-expanded": "false" }),
-          ),
-          h.div
-            .key(id)
-            .class("lf-popover lf-playground-said")
-            .attrs({
-              id,
-              popover: "auto",
-              role: "dialog",
-              "aria-label": name,
-              "data-lf-gen": "1",
-            })
-            .children(
-              h.header.children(
-                h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
-                actionPress(
-                  h,
-                  "symbol",
-                  undefined,
-                  "Copy",
-                  { action: "copy" },
-                  (press) =>
-                    press.onMount(PresentCopy({ value: saidBeside, noun: "text" })),
-                ),
-                actionPress(
-                  h,
-                  "symbol",
-                  undefined,
-                  "Close",
-                  { action: "close" },
-                  (press) =>
-                    press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
-                ),
-              ),
-              renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
-              h.p
-                .class("lf-playground-said-with")
-                .attr("data-lf-gen", "1")
-                .children("With the value of every choice."),
-            ),
-        );
     };
     // The style of an option or a preset: what it sets, over what the page starts on, and
     // under the author's own.
@@ -2388,8 +2312,6 @@ export const Playground = Html.component({
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
-      if (said.includes(node))
-        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];

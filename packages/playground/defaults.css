@@ -665,21 +665,9 @@ lf-playground[controls="rail"] {
     align-items: center;
     gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height))
       var(--lf-sp-2);
-    anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
       white-space: normal;
-    }
-    & > .lf-playground-more {
-      display: contents;
-
-      & > [popovertarget] {
-        anchor-name: --lf-playground-more;
-      }
-    }
-    /* Until Leaf draws the button that opens it. */
-    & > output[name] {
-      display: none;
     }
   }
   /* What the page writes after the buttons, such as what came of a press, stands under
@@ -732,67 +720,6 @@ lf-playground[controls="rail"] {
     margin-block-start: var(--lf-sp-1);
     color: var(--lf-muted);
     font: var(--lf-font-small);
-  }
-}
-
-/* The words the agent gets, by the button that opens them. */
-.lf-playground-said:popover-open {
-  position: fixed;
-  position-anchor: --lf-playground-more;
-  position-area: block-end span-inline-start;
-  position-try-fallbacks:
-    flip-block,
-    flip-inline,
-    flip-block flip-inline;
-  inset: auto;
-  box-sizing: border-box;
-  inline-size: min(26rem, 100dvw - 2 * var(--lf-sp-4));
-  max-block-size: 60dvh;
-  margin: var(--lf-sp-1) 0;
-  padding: var(--lf-sp-2) var(--lf-sp-3) var(--lf-sp-3);
-  overflow-y: auto;
-}
-.lf-playground-said > header {
-  display: flex;
-  align-items: center;
-  gap: var(--lf-sp-1);
-
-  & > p {
-    flex: 1;
-    margin: 0;
-  }
-}
-.lf-playground-said > output {
-  display: block;
-  margin-block-start: var(--lf-sp-1);
-  font: var(--lf-font-ui);
-
-  & output {
-    font: inherit;
-    font-weight: 600;
-  }
-}
-
-.lf-playground-said-with {
-  margin: var(--lf-sp-2) 0 0;
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-}
-
-/* On paper, which has no button to press, they stand under the others. */
-@media print {
-  .lf-playground-said {
-    position: static;
-    display: block;
-    order: 1;
-    flex: 1 0 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .lf-playground-more > [popovertarget],
-  .lf-playground-said > header > button {
-    display: none;
   }
 }
 

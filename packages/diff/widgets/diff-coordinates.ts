@@ -51,25 +51,32 @@ export function lineNames(
         : text,
     ]),
   );
-  const names = [...words].map(([line, own]) => ({
-    line,
-    names: BESIDE.map((reach) => {
-      const around = Array.from({ length: 2 * reach + 1 }, (_, at) => at - reach);
-      const beside = around.filter(Boolean).map((at) => words.get(line + at) ?? null);
-      return JSON.stringify([path, side, own, ...beside]);
-    }),
-  }));
-  const seen = new Map<string, number>();
-  for (const name of names.flatMap(({ names }) => names))
-    seen.set(name, (seen.get(name) ?? 0) + 1);
-  let digest: string | null = null;
-  return new Map(
-    names.map(({ line, names }) => [
-      line,
-      names.find((name) => seen.get(name) === 1) ??
-        JSON.stringify([path, side, line, (digest ??= valueDigest(lines))]),
-    ]),
-  );
+  const names = new Map<number, string>();
+  // Lines that read the same with more around them read the same with less, so only those
+  // are asked again, and most lines of a long file make one name.
+  let alike = [...words.keys()];
+  for (const reach of BESIDE) {
+    const named = new Map<string, number[]>();
+    for (const line of alike) {
+      const held: (string | null)[] = [path, side, words.get(line)!];
+      for (let at = -reach; at <= reach; at++)
+        if (at) held.push(words.get(line + at) ?? null);
+      const name = JSON.stringify(held);
+      const same = named.get(name);
+      if (same) same.push(line);
+      else named.set(name, [line]);
+    }
+    alike = [];
+    for (const [name, same] of named)
+      if (same.length === 1) names.set(same[0]!, name);
+      else alike.push(...same);
+  }
+  if (alike.length) {
+    const digest = valueDigest(lines);
+    for (const line of alike)
+      names.set(line, JSON.stringify([path, side, line, digest]));
+  }
+  return names;
 }
 
 export const diffLocationKey = (path: string, side: string, line: number) =>

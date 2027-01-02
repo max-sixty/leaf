@@ -251,6 +251,51 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it.live("holds back a script the browser can't run as the page uses it", () =>
+    Effect.gen(function* () {
+      const module = (code: string) => `<script type="module">${code}</script>`;
+      const own = '<script src="/page/app.js"></script>';
+      const everything = 'export * from "/widgets/lf-own.js";';
+      const ownModule = '<script type="module" src="/page/app.js"></script>';
+      for (const [scripts, app, codes] of [
+        [module('try { await import("/page/app.js"); } catch {}'), "const = 1;", []],
+        [module('try { await import("/page/app.js"); } catch {}'), 'import "x";', []],
+        [module('import "/page/app.js";'), "const = 1;", ["js-syntax"]],
+        ['<script>import "/page/app.js";</script>', "", ["js-syntax"]],
+        ['<script>import("/page/app.js");</script>', "", []],
+        [module("with ({}) {}"), "", ["js-syntax"]],
+        [own, "with ({}) {}", []],
+        [own, "export {};", ["js-syntax"]],
+        [ownModule, "with ({}) {}", ["js-syntax"]],
+        [module('import "/page/app.js";'), "with ({}) {}", ["js-syntax"]],
+        [module('import { b } from "/widgets/lf-own.js";'), "", ["import-name"]],
+        [module('import { a } from "/widgets/lf-own.js";'), "", []],
+        [module('import { b } from "/page/app.js";'), everything, []],
+        [module('import b from "/page/app.js";'), everything, ["import-name"]],
+      ] as const) {
+        const p = yield* makeTestPage({
+          prefix: "leaf-revisions-",
+          html: TEST_PAGE.replace("</head>", `${scripts}</head>`),
+          files: {
+            "page/app.js": app,
+            "page/registry.json": JSON.stringify({
+              "lf-own": { description: "The page's own.", content: "empty" },
+            }),
+            "page/widgets/lf-own.js": "export const a = 1;\nexport default a;\n",
+          },
+        });
+        const { errors } = yield* checkSource(p.pageDir, []).pipe(
+          Effect.provide(makeServingTestLayer(p.stateHome)),
+        );
+        assert.deepStrictEqual(
+          errors.map((f) => f.code),
+          [...codes],
+          `${scripts} ${app}`,
+        );
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "refuses invalid JS/CSS dependencies while keeping r1 active, reports every problem once, and activates all script kinds",
     () =>
@@ -259,7 +304,14 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         const pathService = yield* Path.Path;
         const p = yield* makeTestPage({
           prefix: "leaf-revisions-",
-          files: { "page/data.json": '{"value": 1}', "page/notes.txt": "notes" },
+          files: {
+            "page/data.json": '{"value": 1}',
+            "page/torn.json": "{value: 1}",
+            "page/notes.txt": "notes",
+            "page/empty.js": "export {};",
+            // Nothing loads it, so it may be in any dialect.
+            "page/source.js": 'import React from "react";\nexport default <b />;',
+          },
         });
         const outside = pathService.join(p.root, "outside.js");
         yield* fs.writeFileString(outside, "export const value = 1;");
@@ -286,6 +338,15 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             ['import "./notes.txt";', "module-type"],
             ['document.title = "é";', "script-not-utf8"],
             ['import "/runtime/\\x65vents.js";', "module-outside-page"],
+            ["const = 1;", "js-syntax"],
+            ["return 1;", "js-syntax"],
+            ['import "lodash";', "import-unserved"],
+            ['import "/widgets/lf-none.js";', "import-unserved"],
+            ['import { noSuchName } from "/runtime/leaf.js";', "import-name"],
+            ['export { value } from "./empty.js";', "import-name"],
+            ['import value from "./data.json";', "module-type"],
+            ['import { a } from "./data.json" with { type: "json" };', "import-name"],
+            ['import a from "./torn.json" with { type: "json" };', "json-syntax"],
             ['import "./escape.js";', "dependency-symlink"],
             ["export {};", "dependency-symlink"],
           ] as const) {
@@ -487,6 +548,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
               ["dependency-outside-page", "/page/style.css", "../../private.svg"],
               ["dependency-symlink", "/page/escape.js", null],
               ["dependency-unreadable", "/page/missing.js", null],
+              ["import-unserved", "/page/app.js", "lodash"],
               ["module-outside-page", "/page/app.js", "../../outside.js"],
               ["module-outside-page", "/page/unnamed.js", "/runtime/events.js"],
             ],

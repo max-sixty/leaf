@@ -83,7 +83,9 @@ export const optionsPress = <Msg>(
         .attr("data-lf-with-words", withWords ? "" : undefined),
   );
 
-/** What the user chose in the row, named in the field's slot `foot` in place of the ⋯. */
+/** What the user chose in the row, named in the field's slot `foot` in place of the ⋯: a
+ *  press in a box of its own, which stands on the field's paper where it comes over the
+ *  words (response.css). */
 export const chosenPress = <Msg>(
   h: Html.H<Msg>,
   {
@@ -95,15 +97,15 @@ export const chosenPress = <Msg>(
     readonly onPress: (method: OpenMethod) => Msg;
   },
 ) =>
-  opens(
-    h.button.key("chosen").attrs(buttonAttributes("inline", "lf-field-chosen")),
-    press,
-    onPress,
-  )
-    .attr("slot", "foot")
-    .attr("data-lf-hint", "")
-    .attr("aria-label", `${press.label}: ${chosen}`)
-    .children(chosen);
+  h.span
+    .key("chosen")
+    .attrs({ class: "lf-field-chosen", slot: "foot" })
+    .children(
+      opens(h.button.attrs(buttonAttributes("inline")), press, onPress)
+        .attr("data-lf-hint", "")
+        .attr("aria-label", `${press.label}: ${chosen}`)
+        .children(chosen),
+    );
 
 /** The row `id`, which `draw` fills with its choices, over or under the field whose
  *  element is `field`. */

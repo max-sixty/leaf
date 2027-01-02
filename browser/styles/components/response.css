@@ -341,7 +341,7 @@ leaf-composition-field,
     > .lf-compose-submit:not(:focus-visible) {
     opacity: var(--lf-send-with-name, 0);
   }
-  .lf-compose-field:has(.lf-field-chosen:focus-visible) {
+  .lf-compose-field:has(.lf-field-chosen > :focus-visible) {
     --lf-send-with-name: 1;
   }
   .lf-compose-field:has(> leaf-text:state(corner-taken)):not([data-lf-send-armed])
@@ -418,13 +418,17 @@ leaf-composition-field,
    over the fade Send gives the words, and the letters before it fade as they do before
    Send, except where its ring ends them. */
 .lf-compose-field > leaf-text > .lf-field-chosen {
+  display: flex;
   margin-inline-end: calc(var(--lf-compose-corner) - var(--lf-compose-pad-inline-end));
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font: var(--lf-font-small);
   line-height: inherit;
+  > button {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .lf-compose-field > leaf-text:state(foot-taken) > .lf-field-chosen {
@@ -434,7 +438,7 @@ leaf-composition-field,
     margin-inline-start: -1em;
     padding-inline-start: 1em;
     background: linear-gradient(to right, transparent, var(--lf-field-ground) 0.5em);
-    &:focus-visible {
+    &:has(:focus-visible) {
       margin-inline-start: 0;
       padding-inline-start: 0;
       background: var(--lf-field-ground);
@@ -443,7 +447,7 @@ leaf-composition-field,
   }
   .lf-compose-field:not([data-lf-send-pointed])
     > leaf-text:state(foot-taken)
-    > .lf-field-chosen:not(:focus-visible) {
+    > .lf-field-chosen:not(:has(:focus-visible)) {
     opacity: 0;
     pointer-events: none;
   }

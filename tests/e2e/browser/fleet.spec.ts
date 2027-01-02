@@ -633,7 +633,7 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   // Send come back together, for the pointer or for focus.
   const start = dialog.getByRole("button", { name: "Start session" });
   const drawn = (press: Locator) =>
-    press.evaluate((node) => getComputedStyle(node).opacity === "1");
+    press.evaluate((node) => node.checkVisibility({ opacityProperty: true }));
   const shows = () => drawn(chosen("Antigravity"));
   const standing = () =>
     dialog.evaluate((box) => {

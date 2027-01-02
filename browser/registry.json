@@ -207,7 +207,7 @@
     "example": "<span class=\"lf-tag\">experimental</span>"
   },
   ".lf-recommended": {
-    "description": "The answer you recommend, on the element that holds its name: draws the chip “recommended” after it or, where the name is the last thing in a button or is on a radio drawn as one, a small notch under it, which takes no room, with the word in a tooltip. Put it on an `lf-option`'s title, or on the option itself where its words are its name, and round the name in answers you draw yourself, such as a playground's.",
+    "description": "The answer you recommend, on the element that holds its name: draws the chip “recommended” after it or, where the name is a button's last child element or is on a radio drawn as a button, a small notch under it, which takes no room, with the word in a tooltip. Put it on an `lf-option`'s title, or on the option itself where its words are its name, and round the name in answers you draw yourself, such as a playground's.",
     "example": "<label><input type=\"radio\" name=\"pace\" value=\"260\" /> <span class=\"lf-recommended\">Balanced</span></label>"
   },
   ".lf-callout": {

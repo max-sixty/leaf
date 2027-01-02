@@ -84,9 +84,9 @@
    * maintainer chose the notch over a star, a thumb, a dotted line, bold type and the word
    * beside the setting's name. The chip stays on paper, which has no tooltip, on a button
    * that wears the class itself, which leaves the notch no name to stand under, and on one
-   * where a description or anything else follows the name, which the notch could cover. */
+   * whose name isn't its last element, since the notch would cover a description there. */
   @media screen {
-    button:not(:has(.lf-recommended ~ *)) {
+    button:has(> .lf-recommended:last-child) {
       --lf-recommended: notch;
     }
     @container style(--lf-recommended: notch) {

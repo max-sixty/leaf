@@ -791,7 +791,8 @@ lf-triage .todo lf-options {
   margin: 0;
   padding: 0;
   color: var(--pen);
-  content: "  recommended";
+  content: " recommended";
+  word-spacing: 6px;
   background: none;
   font: 400 13px/20px var(--mail);
 }
@@ -913,6 +914,7 @@ lf-triage .mail-card .head {
 lf-triage .list .say {
   flex: none;
   max-width: none;
+  margin: 0;
   /* The foot leaves room for the focus ring. */
   padding: 8px 16px 3px;
 }
@@ -929,7 +931,9 @@ lf-triage .say {
   box-sizing: border-box;
   flex: none;
   max-height: 45dvh;
-  padding-top: 14px;
+  /* Room for the focus ring inside what scrolls. */
+  margin-inline: -4px;
+  padding: 14px 4px 4px;
   overflow: auto;
   color: var(--pen);
 }
@@ -1189,7 +1193,6 @@ lf-triage .put-off input {
   lf-triage .open-mail > * > * {
     flex: none;
     order: 3;
-    width: 100%;
     max-width: 40rem;
   }
   lf-triage .open-mail .notes {
@@ -1202,8 +1205,8 @@ lf-triage .put-off input {
   }
   lf-triage .open-mail .say {
     order: 2;
+    max-width: calc(40rem + 8px);
     max-height: none;
-    padding: 0;
   }
   lf-triage .in {
     margin-top: 26px;

@@ -207,6 +207,10 @@ on it:
 
 Put a question you'd ask next, such as whether to commit, on the page.
 
+Where you invite a comment on part of the page, there or in a message, say how to make it:
+select the words, or Alt-click (⌥-click on a Mac) a box in a diagram, a picture or a
+chart's mark. A plain click picks nothing to comment on.
+
 Give the exact page URL, or the `sidecar_url` where `leaf server start` prints one. In
 Claude Code, a message before a tool call keeps its URL only if under 200
 characters: longer text reaches the user as a summary without it. Where Claude Desktop

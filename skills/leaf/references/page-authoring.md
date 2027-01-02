@@ -135,7 +135,14 @@ goes in a plain `<pre>`. A formula goes in `<code class="language-math">`, which
 on a line of its own inside `<pre id="…">`. A widget whose body is data or Markdown (such as `lf-code`)
 holds it in an inline `<script type="text/plain">`, unescaped, or in a `<pre>` with `&`,
 then `<` and `>`, escaped; use `<pre>` inside a thread reply or where the text contains
-`</script>`. Wrap a wide drawing, picture, video or timeline in `.lf-scroll`, and on a page
+`</script>`.
+
+Prose the user will send to someone else, such as an email or a message to their team,
+goes on the page as an editable draft, wherever they asked for it, a thread included. Then
+there is one version to send: correct it there, and link to it from your reply rather than
+repeat it.
+
+Wrap a wide drawing, picture, video or timeline in `.lf-scroll`, and on a page
 with no theme a wide `<table>` too: a theme scrolls that by itself.
 
 ## Stable anchors

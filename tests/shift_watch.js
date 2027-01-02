@@ -2838,7 +2838,7 @@ export function watchShifts({
     // (records/thread/answers.ts, `settleSent`), so the port grows by what it uncovers
     // too, and stands on that row's foot.
     let uncovers = null;
-    const foot = (at) => restingBox(uncovers, at)?.bottom ?? -Infinity;
+    const foot = (at) => boxAt(uncovers, at)?.bottom ?? -Infinity;
     const placement = (node) =>
       placedOwner && ancestryAt(node, last).includes(placedOwner) ? placed : 0;
     // `node`'s box on screen at `at`, net of its placement.
@@ -2911,11 +2911,11 @@ export function watchShifts({
           .closest(":has(.lf-thread-reply)")
           ?.querySelectorAll(":scope > :has(.lf-thread-reply), .lf-thread-reply") ??
           []),
-      ].find((el) => restingBox(el, first)?.height);
+      ].find((el) => boxAt(el, first)?.height);
       // How much of the row the thread's turns stand over.
       const over = (at) => {
-        const turns = restingBox(source, at),
-          under = restingBox(row, at);
+        const turns = boxAt(source, at),
+          under = boxAt(row, at);
         return under && under.left < turns.right && turns.left < under.right
           ? Math.max(0, turns.bottom - under.top)
           : 0;

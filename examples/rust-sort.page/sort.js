@@ -1,9 +1,10 @@
 // The sort film's engine: a faithful JavaScript port of the merge sort that shipped in
-// Rust 1.15 (rust-lang/rust#38192, src/libcollections/slice.rs), instrumented so every
-// comparison and every element move becomes a step. trace() runs the port once and
-// records each step's whole state; frame(film, t) finds the step at time t and eases
-// every element from where the previous step left it. The view draws a frame, so
-// playing, scrubbing and stepping are all just a new t.
+// Rust 1.15 (rust-lang/rust#38192, src/libcollections/slice.rs, © The Rust Project
+// Developers, MIT or Apache-2.0), instrumented so every comparison and every element move
+// becomes a step. trace() runs the port once and records each step's whole state;
+// frame(film, t) finds the step at time t and eases every element from where the previous
+// step left it. The view draws a frame, so playing, scrubbing and stepping are all just a
+// new t.
 //
 // The port keeps the Rust code's shape: the same backwards scan for natural runs, the
 // same insert_head with a lifted tmp and a travelling hole, the same collapse() on the

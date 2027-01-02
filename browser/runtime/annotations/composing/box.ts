@@ -614,8 +614,8 @@ const make = Effect.gen(function* () {
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun, unless the gesture is on what the
-   *  page calls by another name, as another control of the same widget. */
+   *  the words its place showed when it was begun. On a whole widget, where every press
+   *  shares one draft, a press on something else gives its own. */
   const open = (
     to: Anchor | null,
     {
@@ -635,10 +635,10 @@ const make = Effect.gen(function* () {
     const draft = anchoredCommentBoxCtx(to);
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
-    const label = to?.shown?.label;
-    const shownThen = label && label !== begun?.shown?.label ? undefined : begun?.shown;
-    const anchor =
-      to && (begun ? { ...to, ...(shownThen && { shown: shownThen }) } : shown(to));
+    const fresh = to && shown(to);
+    const then = begun?.shown;
+    const keeps = then && (to?.item || to?.part || then.label === fresh?.shown?.label);
+    const anchor = fresh && { ...fresh, ...(keeps && { shown: then }) };
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;

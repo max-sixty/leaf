@@ -809,6 +809,7 @@ test("a comment on a control a widget drew says which one, the last the user poi
   await altClick(page.getByRole("button", { name: "Dev" }));
   const field = await openCompactComment(page);
   await expect(field).toHaveJSProperty("value", "New here");
+  await expect(field).toHaveAttribute("aria-label", /Dev/);
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   expect((await lastComment(served))["anchor"]).toEqual({
     element: "rota",

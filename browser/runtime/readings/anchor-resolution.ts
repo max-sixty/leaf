@@ -34,6 +34,7 @@ import {
   builtIn,
   closedOver,
   closestAcross,
+  labelledBy,
   isElement,
   viewHolder,
 } from "../shared/shadow-tree.js";
@@ -95,7 +96,7 @@ import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
-import { PRESSES, WORKS } from "../dom/control-selectors.js";
+import { PRESSES, TEXT_BOX, WORKS } from "../dom/control-selectors.js";
 import {
   accessibleName,
   addressableLabel,
@@ -251,16 +252,6 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
-/** The words `element` shows, leaving out hidden words, those the user may be typing, and
- *  what a widget inside draws, which can be a draft the user hasn't sent. */
-function wordsShown(element: Element) {
-  const said = textNodesUnder(element, "says", isWidgetTag, "prose", {
-    drawn: true,
-    upTo: SHOWN_WORDS + 1,
-  });
-  return holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
-}
-
 /** `target` as a press at the pointer on the element `hit` takes it. A photo, a canvas
  *  or a video holds things the page can't name, so what the anchor shows ends with which
  *  of its pixels was pressed, and on which revision, since a later one may hold another
@@ -293,17 +284,25 @@ export function pressedAt(
 
 /** `anchor` with what only the page can tell the agent about the item or part it names,
  *  read as the user presses it, since the page may draw others before the agent reads the
- *  comment: the name the page draws there, and an item's words (`wordsShown`). An anchor
- *  that has them keeps them. */
+ *  comment: the name the page draws there, and an item's words. They leave out hidden
+ *  words, those the user may be typing, and what a widget inside draws, which can be a
+ *  draft the user hasn't sent. An anchor that has them keeps them. */
 export function withShown(get: AtomRead, anchor: Anchor): Anchor {
   const { item: datum, part, quote } = anchor;
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
+  const said =
+    at?.kind === "element" && at.exact
+      ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
+          drawn: true,
+          upTo: SHOWN_WORDS + 1,
+        })
+      : [];
   const label = excerptWords(
     part ? visualPartLabel(widget, part) : itemLabel(get, anchor),
     SHOWN_WORDS,
   );
-  const says = at?.kind === "element" && at.exact ? wordsShown(at.element) : "";
+  const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
   const shown = {
     ...(label && { label }),
     ...(says && { excerpt: says }),
@@ -1077,17 +1076,21 @@ export function aimTargetAt(
   const addressable = addressableAt(node);
   if (!addressable) return null;
   const target = addressableAimTarget(addressable);
-  const drew = node instanceof Element ? drawnAt(node, addressable) : null;
-  const mark = node instanceof Element && isMark(node, addressable) ? node : null;
-  return drew || mark
+  if (!(node instanceof Element)) return target;
+  const drew = pressedIn(node, addressable);
+  if (drew)
+    return {
+      ...target,
+      capture() {
+        const label = markName(drew, addressable);
+        return { ...target, anchor: { ...target.anchor, shown: { label } } };
+      },
+    };
+  return isMark(node, addressable)
     ? {
         ...target,
         capture() {
-          if (drew && drawnSays(drew)) {
-            const shown = { label: markName(drew, addressable, drawnSays) };
-            return { ...target, anchor: { ...target.anchor, shown } };
-          }
-          const name = mark && markName(mark, addressable);
+          const name = markName(node, addressable);
           return name
             ? {
                 ...target,
@@ -1100,26 +1103,19 @@ export function aimTargetAt(
     : target;
 }
 
-// The control, row or words pressed in what a widget drew and declared no item or part of.
-// Only what it showed goes with the comment (`shown`), so a draft keeps its place as the
-// widget redraws it in other words.
-function drawnAt(node: Element, owner: Element) {
+// The control, cell or words pressed in what a widget drew and declared no item or part
+// of. The comment takes what it says as `shown`, which a draft isn't keyed by, since the
+// widget can redraw it in other words.
+function pressedIn(node: Element, owner: Element) {
   if (drawingWidget(node) !== owner || !generatedOver(node, owner)) return null;
-  const row = closestAcross(node, 'button, [role="button"], label, a, li, tr');
-  if (row && row !== owner && isWithin(row, owner)) return row;
-  const words = [...node.childNodes].some(
-    ({ nodeType, nodeValue }) =>
-      nodeType === Node.TEXT_NODE && /\S/.test(nodeValue ?? ""),
+  const press = closestAcross(node, `${PRESSES}, td, th`);
+  const held = press && press !== owner && isWithin(press, owner);
+  const said = [...node.childNodes].some(
+    (child) => child instanceof Text && child.data.trim(),
   );
-  return words || accessibleName(node) ? node : null;
+  const named = (at: Element | false | null) => (at && markSays(at) ? at : null);
+  return named(held && controlIdentity(press)) ?? named(said && node);
 }
-// Leaf's words leave out its control faces, which a widget's own button can wear.
-const drawnSays = (element: Element) =>
-  accessibleName(element) ||
-  wordsShown(element) ||
-  (element instanceof HTMLButtonElement
-    ? excerptWords(element.innerText, SHOWN_WORDS)
-    : "");
 
 const isMark = (node: Element, owner: Element) => {
   if (node === owner || inUi(node)) return false;
@@ -1129,11 +1125,19 @@ const isMark = (node: Element, owner: Element) => {
   return node.matches("svg *") || !excerpt(node, { upTo: 1 }).text;
 };
 
+// Words the user can edit, and a select's whole list, name nothing.
+const UNSAID = `select, ${TEXT_BOX}, [contenteditable]:not([contenteditable="false"])`;
+const wordsIn = (element: Element) =>
+  closestAcross(element, UNSAID) || element.querySelector(UNSAID)
+    ? ""
+    : ((element as HTMLElement).innerText ?? element.textContent).trim();
 const markSays = (mark: Element) =>
   excerptWords(
     accessibleName(mark) ||
+      labelledBy(mark).map(wordsIn).join(" ") ||
+      wordsIn(mark) ||
+      [...mark.querySelectorAll("img, svg")].map(accessibleName).join(" ").trim() ||
       mark.getAttribute("title") ||
-      mark.textContent.trim() ||
       [...mark.attributes]
         .filter(({ name }) => /^data-(?!lf-)/.test(name))
         .map(({ value }) => value)
@@ -1141,11 +1145,16 @@ const markSays = (mark: Element) =>
     LABEL_WORDS,
   );
 
-function markName(mark: Element, owner: Element, says = markSays) {
-  const said = says(mark);
+function markName(mark: Element, owner: Element) {
+  const said = markSays(mark);
   const like = queryAllUnder(owner, mark.localName);
-  const apart = (other: Element) => !isWithin(other, mark) && !isWithin(mark, other);
-  if (!like.some((other) => apart(other) && says(other) === said)) return said;
+  if (
+    !like.some(
+      (other) =>
+        !isWithin(other, mark) && !isWithin(mark, other) && markSays(other) === said,
+    )
+  )
+    return said;
   const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
   return said ? `${said} · ${place}` : place;
 }

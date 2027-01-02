@@ -91,6 +91,13 @@ test("a press inside a widget's own drawing says what it was on", () => {
     <button class="lf-ui fourth">Fourth</button>
     <button class="a">Drop here</button><button class="b">Drop here</button>
     <div class="day">Wed 6 Jan</div>
+    <ul><li><h3 class="head">Mina</h3><p>${"Gets sick on hills. ".repeat(9)}</p></li></ul>
+    <table><tbody><tr><td class="cell">12 June</td><td>Paid</td></tr></tbody></table>
+    <button class="bin" title="Remove"><svg><path></path></svg></button>
+    <b id="up">Up</b><button class="arrow" aria-labelledby="up"><svg></svg></button>
+    <button class="kid"><img alt="Zara"></button>
+    <button class="done" title="Delivered">Yes</button>
+    <div class="typed" contenteditable="true">half a thought</div>
     <svg><g role="button" aria-label="1 Teas"><rect class="tea"></rect></g></svg>`;
   /** @param {string} label */
   const says = (label) => ({ element: "rota", shown: { label } });
@@ -98,8 +105,18 @@ test("a press inside a widget's own drawing says what it was on", () => {
   assert.deepEqual(pressed(".gap"), { element: "rota" });
   assert.deepEqual(pressed(".tab"), says("Alpha"));
   assert.deepEqual(pressed(".fourth"), says("Fourth"));
-  assert.deepEqual(pressed(".b"), says("Drop here · button 4 of 4"));
+  assert.deepEqual(pressed(".b"), says("Drop here · button 4 of 8"));
   assert.deepEqual(pressed(".day"), says("Wed 6 Jan"));
+  for (const [at, label] of Object.entries({
+    head: "Mina",
+    cell: "12 June",
+    "bin path": "Remove",
+    arrow: "Up",
+    "kid img": "Zara",
+    done: "Yes",
+  }))
+    assert.deepEqual(pressed(`.${at}`), says(label));
+  assert.deepEqual(pressed(".typed"), { element: "rota" });
   assert.deepEqual(pressed(".tea"), says("1 Teas"));
   assert.deepEqual(pressed(".prose"), { element: "fig" });
 });

@@ -1063,11 +1063,15 @@ function coordinatePlace(
     const named = source ?? addressable;
     if (named) return `§ ${kindWord(named)} · ${part}`;
   }
-  if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
+  // What was pressed in a widget's drawing, which the widget doesn't declare.
+  const pressed = anchor.shown?.label ? ` · ${anchor.shown.label}` : "";
+  if (source) return joinInline(["§ ", sectionLabelWith(get, source), pressed], "");
   // A section no Source holds is named as the page draws it, which its label follows,
   // or by `absent` until it does.
   const drawn = drawnAt(get, anchor.element);
-  return drawn ? joinInline(["§ ", sectionLabelWith(get, drawn)], "") : `§ ${absent}`;
+  return drawn
+    ? joinInline(["§ ", sectionLabelWith(get, drawn), pressed], "")
+    : `§ ${absent}${pressed}`;
 }
 // The element the page draws or a message holds by `id`, read through `get`, which
 // follows an element bearing the id coming or going (passages.js, `followId`).

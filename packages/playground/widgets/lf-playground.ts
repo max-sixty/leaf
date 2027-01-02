@@ -386,6 +386,12 @@ const ownIn = <E extends Element>(host: Element, selector: string) =>
 const sentForm = (host: Element) =>
   ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`)[0]?.form ?? null;
 
+/** The field an `<output for>` names, by its name or id. */
+const shownBy = (host: Element, slot: Element) => {
+  const key = (slot.getAttribute("for") ?? "").trim();
+  return host.querySelector(`[id="${CSS.escape(key)}"]`)?.getAttribute("name") ?? key;
+};
+
 /** The form's own controls, wherever they stand on the page. A field may be named as one of
  *  its form's own members, which it then hides. */
 const elementsOf = (form: HTMLFormElement) =>
@@ -532,18 +538,11 @@ const reading = (
       // shrink as the user drags, and could move the slider from under the pointer. In an
       // `<output name>` it is part of a sentence, which would show the room as a gap.
       const said = new WeakMap<Element, { text: string; over: string } | null>();
-      // The field an `<output for>` names, by its name or id.
-      const shownBy = (slot: Element) => {
-        const key = (slot.getAttribute("for") ?? "").trim();
-        return (
-          host.querySelector(`[id="${CSS.escape(key)}"]`)?.getAttribute("name") ?? key
-        );
-      };
       const say = () => {
         const fields = fieldsIn(host);
         const shows = { ...last, ...args.aimed };
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
-          const name = shownBy(slot);
+          const name = shownBy(host, slot);
           const source = drawnFrom(slot);
           const over = source ? sourceText(source) : "";
           const own = said.get(slot);
@@ -998,7 +997,7 @@ const reading = (
                     .filter((output) => !output.form || output.form === form)
                     .flatMap((output) => {
                       // A script's words for a value, such as “$7.50”, are its name's.
-                      const shown = shownBy(output);
+                      const shown = shownBy(host, output);
                       const controls = fieldsIn(host).get(shown);
                       const theirs =
                         controls &&
@@ -1231,19 +1230,19 @@ function check(host: HTMLElement) {
     );
   for (const { name } of ownIn<Control>(host, 'input[type="file"][name]'))
     wrong(`field ${name} is a file, which a choice can't hold`);
+  const sent = sentForm(host);
   for (const slot of ownIn(host, "output[for]")) {
     const key = (slot.getAttribute("for") ?? "").trim();
-    const named = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
-    if (key && !/\s/.test(key) && !fields.has(named ?? key))
+    const field = fields.get(shownBy(host, slot));
+    if (key && !/\s/.test(key) && !field)
       wrong(
         `<output for="${key}"> names no field, or one with no value to show, such as a password`,
       );
-  }
-  const sent = sentForm(host);
-  for (const slot of ownIn(host, "output[name] output[for]")) {
-    const key = (slot.getAttribute("for") ?? "").trim();
-    const named = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
-    if (sent && fields.get(named ?? key)?.some(({ form }) => form !== sent))
+    if (
+      sent &&
+      slot.matches("output[name] *") &&
+      field?.some(({ form }) => form !== sent)
+    )
       wrong(
         `<output for="${key}"> stands in an <output name>, which is sent, and names a field of a view form, which isn't`,
       );

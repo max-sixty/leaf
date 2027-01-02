@@ -363,12 +363,7 @@ lf-playground[controls="rail"] {
     }
     /* Each as tall as the send button, at the middle of its row. */
     :where(fieldset > button[command="--set"]) {
-      margin-block-start: calc(
-        (var(--lf-playground-control) - var(--lf-control-height)) / 2
-      );
-      margin-block-end: calc(
-        (var(--lf-playground-control) - var(--lf-control-height)) / 2
-      );
+      margin-block: calc((var(--lf-playground-control) - var(--lf-control-height)) / 2);
     }
   }
   /* A box's own mark stands on the settings' edge, its padding outside it. */
@@ -682,10 +677,7 @@ lf-playground[controls="rail"] {
       margin-inline-start: auto;
 
       & > button {
-        margin-block-start: calc(
-          (var(--lf-playground-control) - var(--lf-control-height)) / 2
-        );
-        margin-block-end: calc(
+        margin-block: calc(
           (var(--lf-playground-control) - var(--lf-control-height)) / 2
         );
       }
@@ -843,7 +835,9 @@ lf-playground[controls="rail"] {
         );
         max-block-size: max(37.5dvh, var(--lf-playground-least));
         overscroll-behavior: contain;
-        scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
+        scroll-padding-block-end: calc(
+          var(--lf-playground-foot-height, 0px) + 1.25rem + var(--lf-playground-foot)
+        );
         /* A fade at its edge would show the preview under it. */
         mask-image: none;
         /* The line shows its edge over a preview of the same color. */
@@ -889,7 +883,6 @@ lf-playground[controls="rail"] {
         --lf-playground-foot: 0px;
         inset-block-end: var(--lf-keyboard);
         max-block-size: var(--lf-playground-least);
-        scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 1.25rem);
       }
     }
   }

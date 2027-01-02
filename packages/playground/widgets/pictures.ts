@@ -28,8 +28,8 @@ const STILL = `
   lf-playground > form { visibility: hidden !important; }
 `;
 
-// How many elements a page may hold and still be run again in time to answer an aim.
-const MOST = 2000;
+/** How many elements may be looked at, or run again, in time to answer the user. */
+export const MOST = 2000;
 
 const copyOf = (host: HTMLElement, page: HTMLElement) =>
   page.querySelector<HTMLElement>(`#${CSS.escape(host.id)}`);

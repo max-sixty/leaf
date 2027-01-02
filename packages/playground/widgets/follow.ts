@@ -8,10 +8,7 @@
 import { scrollIntoView } from "/runtime/leaf.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { union } from "/runtime/lib/rect.js";
-import { changesBetween, type Look, lookAt } from "./pictures.js";
-
-// Past this many elements a look would hold up the press it answers.
-const MOST = 2000;
+import { changesBetween, type Look, lookAt, MOST } from "./pictures.js";
 
 /** Follows what the user sets in `host`, until `signal`. */
 export const followChanges = (host: HTMLElement, signal: AbortSignal) => {

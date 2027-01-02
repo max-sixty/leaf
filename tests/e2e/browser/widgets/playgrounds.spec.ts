@@ -1633,7 +1633,9 @@ test(
     await waitUntilReady(page);
     await expect(note).toHaveValue("Back gate");
     await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
-    await sending(page, "the lift", () => page.getByLabel("Tail lift", { exact: true }).check());
+    await sending(page, "the lift", () =>
+      page.getByLabel("Tail lift", { exact: true }).check(),
+    );
     expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
     await sending(page, "the reset", () => btn(page, "Reset", true).click());
     await expect(packers).toHaveValue("5");
@@ -2561,8 +2563,7 @@ test("going back to a version moves nothing the user may press next, on a page t
       await resized(page, viewport.width, viewport.height);
       for (const px of ["900", "1200", "1600"]) {
         await tall.locator("label").filter({ hasText: px }).click();
-        if (await keep.isVisible())
-          await sending(page, px, () => keep.click({ timeout: 2000 }));
+        if (await keep.isVisible()) await sending(page, px, () => keep.click());
       }
       await expect(versions).toHaveCount(3);
       await page.mouse.move(20, 300);

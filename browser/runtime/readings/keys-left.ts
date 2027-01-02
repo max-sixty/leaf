@@ -18,6 +18,9 @@ import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 // the question with their next digit.
 const left = createStateAtom<readonly Element[]>([]);
 
+/** Whether the user is on a control in a widget, whose keys they are using. */
+export const usingKeys = (get: AtomRead) => get(left.atom)[0] === get(keysStartAt);
+
 /** The control in a widget the user left for Leaf's chrome, else the widget, while the
  *  page still shows it, and where `within` is given, inside that. A selected tab is inside
  *  what its panel is, which it names. */

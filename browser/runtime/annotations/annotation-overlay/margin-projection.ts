@@ -138,7 +138,7 @@ import {
 import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement, supplyFocus } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
-import { keysLeft } from "../../readings/keys-left.js";
+import { keysLeft, usingKeys } from "../../readings/keys-left.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { KEY_SCOPE, keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -153,7 +153,11 @@ import {
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { marginLaidOut } from "../../readings/target-paint-geometry.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import { blurFocused, type FocusDestination } from "../../dom/focus-targets.js";
+import {
+  blurFocused,
+  type FocusDestination,
+  typesText,
+} from "../../dom/focus-targets.js";
 import {
   addressedFocus,
   standsIn,
@@ -1230,28 +1234,30 @@ export class MarginOverlay extends Context.Service<
       // reads where they are (dom/keyboard/key-location.ts).
       const userIn = (get: AtomRead, name: string) => locatedIn(get(keyLocation), name);
       // The card's step, where the user stands to take it: in the card, in the cluster it
-      // hangs from, or nowhere, as after a press on its target.
-      function keyboardRung(get: AtomRead, { atFocus = true } = {}) {
+      // hangs from, on a control in a widget, or nowhere, as after a press on its target. A
+      // field they type in there takes its own step first.
+      function keyboardRung(get: AtomRead) {
         get(railAtom);
         const selected = card.selection(get);
         if (!selected) return null;
-        if (atFocus) {
-          // A press on the target leaves the card up and the user holding nothing, which
-          // is still standing at the card's target: the card is theirs to take down.
-          const active = focused(get);
-          const nowhere = !active || active === document.body;
-          const cluster = rowNamed(selected.entry.key)?.keyScope;
-          const onOpener = active !== null && active === card.opener(get);
-          if (
-            !nowhere &&
-            !onOpener &&
-            !userIn(get, CARD_SCOPE) &&
-            !(cluster !== undefined && userIn(get, cluster))
-          )
-            return null;
-        }
+        const title = "close thread card";
+        const active = focused(get);
+        if (usingKeys(get) && !typesText(active))
+          return { title, out: () => closePreview() };
+        // A press on the target leaves the card up and the user holding nothing, which
+        // is still standing at the card's target: the card is theirs to take down.
+        const nowhere = !active || active === document.body;
+        const cluster = rowNamed(selected.entry.key)?.keyScope;
+        const onOpener = active !== null && active === card.opener(get);
+        if (
+          !nowhere &&
+          !onOpener &&
+          !userIn(get, CARD_SCOPE) &&
+          !(cluster !== undefined && userIn(get, cluster))
+        )
+          return null;
         return {
-          title: "close thread card",
+          title,
           // Where it lands turns on whether a level of the user's own stands under it. A
           // cluster they unfolded themselves is that level, and it folds the moment focus
           // leaves the margin, so the close hands them back to the entry the card hangs
@@ -1318,7 +1324,7 @@ export class MarginOverlay extends Context.Service<
       // one order of what closes next (dom/keyboard/key-reading.ts, `PLACES`): the card
       // where the user stands to take it, the cluster from anywhere.
       const steps = {
-        card: (get: AtomRead) => keyboardRung(get),
+        card: keyboardRung,
         "margin-options": optionsRung,
       } as const;
       const COMMANDS = {

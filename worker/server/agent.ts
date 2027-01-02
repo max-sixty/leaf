@@ -84,7 +84,7 @@ import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import { answerWordless } from "./answer-choice.ts";
-import { HOSTED_MODEL, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
+import { HOSTED_MODEL, RATE_LIMITED, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
 import {
   WEBSITE_AGENT_SESSION,
   agentEventFields,
@@ -99,8 +99,7 @@ const TURN_ABORT_WAIT = Duration.seconds(20);
 
 export const FAILURE_ANSWERS = {
   startup_failed: "The agent could not be started. Send it again to retry.",
-  rate_limited:
-    "This public demo is busy right now. Wait a minute, then send it again.",
+  rate_limited: RATE_LIMITED,
   spend_limit:
     "More people are trying this demo than it can answer right now. You don't have to " +
     `wait for it: [get Leaf for your own agent](${SITE_ORIGIN}/#install).`,

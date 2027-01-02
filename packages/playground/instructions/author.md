@@ -13,8 +13,8 @@ answer.
 A preset is a bundle: it sets several choices together, for a whole proposal that no
 single option gives.
 
-Mark the answer you advise as in any question, with `lf-recommended` round its name: an
-option's, or a preset's where you advise the whole bundle.
+Mark the answer you advise as in any question, with the class `lf-recommended` on its name:
+an option's, or a preset's where you advise the whole bundle.
 
 ## What reaches you
 

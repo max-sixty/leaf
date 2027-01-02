@@ -75,7 +75,7 @@ const TurnStateSchema = Schema.Union([
     id: Schema.NullOr(Schema.String),
     openedAt: Schema.NullOr(AwareDateTimeUtc),
     closedAt: AwareDateTimeUtc,
-    /** Cut short, by the user's interrupt or a request that failed. */
+    /** Cut short, by the user's interrupt, a request that failed or its process's end. */
     cut: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
@@ -262,6 +262,9 @@ const LiveTurnSchema = Schema.Struct({
   since: Schema.NonEmptyString,
   /** The turn was cut short, from a harness whose hooks don't say so. */
   cut: Schema.optionalKey(Schema.Literal(true)),
+  /** When the process that runs the session started, in epoch milliseconds, until its
+   *  state is newer than its first prompt. Only what judges a wake reads it. */
+  starting: Schema.optionalKey(Schema.Finite),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

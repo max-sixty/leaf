@@ -45,7 +45,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  aimedAt,
   Announce,
   Focus,
   type WidgetComponent,
@@ -54,7 +53,6 @@ import {
   renderSource,
   Kept,
   Leaf,
-  UndoAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -291,10 +289,11 @@ const write = (controls: readonly Control[], value: Json) =>
       // Of a radio group, the one picked speaks, or the one that was when none is.
       return checked || box.type === "checkbox" || value === null;
     }
+    const was = control.value;
     const next = words(own);
-    if (control.value === next) return false;
+    if (was === next) return false;
     control.value = next;
-    return true;
+    return control.value !== was;
   });
 
 /** The longest numbers a slider can take, one to a line: its ends, with the decimals of a
@@ -640,10 +639,13 @@ const reading = (
           if (!setting && !loaded && !same(had, shown[name]?.value)) return [];
           const want = setting ? setting.value : start;
           const moved = write(all, want);
-          // A list holds the options it still has; an option gone from the rest leaves
+          // A list holds the options it still has, and a slider goes to the nearest value
+          // it still reaches, as the browser puts it. An option gone from the rest leaves
           // what the page starts on, or what a script put there.
           const held = read(all);
-          return same(held, want) || (Array.isArray(held) && held.length)
+          return same(held, want) ||
+            (Array.isArray(held) && held.length) ||
+            (kindOf(all) === "number" && typeof want === "number")
             ? moved
             : write(all, only === undefined ? start : had);
         });
@@ -825,25 +827,6 @@ const reading = (
             },
             { signal },
           );
-        // The second click of a double-click on a choice's word selects the word, and Leaf
-        // keeps it from the choice (dom/widget-elements.ts), so the first was on its way to
-        // the word too. Heard in capture, before Leaf stops it.
-        let picked: { label: Element | null; held: Values } | null = null;
-        window.addEventListener(
-          "click",
-          (event) => {
-            const target = event.target as Element;
-            // A label's click clicks its control too.
-            if (target.matches("input")) return;
-            const label = ours(event) ? target.closest("label") : null;
-            const first = picked;
-            picked = event.detail === 1 ? { label, held: last } : null;
-            if (event.detail < 2 || !label || label !== first?.label) return;
-            if (!aimedAt(event, label) && !same(first.held, last))
-              send(Message.ReachedForWords());
-          },
-          { capture: true, signal },
-        );
         yield* registered(() =>
           onPress((start) => {
             begin(start);
@@ -1078,7 +1061,10 @@ const reading = (
           const fields = [...fieldsIn(host)];
           for (const [name, all] of fields) {
             const start = read(all);
-            if (!same(start, args.mine[name]?.value))
+            const own = args.mine[name];
+            // `fill` left the user's own there, or as near it as a slider now reaches.
+            if (own) write(all, own.value);
+            if (!own || !same(start, read(all)))
               starts.set(name, { markup: authored(all), start });
           }
           fill();
@@ -1607,9 +1593,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
-  /** A double-click on a choice's words selected a word, and its first click had set the
-   *  choice. */
-  ReachedForWords: {},
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
@@ -2035,8 +2018,6 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
-    ReachedForWords: ($) =>
-      $.model.unsent ? $ : $.run(UndoAction.make({ verb: "tune" })),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;

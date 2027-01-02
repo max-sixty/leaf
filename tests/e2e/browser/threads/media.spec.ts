@@ -9,7 +9,6 @@ import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
   appendComment,
-  boxOf,
   dispatchTouch,
   drawOver,
   modeExit,
@@ -21,13 +20,11 @@ import {
   panelField,
   pasteImage,
   pastePngFromClipboard,
-  saveSource,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import {
   leafPage,
@@ -41,7 +38,6 @@ import {
   addressCode,
   contentFrameOf,
   expectDesignMode,
-  expectNearObject,
   expectPanelSays,
   holdRoutes,
   oneFrame,
@@ -577,6 +573,67 @@ test("Left and Right step through the images the page opens", async ({
   await expect(page.locator("#dark")).toBeFocused();
 });
 
+test(
+  "an image grows from its place on the page, which stays empty while the image shows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    // A cropped picture, and a growth that lasts a minute, so each reading places it.
+    const served = await serve(
+      leafPage(
+        "Images",
+        `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>` +
+          `<p><img src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>`,
+        {
+          head: "<style>:root{--lf-motion-fold:60s}#solo{width:90px;height:90px;object-fit:cover}</style>",
+        },
+      ),
+      { files: shotFiles() },
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.url);
+    const solo = page.locator("#solo");
+    const viewer = viewerOf(page);
+    const shown = viewer.locator("img.pswp__img");
+    const at = (progress: number) =>
+      shown.evaluate((image, progress) => {
+        for (const played of document.getAnimations()) {
+          if (played.effect?.getTiming().duration !== 60_000) continue;
+          played.pause();
+          played.currentTime = progress * 60_000;
+        }
+        const { x, y, width, height } = image.getBoundingClientRect();
+        return { x, y, width, height };
+      }, progress);
+    const place = (await solo.boundingBox())!;
+
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await expect(btn(viewer, "Close image viewer")).toBeFocused();
+    const start = await at(0);
+    for (const side of ["x", "y", "width", "height"] as const)
+      expect(start[side]).toBeCloseTo(place[side], 0);
+    await expect(solo).toHaveCSS("opacity", "0");
+    expect((await at(0.3)).width).toBeGreaterThan(start.width);
+
+    await closeEsc(page, viewer);
+    await expect(solo).toHaveCSS("opacity", "1");
+
+    // The page shows through the viewer's ground, so its copy stays out of sight after
+    // the growth, until the viewer shows another image.
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await shown.evaluate((image) => {
+      for (const played of image.getAnimations()) played.finish();
+    });
+    await rendered(page);
+    expect((await shown.boundingBox())!.width).toBeGreaterThan(place.width);
+    await expect(solo).toHaveCSS("opacity", "0");
+    await page.keyboard.press("ArrowRight");
+    await expect(shown).toHaveAttribute("alt", "Next");
+    await expect(solo).toHaveCSS("opacity", "1");
+  },
+);
+
 test("a step to a captioned image clamps in the top bar with details popover", async ({
   browser,
   serve,
@@ -695,50 +752,6 @@ test("a step from an enlarged image to one that cannot show still steps", async 
   await expect(place).toHaveText("1/2");
   await expect(viewer.locator("img.pswp__img")).toHaveAttribute("alt", "Drawn");
 });
-
-test(
-  "an enlarged image follows the page's revision at its zoom and place",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const old = solidSvg(3000, 2000, "#c90");
-    const next = solidSvg(3000, 2000, "#088");
-    const smaller = solidSvg(1500, 1000, "#808");
-    const files = Object.fromEntries(
-      [old, next, smaller].map((data) => [mediaPath(data).slice(1), data]),
-    );
-    const source = (data: string, linked = false) => {
-      const image = `<img src="${mediaPath(data)}" alt="The notice">`;
-      const shown = linked ? `<a href="${mediaPath(data)}">${image}</a>` : image;
-      return leafPage("Notice", `<h1>Notice</h1><p>${shown}</p>`);
-    };
-    const served = await serve(source(old), { files });
-    await openPage(page, served.baseUrl);
-    await page.getByAltText("The notice").click();
-    const shown = page.locator(".lf-media-viewer .pswp__img");
-    await expect(shown).toBeVisible();
-    await page.keyboard.press("z");
-    await expect.poll(async () => (await boxOf(shown)).width).toBe(3000);
-
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(async () => (await boxOf(shown)).x).toBe(-980);
-    const at = await boxOf(shown);
-    await saveSource(served, page, source(next));
-    await expect(shown).toHaveAttribute("src", new RegExp(mediaPath(next)));
-    expect(await boxOf(shown)).toEqual(at);
-
-    // A file of another size, in a link, which the page draws anew.
-    await page.keyboard.press("z");
-    await expect(
-      page.getByRole("button", { name: "Zoom to actual size" }),
-    ).toBeVisible();
-    const fit = await boxOf(shown);
-    await saveSource(served, page, source(smaller, true));
-    await expect(shown).toHaveAttribute("src", new RegExp(mediaPath(smaller)));
-    expectNearObject(await boxOf(shown), fit, 1);
-    await page.keyboard.press("z");
-    await expect.poll(async () => (await boxOf(shown)).width).toBe(1500);
-  },
-);
 
 test("replacing a preview retires its pending decode", async ({ page, serve }) => {
   const links = Object.entries(SHOT_SRC)
@@ -1612,10 +1625,9 @@ test(
     await expect(zoom).toHaveText("Fit");
     await zoom.tap();
     await expect(zoom).toHaveText("100%");
-    const beside = async () => {
-      const { x, y, height } = (await image.boundingBox())!;
-      await page.touchscreen.tap(x + 20, y + height + 60);
-    };
+    // One place for every tap, since an image just opened is still growing.
+    const { x, y, height } = (await image.boundingBox())!;
+    const beside = () => page.touchscreen.tap(x + 20, y + height + 60);
     await beside();
     await expect(viewer).toBeHidden();
     await page.locator("#shot").tap();

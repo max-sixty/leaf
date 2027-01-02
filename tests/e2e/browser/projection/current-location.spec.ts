@@ -269,8 +269,12 @@ test("invalidated question keeps location on question or control, and withdrawn 
     await expect(panelField(page)).toHaveAttribute("placeholder", /^Page updated/);
     await expect(decision).toBeFocused();
     expect(await activeDigitBindings(page)).toBe("1–4");
-    await page.keyboard.press("4");
-    await expect(page.locator("#lk-three")).toHaveAttribute("selected", "");
+    await expect(page.locator("#lk-three > .lf-key-badge")).toHaveAttribute(
+      "data-lf-key-face",
+      "3",
+    );
+    await page.keyboard.press("1");
+    await expect(page.locator("#lk-one")).toHaveAttribute("selected", "");
   });
 
   await test.step("invalidated question preserves focus on the held option control", async () => {

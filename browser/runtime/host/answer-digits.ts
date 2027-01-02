@@ -47,9 +47,9 @@ const Pressed = { command: Schema.String, binding: Schema.NullOr(Schema.String) 
 const DigitsMessage = UiSchema.TaggedEnum({
   Changed: {},
   Settled: {},
-  Keyed: Pressed,
-  Saw: Pressed,
-  Showed: { command: Schema.String },
+  // With the answers out of the user's sight as they pressed.
+  Keyed: { ...Pressed, unseen: Schema.Array(Schema.String) },
+  Showed: {},
 });
 const DigitsEvents = UiSchema.TaggedEnum({ Pressed });
 
@@ -57,40 +57,47 @@ const DigitsEvents = UiSchema.TaggedEnum({ Pressed });
 // takes to see that they moved and hold back, and shorter than it takes to read the new
 // ones and choose.
 const MOMENT = 600;
-const Settle = Command.make(
-  "AnswerDigits.settle",
-  { args: {}, mode: "switch" },
-  () => Effect.as(Effect.sleep(MOMENT), DigitsMessage.Settled()),
+const Settle = Command.make("AnswerDigits.settle", { args: {}, mode: "switch" }, () =>
+  Effect.as(Effect.sleep(MOMENT), DigitsMessage.Settled()),
 );
 
 const hasBox = (element: Element) => {
   const { width, height } = placeBox(element);
   return width > 0 && height > 0;
 };
-// Whether the user sees the answer: the face of its digit or the control that gives it,
-// else the widget. Where they don't, its widget comes into view, or as much of it round
-// the answer as the window holds. One drawn nowhere has nothing to show.
-const Look = Command.make(
-  "AnswerDigits.look",
-  { args: { ...Pressed, id: Schema.String } },
-  ({ command, binding, id }) =>
+// The widgets that show the answer, each with what shows it there: the face of its digit or
+// the control that gives it, else the widget. One drawn nowhere isn't among them.
+const showing = (id: string, command: string) => {
+  const named = CSS.escape(command);
+  return pageQueryAll(`#${CSS.escape(id)}`).flatMap((widget) => {
+    const answer = [
+      ...widget.querySelectorAll(
+        `[data-lf-key-for="${named}"], [data-lf-command="${named}"]`,
+      ),
+      widget,
+    ].find(hasBox);
+    return answer ? [{ widget, answer }] : [];
+  });
+};
+const outOfSight = (id: string, command: string) => {
+  const shown = showing(id, command);
+  return (
+    shown.length > 0 &&
+    !shown.some(({ answer }) => seenRect(answer, new Map()) !== null)
+  );
+};
+// Brings the answer's widget into view, or as much of it round the answer as the window
+// holds.
+const Show = Command.make(
+  "AnswerDigits.show",
+  { args: { id: Schema.String, command: Schema.String } },
+  ({ id, command }) =>
     Effect.sync(() => {
-      const named = CSS.escape(command);
-      const drawn = pageQueryAll(`#${CSS.escape(id)}`).flatMap((widget) => {
-        const answer = [
-          ...widget.querySelectorAll(
-            `[data-lf-key-for="${named}"], [data-lf-command="${named}"]`,
-          ),
-          widget,
-        ].find(hasBox);
-        return answer ? [{ widget, answer }] : [];
-      });
-      const [first] = drawn;
-      if (!first || drawn.some(({ answer }) => seenRect(answer, new Map())))
-        return DigitsMessage.Saw({ command, binding });
-      if (fitsWhole(first.widget)) scrollIntoView(first.widget, { block: "nearest" });
-      else scrollIntoView(first.answer, { block: "center" });
-      return DigitsMessage.Showed({ command });
+      const [first] = showing(id, command);
+      if (first && fitsWhole(first.widget))
+        scrollIntoView(first.widget, { block: "nearest" });
+      else if (first) scrollIntoView(first.answer, { block: "center" });
+      return DigitsMessage.Showed();
     }),
 );
 
@@ -126,29 +133,23 @@ export const AnswerDigits = Html.component({
         : $.evolve({ digits });
     },
     Settled: ($) => $.evolve({ before: null }),
-    Keyed: ($, { command: now, binding }) => {
+    Keyed: ($, { command: now, binding, unseen }) => {
       const { before } = $.model;
       // A command picked by its name has no digit to have moved, or to be out of sight.
-      if (binding === null) return $.emit(DigitsEvents.Pressed({ command: now, binding }));
+      if (binding === null)
+        return $.emit(DigitsEvents.Pressed({ command: now, binding }));
       const command = (before && answerAt(before, binding)) ?? now;
       const answer = $.props.answers.find((each) => each.command === command);
       if (answer?.does !== "runs") return $.model;
-      return answer.travels
-        ? $.emit(DigitsEvents.Pressed({ command, binding }))
-        : $.run(Look.make({ command, binding, id: $.props.id }));
+      if (unseen.includes(command) && !answer.travels)
+        return $.run(Show.make({ id: $.props.id, command })).run(
+          Announce.make({ words: `Not chosen yet: ${answer.title}` }),
+        );
+      const given = $.emit(DigitsEvents.Pressed({ command, binding }));
+      return before ? given : given.evolve({ before: {} }).run(Settle.make());
     },
-    Saw: ($, pressed) => {
-      const given = $.emit(DigitsEvents.Pressed(pressed));
-      return $.model.before ? given : given.evolve({ before: {} }).run(Settle.make());
-    },
-    Showed: ($, { command }) => {
-      const title = $.props.answers.find((each) => each.command === command)?.title;
-      // The next press is made from the digits now in view.
-      const shown = $.evolve({ before: null });
-      return title === undefined
-        ? shown
-        : shown.run(Announce.make({ words: `Not chosen yet: ${title}` }));
-    },
+    // The next press is made from the digits now in view.
+    Showed: ($) => $.evolve({ before: null }),
   },
   view: (h, { digits }) => {
     const { id, of, title, answers } = h.props;
@@ -166,7 +167,15 @@ export const AnswerDigits = Html.component({
           rows,
         },
       },
-      onEmit: { Pressed: DigitsMessage.Keyed },
+      onEmit: {
+        Pressed: (pressed) =>
+          DigitsMessage.Keyed({
+            ...pressed,
+            unseen: answers.flatMap(({ command }) =>
+              outOfSight(id, command) ? [command] : [],
+            ),
+          }),
+      },
     });
   },
 });

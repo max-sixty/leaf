@@ -1628,6 +1628,9 @@ test("walking to a question on a phone continues its discussion in the panel", a
   await page.keyboard.press("q");
   await expect(page.locator("#cache-ask")).toBeFocused();
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toHaveCount(0);
+  // The first press brings the option, below the window, into view.
+  await page.keyboard.press("1");
+  await expect(page.locator("#cache-disk")).toBeInViewport();
   await page.keyboard.press("1");
   await expect(page.locator("#cache-disk")).toHaveAttribute("selected", "");
   await page.keyboard.press("c");
@@ -1991,6 +1994,10 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(option).not.toHaveAttribute("selected", "");
   await contributed.focus();
   await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-in-question", "1");
+  // The thread has scrolled its option out of sight, so the first press shows it.
+  await page.keyboard.press("1");
+  await rendered(page);
+  await expect(option).not.toHaveAttribute("selected", "");
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(option).toHaveAttribute("selected", "");

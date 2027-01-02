@@ -296,6 +296,7 @@ export function framePreviews(
   const edges =
     parseFloat(popStyle.paddingInlineStart) +
     parseFloat(popStyle.paddingInlineEnd) +
+    (pop.offsetWidth - pop.clientWidth) +
     (frame.offsetWidth - frame.clientWidth);
   const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
   if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)

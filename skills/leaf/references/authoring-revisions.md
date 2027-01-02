@@ -29,8 +29,8 @@ leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page
   as an `lf-suggestion` wrapping only the changed words, linked to its thread when
   requested. Write straight in only words they gave you. Re-read any backing file before
   editing in case they edited it directly.
-- **Drafts they are writing**: use an editable draft widget such as `lf-draft`. Their saved
-  edits survive revisions.
+- **Drafts they are writing**: use an editable draft widget such as `lf-draft`, unless a
+  file holds the words (`authoring-files.md`). Their saved edits survive revisions.
 - **Messages you wrote for them to send**, such as an email or a team update: nobody tells
   you when one goes. One handed over to post at once may have gone out without a word, and
   once events move on, it is the record of what its readers were told, so news for them

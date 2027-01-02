@@ -160,6 +160,7 @@ import {
   loadBase,
   ownRange,
   paintedSource,
+  sourceValuesAtom,
 } from "./version-comparison.js";
 import type { BaseRevision, Change, ComparisonBase } from "./version-comparison.js";
 import {
@@ -461,14 +462,21 @@ const loadedAtom = Atom.make((get) => {
   const request = get(comparedWith.atom);
   const drawn = get(pageSourceDrawn.atom);
   const widgets = get(foldedWidgetsAtom);
-  // Read for the widgets' values too, which move no revision.
-  get(runtimeAtoms.data);
+  const sourceValues = get(sourceValuesAtom);
   if (!request || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
     const { source, baseAuthored, baseDocument, values } = yield* get.result(
       request.load,
     );
-    const diff = diffWith(source, baseAuthored, baseDocument, drawn, widgets, values);
+    const diff = diffWith(
+      source,
+      baseAuthored,
+      baseDocument,
+      drawn,
+      widgets,
+      values,
+      sourceValues,
+    );
     return Object.freeze<Comparison>({ base: request.base, ...diff });
   }).pipe(withRenderingHold);
 });
@@ -640,6 +648,7 @@ export function changesSince(base: ComparisonBase) {
           yield* Atom.get(pageSourceAtom),
           yield* Atom.get(foldedWidgetsAtom),
           loaded.values,
+          yield* Atom.get(sourceValuesAtom),
         ).changes.length;
     }
   });

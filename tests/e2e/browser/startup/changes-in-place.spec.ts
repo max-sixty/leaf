@@ -724,12 +724,9 @@ test("g V v marks changes since the latest version, and takes any comparison off
   await expect(changeBar(page, "d")).toHaveCount(1);
   expect(await barredIds(page)).toEqual(["d"]);
   await rendered(page);
-  await expect(field).toHaveAttribute(
-    "placeholder",
-    /^1 change since your last visit · /,
-  );
+  await expect(field).toHaveAttribute("placeholder", /^1 change since v2 · /);
   await expect(field).toHaveAttribute("data-lf-says", "status");
-  await expect(live).toHaveText("1 change since your last visit");
+  await expect(live).toHaveText("1 change since v2");
   await page.keyboard.press("v");
   await expect(changeBars(page)).toHaveCount(0);
   await expect(live).toHaveText("Changes hidden");
@@ -1027,8 +1024,8 @@ test("a left draft's note is heard as it shows, keyed by its place, and pressed 
     await revise(served, DELTA);
     await waitForRevision(page, 2);
     await comeBack();
-    await expectPanelSays(page, "1 change since v1");
-    await expect(live).toHaveText("1 change since v1");
+    await expectPanelSays(page, "1 change since your last visit");
+    await expect(live).toHaveText("1 change since your last visit");
     await expectPanelSays(page, "Draft “Say why”");
     await expect(live).toHaveText("Draft “Say why”");
   });

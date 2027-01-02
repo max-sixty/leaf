@@ -31,7 +31,7 @@
  */
 import { kindWord } from "../readings/addressable-names.js";
 import { objectIds } from "../base/ids.js";
-import { Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
+import { Atom, Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
@@ -60,7 +60,6 @@ import { buildPageSource } from "../records/leaf-root.js";
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
-import { readAtom } from "../base/state-atom.js";
 import { pageUrl, runtimeAtoms } from "../state/context.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import { foldWidgetStates } from "../state/projection/model.js";
@@ -240,31 +239,42 @@ const valueLines = (value: unknown) =>
         .map((line) => line.replace(/,$/, "").replace(/(^|: )"(.*)"$/, "$1$2"))
         .filter((line) => /[^[\]{}]/.test(line));
 
+/** What a comparison reads the page's data sources by: their values now, without the
+ *  bound files, whose earlier words Leaf doesn't hold to compare with, and how each
+ *  widget that reads one selects its place there. */
+export const sourceValuesAtom = Atom.make((get) => {
+  const files = get(runtimeAtoms.state)?.files ?? {};
+  const tags = tagsDeclaring(({ inputs }) =>
+    Object.values(inputs ?? {}).some(({ source }) => source),
+  );
+  return {
+    isFile: (source: string) => Object.hasOwn(files, source),
+    sources: get(runtimeAtoms.data).sources,
+    metas: new Map(tags.map((tag) => [tag, get(widgetMetaAtom(tag))])),
+  };
+});
+type SourceValues = Atom.Type<typeof sourceValuesAtom>;
+
 /** Each widget whose inputs read another value from the page's data sources than they
  *  did in `values`, with how the value differs as its change's card reads it. A widget
  *  in `changed` reads from where its author now points it, which its own mark says. */
 function changedValues(
   values: Readonly<Record<string, unknown>>,
+  { isFile, sources, metas }: SourceValues,
   changed: ReadonlySet<Element>,
 ) {
   const edits = new Map<Element, TextRun[]>();
-  const { sources } = readAtom(runtimeAtoms.data);
-  const files = readAtom(runtimeAtoms.state)?.files ?? {};
-  const tags = tagsDeclaring(({ inputs }) =>
-    Object.values(inputs ?? {}).some(({ source }) => source),
-  );
-  if (!tags.length) return edits;
-  for (const widget of pageDocument().querySelectorAll(tags.join(","))) {
+  if (!metas.size) return edits;
+  for (const widget of pageDocument().querySelectorAll([...metas.keys()].join(","))) {
     const node = drawnFrom(widget);
     if (!node || changed.has(widget) || inChrome(widget) || quoted(widget)) continue;
-    const meta = readAtom(widgetMetaAtom(node.tag));
+    const meta = metas.get(node.tag);
     const lines = Object.entries<InputDeclaration>(
       registry[node.tag]?.inputs ?? {},
     ).flatMap(([input, declaration]) => {
       const binding = inputBinding(declaration, input, node.attrs, meta);
       const source = binding?.source;
-      // A bound file has no earlier value to compare with.
-      if (!source || Object.hasOwn(files, source)) return [];
+      if (!source || isFile(source)) return [];
       const reading = sources[source];
       const now = reading && "value" in reading ? reading.value : null;
       const [was, is] = [values[source], now].map((value) =>
@@ -863,7 +873,8 @@ export function diffWith(
   baseDocument: ServedViewResponse["document"],
   currentVersion: VersionSource,
   widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
-  values?: Readonly<Record<string, unknown>>,
+  values: Readonly<Record<string, unknown>> | undefined,
+  sourceValues: SourceValues,
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
   // its authored values under the projection the server read for it. A report in force
@@ -945,7 +956,9 @@ export function diffWith(
       mark(picked ?? widget);
     }
   }
-  const valueEdits = values ? changedValues(values, marked) : new Map<never, never>();
+  const valueEdits = values
+    ? changedValues(values, sourceValues, marked)
+    : new Map<never, never>();
   for (const widget of valueEdits.keys()) mark(widget);
   // One pass over everything marked, after both halves, because the two halves mark
   // for different reasons and a block reached by either is a block a user can ask

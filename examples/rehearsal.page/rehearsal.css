@@ -239,14 +239,12 @@ lf-rehearsal lf-icon {
   }
   & .last {
     order: 2;
-    text-align: end;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 1rem;
     color: var(--lead);
     font-size: 0.875rem;
-    text-wrap: balance;
-
-    & > span {
-      display: inline-block;
-    }
   }
 }
 .sheet:focus-visible {
@@ -558,11 +556,9 @@ lf-rehearsal .singer.talked {
   text-decoration-line: none;
 }
 .key-to {
-  margin-inline-end: 1rem;
   color: var(--red);
 }
 .key-cover {
-  margin-inline-end: 1rem;
   color: var(--blue);
 }
 .cover-note {
@@ -1328,7 +1324,7 @@ lf-rehearsal .post {
       font-size: 1.5rem;
     }
     & .last {
-      text-align: center;
+      justify-content: center;
     }
   }
   .scores {

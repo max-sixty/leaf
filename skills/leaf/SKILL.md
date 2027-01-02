@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list` before you answer or write a file. It names the pages earlier sessions made.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -235,17 +235,16 @@ An answer the user gives in chat or another thread leaves the page asking its qu
 so settle that before you start the work (`references/authoring-revisions.md`, "Honor
 user state").
 
-Whenever the user returns, the page should be the one you would write today for the work
-as it now stands. Each time the work moves on, as when the user redirects it or is done
-with a question, work lands or your understanding changes, reread the whole page and
-bring all of it up to date in that revision, rather than amending the sentences that
-mention the change: open work and open questions fill the column, and finished work they
-have read shrinks to its outcome out of the way (`references/authoring-revisions.md`,
-"Keep the current page current"). Keep open threads current too: when work promised in
-one finishes or changes, reply there with the outcome. Where a message of yours was
-wrong when you wrote it, edit it to what you would write now (`leaf thread edit`), which
-marks it edited and unread, or reply if the user has already answered it
-(`references/threads.md`, "Keeping a thread current").
+Whenever the user returns, the page should be the one you would write today for the
+work as it now stands. Each time the work moves on, as when the user redirects it
+or is done with a question, work lands or your understanding changes, reread the whole
+page and bring all of it up to date in that revision, rather than amending the
+sentences that mention the change: open work and open questions fill the column, and
+finished work they have read shrinks to its outcome out of the way
+(`references/authoring-revisions.md`, "Keep the current page current"). Keep open threads current too: when work promised in one finishes or changes, reply
+there with the outcome. Where a message of yours was wrong when you wrote it, edit it to
+what you would write now (`leaf thread edit`), which marks it edited and unread, or reply
+if the user has already answered it (`references/threads.md`, "Keeping a thread current").
 Work the user agreed to opens on that agreement: each decision in a line, theirs and any
 of yours they might have made differently, with their reason where they went against your
 advice. When something turns out different from it, say there what was agreed, what is

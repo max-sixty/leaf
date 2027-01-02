@@ -1,7 +1,11 @@
 /** Where a press leaves the user: what the readers of where they are hear, and what the
  *  next keys act on. */
 import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
-import { appendComment, openPanelThread } from "../../harness/actions.ts";
+import {
+  appendComment,
+  openPanelThread,
+  selectionText,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -9,10 +13,13 @@ import {
   nextControl,
   openPage,
   rendered,
+  roundTrip,
   scrollSettled,
   select,
   told,
+  wordPoint,
 } from "../../harness/waits.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -801,5 +808,93 @@ test(
     // The page's own words still take a double click.
     await page.locator("#three p").dblclick({ position: { x: 10, y: 8 } });
     expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe("Work");
+  },
+);
+
+test(
+  "selecting a control's words by clicks leaves the control as it was",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Move",
+        `<h1>Move</h1><lf-order-list id="orders"></lf-order-list>
+<p><label id="paint"><input type="checkbox"> Paint the hall</label></p>
+<p><input type="checkbox" id="post-box"><label id="post" for="post-box">Forward the post</label></p>
+<p><label><input type="radio" name="van" checked> Small van</label>
+<label id="large"><input type="radio" name="van"> Large van</label></p>
+<p><label id="keys"><input type="radio" name="keys"> Collect the keys</label></p>
+<details><summary id="fold">What it costs</summary><p>Ninety pounds.</p></details>
+<details name="one"><summary id="rail">By rail</summary><p>One trip.</p></details>
+<details name="one" open><summary>By van</summary><p>Two trips.</p></details>
+<p id="after">Nothing else is settled.</p>`,
+      ),
+      {
+        files: widgetFiles(
+          "lf-order-list",
+          {
+            description: "What is ordered.",
+            content: "empty",
+            attributes: { properties: {}, required: ["id"] },
+            verbs: {
+              order: {
+                detail: {
+                  properties: { done: { type: "boolean" } },
+                  required: ["done"],
+                },
+              },
+              choose: {
+                detail: {
+                  properties: { value: { type: "string" } },
+                  required: ["value"],
+                },
+              },
+            },
+          },
+          "order-list",
+        ),
+      },
+    );
+    await openPage(page, served.url);
+    const stands = () =>
+      page
+        .locator("main :is(input, details)")
+        .evaluateAll((all) =>
+          all.map((el) => (el as HTMLInputElement).checked || el.hasAttribute("open")),
+        );
+    const verbs = async () =>
+      (await served.readEvents()).map(({ kind, verb }) => verb ?? kind);
+    for (const [control, word, recorded] of [
+      ["[data-of=order]", "Broadband", ["order", "undo"]],
+      ["[data-of=copper]", "copper", ["choose", "undo"]],
+      ["[data-of=all]", "Everything", []],
+      ["#paint", "Paint", []],
+      ["#post", "Forward", []],
+      ["#large", "Large", []],
+      ["#keys", "Collect", []],
+      ["#fold", "What", []],
+      ["#rail", "rail", []],
+    ] as const)
+      for (const clicks of [2, 3, "2, dragged on", 1] as const)
+        await test.step(`${control}, clicks: ${clicks}`, async () => {
+          await page.mouse.click(4, 4);
+          const before = await stands();
+          const sent = (await verbs()).length;
+          const { x, y } = await wordPoint(page.locator(control), word);
+          if (typeof clicks === "number")
+            await page.mouse.click(x, y, { clickCount: clicks });
+          else {
+            await page.mouse.click(x, y);
+            const on = await wordPoint(page.locator("#after"), "settled");
+            await page.mouse.down({ clickCount: 2 });
+            await page.mouse.move(on.x, on.y, { steps: 5 });
+            await page.mouse.up({ clickCount: 2 });
+          }
+          await roundTrip(page);
+          if (clicks === 1) return expect(await stands()).not.toEqual(before);
+          expect(await stands()).toEqual(before);
+          expect(await selectionText(page)).toContain(word);
+          expect((await verbs()).slice(sent)).toEqual(recorded);
+        });
   },
 );

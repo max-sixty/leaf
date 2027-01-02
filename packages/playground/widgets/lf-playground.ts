@@ -45,7 +45,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  aimedAt,
   Announce,
   Focus,
   type WidgetComponent,
@@ -54,7 +53,6 @@ import {
   renderSource,
   Kept,
   Leaf,
-  UndoAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -829,25 +827,6 @@ const reading = (
             },
             { signal },
           );
-        // The second click of a double-click on a choice's word selects the word, and Leaf
-        // keeps it from the choice (dom/widget-elements.ts), so the first was on its way to
-        // the word too. Heard in capture, before Leaf stops it.
-        let picked: { label: Element | null; held: Values } | null = null;
-        window.addEventListener(
-          "click",
-          (event) => {
-            const target = event.target as Element;
-            // A label's click clicks its control too.
-            if (target.matches("input")) return;
-            const label = ours(event) ? target.closest("label") : null;
-            const first = picked;
-            picked = event.detail === 1 ? { label, held: last } : null;
-            if (event.detail < 2 || !label || label !== first?.label) return;
-            if (!aimedAt(event, label) && !same(first.held, last))
-              send(Message.ReachedForWords());
-          },
-          { capture: true, signal },
-        );
         yield* registered(() =>
           onPress((start) => {
             begin(start);
@@ -1614,9 +1593,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
-  /** A double-click on a choice's words selected a word, and its first click had set the
-   *  choice. */
-  ReachedForWords: {},
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
@@ -2042,8 +2018,6 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
-    ReachedForWords: ($) =>
-      $.model.unsent ? $ : $.run(UndoAction.make({ verb: "tune" })),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;

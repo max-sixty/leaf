@@ -106,6 +106,71 @@ test("a pick leaves an unsent answer equal to its id", async ({ page, serve }) =
   expect(await storedDraftText(page, "widget:choose:trees")).toBe("oak");
 });
 
+test("data waits for the user writing in its row", async ({ page, serve }) => {
+  const served = await own(page, serve);
+  await type(field(page, "ash"), "Prune");
+  await arrive(page, served, ["oak", "elm"]);
+  await page.keyboard.type(" it");
+  await expect(field(page, "ash")).toHaveJSProperty("value", "Prune it");
+  await sending(page, "the note", () => page.keyboard.press("Enter"));
+  expect(await acts(served)).toEqual([{ row: "ash", text: "Prune it" }]);
+});
+
+test("data waits for a press and the move to it", async ({ page, serve }) => {
+  const served = await own(page, serve);
+  const elm = row(page, "elm").getByRole("button", { name: "elm", exact: true });
+  await elm.hover();
+  await page.mouse.down();
+  await arrive(page, served, ["fir", "oak", "elm", "ash"]);
+  await expect(row(page, "fir")).toBeHidden();
+  await sending(page, "the press", () => page.mouse.up());
+  await expect(row(page, "fir")).toBeVisible();
+  expect(await acts(served)).toEqual([{ value: "elm" }]);
+
+  // Over a button it waits until the pointer leaves, and over plain words it doesn't.
+  await page.locator("h1").hover();
+  await elm.hover();
+  await arrive(page, served, ["elm"]);
+  expect(await row(page, "fir").isVisible()).toBe(true);
+  await row(page, "elm").hover({ position: { x: 1, y: 1 } });
+  await arrive(page, served, ["elm", "oak"]);
+  expect(await row(page, "fir").isVisible()).toBe(false);
+});
+
+test("keys outside a field typed in hold no data", async ({ page, serve }) => {
+  const served = await own(page, serve, "id");
+  await type(why(page, "oak"), "Prune");
+  await page.locator("h1").click();
+  await arrive(page, served, ["oak", "elm"]);
+  await expect(row(page, "ash")).toBeHidden();
+  await page.keyboard.press("ArrowDown");
+  await arrive(page, served, ["oak"]);
+  expect(await row(page, "elm").isVisible()).toBe(false);
+});
+
+test("words typed in a row data takes out are kept", async ({ page, serve }) => {
+  const served = await own(page, serve, "id");
+  await type(why(page, "ash"), "Pru");
+  await arrive(page, served, ["oak", "elm"]);
+  await page.keyboard.type("ne");
+  await expect(why(page, "ash")).toHaveValue("Prune");
+  // Focus alone holds nothing, so a filter's words let the data through.
+  await expect(row(page, "ash")).toBeHidden();
+  await expect(comment(page)).toHaveJSProperty("value", "Why: Prune");
+  await consumeBrowserErrors(page, { code: "words-left-screen", words: "Prune" });
+  await reload(page);
+  await expect(comment(page)).toHaveJSProperty("value", "Why: Prune");
+});
+
+test("words a widget’s own Cancel takes away go", async ({ page, serve }) => {
+  await own(page, serve, "cancel");
+  await type(why(page, "ash"), "Prune");
+  await page.keyboard.press("Escape");
+  await expect(why(page, "ash")).toBeHidden();
+  await reload(page);
+  await expect(comment(page)).toHaveJSProperty("value", "");
+});
+
 test("words of a field a reload hides are kept", async ({ page, serve }) => {
   const served = await serve(
     PAGE(`<button id="edit" type="button">Edit</button>

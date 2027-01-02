@@ -10,14 +10,19 @@ let last = {
   rests: false,
 };
 
+/** Whether `ev` is a move to where the pointer already stands, as WebKit sends as a scroll
+ *  or a layout passes under it, and as a mouse's where a finger last tapped, where nothing
+ *  rests. Asked on the window, which hears a move before the document takes its position. */
+export const standsStill = (ev: MouseEvent) => {
+  const { x, y } = pointerAt();
+  return ev.type === "pointermove" && ev.clientX === x && ev.clientY === y;
+};
+
 // Read pointer events rather than legacy mouse events, whose client coordinates are
 // rounded away from the point the browser hit-tested. A snapshot keeps consumers from
 // becoming another writer of the position they read.
 const remember = (ev: PointerEvent) => {
-  // As layout moves what stands under a finger's last tap, WebKit sends a mouse's move
-  // to that same point, where nothing rests.
-  const { x, y } = last;
-  if (ev.type === "pointermove" && ev.clientX === x && ev.clientY === y) return;
+  if (standsStill(ev)) return;
   last = { x: ev.clientX, y: ev.clientY, source: ev.pointerId, rests: true };
 };
 document.addEventListener("pointermove", remember, { capture: true });

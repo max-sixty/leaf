@@ -93,8 +93,8 @@ they are in and the secondary controls named below.
 - Words typed in a field the page's author wrote outlast whatever draws over them:
   `runtime/records/typed-inputs.js` puts them back, so a view redraws without checking
   whether the user is typing there. A field that a widget or Leaf's chrome draws gets no
-  such help, except that a reload keeps the words typed in a widget's plain field
-  (`runtime/records/drawn-fields.js`). Its owner keeps the words and hands them, with
+  such help, except that the words typed in a widget's plain field are kept where data,
+  a revision or a reload takes it away (`runtime/records/drawn-fields.js`). Its owner keeps the words and hands them, with
   the caret, to whatever replaces the field: a widget through `Draft` or `Kept`, Leaf's
   own boxes through the draft's editing session (`runtime/records/editor-sessions.js`).
 - **Editing something keeps it where it stood and as it read.** An editor shows the

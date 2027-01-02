@@ -7,3 +7,8 @@ import { readApplication } from "/runtime/check-api.js";
 export function taken(): number | null {
   return readApplication().authoritative?.taken ?? null;
 }
+
+/** The version of the data the page has adopted, drawn or not. */
+export function dataVersion(): string | null {
+  return readApplication().authoritative?.data.version ?? null;
+}

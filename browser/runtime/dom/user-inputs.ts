@@ -45,8 +45,9 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom, isAuthoredNode } from "../base/ui-marks.js";
+import { standsStill } from "../base/pointer.js";
 import { isElement } from "../shared/shadow-tree.js";
-import { TEXT_FIELD } from "./control-selectors.js";
+import { PRESSES, TEXT_FIELD } from "./control-selectors.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
 
@@ -82,12 +83,39 @@ export function hearInputs(
 
 const userInputsAtom = Atom.make({ count: 0, away: 0 }).pipe(Atom.keepAlive);
 
-const handsMovedAtom = Atom.make(0).pipe(Atom.keepAlive);
-const handsRestedAtom = Atom.make(0).pipe(Atom.keepAlive);
+const hands = Atom.make(false).pipe(Atom.keepAlive);
 /** Whether the user moved the pointer, pressed, scrolled or typed in the last 2.5
  *  seconds, read through `get`: while they do, their next press is often under way. */
-export const handsBusy = (get: AtomRead) =>
-  get(handsMovedAtom) !== get(handsRestedAtom);
+export const handsBusy = (get: AtomRead) => get(hands);
+
+type Held = WeakRef<Element> | null;
+const aimed = Atom.make<Held>(null).pipe(Atom.keepAlive);
+/** The control the user last moved the pointer over, until the pointer leaves it, presses
+ *  or has rested for 2.5 seconds, as `handsBusy` waits for the press it may be there for.
+ *  Keys and scrolls don't renew it: a pointer left over a control aims at nothing. */
+export const aimedAt = (get: AtomRead) => get(aimed)?.deref() ?? null;
+
+const writing = Atom.make<Held>(null).pipe(Atom.keepAlive);
+/** The field the user last typed in, for 2.5 seconds after each key in it or their leaving
+ *  it: whatever a widget does about its words by then answers the user. None once they
+ *  emptied it, or its widget recorded its words. */
+export const writingIn = (get: AtomRead) => get(writing)?.deref() ?? null;
+
+// Writes what the user is at to `atom`, which goes back to `rest` after 2.5 seconds with
+// nothing written.
+const spells = <A>(atom: Atom.Writable<A>, rest: A) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const run = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+      Effect.map(unhandledRunner),
+    );
+    const settle = Effect.sync(() => registry.set(atom, rest));
+    yield* Effect.addFinalizer(() => settle);
+    return (now: A) => {
+      registry.set(atom, now);
+      run(Effect.sleep("2.5 seconds").pipe(Effect.andThen(settle)));
+    };
+  });
 
 /** Counts the user's inputs, and enters a framed document on a trusted press or key,
  *  until the root's scope closes. */
@@ -95,26 +123,14 @@ export const userInputsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
-    const runRest = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-      Effect.map(unhandledRunner),
-    );
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => registry.set(handsRestedAtom, registry.get(handsMovedAtom))),
-    );
+    const moveHands = yield* spells(hands, false);
+    const handsMoved = () => moveHands(true);
+    const aim = yield* spells(aimed, null);
     const count = (away: boolean) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,
         away: inputs.away + (away ? 1 : 0),
       }));
-    const handsMoved = () => {
-      const moves = registry.get(handsMovedAtom) + 1;
-      registry.set(handsMovedAtom, moves);
-      runRest(
-        Effect.sleep("2.5 seconds").pipe(
-          Effect.andThen(Effect.sync(() => registry.set(handsRestedAtom, moves))),
-        ),
-      );
-    };
     const framed = window !== window.top;
     hearInputs((event) => {
       handsMoved();
@@ -127,6 +143,22 @@ export const userInputsLayer = Layer.effectDiscard(
         window.focus();
     }, signal);
     hearInputs(handsMoved, signal, ["pointermove", "pointerup", "touchmove"]);
+    hearInputs(
+      (event) => {
+        const { type, relatedTarget } = event as PointerEvent;
+        // An `out` to nothing leaves the window.
+        if (
+          standsStill(event as PointerEvent) ||
+          (type === "pointerout" && relatedTarget)
+        )
+          return;
+        const path = type === "pointermove" ? event.composedPath() : [];
+        const over = path.filter(isElement).find((node) => node.matches(PRESSES));
+        aim(over ? new WeakRef(over) : null);
+      },
+      signal,
+      ["pointermove", "pointerdown", "pointerout"],
+    );
     // Going Back or Forward is the user's word too, though the browser's own buttons send
     // the page no input. Where the Navigation API runs, the step counts as it begins,
     // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere
@@ -327,6 +359,7 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
   static readonly layer = Layer.effect(
     UserInputs,
     Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
       const signal = yield* Effect.abortSignal;
       const changed = listedWeakly();
       const undone = listedWeakly();
@@ -335,6 +368,9 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
       const words: WeakMap<Element, string> = new WeakMap();
       let latest: WeakRef<Event> | null = null;
+      // The last field typed in, while its words are still only there.
+      let field: Held = null;
+      const write = yield* spells(writing, null);
       secretsEnding.observe(document, {
         subtree: true,
         attributeFilter: ["type", "autocomplete"],
@@ -357,8 +393,12 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
           if (event.type === "beforeinput" && !changed.has(target))
             starts.set(target, contentOf(target));
           noteChange(target);
-          if (event.type === "input" && "value" in target)
+          if (event.type === "input" && "value" in target) {
             words.set(target, String(target.value));
+            // A tick's or a slider's `input` is no `InputEvent`.
+            if (event instanceof InputEvent)
+              field = target.value ? new WeakRef(target) : null;
+          }
           const start = starts.get(target);
           if (event.type === "input" && start != null && contentOf(target) === start) {
             changed.delete(target);
@@ -374,7 +414,11 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       };
       for (const type of ["beforeinput", "input", "click"])
         window.addEventListener(type, hear, { capture: true, passive: true, signal });
-      const handle = (event: Event) => void (latest = new WeakRef(event));
+      const handle = (event: Event) => {
+        latest = new WeakRef(event);
+        const [target] = event.composedPath();
+        if (field && event.isTrusted && field.deref() === target) write(field);
+      };
       for (const type of ["keydown", "input", "change", "focusout"])
         window.addEventListener(type, handle, { capture: true, passive: true, signal });
       return UserInputs.of({
@@ -384,7 +428,9 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
         recorded() {
           // An event has a path only while it is handled.
           const [target] = latest?.deref()?.composedPath() ?? [];
-          if (target instanceof Element) words.delete(target);
+          if (!(target instanceof Element) || !words.delete(target)) return;
+          field = null;
+          registry.set(writing, null);
         },
         edited(node) {
           if (changed.has(node)) return true;

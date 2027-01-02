@@ -104,6 +104,7 @@ import {
   stageWidgetDescriptors,
   widgetDescriptorFor,
 } from "/runtime/records/widget-descriptors.js";
+import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { answering } from "./acts.mjs";
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import "./first-answer.mjs";
@@ -3198,7 +3199,7 @@ test("a revision that adds or reorders the author's children updates them in ord
 });
 
 // A widget that draws the items `data.shelves` names, each list on a shelf of its own,
-// each item a field keyed by its name. With `kept`, each item is a bound child, which
+// each item a button keyed by its name. With `kept`, each item is a bound child, which
 // Effect UI moves between shelves with its nodes.
 const ShelfItem = Html.component({
   name: "ShelfItem",
@@ -3208,7 +3209,7 @@ const ShelfItem = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.input.attr("data-lf-item", h.props.name),
+  view: (h) => h.button.attr("data-lf-item", h.props.name),
 });
 const Shelves = Html.component({
   name: "Shelves",
@@ -3240,7 +3241,7 @@ const Shelves = Html.component({
     const items = (/** @type {string[]} */ list) =>
       isKept
         ? list.map((name) => h.children.items(name))
-        : list.map((name) => h.input.key(name).attr("data-lf-item", name));
+        : list.map((name) => h.button.key(name).attr("data-lf-item", name));
     return renderHost(h, (root) =>
       root.children(
         h.div.children(
@@ -3268,7 +3269,7 @@ async function shelves(/** @type {{shelves: string[][], kept?: boolean}} */ init
   await whenApplicationPresented();
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
-    /** @type {HTMLInputElement | null} */ (
+    /** @type {HTMLButtonElement | null} */ (
       el.querySelector(`[data-lf-item="${name}"]`)
     );
   const setState = async (next) => {
@@ -3278,19 +3279,17 @@ async function shelves(/** @type {{shelves: string[][], kept?: boolean}} */ init
   return { el, item, setState, close: mountedTree.close };
 }
 
-test("an item a new state moves along its shelf keeps its node, the user and their words", async () => {
+test("an item a new state moves along its shelf keeps its node and the user", async () => {
   const { el, item, setState, close } = await shelves({
     shelves: [["moved", "kept"]],
   });
-  const before = /** @type {HTMLInputElement} */ (item("moved"));
+  const before = /** @type {HTMLButtonElement} */ (item("moved"));
   before.focus();
-  before.value = "unsent";
   try {
     await setState({ shelves: [["kept", "moved"]] });
     assert.equal(item("moved"), before);
     assert.equal(el.querySelector("section")?.lastElementChild, before);
     assert.equal(document.activeElement, before);
-    assert.equal(before.value, "unsent");
   } finally {
     close();
   }
@@ -3341,7 +3340,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(outerTag);
-    const row = /** @type {HTMLInputElement} */ (
+    const row = /** @type {HTMLButtonElement} */ (
       el.querySelector('[data-lf-item="b"]')
     );
     row.focus();
@@ -3358,20 +3357,18 @@ test("a bound row a nested widget moves keeps the user while the widget around i
   }
 });
 
-test("a bound item a new state moves to another shelf keeps its node, the user and their words", async () => {
+test("a bound item a new state moves to another shelf keeps its node and the user", async () => {
   const { el, item, setState, close } = await shelves({
     shelves: [["moved"], []],
     kept: true,
   });
-  const before = /** @type {HTMLInputElement} */ (item("moved"));
+  const before = /** @type {HTMLButtonElement} */ (item("moved"));
   before.focus();
-  before.value = "unsent";
   try {
     await setState({ shelves: [[], ["moved"]], kept: true });
     assert.equal(item("moved"), before);
     assert.equal(before.parentElement, el.querySelectorAll("section")[1]);
     assert.equal(document.activeElement, before);
-    assert.equal(before.value, "unsent");
   } finally {
     close();
   }
@@ -4500,6 +4497,10 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
   const serviceLayer = leafServicesLayer(identity).pipe(
     Layer.provide(
       Layer.mergeAll(
+        Layer.provideMerge(
+          UserInputs.layer,
+          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+        ),
         Layer.succeed(
           Notifications,
           /** @type {any} */ ({
@@ -4552,7 +4553,6 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
             },
           }),
         ),
-        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         Layer.succeed(ServerClient, /** @type {any} */ ({})),
         DocumentConfig.layer,
       ),

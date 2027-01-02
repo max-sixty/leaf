@@ -1033,6 +1033,7 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // `words` beside it, shares the question's draft, so words half typed stay in their field
 // as a revision has the widget record by the other, as a question that comes to take
 // several answers does.
+export const isWidgetDraft = (ctx: string) => ctx.startsWith(PREFIX.widget);
 const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
 export const widgetDraft = (widget: string, verb: string, unit?: string) => {
   if (!widget)

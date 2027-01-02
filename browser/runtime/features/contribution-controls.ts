@@ -305,22 +305,22 @@ export const entryAttributes = (
  *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
  *  for a draft the user put away when nothing is unread, as the icon's does, on the halo
- *  while the agent works in a thread there (`step`); and its count where it stands for
- *  more than one. Its `aria-keyshortcuts` keeps the keys
- *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
- *  contributed controls' faces so (header). */
+ *  while the agent works in a thread there (`working`); and its count where it stands
+ *  for more than one. Its `aria-keyshortcuts` keeps the keys (`entryAttributes`) for a
+ *  keyboard someone attaches. Every surface draws its contributed controls' faces so
+ *  (header). */
 export const entryFace = <Msg>(
   h: Html.H<Msg>,
   record: Entry,
   {
     unread = false,
     unreadUserTurn = false,
-    step = null,
+    working = false,
     draft = false,
   }: {
     unread?: boolean;
     unreadUserTurn?: boolean;
-    step?: number | null;
+    working?: boolean;
     draft?: boolean;
   } = {},
 ) => {
@@ -341,7 +341,7 @@ export const entryFace = <Msg>(
           .class("lf-margin-entry-glyph")
           .attr("aria-hidden", "true")
           .children(glyph ?? ""),
-    command || dot || step !== null || counted
+    command || dot || working || counted
       ? h.span
           .class("lf-badges")
           .attr("aria-hidden", "true")
@@ -352,7 +352,7 @@ export const entryFace = <Msg>(
                   .attr("data-lf-key-for", command)
                   .children(binding === undefined ? "" : spell(binding))
               : null,
-            step === null ? dot : halo(h, step, dot),
+            working ? halo(h, dot) : dot,
             counted ? h.span.class("lf-badge-count").children(String(count)) : null,
           )
       : null,

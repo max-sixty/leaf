@@ -422,7 +422,6 @@ describe("render/check end-to-end (real browsers)", () => {
               ),
             );
             const asyncProbe = yield* renderRevision(browser, pageUrl, {
-              servedTimeoutMs: 3_000,
               hooks: {
                 onPage: (p) =>
                   tryPlaywright(() =>

@@ -81,7 +81,7 @@ import {
   syncAgentArrival,
 } from "../features/contribution-controls.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { contributionItemKey, KINDS } from "../base/contribution-model.js";
+import { contributionItemKey } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/text-format.js";
@@ -122,7 +122,6 @@ const sheetAtom = Atom.make((get) => {
   const { entries, targets } = get(annotationInventory.atom);
   const groups = marginMapGroups(
     entries,
-    (item) => KINDS[item.kind],
     new Map(
       entries.map((entry) => {
         const passage = blockAt(targets.get(entry.key) ?? null);

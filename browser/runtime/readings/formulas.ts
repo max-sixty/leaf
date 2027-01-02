@@ -8,8 +8,9 @@
 
    The source stays the formula's words (`shared/formulas.js`): the typeset `<math>` stands
    in a shadow root on a span holding the source, so the browser reads a formula as its
-   LaTeX exactly as the file does, with no fence, and a selection inside one takes all of
-   it (`dom/native-selection.js`, `pageRange`). A display formula keeps a code block's
+   LaTeX exactly as the file does, with no fence, and a selection inside one quotes all of
+   it (`dom/native-selection.js`, `pageRange`) and shows the term selected
+   (`annotations/composing/capture.js`, `selectionAnchor`). A display formula keeps a code block's
    Copy, which copies its LaTeX. A source Temml refuses keeps showing as written, and the
    refusal goes to the page's log, where its agent reads it (`reportPageError`). */
 import { elementsIn } from "../base/elements-in.js";

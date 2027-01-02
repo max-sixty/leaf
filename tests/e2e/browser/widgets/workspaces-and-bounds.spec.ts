@@ -1376,11 +1376,13 @@ test(
         '<h1>Run log</h1><lf-text-document id="log" source="log" data-scrollable="end" style="--lf-scroll-height: 200px"></lf-text-document>',
       ),
     );
+    // Long enough to stand in two runs, so a dropped line shortens one and lengthens the
+    // other.
     let oldest = 1;
-    let newest = 60;
+    let newest = 200;
     const lines = () =>
       rep(newest - oldest + 1, (i) => `line ${oldest + i} done`, "\n") + "\n";
-    // One more line, with the first dropped as `tail -n 60` does or the file only growing.
+    // One more line, with the first dropped as `tail -n 200` does or the file only growing.
     const publish = async (grows: boolean) => {
       newest += 1;
       if (!grows) oldest += 1;

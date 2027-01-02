@@ -1582,26 +1582,37 @@ test("a link and a frame open the files beside the page", async ({
   expect((await download("#importer")).text).not.toContain(DRAWING_ORIGIN);
 });
 
-test("a dark page's copy prints its words dark, its marks in color and its boxes whole", async ({
-  browser,
-  isolatedSession: session,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Dark",
-      `<style>body { background: #111; color: #eee; }</style>
-      <p id="words">Words <i id="chip" style="background:#b33">Late</i></p>
-      <div id="down" style="overflow-y:auto;height:30px"><p>First</p><p>Last</p></div>`,
-    ),
-  );
-  const { page } = await openStatic(browser, session, served.pageDir, "dark.html");
-  await page.emulateMedia({ media: "print" });
-  await expect(page.locator("#words")).toHaveCSS("print-color-adjust", "economy");
-  await expect(page.locator("#chip")).toHaveCSS("print-color-adjust", "exact");
-  await expect(page.locator("#down")).toHaveCSS("overflow", "visible");
-  await page.close();
-});
+for (const [ground, style, property, printed] of [
+  ["color", "background: #111; color: #eee", "background-color", "rgb(17, 17, 17)"],
+  [
+    "gradient",
+    "background-image: linear-gradient(#111, #222); color: rgb(255 255 255 / 0.87)",
+    "background-image",
+    /gradient/,
+  ],
+] as const)
+  test(`the copy of a page on a dark ${ground} prints its words dark, its marks in color and its boxes whole`, async ({
+    browser,
+    isolatedSession: session,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Dark",
+        `<style>body { ${style}; }</style>
+        <p id="words">Words <i id="chip" style="background:#b33">Late</i></p>
+        <div id="down" style="overflow-y:auto;height:30px"><p>First</p><p>Last</p></div>`,
+      ),
+    );
+    const { page } = await openStatic(browser, session, served.pageDir, "dark.html");
+    await page.emulateMedia({ media: "print" });
+    // The browser darkens no words where the user prints backgrounds, so they need it.
+    await expect(page.locator("body")).toHaveCSS(property, printed);
+    await expect(page.locator("#words")).toHaveCSS("print-color-adjust", "economy");
+    await expect(page.locator("#chip")).toHaveCSS("print-color-adjust", "exact");
+    await expect(page.locator("#down")).toHaveCSS("overflow", "visible");
+    await page.close();
+  });
 
 test("a gloss keeps its explanation in print", async ({ page, serve }) => {
   const served = await serve(

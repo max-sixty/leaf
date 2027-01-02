@@ -7,6 +7,7 @@ import type * as NavigationQuestionsPanel from "../../../in_page/navigation_ques
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openQuestions,
+  reviseSource,
   saveSource,
   showTasks,
   userComment,
@@ -640,6 +641,26 @@ test(
     }
   },
 );
+
+test("a finger's tap that gets no click leaves the bar to offer what comes next", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    QUEUE_PAGE.replace('id="channel"', 'id="channel" settled'),
+  );
+  await openPage(page, served.baseUrl);
+  await expect(fieldPress(page)).toHaveCount(0);
+  await page.locator("#cadence").evaluate((el) => {
+    const finger = { bubbles: true, composed: true, isPrimary: true, pointerId: 7 };
+    for (const type of ["pointerdown", "pointerup"])
+      el.dispatchEvent(new PointerEvent(type, { ...finger, pointerType: "touch" }));
+  });
+  await waitForRevision(page, await reviseSource(served, QUEUE_PAGE));
+  await expect(fieldPress(page).locator(".lf-compose-press-word")).toHaveText(
+    "Next question",
+  );
+});
 
 test(
   "a press that goes to a thread's question puts the caret in its card's reply, and frames it in a phone's panel",

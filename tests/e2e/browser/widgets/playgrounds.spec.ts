@@ -3451,55 +3451,59 @@ test(
   },
 );
 
-test("a form held back goes to the first setting without an answer and says so", async ({
-  page,
-  serve,
-}) => {
-  const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
+test(
+  "a form held back goes to the first setting without an answer, opens the fold or tab it is in, and says so",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
   <label>Yes <input type="radio" name="${id}" value="yes" required></label>
   <label>No <input type="radio" name="${id}" value="no" required></label></fieldset>`;
-  const served = await openServed(
-    serve,
-    page,
-    leafPage(
-      "Two stalls",
-      `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
-  ${group("Prints")}${group("Maps")}<div style="height: 200vh"></div>
+    const served = await openServed(
+      serve,
+      page,
+      leafPage(
+        "Two stalls",
+        `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
+  <details id="first"><summary>First stall</summary>${group("Prints")}</details>
+  <lf-tabs id="rest"><lf-tab id="about" label="About"><p>The second stall</p></lf-tab>
+  <lf-tab id="second" label="Second stall">${group("Maps")}</lf-tab></lf-tabs>
+  <div style="height: 200vh"></div>
   <button>Send it</button></form></lf-playground>
 <script>
   // Asks whether the form is complete as the reader goes, which is no press.
   const form = document.querySelector("form");
   form.addEventListener("input", () => (form.dataset.complete = form.checkValidity()));
 </script>`,
-    ),
-  );
-  const send = btn(page, "Send it");
-  const tip = page.locator(".lf-preview");
-  for (const [id, reducedMotion] of [
-    ["Prints", "no-preference"],
-    ["Maps", "reduce"],
-  ] as const) {
-    await page.emulateMedia({ reducedMotion });
-    await send.click();
-    await expect(tip).toHaveText("Needs an answer");
-    await expect(tip).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(`#${id} input`).first()).toBeFocused();
-    await scrollSettled(page);
-    await page.locator(`#${id}`).getByLabel("Yes").check();
-    await expect(page.locator("form")).toHaveAttribute(
-      "data-complete",
-      String(id === "Maps"),
+      ),
     );
-    await expect(tip).toHaveCount(0);
-  }
-  expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
-  await sending(page, "the form", () => send.click());
-  expect((await lastAction(served)).detail.values).toEqual({
-    Prints: "yes",
-    Maps: "yes",
-  });
-});
+    const send = btn(page, "Send it");
+    const tip = page.locator(".lf-preview");
+    for (const [id, reducedMotion] of [
+      ["Prints", "no-preference"],
+      ["Maps", "reduce"],
+    ] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await send.click();
+      await expect(tip).toHaveText("Needs an answer");
+      await expect(tip).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(`#${id} input`).first()).toBeFocused();
+      await scrollSettled(page);
+      await page.locator(`#${id}`).getByLabel("Yes").check();
+      await expect(page.locator("form")).toHaveAttribute(
+        "data-complete",
+        String(id === "Maps"),
+      );
+      await expect(tip).toHaveCount(0);
+    }
+    expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
+    await sending(page, "the form", () => send.click());
+    expect((await lastAction(served)).detail.values).toEqual({
+      Prints: "yes",
+      Maps: "yes",
+    });
+  },
+);
 
 test("a page's own check holds the form back in its own words", async ({
   page,

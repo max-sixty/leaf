@@ -11,6 +11,7 @@
       "--lf-accent-tint",
       "--lf-allocates-space",
       "--lf-available-width",
+      "--lf-badge-corner",
       "--lf-block-frame",
       "--lf-block-gap",
       "--lf-bottom",
@@ -60,6 +61,7 @@
       "--lf-raise-1",
       "--lf-raise-2",
       "--lf-ring-at",
+      "--lf-row-pad",
       "--lf-rows-foot",
       "--lf-rule",
       "--lf-sans",
@@ -113,6 +115,7 @@
       "lf-row-end",
       "lf-row-lead",
       "lf-row-main",
+      "lf-row-plain",
       "lf-rows",
       "lf-rows-empty",
       "lf-rows-group",
@@ -710,7 +713,7 @@
         },
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed (`SKILL.md`, \"Respond to input\")."
+          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed before you start it (`SKILL.md`, \"Respond to input\")."
         },
         {
           "when": { "required": ["command"] },

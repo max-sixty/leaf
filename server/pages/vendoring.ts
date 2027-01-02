@@ -12,7 +12,6 @@ import {
   Equal,
   FileSystem,
   Path,
-  Result,
   type Duration,
   type PlatformError,
 } from "effect";
@@ -29,7 +28,6 @@ import {
 import {
   RefusedError,
   type StructuredFinding,
-  toStructuredFinding,
   errorMessage,
 } from "../platform/refusals";
 import { activateCheckedSource } from "../records/activation";
@@ -43,6 +41,7 @@ import { clearBindings } from "../source/file-bindings";
 import {
   isShippedPackage,
   layerRoots,
+  packageAdvice,
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
@@ -54,11 +53,7 @@ import {
   checkLayer,
   readPackageBytes,
 } from "../source/layer-sheets";
-import {
-  declarationWarnings,
-  kernelEventKinds,
-  parseRegistryDeclarations,
-} from "../source/registry";
+import { kernelEventKinds } from "../source/registry";
 import {
   type RevisionCache,
   manifestPath,
@@ -235,13 +230,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     }),
   );
   const { registry } = yield* checkLayer(packages, [...readByRoot.values()]);
-  const advice = packages.flatMap((pkg) => {
-    const path = pathService.join(pkg.root, "registry.json");
-    const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
-    return Result.isSuccess(declared)
-      ? declarationWarnings(declared.success, registry, path).map(toStructuredFinding)
-      : [];
-  });
+  const advice = yield* packageAdvice(packages, registry);
 
   // Build local copies map for path-selected packages.
   const copiesBySelector = new Map<string, LocalPackageCopy>();

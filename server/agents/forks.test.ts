@@ -170,7 +170,7 @@ const testImmediateAndStopped = Effect.fnUntraced(function* ({
   const prompt = forkPrompt((yield* lineAsk("s1", basis(p1, asked, asked), []))[0]);
   assert.isTrue(prompt.startsWith("<leaf-line-fork>"));
   assert.include(prompt, "Why a 2-second poll?");
-  assert.include(prompt, "The agent starts on it now.");
+  assert.notInclude(prompt, "still at this");
 
   const posted = (yield* routeLine("s1", basis(p1, asked, asked), {
     text: lineAnswer(" checking why the poll is 2 s\n"),

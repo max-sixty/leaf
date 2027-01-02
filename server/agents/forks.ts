@@ -183,12 +183,12 @@ export const threadJson = (data: DeliveryBatch): string =>
     }),
   });
 
+// Given before the thread, with no word that it came first, a call's own description was
+// sometimes copied as the line, in answer to a message it had nothing to do with.
 const runningLine = (
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
-  if (running.length === 0) {
-    return "The agent starts on it now.";
-  }
+  if (running.length === 0) return "";
   const calls = running
     .map((call) => {
       const tool = String(call["tool"] ?? "");
@@ -201,7 +201,9 @@ const runningLine = (
       return `${tool}${params}`;
     })
     .join("; ");
-  return `The agent is in the middle of this, and turns to the message next: ${calls}.`;
+  return `As the user wrote, the agent was still at this, mostly work from before the message: ${calls}. Say what becomes of it only where the message is about it.
+
+`;
 };
 
 // In the line's eval cases Sonnet wrote what the agent would do next. Haiku, at a tenth of
@@ -215,11 +217,11 @@ export const linePrompt = (
 ): string => `${LINE_OPENING}
 A user and an agent work together on a page, and the user just wrote in a thread beside a passage of it. Write the one-line progress message the agent posts there at once, saying what it will do about the message.
 
-${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Keep it under 15 words. Leave the answer out of the line, and name nothing the thread doesn't, such as where the answer might be found or that the agent will agree.
+${runningLine(running)}The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Keep it under 15 words. Leave the answer out of the line, and name nothing the thread doesn't, such as where the answer might be found or that the agent will agree.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;

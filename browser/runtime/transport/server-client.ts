@@ -543,6 +543,14 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       function reloadDocument() {
         registry.set(unload, "asked");
+        // The mark has the browser keep this page on screen until the next one's entry has
+        // run (`entryModule` in server/serving/delivery.ts). bootstrap.js takes it off,
+        // and, as there, `replaceState` alone would drop the entry's own state.
+        const marked = new URL(location.href);
+        marked.searchParams.set("_leaf-reload", "");
+        const state = window.navigation?.currentEntry?.getState();
+        history.replaceState(history.state, "", marked);
+        if (state !== undefined) window.navigation.updateCurrentEntry({ state });
         location.reload();
       }
 

@@ -730,12 +730,9 @@ test("g V v marks changes since the latest version, and takes any comparison off
   await expect(changeBar(page, "d")).toHaveCount(1);
   expect(await barredIds(page)).toEqual(["d"]);
   await rendered(page);
-  await expect(field).toHaveAttribute(
-    "placeholder",
-    /^1 change since your last visit · /,
-  );
+  await expect(field).toHaveAttribute("placeholder", /^1 change since v2 · /);
   await expect(field).toHaveAttribute("data-lf-says", "status");
-  await expect(live).toHaveText("1 change since your last visit");
+  await expect(live).toHaveText("1 change since v2");
   await page.keyboard.press("v");
   await expect(changeBars(page)).toHaveCount(0);
   await expect(live).toHaveText("Changes hidden");
@@ -852,7 +849,9 @@ test(
     await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
     await leaveWhileRevised(page, served);
     const noticeMs = await floatingPanelInPage.call("noticeMs", page);
-    const pill = page.locator(".lf-fp-peek-press", { hasText: "2 changes since v1" });
+    const pill = page.locator(".lf-fp-peek-press", {
+      hasText: "2 changes since your last visit",
+    });
     await attention(page, true);
     await pill.hover();
     await page.clock.runFor(2 * noticeMs);

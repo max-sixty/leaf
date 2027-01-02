@@ -17,11 +17,12 @@
    What changed is counted from the newest revision they saw, published or not: the
    higher of the server's `seen` (server/records/read-state.ts, `seenRevision`), which
    every tab of the page's one user writes, and what this tab showed itself. So only what
-   they haven't had on screen counts, however long ago a version was published. Versions
-   lists that revision as "Your last visit", or says so of the version it is. Once they
-   have seen the live revision too, Versions names the one they saw before it
-   (`last_visit`) "An earlier visit". A comparison with a visit follows that row, so
-   coming back to a newer revision marks what changed since they left.
+   they haven't had on screen counts. The user chose this over counting from a version,
+   which can be days old, since an agent publishes few. Versions lists that revision as
+   "Your last visit", or says so of the version it is. Once they have seen the live
+   revision too, Versions names the one they saw before it (`last_visit`) "An earlier
+   visit". A comparison with a visit follows that row, so coming back to a newer revision
+   marks what changed since they left.
 
    What the user did themselves is no news to them, so what they saw is compared as the
    log stood then (`through`), with their edits and answers up to it. What they do after

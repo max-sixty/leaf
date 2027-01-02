@@ -24,10 +24,14 @@
  *   stuck box (dom/geometry.js, `stuckBox`) or a margin row, which the margin seats by
  *   its words only after they have moved, or holds the passage being read, as a section a
  *   fragment landed on does.
- * - While focus is on a surface floating over the page, as the comment box and a thread's
+ * - While that control is on a surface floating over the page, as the comment box and a thread's
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
  *   no place once a version removes it, while it is out of sight, or where it is the block
  *   being read and starts above the edge.
+ * - The words the user has selected, by their top, while it is in sight and no control
+ *   above marks the place. Focus on what holds the words, as a press in a code pane leaves
+ *   it, gives way to them, and focus moved elsewhere ends them. At the box's start, the
+ *   start stands ahead of them, by the same choice as for the first line.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
  *   edge cuts it, or a box scrolling its words on its own, by its top, so it keeps its
  *   place as it grows to show every line it holds. A pane that ends between the edge and
@@ -87,7 +91,14 @@ import {
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
-import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
+import {
+  blockAt,
+  layoutBox,
+  pageBlocks,
+  pageDocument,
+  pageRuns,
+  pageWords,
+} from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
@@ -119,6 +130,7 @@ import {
 import { runtimeAtoms } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
+import { holdsRange, pageRange } from "../dom/native-selection.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
@@ -153,7 +165,7 @@ export type ReadingPlace = Partial<Anchor> & {
   [READ_BOX]?: WeakRef<Element>;
   [FOCUSED_PLACE]?: {
     on: () => Element | null;
-    // What marks it, or null for the words a surface is about.
+    // What marks it, or null for words: those a surface is about, or those selected.
     mark: (() => Element | null) | null;
     surface: WeakRef<Element>;
     intent: UserIntent;
@@ -178,18 +190,32 @@ const rests = ({ x, y }: ReturnType<typeof pointerAt>) =>
   pointerAt().x === x && pointerAt().y === y;
 const surfaceOf = (node: Element) =>
   containingReadingRegionFor(node)?.host ?? pageDocument();
+const focusedNow = () => focused(readAtom);
+// The words the user has selected in the page while focus is on `on`, where it holds them.
+function selectedOn(on: Element | null) {
+  const selection = getSelection();
+  const words = holdsRange(selection) ? pageRange(selection) : null;
+  return on &&
+    words &&
+    !words.collapsed &&
+    pageWords(words.startContainer) &&
+    under(words.startContainer, on)
+    ? words
+    : null;
+}
 const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[FOCUSED_PLACE];
   const on = place?.on();
   if (!place || !on) return null;
-  const mark = subjectOf(on) ?? on;
+  const mark = subjectOf(on) ?? (place.mark ? on : selectedOn(on));
+  if (!mark) return null;
   if (place.mark ? mark !== place.mark() : mark instanceof Element) return null;
   const node = placeHolder(mark);
   const { pointer, top: was } = place;
   return node &&
     showsContents(node) &&
     !stuckBox(node) &&
-    (pointer ? rests(pointer) : on === focused(readAtom)) &&
+    (pointer ? rests(pointer) : on === focusedNow()) &&
     surfaceOf(node) === place.surface.deref() &&
     place.intent()
     ? { node, on, mark, pointer, was, top: () => placeBox(mark).top }
@@ -772,28 +798,43 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     held &&
     (recentPlaceInput() === "focus" || (typesText(held) && !scrolledSinceFocus(box)));
   const onHeld = byFocus || (held && pointsAt(held));
-  const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
-  const about = byFocus ? subjectOf(held) : null;
+  const control = onHeld
+    ? held
+    : recentPlaceInput() === "pointer"
+      ? underPointer()
+      : null;
+  const subject = control && subjectOf(control);
+  const body = region?.body ?? pageDocument();
+  const rides = (node: Element) =>
+    under(node, body) && !stuckBox(node) && !closestAcross(node, MARGIN_ROW);
+  const on = focusedNow();
+  const selected =
+    !view.start && !subject && (!control || control === on || !rides(control))
+      ? selectedOn(on)
+      : null;
+  const words =
+    selected && placeBox(selected).top >= boxTop && seenAtRest(selected)
+      ? selected
+      : null;
+  const at = words ? on : control;
+  const about = subject ?? words;
   const mark = about ?? at;
   const currentLocation = mark && placeHolder(mark);
-  const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
     at &&
     mark &&
     currentLocation &&
-    !stuckBox(currentLocation) &&
+    rides(currentLocation) &&
     (!about || seenAtRest(about)) &&
     [...scrollersOf(mark)].includes(box) &&
-    !closestAcross(currentLocation, MARGIN_ROW) &&
-    under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
           on: sameControl(at),
           mark: mark instanceof Element ? sameControl(mark) : null,
           surface: new WeakRef(surfaceOf(currentLocation)),
-          intent: retainUserIntent(onHeld ? { source: at } : {}),
-          pointer: onHeld ? null : pointerAt(),
+          intent: retainUserIntent(onHeld || words ? { source: at } : {}),
+          pointer: onHeld || words ? null : pointerAt(),
           top: placeBox(mark).top - boxTop,
         }
       : null;

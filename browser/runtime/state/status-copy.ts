@@ -10,7 +10,13 @@ import { LOOPBACK } from "../base/embed-host.js";
 import { eventInvalidation, type AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
-import { agentText, leafText, waitsInAgent, wordsText } from "../base/voice.js";
+import {
+  agentText,
+  leafText,
+  refusedInAgent,
+  waitsInAgent,
+  wordsText,
+} from "../base/voice.js";
 import type { ServedActivity, ServedReading } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
 import { isUnclaimed } from "./unclaimed.js";
@@ -37,6 +43,7 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
+  namesCall?: boolean;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -60,7 +67,7 @@ const toneOf = (activity: Activity) =>
   atWork(activity)
     ? "working"
     : activity.presence === "here"
-      ? activity.state === "stalled"
+      ? activity.state === "stalled" || activity.refused
         ? "away"
         : "ready"
       : activity.presence === "away" || activity.intervention === "reclaim"
@@ -90,7 +97,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: waits ? waitsInAgent(agent) : leafText("Working"),
+    work: waits ? waitsInAgent(agent, activity.step?.call) : leafText("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
@@ -166,6 +173,7 @@ function statusWords({
   working,
   waits,
   work,
+  refused,
 }: {
   agent: string;
   dated: string;
@@ -180,7 +188,9 @@ function statusWords({
   working: boolean;
   waits: boolean;
   work: Said;
+  refused: Said | null;
 }): [Words, Words, Words, boolean?] {
+  if (refused) return [refused, refused, "", true];
   if (presence === "gone") {
     if (inSample) {
       const kept = "A reload starts this sample over.";
@@ -401,6 +411,7 @@ export function pageStatus(
     working: facts.working,
     waits: facts.waits,
     work: facts.work,
+    refused: activity.refused ? refusedInAgent(agent, activity.refused) : null,
   });
   const summaryParts = textParts(summaryWords);
   const explanationParts = textParts(explanationWords);
@@ -431,6 +442,8 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
+    // Whether the words end in the call to allow or ask for, which a phone's line cuts.
+    namesCall: Boolean(activity.step?.call ?? activity.refused),
     actionableWork,
   };
 }
@@ -544,6 +557,7 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
+    namesCall: status.namesCall ?? false,
     adds,
     age,
   });

@@ -92,7 +92,7 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
   /**
    * The Bash call that says what the turn opened at `opened` is doing: the first of its
    * latest message's that has yet to return, else the last the turn made. None does while
-   * only another tool's call is open, such as an edit that waits for permission.
+   * only another tool's call is open, such as a search the turn waits on.
    */
   return Effect.fn("claudeTranscript.read")(
     function* (

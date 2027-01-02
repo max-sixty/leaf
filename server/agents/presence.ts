@@ -66,6 +66,7 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type {
+  HeldCall,
   LiveTurn,
   NudgeBackoff,
   ResolvedClaim,
@@ -223,6 +224,7 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
 export interface LiveFacts {
   readonly listening: boolean;
   readonly unanswered_wake: string | null;
+  readonly held?: HeldCall | null;
   readonly session_alive: boolean | null;
   readonly live_turn: LiveTurn | null;
   /** What the agent said of the call its open turn is making. */
@@ -304,6 +306,7 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.doing,
       facts.session_name,
       facts.input_wakes,
+      facts.held,
     ]),
   ).slice(0, 8);
 
@@ -591,6 +594,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             { concurrency: "unbounded" },
           );
 
+        const ask = sessionState?.asks?.[0];
         const wake =
           active !== null && active.session !== null
             ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
@@ -612,6 +616,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
           doing,
+          held: ask ? { call: ask.call } : (sessionState?.refused ?? null),
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),
           session_open: open,

@@ -16,6 +16,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Predicate,
   Path,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -42,13 +43,14 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, sha256Hex } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
+import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
 import {
   type HarnessInstance,
@@ -57,6 +59,7 @@ import {
 } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
+import type { SessionState } from "./schemas";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
@@ -74,6 +77,17 @@ import {
 } from "./turn-end-check";
 import { Wake } from "./wake";
 import { watchBetweenTurns } from "./watch";
+
+/** A call as the page names it: its tool, and for Bash the agent's own few words for what
+ * the command is for. Never the command, nor another tool's `description`, which can be
+ * what it sends, such as an issue's body. */
+const callOf = ({ tool_name, tool_input }: HookPayload) => ({
+  tool: tool_name ?? "a tool",
+  ...(tool_name === "Bash" &&
+    Predicate.isString(tool_input?.["description"]) && {
+      purpose: tool_input["description"],
+    }),
+});
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -297,6 +311,40 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
+        // A subagent's call can come after its turn has closed, and opens none.
+        if (
+          event === "PermissionRequest" ||
+          event === "PermissionDenied" ||
+          event === "CallsSettled"
+        ) {
+          let held: (state: SessionState) => SessionState;
+          if (event === "PermissionDenied") {
+            // A subagent's call keeps the prompt of the turn that started it.
+            const turn = turnIdOf(yield* sessions.readLifecycle(sid));
+            const own = turn !== null && claudeCodePrompt(turn) === payload.prompt_id;
+            const refused = { call: callOf(payload), refused_turn: own ? turn : null };
+            held = (state) => ({ ...state, refused });
+          } else if (event === "PermissionRequest") {
+            const { agent_id, tool_name, tool_input } = payload;
+            const key = sha256Hex(
+              JSON.stringify([agent_id ?? null, tool_name, tool_input]),
+            );
+            const ask = { key, call: callOf(payload) };
+            held = ({ asks = [], ...state }) => ({ ...state, asks: [...asks, ask] });
+          } else {
+            // Each key settles one call, the older of two alike.
+            const over = new Set((payload.settled ?? []).map(sha256Hex));
+            held = ({ asks = [], ...state }) => ({
+              ...state,
+              asks: asks.filter((ask) => !over.delete(ask.key)),
+            });
+          }
+          yield* sessions.updateState(sid, (state) =>
+            Effect.succeed([held(state), undefined] as const),
+          );
+          return;
+        }
+
         let unserved: ReadonlyArray<SourceFinding> = [];
         let expected = yield* sessions.readLifecycle(sid);
 
@@ -485,6 +533,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         };
         if (claude) {
           out["waiting"] = waiting;
+          if ((yield* sessions.readState(sid))?.asks?.length) out["asks"] = true;
           const totalQuestions = live.reduce((sum, [, l]) => sum + l.questions, 0);
           if (counted) {
             const title = yield* harnesses.retitle(sid, totalQuestions);

@@ -589,16 +589,13 @@ describe("a comment the agent posted a progress line under", () => {
     expect([activity.step?.kind, activity.doing]).toEqual(["working", null]);
   });
 
-  test("a call that waits on the user's permission stays named", () => {
+  test("a dialog is not said to be about the turn's last call", () => {
     const live_turn = {
       state: "awaiting_user",
       since: "2026-12-24T11:59:00.000+00:00",
     };
     const activity = activityOf([task], { ...calledAt("11:58"), live_turn });
-    expect([activity.step?.kind, activity.doing?.text]).toEqual([
-      "awaiting_user",
-      "Push the branch",
-    ]);
+    expect([activity.step?.kind, activity.doing]).toEqual(["awaiting_user", null]);
   });
 
   test("once only background work is left, the agent's line says what it waits on", () => {

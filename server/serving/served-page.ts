@@ -587,8 +587,6 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     if (entry.label !== undefined) servedFiles[name] = { label: entry.label };
   }
 
-  // A page with no work in hand is served no word of what its session does elsewhere.
-  const { doing: _doing, ...presence } = input.presence;
   const {
     workflows: _workflows,
     own_tasks: _ownTasks,
@@ -596,6 +594,9 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     answers: _answers,
     ...activityBase
   } = work.activity;
+  // What the page shows of the session's calls is in `activity`. One with no work in hand
+  // shows no word of what its session does elsewhere.
+  const { doing: _doing, held: _held, ...presence } = input.presence;
 
   return {
     now: input.now,

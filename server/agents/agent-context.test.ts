@@ -72,6 +72,7 @@ const FIXED_NOW_MS = Date.parse(FIXED_NOW_ISO);
 // session lifetime without injecting agent-facing context.
 const NON_CONTEXT_EVENTS = new Set([
   ...["PreToolUse", "SessionEnd", "Interrupt"],
+  ...["PermissionRequest", "PermissionDenied", "CallsSettled"],
   ...[
     "session_start",
     "session_shutdown",

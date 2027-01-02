@@ -23,7 +23,7 @@ import {
   viewsOf,
   widgetProps,
 } from "/runtime/leaf.js";
-import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { controlAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutPx } from "/runtime/lib/dom-diff.js";
@@ -194,7 +194,7 @@ export const TraceComparison = Html.component({
         .onMount(FollowViews({}))
         .children(
           h.div
-            .attrs(offerAttributes("div", "lf-trace-compare-controls"))
+            .attrs(controlAttributes("div", "lf-trace-compare-controls"))
             .onMount(MeasureHeader({}))
             .children(
               radioGroup(h, {

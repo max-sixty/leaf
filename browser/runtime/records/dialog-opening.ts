@@ -69,7 +69,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { actionPress } from "../lib/controls.js";
+import { buttonView } from "../lib/controls.js";
 import { contents } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
 import type { Caret } from "../base/saved-position.js";
@@ -257,13 +257,13 @@ export function modalDialog<Msg, R = never>(
 export const dialogHead = <Msg>(
   h: Html.H<Msg>,
   name: string,
-  close: Parameters<typeof actionPress<Msg>>[5],
+  close: Parameters<typeof buttonView<Msg>>[5],
 ) =>
   h.div
     .class("lf-dialog-head")
     .children(
       h.strong.class("lf-dialog-title").children(name),
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "",

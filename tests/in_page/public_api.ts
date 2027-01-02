@@ -1,7 +1,7 @@
 /* What public-API browser and journey tests do inside the page,
    through the public API a package reads (`/runtime/leaf.js`) and the diagnostic entry. */
 import { reveal as revealElement } from "/runtime/check-api.js";
-import { readAtom, retainUserIntent, says } from "/runtime/leaf.js";
+import { readAtom, retainUserIntent, shownText } from "/runtime/leaf.js";
 import { unwatched } from "./write_watch.js";
 
 /** For each case, the markup by its name: the lines `says` reads from it in the lines
@@ -18,7 +18,7 @@ export function formattedLines(
         const root = document.createElement("section");
         root.innerHTML = html;
         document.body.append(root);
-        const lines = says(readAtom, root, { format: "lines" });
+        const lines = shownText(readAtom, root, { format: "lines" });
         for (const chrome of root.querySelectorAll(".lf-ui")) chrome.remove();
         const shown = root.innerText;
         root.remove();

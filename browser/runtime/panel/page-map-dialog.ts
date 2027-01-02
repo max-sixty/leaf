@@ -33,7 +33,7 @@ import {
 import { noop, objectRef, registered } from "../lib/effect-helpers.js";
 import { CaretSchema, type Caret } from "../base/saved-position.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
-import { blockAt, saysWith } from "../readings/passages.js";
+import { blockAt, shownText } from "../readings/passages.js";
 import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -125,7 +125,7 @@ const sheetAtom = Atom.make((get) => {
     new Map(
       entries.map((entry) => {
         const passage = blockAt(targets.get(entry.key) ?? null);
-        return [entry.key, passage ? saysWith(get, passage) : ""];
+        return [entry.key, passage ? shownText(get, passage) : ""];
       }),
     ),
     (item) =>

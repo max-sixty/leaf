@@ -266,7 +266,7 @@ import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { gripView } from "../composing/grip-view.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import {
   renderedOrder,
   renderedUnder,
@@ -427,7 +427,7 @@ class MarginCardAct extends Command.Service<MarginCardAct>()("MarginCard.act", {
 // Whether `node` is the first of the card's tab stops.
 const firstIn = (card: Element, node: Element | null) =>
   node !== null &&
-  under(node, card) &&
+  isWithin(node, card) &&
   !tabStops(card).some(
     (stop) =>
       stop !== node && !renderedUnder(node, stop) && renderedOrder(stop, node) < 0,
@@ -657,7 +657,7 @@ export function createMarginCard({
   function keptLine(card: Element, side: Side) {
     const active = focused(readAtom);
     const typing = Boolean(
-      active && under(active, card) && typesText(active) && focusInSight(),
+      active && isWithin(active, card) && typesText(active) && focusInSight(),
     );
     const words = typing
       ? closestAcross(active, ".lf-thread-reply")?.querySelector(TEXT_FIELD)
@@ -687,8 +687,8 @@ export function createMarginCard({
     const { active, line } = keptLine(card, standing.side);
     // Held by its top the card still rises for an answer that outgrows the room under it,
     // and widens for a long one, so either moves what the user has in hand.
-    if (line === "top") return Boolean(hand && under(hand, card));
-    const at = active && under(active, card) ? focusInSight() : null;
+    if (line === "top") return Boolean(hand && isWithin(hand, card));
+    const at = active && isWithin(active, card) ? focusInSight() : null;
     // On a question they have answered in the card they wait for the reply, as on the
     // thread, where a send leaves them. While they still choose, its answers keep their
     // place. A question the thread is about (`questionAt`) says nothing of where they are.
@@ -1374,16 +1374,16 @@ export function createMarginCard({
                 const stopLocation = onLocationChange((node, cause, left) => {
                   const into =
                     node &&
-                    under(node, card) &&
+                    isWithin(node, card) &&
                     closestAcross(node, ".lf-thread-reply") &&
                     cause !== "return" &&
                     cause !== "drop";
                   const row =
                     left &&
-                    under(left, card) &&
+                    isWithin(left, card) &&
                     closestAcross(left, ".lf-thread-reply");
                   if (into) schedule();
-                  else if (row && !(node && under(node, row))) afterPress(schedule);
+                  else if (row && !(node && isWithin(node, row))) afterPress(schedule);
                 });
                 const offFlow = declareOffFlowSurface(card, {
                   standing: () => {

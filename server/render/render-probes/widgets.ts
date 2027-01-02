@@ -13,7 +13,7 @@ import {
   visualParts,
   innermostAt,
 } from "/runtime/check-api.js";
-import { under, upFrom } from "/runtime/lib/composed-tree.js";
+import { isWithin, upFrom } from "/runtime/lib/composed-tree.js";
 import type { WidgetDeclaration } from "../../../browser/types/contract.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";
@@ -197,7 +197,8 @@ export function nextPress(tags: string[], pressed: [string, string][]) {
       const box = control.getBoundingClientRect();
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
-      if (!under(innermostAt(document.elementFromPoint(x, y), x, y), control)) continue;
+      if (!isWithin(innermostAt(document.elementFromPoint(x, y), x, y), control))
+        continue;
       const words = !typesText(control)
         ? null
         : control instanceof HTMLInputElement && control.type === "number"

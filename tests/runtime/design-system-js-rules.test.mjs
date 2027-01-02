@@ -26,14 +26,14 @@ const pkgTsFile = file("packages/example/widgets/lf-example.ts");
 
 test("press-role admits dressed presses and refuses undressed templates, DOM buttons and Effect UI views", () => {
   const dressed = `
-    { offerActionElement(document.createElement("button"), "symbol"); }
-    { const button = document.createElement("button"); offerActionElement(button, "word", "lf-x"); }
+    { setButtonAttributes(document.createElement("button"), "symbol"); }
+    { const button = document.createElement("button"); setButtonAttributes(button, "word", "lf-x"); }
     { html\`<button class=\${\`\${actionClass("word", "lf-x")} lf-ui\`}>\`; }
     { selectableAttributes("button", "lf-x", "row"); }
     { selectableAttributes("tab", "own-face"); }
     { const ok = h.button.attrs(buttonAttributes("word", "lf-go")).children("Go"); }
     { const branched = (flag ? h.button.onMount(x) : h.button).attrs(buttonAttributes("inline")); }
-    { const M = Mount.make("M", {}, (btn) => { offerActionElement(btn, "symbol"); }); const mounted = h.button.onMount(M()); }
+    { const M = Mount.make("M", {}, (btn) => { setButtonAttributes(btn, "symbol"); }); const mounted = h.button.onMount(M()); }
     { const mouse = event.button === 0; }
     { const typedFirst = h.button.disabled(busy).attrs(buttonAttributes("word", "lf-go")).children("Go"); }
     { const roleAfterTyped = h.div.attrs(buttonAttributes("word", "lf-go")).hidden(false).attr("role", "button"); }
@@ -50,7 +50,7 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     `{ html\`<button class="own-face">\`; }`,
     `{ offer("button", "own-face"); }`,
     `{ const grip = offer("span", "lf-grip"); grip.setAttribute("role", "button"); }`,
-    `{ let button = document.createElement("button"); offerActionElement(button, "word", "lf-old"); button = document.createElement("button"); }`,
+    `{ let button = document.createElement("button"); setButtonAttributes(button, "word", "lf-old"); button = document.createElement("button"); }`,
     `{ selectableAttributes("button", "own-face"); }`,
     `{ const bare = h.button.class("lf-raw").children("Go"); }`,
     `{ const typedBare = x.button.disabled(busy).class("lf-raw").children("Go"); }`,

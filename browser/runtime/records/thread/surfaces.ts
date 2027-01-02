@@ -17,7 +17,7 @@ import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { threadIdNamed, threadStateAtom } from "./state.js";
 import { threadFocusDestination } from "./focus.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { declareSide } from "../current-target.js";
 import { type AtomRead } from "../../base/state-atom.js";
@@ -45,7 +45,7 @@ export const declareOutletSide = (composing: (get: AtomRead) => string | null) =
     const outlet = closestAcross(node, OUTLET);
     if (!outlet) return null;
     const thread = closestAcross(node, ".lf-page-thread");
-    if (thread && under(thread, outlet))
+    if (thread && isWithin(thread, outlet))
       return placedThread(get, drawnThreadId(thread))?.place ?? null;
     return composing(get) === outlet.id ? (pendingPlacement(get)?.place ?? null) : null;
   });

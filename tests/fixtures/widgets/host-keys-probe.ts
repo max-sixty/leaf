@@ -6,7 +6,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Counted: {} });
 
@@ -39,10 +39,10 @@ const HostKeys = Html.component({
             h.div.children(
               h.button
                 .key(`button-${count}`)
-                .attrs(offerAttributes("button", "count-btn"))
+                .attrs(controlAttributes("button", "count-btn"))
                 .on("click", Message.Counted())
                 .children("Count"),
-              h.output.attrs(offerAttributes("output", "")).children(`${count}`),
+              h.output.attrs(controlAttributes("output", "")).children(`${count}`),
             ),
         ),
       ),

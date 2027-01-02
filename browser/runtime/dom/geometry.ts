@@ -2,7 +2,7 @@
  * window the page shows, where sticky boxes stand and how far a scroll carries what
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { excludedByInert, renderedParent, skipped } from "../shared/shadow-tree.js";
 import { uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
@@ -197,7 +197,7 @@ export const coverBoxes = (
   isElement(item) && nativeLayerHolding(item)
     ? []
     : [...covers].flatMap((cover) => {
-        if (item && under(item, cover.surface)) return [];
+        if (item && isWithin(item, cover.surface)) return [];
         const at = rest ? cover.rest() : cover.box();
         return at && hasArea(at) ? [at] : [];
       });

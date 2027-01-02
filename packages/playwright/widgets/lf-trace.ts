@@ -51,8 +51,8 @@ import {
   scopedMediaUrl,
 } from "/runtime/leaf.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   optionsMenu,
   buttonAttributes,
   radioGroup,
@@ -662,7 +662,7 @@ const press = (
   pressed: Msg | null,
   { readonly, key = action }: { readonly: boolean; key?: string },
 ) =>
-  actionPress(h, "symbol", `lf-trace-${key}`, label, { action, key }, (button) =>
+  buttonView(h, "symbol", `lf-trace-${key}`, label, { action, key }, (button) =>
     readonly
       ? button.attr("disabled", "")
       : pressed
@@ -829,15 +829,15 @@ function drawOptions(
     h.div.class("lf-trace-option").attrs({ role: "group", "aria-label": name });
   const link = (name: string, label: string, href: string) =>
     h.a
-      .attrs(offerAttributes("a", name))
+      .attrs(controlAttributes("a", name))
       .attrs({ target: "_blank", rel: "noopener noreferrer", href })
       .children(label);
   return optionsMenu(h, "Recording options", (box) =>
     box.children(
-      h.label.attrs(offerAttributes("label", "lf-trace-option")).children(
+      h.label.attrs(controlAttributes("label", "lf-trace-option")).children(
         h.span.children("Speed"),
         h.select
-          .attrs(offerAttributes("select", "lf-trace-pace"))
+          .attrs(controlAttributes("select", "lf-trace-pace"))
           .attrs({
             name: `${idOf(props)}-pace`,
           })
@@ -859,7 +859,7 @@ function drawOptions(
         line("Picture").children(
           h.span.children("Picture"),
           h.span
-            .attrs(offerAttributes("span", "lf-trace-scale"))
+            .attrs(controlAttributes("span", "lf-trace-scale"))
             .children(displayed ? percent : ""),
           press(h, "Zoom image out", "zoom-out", Message.ZoomedImage({ factor: 0.8 }), {
             ...tool,
@@ -1189,7 +1189,7 @@ function drawRecording(drawing: Drawing) {
       ? h.section
           .class("lf-trace-bookmarks")
           .children(
-            h.p.attrs(offerAttributes("p", "lf-rows-head")).children("Moments"),
+            h.p.attrs(controlAttributes("p", "lf-rows-head")).children("Moments"),
             h.lazy(MomentList, reading.moments, scope.moments, current, readonly),
           )
       : null,

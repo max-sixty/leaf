@@ -30,7 +30,7 @@ import {
   type Scope,
 } from "/vendor/effect.js";
 import { voicedNodes } from "../base/voice.js";
-import { actionPress, buttonAttributes } from "../lib/controls.js";
+import { buttonView, buttonAttributes } from "../lib/controls.js";
 import { renderInline, inlineText } from "../lib/inline.js";
 import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
@@ -48,7 +48,7 @@ const itemPress = <Msg>(
   event: Msg,
   words: string | null = null,
 ) =>
-  actionPress(h, words ? "word" : "symbol", face, undefined, named, (press) =>
+  buttonView(h, words ? "word" : "symbol", face, undefined, named, (press) =>
     words ? press.on("click", event).children(words) : press.on("click", event),
   );
 
@@ -307,7 +307,7 @@ const lineView = <Msg>(
         },
       ),
       waits &&
-        actionPress(
+        buttonView(
           h,
           "symbol",
           "lf-fp-work-waits",

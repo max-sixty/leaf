@@ -14,7 +14,7 @@ import {
   widgetProps,
   ThreadMark,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { openingTitle } from "/runtime/lib/element-title.js";
 
 // Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
@@ -51,7 +51,7 @@ export const Group = Html.component({
         renderSource(h, children),
         live
           ? h.div
-              .attrs(offerAttributes("div", "lf-group-controls"))
+              .attrs(controlAttributes("div", "lf-group-controls"))
               // A trailing corner control, out of flow, so the group's last block
               // keeps no margin before it (rendered.css).
               .attr("data-lf-bar", "")

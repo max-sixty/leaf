@@ -8,12 +8,12 @@ type SaysOptions = {
     drawn?: boolean;
     until?: Element | null;
 };
-/** What an element says, as a reader that takes `get` reads it (`/runtime/leaf.js`, `says`):
- * it follows the words the page draws there and the settlements, which take words off
- * the page (`followWords`). */
-export declare const saysWith: (get: AtomRead, el: Node, options?: SaysOptions) => string;
+/** The text an element shows, as a reader that takes `get` reads it: `says`, following
+ * the words the page draws there and the settlements, which take words off the page
+ * (`followWords`). */
+export declare const shownText: (get: AtomRead, el: Node, options?: SaysOptions) => string;
 /** Pure inline reading of authored `Source` prose (for a widget echoing its own
  *  `children`, such as a gloss's phrase/card or an option's description), read as one
  *  text block, so phrasing keeps its adjacency. */
 export declare const sourceInline: (target: SourceNode | readonly SourceNode[]) => Inline;
-export declare const named: (get: AtomRead, el: Node | SourceElement) => Inline;
+export declare const labelFrom: (get: AtomRead, el: Node | SourceElement) => Inline;

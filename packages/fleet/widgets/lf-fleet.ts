@@ -148,7 +148,7 @@ import type {
   LfFleet,
 } from "../registry.js";
 import {
-  actionPress,
+  buttonView,
   type PressButton,
   buttonAttributes,
   optionsMenu,
@@ -1253,7 +1253,7 @@ function endPress(
 ) {
   if (!finished) return null;
   const pending = ending?.line === null;
-  return actionPress(
+  return buttonView(
     h,
     "symbol",
     "lf-fleet-end-btn",
@@ -1346,7 +1346,7 @@ function drawRow(
         : face,
       ends ?? null,
       h.span.class("lf-fleet-more-slot").children(
-        actionPress(
+        buttonView(
           h,
           "symbol",
           "lf-fleet-more-btn",
@@ -1562,7 +1562,7 @@ function renderUnpaged(
             .children(lines),
       asking
         ? null
-        : actionPress(
+        : buttonView(
             h,
             "inline",
             "lf-fleet-more-slot",
@@ -1729,7 +1729,7 @@ const symbolPress = (
   draw: (press: PressButton<FleetMessage>) => PressButton<FleetMessage> = (press) =>
     press,
 ) =>
-  actionPress(
+  buttonView(
     h,
     "symbol",
     className,

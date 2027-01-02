@@ -136,7 +136,7 @@ import {
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
-import { offerActionElement } from "../../lib/controls.js";
+import { setButtonAttributes } from "../../lib/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -384,7 +384,7 @@ function restingRail(
   measureRow.inert = true;
   measureRow.setAttribute("aria-hidden", "true");
   measureRow.style.visibility = "hidden";
-  const measureEntry = offerActionElement(
+  const measureEntry = setButtonAttributes(
     document.createElement("button"),
     "entry",
     "lf-margin-entry",

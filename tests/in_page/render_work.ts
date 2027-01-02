@@ -2,7 +2,7 @@
    item's generated status says, and the passages comments on it capture and resolve
    to (readings/anchor-resolution.ts). */
 import { anchorForRange, readAtom, resolveAnchor } from "/runtime/check-api.js";
-import { readThreads, says } from "/runtime/leaf.js";
+import { readThreads, shownText } from "/runtime/leaf.js";
 
 /** The words `status` says, the passage a comment on all of its words captures, by the
  *  element it stands in, its words and the words around them, and what that passage
@@ -24,7 +24,7 @@ export function statusReading(status: Element): {
   if (!anchor) throw new Error("a comment on the status captures no passage");
   const resolved = resolveAnchor(anchor);
   return {
-    words: says(readAtom, status),
+    words: shownText(readAtom, status),
     anchor: {
       element: anchor.element ?? null,
       quote: anchor.quote ?? null,

@@ -17,7 +17,7 @@ import {
   ComposeThread,
   PresentCopy,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
@@ -490,9 +490,9 @@ function codeBlock(h, sql, params) {
     h.pre.children(highlight(h, sql)),
     // Copy stands at the statement's corner and copies it as written.
     h.div
-      .attrs(offerAttributes("div", "code-tools lf-mark-bar"))
+      .attrs(controlAttributes("div", "code-tools lf-mark-bar"))
       .children(
-        actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
+        buttonView(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
           press.onMount(PresentCopy({ value: sql, noun: "code" })),
         ),
       ),

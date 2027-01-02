@@ -120,7 +120,7 @@ import {
   scrollChainOf,
   scrollersOf,
 } from "./scroll-containers.js";
-import { hostIn, under, upFrom } from "../lib/composed-tree.js";
+import { hostIn, isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   closestAcross,
   innermostAt,
@@ -532,7 +532,7 @@ const placeOf = (node: Element | null | undefined): Element | Range | null => {
 // closed tree, so a caret left there is none of the container's.
 const caretWords = (node: Element) => {
   const at = userCaret();
-  return at && isText(at.node) && at.node.length && under(at.node, node) ? at : null;
+  return at && isText(at.node) && at.node.length && isWithin(at.node, node) ? at : null;
 };
 // Where the user on `node` stands: on the words a click there left the caret in, else on
 // `node` itself.
@@ -576,7 +576,7 @@ export const pointsAt = (node: Element) => {
   const at = innermostAt(document.elementFromPoint(x, y), x, y);
   if (!at) return false;
   const label = closestAcross(at, "label");
-  return under(at, node) || (isHTML(label, "label") && label.control === node);
+  return isWithin(at, node) || (isHTML(label, "label") && label.control === node);
 };
 // Whether no scroll of the page moves `place`, as none moves the floating panel.
 const standsInWindow = (place: Element | Range) =>
@@ -590,7 +590,7 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
   const first =
     recentPlaceInput() === "pointer" &&
     !typesText(node) &&
-    !(node && under(pointer, node));
+    !(node && isWithin(pointer, node));
   const named = first ? [pointer, node] : [node, pointer];
   const field = typesText(node) ? node : null;
   const places: { place: Element | Range; focus: boolean }[] = [];

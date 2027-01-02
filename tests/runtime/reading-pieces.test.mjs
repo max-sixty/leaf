@@ -27,7 +27,7 @@ import {
   readingElements,
   readingParts,
   says,
-  saysWith,
+  shownText,
   segmentsIn,
 } from "/runtime/readings/passages.js";
 import { partOver } from "/runtime/records/thread/placement.js";
@@ -1351,7 +1351,7 @@ test("a reading of the words around shadow stages follows the stages as they fil
   document.body.innerHTML = "<main></main>";
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
   const main = /** @type {Element} */ (document.querySelector("main"));
-  const words = await following((get) => saysWith(get, main));
+  const words = await following((get) => shownText(get, main));
   const filling = async (/** @type {number} */ count) => {
     const hosts = Array.from({ length: count }, () =>
       document.createElement("lf-staged"),

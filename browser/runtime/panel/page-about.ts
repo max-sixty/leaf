@@ -30,7 +30,7 @@ import { returnFocus } from "../readings/focus-return.js";
 import { layoutWindow } from "../dom/geometry.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
+import { buttonView, controlAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../shared/control-faces.js";
 import { noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../shared/symbols.js";
@@ -335,13 +335,13 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
     h.dd.children(
       copies === "copy-link"
         ? h.a
-            .attrs(offerAttributes("a", undefined, { pressable: true }))
+            .attrs(controlAttributes("a", undefined, { pressable: true }))
             .attr("href", value)
             .attr("target", "_blank")
             .children(value)
         : h.span.children(value),
       copies
-        ? actionPress(
+        ? buttonView(
             h,
             "symbol",
             "",
@@ -401,13 +401,13 @@ export const AboutPage = Html.component({
           : null,
         (failed ? h.details.attr("open", "") : h.details).children(
           h.summary
-            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+            .attrs(controlAttributes("summary", "lf-disclosure-marker"))
             .children("Diagnostics"),
           factsView(h, diagnostics),
           h.div.class("lf-about-actions").children(
             inspector === null
               ? null
-              : actionPress(
+              : buttonView(
                   h,
                   "word",
                   "",
@@ -430,7 +430,7 @@ export const AboutPage = Html.component({
       ),
       h.div.class("lf-dialog-foot").children(
         h.a
-          .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
+          .attrs(controlAttributes("a", actionClass("word"), { pressable: true }))
           .attr("href", issueAddress(copied))
           .attr("target", "_blank")
           .attr("rel", "noreferrer")

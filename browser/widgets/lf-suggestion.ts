@@ -60,7 +60,11 @@ import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
 import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
-import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
+import {
+  followDrawn,
+  labelFrom,
+  textNodesUnder,
+} from "../runtime/readings/passages.js";
 import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
@@ -98,8 +102,8 @@ const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
 const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRead) => {
   const cut = slotIn(children, "lf-old");
   const put = slotIn(children, "lf-new");
-  const before = cut ? inlineText(named(get, cut)) : "";
-  const after = put ? inlineText(named(get, put)) : "";
+  const before = cut ? inlineText(labelFrom(get, cut)) : "";
+  const after = put ? inlineText(labelFrom(get, put)) : "";
   if (before && after) return `${before} → ${after}`;
   return before || after || id;
 };
@@ -306,7 +310,7 @@ const SuggestionMount = Mount.makeStream(
         const label = () => {
           const put = slotIn(current.children, "lf-new");
           const slot = put || slotIn(current.children, "lf-old");
-          const text = (slot && inlineText(named(readAtom, slot))) || current.id;
+          const text = (slot && inlineText(labelFrom(readAtom, slot))) || current.id;
           return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
         };
 

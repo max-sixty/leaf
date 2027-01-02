@@ -6,7 +6,7 @@
    introduce another text walk for one of those jobs: the page's words are `wholePage()`
    and its prose `pageText()` (each with its `segments`), its blocks `pageRuns()`, those
    under one element `pageText(el)`, and one element's own words are `says(el)`
-   (`saysWith`) or `textNodesUnder(el, reading)`. Each segment also carries the
+   (`shownText`) or `textNodesUnder(el, reading)`. Each segment also carries the
    `block` its words read in, their typographic `textBlock`, and the generated element
    (`gen`) they stand in, which the walk knew on its way down. A datum starts a reading
    block without inserting whitespace into inline text; a cut segment keeps these facts.
@@ -39,7 +39,7 @@
    asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
    blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
    datum it stands apart from the prose in (`part`). A reading of one element in the page
-   (`pageText(element)`) is kept with the walk until the page changes; `saysWith` walks
+   (`pageText(element)`) is kept with the walk until the page changes; `shownText` walks
    it as it is asked. The
    document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
@@ -68,7 +68,7 @@
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
    chrome-looking structure is still one of the page's words. This lets a tab label or
    draft heading remain quotable while runtime controls stay outside the passage.
-   A module writes the said marker on its words; `offerAttributes` writes the control
+   A module writes the said marker on its words; `controlAttributes` writes the control
    marker.
    They are independent facts and neither clears the other.
 
@@ -102,7 +102,7 @@
    any other root is opaque, and its host reads by its light children (`walk`).
    `shadowRootsIn` (dom/shadow.js) finds the declared ones. `textNodesUnder` crosses
    those roots, `pageRange` hands the ones a selection's ends stand in to
-   `getComposedRanges`, and `upFrom`, `under` (lib/composed-tree.js), and `closestAcross`
+   `getComposedRanges`, and `upFrom`, `isWithin` (lib/composed-tree.js), and `closestAcross`
    cross back to the host.
 
    Identity crosses the same boundary. `elementById` searches the document and declared
@@ -122,7 +122,7 @@
    content. */
 
 import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
   alongClimb,
@@ -314,9 +314,9 @@ const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`saysWith`, `saysInlineWith`, `named`), so it follows them
+ * that takes `get` reads it (`shownText`, `saysInlineWith`, `labelFrom`), so it follows them
  * as a widget or a script redraws them. A reader of a Source element's words follows the
- * Source it holds and the settlements alone (`named`): what the author's markup settles
+ * Source it holds and the settlements alone (`labelFrom`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
 function followWords(get: AtomRead, node: Node) {
   followDrawn(get, node);
@@ -1030,7 +1030,7 @@ export const elementById = (
 // LEAF_SURFACE. Geometry separately reads `layoutBox`, the semantic main's Layout.
 export const pageDocument = (doc = document) => doc.body;
 export const inPage = (node: Node | null | undefined) =>
-  under(node, pageDocument()) && !leafSurface(node);
+  isWithin(node, pageDocument()) && !leafSurface(node);
 // Whether focus, standing at `at`, names the page: only on something in it. The body is
 // in the page, yet it is where a click on words and a let-go leave focus, which leaves
 // the answer to the place the user last acted in. A Leaf surface stands where its owner
@@ -1261,14 +1261,14 @@ export const says = (el: Node, options: SaysOptions = {}) => saying(el, options)
 /** What an element says, preserving safe inline markup (`lib/inline.js`). */
 export const saysInline = (el: Node, options: SaysOptions = {}): Inline =>
   inlineOfSegments(textNodesUnder(el, "says", null, options.format, options), el);
-/** What an element says, as a reader that takes `get` reads it (`/runtime/leaf.js`, `says`):
- * it follows the words the page draws there and the settlements, which take words off
- * the page (`followWords`). */
-export const saysWith = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
+/** The text an element shows, as a reader that takes `get` reads it: `says`, following
+ * the words the page draws there and the settlements, which take words off the page
+ * (`followWords`). */
+export const shownText = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
   followWords(get, el);
   return saying(el, options);
 };
-/** `saysInline`, read through `get` as `saysWith` reads `says`. */
+/** `saysInline`, read through `get` as `shownText` reads `says`. */
 export const saysInlineWith = (get: AtomRead, el: Element): Inline => {
   followWords(get, el);
   return saysInline(el);
@@ -1415,8 +1415,8 @@ export const sourceInline = (target: SourceNode | readonly SourceNode[]): Inline
 // declared labels along with the words — a picked row's mark is the page speaking, so
 // it is in the reading a user points at and out of the row's name. They are read
 // through `get`: a Source element's follow the settlements, and a drawn element's what
-// `saysWith` follows.
-export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
+// `shownText` follows.
+export const labelFrom = (get: AtomRead, el: Node | SourceElement): Inline => {
   const drawn = "nodeType" in el;
   if (drawn) followWords(get, el);
   const node = drawn
@@ -1500,7 +1500,7 @@ export const leafOwn = (node: Node) =>
 const readingDocument = (node: Node): Element | null => {
   const at = closestAcross(node, DOCUMENTS);
   if (at) return at.matches(MESSAGE_BODY) ? at : null;
-  return node.isConnected && !under(node, pageDocument()) ? null : pageDocument();
+  return node.isConnected && !isWithin(node, pageDocument()) ? null : pageDocument();
 };
 // Whether text standing directly under `element` is in the reading of the document
 // `scope`, with chrome counted from where that document's own walk frames it
@@ -1795,7 +1795,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
     for (const tree of trees)
       for (const datum of elementsIn(tree, DATUM)) {
         const owner = drawingWidget(datum);
-        data.add(owner && under(owner, node) ? owner : at);
+        data.add(owner && isWithin(owner, node) ? owner : at);
       }
   };
   // A node put inside one the batch has already taken is taken with it.
@@ -2276,7 +2276,7 @@ export const followLayoutAt = (get: AtomRead, element: Element) =>
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds
  * words of its own, or of the heading or caption it opens with, follows this; a
- * reading of its words follows all of them (`saysWith`). */
+ * reading of its words follows all of them (`shownText`). */
 export const followOwn = (get: AtomRead, element: Element) =>
   followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as

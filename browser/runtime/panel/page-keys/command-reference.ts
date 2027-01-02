@@ -103,7 +103,7 @@ import {
 } from "../../base/saved-position.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
-  offerAttributes,
+  controlAttributes,
   buttonAttributes,
   searchFieldMarks,
   searchFieldView,
@@ -906,7 +906,7 @@ const EntryView = (
         { key: entry.id, side: "inline-end" },
       )
     : h.div
-        .attrs(offerAttributes("div", actionClass("row", "lf-command-reference-row")))
+        .attrs(controlAttributes("div", actionClass("row", "lf-command-reference-row")))
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")

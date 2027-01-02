@@ -181,7 +181,7 @@ import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
@@ -737,7 +737,8 @@ export class History extends Context.Service<History, HistoryService>()(
           commit() {
             if (moving === undefined) return;
             const on = focused(read);
-            const stayed = on === left || (left !== document.body && under(left, on));
+            const stayed =
+              on === left || (left !== document.body && isWithin(left, on));
             if (moving || !stayed) writeEntry(url ?? window.location.href);
             // No departure, but the entry the user stays on now names where they are.
             else if (url) replaceEntry(url);

@@ -35,7 +35,7 @@ import {
   ReadingRegions,
   widgetProps,
 } from "/runtime/leaf.js";
-import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { counted } from "/runtime/lib/text-format.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
@@ -105,13 +105,13 @@ export const ConversationBox = Html.component({
   },
   view: (h, { draft }) =>
     h.form
-      .attrs(offerAttributes("form", "compose"))
+      .attrs(controlAttributes("form", "compose"))
       .on("submit", ({ fields }) =>
         ConversationBoxMessage.SubmittedConversation({ text: fields.comment ?? "" }),
       )
       .children(
         h.input
-          .attrs(offerAttributes("input"))
+          .attrs(controlAttributes("input"))
           .attr("name", "comment")
           .attr("autocomplete", "off")
           .attr("aria-label", "New conversation")
@@ -255,7 +255,7 @@ export const ConversationWorkspace = Html.component({
     const reader = (regions) =>
       regions
         .region(h.section, { name: "reader" })
-        .attrs(offerAttributes("section", "reader"))
+        .attrs(controlAttributes("section", "reader"))
         .attr("aria-label", "Conversation reader")
         .onMount(
           PrimaryThreadView({ release: model.layout, ready: model.ready }).pipe(
@@ -281,7 +281,7 @@ export const ConversationWorkspace = Html.component({
             const outlet = JSON.stringify([part, key, turn]);
             return h.div
               .key(outlet)
-              .attrs(offerAttributes("div"))
+              .attrs(controlAttributes("div"))
               .children(
                 ThreadPart(h, {
                   key: outlet,
@@ -305,7 +305,7 @@ export const ConversationWorkspace = Html.component({
         )
         .children(
           h.div
-            .attrs(offerAttributes("div", "toolbar"))
+            .attrs(controlAttributes("div", "toolbar"))
             .attr("role", "group")
             .attr("aria-label", "Reader layout")
             .children(
@@ -324,25 +324,25 @@ export const ConversationWorkspace = Html.component({
                 .on("click", WorkspaceMessage.RequestedShowLists())
                 .children("Show updated lists"),
             ),
-          h.div.attrs(offerAttributes("div", "body")).children(
+          h.div.attrs(controlAttributes("div", "body")).children(
             h.aside
-              .attrs(offerAttributes("aside", "index"))
+              .attrs(controlAttributes("aside", "index"))
               .pipe(asReadingRegion({ name: "index" }))
               .children(
                 h.div
                   .key("conversations")
-                  .attrs(offerAttributes("div", "group"))
+                  .attrs(controlAttributes("div", "group"))
                   .children(
-                    h.h4.attrs(offerAttributes("h4")).children("Conversations"),
-                    h.p.attrs(offerAttributes("p", "counts")).children(counts),
+                    h.h4.attrs(controlAttributes("h4")).children("Conversations"),
+                    h.p.attrs(controlAttributes("p", "counts")).children(counts),
                     h.ul
-                      .attrs(offerAttributes("ul"))
+                      .attrs(controlAttributes("ul"))
                       .pipe(asReadingRegion({ name: "conversations" }))
                       .children(
                         threads.map(({ key, label }) =>
                           h.li
                             .key(key)
-                            .attrs(offerAttributes("li"))
+                            .attrs(controlAttributes("li"))
                             .children(
                               h.button
                                 .attrs(buttonAttributes("word", "", label))
@@ -360,17 +360,17 @@ export const ConversationWorkspace = Html.component({
                 ListName.literals.map((name) =>
                   h.div
                     .key(name)
-                    .attrs(offerAttributes("div", "group"))
+                    .attrs(controlAttributes("div", "group"))
                     .children(
-                      h.h4.attrs(offerAttributes("h4")).children(LIST_LABELS[name]),
+                      h.h4.attrs(controlAttributes("h4")).children(LIST_LABELS[name]),
                       h.ul
-                        .attrs(offerAttributes("ul"))
+                        .attrs(controlAttributes("ul"))
                         .pipe(asReadingRegion({ name }))
                         .children(
                           lists[name].map(({ key, label }) =>
                             h.li
                               .key(key)
-                              .attrs(offerAttributes("li"))
+                              .attrs(controlAttributes("li"))
                               .children(
                                 label === undefined
                                   ? null

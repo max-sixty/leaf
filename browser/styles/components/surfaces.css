@@ -304,7 +304,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * same object at rest — one ground, one ink, one corner, one size — and the user has
  * to press one to find out.
  *
- * The marker is the runtime's own, not a new one: `offerAttributes` and
+ * The marker is the runtime's own, not a new one: `controlAttributes` and
  * `selectableAttributes` write data-lf-offer on everything a widget builds to be worked, and three other passes
  * ask it (print, the drag guard, the render check). So the hand, the ground under the
  * aim, and the focus ring are stated once against that attribute rather than restated by
@@ -356,7 +356,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * draft's controls row, its history
  * disclosure, its edit box, a generated form. Those are chrome a widget injected, not
  * things to press, and the bare attribute put the hand on a textarea and a wrapper div.
- * The distinction is the one `offerAttributes` already draws; this reads it rather than keeping a
+ * The distinction is the one `controlAttributes` already draws; this reads it rather than keeping a
  * list of the tags and roles that count, so a role a widget reaches for next year is a
  * pressable the day its module names it.
  *

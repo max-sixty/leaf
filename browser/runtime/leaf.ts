@@ -191,12 +191,7 @@ export {
   scrollerFor,
 } from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
-export {
-  named,
-  phrasing,
-  saysWith as says,
-  sourceInline,
-} from "./readings/passages.js";
+export { labelFrom, phrasing, shownText, sourceInline } from "./readings/passages.js";
 // `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.
 export { drawnFrom } from "./base/ui-marks.js";
 export { boundFile } from "./host/file-api.js";

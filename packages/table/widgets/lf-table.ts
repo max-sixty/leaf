@@ -61,7 +61,7 @@ import {
   rowWalk,
 } from "/runtime/leaf.js";
 import type { LfTable } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -381,7 +381,7 @@ export const Table = Html.component({
         .attr("data-lf-answer", answer)
         .children(
           h.span
-            .attrs(offerAttributes("span", "lf-table-mark"))
+            .attrs(controlAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
             .attr("aria-checked", picked ? "true" : "false")
             .attr(
@@ -481,7 +481,7 @@ export const Table = Html.component({
         h.tr.children(
           h.td.attr("colspan", String(facts + answers.length)).children(
             h.div.class("lf-table-end").children(
-              actionPress(
+              buttonView(
                 h,
                 "commit",
                 "lf-table-done",

@@ -69,7 +69,7 @@ import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
@@ -137,7 +137,7 @@ function follow(
     const bounds = surface.getBoundingClientRect();
     const beyond = box.bottom <= bounds.top || box.top >= bounds.bottom;
     const within =
-      beyond || (opened && opened !== surface && under(opened, surface))
+      beyond || (opened && opened !== surface && isWithin(opened, surface))
         ? node
         : surface;
     const cut = cutFrom(box, within);
@@ -191,14 +191,14 @@ onLocationChange((node, cause, left) => {
   if (!node || cause === "return" || cause === "press") return;
   for (const reading of surfaces.values()) {
     const { surface } = reading;
-    if (under(node, surface) && (cause === "step" || under(left, surface)))
+    if (isWithin(node, surface) && (cause === "step" || isWithin(left, surface)))
       follow(reading, node);
   }
 });
 
 const floatingHolder = (node: Element) =>
   [...surfaces.values()].find(
-    ({ surface, floats }) => floats() && under(node, surface),
+    ({ surface, floats }) => floats() && isWithin(node, surface),
   );
 
 // The box the user sees of the surface floating over the page that holds `node`, or
@@ -220,7 +220,7 @@ export const offFlow = (node: Element) => floatingBox(node) !== null;
 // node in flow needs nothing.
 export function bringBackSurfaceOf(node: Element, withSubject = false) {
   for (const reading of surfaces.values())
-    if (under(node, reading.surface)) follow(reading, node, { withSubject });
+    if (isWithin(node, reading.surface)) follow(reading, node, { withSubject });
 }
 
 // The caret in `box`, a text box in the page's flow, or null where the browser keeps it
@@ -229,7 +229,7 @@ function caretIn(box: Element) {
   if (box.matches("leaf-text"))
     return (box as HTMLElementTagNameMap["leaf-text"]).caret;
   const caret = userCaret();
-  return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
+  return caret && isWithin(caret.node, box) ? (caret.letter ?? caret.element) : null;
 }
 
 // `box` where the window can show all of it, or null.

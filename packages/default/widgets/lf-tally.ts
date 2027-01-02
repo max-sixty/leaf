@@ -36,7 +36,7 @@ import {
   widgetProps,
 } from "/runtime/leaf.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 
 export type TallyReadingValue = Readonly<{
@@ -110,7 +110,7 @@ export const Tally = Html.component({
         ready
           ? [
               next && awaitingUser > 0
-                ? actionPress(
+                ? buttonView(
                     h,
                     "inline",
                     "lf-tally-next",

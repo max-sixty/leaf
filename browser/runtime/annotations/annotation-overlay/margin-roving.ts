@@ -52,7 +52,7 @@ import {
 } from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../shared/keys.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { closestAcross, renderedOrder } from "../../shared/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
@@ -263,7 +263,11 @@ export function createMarginRoving({
     let found: { element: Element; target: Element } | null = null;
     for (const row of rows()) {
       const { target } = row;
-      if (target && under(node, target) && (!found || under(target, found.target)))
+      if (
+        target &&
+        isWithin(node, target) &&
+        (!found || isWithin(target, found.target))
+      )
         found = { element: row.element, target };
     }
     return found?.element ?? null;
@@ -292,7 +296,7 @@ export function createMarginRoving({
         node &&
         revealed &&
         !revealed.contains(node) &&
-        !under(node, revealedTarget())
+        !isWithin(node, revealedTarget())
       )
         revealHost(null);
     };
@@ -357,7 +361,7 @@ export function createMarginRoving({
     onLocationChange((node, _cause, left) => {
       const layout = marginLayoutNow();
       const rail = layout?.nav ?? null;
-      if (left && under(left, rail) && !(node && under(node, rail))) {
+      if (left && isWithin(left, rail) && !(node && isWithin(node, rail))) {
         if (layout) syncRoving(layout);
       } else if (focusedRow() !== rovedRow) layout?.rowsChanged();
     });
@@ -370,7 +374,7 @@ export function createMarginRoving({
     onLocationChange((node, _cause, left) => {
       if (!left) return;
       const row = rowOf(left);
-      if (!row || (node && under(node, row.element))) return;
+      if (!row || (node && isWithin(node, row.element))) return;
       if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
     });
 

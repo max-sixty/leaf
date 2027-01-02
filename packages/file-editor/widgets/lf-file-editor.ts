@@ -122,7 +122,7 @@ import {
   boundFile,
   onLocationChange,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -1214,12 +1214,12 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
               h.span.children(name.slice(folders.length)),
             ),
           h.span
-            .attrs(offerAttributes("span", "lf-file-editor-status"))
+            .attrs(controlAttributes("span", "lf-file-editor-status"))
             .attr("title", failure?.message)
             .children(
               status,
               retryable ? "\u00a0" : "",
-              actionPress(
+              buttonView(
                 h,
                 "symbol",
                 "lf-file-editor-retry",
@@ -1234,7 +1234,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     .on("focusin", Msg.FocusedStatus({ on: "retry" }))
                     .on("focusout", Msg.LeftStatus()),
               ),
-              actionPress(
+              buttonView(
                 h,
                 "inline",
                 "lf-file-editor-conflict",
@@ -1262,7 +1262,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
         withKeys(h, menuKeys, (menu) =>
           menu
             .scope(h.div)
-            .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
+            .attrs(controlAttributes("div", "lf-file-editor-choices lf-popover"))
             .ref(MenuRef)
             .attr("id", choicesId)
             .attr("popover", "auto")
@@ -1271,7 +1271,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
             .on("toggle", ({ open }) => Msg.MenuChanged({ open }))
             .children(
               MENU_CHOICES.map(({ label, message }, index) =>
-                actionPress(
+                buttonView(
                   h,
                   "word",
                   "",

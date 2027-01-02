@@ -32,7 +32,7 @@ import {
   shownWindow,
 } from "/runtime/leaf.js";
 
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { contents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/dom-diff.js";
@@ -332,7 +332,7 @@ function filmKeys(word, inspected) {
   ];
 }
 
-const offer = offerAttributes;
+const offer = controlAttributes;
 const words = { "data-lf-gen": "1", "data-lf-said": "" };
 const flagName = (key) => `film-flag-${key}`;
 const flagsView = (h, flags) =>

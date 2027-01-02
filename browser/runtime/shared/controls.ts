@@ -5,9 +5,9 @@
  * writers do not name.
  *
  * A press the user activates, such as a button, is built by its role, never by naming a
- * face's classes (`buttonAttributes`, `actionPress`, `selectableAttributes` with a face,
+ * face's classes (`buttonAttributes`, `buttonView`, `selectableAttributes` with a face,
  * or `buttonFace` for authored buttons), so it wears the face Leaf draws for that kind
- * of press. `offerAttributes` marks a field, a box of controls, or a press whose look
+ * of press. `controlAttributes` marks a field, a box of controls, or a press whose look
  * the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
@@ -45,7 +45,7 @@ import { tooltip, type TooltipOptions } from "./tooltip.js";
 // its own elements, such as an Effect UI component's, sets (`buttonAttributes` for a
 // worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
-export function offerAttributes(
+export function controlAttributes(
   localName: string,
   cls?: string,
   {
@@ -73,21 +73,21 @@ export function offerAttributes(
 }
 // A worded press's marks as attributes, for a button a view builds itself, such as an
 // Effect UI component's (`/runtime/leaf.js`), with the words left to the view. A
-// symbol or a mark draws its symbol, so a view builds it with `actionPress`.
+// symbol or a mark draws its symbol, so a view builds it with `buttonView`.
 export function buttonAttributes(role: LeafActionRole, cls?: string) {
   if (role === "symbol" || role === "mark")
-    throw new TypeError(`A ${role} draws its symbol: use actionPress`);
-  return offerAttributes("button", actionClass(role, cls));
+    throw new TypeError(`A ${role} draws its symbol: use buttonView`);
+  return controlAttributes("button", actionClass(role, cls));
 }
 // The face classes of a button role (`"word"`, `"commit"`, or `"symbol"`), for an
 // authored `<button>` a widget draws through `renderSource` without marking it as
 // generated chrome (`data-lf-gen`, `data-lf-offer`, `.lf-ui`). Generated buttons
-// use `buttonAttributes` or `actionPress` instead.
+// use `buttonAttributes` or `buttonView` instead.
 export function buttonFace(role: "word" | "commit" | "symbol", cls?: string): string {
   return actionClass(role, cls);
 }
-/** The same marks written onto a button no view draws. */
-export function offerActionElement(
+/** `buttonAttributes` written onto a button no view draws. */
+export function setButtonAttributes(
   button: HTMLButtonElement,
   role: LeafActionRole,
   cls?: string,
@@ -106,7 +106,7 @@ export const searchFieldMarks = (
   { name, label }: { name: string; label: string },
 ) => ({
   wrapper: {
-    ...offerAttributes("div", `lf-search-field ${cls}`),
+    ...controlAttributes("div", `lf-search-field ${cls}`),
     "data-lf-focus-face": "",
   },
   input: {
@@ -143,7 +143,7 @@ export function searchFieldView<Msg, R = never>(
 ) {
   return h.div.attrs(marks.wrapper).children(
     input(h.input.attrs(marks.input)),
-    actionPress(
+    buttonView(
       h,
       "mark",
       "lf-search-clear",
@@ -221,7 +221,7 @@ export function radioGroup<Msg, T, R = never>(
       const group = parts.root(
         h.div
           .attrs(
-            offerAttributes(
+            controlAttributes(
               "div",
               className ? `lf-radio-group ${className}` : "lf-radio-group",
             ),
@@ -242,7 +242,7 @@ export function radioGroup<Msg, T, R = never>(
     },
   });
 }
-// A press as a view builds it, with its tooltip: `actionPress(h, role, className, label,
+// A press as a view builds it, with its tooltip: `buttonView(h, role, className, label,
 // options, draw)`. `draw` takes the button wearing the role's face and gives it back
 // with the view's attributes and handlers, and, for a role that says its label, its
 // words. `className` places the control and never restyles its face. A symbol or a mark
@@ -267,7 +267,7 @@ export type PressButton<Msg, R = never> = Html.Element<
 type PressOptions<Msg, R = never> = TooltipOptions<Msg, R> & {
   action?: string | undefined;
 };
-export function actionPress<Msg, R = never>(
+export function buttonView<Msg, R = never>(
   h: Html.H<Msg>,
   role: LeafActionRole,
   className?: string,
@@ -277,7 +277,7 @@ export function actionPress<Msg, R = never>(
     press as PressButton<Msg, R>,
 ): View.Child<Msg, R> {
   const button = h.button.attrs(
-    offerAttributes("button", actionClass(role, className)),
+    controlAttributes("button", actionClass(role, className)),
   );
   const symbol = role === "symbol" || role === "mark";
   if (symbol && action === undefined)
@@ -339,7 +339,7 @@ export function optionsMenu<Msg, R = never>(
 ) {
   const id = h.id("options", label);
   return h.div.class("lf-options-menu").children(
-    actionPress(
+    buttonView(
       h,
       "symbol",
       undefined,
@@ -349,7 +349,7 @@ export function optionsMenu<Msg, R = never>(
     ),
     draw(
       h.div
-        .attrs(offerAttributes("div", "lf-options-box lf-popover"))
+        .attrs(controlAttributes("div", "lf-options-box lf-popover"))
         .attrs({ id, popover: "auto", role: "group", "aria-label": label })
         .onMount(KeepsOptions({})),
     ),

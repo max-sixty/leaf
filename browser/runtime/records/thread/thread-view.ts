@@ -28,7 +28,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { objectSchema } from "../../lib/effect-helpers.js";
 import { renderInline, inlineText, type Inline } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
@@ -236,7 +236,7 @@ function quoteView(
   const line =
     quote.words && quote.localReading && opens
       ? [
-          actionPress(
+          buttonView(
             h,
             "inline",
             "lf-quote-expand lf-disclosure-marker",
@@ -286,7 +286,7 @@ function quoteView(
 // in the thread's body and the end's after them, so in a box that scrolls the whole
 // thread, the start's sticks from the box's first scroll.
 const jump = (h: H, to: "start" | "end") =>
-  actionPress(
+  buttonView(
     h,
     "mark",
     "lf-thread-jump",
@@ -446,7 +446,7 @@ export const ThreadCardView = Html.component({
                   threadNavView(h, line, (delta) =>
                     ThreadCardMessage.ClickedStep({ delta }),
                   ),
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
                     "lf-margin-preview-expand lf-thread-move",
@@ -461,7 +461,7 @@ export const ThreadCardView = Html.component({
                         .on("click", ThreadCardMessage.ClickedOpenInPanel()),
                   ),
                   resolutionControl,
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
                     "lf-margin-preview-close",

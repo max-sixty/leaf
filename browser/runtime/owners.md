@@ -68,7 +68,7 @@ where a package answers with the browser's own call instead.
 | The question the user is in, answered or not, and the question a thread's view asks them                   | `records/current-target.js` `questionIn`, `questionAsked`                                 |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                       | `shared/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it                    | `lib/composed-tree.js` `hostIn`                                                           |
-| Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `under`, `upFrom`                                                  |
+| Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `isWithin`, `upFrom`                                               |
 | Whether a node is inside another as rendered, across slots and shadow trees, and its composed parent node  | `shared/shadow-tree.js` `renderedUnder`, `composedParentNode`                             |
 | Order and containment along another climb of the tree, as the page reading's own order is                  | `shared/shadow-tree.js` `alongClimb`                                                      |
 | The next element in a walk; Chromium keeps each `children` or `childNodes` list for its node's life        | `firstElementChild` and `nextElementSibling`, or `firstChild` and `nextSibling`           |

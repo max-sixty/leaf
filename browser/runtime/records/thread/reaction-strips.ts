@@ -32,7 +32,7 @@ import {
   Stream,
   Subscription,
 } from "/vendor/effect.js";
-import { actionPress, buttonAttributes } from "../../lib/controls.js";
+import { buttonView, buttonAttributes } from "../../lib/controls.js";
 import { contents, keepsFocus, registered } from "../../lib/effect-helpers.js";
 import { shownRect, whenNone } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
@@ -228,7 +228,7 @@ export const reactionStrip = <Msg>(
 /** The strip's trigger, among its message's head controls, which opens the list
  *  `palette` names and wears whether it stands open. */
 export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string, open: boolean) =>
-  actionPress(
+  buttonView(
     h,
     "symbol",
     "lf-msg-control lf-react-trigger",

@@ -16,7 +16,7 @@ import {
   visualParts,
   WORKS,
 } from "/runtime/check-api.js";
-import { offerActionElement } from "/runtime/lib/controls.js";
+import { setButtonAttributes } from "/runtime/lib/controls.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { upFrom } from "/runtime/lib/composed-tree.js";
 import { anchorLabel, readAtom, retainUserIntent } from "/runtime/leaf.js";
@@ -122,11 +122,11 @@ export function isControl(element: Element): boolean {
   return element.matches(WORKS);
 }
 
-/** Give each of `rows` a Delete row press Leaf draws (lib/controls.ts, `offerActionElement`),
+/** Give each of `rows` a Delete row press Leaf draws (lib/controls.ts, `setButtonAttributes`),
  *  with no words of its own: generated chrome, as a widget's would be. */
 export function offerDeleteRow(rows: Element[]): void {
   for (const row of rows) {
-    const button = offerActionElement(document.createElement("button"), "word");
+    const button = setButtonAttributes(document.createElement("button"), "word");
     button.textContent = "Remove";
     button.setAttribute("aria-label", "Delete row");
     row.append(button);

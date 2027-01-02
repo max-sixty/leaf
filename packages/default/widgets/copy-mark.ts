@@ -5,7 +5,7 @@
  * message runs, which presses the mark as a click would (`pressCopy`). */
 import { Html } from "/vendor/effect-ui.js";
 import { type RenderedRow, PresentCopy } from "/runtime/leaf.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { Press } from "/runtime/lib/effect-helpers.js";
 
 // One name for every widget's Copy: a ref resolves within the component that issued the
@@ -17,7 +17,7 @@ export const copyMark = <Msg>(
   h: Html.H<Msg>,
   { noun, value }: { noun: string; value: string },
 ) =>
-  actionPress(
+  buttonView(
     h,
     "mark",
     undefined,

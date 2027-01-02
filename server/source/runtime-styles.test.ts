@@ -569,13 +569,13 @@ const extractWords = (
 
 // Builders that dress an element in a role's face: `[roleArgIndex, classesArgIndex]`.
 const DRESSERS: Readonly<Record<string, readonly [role: number, classes: number]>> = {
-  offerActionElement: [1, 2],
+  setButtonAttributes: [1, 2],
   offerContentElement: [1, 2],
   actionClass: [0, 1],
   buttonFace: [0, 1],
   selectableAttributes: [2, 1],
   buttonAttributes: [0, 1],
-  actionPress: [1, 2],
+  buttonView: [1, 2],
 };
 
 const readObjectConstants = (

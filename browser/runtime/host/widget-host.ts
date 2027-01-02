@@ -81,7 +81,7 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
-import { actionPress } from "../lib/controls.js";
+import { buttonView } from "../lib/controls.js";
 import { contents, objectRef } from "../lib/effect-helpers.js";
 import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
@@ -884,7 +884,7 @@ const WidgetHostDrafts = Html.component({
           .children(
             h.div.class("lf-error-draft-head").children(
               h.span.class("lf-error-draft-label").children("Your draft"),
-              actionPress(
+              buttonView(
                 h,
                 "symbol",
                 "lf-error-draft-copy",

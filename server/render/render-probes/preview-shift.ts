@@ -27,7 +27,7 @@ import {
   carriedBy,
   skipped,
 } from "/runtime/check-api.js";
-import { says } from "/runtime/leaf.js";
+import { shownText } from "/runtime/leaf.js";
 import { at, place } from "./locate.js";
 
 const SHIFT_THRESHOLD_PX = 1;
@@ -118,9 +118,9 @@ const placeKey = (el: Element): string => JSON.stringify(place(el));
 function controlLabel(el: Element): string {
   const label = el instanceof HTMLInputElement ? el.labels?.[0] : null;
   const raw = label
-    ? says(readAtom, label)
+    ? shownText(readAtom, label)
     : el instanceof HTMLButtonElement
-      ? says(readAtom, el)
+      ? shownText(readAtom, el)
       : (el.getAttribute("aria-label") ?? "");
   const clean = raw.replace(/\s+/g, " ").trim();
   return clean.length > 48 ? `${clean.slice(0, 47)}…` : clean;

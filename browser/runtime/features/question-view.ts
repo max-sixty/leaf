@@ -57,7 +57,7 @@ import {
   Layer,
   Stream,
 } from "/vendor/effect.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
 import type { HistoryService } from "../records/history.js";
 import { showHeld } from "../records/thread/deferred-updates.js";
@@ -130,7 +130,9 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   // being the question itself; treating that as an arrival would make an ordinary click on
   // a chosen option steal the option's own semantics.
   const item = questionNode(record, scopeFor(held), get);
-  return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
+  return held === item ||
+    (inChrome(held) && !isWithin(held, item)) ||
+    hasReviewedFocus()
     ? record
     : null;
 }
@@ -452,7 +454,7 @@ export function createQuestionArrival({
       source: initialSource,
       landing,
     } = initial;
-    const within = Boolean(from && under(initial.target, from));
+    const within = Boolean(from && isWithin(initial.target, from));
     const moving = landing
       ? departure.plan(landing.where)
       : departure.plan(

@@ -29,7 +29,7 @@ import {
   UiSchema,
 } from "/vendor/effect.js";
 import type { View } from "effect/ui";
-import { actionPress } from "../lib/controls.js";
+import { buttonView } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { hoverDwell } from "../lib/hover-dwell.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -46,7 +46,7 @@ import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
 import type { ReadTracking } from "./thread/read.js";
 
 const SendProps = Schema.Struct({
-  // The word Send says and the symbol it shows, as `actionPress` names them.
+  // The word Send says and the symbol it shows, as `buttonView` names them.
   label: Schema.String,
   action: Schema.String,
   className: Schema.String,
@@ -286,7 +286,7 @@ const microphone = (
       : failure !== null
         ? "Retry dictation"
         : "Dictate";
-  return actionPress(
+  return buttonView(
     h,
     "symbol",
     "lf-compose-dictate",
@@ -387,7 +387,7 @@ export const CompositionFrame = Html.component({
           h.slots.trailing,
           props.shelf === "message" ? h.slots.shelf : null,
           send
-            ? actionPress(
+            ? buttonView(
                 h,
                 "symbol",
                 `${send.className} lf-compose-submit`.trim(),
@@ -417,7 +417,7 @@ export const CompositionFrame = Html.component({
         ),
       props.shelf === "under" ? h.slots.shelf : null,
       alternate
-        ? actionPress(
+        ? buttonView(
             h,
             "word",
             "lf-compose-alt",

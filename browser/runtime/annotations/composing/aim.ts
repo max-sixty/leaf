@@ -41,7 +41,7 @@ import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { trackSingleAttr } from "../../shared/dom-diff.js";
 import { watchModifier } from "../../shared/keys.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { innermostAt } from "../../shared/shadow-tree.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
@@ -131,7 +131,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         if (!target || inChrome(target)) return null;
         const { x, y } = pointerAt();
         const covered = pageElementAt(x, y, document);
-        return covered && under(covered, target) ? covered : target;
+        return covered && isWithin(covered, target) ? covered : target;
       };
       // What an armed press at the pointer comments on, with the element hit. It asks the
       // page rather than the press, since the two can answer differently on an edge two

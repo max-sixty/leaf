@@ -54,8 +54,8 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { nextPass, noop, observeSize } from "/runtime/lib/effect-helpers.js";
@@ -572,7 +572,7 @@ export const Timeline = Html.component({
         ? counted(reading.steps.length, "step")
         : "No events";
     const stepButton = (keys: WidgetKeys, action: "previous" | "next", row: StepRow) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         `lf-timeline-${action}`,
@@ -665,14 +665,14 @@ export const Timeline = Html.component({
         .children(
           withKeys(h, steps, (keys) => [
             h.div
-              .attrs(offerAttributes("div", "lf-timeline-controls"))
+              .attrs(controlAttributes("div", "lf-timeline-controls"))
               .attr("role", "group")
               .attr("aria-label", label)
               .children(
                 stepButton(keys, "previous", steps.previous),
                 stepButton(keys, "next", steps.next),
                 h.span
-                  .attrs(offerAttributes("span", "lf-timeline-position"))
+                  .attrs(controlAttributes("span", "lf-timeline-position"))
                   .children(position),
               ),
             h.div

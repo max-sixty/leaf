@@ -38,7 +38,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
@@ -281,7 +281,7 @@ export const Card = Html.component({
       root.ref(CardRoot).children(
         face
           ? withKeys(h, { title: "On a card grip", rows: gripRows(face) }, (keys) =>
-              actionPress(
+              buttonView(
                 h,
                 "symbol",
                 "lf-grip",
@@ -319,7 +319,7 @@ export const Card = Html.component({
         face?.destinations.length
           ? h.div
               .key("destinations")
-              .attrs(offerAttributes("div", "lf-board-destinations"))
+              .attrs(controlAttributes("div", "lf-board-destinations"))
               .attr("hidden", face.destinations.some((d) => d.offered) ? undefined : "")
               .attr("role", "group")
               .attr("aria-label", `Move ${face.title} to`)
@@ -329,7 +329,7 @@ export const Card = Html.component({
                   .attr("data-lf-gen", "1")
                   .children("Move to"),
                 face.destinations.map(({ column, label, offered }) =>
-                  actionPress(
+                  buttonView(
                     h,
                     "word",
                     "lf-board-destination",

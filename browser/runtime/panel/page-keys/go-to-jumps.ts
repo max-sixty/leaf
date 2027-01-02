@@ -16,7 +16,7 @@ import {
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
 import { watchLayerChanges } from "../../dom/layer-stack.js";
-import { actionPress } from "../../lib/controls.js";
+import { buttonView } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { actionName } from "../../shared/symbols.js";
 import { layoutPx } from "../../lib/dom-diff.js";
@@ -126,7 +126,7 @@ export const GoToJumps = Html.component({
         const jump = h.reads.jumps.find(({ command }) => command === edge.id);
         return (
           jump &&
-          actionPress(
+          buttonView(
             h,
             "mark",
             "lf-page-jump",

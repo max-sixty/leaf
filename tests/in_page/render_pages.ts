@@ -6,7 +6,7 @@ import {
   readApplication,
   readingRegionFor,
 } from "/runtime/check-api.js";
-import { offerActionElement } from "/runtime/lib/controls.js";
+import { setButtonAttributes } from "/runtime/lib/controls.js";
 
 /** Stand one margin entry labeled `label` on `target`, as a package's contribution
  *  does, keyed `review-capture`. */
@@ -37,11 +37,11 @@ export function place(): { quote: string | null; top: number | null } {
 }
 
 /** The face of a word press Leaf builds by role, as a widget builds one
- *  (`offerActionElement`), added to `main`: its font family and size. */
+ *  (`setButtonAttributes`), added to `main`: its font family and size. */
 export function leafPressType(): [string, string] {
   const main = document.querySelector("main");
   if (!main) throw new Error("the page has no main");
-  const press = offerActionElement(document.createElement("button"), "word");
+  const press = setButtonAttributes(document.createElement("button"), "word");
   press.textContent = "Leaf";
   const { fontFamily, fontSize } = getComputedStyle(main.appendChild(press));
   return [fontFamily, fontSize];

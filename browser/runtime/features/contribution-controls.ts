@@ -78,7 +78,7 @@ import {
   type Html,
   type Renderer,
 } from "/vendor/effect.js";
-import { offerAttributes, buttonAttributes } from "../lib/controls.js";
+import { controlAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../shared/control-faces.js";
 import { objectSchema } from "../lib/effect-helpers.js";
 
@@ -669,7 +669,7 @@ export function contributedControl<Msg>(
   if (contributionHostTag(record) === "span") {
     const span = h.span
       .key(id)
-      .attrs(offerAttributes("span", actionClass("entry", "lf-margin-entry")))
+      .attrs(controlAttributes("span", actionClass("entry", "lf-margin-entry")))
       .attrs(marks);
     return (focusin === undefined ? span : span.on("focusin", focusin))
       .onMount(stand)

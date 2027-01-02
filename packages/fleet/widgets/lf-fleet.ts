@@ -151,6 +151,8 @@ import {
   actionPress,
   type PressButton,
   buttonAttributes,
+  optionsMenu,
+  radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
@@ -221,7 +223,6 @@ import { GlideRows } from "./glide.js";
 import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
 import { usualHarness } from "./listing.js";
 import { ChatNews } from "./messages.js";
-import { OptionsBox } from "./options-box.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
@@ -2611,24 +2612,23 @@ export const Fleet = Html.component({
                     ),
                 finding
                   ? null
-                  : OptionsBox(h, {
-                      key: "options",
-                      props: {
-                        name: "Sidebar options",
-                        label: "Group by",
-                        items: givesGoals(goals)
-                          ? GROUP_ITEMS
-                          : GROUP_ITEMS.filter(({ id }) => id !== "goal"),
-                        value: group,
-                        readonly,
-                      },
-                      onEmit: {
-                        Picked: ({ id }) => {
-                          const item = GROUP_ITEMS.find((one) => one.id === id);
-                          return item && FleetMessage.SetGroup({ group: item.id });
-                        },
-                      },
-                    }),
+                  : optionsMenu(h, "Sidebar options", (box, closes) =>
+                      box.class("lf-fleet-options").children(
+                        h.span.attr("aria-hidden", "true").children("Group by"),
+                        radioGroup(h, {
+                          label: "Group by",
+                          items: givesGoals(goals)
+                            ? GROUP_ITEMS
+                            : GROUP_ITEMS.filter(({ id }) => id !== "goal"),
+                          value: (item) => item.id,
+                          checked: (item) => item.id === group,
+                          disabled: readonly,
+                          onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
+                          render: (button, item) =>
+                            button.attrs(closes).children(item.label),
+                        }),
+                      ),
+                    ).key("options"),
               ),
           ),
           withKeys(h, shownRowKeys, (shownRow) =>

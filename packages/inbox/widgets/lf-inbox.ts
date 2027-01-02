@@ -39,11 +39,11 @@ import {
   buttonAttributes,
   buttonFace,
   offerAttributes,
+  optionsMenu,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { Press } from "/runtime/lib/effect-helpers.js";
 import { readParked } from "/runtime/lib/parked.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -97,8 +97,6 @@ type InboxProps = typeof InboxProps.Type;
 const InboxMessage = UiSchema.TaggedEnum({
   SyncOpen: {},
   SetLayout: { layout: LayoutSchema },
-  OptionsOpened: {},
-  OptionsReturned: {},
   OpenDecision: { decision: InboxDecision },
   Reached: { decision: InboxDecision },
   Step: { delta: Schema.Number },
@@ -123,8 +121,6 @@ const viewOf = (model: InboxModel, layout: Layout): ViewMode =>
 
 const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
 const SearchRef = Html.ref("Inbox.search", "input");
-const OptionsRef = Html.ref("Inbox.options", "button");
-const LayoutRef = Html.ref("Inbox.layout", "button");
 
 /** Puts focus on the selected queue row, or the inbox shell, so `j`/`k`/`Enter` answer. */
 const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
@@ -244,18 +240,6 @@ export const Inbox = Html.component({
         selectedKey: selectedKey ?? (first ?? shown)?.key ?? null,
       }).run(InboxKept.set($.props, { ...$.reads.kept, layout }));
     },
-
-    // The box behind the bar's ⋯ works as an `lf-shot`'s Image options does: it opens on
-    // the layout that stands, the arrows pick, and a press or Return closes it and leaves
-    // the user on the ⋯.
-    OptionsOpened: ($) =>
-      $.run(
-        HtmlCommand.focus(
-          LayoutRef.at(layoutOf($.props, $.reads.kept)),
-          () => Component.noop,
-        ),
-      ),
-    OptionsReturned: ($) => $.run(Press.make({ ref: OptionsRef })),
 
     OpenDecision: ($, { decision }) =>
       $.evolve(opening($.model, partitionOf($).open, decision)),
@@ -403,7 +387,6 @@ export const Inbox = Html.component({
 
     const finding = model.search !== null;
     const backs = layout === "queue" && currentView === "focus";
-    const optionsId = h.id("options");
     const inboxKeys: RenderedKeys<InboxMessage> = {
       title: "In Decision Inbox",
       rows: [
@@ -546,31 +529,8 @@ export const Inbox = Html.component({
                         .attr("disabled", readonly ? "" : undefined)
                         .on("click", InboxMessage.ToggledFind()),
                   ),
-                  actionPress(
-                    h,
-                    "symbol",
-                    "lf-inbox-more",
-                    "Inbox options",
-                    { action: "more", key: "options" },
-                    (press) =>
-                      press
-                        .ref(OptionsRef)
-                        .attr("popovertarget", optionsId)
-                        .attr("disabled", readonly ? "" : undefined),
-                  ),
-                  h.div
-                    .key("options-box")
-                    .attrs(offerAttributes("div", "lf-inbox-options lf-popover"))
-                    .attrs({
-                      id: optionsId,
-                      popover: "auto",
-                      role: "group",
-                      "aria-label": "Inbox options",
-                    })
-                    .on("toggle", ({ open: opened }) =>
-                      opened ? InboxMessage.OptionsOpened() : undefined,
-                    )
-                    .children(
+                  optionsMenu(h, "Inbox options", (box, closes) =>
+                    box.class("lf-inbox-options").children(
                       h.span.attr("aria-hidden", "true").children("Layout"),
                       radioGroup(h, {
                         key: "inbox-layout",
@@ -581,24 +541,14 @@ export const Inbox = Html.component({
                         ],
                         value: (item) => item.id,
                         checked: (item) => layout === item.id,
+                        disabled: readonly,
                         onPick: (item) => InboxMessage.SetLayout({ layout: item.id }),
-                        render: (btn, item) =>
-                          btn
-                            .ref(LayoutRef.at(item.id))
-                            .attrs({
-                              popovertarget: optionsId,
-                              popovertargetaction: "hide",
-                            })
-                            // The kit cancels a radio's Enter, which would press it as
-                            // Space does.
-                            .on("keydown", ({ key, repeat }) =>
-                              key === "Enter" && !repeat
-                                ? InboxMessage.OptionsReturned()
-                                : undefined,
-                            )
-                            .children(item.label),
+                        render: (btn, item) => btn.attrs(closes).children(item.label),
                       }),
                     ),
+                  )
+                    .key("options")
+                    .class("lf-inbox-more"),
                 ),
               ),
 

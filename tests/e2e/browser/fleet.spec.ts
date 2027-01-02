@@ -23,7 +23,6 @@ import {
   readTraffic,
   rendered,
   sending,
-  tabOnto,
   waitUntilReady,
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
@@ -296,22 +295,9 @@ test.describe("the sidebar's line of controls", () => {
       await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
       await page.reload();
       await waitUntilReady(page);
-      await tabOnto(options);
-      await page.keyboard.press("Enter");
-      await expect(choice("Repo")).toBeFocused();
+      await options.click();
       await expect(choices).toHaveText(["Attention", "Goal", "Repo"]);
-      await page.keyboard.press("ArrowLeft");
-      await expect(choice("Goal")).toBeChecked();
-      await page.keyboard.press("Enter");
-      await expect(choices).toHaveCount(0);
-      await expect(options).toBeFocused();
-
-      // Escape closes the box alone.
-      await page.keyboard.press("Enter");
-      await expect(choice("Goal")).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(choices).toHaveCount(0);
-      await expect(options).toBeFocused();
+      await expect(choice("Repo")).toBeChecked();
     },
   );
 
@@ -2023,12 +2009,8 @@ test.describe("the summary", () => {
     await expect(show("Both")).toHaveCount(0);
     await expect(waiting).toHaveCount(0);
 
-    await tabOnto(options);
-    await page.keyboard.press("Enter");
-    await expect(show("Both")).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("Enter");
-    await expect(options).toBeFocused();
+    await options.click();
+    await show("Goals").click();
     await expect(show("Goals")).toHaveCount(0);
     await expect(waiting).toBeInViewport({ ratio: 1 });
   });

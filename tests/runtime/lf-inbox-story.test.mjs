@@ -124,6 +124,8 @@ const withKeys = (scene, kept = defaultKept) => {
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
   scene.shared(InboxKept, kept);
+  scene.shared(LivePages, null);
+  ackMounts(scene);
 };
 
 // ---------- 1. Story: layout, stepping, off-queue Next, Park/Unpark, FrameReturn ----------

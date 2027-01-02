@@ -121,7 +121,6 @@ lf-inbox {
     align-items: center;
     justify-content: flex-end;
     min-inline-size: 0;
-    anchor-scope: --lf-inbox-options;
   }
 
   .lf-inbox-search-wrap {
@@ -134,23 +133,9 @@ lf-inbox {
     inline-size: 100%;
   }
 
-  .lf-inbox-more {
-    anchor-name: --lf-inbox-options;
-  }
-
-  /* The box hangs below the ⋯. */
   .lf-inbox-options:popover-open {
-    position: fixed;
-    position-anchor: --lf-inbox-options;
-    position-area: bottom span-left;
-    position-try-fallbacks: bottom span-right;
-    inset: auto;
     display: grid;
     gap: var(--lf-sp-1);
-    inline-size: max-content;
-    margin: var(--lf-sp-1) 0;
-    padding: var(--lf-sp-2);
-    font: var(--lf-font-ui);
   }
 
   .lf-inbox-options > span {

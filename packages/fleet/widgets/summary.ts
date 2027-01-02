@@ -32,14 +32,13 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Announce, AnswerQuestion, asReadingRegion, itemMarks } from "/runtime/leaf.js";
-import { buttonAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes, optionsMenu, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
 import { threadsForYou } from "./marks.js";
 import { ChatNews, ChatOpened, Messages } from "./messages.js";
-import { OptionsBox } from "./options-box.js";
 import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -340,22 +339,19 @@ export const Summary = Html.component({
           .class("lf-fleet-summary-head")
           .children(
             shows === "goals" ? threadsForYou(h, h.reads.news) : null,
-            OptionsBox(h, {
-              key: "options",
-              props: {
-                name: "Summary options",
-                label: "Show",
-                items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
-                value: shows,
-                readonly: false,
-              },
-              onEmit: {
-                Picked: ({ id }) => {
-                  const item = SHOWS.find((one) => one.id === id);
-                  return item && Message.PickedShows({ shows: item.id });
-                },
-              },
-            }),
+            optionsMenu(h, "Summary options", (box, closes) =>
+              box.class("lf-fleet-options").children(
+                h.span.attr("aria-hidden", "true").children("Show"),
+                radioGroup(h, {
+                  label: "Show",
+                  items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
+                  value: ({ id }) => id,
+                  checked: ({ id }) => id === shows,
+                  onPick: ({ id }) => Message.PickedShows({ shows: id }),
+                  render: (button, { label }) => button.attrs(closes).children(label),
+                }),
+              ),
+            ).key("options"),
           ),
         h.div
           .key("goals")

@@ -176,31 +176,12 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  /* A ⋯ and the box that hangs below it. */
-  .lf-fleet-options {
-    flex: none;
-    anchor-scope: --lf-fleet-options;
-  }
-
-  .lf-fleet-options > [popovertarget] {
-    anchor-name: --lf-fleet-options;
-  }
-
-  .lf-fleet-options-box:popover-open {
-    position: fixed;
-    position-anchor: --lf-fleet-options;
-    position-area: bottom span-left;
-    position-try-fallbacks: bottom span-right;
-    inset: auto;
+  .lf-fleet-options:popover-open {
     display: grid;
     gap: var(--lf-sp-1);
-    inline-size: max-content;
-    margin: var(--lf-sp-1) 0;
-    padding: var(--lf-sp-2);
-    font: var(--lf-font-ui);
   }
 
-  .lf-fleet-options-box > span {
+  .lf-fleet-options > span {
     font: var(--lf-font-small);
     color: var(--lf-muted);
   }
@@ -353,6 +334,10 @@ lf-fleet {
     place-items: center;
     background: transparent;
     color: var(--lf-accent);
+
+    /* A list scrolled until only the halo's foot shows at its top would take the halo as
+     * its scroll anchor in Chromium, and lose its place as a band arrives above. */
+    overflow-anchor: none;
 
     > .lf-fleet-halo {
       position: absolute;
@@ -1373,7 +1358,8 @@ lf-fleet {
 
   /* The New session dialog: Leaf's standard widget comment box. It stands beside the
    * sidebar on the New button's line, or across the window under the button where less than
-   * its least width is left there. The pictures pasted into it hang below, as a comment on a page hangs them.
+   * its least width is left there. The pictures pasted into it hang below, as a comment on
+   * a page hangs them.
    * The sidebar can be put away when Resume writing opens the box, which then stands under
    * the ribbon. The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {

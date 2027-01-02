@@ -348,11 +348,8 @@ test("Find and the layouts wait in the bar until the user reaches for them", asy
   await expect(split).toHaveCount(0);
   await expect(options).toBeFocused();
   await expect(shell).toHaveAttribute("data-lf-inbox-layout", "split");
-  await page.keyboard.press("Enter");
-  await expect(split).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("Enter");
-  await expect(options).toBeFocused();
+  await options.click();
+  await page.getByRole("radio", { name: "Queue" }).click();
   await expect(shell).toHaveAttribute("data-lf-inbox-layout", "queue");
 
   // Queue shows the question that Split had open, with no list to filter.

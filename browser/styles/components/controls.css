@@ -393,6 +393,29 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   box-shadow: var(--lf-raise-2);
 }
 /* #endregion */
+/* A ⋯ and the box it opens (shared/controls.ts, `optionsMenu`). The box hangs below the ⋯,
+   or above it where the window has no room below, within the window and a phone's safe
+   area. */
+.lf-options-menu {
+  flex: none;
+  anchor-scope: --lf-options;
+}
+.lf-options-menu > [popovertarget] {
+  anchor-name: --lf-options;
+}
+.lf-options-box {
+  box-sizing: border-box;
+  position: fixed;
+  position-anchor: --lf-options;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: var(--lf-sp-2) 0 var(--lf-sp-2) max(16px, env(safe-area-inset-left));
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 32px);
+  padding: var(--lf-sp-2);
+  font: var(--lf-font-ui);
+}
 /* The list is the kit's popover (records/thread/reaction-strips.ts), in the top layer:
    open, it stands over everything in the thread, the sticky title and reply row
    included, so its message is never raised among the rows to carry it. The kit hangs it

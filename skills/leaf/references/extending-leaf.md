@@ -54,7 +54,8 @@ and a check may not report the import.
   is about to press.
 - **Few, quiet controls**, built by role (`ACTION_FACES` in
   `browser/runtime/shared/control-faces.ts`) from `/runtime/lib/controls.js`. Draw none
-  that nobody asked for.
+  that nobody asked for. Put those the user seldom needs behind its `optionsMenu`, a
+  quiet ⋯ that opens a box of them in place.
 - **Nothing essential in a tooltip**, since a touch screen has none. A `title` shows as
   a Leaf tooltip, so an element whose view draws a tooltip needs none. Give a drawing an
   `aria-label` rather than an SVG `<title>`, which the browser draws in its own look.

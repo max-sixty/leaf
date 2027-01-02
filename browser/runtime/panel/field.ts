@@ -911,6 +911,10 @@ export const createField = Effect.fnUntraced(function* (
       ? null
       : input;
   };
+  // The name the field gives the words selected on the page while it holds words of its
+  // own (panel.js, `mode`), which takes a press on them as the field's words do.
+  const pressedOffer = (event: Event) =>
+    event.target instanceof Element && event.target.closest(".lf-fp-mode") !== null;
   // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
   // Resume writing (`g i`) comes back to the page's words here, in the panel, whose box
@@ -923,8 +927,9 @@ export const createField = Effect.fnUntraced(function* (
     const { signal } = off;
     const takeWords = (event: PointerEvent) => {
       taken = null;
-      if (!pressedEditor(event)) return;
       const { says, opens } = read(reading);
+      if (!pressedEditor(event) && !(says === "selection" && pressedOffer(event)))
+        return;
       const quoted = says === "selection" ? read(offeredWords) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (
@@ -943,7 +948,12 @@ export const createField = Effect.fnUntraced(function* (
     const enterPressed = (event: MouseEvent) => {
       const act = taken;
       taken = null;
-      if (act && !pressIsKeyboardActivation(event) && pressedEditor(event)) act();
+      if (
+        act &&
+        !pressIsKeyboardActivation(event) &&
+        (pressedEditor(event) || pressedOffer(event))
+      )
+        act();
       else if (modeSays(read) !== null) {
         const editor = pressedEditor(event);
         if (!editor) return;

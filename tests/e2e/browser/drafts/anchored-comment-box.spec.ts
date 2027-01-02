@@ -886,6 +886,45 @@ test(
   },
 );
 
+for (const press of ["the words", "the label"] as const)
+  test(
+    `words written first go along to what the user then selects on a phone, by a tap on ${press}`,
+    { tag: "@webkit" },
+    async ({ browser, browserName, serve }) => {
+      test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+      const served = await serve(
+        leafPage("Foot", '<h1>Foot</h1><p id="p">The peas are ready to go out.</p>'),
+      );
+      const page = await openPage(
+        await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        }),
+        served.url,
+      );
+      const words = page.locator('.lf-fp-field leaf-text[name="comment"]');
+      await words.tap();
+      await page.keyboard.type("Are they?");
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement).blur();
+        const text = document.querySelector("#p")!.firstChild!;
+        getSelection()!.setBaseAndExtent(text, 4, text, 8);
+      });
+      const label = page.locator(".lf-fp-mode");
+      await expect(label).toHaveText("Selection");
+      await (press === "the words" ? words : label).tap();
+      const box = page.locator(".lf-anchored-comment-box");
+      await expect(box.locator("leaf-text")).toBeFocused();
+      await expect(box.locator("leaf-text")).toHaveJSProperty("value", "Are they?");
+      await expect(box.locator(".lf-comment-about-place")).toHaveText("“peas”");
+      await box.getByRole("button", { name: "Comment on the page instead" }).tap();
+      await expect(box).toBeHidden();
+      await expect(words).toBeFocused();
+      await expect(words).toHaveJSProperty("value", "Are they?");
+    },
+  );
+
 for (const [label, folded] of [
   ["row", false],
   ["folded", true],

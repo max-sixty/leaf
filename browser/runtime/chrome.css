@@ -769,7 +769,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* The reference is a list a reader scans for a command and then reads its keys, so
      each key leads the words it runs, as Gmail's `?` sets it: its keys, set against
-     the command 10px after them, then the command, then its description. The keys
+     the command, then the command, then its description. The keys
      share one column, as wide as `g letters`, so every command starts on one edge;
      a step's alternatives stand as keys of their own, two to a line, so Move's six
      take three. The user chose this over three others: each key 10px after
@@ -790,43 +790,28 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      Each row is its command's press, an option of the results' listbox
      (command-reference.js), so a press anywhere on it runs the command, and the row
      face (controls.css, `.lf-row`) draws its wash and its ring inside it. */
-  .lf-command-reference-row:not([hidden]) {
-    box-sizing: border-box;
-    width: 100%;
-    display: grid;
-    grid-template-columns: 5.6em minmax(0, max-content) minmax(0, 1fr);
-    grid-template-areas: "key action desc";
-    align-items: baseline;
-    column-gap: 10px;
-    min-height: var(--lf-target-min);
-    padding-inline: 8px;
+  /* A walk lands a command's row (command-reference.js), which keeps the ring's
+     landing room around it as a margin. The description follows its command's words,
+     so they take only their own width. */
+  .lf-command-reference-row {
+    grid-template-columns: [lead] auto [main] minmax(0, max-content) [end] minmax(0, 1fr);
+    scroll-margin-block: var(--lf-focus-ring-landing);
   }
-  .lf-command-reference-row > * {
-    min-width: 0;
-    padding-block: 4px;
+  /* The title comes first in the row's name, which a listener hears, so the keys take
+     the row's one line again rather than the next. */
+  .lf-command-reference-key {
+    grid-row: 1;
+    inline-size: 5.6em;
   }
   .lf-command-reference-action {
-    grid-area: action;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 8px;
   }
-  .lf-command-reference-key {
-    grid-area: key;
-    justify-self: end;
-  }
-  /* A walk lands a command's row (command-reference.js), which keeps the ring's
-     landing room around it as a margin. */
-  .lf-command-reference-row {
-    scroll-margin-block: var(--lf-focus-ring-landing);
-  }
   .lf-command-reference-description {
-    grid-area: desc;
+    justify-self: stretch;
     overflow: hidden;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-    white-space: nowrap;
     text-overflow: ellipsis;
     opacity: 0;
   }
@@ -835,11 +820,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     opacity: 1;
   }
   @media (hover: none) {
-    .lf-command-reference-row:not([hidden]) {
-      grid-template-areas: "key action ." ". desc desc";
-    }
     .lf-command-reference-description {
-      padding-top: 0;
+      grid-column: main / -1;
+      margin-inline-start: 0;
       opacity: 1;
       white-space: normal;
     }

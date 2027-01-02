@@ -162,11 +162,11 @@ export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
 export const offersToFinger = (get: AtomRead) =>
   get(offeredWords) !== null && coarsePointer.matches;
 /** The words a press on the panel's field comments on, read through `get`: those offered,
- *  or to a finger those of the box standing open. The box takes the selection as it opens,
- *  and a scroll can then leave the field the only place to write in sight. */
+ *  or to a finger those of the box floating open over the page. The box takes the selection
+ *  as it opens, and a scroll can then leave the field the only place to write in sight. */
 export const fieldWords = (get: AtomRead): Quoted | null => {
   const words = get(offeredWords);
-  const begun = coarsePointer.matches ? boxAnchor(get) : null;
+  const begun = coarsePointer.matches && HOME === "floating" ? boxAnchor(get) : null;
   return words ?? (hasQuote(begun) ? begun : null);
 };
 /** Where the words selected on the page stand in the window, or null while none are. */

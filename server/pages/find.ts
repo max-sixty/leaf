@@ -183,9 +183,6 @@ const makeIndex = () => {
   const insertPassage = db.query(
     "INSERT INTO passages(text, page, at) VALUES (?, ?, ?)",
   );
-  const holding = db.query<{ rowid: number }, [string]>(
-    "SELECT rowid FROM pages WHERE pages MATCH ?",
-  );
   const ranked = db.query<{ rowid: number; score: number }, [string]>(
     `SELECT rowid, -bm25(pages, ${weights}) AS score FROM pages WHERE pages MATCH ? ORDER BY score DESC`,
   );
@@ -229,10 +226,6 @@ const makeIndex = () => {
           `"${word}"${at === words.length - 1 && word.length > 2 ? "*" : ""}`,
       );
       const any = terms.join(" OR ");
-      const held = new Map<number, number>();
-      for (const term of terms)
-        for (const { rowid } of holding.all(term))
-          held.set(rowid, (held.get(rowid) ?? 0) + 1);
       return ranked
         .all(any)
         .slice(0, MOST)
@@ -253,7 +246,6 @@ const makeIndex = () => {
             title,
             ts,
             resume,
-            missing: terms.length - held.get(rowid)!,
             passage: { voice, ts: said, target, thread, text: fromMatch(best.said) },
           };
         });

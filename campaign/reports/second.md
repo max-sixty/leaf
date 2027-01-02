@@ -99,8 +99,9 @@ WebKit. That is 706 steps, 410 of the agent's acts landing inside them, and 228,
 ## Could the rig see?
 
 I planted a caret that jumps to the start of a half-written reply, but only from the second
-version on. The rig reported it in the keyboard report job in Chromium, four steps in, and
-correctly not in the plan job, where no later version landed in a reply being typed.
+version on. The rig reported it in the keyboard report job in Chromium, four steps in. The
+plan job in Firefox gave it no chance to show: every version after the first waited until
+the comment being written was sent.
 
 ## What I couldn't check
 

@@ -13,7 +13,10 @@ import cjkFriendly from "markdown-it-cjk-friendly";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import {
+  bodyIsData,
+  hasFormulaClass,
+} from "../../browser/runtime/shared/declared-fact";
 import { openingTitle } from "../../browser/runtime/lib/element-title";
 import { titleWords } from "../../browser/runtime/shared/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/shared/markdown-dialect.ts";
@@ -26,6 +29,7 @@ import {
   type SourceDocument,
   VOID_TAGS,
   elementAttrs,
+  htmlElements,
   isHtmlElement,
   isHtmlText,
   preBody,
@@ -153,6 +157,40 @@ export const renderMarkdownBody = (source: string): string => md.render(source, 
 
 /** Render an agent message's Markdown with raw HTML kept. */
 export const messageMarkup = (text: string): string => messageMd.render(text, {});
+
+const formulaIn = (root: HtmlNode): boolean =>
+  htmlElements(root, { enterTemplates: true }).some(
+    (el) => el.tagName === "code" && hasFormulaClass(elementAttrs(el)["class"]),
+  );
+
+/** Whether Markdown `text` holds a formula, read as a body, a message or a file. */
+const markdownFormula = (text: string): boolean =>
+  // Only a code span, a fence or a tag makes one.
+  /[`~<]/.test(text) &&
+  [md, messageMd, fileMd].some((dialect) =>
+    formulaIn(parse5.parseFragment(dialect.render(text, {}))),
+  );
+
+const valueFormula = (value: unknown): boolean =>
+  Predicate.isString(value)
+    ? markdownFormula(value)
+    : (Predicate.isObject(value) || Array.isArray(value)) &&
+      Object.values(value).some(valueFormula);
+
+/** Whether `document` writes a formula in its markup or in a widget's body, or `state`
+ *  in any of its words. Only a widget knows whether it draws its words as Markdown, so
+ *  each counts as if it does. */
+export const writesFormula = (
+  document: SourceDocument,
+  registry: ComposedRegistry,
+  state: unknown,
+): boolean =>
+  formulaIn(document.tree) ||
+  htmlElements(document.tree, { enterTemplates: true }).some(
+    (el) =>
+      bodyIsData(entryFor(registry, el.tagName)) && markdownFormula(preBody(el) ?? ""),
+  ) ||
+  valueFormula(state);
 
 /** Parse block tokens in Leaf's Markdown dialect. */
 export const parseMarkdownTokens = (text: string, html = false) =>

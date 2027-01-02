@@ -23,6 +23,7 @@ const env = {
   CLAUDE_PID: String(process.pid),
   LEAF_DELIVERS: String(process.pid),
   CLAUDECODE: "1",
+  CLAUDE_CONFIG_DIR: path.join(dir, "claude"),
 };
 const leaf = (...words) =>
   new Promise((done, fail) =>
@@ -30,6 +31,50 @@ const leaf = (...words) =>
       error ? fail(new Error(`${words.slice(0, 2).join(" ")}: ${out}${said}`)) : done(out),
     ),
   );
+
+// What Claude Code would tell Leaf of a turn: whether it is busy, a hook as it opens and as it ends, and in its
+// transcript the command it runs, whose description the panel's row shows.
+const transcript = path.join(dir, "transcript.jsonl");
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(transcript, "");
+const hook = (event, more = {}) =>
+  new Promise((done) => {
+    const run = execFile(LEAF, ["hook", "--harness", "claude-code"], { env, cwd: dir }, (error, out, said) => {
+      if (error) console.error(event, out, said);
+      done();
+    });
+    run.stdin.end(
+      JSON.stringify({
+        hook_event_name: event,
+        session_id: env.CLAUDE_CODE_SESSION_ID,
+        transcript_path: transcript,
+        cwd: dir,
+        ...more,
+      }),
+    );
+  });
+const sessions = path.join(env.CLAUDE_CONFIG_DIR, "sessions");
+fs.mkdirSync(sessions, { recursive: true });
+const is = (status) => {
+  const record = { sessionId: env.CLAUDE_CODE_SESSION_ID, pid: process.pid, cwd: dir, status, statusUpdatedAt: Date.now() };
+  fs.writeFileSync(path.join(sessions, "next"), JSON.stringify(record));
+  fs.renameSync(path.join(sessions, "next"), path.join(sessions, `${process.pid}.json`));
+};
+let calls = 0;
+const runs = async (description) => {
+  const id = `call-${++calls}`;
+  const entry = { type: "assistant" };
+  is("busy");
+  await hook("UserPromptSubmit", { prompt: "Go on", prompt_id: `turn-${calls}` });
+  await hook("PreToolUse", { prompt_id: `turn-${calls}`, tool_name: "Bash", tool_use_id: id, tool_input: { command: "leaf page list" } });
+  entry.timestamp = new Date().toISOString();
+  entry.message = { id, content: [{ type: "tool_use", id, name: "Bash", input: { command: "node check.mjs", description } }] };
+  fs.appendFileSync(transcript, `${JSON.stringify(entry)}\n`);
+};
+const stops = () => {
+  is("idle");
+  return hook("Stop", { prompt_id: `turn-${calls}`, stop_hook_active: false });
+};
 
 const PAGES = {
   prose: {
@@ -114,6 +159,11 @@ let turn = 0;
 const used = new Set();
 // The whole-page comment gets the long answer, one on a drawing or table what it shows, and
 // one on words a short one; later messages get a line.
+const CHECKS = {
+  prose: "Check the four costs against last year's accounts",
+  chart: "Recount the empty hours at all fourteen docks",
+  work: "Check every shift against the rest and hours rules",
+};
 const TITLES = { page: "How good the figures are", drawn: "A figure on the chart", words: "A question on the words" };
 const answerFor = async (event) => {
   const where = event.anchor;
@@ -144,11 +194,12 @@ for (;;) {
     if (!ref || answered.has(ref)) continue;
     answered.add(ref);
     const text = await answerFor(event);
+    await runs(CHECKS[name]);
     setTimeout(
       () =>
-        leaf("thread", "reply", ref, "--done", "--text", text).catch((error) =>
-          console.error(error.message.slice(0, 300)),
-        ),
+        leaf("thread", "reply", ref, "--done", "--text", text)
+          .then(stops)
+          .catch((error) => console.error(error.message.slice(0, 300))),
       delay,
     );
   }

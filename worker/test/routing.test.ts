@@ -13,6 +13,7 @@ import {
   hex,
   sessionCookie,
   sessionFromCookie,
+  sourceOf,
 } from "../src/routing";
 import { pageRoute } from "../server/protocol";
 
@@ -191,5 +192,14 @@ describe("website page routing", () => {
     expect(sessionCookie(id, false)).toBe(
       `${HTTP_SESSION_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax`,
     );
+  });
+
+  it.each([
+    ["203.0.113.7", "203.0.113.7"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2::9", "2001:db8:1:2::/64"],
+    [null, "unknown"],
+  ])("counts %s as the source %s", (address, source) => {
+    expect(sourceOf(address)).toBe(source);
   });
 });

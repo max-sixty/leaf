@@ -28,7 +28,6 @@ export declare const WidgetField: Component.Component<"WidgetField", {
     readonly refusesMedia?: string | null | undefined;
     readonly busy?: boolean | undefined;
     readonly cornerAtRest?: boolean | undefined;
-    readonly words?: string | undefined;
     readonly chosen?: string | undefined;
 }, {
     readonly opened: "keyboard" | "mouse" | "pen" | "touch" | null;

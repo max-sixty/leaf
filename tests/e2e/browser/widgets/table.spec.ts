@@ -303,6 +303,76 @@ test("rows marked invalidated ask again with the rest kept, and re-answering as 
   await expectQuestions(page, 0);
 });
 
+test("a row answered in a comment settles without moving the marks, and the user can still change it", async ({
+  page,
+  serve,
+}) => {
+  // Each row has two lines of facts, beside which the word for a settled row has room.
+  const source = branches(...FOUR).replaceAll(" commits<", " commits<br>by Ana<");
+  const served = await serve(source, { packages: ["table"] });
+  await openPage(page, served.baseUrl);
+  for (const row of ["nav", "pdf"]) {
+    await sending(page, `${row} kept`, () => answer(page, row, "Keep").click());
+  }
+  const count = page.locator(".lf-table-count");
+  const done = page.getByRole("button", { name: "Done" });
+  await sending(page, "Done with rows left", () => done.click());
+  await expect(count).toHaveText("Sent, 2 left");
+
+  // The agent settles the row the user never pressed, and their Done stands.
+  const settled = source.replace('<tr id="tax"', '<tr id="tax" settled');
+  await saveSource(served, page, settled);
+  await expect(count).toHaveText("Sent, 1 left");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await stands(page, { tax: ["settled", ""] });
+  await expectQuestions(page, 0);
+  await sending(page, "the last row", () => answer(page, "csv", "Keep").click());
+  await expect(count).toHaveText("None left: press Done");
+
+  // Marks that no Done has sent keep the question open, though no row is left.
+  await expectQuestions(page, 1);
+  await sending(page, "Done with no row left", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await expectQuestions(page, 0);
+
+  // Words replace a press, which leaves no mark of the user's on the row, and the Done that
+  // sent it no longer stands. The other marks do.
+  const replaced = settled.replace('<tr id="nav"', '<tr id="nav" invalidated settled');
+  await saveSource(served, page, replaced);
+  await stands(page, {
+    csv: ["answered", "Keep"],
+    nav: ["settled", ""],
+    tax: ["settled", ""],
+    pdf: ["answered", "Keep"],
+  });
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expect(count).toHaveText("None left: press Done");
+  await expectQuestions(page, 1);
+
+  // A settled table asks for nothing, and its Done still sends a change of mind.
+  await saveSource(
+    served,
+    page,
+    replaced.replace('<lf-table id="branches"', '<lf-table id="branches" settled'),
+  );
+  await expect(count).toHaveText("None left");
+  await expectQuestions(page, 0);
+  await sending(page, "a press on a settled row", () =>
+    answer(page, "tax", "Delete").click(),
+  );
+  await stands(page, { tax: ["answered", "Delete"] });
+  await sending(page, "Done on a settled table", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await sending(page, "the press again", () => answer(page, "tax", "Delete").click());
+  await stands(page, { tax: ["settled", ""] });
+  // The ring's key follows the count, whose words changed as Done was taken back and as
+  // the table settled.
+  drainBrowserErrors(page, {
+    code: "moved-without-input",
+    node: ["#text", "span.lf-table-key"],
+  });
+});
+
 test("a filter that swaps rows of one height moves the count", async ({
   page,
   serve,
@@ -364,6 +434,22 @@ test(
     await done.focus();
     await page.keyboard.press(nextControl(browserName));
     await expect(page.getByRole("link", { name: "Next row left" })).toBeFocused();
+  },
+);
+
+// Firefox loses rows that stack only as it lays out the sheet (browser-support.md), and
+// Playwright can't print from it, so this reads the layout its paper takes.
+test(
+  "Firefox's paper stacks a table that had its columns",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(browserName !== "firefox", "another engine prints what the sheet stacks");
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const row = page.locator("#csv");
+    await expect(row).toHaveCSS("display", "table-row");
+    await page.emulateMedia({ media: "print" });
+    await expect(row).not.toHaveCSS("display", "table-row");
   },
 );
 
@@ -608,54 +694,70 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
       body: `Reply ${name}`,
     })),
   );
-  const card = page.locator(".lf-one-card");
+  const shown = page.locator(".lf-one-card:visible");
   const marked = page.locator('.lf-one-answer[aria-pressed="true"]');
   const why = page.locator("lf-table leaf-text");
   const press = page.keyboard.press.bind(page.keyboard);
   await openPage(page, served.baseUrl);
 
-  // A mark leaves the row, with its reason next to type, and Enter goes on.
-  await expect(card).toHaveText("Reply one");
+  // A key marks the row, changes the mark and clears it, and stays there.
+  await expect(shown).toContainText("Reply one");
+  await press("1");
+  await expect(marked).toContainText("Good");
   await press("2");
+  await expect(marked).toContainText("Bad");
+  await press("2");
+  await expect(marked).toHaveCount(0);
+  await press("2");
+
+  // In the field everything typed is words.
+  await press("Tab");
   await expect(why).toBeFocused();
   await page.keyboard.type("18 months is made up");
-  await expect(marked).toHaveText("Bad");
+  await expect(marked).toContainText("Bad");
   await press("Enter");
-  await expect(card).toHaveText("Reply two");
+  await expect(shown).toContainText("Reply two");
 
-  // An answer's key straight after another changes the mark, and is no reason.
-  await press("2");
-  await expect(why).toBeFocused();
-  await press("1");
-  await expect(marked).toHaveText("Good");
-  await press("Enter");
-  await expect(card).toHaveText("Reply three");
-
-  // The row's own answer clears it, and a reason can be emptied.
-  await page.getByRole("button", { name: "Bad" }).click();
-  await expect(marked).toHaveText("Bad");
-  await page.getByRole("button", { name: "Bad" }).click();
+  // One undo takes the mark with its reason, and gives the words back on their row.
+  await press("ControlOrMeta+z");
+  await expect(shown).toContainText("Reply one");
   await expect(marked).toHaveCount(0);
+  await expect(why).toHaveJSProperty("value", "18 months is made up");
+  await press("2");
+
+  // The arrows go through every row, and a reason can be emptied.
+  await press("ArrowRight");
+  await expect(shown).toContainText("Reply two");
   await press("1");
+  await press("Tab");
   await page.keyboard.type("dull");
   await press("Enter");
-  await expect(card).toHaveText("Reply four");
+  await expect(shown).toContainText("Reply three");
   await press("ArrowLeft");
   await expect(why).toHaveJSProperty("value", "dull");
-  await why.click();
+  await press("Tab");
   await press("ControlOrMeta+A");
   await press("Backspace");
   await press("Enter");
 
   // Words typed before a break wait for the user to go on.
-  await expect(card).toHaveText("Reply four");
+  await expect(shown).toContainText("Reply three");
   await press("2");
-  await expect(why).toBeFocused();
+  await press("Tab");
   await page.keyboard.type("curt");
   await storedDrafts(page);
   await page.reload();
-  await expect(card).toHaveText("Reply four");
+  await expect(shown).toContainText("Reply three");
   await expect(why).toHaveJSProperty("value", "curt");
+
+  // A cleared row keeps its words in the field, and Done sends none of them.
+  await page.getByRole("button", { name: "Forward" }).click();
+  await expect(shown).toContainText("Reply four");
+  await press("1");
+  await press("Tab");
+  await page.keyboard.type("unsure");
+  await page.getByRole("button", { name: "Good" }).click();
+  await expect(marked).toHaveCount(0);
   await sending(page, "Done", () =>
     page.getByRole("button", { name: "Done" }).press("Enter"),
   );
@@ -663,14 +765,18 @@ test("rows bound to data are marked one at a time by key, and the marks and reas
     .poll(async () => (await served.readEvents()).find(({ verb }) => verb === "done"))
     .toMatchObject({
       detail: {
-        answered: {
-          "a-one": "Bad",
-          "a-two": "Good",
-          "a-three": "Good",
-          "a-four": "Bad",
-        },
-        reasons: { "a-one": "18 months is made up", "a-four": "curt" },
-        left: {},
+        answered: { "a-one": "Bad", "a-two": "Good", "a-three": "Bad" },
+        reasons: { "a-one": "18 months is made up", "a-three": "curt" },
+        left: { "a-four": null },
       },
     });
+
+  // Paper holds every row with its answer and reason.
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".lf-one-said:visible")).toHaveText([
+    "Bad: 18 months is made up",
+    "Good",
+    "Bad: curt",
+    "Not answered",
+  ]);
 });

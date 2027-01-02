@@ -50,7 +50,7 @@ test("restaged shadow trees keep state, read as host, and foreign iframe hosts k
     {
       files: lateStageFiles({
         extraRegistry: { "lf-framed-stage": framedStage },
-        extraWidgets: { "lf-framed-stage.js": "export {};" },
+        extraWidgets: { "lf-framed-stage.js": "export default null;" },
       }),
     },
   );

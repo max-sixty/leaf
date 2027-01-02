@@ -1,15 +1,18 @@
 /* What the user has answered of an lf-table's rows, and the acts that record it, for rows
  * the author wrote (lf-table.ts) and rows the page binds as data (one-by-one.ts) alike. */
 import { Schema } from "/vendor/effect-ui.js";
-import { InputReading, widgetContract } from "/runtime/leaf.js";
+import { InputReading, UndoAction, widgetContract } from "/runtime/leaf.js";
 import type { DataRows, LfTable } from "../registry.js";
 
-/** `recommended` is what the user answered, or what the agent recommends until they do. */
+/** `recommended` is what was recommended as the user answered, or what the agent
+ *  recommends until they do. `stands` is `answered` by the user's press, `settled` by the
+ *  agent's markup, or `left`. */
 export type Row = Readonly<{
   id: string;
   name: string;
   recommended: string;
   ruling: string;
+  stands: "answered" | "settled" | "left";
   reason?: string;
 }>;
 
@@ -38,7 +41,7 @@ export const standing = (
     answers,
     list,
     answered: list.filter(({ ruling }) => ruling),
-    left: list.filter(({ ruling }) => !ruling),
+    left: list.filter(({ stands }) => stands === "left"),
     /** Whether Done has sent each answer and reason the rows show. */
     done:
       sent !== null &&
@@ -63,37 +66,38 @@ const takeBack = () =>
   });
 
 /** Gives the row `answer`, or clears the one it has, once the answers Done sent are taken
- *  back. `attempt` is the draft its reason was typed in. */
+ *  back. */
 export const rule = (
   props: TableProps,
   row: Row,
   answer: string | null,
-  attempt?: string,
+  said?: Readonly<{ reason: string; attempt: string | undefined }>,
 ) =>
   live(props)
     ? [
         ...(props.state?.done?.detail.answered ? [takeBack()] : []),
+        // A mark and the reason first given for it are one answer, which one Undo takes.
+        ...(said && !row.reason
+          ? [UndoAction.make({ verb: "mark", unit: row.id })]
+          : []),
         RecordAction.make({
           verb: "mark",
           detail: {
             row: row.id,
             answer,
             ...(answer && row.recommended && { recommended: row.recommended }),
-            ...(row.reason && { reason: row.reason }),
+            ...(said?.reason && { reason: said.reason }),
           },
-          summary: `${answer ?? (row.reason ? "Reason" : "Cleared")}: ${row.name}`,
-          ...(attempt && { attempt }),
+          summary: `${answer ?? "Cleared"}: ${row.name}`,
+          ...(said?.attempt && { attempt: said.attempt }),
         }),
       ]
     : [];
 
 /** Sends the answers as they stand. Its summary counts them in the author's words:
  *  "26 Delete, 6 Keep". */
-export const send = (
-  props: TableProps,
-  { answers, list, answered, left }: Standing,
-) => {
-  const reasons = list.filter(({ reason }) => reason);
+export const send = (props: TableProps, { answers, answered, left }: Standing) => {
+  const reasons = answered.filter(({ reason }) => reason);
   return live(props)
     ? [
         RecordAction.make({

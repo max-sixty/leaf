@@ -20,18 +20,22 @@ import {
   resolvedPassage,
   targetElement,
   passageGeometry,
+  targetSegments,
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
+import { pressedPlace } from "../shared/thread-readings.js";
 import { holdRendering } from "../base/rendering.js";
+import { elementFrame } from "../dom/element-frame.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   closedOver,
   closestAcross,
+  isElement,
   viewHolder,
 } from "../shared/shadow-tree.js";
 import {
@@ -84,6 +88,8 @@ import {
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
+import { applicationState } from "../state/semantic-state.js";
+import { pointerAt } from "../base/pointer.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
@@ -245,6 +251,36 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
+/** `target` as a press at the pointer on the element `hit` takes it. A photo, a canvas
+ *  or a video holds things the page can't name, so what the anchor shows ends with which
+ *  of its pixels was pressed, and on which revision, since a later one may hold another
+ *  picture. Words an anchor quotes already say the place. */
+export function pressedAt(
+  get: AtomRead,
+  target: AimTarget,
+  hit: Node | null,
+): AimTarget {
+  if (
+    target.anchor.quote ||
+    !isElement(hit) ||
+    !hit.matches("img, canvas, video") ||
+    !isWithin(hit, target.element)
+  )
+    return target;
+  const frame = elementFrame(hit);
+  if (!frame) return target;
+  const { width, height } = frame;
+  const at = frame.matrix.inverse().transformPoint(pointerAt());
+  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+  if (x < 0 || y < 0 || x >= width || y >= height) return target;
+  const { revision } = get(applicationState.atom).document;
+  const place = pressedPlace([x, y], frame, revision);
+  const anchor = withShown(get, target.anchor);
+  const says = excerptWords(anchor.shown?.excerpt, SHOWN_WORDS - place.length - 1);
+  const excerpt = says ? `${says}\n${place}` : place;
+  return { ...target, anchor: { ...anchor, shown: { ...anchor.shown, excerpt } } };
+}
+
 /** `anchor` with what only the page can tell the agent about the item or part it names,
  *  read as the user presses it, since the page may draw others before the agent reads the
  *  comment: the name the page draws there, and an item's words. They leave out hidden
@@ -255,7 +291,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
   const said =
-    at?.kind === "element" && at.exact
+    at?.kind === "element" && at.status === "exact"
       ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
           drawn: true,
           upTo: SHOWN_WORDS + 1,
@@ -636,7 +672,7 @@ function wholePassage(segments: Segment[], datum: Element) {
   if (!first || !last) return null;
   const quote = quoteFrom(segments);
   let marked = closestAcross(first.node, PASSAGE);
-  while (marked && under(marked, datum)) {
+  while (marked && isWithin(marked, datum)) {
     const range = document.createRange();
     range.selectNodeContents(marked);
     const all = segmentsIn(range);
@@ -688,7 +724,7 @@ export function anchorForPassage(
     : node.nodeType === Node.ELEMENT_NODE
       ? node
       : upFrom(node);
-  while (holder && lastText && !under(lastText, holder)) holder = upFrom(holder);
+  while (holder && lastText && !isWithin(lastText, holder)) holder = upFrom(holder);
   // The neighbors come from the same indexed reading the search uses and stop at its
   // fences, so a selection's context holds none of the words a module draws beside it,
   // which the module may rewrite or rearrange.
@@ -739,8 +775,7 @@ export function anchorForPassage(
       : pageText();
   const base = projected || { element: section };
   const context = passageContext(reading, segments, units, (context) => {
-    const resolved = resolveAnchor({ ...base, quote, ...context });
-    return resolved?.exact && resolved.kind === "passage" ? resolved.segments : [];
+    return targetSegments(resolveAnchor({ ...base, quote, ...context }));
   });
   return { ...base, quote, ...context };
 }
@@ -788,7 +823,7 @@ function namedParts(owner: Element, name: string) {
   return [...controls].filter(
     (control) =>
       control !== owner &&
-      under(control, owner) &&
+      isWithin(control, owner) &&
       addressableAt(control) === owner &&
       controlName(control) === name,
   );
@@ -850,7 +885,7 @@ function controlPassages(face: Element, control: Element) {
     if (
       face === control
         ? closestAcross(word.node, WORKS) !== control
-        : under(word.node, control)
+        : isWithin(word.node, control)
     ) {
       finish();
       continue;
@@ -904,24 +939,24 @@ function designTargetAt(
   else if (
     control &&
     ((pressed instanceof HTMLLabelElement && pressed.control) ||
-      (visual && control.matches(PRESSES) && under(visual.element, control)))
+      (visual && control.matches(PRESSES) && isWithin(visual.element, control)))
   )
     at = control;
   const surface = leafSurface(at);
   const margin = closestAcross(at, ".lf-margin-entry, [data-lf-margin-for]");
   const marginTarget = marginTargetAt?.(at);
-  const standsFor = margin && (!surface || under(margin, surface)) && marginTarget;
+  const standsFor = margin && (!surface || isWithin(margin, surface)) && marginTarget;
   const authored = surface && closestAcross(at, '[id]:not([id^="lf-"])');
   const element =
     standsFor ||
     (surface
-      ? authored && under(authored, surface) && !leafOwn(authored) && authored
+      ? authored && isWithin(authored, surface) && !leafOwn(authored) && authored
       : addressableAt(at));
   if (!element) return null;
   const partElement =
     control &&
     control !== element &&
-    (marginTarget === element || under(control, element))
+    (marginTarget === element || isWithin(control, element))
       ? control
       : null;
   const part = partElement && controlName(partElement);
@@ -946,7 +981,7 @@ function designTargetAt(
         .filter((face) => face !== partElement)
         .map((label) =>
           quoteFrom(
-            textNodesUnder(label).filter(({ node }) => !under(node, partElement)),
+            textNodesUnder(label).filter(({ node }) => !isWithin(node, partElement)),
           ),
         ),
     ]),
@@ -984,9 +1019,8 @@ function designTargetAt(
           // Hidden option words and repeated passages cannot establish an exact face.
           if (
             resolved?.kind === "passage" &&
-            resolved.exact &&
             attachment &&
-            resolved.segments.every(({ node }) => under(node, face)) &&
+            resolved.segments.every(({ node }) => isWithin(node, face)) &&
             overlaps(attachment, face.getBoundingClientRect()) &&
             visiblePassage(resolved.segments)
           ) {
@@ -1032,7 +1066,7 @@ export function aimTargetAt(
   if (datum) {
     const passage = closestAcross(node, PASSAGE);
     return (
-      (passage && under(passage, datum) && passageAimTarget(passage, datum)) ||
+      (passage && isWithin(passage, datum) && passageAimTarget(passage, datum)) ||
       datumAimTarget(datum)
     );
   }
@@ -1187,7 +1221,7 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
   const holder = view && viewHolder(view);
   return Boolean(
     holder?.hasAttribute("data-lf-gen") &&
-    under(holder, section) &&
+    isWithin(holder, section) &&
     holder.querySelector("[data-lf-view]") !== view,
   );
 }
@@ -1212,7 +1246,7 @@ const quotedDatum = (quote: string, section: Element, pass: ReadingPass) => {
   const open: Element[] = [];
   const closed: Element[] = [];
   for (const part of readingParts()) {
-    if (part === section || !under(part, section)) continue;
+    if (part === section || !isWithin(part, section)) continue;
     const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
@@ -1268,7 +1302,6 @@ export function resolveAnchor(
     const outdatedOn = (element: Element | null) =>
       element && {
         ...resolvedElement({ element }),
-        exact: false,
         status: "outdated" as const,
       };
     if (
@@ -1301,7 +1334,6 @@ export function resolveAnchor(
       if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
-        exact: false,
         status: "fallback",
       };
     }
@@ -1329,7 +1361,6 @@ export function resolveAnchor(
         return {
           ...resolvedElement({ element: datum }),
           datumElement: null,
-          exact: false,
           status: "fallback",
         };
     }
@@ -1347,7 +1378,6 @@ export function resolveAnchor(
       : {
           ...resolvedElement({ element: datum }),
           datumElement: datum,
-          exact: false,
           status: "fallback",
         };
   }
@@ -1376,7 +1406,6 @@ export function resolveAnchor(
             surface: wholeVisualSurface(section),
             label: visualPartLabel(section, anchor.part) ?? anchor.shown?.label ?? null,
           }),
-          exact: false,
           status: "fallback",
         }
       : null;
@@ -1392,7 +1421,7 @@ export function resolveAnchor(
     // A named part describes a control, region or picture, not a durable id. Without
     // captured words, only its owner is known. A later revision leaving one control
     // never promotes an earlier ambiguous gesture into an exact one.
-    return anchor.name ? { ...target, exact: false, status: "fallback" } : target;
+    return anchor.name ? { ...target, status: "fallback" } : target;
   }
 
   const section = elementOf(anchor);
@@ -1412,7 +1441,6 @@ export function resolveAnchor(
             element: section,
             surface: wholeVisualSurface(section),
           }),
-          exact: false,
           status: "fallback",
         })
       : null;

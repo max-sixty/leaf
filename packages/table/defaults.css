@@ -180,6 +180,15 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     border-color: var(--lf-ink);
   }
 }
+/* A row the user answered in words, by the agent's account, in the agent's blue. It comes
+ * in a revision, as the user may be about to press another row, so it takes a line of its
+ * own, where beside the name it would widen the column and move the marks sideways. */
+tr[data-lf-table-row="settled"] > :first-child::after {
+  content: "settled";
+  display: block;
+  color: var(--lf-accent);
+  font: var(--lf-font-small);
+}
 /* What the blue ring means, flush under the answer columns on the Done baseline. */
 .lf-table-key {
   color: var(--lf-muted);
@@ -232,7 +241,7 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   font-variant-numeric: tabular-nums;
 }
 @media screen {
-  .lf-table-foot[data-lf-sticks] {
+  :is(.lf-table-foot, .lf-one-bar)[data-lf-sticks] {
     position: sticky;
     inset-block-end: var(--lf-table-under);
     z-index: 2;
@@ -407,6 +416,13 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   .lf-table-track {
     display: none;
   }
+  /* Firefox loses the rows that stack only as it lays out the sheet
+   * (browser-support.md), so on its paper they always stack. */
+  @supports (-moz-appearance: none) {
+    lf-table > table {
+      --lf-table-short: 1px;
+    }
+  }
   /* A group's heading stays with its rows. */
   lf-table > table > tbody > tr:not([data-lf-table-row]) {
     break-after: avoid;
@@ -435,31 +451,45 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     max-block-size: calc(100dvh - 11rem - var(--lf-foot-room));
   }
 }
+@media screen {
+  lf-table:has(> .lf-one-bar) {
+    --lf-table-clear: calc(var(--lf-table-under) + 9rem);
+    /* What the bar draws under itself ends with the widget. */
+    clip-path: inset(-100vmax -100vmax 0);
+  }
+  .lf-one-card * {
+    scroll-margin-block-end: var(--lf-table-clear);
+  }
+  .lf-one-said {
+    display: none;
+  }
+}
 .lf-one-bar {
-  position: sticky;
-  inset-block-end: var(--lf-table-under);
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--lf-sp-2);
   padding-block: var(--lf-sp-2);
-  background: var(--lf-surface);
   font: var(--lf-font-ui);
 }
 .lf-one-answer {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--lf-sp-2);
+  position: relative;
   min-block-size: 2.25rem;
-  padding-inline: var(--lf-sp-3);
+  /* Room for the key on one side, kept while no key shows. */
+  padding-inline: 1.875rem;
   font-weight: 600;
-  & > .lf-key-badge {
-    position: static;
-  }
 }
 .lf-one-field {
+  position: relative;
   flex: 1 1 14rem;
+}
+.lf-one-bar .lf-key-badge {
+  inset-block: 0;
+  margin-block: auto;
+  inset-inline: 0.5rem auto;
+  .lf-one-field > & {
+    inset-inline: auto 0.75rem;
+  }
 }
 .lf-one-place {
   flex: 1 0 100%;
@@ -471,4 +501,26 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
 }
 .lf-one-done {
   margin-inline-start: auto;
+}
+/* Paper and an exported copy show every row, each with its answer. */
+@media print {
+  .lf-one-card {
+    min-block-size: 0;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  .lf-one-bar {
+    display: none;
+  }
+}
+lf-table:has(> .lf-one-card ~ .lf-one-card):not(:has(> .lf-one-card[hidden])) {
+  & > .lf-one-card {
+    min-block-size: 0;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  & .lf-one-said {
+    display: block;
+  }
+  & > .lf-one-bar {
+    display: none;
+  }
 }

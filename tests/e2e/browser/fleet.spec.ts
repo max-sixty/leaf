@@ -1814,9 +1814,9 @@ test.describe("the summary", () => {
       const foot = async () => {
         const { x, width } = (await said("Day 1.").boundingBox())!;
         const { y, height } = (await box.boundingBox())!;
-        // Leaf's icon stands over its corner, still turning as the messages arrive.
-        const clip = { x, y, width, height };
-        return page.screenshot({ clip, animations: "disabled" });
+        // Leaf's icon stands over its corner, and its words come and go meanwhile.
+        const style = ".lf-floating-panel { opacity: 0 !important }";
+        return page.screenshot({ clip: { x, y, width, height }, style });
       };
       await log.evaluate((node) => void (node.scrollTop = node.scrollHeight));
       await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);

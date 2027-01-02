@@ -7,7 +7,7 @@ import {
   excludedByInert,
   renderedParent,
   skipped,
-  skipper,
+  closedIn,
 } from "../shared/shadow-tree.js";
 import { inChrome, uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
@@ -1838,14 +1838,8 @@ export const drawsText = (parent: Element | null) =>
 // Whether the browser draws it now or will once the window reaches it, as it does what a
 // `content-visibility: auto` box skips only for standing out of view. A reader about to
 // scroll to the text asks this.
-export const drawsTextInView = (parent: Element | null) => {
-  if (!parent) return false;
-  const skips = skipper(parent);
-  return (
-    (!skips || getComputedStyle(skips).contentVisibility === "auto") &&
-    showsText(parent)
-  );
-};
+export const drawsTextInView = (parent: Element | null) =>
+  parent !== null && !closedIn(parent) && showsText(parent);
 const showsText = (parent: Element) => {
   if (getComputedStyle(parent).visibility !== "visible") return false;
   let box: Element | null = parent;

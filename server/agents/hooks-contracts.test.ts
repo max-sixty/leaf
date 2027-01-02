@@ -3549,7 +3549,19 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             const res = yield* cmdInit(heldPage);
             assert.isNotEmpty(res.packages ?? []);
             assert.isNull(yield* writeRefusal(heldPage));
+            // The user closes the terminal, so anyone may bring the page up again.
+            const sessions = yield* Sessions;
+            const saved = at("s1.jsonl");
+            yield* fs.writeFileString(saved, "{}\n");
+            yield* sessions.recordTranscript(yield* sessions.promptTurn("s1"), saved);
+            yield* vendoredAtProtocol(heldPage);
+            yield* sessions.endHarnessInstance("s1");
           }).pipe(inSession(stateHome));
+          yield* Effect.gen(function* () {
+            assert.isNotNull(yield* (yield* Claims).holder(heldPage));
+            yield* renewForCommand(heldPage);
+            assert.isNull(yield* writeRefusal(heldPage));
+          }).pipe(inSession(stateHome, { mode: "bare" }));
         }),
       ),
   );

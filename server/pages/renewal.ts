@@ -4,20 +4,22 @@
  * that write name their page through `writablePageDir`; the rest call `renewLayer`.
  */
 import { type Duration, Effect } from "effect";
-import { claimantMatches, Claims } from "../agents/claims";
+import { Claims } from "../agents/claims";
 import { type HarnessInstance, Harnesses } from "../agents/harnesses/index";
 import { noteFindings } from "../platform/command-result";
 import { writeRefusal } from "../records/admission";
 import { resolvePageDir } from "../storage/files";
 
-/** Whether the page is at an earlier protocol and no other live session holds it. */
+/** Whether the page is at an earlier protocol and no other open session holds it. */
 export const canRenew = Effect.fn("renewal.canRenew")(function* (
   pageDir: string,
   harness: HarnessInstance | null,
 ) {
   if ((yield* writeRefusal(pageDir))?.code !== "older-protocol") return false;
-  const holder = yield* (yield* Claims).holder(pageDir);
-  return holder === null || claimantMatches(holder.claim, harness);
+  return yield* (yield* Claims).refuseHeld(pageDir, harness).pipe(
+    Effect.as(true),
+    Effect.catchTag("RefusedError", () => Effect.succeed(false)),
+  );
 });
 
 /**

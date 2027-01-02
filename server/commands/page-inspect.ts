@@ -8,6 +8,7 @@
  */
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { refuseAsInit } from "../pages/vendoring";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { PositiveInt } from "../platform/util";
@@ -104,6 +105,7 @@ export const pageInspectCommand = resultCommand(
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
       return yield* inspectPage(pageDir, Option.getOrUndefined(revision)).pipe(
+        refuseAsInit(pageDir),
         Effect.provide([FileLock.layer, RevisionCache.layer]),
       );
     }),

@@ -488,6 +488,7 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   expect(comment["anchor"]).toEqual({
     element: "deployments",
     item: "api",
+    identity: "api",
     quote: "Ready",
     prefix: "",
     suffix: "",
@@ -1164,7 +1165,10 @@ const REVEALING_HTML = leafPage(
 async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   const served = await serve(REVEALING_HTML, { files: REVEALING_FILES });
   await openPage(page, served.url);
-  await consumeBrowserErrors(page, '<lf-revealing id="revealing"> failed: ');
+  await consumeBrowserErrors(
+    page,
+    "<lf-revealing id=revealing> received duplicate key dup",
+  );
 
   expect(await startupProjectedData.call("travelToDatum", page, "a")).toBe(true);
   await expect(page.locator('lf-revealing [data-lf-item="a"]')).toBeFocused();
@@ -1181,6 +1185,7 @@ async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   expect((await served.readEvents()).at(-1)!["anchor"]).toEqual({
     element: "revealing",
     item: "dup",
+    identity: "dup",
     quote: "First copy",
     detached: true,
   });

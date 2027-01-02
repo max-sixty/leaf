@@ -17,6 +17,7 @@ import {
   agentReason,
   buildPageTargetUrl,
   buildRailSections,
+  goalsByNeed,
   dedupedUnreadThreads,
   entryPlaceParts,
   finishedAs,
@@ -406,45 +407,55 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
       waiting: { questions: [], unread: [] },
     })),
   });
+  const byNeed = (asking) =>
+    goalsByNeed(railEntries(listing(asking)), {}, goals, order);
   const byGoal = (asking) =>
     buildRailSections(railEntries(listing(asking)), {
       ...OPTIONS,
       group: "goal",
-      goals,
+      goals: byNeed(asking),
       agentOrder: order,
     });
   const titles = ({ entries }) => entries.map(({ title }) => title);
-  // A session that asks stands above one at work, and one the agent hasn't placed last.
+  // The goal of the session ranked first leads, whatever order the goals came in. A
+  // session that asks stands above one at work, and one the agent hasn't placed last.
   assert.deepEqual(
     byGoal(["a", "b", "d"]).map((section) => [section.label, titles(section)]),
     [
-      ["Count the birds", ["A", "C"]],
       ["Fix the feeders", ["B"]],
+      ["Count the birds", ["A", "C"]],
       ["Everything else", ["D"]],
     ],
   );
   assert.deepEqual(
-    byGoal(["b"]).map(({ label }) => label),
-    ["Count the birds", "Fix the feeders", "Quiet"],
+    byGoal(["a"]).map(({ label }) => label),
+    ["Count the birds", "Quiet"],
   );
 
-  const asked = (asking) => summaryGoals(byGoal(asking), goals, order);
+  const asked = (asking) =>
+    summaryGoals(railEntries(listing(asking)), {}, byNeed(asking), order);
   const drawn = (summary) =>
     summary.map(({ title, questions }) => [
       title,
       questions.map(({ pageTitle, left }) => (left ? `${pageTitle}, left` : pageTitle)),
     ]);
   assert.deepEqual(drawn(asked(["a", "b", "d"])), [
-    ["Count the birds", ["A"]],
     ["Fix the feeders", ["B"]],
+    ["Count the birds", ["A"]],
     ["Everything else", ["D"]],
+  ]);
+  // Those with nothing to decide come under every question, as the agent gave them.
+  assert.deepEqual(drawn(asked(["d"])), [
+    ["Everything else", ["D"]],
+    ["Count the birds", []],
+    ["Fix the feeders", []],
   ]);
   // Under the reader, one that leaves keeps its place, and those asked since come last,
   // each after those that came before it.
   const once = heldGoals(asked(["a", "b"]), asked(["b", "d"]));
   assert.deepEqual(drawn(heldGoals(once, asked(["c", "d"]))), [
-    ["Count the birds", ["A, left"]],
     ["Fix the feeders", ["B, left"]],
+    ["Count the birds", ["A, left"]],
     ["Just asked", ["D", "C"]],
   ]);
 });

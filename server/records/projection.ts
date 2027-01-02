@@ -62,6 +62,8 @@ export class StateProjection {
   readonly ranks: ReadonlyMap<string, string>;
   /** The user's latest actions that this layer's declarations no longer take. */
   readonly stopped: ReadonlyArray<EventMap["action"]>;
+  /** The user's latest moves into a place this document no longer holds. */
+  readonly unplaced: ReadonlyArray<EventMap["action"]>;
 
   private _actionsByOwner?: Map<string, Array<ProjectedEntry>>;
   private _actionsByUnit?: Map<string, Array<ProjectedEntry>>;
@@ -72,12 +74,14 @@ export class StateProjection {
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
     readonly stopped?: ReadonlyArray<EventMap["action"]>;
+    readonly unplaced?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
     this.classified = params.classified;
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
     this.stopped = params.stopped ?? [];
+    this.unplaced = params.unplaced ?? [];
   }
 
   /** Standing actions by owning widget. */
@@ -184,6 +188,18 @@ export const stateProjection = (
     classified.set(event.id, { coordinate, event, spec });
   }
 
+  // A move stands only while the document holds both what moved and where to.
+  let orders: AuthoredOrders | undefined;
+  const ordered = ({ event, spec }: ProjectedEntry) =>
+    (orders ??= new AuthoredOrders(byId, registry)).of(event.widget, spec.record!);
+  const stands = (identity: string): boolean => {
+    const entry = classified.get(identity);
+    if (entry?.spec.record?.kind !== "position") return entry !== undefined;
+    const order = ordered(entry);
+    const from = byId.get(entry.coordinate[1])?.holder?.attrs.id ?? "";
+    return order.has(from) && order.has(String(entry.event.detail["value"]));
+  };
+
   // An action this document no longer takes leaves nothing standing at its
   // coordinate rather than reviving an earlier action the user replaced.
   const standingReversed: Array<readonly [string, EventMap["action"]]> = [];
@@ -192,7 +208,7 @@ export const stateProjection = (
   for (let i = allStanding.length - 1; i >= 0; i--) {
     const [identity, action] = allStanding[i]!;
     const key = coordinateKey(eventCoordinate(action));
-    if (!classified.has(identity)) {
+    if (!stands(identity)) {
       refusedCoords.add(key);
     } else if (!refusedCoords.has(key)) {
       standingReversed.push([identity, action]);
@@ -203,12 +219,14 @@ export const stateProjection = (
 
   const actions = new Map<string, ProjectedEntry>();
   const stopped: Array<EventMap["action"]> = [];
+  const unplaced: Array<EventMap["action"]> = [];
   for (const [key, { coordinate, event: winner }] of inForce.winners()) {
-    if (!classified.has(winner.id)) stopped.push(winner);
-    if (!standing.has(winner.id)) continue;
     const cls = classified.get(winner.id);
-    if (cls !== undefined) {
+    if (cls === undefined) stopped.push(winner);
+    else if (standing.has(winner.id)) {
       actions.set(key, { coordinate, event: winner, spec: cls.spec });
+    } else if (!ordered(cls).has(String(winner.detail["value"]))) {
+      unplaced.push(winner);
     }
   }
 
@@ -218,6 +236,7 @@ export const stateProjection = (
     inForce: standing,
     ranks,
     stopped,
+    unplaced,
   });
 };
 
@@ -447,13 +466,10 @@ export const translatedRanks = (
   const nowOrders = AuthoredOrders.read(current);
 
   const placed = new Map<string, Set<string>>();
-  for (const { coordinate, event, spec } of projection.actions.values()) {
+  for (const { coordinate, spec } of projection.actions.values()) {
     const [owner, unit, verb] = coordinate;
     if (spec.record?.kind !== "position") continue;
-    const dest = String(event.detail["value"]);
-    if (thenOrders.of(owner, spec.record).has(dest)) {
-      getOrInsert(placed, `${owner}\0${verb}`, () => new Set()).add(unit);
-    }
+    getOrInsert(placed, `${owner}\0${verb}`, () => new Set()).add(unit);
   }
 
   const standing = new Map<
@@ -563,7 +579,6 @@ export const foldedPositions = (
     const [, unit, action] = coordinate;
     if (action !== verb) continue;
     const destination = String(event.detail["value"]);
-    if (!order.has(destination) || !where.has(unit)) continue;
     where.set(unit, destination);
     ranks[unit] = projection.ranks.get(event.id) ?? String(event.detail["rank"]);
   }

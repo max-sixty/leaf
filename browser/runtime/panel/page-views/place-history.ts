@@ -7,7 +7,7 @@
  * in a table's row is the row's, one part, since its cells stand side by side on one line.
  * A part's life is that of its passages (`historyAtom`): those it holds now, wherever they
  * were before, and those it held until they were cut. What happened around a rewrite is in
- * the page's log (`logAtom`). */
+ * the page's log (`pageLogAtom`). */
 import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
 import type { Box as Edges } from "../../base/box.js";
 import { type ClipCache, paintClips } from "../../dom/geometry.js";
@@ -18,6 +18,7 @@ import {
   ownRange,
   paintedSource,
 } from "../../features/version-comparison.js";
+import { eventInvalidation } from "../../base/state-atom.js";
 import { asDataUrl, pageImage } from "../../host/page-image.js";
 import { under } from "../../lib/composed-tree.js";
 import { hasArea } from "../../lib/rect.js";
@@ -34,15 +35,10 @@ import {
   pageSourceDrawn,
   type SourceNode,
 } from "../../state/page-source.js";
-import { historyAtom, logAtom, type PageHistory } from "./page-history.js";
-import { type PageLog, readPageLog } from "./page-log.js";
+import { historyAtom, type PageHistory, pageLogAtom } from "./page-history.js";
+import type { Cause, Said } from "./page-log.js";
 import type { Anchor } from "../../../types/domain.js";
 
-/** What someone said, `thread` null where that is in no thread, as a choice or a task of
- *  the agent's isn't. */
-type Words = Readonly<{ words: string; thread: string | null }>;
-/** What a revision answered, as it says itself, or else what the agent had in hand. */
-type Cause = Words & Readonly<{ answers: boolean }>;
 /** One passage's rewrite: empty in `was` where it is new, and in `is` where it was cut.
  *  `again` is when it had said the same before. */
 type Edit = Readonly<{ was: string; is: string; again: number | null }>;
@@ -54,7 +50,6 @@ export type Writing = Readonly<{
   edits: readonly Edit[];
   cause: Cause | null;
 }>;
-export type Said = Words & Readonly<{ at: number }>;
 type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
 export type PlacePart = Readonly<{
   /** Its name from one revision to the next (`elementKey`). */
@@ -102,48 +97,6 @@ function unitsOf(root: Element): Unit[] {
     unit.words = `${unit.words}\n${words}`.trim();
   }
   return [...units.values()];
-}
-
-/** What was going on as each activation in the log went live, and what the user said. */
-export function readLog(log: PageLog) {
-  const { steps, byId, wordsOf } = readPageLog(log);
-  const causes = new Map<string, Cause | null>();
-  const said: (Said & { ids: string[]; anchor: Anchor | null })[] = [];
-  for (const { event, at, undone, thread, cause } of steps) {
-    if (event.activation) {
-      const act = cause && byId.get(cause.item);
-      const words = act && (act.task?.title ?? wordsOf(act));
-      const asked = act?.author === "user" && act.kind !== "action" ? act.id : null;
-      causes.set(
-        event.activation,
-        words ? { words, thread: asked, answers: cause!.answers } : null,
-      );
-    }
-    if (event.author !== "user" || undone) continue;
-    const words = wordsOf(event);
-    if ((event.kind === "comment" || event.kind === "reply") && words)
-      said.push({
-        at,
-        words,
-        thread: event.id,
-        ids: [],
-        anchor: byId.get(thread ?? "")?.anchor ?? null,
-      });
-    else if (event.kind === "action" && event.widget) {
-      // It stands on the row, card or option it names, and otherwise on its widget.
-      const { widget, meaning, detail } = event;
-      const values = [detail?.["value"]].flat().filter((id) => typeof id === "string");
-      const unit = meaning && meaning.unit !== widget ? [meaning.unit] : [];
-      said.push({
-        at,
-        words,
-        thread: null,
-        ids: [...unit, ...values, widget],
-        anchor: null,
-      });
-    }
-  }
-  return { causes, said };
 }
 
 /** The writings of each of `units`, in their order, newest first. */
@@ -212,7 +165,7 @@ const BELOW = { row: 44, height: 38 };
 /** What the picture shows of `box`, which `el` or its words fill: what every pane over it
  *  lets through, or null for nothing, as in a closed fold, whose words have boxes though
  *  nothing draws them. The window cuts nothing, since the picture holds the page whole. */
-function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
+export function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
   if (!el.checkVisibility()) return null;
   const { bands, window } = paintClips(el, box, clips, false);
   if (window && !hasArea(window)) return null;
@@ -222,6 +175,14 @@ function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
     ? shown
     : null;
 }
+
+/** A box in the window, where it stands on the page. */
+export const onPage = ({ left, top, right, bottom }: Edges): Box => ({
+  x: left + scrollX,
+  y: top + scrollY,
+  width: right - left,
+  height: bottom - top,
+});
 
 /** The page's parts where they stand now, and the area the picture holds. */
 function drawnParts(source: readonly SourceNode[]) {
@@ -240,6 +201,9 @@ function drawnParts(source: readonly SourceNode[]) {
   });
   const shown = drawn.flatMap((part) => part.shown ?? []);
   const page = document.documentElement;
+  // Where panes scroll all of it out of sight, the picture is of the page whole.
+  if (!shown.length)
+    shown.push(new DOMRect(-scrollX, -scrollY, page.clientWidth, page.scrollHeight));
   const x = Math.max(0, Math.min(...shown.map(({ left }) => left + scrollX)) - PAD);
   const y = Math.max(0, Math.min(...shown.map(({ top }) => top + scrollY)) - PAD);
   const right = Math.max(...shown.map((box) => box.right + scrollX)) + PAD;
@@ -252,11 +216,7 @@ function drawnParts(source: readonly SourceNode[]) {
   };
   let below = area.y + area.height + PAD;
   const parts = drawn.map(({ shown: box, ...part }) => {
-    if (box) {
-      const [left, top] = [box.left + scrollX, box.top + scrollY];
-      const [width, height] = [box.right - box.left, box.bottom - box.top];
-      return { ...part, seen: true, box: { x: left, y: top, width, height } };
-    }
+    if (box) return { ...part, seen: true, box: onPage(box) };
     const row = {
       x: area.x + PAD,
       y: below,
@@ -290,13 +250,21 @@ function placeOf(ids: readonly string[], anchor: Anchor | null, pass: ReadingPas
   return target?.element ?? ids.map((id) => elementById(id)).find(Boolean);
 }
 
+// The page's width once a resize has come to rest, since the page lays out anew at each
+// and drawing it takes a while.
+const resized = eventInvalidation(window, "resize");
+const pageWidth = Atom.make((get) => {
+  get(resized);
+  return document.documentElement.clientWidth;
+}).pipe(Atom.debounce("250 millis"));
 /** The page's picture and its parts, as it is drawn. */
 const pageAtom = Atom.make((get) => {
   const source = get(pageSourceDrawn.atom) ?? [];
+  get(pageWidth);
   return Effect.gen(function* () {
     const { parts, area } = drawnParts(source);
     const picture =
-      parts.length < 2 || !parts.some(({ seen }) => seen)
+      parts.length < 2
         ? null
         : yield* Effect.tryPromise(async () => asDataUrl((await pageImage(area)).blob));
     return {
@@ -321,7 +289,7 @@ const pageAtom = Atom.make((get) => {
 const NONE: PageHistory = { revisions: [], whole: false };
 export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown> => {
   const past = get(historyAtom);
-  const log = get(logAtom);
+  const log = get(pageLogAtom);
   const page = get(pageAtom);
   // The three are read again apart as the page is revised, so what stands stays until all
   // of them are of the new revision: a part the old history doesn't know isn't unworked.
@@ -335,14 +303,14 @@ export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown
   )
     return standing;
   if (AsyncResult.isFailure(past)) return AsyncResult.failure(past.cause);
-  const events = Option.getOrNull(AsyncResult.value(log));
-  if (!events)
+  const account = Option.getOrNull(AsyncResult.value(log));
+  if (!account)
     return AsyncResult.isFailure(log)
       ? AsyncResult.failure(log.cause)
       : AsyncResult.initial(true);
   return AsyncResult.map(page, ({ picture, area, parts }) => {
     const history = Option.getOrElse(AsyncResult.value(past), () => NONE);
-    const { causes, said } = readLog(events);
+    const { causes, said } = account;
     const writings = writingsOf(
       parts.map(({ unit }) => unit),
       history,
@@ -350,7 +318,8 @@ export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown
     );
     const pass = readingPass();
     const about = new Map<(typeof parts)[number], Said[]>();
-    for (const { ids, anchor, ...what } of said) {
+    for (const what of said) {
+      const { ids, anchor } = what;
       const at = parts.length > 1 ? placeOf(ids, anchor, pass) : null;
       const part = parts.length > 1 ? at && partAt(parts, at) : parts[0];
       if (part) about.set(part, [...(about.get(part) ?? []), what]);

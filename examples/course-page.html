@@ -774,7 +774,7 @@
       /* The picture, printed as the form says: the light ink, then the deep one over it, as
          a screenprint is. Each ink's plate is drawn small in grays, and the print reads how
          much ink to lay from it. */
-      const form = document.querySelector("#look form");
+      const look = document.querySelector("#look");
       const canvas = document.querySelector("#lemons");
       const print = canvas.getContext("2d");
       const { width, height } = canvas;
@@ -941,10 +941,20 @@
         pen.drawImage(sheet, 0, 0, target.width, target.height);
       };
 
-      // The page, and each option's drawing of the print with that option set.
+      // The page, and each option's drawing of the print, which shows what that option
+      // sets over what the page starts on.
+      const FIELDS = ["print", "inks"];
+      const STARTS = FIELDS.map(
+        (name) => look.querySelector(`[name="${name}"][checked]`).value,
+      );
       function draw() {
-        const { print: how, inks } = form.elements;
-        paint(canvas, printFor(how.value, inks.value));
+        // What the settings hold, or what the preset pointed at would set.
+        const [how, inks] = FIELDS.map(
+          (name) =>
+            look.getAttribute(`data-lf-playground-field-${name}`) ??
+            look.querySelector(`[name="${name}"]:checked`).value,
+        );
+        paint(canvas, printFor(how, inks));
         for (const label of document.querySelectorAll(
           "#look form :is(label, button):has(.mini canvas)",
         )) {
@@ -954,11 +964,13 @@
             : Object.fromEntries(new URLSearchParams(label.value));
           paint(
             label.querySelector("canvas"),
-            printFor(sets.print ?? how.value, sets.inks ?? inks.value),
+            printFor(...FIELDS.map((name, at) => sets[name] ?? STARTS[at])),
           );
         }
       }
-      form.addEventListener("input", draw);
+      new MutationObserver(draw).observe(look, {
+        attributeFilter: FIELDS.map((name) => `data-lf-playground-field-${name}`),
+      });
       draw();
     </script>
   </body>

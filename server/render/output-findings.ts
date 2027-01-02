@@ -5,7 +5,7 @@
  */
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { payloadError } from "../source/data";
-import { type ComposedRegistry, MODULES } from "../source/registry";
+import { type ComposedRegistry, elementDeclaration, MODULES } from "../source/registry";
 import {
   dedupeFindings,
   makeFinding,
@@ -13,7 +13,14 @@ import {
   type RenderFinding,
 } from "./findings";
 
-/** Validate widget output readings against declared `$data.contracts`. */
+const declaredOutputs = (registry: ComposedRegistry, tag: string): string => {
+  const names = Object.keys(elementDeclaration(registry, tag)?.outputs ?? {});
+  return names.length > 0
+    ? `only ${names.map(formatQuoted).join(", ")}`
+    : "none under `outputs`";
+};
+
+/** Judge widget output readings by the outputs their tags declare. */
 export const outputFindings = (
   readings: ReadonlyArray<OutputReading>,
   registry: ComposedRegistry,
@@ -21,12 +28,12 @@ export const outputFindings = (
   const findings: Array<RenderFinding> = [];
   const modules = registry[MODULES];
   for (const reading of readings) {
-    const err = payloadError(
-      `output ${formatQuoted(reading.output)}`,
-      reading.contract,
-      reading.value,
-      registry,
-    );
+    const named = `output ${formatQuoted(reading.output)}`;
+    const err =
+      reading.contract === null
+        ? `${named} reaches no widget, since the declaration of <${reading.tag}> names ` +
+          declaredOutputs(registry, reading.tag)
+        : payloadError(named, reading.contract, reading.value, registry);
     if (err !== null) {
       const rawModule =
         modules !== undefined && Object.hasOwn(modules, reading.tag)

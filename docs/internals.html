@@ -1333,9 +1333,10 @@ flowchart TD
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
-                  message the session through its socket, or resume a retired background
-                  session, or one whose terminal was closed, with
-                  <code>claude --bg --resume</code>. The socket accepting a message
+                  message the session through its socket, resume a retired background
+                  session with <code>claude --bg --resume</code>, or run one turn of a
+                  conversation whose terminal was closed with
+                  <code>claude -p --resume</code>. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
               </details>
@@ -2619,8 +2620,9 @@ flowchart TD
                       which kind of control the user acts on and when, without the words
                       they type, how long each passage was on their screen, each change
                       in what the agent was doing, and the Git commit and branch each
-                      revision was written against. The page’s Time view reads when it
-                      was on screen and what the agent was doing
+                      revision was written against. The page’s Time and Unseen views
+                      read when it was on screen, which passages, and what the agent was
+                      doing
                     </td>
                   </tr>
                   <tr id="data-row-machine">
@@ -3275,10 +3277,20 @@ flowchart TD
               In <em>About this page</em>, Place shows how the whole page came to be:
               the page in miniature, each part with a lane that marks when its words
               were rewritten and when the user spoke of it. Pressing a part shows each
-              rewrite as a redline, with what the agent was working on then. The page's
+              rewrite as a redline, with what the agent was working on then. Life shows
+              every passage through all the revisions at once, a column for each, so a
+              passage that lasted is a long band and a rewrite a flash in it. The page's
               server reads the old words back from the revisions' own files (<code
                 >GET /api/history</code
-              >), so a published or exported page doesn't offer it.
+              >), so a published or exported page doesn't offer them.
+            </p>
+            <p id="page-unseen">
+              Unseen, beside it, rings the passages that have never been on the user's
+              screen and those rewritten after they had been. The page's trace names
+              what was on screen by the digest of its words
+              (<code>browser/runtime/host/on-screen.ts</code>), and the history holds
+              each passage's earlier wordings, so a rewrite reads as what changed since
+              the last of them the user had on screen.
             </p>
             <p id="live-revisions">
               A tab on the live URL installs each new revision, preserving reading
@@ -3719,8 +3731,8 @@ flowchart TD
                     watcher, the agent still counts as available where Leaf can open a
                     turn itself: by messaging an Antigravity conversation, resuming a
                     retired Claude Code background job or closed terminal session, or
-                    messaging a Claude Code session with
-                    <code>crossSessionInbound</code> set to <code>accept</code>.
+                    messaging a Claude Code session, unless its
+                    <code>crossSessionInbound</code> setting holds or refuses messages.
                   </li>
                   <li id="updates-fact-status">
                     <strong>The start.</strong> The agent’s word that it has an item in

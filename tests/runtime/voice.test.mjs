@@ -12,6 +12,7 @@ import {
   wordsText,
 } from "/runtime/base/voice.js";
 import { statusNodes } from "/runtime/panel/panel-helpers.js";
+import { entryFace } from "/runtime/features/contribution-controls.js";
 import { StopPips } from "/runtime/records/walk-pips.js";
 import { sceneTest } from "./effect-test.mjs";
 
@@ -89,9 +90,9 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
   const pips = {
     walk: "thread",
     stops: [
-      { mark: "user", unread: true, working: false },
-      { mark: "thread", unread: false, working: true },
-      { mark: "draft", unread: false, working: false },
+      { mark: "user", unread: true, step: null },
+      { mark: "thread", unread: true, step: 7 },
+      { mark: "draft", unread: false, step: null },
     ],
     at: 1,
     label: "Thread 2 of 3",
@@ -110,12 +111,23 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
         stops.map((stop) => "data-lf-current" in stop.attrs),
         [false, true, false],
       );
-      // News's one dot, green on a stop that waits on the user; the sheen's mark on work.
+      // News's one dot, green on a stop that waits on the user, and the halo on work.
       assert.equal(
         Locator.get(stops[0], Locator.className("lf-unread-dot")).attrs["data-lf-turn"],
         "user",
       );
-      assert.equal("data-lf-working" in stops[1].attrs, true);
+      assert.deepEqual(
+        stops.map((stop) =>
+          ["lf-stop-halo", "lf-unread-dot"].map(
+            (name) => Locator.all(stop, Locator.className(name)).length,
+          ),
+        ),
+        [
+          [0, 1],
+          [1, 1],
+          [0, 0],
+        ],
+      );
       // A reader who can't see the pips hears the walk's words as their name.
       assert.equal(strip.attrs.role, "img");
       assert.equal(strip.attrs["aria-label"], "Thread 2 of 3");
@@ -142,3 +154,29 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
   assert.equal(wordsText(run), "No g z shortcut");
   assert.equal(voiceOf(run), "leaf");
 });
+
+// A control's dot says there is a reply to read, or words the user hasn't sent, and the
+// halo says the agent is at work. Each shows whether or not the other does.
+for (const [shown, reading] of [
+  [["lf-unread-dot"], { unread: true, draft: true }],
+  [["lf-unread-dot", "lf-halo"], { unread: true, step: 7 }],
+  [["lf-unread-dot", "lf-halo"], { draft: true, step: 7 }],
+  [["lf-halo"], { step: 7 }],
+])
+  test(`a control's marks: ${Object.keys(reading).join(", ")}`, () => {
+    sceneTest(
+      seat("FaceSeat", (h) =>
+        entryFace(h, { symbol: "comment", count: 1, keys: [] }, reading),
+      ),
+      {},
+      (s) => {
+        const badges = s.get(Locator.className("lf-badges"));
+        assert.deepEqual(
+          ["lf-unread-dot", "lf-halo"].filter(
+            (name) => Locator.all(badges, Locator.className(name)).length,
+          ),
+          shown,
+        );
+      },
+    );
+  });

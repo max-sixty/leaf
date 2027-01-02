@@ -91,7 +91,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
-| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
+| **Working message** | The agent's current line in a thread, shown until an answer replaces it, and marked “Ended” while that answer waits behind a notice | `detail_seq`; “Ended” |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery
@@ -141,6 +141,8 @@ documents each thread command.
 | **Message** | One comment or reply in a thread | `msgs` |
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
+| **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
+| **Options menu** | A quiet ⋯ on a widget's own line and the box of seldom-needed controls it opens | `optionsMenu` (`shared/controls.ts`), named for what it sets; “Image options”, “Sidebar options” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
@@ -278,6 +280,10 @@ page's own boxes.
 | **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |
 | **Stretch on screen** | A time the page was in front of somebody, whoever it was | `on_screen`; `away` for the time between |
 | **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
+| **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with what the user said or chose in one place, its **remarks**, as one **mark** | `panel/page-views/life.ts`; “Life” |
+| **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
+| **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
+| **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |
@@ -335,6 +341,8 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` |
 | **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | `records/walks.ts` |
 | **Stop** | One destination of a walk | `Stop` |
+| **Unread dot** | Marks a thread that holds a reply the user hasn't read | `.lf-unread-dot`, `isNews` |
+| **Halo** | The pale light on a thread, task or session the agent is at work in, round a walk's pip and under the unread dot elsewhere | `.lf-halo`, `.lf-stop-halo`, the `activity` symbol |
 | **Pips** | The strip at the start of the panel's field that shows a walk's stops, one mark each | `records/walk-pips.ts` |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |

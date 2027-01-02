@@ -58,9 +58,8 @@ Leaf delivers from an existing page, start at **Respond to input**, using that p
 
 When the user comes back to work that an earlier session put on a page, or asks about
 something they wrote there, run `leaf server start <page>` before anything else;
-`leaf page list` finds the page. It stopped with that session, and what they have sent
-from their open tab since then reaches you a few seconds after it is served again, and
-not before.
+`leaf page list` finds the page. Until you do, what they send from it goes to that
+session or waits, even while the page is up.
 
 $ARGUMENTS
 
@@ -148,8 +147,8 @@ began it, open a task. The page shows it with its line, so write a new line when
 phase changes, and end the task when its work ends:
 
 ```bash
-leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-leaf task status <page> <task> running --text "checking its links in Firefox"
+leaf task create <page> page --title "Add a glossary" --status running --text "Drafting the glossary entries"
+leaf task status <page> <task> running --text "Checking its links in Firefox"
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
@@ -244,7 +243,9 @@ sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to
 its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
 current"). Keep open threads current too: when work promised in one finishes or changes, reply
-there with the outcome (`references/threads.md`, "Keeping a thread current").
+there with the outcome. Where a message of yours was wrong when you wrote it, edit it to
+what you would write now (`leaf thread edit`), which marks it edited and unread, or reply
+if the user has already answered it (`references/threads.md`, "Keeping a thread current").
 Work the user agreed to opens on that agreement: each decision in a line, theirs and any
 of yours they might have made differently, with their reason where they went against your
 advice. When something turns out different from it, say there what was agreed, what is

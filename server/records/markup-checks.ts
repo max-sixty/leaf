@@ -518,6 +518,24 @@ const attributeReason = (
     : `${formatQuoted(attr)}: ${reason}`;
 };
 
+// Whether a position records `rec` by its id: as a container its widget orders, or as
+// what stands in one. Nothing declares which members of a container move.
+const recordedByPosition = (
+  rec: LfElementRecord,
+  registry: ComposedRegistry,
+): boolean => {
+  const ordered = (container: LfElementRecord | null): boolean => {
+    for (let node = container; node !== null; node = node.holder) {
+      const records = stateSpecs(elementDeclaration(registry, node.tag)).flatMap(
+        ([, { record }]) => (record?.kind === "position" ? [record.within] : []),
+      );
+      if (records.length > 0) return records.includes(container!.tag);
+    }
+    return false;
+  };
+  return ordered(rec) || ordered(rec.holder);
+};
+
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
   registry: ComposedRegistry,
@@ -549,7 +567,15 @@ const widgetErrors = (
       instance[name] = value === "" && isFlag(props[name]) ? true : value;
     }
 
-    const schemaErrs = jsonValidationErrors(attributes, instance);
+    const { required = [] } = entry.attributes;
+    const schemaErrs = jsonValidationErrors(
+      rec.attrs.id === undefined &&
+        !required.includes("id") &&
+        recordedByPosition(rec, registry)
+        ? ({ ...entry.attributes, required: ["id", ...required] } as JsonSchema)
+        : attributes,
+      instance,
+    );
     for (const err of schemaErrs) {
       const reading = schemaReading(err);
       const reason = attributeReason(reading, props);
@@ -678,6 +704,46 @@ export const questionErrors = (
   return errors;
 };
 
+/** Each input of `rec` that names an element of the document publishing nothing, or more
+ *  than one thing, of its contract. */
+export const joinErrors = (
+  rec: LfElementRecord,
+  registry: ComposedRegistry,
+  ids: ReadonlySet<string>,
+  byId: ReadonlyMap<string, LfElementRecord>,
+): Array<CheckFinding> => {
+  const errors: Array<CheckFinding> = [];
+  const inputs = elementDeclaration(registry, rec.tag)?.inputs ?? {};
+  for (const [inputName, spec] of Object.entries(inputs)) {
+    const refAttr = spec.reference;
+    if (refAttr === undefined) continue;
+    const target = rec.attrs[refAttr];
+    if (target === undefined || target.length === 0 || !ids.has(target)) {
+      continue;
+    }
+    const producerRec = byId.get(target);
+    const outputs =
+      producerRec !== undefined
+        ? (elementDeclaration(registry, producerRec.tag)?.outputs ?? {})
+        : {};
+    const matching = Object.entries(outputs)
+      .filter(([, output]) => output.contract === spec.contract)
+      .map(([name]) => name);
+    if (matching.length !== 1) {
+      errors.push(
+        makeCheckFinding("output-contract", elementAt(rec.tag), {
+          line: rec.line,
+          input: inputName,
+          target,
+          outputs: matching,
+          contract: spec.contract,
+        }),
+      );
+    }
+  }
+  return errors;
+};
+
 export const referenceErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
   registry: ComposedRegistry,
@@ -733,33 +799,7 @@ export const referenceErrors = (
         );
       }
     }
-    for (const [inputName, spec] of Object.entries(entry.inputs ?? {})) {
-      const refAttr = spec.reference;
-      if (refAttr === undefined) continue;
-      const target = rec.attrs[refAttr];
-      if (target === undefined || target.length === 0 || !ids.has(target)) {
-        continue;
-      }
-      const producerRec = byId.get(target);
-      const outputs =
-        producerRec !== undefined
-          ? (elementDeclaration(registry, producerRec.tag)?.outputs ?? {})
-          : {};
-      const matching = Object.entries(outputs)
-        .filter(([, output]) => output.contract === spec.contract)
-        .map(([name]) => name);
-      if (matching.length !== 1) {
-        errors.push(
-          makeCheckFinding("output-contract", elementAt(rec.tag), {
-            line: rec.line,
-            input: inputName,
-            target,
-            outputs: matching,
-            contract: spec.contract,
-          }),
-        );
-      }
-    }
+    errors.push(...joinErrors(rec, registry, ids, byId));
   }
   return errors;
 };

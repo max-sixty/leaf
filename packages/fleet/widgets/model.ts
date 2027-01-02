@@ -45,9 +45,10 @@
  *
  * The agent also names the goals the user is working towards and files each session under
  * one (the maintainer's pick, 29 Dec 2026, on the drawings of Fleet's Summary). Once it
- * has, the rail groups by goal until the user picks another grouping: each goal's
- * sessions stand as they would in Attention, those that need the user first, and the
- * folded bands stay as they are, below every goal.
+ * has, the rail groups by goal until the user picks another grouping. The goals stand in
+ * one order here and in Summary, held with the rows: those whose sessions ask the user
+ * something first (`goalsByNeed`). Each goal's sessions stand as they would in Attention,
+ * and the folded bands stay as they are, below every goal.
  *
  * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
  * in its order, each with its reason, which says what came of the session, and an ×
@@ -81,7 +82,7 @@
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
- * agent's window. That a session is working is said by the turning ring before its name alone,
+ * agent's window. That a session is working is said by the mark before its name alone,
  * and the count looks the same either way (the maintainer's pick, 24 Dec 2026, over a
  * paler count).
  * A number that counted unread threads whenever nothing waited on the user would keep
@@ -212,14 +213,15 @@ type AgentPlace = Readonly<{
 export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
 /** What the user is working towards, as the agent puts it, and where it stands. */
-export type Goal = DataFleetOrder["goals"][number];
+export type Goal = Omit<DataFleetOrder["goals"][number], "says"> &
+  Readonly<{ says: string | null }>;
 
 export type RailOrder = Readonly<Record<string, RailSlot>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 
 /** Each harness Fleet starts, lists and messages sessions of, by its name. */
-const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
+export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
@@ -711,6 +713,12 @@ const compareEntries = (a: RailEntry, b: RailEntry) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
+/** Compares entries by the agent's order, those it hasn't ranked last. */
+const byRank = (order: AgentOrder) => {
+  const rank = ({ key }: RailEntry) => order[key]?.rank ?? Number.MAX_SAFE_INTEGER;
+  return (a: RailEntry, b: RailEntry) => rank(a) - rank(b);
+};
+
 /** Whether a request stands in Needs attention: it needs the user, or did as the reader
  *  entered the sidebar (`held`). */
 const inAttention = (
@@ -726,24 +734,45 @@ export const requestJoins = (
   held: Readonly<Record<string, boolean>> | null,
 ) => request.about === null || inAttention(request, held);
 
-// The groups that are no goal of the agent's: entries that serve none, and what the
-// summary's questions gained since the reader came among them. No goal's id starts so.
-const NO_GOAL = "_";
+// The groups that are no goal of the agent's: entries that serve none, which are a session
+// the agent hasn't placed or a page no session holds, and what the summary's questions
+// gained since the reader came among them. No goal's id starts so.
+const NO_GOAL: Goal = { id: "_", title: "Everything else", says: null };
 const SINCE = "_since";
 
-/** `entries` under the agent's goals, and last those of none: a session the agent hasn't
- *  placed, or a page no session holds. */
+/** The goal an entry serves. */
+const goalOf = ({ key }: RailEntry, goals: readonly Goal[], order: AgentOrder) =>
+  goals.find(({ id }) => id === order[key]?.goal) ?? NO_GOAL;
+
+/** The agent's goals, and one for the entries that serve none, as the rail and the summary
+ *  draw them: those whose sessions ask the user something, by the agent's rank of the
+ *  sessions asking, and then the rest as the agent gave them. */
+export const goalsByNeed = (
+  entries: readonly RailEntry[],
+  parked: ParkedMap,
+  goals: readonly Goal[],
+  order: AgentOrder,
+): readonly Goal[] => {
+  const asking = entries
+    .filter((entry) => sweepStops([entry], parked).length > 0)
+    .toSorted(byRank(order));
+  return [
+    ...new Set([
+      ...asking.map((entry) => goalOf(entry, goals, order)),
+      ...goals,
+      NO_GOAL,
+    ]),
+  ];
+};
+
+/** `entries` under each of `goals` (`goalsByNeed`). */
 const inGoals = (
   entries: readonly RailEntry[],
   goals: readonly Goal[],
   order: AgentOrder,
 ) => {
-  const serves = ({ key }: RailEntry) =>
-    goals.find(({ id }) => id === order[key]?.goal)?.id ?? NO_GOAL;
-  const served = Map.groupBy(entries, serves);
-  return [...goals, { id: NO_GOAL, title: "Everything else", says: null }].map(
-    (goal) => ({ ...goal, entries: served.get(goal.id) ?? [] }),
-  );
+  const served = Map.groupBy(entries, (entry) => goalOf(entry, goals, order).id);
+  return goals.map((goal) => ({ ...goal, entries: served.get(goal.id) ?? [] }));
 };
 
 export function buildRailSections(
@@ -844,10 +873,9 @@ export function buildRailSections(
       add(`repo:${repo}`, repo, { entries: list });
     }
   } else {
-    const rank = (entry: RailEntry) =>
-      options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
+    const ranked = byRank(options.agentOrder);
     const byPlace = (a: RailEntry, b: RailEntry) =>
-      rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
+      ranked(a, b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const [band, list] of Object.entries(buckets))
       if (band !== "new") list.sort(byPlace);
     const folding = (band: "finished" | "stranded" | "quiet", open: boolean) => {
@@ -1126,22 +1154,19 @@ export type SummaryGoal = Readonly<{
   questions: readonly SummaryQuestion[];
 }>;
 
-/** What waits on the user under each of the agent's goals, in the order the rail draws
- *  the sessions: `sections` is the rail in Goal grouping. */
+/** What waits on the user under each of `goals` (`goalsByNeed`), by the agent's rank of the
+ *  sessions. */
 export const summaryGoals = (
-  sections: readonly RailSection[],
+  entries: readonly RailEntry[],
+  parked: ParkedMap,
   goals: readonly Goal[],
   order: AgentOrder,
 ): readonly SummaryGoal[] =>
-  inGoals(
-    sections.filter(({ id }) => id !== "parked").flatMap(({ drawn }) => drawn),
-    goals,
-    order,
-  )
+  inGoals(entries.toSorted(byRank(order)), goals, order)
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map((stop) => {
+        sweepStops([entry], parked).map((stop) => {
           const listed = entry.pages
             .find(({ page_key }) => page_key === stop.pageKey)
             ?.questions.find(({ id }) => id === stop.item);
@@ -1154,7 +1179,7 @@ export const summaryGoals = (
         }),
       ),
     }))
-    .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
+    .filter(({ id, questions }) => id !== NO_GOAL.id || questions.length > 0);
 
 /** The goals as the reader has seen them since coming among the questions (`seen`), so
  *  nothing moves under them: a question that has left the list stands marked in its

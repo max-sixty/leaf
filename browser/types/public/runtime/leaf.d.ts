@@ -13,7 +13,7 @@ import { AuthoredRequirements } from "./_internal/browser/runtime/readings/autho
 import { FailureBeside } from "./_internal/browser/runtime/readings/widget-primitives.js";
 import { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 import { ActionOf, StateOf } from "./_internal/browser/types/domain.js";
-export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
+export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Invoke, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
 export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
@@ -32,7 +32,7 @@ export { PrimaryThreadView, readThreads, ThreadCards, ThreadMark, ThreadPart, Th
 export { frameFor } from "./_internal/browser/runtime/dom/arrivals.js";
 export { readAtom } from "./_internal/browser/runtime/base/state-atom.js";
 export { mountShadowRoot } from "./_internal/browser/runtime/shadow-root.js";
-export { onUserInput } from "./_internal/browser/runtime/dom/user-inputs.js";
+export { heldSecret, onUserInput } from "./_internal/browser/runtime/dom/user-inputs.js";
 export { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
 export { langForPath } from "./_internal/browser/runtime/state/registry.js";
 export declare const replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
@@ -76,7 +76,7 @@ export declare const InputReading: <T = unknown>() => Schema.declare<Reading<T>,
 export declare const widgetContract: <Verbs>() => {
     props: {
         id: Schema.optional<Schema.String>;
-        attrs: Schema.optional<Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>>;
+        attrs: Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>;
         children: Schema.optional<Schema.declare<readonly import("./leaf.js").SourceNode[], readonly import("./leaf.js").SourceNode[]>>;
         readonly: Schema.optional<Schema.Boolean>;
         surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;
@@ -145,8 +145,8 @@ export type RenderedRow<Msg> = {
      *  on something within it, as Enter copies a block but leaves a block inside it its
      *  own Enter. */
     readonly itself?: boolean | undefined;
-    /** It answers the question the widget asks (`question`). Leaf gives it a digit, by its
-     *  place among the answers (records/questions/digits.ts), which gives it wherever the
+    /** It answers the question the widget asks (`question`). Leaf gives it a digit
+     *  (lib/keys.ts, `answerDigits`), which gives it wherever the
      *  user is in the question, the widget's thread and Questions' card included
      *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
      *  stands. */
@@ -158,6 +158,9 @@ export type RenderedRow<Msg> = {
 export type RenderedKeys<Msg> = {
     readonly title: string | null;
     readonly rows: readonly RenderedRow<Msg>[];
+    /** Tells these keys from others one view draws under the same title, as its row's id
+     *  does in a list. */
+    readonly key?: string | undefined;
     readonly at?: "host" | undefined;
 };
 /** The parts a view draws its keys with (`withKeys`): `scope` marks the element where
@@ -182,7 +185,7 @@ export type WidgetKeys = ScopeKeysParts & {
  *  `answer`, their digits (records/questions/digits.ts), which report while the user is
  *  in the question's own scope, whose name Leaf puts on the widget's host and on each
  *  place that stands for the question (state/work/source.ts, `questionScope`). */
-export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | Exclude<View.Requirements<V>, never>>;
+export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at, key }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | Exclude<View.Requirements<V>, never>>;
 /** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
  *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
  *    presentation, and waits before marking bound data. Each keyed `Tell` with

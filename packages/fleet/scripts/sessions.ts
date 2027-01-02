@@ -390,9 +390,8 @@ function writeSocket(path: string, text: string): Promise<void> {
 }
 
 const sendClaudeCode: Send = async (session, text, env) => {
-  const entry = claudeAgents(env).find((item) => item.sessionId === session);
-  if (!entry)
-    throw new FleetError(`\`claude agents\` lists no running session ${session}`);
+  const entry = claudeAgents(env, "--all").find((item) => item.sessionId === session);
+  if (!entry) throw new FleetError(`\`claude agents\` lists no session ${session}`);
   const { pid } = entry;
   if (!pid) {
     if (entry.kind !== "background")

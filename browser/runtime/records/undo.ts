@@ -251,7 +251,7 @@ import {
   undoneFrom,
   widgetDraft,
 } from "./drafts.js";
-import { readEditorsForContext, shownIn } from "./draft-editors.js";
+import { editorsForContext, readEditorsForContext, shownIn } from "./draft-editors.js";
 import { latinKey } from "../shared/latin-key.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
@@ -586,12 +586,15 @@ function settleActionWords(
     declaredWords({ detail, meaning });
   const held = standing?.detail ? saidBy({ detail: standing.detail }) : [];
   const shown = standingActs(readAtom, widget, unitIn(event)).flatMap(saidBy);
+  // A field that records what it holds would record the words again.
+  const saves = [...editorsForContext(ctx)].some((editor) => editor.saves);
+  const back = saves ? undoneDraft(ctx, event) : ctx;
   if (!wrote.length && sent)
-    return giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
+    return giveBackWords(back, sent.text, sent.payload as object | undefined);
   const lost = wrote.filter((said) => !shown.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
-    if (over === null) return giveBackWords(ctx, text);
+    if (over === null) return giveBackWords(back, text);
     // What the action said beside its words goes back beside them.
     const { value: _value, ...beside } = event.detail as Record<string, unknown>;
     // The box's edit may hold them still, whole, and one waiting stands for them.
@@ -604,10 +607,10 @@ function settleActionWords(
     return giveBackWords(undoneDraft(ctx, event), text, { ...beside, over });
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
-  const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
+  const stands = held.filter((said) => !wrote.includes(said)).join("\n\n");
   const kept = activeDraftRecord(ctx);
-  if (!back || !kept || !`${kept.text}\n\n`.startsWith(`${back}\n\n`)) return;
-  const rest = kept.text.slice(back.length + 2);
+  if (!stands || !kept || !`${kept.text}\n\n`.startsWith(`${stands}\n\n`)) return;
+  const rest = kept.text.slice(stands.length + 2);
   if (rest) saveDraft(ctx, rest, kept.payload);
   else clearDraft(ctx);
 }

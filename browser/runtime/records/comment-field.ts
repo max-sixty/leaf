@@ -72,6 +72,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -95,6 +96,7 @@ import {
 } from "../dom/keyboard/shown-keys.js";
 import { chosenPress, OpenMethod, optionsPress, optionsRow } from "./field-options.js";
 import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
+import { PAGE_SCOPE } from "../state/storage.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
@@ -343,6 +345,8 @@ export const CommentFieldProps = Schema.Struct({
   // Whether the box mirrors a draft a thread owns, which Resume writing reaches through
   // the thread (records/draft-editors.js).
   mirrored: Schema.optional(Schema.Boolean),
+  // Whether leaving the box records its words, as its owner does (`WidgetField`, `saved`).
+  saves: Schema.optional(Schema.Boolean),
   // Whether the surface lets the box's thread go on elsewhere as the box goes, rather
   // than putting it away, as a seat a widget stops drawing does (records/
   // editor-sessions.js, `release`).
@@ -668,6 +672,7 @@ const AttachEditor = Mount.makeStream(
       blank: BlankSchema,
       closed: Schema.Boolean,
       mirrored: Schema.Boolean,
+      saves: Schema.Boolean,
       releases: Schema.Boolean,
       cuts: Schema.Boolean,
       // Whether Return sends the box, which its editor's own Return then leaves alone.
@@ -796,6 +801,7 @@ const AttachEditor = Mount.makeStream(
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
               mirrored: args.mirrored,
+              saves: args.saves,
               closed: () => current.closed,
               box: () => editor.closest<HTMLElement>(".lf-compose-seat"),
             });
@@ -1445,6 +1451,7 @@ const CommentFieldNoDeps = Html.component({
           blank: props.blank ?? NO_BLANK,
           closed,
           mirrored: Boolean(props.mirrored),
+          saves: Boolean(props.saves),
           releases: Boolean(props.releases),
           cuts: Boolean(props.cuts),
           returns: bindings.includes("Enter"),
@@ -1622,7 +1629,8 @@ const WidgetFieldProps = Schema.Struct({
   name: Schema.String,
   label: Schema.String,
   hint: Schema.String,
-  sends: Schema.String,
+  sends: Schema.optional(Schema.String),
+  saved: Schema.optional(Schema.String),
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
   busy: Schema.optional(Schema.Boolean),
   cornerAtRest: Schema.optional(Schema.Boolean),
@@ -1638,6 +1646,36 @@ const WidgetFieldMessage = UiSchema.TaggedEnum({
   PressedOptions: { method: OpenMethod },
   ClosedOptions: {},
 });
+
+// The lock a tab holds on `draft` while its user is in the draft's box, and waits for to
+// learn that no other tab's user is. A page served over plain http has no locks.
+const draftLock = (draft: string, holds: boolean) =>
+  Effect.promise((signal) => {
+    const until = async () => {
+      if (holds) await new Promise((end) => signal.addEventListener("abort", end));
+    };
+    const locks = navigator.locks as LockManager | undefined;
+    const name = `${PAGE_SCOPE}lf-writing:${draft}`;
+    return locks?.request(name, { signal }, until) ?? until();
+  });
+// Whether the user is in the box of `draft`, though they are in another window meanwhile.
+const inBox = Atom.family((draft: string) =>
+  Atom.make((get) => sessionAt(focused(get)) === draft),
+);
+// Asks to send the words of `draft` each time the user leaves its box, and as it is drawn
+// with the user elsewhere, for words a closed tab or another device left.
+const outOfBox = (draft: string) =>
+  Subscription.make("WidgetField.outOfBox", draft, (draft) =>
+    Atom.toStream(inBox(draft)).pipe(
+      Stream.zipWithIndex,
+      Stream.switchMap(([inside, index]) => {
+        const locked = Stream.fromEffect(draftLock(draft, inside));
+        const left = Stream.make(WidgetFieldMessage.RequestedSend({ text: "" }));
+        if (inside) return Stream.drain(locked);
+        return index ? left : Stream.flatMap(locked, () => left);
+      }),
+    ),
+  );
 
 const WidgetFieldEvents = UiSchema.TaggedEnum({
   RequestedSend: {
@@ -1658,7 +1696,13 @@ const WidgetFieldEvents = UiSchema.TaggedEnum({
  *  chose, in the draft's `payload`, which lasts and leaves with its words, and names it in
  *  `chosen`, which stands in the ⋯'s place and opens the row as it does. A field given no
  *  `chosen`, not even an empty one, has no ⋯. Opened by a pointer, the row leaves the
- *  caret in the words. Writing on closes it. */
+ *  caret in the words. Writing on closes it.
+ *
+ *  A field takes `sends`, what its Send does, or else `saved`, the words its verb holds
+ *  now. With `saved` it shows those until the user changes them, draws no Send, and asks
+ *  to send the change as they leave it, or as it is drawn where a closed tab left one,
+ *  so words at rest in it are always recorded; `text` is empty where the user cleared
+ *  them. */
 export const WidgetField = Html.component({
   name: "WidgetField",
   props: WidgetFieldProps,
@@ -1681,7 +1725,7 @@ export const WidgetField = Html.component({
   init: () => ({ opened: null }),
   update: {
     Edited: ($, { value }) =>
-      !value && $.reads.draft === null
+      !value && $.reads.draft === null && !$.props.saved
         ? $.evolve({ opened: null })
         : $.evolve({ opened: null }).run(
             Draft.set(
@@ -1690,12 +1734,18 @@ export const WidgetField = Html.component({
             ),
           ),
     RequestedSend: ($, { text }) => {
-      const attempt = $.reads.draft?.attempt;
+      const { saved, widget: id, verb, unit } = $.props;
+      const { draft } = $.reads;
+      if (saved !== undefined) {
+        if (!draft) return $.model;
+        if (draft.text === saved) return $.run(Draft.set({ id, verb, unit }, null));
+      }
+      const attempt = draft?.attempt;
       return $.evolve({ opened: null })
-        .run(...(attempt === undefined ? [] : [AskToSend.set($.props.widget, attempt)]))
+        .run(...(attempt === undefined ? [] : [AskToSend.set(id, attempt)]))
         .emit(
           WidgetFieldEvents.RequestedSend({
-            text,
+            text: saved === undefined ? text : (draft?.text ?? ""),
             ...(attempt !== undefined && { attempt }),
           }),
         );
@@ -1704,8 +1754,19 @@ export const WidgetField = Html.component({
       $.evolve({ opened: $.model.opened === null ? method : null }),
     ClosedOptions: ($) => $.evolve({ opened: null }),
   },
+  subscriptions: ({ props: { widget, verb, unit, saved } }) =>
+    saved === undefined ? [] : [outOfBox(widgetDraft(widget, verb, unit))],
   view: (h, { opened }) => {
-    const { widget, verb, unit, framed = true, chosen, ...props } = h.props;
+    const {
+      widget,
+      verb,
+      unit,
+      framed = true,
+      chosen,
+      saved,
+      sends = "send",
+      ...props
+    } = h.props;
     const draft = widgetDraft(widget, verb, unit);
     const words = h.id("words");
     const row = h.id("options");
@@ -1719,10 +1780,16 @@ export const WidgetField = Html.component({
       key: draft,
       props: {
         ...props,
+        sends,
         draft,
         content: "text",
         ring: framed ? "box" : "surface",
         shelf: "under",
+        ...(saved !== undefined && {
+          blank: { text: saved },
+          seated: true,
+          saves: true,
+        }),
         ...(offers && { marks: { id: words, "data-final-focus": row } }),
       },
       onEmit: (event) =>

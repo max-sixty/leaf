@@ -71,6 +71,13 @@ const view = (h) =>
   });
 ```
 
+To record words as the user leaves the field, such as a reason beside each row, pass
+`saved` in place of `sends`: the words the verb holds now, `""` for none. The field shows
+them, draws no Send, and emits `RequestedSend` with a change as the user leaves it, or as
+it is drawn where a closed tab left one. A field of your own that records on `blur` or
+`change` never hears either after a reload, so its words look saved while you never get
+them.
+
 To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
 under `reads` with `select: (_model, props) => ({ id: props.id, verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
@@ -90,9 +97,10 @@ words, and puts them back if the answer is refused. An action recorded later, as
 fetch ends, or from a field of your own, names the draft it sends by passing the
 `attempt` that `RequestedSend` and the draft carry. One recorded ahead of the answer,
 such as a mark the answer replaces, passes `attempt: null`, since it holds none of the
-field's words. After an undo, a verb with `record: { kind: "body" }` keeps the words for
-Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
-didn't send them only if it declares `words: true` for words beside what it records.
+field's words. After an undo, a verb with `record: { kind: "body" }`, or a field with
+`saved`, keeps the words for Resume writing (`g i`). Any other verb puts them back in
+the field, but in a tab that didn't send them only if it declares `words: true` for
+words beside what it records.
 
 In a field of your own inside a `Mount`, yield `AtomRegistry.AtomRegistry` to read and
 write `Draft.family(key)` (and `registry.subscribe` for changes from other tabs or

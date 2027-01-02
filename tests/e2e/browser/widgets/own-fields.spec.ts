@@ -63,6 +63,8 @@ const type = async (box: Locator, words: string) => {
   await box.click();
   await box.page().keyboard.type(words);
 };
+const stored = (page: Page, name: string, words: string | null) =>
+  expect.poll(() => storedDraftText(page, `widget:note:own ${name}`)).toBe(words);
 const reload = async (page: Page) => {
   await page.reload();
   await waitUntilReady(page);
@@ -245,4 +247,57 @@ test("a reload records no tick again", async ({ page, serve }) => {
   await expect(tick).toBeChecked();
   await sending(page, "the tick taken back", () => tick.click());
   expect(await acts(served)).toEqual([{ value: "+oak" }, { value: "-oak" }]);
+});
+
+test("a `saved` field records as the user leaves it", async ({ page, serve }) => {
+  const served = await own(page, serve, "saved");
+  await type(field(page, "oak"), "Too tall");
+  await sending(page, "the reason", () => field(page, "elm").click());
+  await expect(field(page, "oak")).toHaveJSProperty("value", "Too tall");
+  await page.keyboard.type("Diseased");
+  await stored(page, "elm", "Diseased");
+  // The reload leaves the user in the field, still writing.
+  await reload(page);
+  await expect(field(page, "elm")).toBeFocused();
+  await sending(page, "the other reason", () => page.locator("h1").click());
+
+  // Cleared words are a change too, and Undo gives back what stood, not an edit to send.
+  await field(page, "oak").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await sending(page, "the cleared reason", () => page.locator("h1").click());
+  await expect(field(page, "oak")).toHaveJSProperty("value", "");
+  await undo(page);
+  await reload(page);
+  await expect(field(page, "oak")).toHaveJSProperty("value", "Too tall");
+  expect(await acts(served)).toEqual([
+    { row: "oak", text: "Too tall" },
+    { row: "elm", text: "Diseased" },
+    { row: "oak", text: "" },
+  ]);
+});
+
+test("a second tab sends no half-typed words", async ({ page, serve }) => {
+  const served = await own(page, serve, "saved");
+  await type(field(page, "oak"), "Too");
+  await stored(page, "oak", "Too");
+  const second = await page.context().newPage();
+  await openPage(second, served.baseUrl);
+  await expect(field(second, "oak")).toHaveJSProperty("value", "Too");
+  await page.keyboard.type(" tall");
+  await expect(field(second, "oak")).toHaveJSProperty("value", "Too tall");
+  expect(await acts(served)).toEqual([]);
+  await sending(page, "the reason", () => page.locator("h1").click());
+  await stored(second, "oak", null);
+  const reason = { row: "oak", text: "Too tall" };
+  expect(await acts(served)).toEqual([reason]);
+
+  // Words a closed tab left are recorded by the next to draw their field.
+  await type(field(second, "elm"), "Diseased");
+  await stored(page, "elm", "Diseased");
+  await second.close();
+  await reload(page);
+  await expect
+    .poll(() => acts(served))
+    .toEqual([reason, { row: "elm", text: "Diseased" }]);
 });

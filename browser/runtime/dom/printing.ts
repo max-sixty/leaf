@@ -48,7 +48,7 @@ export const printingLayer = Layer.effectDiscard(
         .filter((el) => unmarked.has(el) || el.matches(MARKED))
         .map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop }));
       markOpen(new Map(opened.map(({ el }) => [el, MEASURES ? "held" : ""])));
-      markGrow(new Map(growing(opened.map(({ el }) => el)).map((el) => [el, ""])));
+      markGrow(growing(opened.map(({ el }) => el)));
       markGround(grounds());
       ink = pageInk();
     };

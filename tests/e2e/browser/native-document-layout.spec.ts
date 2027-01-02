@@ -729,7 +729,7 @@ test(
       <div id="board" style="overflow-x:auto"><div style="display:flex">${'<p class="column" style="min-width:260px;overflow-y:auto">Column</p>'.repeat(5)}</div></div>
       <div style="display:grid;grid-template-columns:1fr 100px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:2000px;text-align:end"><span>The far end</span></p></div><p id="beside">Beside</p></div>
       <div id="floated" style="overflow-x:auto;float:left;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>
-      <div id="panel" style="display:flex;flex-direction:column;height:60px"><div id="held" style="flex:1;min-height:0;overflow-y:auto"><p>One</p><p>Two</p><p>Three</p></div><p id="after">After</p></div>
+      <div id="panel" style="display:flex;flex-direction:column;height:60px;min-height:50px"><div id="held" style="flex:1;min-height:0;overflow-y:auto"><p>One</p><p>Two</p><p>Three</p></div><p id="after">After</p></div>
       <div style="display:flex;height:200px"><div style="overflow-y:auto;flex:1"><p>A note</p></div><i id="bar" style="width:40px;height:90%"></i></div>
       <div style="position:relative;min-height:200px" id="framed"><div style="position:absolute;inset:10px;overflow:auto"><p>Placed</p></div></div>
       <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>

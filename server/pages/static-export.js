@@ -255,8 +255,8 @@
     ))
       node.remove();
     const scrollers = unmarkedScrollers();
-    for (const box of growing(scrollers))
-      box.setAttribute("data-lf-grows-on-paper", "");
+    for (const [box, least] of growing(scrollers))
+      box.setAttribute("data-lf-grows-on-paper", least);
     for (const box of scrollers) box.setAttribute("data-lf-opens-on-paper", "");
     for (const [el, ink] of grounds()) el.setAttribute("data-lf-ground-on-paper", ink);
     // The grounds were read in the light scheme, which a page that asks for its reader's

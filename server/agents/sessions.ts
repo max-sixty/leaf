@@ -385,7 +385,7 @@ export interface SessionsService {
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeQueuedLines: (
     sessionId: string,
-    lines?: ReadonlyArray<string>,
+    lines: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<string>, LockedRecordError>;
   readonly listChanges: Effect.Effect<
     ReadonlyArray<SessionChanges>,
@@ -1074,18 +1074,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const takeQueuedLines = Effect.fn("Sessions.takeQueuedLines")(function* (
         sessionId: string,
-        lines?: ReadonlyArray<string>,
+        lines: ReadonlyArray<string>,
       ): Effect.fn.Return<ReadonlyArray<string>, LockedRecordError> {
-        if (lines !== undefined && lines.length === 0) return [];
+        if (lines.length === 0) return [];
         return yield* updateState<ReadonlyArray<string>>(sessionId, (cur) => {
           const existing = [...(cur.queuedLines ?? [])];
-          if (existing.length === 0) return Effect.succeed([undefined, []] as const);
-          if (lines === undefined) {
-            return Effect.succeed([
-              { ...cur, queuedLines: undefined },
-              existing,
-            ] as const);
-          }
           const taken: Array<string> = [];
           for (const line of lines) {
             const idx = existing.indexOf(line);

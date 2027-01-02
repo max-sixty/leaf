@@ -16,6 +16,7 @@ import {
   startServer,
 } from "../../tests/e2e/harness/serve.ts";
 import { createIsolatedSession } from "../../tests/e2e/harness/session.ts";
+import { controls } from "./controls.ts";
 import { type Act, ACTS, type Beside } from "./acts.ts";
 import { type Device, type Hand, openHand, type Step } from "./hand.ts";
 
@@ -35,13 +36,15 @@ export interface Result {
   notes: string[];
   steps: Step[];
 }
-const results: Record<string, Result> = fs.existsSync(file)
-  ? JSON.parse(fs.readFileSync(file, "utf8"))
-  : {};
+// Read afresh at each write, so that two runs of different acts can share it.
+const kept = (): Record<string, Result> =>
+  fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
 
 const session = createIsolatedSession();
 const host = startLeafHost(session.env);
 const templates = createPageTemplateCache(host, session);
+// A wait an act gave up on can still refuse after its page has gone.
+process.on("unhandledRejection", () => {});
 const browser = await pw[engine].launch();
 const draw = promisify(execFile);
 
@@ -78,9 +81,11 @@ async function one(act: Act, device: Device) {
     const cannot = await act[device](hand);
     if (typeof cannot === "string") result.cannot = cannot;
     await hand.end();
+    fs.writeFileSync(path.join(dir, `${device}-controls.txt`), await controls(hand.page));
   } catch (error) {
     result.failed = String((error as Error).message).slice(0, 700);
     await hand?.end("failed here").catch(() => {});
+    if (hand) fs.writeFileSync(path.join(dir, `${device}-controls.txt`), await controls(hand.page));
   }
   if (hand) {
     result.steps = hand.steps;
@@ -90,8 +95,7 @@ async function one(act: Act, device: Device) {
   for (const server of servers) await server.stop();
   await serve.stopAll();
   own.cleanup();
-  results[key] = result;
-  fs.writeFileSync(file, JSON.stringify(results, null, 1));
+  fs.writeFileSync(file, JSON.stringify({ ...kept(), [key]: result }, null, 1));
   await draw("python3", [
     "campaign/phone-acts/sheet.py",
     file,

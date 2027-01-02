@@ -153,7 +153,9 @@ export class Hand {
               y: y - box.top - at.clientTop,
             };
           }
-          return { top: across(at, parts) ? ("leaf" as const) : ("page" as const) };
+          // A draft being edited is the page's own words.
+          const leaf = across(at, parts) && !across(at, ".lf-draft-edit");
+          return { top: leaf ? ("leaf" as const) : ("page" as const) };
         });
       },
       { points, parts: LEAF_PARTS },
@@ -454,6 +456,41 @@ export class Hand {
     }, need.by);
     await this.settle(350);
   }
+  /** Read `target` from its left edge to its right: nothing where it fits. */
+  async across(what: string, target: Locator) {
+    const box = await target.first().evaluate((node) => {
+      const all = [node, ...node.querySelectorAll("*")];
+      for (const one of node.querySelectorAll("*"))
+        if (one.shadowRoot) all.push(...one.shadowRoot.querySelectorAll("*"));
+      let most = { over: 0, width: 1 };
+      for (const at of all) {
+        if (!/(auto|scroll)/.test(getComputedStyle(at).overflowX)) continue;
+        const over = at.scrollWidth - at.clientWidth;
+        if (over > most.over) {
+          most = { over, width: at.clientWidth };
+          document.querySelectorAll("[data-phone-acts-across]").forEach((n) => n.removeAttribute("data-phone-acts-across"));
+          at.setAttribute("data-phone-acts-across", "");
+          (window as unknown as { __across: Element }).__across = at;
+        }
+      }
+      return most;
+    });
+    if (box.over < 2) return;
+    const turns = Math.ceil(box.over / (box.width * REACH));
+    await this.#step("scroll", `sideways over ${what}`, {}, { px: box.over, turns });
+    await target.first().evaluate(() =>
+      (window as unknown as { __across: Element }).__across.scrollBy({ left: 1e5, behavior: "instant" }),
+    );
+    await this.settle(350);
+  }
+  /** Read down `target` to its foot, from its top at the window's top. */
+  async down(what: string, target: Locator) {
+    const box = (await target.first().boundingBox())!;
+    const { shown } = this.#window();
+    const foot = this.phone ? 62 : 58;
+    const over = box.y + box.height - (shown - foot);
+    if (over > 2) await this.scroll(`down ${what}`, over);
+  }
   /** Scroll the page by a distance, as someone reading on does. */
   async scroll(what: string, px: number, over?: readonly [number, number]) {
     const { width, shown } = this.#window();
@@ -462,6 +499,7 @@ export class Hand {
     const [x, y] = over ?? [width / 2, shown / 2];
     if (this.phone && this.engine === "chromium") {
       const cdp = await this.cdp();
+      const was = await this.page.evaluate(() => scrollY);
       let left = px;
       while (Math.abs(left) > 1) {
         const by = Math.sign(left) * Math.min(Math.abs(left), shown * 0.5);
@@ -473,6 +511,11 @@ export class Hand {
           gestureSourceType: "touch",
         });
         left -= by;
+      }
+      const moved = (await this.page.evaluate(() => scrollY)) - was;
+      if (Math.abs(moved) < Math.abs(px) / 2) {
+        this.note(`a ${px}px swipe to “${what}” moved ${moved}px`);
+        await this.page.evaluate((by) => scrollBy({ top: by, behavior: "instant" }), px - moved);
       }
     } else if (this.phone) {
       await this.page.evaluate((px) => scrollBy({ top: px, behavior: "instant" }), px);
@@ -653,6 +696,10 @@ export class Hand {
     }
   }
 
+  /** A press on something the phone itself draws, which a browser under test lacks. */
+  async own(what: string, at: readonly [number, number]) {
+    await this.#step("press", what, {}, { at: [at[0], at[1]], seen: true });
+  }
   async key(key: string, words: Words = {}, send = true) {
     await this.#step("key", key, words);
     if (send) {

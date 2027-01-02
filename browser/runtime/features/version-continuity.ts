@@ -134,6 +134,7 @@ import { focusPlace } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
+import { questionIn } from "../records/current-target.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
 import {
@@ -398,9 +399,14 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
+  // The question whose own fold holds `words`, settled once the user answered it. What came
+  // of the answer stands right under that fold, and opening it would push that out of sight.
+  const answeredFold = (words: Element | null | undefined) =>
+    questionIn(get, words)?.answered ? words?.closest("[settled]") : null;
+
   // A revision can fold the passage the user points at, as a review's next round folds the
-  // one before it, or the line at the window's top. One of them opens where they are, and
-  // what they weren't reading stays folded.
+  // one before it, or the line at the window's top. One of them opens where they are, unless
+  // it is an answer of theirs that settled, and what they weren't reading stays folded.
   async function restoreThroughRevision(
     { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
     currentIntent: UserIntent,
@@ -410,6 +416,15 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       return folded ? [{ page, folded }] : [];
     });
     if (!read) return restoreView(view, currentIntent);
+    const answered = answeredFold(read.folded.words);
+    if (answered) {
+      // The fold's line takes the window's top where the answer's words stood there.
+      const { y, scroller, width, revision } = read.page;
+      const at = { y, scroller, width, revision };
+      const line = { ...at, element: answered.id, elementTop: 0 };
+      const page = view.page && foldedPassage(view.page) ? line : view.page;
+      return restoreView({ ...view, page }, currentIntent);
+    }
     const { page, folded } = read;
     const reading = { ...view, page };
     const shown = folded.words && reveal(folded.words, currentIntent);

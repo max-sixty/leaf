@@ -1918,6 +1918,60 @@ test(
   },
 );
 
+for (const tag of ["lf-options", "lf-playground"] as const) {
+  test(
+    `a version that settles the answer the user waits at folds it, with what came of it in view (${tag})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const names = ["Groups", "Sections", "Rows"];
+      const tall = (name: string) =>
+        `<strong>${name}</strong>` +
+        Array.from(
+          { length: 9 },
+          (_, n) => `<p>${name}, setting ${n + 1} of 9.</p>`,
+        ).join("");
+      const widget = (settled: string) =>
+        tag === "lf-options"
+          ? `<lf-options id="ask"${settled}>${names.map((name) => `<lf-option id="o-${name.toLowerCase()}" label="${name}">${tall(name)}</lf-option>`).join("")}</lf-options>`
+          : `<lf-playground id="ask"${settled}><form>${names.map((name) => `<label style="display: block"><input type="radio" name="design" value="${name}">${tall(name)}</label>`).join("")}<button id="build">Build this design</button></form></lf-playground>`;
+      const version = (settled = "", result = "") =>
+        leafPage(
+          "Designs",
+          `<h1>Designs</h1><lf-group id="ask-q"><h2>Which design?</h2>${widget(settled)}${result}</lf-group><div style="height: 2500px"></div>`,
+        );
+      const served = await serve(version());
+      await openPage(page, served.baseUrl);
+      if (tag === "lf-playground") await page.getByLabel("Rows").check();
+      // The first design's words stand at the window's top, and the pointer on the press.
+      await page
+        .locator("#ask p")
+        .first()
+        .evaluate((words) => {
+          scrollTo({ top: scrollY + words.getBoundingClientRect().top - 4 });
+        });
+      await scrollSettled(page);
+      const press = page.locator(
+        tag === "lf-options" ? "#o-sections strong" : "#build",
+      );
+      await sending(page, "the answer", () => press.click());
+
+      await served.publish(
+        2,
+        version(" settled", '<p id="result">Built, with its tests.</p>'),
+        "Built it",
+      );
+      await waitForRevision(page, 2);
+      await rendered(page);
+      await expect(page.locator("#ask > .lf-settled")).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await expect(page.locator("#ask > .lf-settled")).toBeInViewport();
+      await expect(page.locator("#result")).toBeInViewport();
+    },
+  );
+}
+
 test.describe("watched shifts", () => {
   test.use({ watchShifts: true });
 

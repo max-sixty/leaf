@@ -1570,6 +1570,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & > button {
       margin-inline-start: auto;
+      border-color: var(--lf-rule);
+      color: var(--lf-ink);
     }
   }
   /* Unseen (panel/page-views/unseen.ts). */

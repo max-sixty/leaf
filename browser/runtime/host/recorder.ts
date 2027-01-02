@@ -69,7 +69,8 @@ const spelled = (event: KeyboardEvent) => {
 
 export const recorderLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    const { pageRoot, interactionLog, delivery } = yield* DocumentConfig;
+    const { pageRoot, interactionLog, delivery, runtimeResource } =
+      yield* DocumentConfig;
     if (
       pageRoot === null ||
       !interactionLog ||
@@ -78,6 +79,8 @@ export const recorderLayer = Layer.effectDiscard(
     )
       return;
     const registry = yield* AtomRegistry.AtomRegistry;
+    // The address is computed, so no export embeds the bundle.
+    const address = runtimeResource("/vendor/rrweb-record.esm.js");
     yield* Effect.forkScoped(
       Effect.gen(function* () {
         // Once the page has shown and drawn what it draws late, so the first picture takes
@@ -85,7 +88,9 @@ export const recorderLayer = Layer.effectDiscard(
         yield* Effect.promise(() => afterPresentation(noop));
         yield* Effect.promise(whenArrived);
         const { END, EventType, IncrementalSource, record, ...rrweb } =
-          yield* Effect.promise(() => import("/vendor/rrweb-record.esm.js"));
+          yield* Effect.promise(
+            (): Promise<typeof import("/vendor/rrweb-record.esm.js")> => import(address),
+          );
 
         // Each picture with what came after it, oldest first.
         let kept: eventWithTime[][] = [];
@@ -193,7 +198,7 @@ export const recorderLayer = Layer.effectDiscard(
         for (const unhear of [
           watchLayerChanges(() => tellPopovers()),
           registry.subscribe(runtimeAtoms.revision, (revision) =>
-            mark("leaf", `Drew revision ${revision}`),
+            mark("leaf", `Revision ${revision}`),
           ),
           registry.subscribe(errorsAtom, ([error]) => {
             if (error && error.id !== newest) mark("leaf", error.message);

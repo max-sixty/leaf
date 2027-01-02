@@ -1,22 +1,27 @@
 :host {
+  /* A file has none of Leaf's tokens. */
+  --ink: var(--lf-ink, CanvasText);
+  --muted: var(--lf-muted, color-mix(in srgb, CanvasText 65%, Canvas));
+  --rule: var(--lf-rule, color-mix(in srgb, CanvasText 20%, Canvas));
+  --faint: var(--lf-faint, color-mix(in srgb, CanvasText 45%, Canvas));
+  --user: var(--lf-ok, light-dark(#3f7d4e, #7fb98c));
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
   gap: 8px;
   height: 100%;
   min-height: 0;
-  color: var(--lf-ink, CanvasText);
+  color: var(--ink);
   font: var(--lf-font-compact, 13px/1.4 system-ui, sans-serif);
 }
 .stage {
   position: relative;
   min-height: 0;
   overflow: clip;
-  border: 1px solid var(--lf-rule, GrayText);
-  border-radius: var(--lf-r, 4px);
-  background: var(--lf-shade, transparent);
 }
 iframe {
   border: 0;
+  outline: 1px solid var(--rule);
+  outline-offset: -1px;
   background: Canvas;
 }
 .replayer-wrapper {
@@ -36,7 +41,7 @@ iframe {
     display: block;
     width: 28px;
     height: 28px;
-    background: var(--lf-ok, green);
+    background: var(--user);
     clip-path: polygon(0 0, 0 78%, 22% 60%, 38% 96%, 54% 88%, 38% 54%, 68% 54%);
   }
   &.active::after {
@@ -103,12 +108,12 @@ button {
 }
 .clock,
 .name {
-  color: var(--lf-muted, GrayText);
+  color: var(--muted);
 }
 .strip {
   --names: 4.5em;
   position: relative;
-  border-block: 1px solid var(--lf-rule, GrayText);
+  border-block: 1px solid var(--rule);
 }
 .row {
   display: grid;
@@ -117,6 +122,7 @@ button {
   height: 1.9em;
 }
 .lane {
+  container-type: inline-size;
   position: relative;
   height: 100%;
   overflow: clip;
@@ -132,16 +138,41 @@ button {
   translate: 0 -50%;
   text-overflow: ellipsis;
   white-space: pre;
-  &:empty {
-    height: 4px;
+  /* How long it took, under its words or alone. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 0 0;
+    width: calc(var(--for) * 100cqi);
+    height: 3px;
     border-radius: 2px;
-    background: var(--lf-faint, GrayText);
+    background: var(--faint);
+  }
+  &:empty {
+    min-width: max(6px, var(--for) * 100%);
+    height: 3px;
+    &::after {
+      width: 100%;
+    }
+  }
+  /* Near the end, the words stand before their moment. */
+  &.last {
+    left: auto;
+    right: calc((1 - var(--at)) * 100%);
+    max-width: none;
+  }
+  &.last,
+  &[aria-label] {
+    &::after {
+      content: none;
+    }
   }
   &[aria-label] {
+    z-index: 1;
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: var(--lf-ok, green);
+    background: var(--user);
     translate: -50% -50%;
   }
 }
@@ -162,7 +193,7 @@ input {
     appearance: none;
     width: 2px;
     height: 100%;
-    background: var(--lf-ink, CanvasText);
+    background: var(--ink);
   }
   &::-moz-range-track {
     height: 100%;
@@ -173,6 +204,6 @@ input {
     height: 100%;
     border: 0;
     border-radius: 0;
-    background: var(--lf-ink, CanvasText);
+    background: var(--ink);
   }
 }

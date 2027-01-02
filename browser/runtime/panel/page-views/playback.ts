@@ -24,8 +24,10 @@ import { objectRef } from "../../lib/effect-helpers.js";
 import { runtimeResource } from "../../state/context.js";
 import { recordingAtom, ViewEvents } from "./dialog.js";
 
-const PLAYER = "/vendor/rrweb-replay.esm.js";
-const player = () => import("/vendor/rrweb-replay.esm.js");
+// The address is computed, so no export embeds the bundle.
+const PLAYER = runtimeResource("/vendor/rrweb-replay.esm.js");
+const player = (): Promise<typeof import("/vendor/rrweb-replay.esm.js")> =>
+  import(PLAYER);
 
 const dataUrl = (type: string, bytes: Uint8Array) =>
   `data:${type};base64,${bytes.toBase64()}`;
@@ -111,19 +113,22 @@ const POLICY =
   "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; " +
   "img-src data:; font-src data:; media-src data:";
 const fileOf = async (events: readonly eventWithTime[]) => {
-  const module = await (await fetched(runtimeResource(PLAYER))).bytes();
+  const module = await (await fetched(PLAYER)).bytes();
+  const title = document.createElement("title");
+  title.textContent = `${document.title}, ${new Date().toLocaleString()}`;
   // Inside a script element only a `<` can end it.
   const recording = JSON.stringify(events).replaceAll("<", "\\u003c");
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
-<title>Leaf playback</title>
+${title.outerHTML}
 <style>
 :root { color-scheme: light dark; }
+small { color: GrayText; }
 body { box-sizing: border-box; height: 100vh; margin: 0; padding: 16px; }
 </style>
-<main></main>
+<main><small>${title.innerHTML}</small></main>
 <script type="application/json" id="recording">${recording}</script>
 <script type="module">
 import { openPlayer } from "${dataUrl("text/javascript", module)}";
@@ -179,7 +184,7 @@ const Download = Command.make(
 );
 
 const HOLDS =
-  "The file holds the whole page, parts you never scrolled to included, and what you typed, apart from passwords.";
+  "The file holds the whole page, even the parts you didn’t see, and what you typed, except passwords.";
 
 export const PagePlayback = Html.component({
   name: "PagePlayback",

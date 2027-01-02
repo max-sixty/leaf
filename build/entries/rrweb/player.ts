@@ -97,6 +97,8 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
     view.style.setProperty("--at", String(at / length));
     view.style.setProperty("--for", String((until - at) / length));
     view.style.setProperty("--room", String((next - at) / length));
+    if (view.textContent && next === length && at > length * 0.8)
+      view.classList.add("last");
     return view;
   };
   const rows = Object.entries(ROWS).map(([row, name]) => {

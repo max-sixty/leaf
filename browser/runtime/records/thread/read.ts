@@ -70,10 +70,16 @@ export class OpenFirstUnread extends Command.Service<OpenFirstUnread>()(
   "leaf/OpenFirstUnread",
   { args: { thread: Schema.NullOr(Schema.String) } },
 ) {}
+/** The command's press at the end of the panel's page field (panel/field.ts). */
+export const NEXT_UNREAD = Object.freeze({
+  action: "next-unread",
+  command: "thread.unread.first",
+  tone: "thread" as const,
+});
 export const FirstUnreadKeys = pageCommand(
   "FirstUnreadKeys",
   (get) => ({
-    command: "thread.unread.first",
+    command: NEXT_UNREAD.command,
     title: "first unread",
     keys: [],
     through: { command: GO_TO_OPEN, binding: "u" },

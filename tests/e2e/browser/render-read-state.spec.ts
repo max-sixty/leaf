@@ -507,6 +507,50 @@ test("first unread opens the exact message and exposure acknowledges it", async 
   await expectNews(page, false);
 });
 
+test("with no question waiting, the bar offers a finger each unread reply in turn", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Replies",
+      "<h1>Replies</h1><p id='one'>One.</p><p id='two'>Two.</p><p id='three'>Three.</p>",
+    ),
+  );
+  const replies: string[] = [];
+  // The oldest is in a thread since resolved, which is no news.
+  for (const element of ["three", "two", "one"]) {
+    const parent = await appendComment(served, `About ${element}?`, {
+      anchor: { element },
+    });
+    const reply = await appendComment(served, `On ${element}.`, {
+      kind: "reply",
+      author: "agent",
+      parent,
+    });
+    if (element === "three")
+      await served.appendEvent({ kind: "resolve", author: "agent", thread: parent });
+    else replies.push(reply);
+  }
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await openPage(await context.newPage(), served.url);
+  const press = page.locator(".lf-fp-field .lf-compose-press");
+  for (const reply of replies) {
+    await expect(press).toHaveText("Next unread");
+    await sending(page, "reading the reply", () => press.tap());
+    await expect(
+      page.locator(`${PANEL_THREAD} .lf-msg[data-lf-message="${reply}"]`),
+    ).toBeVisible();
+    await page.locator(".lf-fp-close").tap();
+    await panelSettled(page, false);
+  }
+  await expect(press).toHaveCount(0);
+});
+
 test("progress is never unread and reading its answer reads only it", async ({
   page,
   serve,

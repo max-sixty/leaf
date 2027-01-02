@@ -43,11 +43,14 @@
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
- *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
+ *   another, since on a walk's only stop its press leaves them where they are), or Next
+ *   unread while an open thread holds a reply they haven't read, as the icon's dot says
+ *   (field.ts, `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
  *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) while `c`
- *   shows; else Comment… and its key. The user chose Questions alone at rest over
- *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
+ *   shows; else Comment… and its key. Rejected, by the user: Next thread at rest while
+ *   any thread stands open, which an active `t` walk and a Resolve's notice still offer.
+ *   Next unread goes as they read, and is the one press that takes a finger to a reply
+ *   without opening Threads. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
  *   thread), else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.

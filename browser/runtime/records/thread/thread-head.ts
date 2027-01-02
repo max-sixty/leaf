@@ -6,8 +6,8 @@ import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { buttonView } from "../../lib/controls.js";
-import { symbolSvg } from "../../lib/symbols.js";
 import { PRESS } from "../../lib/keys.js";
+import { actionName, actionSvg } from "../../shared/symbols.js";
 import {
   heldNoticeView,
   HeldNoticeSchema,
@@ -104,7 +104,10 @@ export const nextUnreadView = <M>(
           .attr("disabled", left ? undefined : "")
           .attr("data-lf-unoffered", left ? undefined : "")
           .on("click", pressed)
-          .children(symbolSvg(h, "down", "lf-action-symbol"), "Next unread"),
+          .children(
+            actionSvg(h, "next-unread", "lf-action-symbol"),
+            actionName("next-unread"),
+          ),
       );
 
 // Previous, the thread's place (`1/2`) and Next when two or more threads share one

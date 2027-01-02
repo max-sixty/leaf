@@ -134,8 +134,9 @@
  * Under a finger the box sets `--lf-field-actions` to the width its actions take at the
  * trailing end of the words' last row. The field says whether that row or its caret
  * reaches them, or the words scroll under them (`:state(actions-reached)`), and the box
- * then stands them on a row of their own. The reading is of the words' own last row, so
- * the row below changes nothing read.
+ * then stands them on a row of their own, a line tall. The field reads the words' own
+ * last row, and whether they would scroll without that row, so the row changes nothing
+ * read.
  *
  * Under a mouse, where Return sends when the action is hidden, the box sets
  * `--lf-field-corner` to the square at the field's trailing foot its action stands in.
@@ -540,17 +541,17 @@ class LeafText extends HTMLElement {
         : [];
     const foot = this.#footTaken(module, view);
     const actions = Number.parseFloat(style.getPropertyValue("--lf-field-actions"));
+    const line = Number.parseFloat(style.lineHeight);
+    // Whether the words would scroll with no row kept for the actions, past the pixel the
+    // browser rounds each height by.
+    const row = this.#states.has("actions-reached") ? line : 0;
+    const scrolls = this.scrollHeight - this.clientHeight > row + 1;
     // What stands in `foot` keeps clear of the actions itself.
     const reached =
       actions > 0 &&
-      (this.scrollHeight > this.clientHeight ||
+      (scrolls ||
         (!this.#foot.assignedElements().length &&
-          this.#lastRowReaches(
-            module,
-            view,
-            Number.parseFloat(style.lineHeight) * scaleY,
-            span(actions),
-          )));
+          this.#lastRowReaches(module, view, line * scaleY, span(actions))));
     return { corner, keyCorner, foot, actions: reached };
   }
 

@@ -441,6 +441,25 @@ test(
     expect(widest).toBeGreaterThan(reached.middle[0]);
     expectNear(wrapped.middle[1], wrapped.rowMiddle, 1, wrapped);
 
+    // In a box at its full height too, the row goes once the words no longer need it.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await page.keyboard.insertText("A");
+    while (!(await read()).own) {
+      await page.keyboard.insertText("\nA");
+      await rendered(page);
+    }
+    for (let taken = 0; taken < 2; taken++) await page.keyboard.press("Backspace");
+    await rendered(page);
+    const full = await read();
+    expect(full.own, JSON.stringify(full)).toBe(false);
+    const filled = await typeToTheCorner(page, field);
+    expect((await read()).own).toBe(true);
+    for (let typed = full.value.length; typed < filled.value.length; typed++)
+      await page.keyboard.press("Backspace");
+    await rendered(page);
+    expect(await read()).toEqual(full);
+
     // A draft longer than its box scrolls over Send's row, never under Send.
     await page.keyboard.insertText("\nOne more line.".repeat(80));
     for (const part of [0, 0.5, 1]) {

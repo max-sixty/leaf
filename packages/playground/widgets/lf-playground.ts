@@ -1756,9 +1756,6 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
   ),
 });
 
-/** What an undo calls the playground. */
-const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
-
 /** The log's settings as they stand now, with what this tab changed from the ones it had
  *  read (`logged`) over them. */
 const rebased = (logged: Settings, mine: Settings, now: Settings): Settings => ({
@@ -1766,14 +1763,13 @@ const rebased = (logged: Settings, mine: Settings, now: Settings): Settings => (
   ...only(mine, (name, setting) => !same(setting, logged[name])),
 });
 
-const record = (props: Props, settings: Settings) => {
+const record = (settings: Settings) => {
   const scripted = scriptedIn(settings);
   return [
     Command.interrupt(Pause),
     RecordAction.withAdmission({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
-      summary: `Changed ${named(props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
   ];
 };
@@ -1971,7 +1967,7 @@ export const Playground = Html.component({
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
       return $.evolve({ unsent: false, sent: [...model.sent, model.mine] }).run(
-        ...record(props, model.mine),
+        ...record(model.mine),
       );
     },
     // The log moved: another tab, an undo, or the page can record at last.
@@ -2099,7 +2095,7 @@ export const Playground = Html.component({
       return $.evolve({
         ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
       }).run(
-        ...(model.unsent ? record(props, model.mine) : []),
+        ...(model.unsent ? record(model.mine) : []),
         RecordAction.make({
           verb: "choose",
           detail: {

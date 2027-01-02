@@ -42,7 +42,13 @@ import {
   saysWith,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { excerptInline, inlineText, joinInline, type Inline } from "../lib/inline.js";
+import {
+  excerptInline,
+  inlineText,
+  joinInline,
+  quotedInline,
+  type Inline,
+} from "../lib/inline.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { openingTitle } from "../lib/element-title.js";
@@ -72,6 +78,12 @@ const suggestionWord = (children: SourceElement["children"]) => {
     : holds("lf-new")
       ? "insertion"
       : "deletion";
+};
+
+/** What a sentence calls an element: its label in quotes, else the word for its kind. */
+export const quotedName = (get: AtomRead, node: Nameable): Inline => {
+  const label = addressableLabelWith(get, node);
+  return label ? quotedInline(label) : `the ${kindWord(node)}`;
 };
 
 /** What deciding a suggestion is about, from its Source: the proposal where there is one,

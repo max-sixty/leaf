@@ -29,7 +29,8 @@ name, and a press there records it without running your code. An element whose a
 be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
-lunch"`, by which Undo names it. For an answer, give its words, as the picked
+lunch"`, by which Undo names it. Leave it out of an act that only records a form's
+fields, which goes by the fields it changed. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
 To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of

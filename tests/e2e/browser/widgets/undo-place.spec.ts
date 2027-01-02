@@ -1,7 +1,7 @@
 /** Where Undo puts the user for a widget that keeps an answer for each of many rows, and
  *  whom it tells once the agent has written an answer into the data the rows draw or the
  *  widget's markup. */
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import { marginControl, saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
@@ -179,6 +179,67 @@ test(
     await expect(page.locator('[data-lf-state="reject"]')).toHaveCount(0);
     await undo(page);
     await expect(accepted).toHaveCount(0);
+  },
+);
+
+test(
+  "undoing a setting of a long form names the setting and goes to it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Changes",
+        '<h1 id="t">Changes</h1><lf-playground id="changes" label="Which changes go in?"><form>' +
+          Array.from(
+            { length: 40 },
+            (_, at) =>
+              `<p><label><input type="checkbox" name="c${at}"> Cut line ${at} <small>It repeats another</small></label></p>`,
+          ).join("") +
+          `<fieldset id="tone"><legend>Tone</legend><label><input type="radio" name="tone" value="plain" checked> Plain</label><label><input type="radio" name="tone" value="warm"> Warm</label></fieldset>
+<label id="length" for="words">Words, <output for="words">200</output> <input type="range" name="words" id="words" min="100" max="300" value="200"></label>
+<label for="note">Note</label> <input id="note" name="note">
+<button id="all" commandfor="changes" command="--set" value="c0=true&amp;c1=true&amp;tone=warm">All</button>
+<button>Use these</button></form></lf-playground>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const says = page.locator(".lf-live");
+    const box = page.getByRole("checkbox", { name: /Cut line 2\b/ });
+    const scroll = async (by: number, gone: Locator) => {
+      await page.mouse.wheel(0, by);
+      await expect(gone).not.toBeInViewport();
+      await scrollSettled(page);
+    };
+
+    await sending(page, "the tick", () => box.click());
+    await scroll(5000, box);
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Cut line 2”");
+    await expect(box).not.toBeChecked();
+    await expect(box).toBeInViewport();
+
+    await sending(page, "the tone", () => page.getByLabel("Warm").click());
+    await scroll(-5000, page.getByLabel("Warm"));
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Tone”");
+    await expect(page.getByLabel("Plain")).toBeInViewport();
+
+    await sending(page, "the length", () => page.locator("#words").press("ArrowRight"));
+    await page.getByLabel("Note").fill("Check the names");
+    await sending(page, "the note", () => page.getByLabel("Note").blur());
+    await scroll(-5000, page.locator("#words"));
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Note”");
+    await expect(page.getByLabel("Note")).toBeInViewport();
+    // The walk goes on from the field, whose own ⌘Z would undo its typing.
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Words, 2");
+    await expect(page.locator("#words")).toBeInViewport();
+
+    await sending(page, "the preset", () => page.locator("#all").click());
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Cut line 0” and 2 more");
+    await expect(page.getByLabel("Plain")).toBeChecked();
   },
 );
 

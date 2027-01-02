@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
-import { Atom, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -511,7 +511,13 @@ test("Accept all tracks pending suggestions, and answers each as one act", (t) =
     });
     yield* Layer.build(
       acceptAll.pipe(
-        Layer.provide(Layer.merge(undoLayer, noopDispatchLayer(recorded))),
+        Layer.provide(
+          Layer.mergeAll(
+            undoLayer,
+            noopDispatchLayer(recorded),
+            Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+          ),
+        ),
       ),
     );
 

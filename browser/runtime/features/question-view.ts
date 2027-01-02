@@ -269,19 +269,21 @@ export const acceptAll = Layer.effectDiscard(
   Effect.gen(function* () {
     const { recordWidgetAction } = yield* CommandDispatch;
     const { retainGesture } = yield* Undo;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const read: AtomRead = (atom) => registry.get(atom);
     const open = (get: AtomRead) => get(workAtom).user.filter(isSuggestion);
     function accept() {
       // A selection in a suggestion would be made again from the words that stay, and
       // open the comment box.
       getSelection()?.removeAllRanges();
       const act = { id: randomId(), says: "Accepted all suggested changes" };
-      for (const { source } of open(readAtom)) {
-        const children = sourceNodeById(readAtom, source.id)?.children ?? [];
+      for (const { source } of open(read)) {
+        const children = sourceNodeById(read, source.id)?.children ?? [];
         const attempt = newAttempt();
         const answer = recordWidgetAction(source, {
           verb: "decide",
           detail: { outcome: "accept" },
-          summary: `Accepted suggested ${suggestedChange(readAtom, children, source.id)}`,
+          summary: `Accepted suggested ${suggestedChange(read, children, source.id)}`,
           attempt,
         });
         if (answer) retainGesture(attempt, { act });

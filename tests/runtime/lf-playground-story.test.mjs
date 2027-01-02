@@ -248,7 +248,6 @@ test("what the user set is recorded once they pause, and the rest is left to the
     assert.deepEqual(record(s), {
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
-      summary: "Changed “Which card?”",
     });
     s.props((current) => ({
       ...current,
@@ -843,19 +842,7 @@ test("another device's change to a setting whose undo was refused stands", () =>
     SHED_STORY,
   ));
 
-test("label-less explorer says and preset flushing", () => {
-  // Label-less explorer says "Changed your choice".
-  story(
-    verbs(),
-    (s) => {
-      s.send(read({ title: "One" }));
-      pause(s);
-      assert.equal(record(s).summary, "Changed your choice");
-    },
-    undefined,
-    { attrs: { id: "card", settled: "" } },
-  );
-
+test("a preset ends the typing before it", () => {
   // The press of a preset first ends the typing before it, so Undo restores that;
   // pressing the standing preset again records nothing.
   story(verbs(), (s) => {

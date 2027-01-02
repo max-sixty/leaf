@@ -16,4 +16,4 @@ export declare const saysWith: (get: AtomRead, el: Node, options?: SaysOptions) 
  *  `children`, such as a gloss's phrase/card or an option's description), read as one
  *  text block, so phrasing keeps its adjacency. */
 export declare const sourceInline: (target: SourceNode | readonly SourceNode[]) => Inline;
-export declare const named: (get: AtomRead, el: Node | SourceElement) => Inline;
+export declare const named: (get: AtomRead, el: Node | SourceElement, less?: ((element: Element) => boolean) | null) => Inline;

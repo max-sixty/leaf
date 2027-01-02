@@ -226,7 +226,12 @@ export type OpenThread = (
 /** Show in message and Undo's landing on an element an agent sent in a message, or on
  *  the page (features/thread-routes.js, `showElement`). */
 export type ShowElement = (
-  target: { id: string; unit?: string | undefined; message?: string },
+  target: {
+    id: string;
+    unit?: string | undefined;
+    settings?: readonly string[];
+    message?: string;
+  },
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the

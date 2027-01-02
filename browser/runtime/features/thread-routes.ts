@@ -103,7 +103,7 @@ import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey, type FocusKey } from "../records/form-preservation.js";
-import { drawn as drawnNode } from "../dom/focus-targets.js";
+import { drawn as drawnNode, typesText } from "../dom/focus-targets.js";
 import { placeHolder, presented } from "../dom/geometry.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
@@ -121,6 +121,7 @@ import {
   threadDestination,
   threadRunsPast,
 } from "../records/thread/placement.js";
+import { settingOn } from "../records/recorded-settings.js";
 import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
@@ -1030,7 +1031,7 @@ export function createThreadRoutes(
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
   function showElement(
-    { id, unit, message }: Parameters<ShowElement>[0],
+    { id, unit, settings = [], message }: Parameters<ShowElement>[0],
     retained: UserIntent,
   ) {
     const { intent, run } = navigate(retained, message ? threadId(message) : null);
@@ -1047,11 +1048,15 @@ export function createThreadRoutes(
         return yield* arrive(
           () => {
             const drawn = elementById(id, within);
-            const where = drawn && memberElement(drawn, unit);
+            const [set] = drawn
+              ? settings.flatMap((name) => settingOn(readAtom, drawn, name)?.at ?? [])
+              : [];
+            const where = set ?? (drawn && memberElement(drawn, unit));
             return where?.isConnected
               ? {
                   where,
-                  focus: where,
+                  // In a box of the user's words, the next ⌘Z would undo its typing.
+                  focus: typesText(where) ? drawn : where,
                   scroll: message
                     ? [{ at: where, block: "nearest" }]
                     : [

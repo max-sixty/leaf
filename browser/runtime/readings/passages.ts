@@ -1410,14 +1410,18 @@ export const sourceInline = (target: SourceNode | readonly SourceNode[]): Inline
 // declared labels along with the words — a picked row's mark is the page speaking, so
 // it is in the reading a user points at and out of the row's name. They are read
 // through `get`: a Source element's follow the settlements, and a drawn element's what
-// `saysWith` follows.
-export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
+// `saysWith` follows. `less(element)` answering true leaves that element's words out.
+export const named = (
+  get: AtomRead,
+  el: Node | SourceElement,
+  less: ((element: Element) => boolean) | null = null,
+): Inline => {
   const drawn = "nodeType" in el;
   if (drawn) followWords(get, el);
   const node = drawn
     ? el
     : sourceElement(el, settlementsWith(get), inert.createDocumentFragment());
-  return inlineOfSegments(textNodesUnder(node, "named"), node);
+  return inlineOfSegments(textNodesUnder(node, "named", less), node);
 };
 
 // The page's reading is a function of its document and the user's settlements, so those

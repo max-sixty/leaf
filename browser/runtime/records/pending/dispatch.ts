@@ -14,6 +14,8 @@ import { readAtom } from "../../base/state-atom.js";
 import { standingActs, undoCandidates } from "../../state/widget-reading.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
+import { elementById } from "../../readings/passages.js";
+import { changedSettings, settingsSaid } from "../recorded-settings.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 import { CommandDispatch, Sending, Undo } from "../app-services.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -125,7 +127,24 @@ export const makeCommandDispatch = Effect.gen(function* () {
             ),
           )
         : [];
-    const entry = send(actionForWidget(descriptor, command, revision));
+    // An act on a form goes by the settings it changed, read as it is drawn.
+    const before = reading.state[command.verb];
+    const changed = command.summary
+      ? []
+      : changedSettings(
+          descriptor.tag,
+          command,
+          before && "detail" in before ? before.detail : undefined,
+        );
+    const drawn = changed.length ? elementById(descriptor.id) : null;
+    const summary = drawn ? settingsSaid(readAtom, drawn, changed) : command.summary;
+    const entry = send(
+      actionForWidget(
+        descriptor,
+        { ...command, ...(summary && { summary }) },
+        revision,
+      ),
+    );
     if (!entry) return null;
     const target = deriveEventId(entry.event.attempt);
     firstClick.recorded(descriptor.id, () =>
@@ -138,7 +157,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    const { summary, wrote } = command;
+    const { wrote } = command;
     if (wrote) retainGesture(entry.event.attempt, { wrote });
     // A widget's gesture is announced by the name the widget gave it, the name its undo
     // is announced by too. The live region alone says it: the pick is drawn where the

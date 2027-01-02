@@ -921,91 +921,99 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
 };
 
 for (const arrives of ["live", "live after a reload", "while away"] as const) {
-  test(`only words the agent lacks outlive their form (${arrives})`, async ({
-    page,
-    serve,
-  }) => {
-    const served = await openLive(serve, page, dinnerAsks("first"));
-    const labels = page.locator("main label");
-    const box = panelField(page);
-    const shown = () =>
-      labels.evaluateAll((all) =>
+  test(
+    `only words the agent lacks outlive their form (${arrives})`,
+    // WebKit calls Back from `about:blank` a "replace" (records/document-arrival.js).
+    arrives === "while away" ? { tag: "@webkit" } : {},
+    async ({ page, serve }) => {
+      const served = await openLive(serve, page, dinnerAsks("first"));
+      const labels = page.locator("main label");
+      const box = panelField(page);
+      const shown = () =>
+        labels.evaluateAll((all) =>
+          Object.fromEntries(
+            all.map((l) => [
+              (l as HTMLLabelElement).innerText.trim().replace(/\s+/g, " "),
+              ((l as HTMLLabelElement).control as HTMLInputElement).value,
+            ]),
+          ),
+        );
+      const fill = async (ask: string, words: string) => {
+        for (const f of await labels
+          .filter({ hasText: new RegExp(`^\\s*${ask} by`) })
+          .all()) {
+          await f.locator("input").fill(words);
+        }
+      };
+      const send = (ask: string) =>
+        sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
+      for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
+        await fill(ask, `Curry for ${ask}`);
+        if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
+        if (ask === "edited") await fill(ask, "Pasta instead");
+      }
+      await page.getByRole("heading", { name: "Dinners" }).click();
+      await roundTrip(page);
+      const typed = await shown();
+      const of = (...asks: string[]): Record<string, string> =>
         Object.fromEntries(
-          all.map((l) => [
-            (l as HTMLLabelElement).innerText.trim().replace(/\s+/g, " "),
-            ((l as HTMLLabelElement).control as HTMLInputElement).value,
-          ]),
+          Object.entries(typed).filter(([k]) => asks.includes(k.split(" by ")[0]!)),
+        );
+      const boxLines = async () =>
+        (await box.evaluate((el) => (el as HTMLInputElement).value))
+          .split("\n\n")
+          .sort();
+      const asLines = (words: Record<string, string>) =>
+        Object.entries(words)
+          .map(([l, each]) => `${l}: ${each}`)
+          .sort();
+
+      if (arrives === "live after a reload") {
+        await reloadReady(page);
+        expect(await shown()).toEqual(typed);
+        await expect(box).toHaveJSProperty("value", "");
+      }
+      await send("withdrawn");
+      await undo(page);
+      if (arrives === "while away") {
+        await page.goto("about:blank");
+        await served.publish(2, dinnerAsks("second"), "the next questions");
+        await page.goBack();
+        await waitUntilReady(page);
+      } else {
+        await publish(served, page, 2, dinnerAsks("second"), "the next questions");
+      }
+      await roundTrip(page);
+
+      const stay = of("enlarged", "invalidated", "bob");
+      const ann = of("ann");
+      expect(await shown()).toEqual(
+        Object.fromEntries(
+          Object.keys(typed)
+            .filter((k) => !(k in ann))
+            .map((k) => [k, stay[k] ?? ""]),
         ),
       );
-    const fill = async (ask: string, words: string) => {
-      for (const f of await labels
-        .filter({ hasText: new RegExp(`^\\s*${ask} by`) })
-        .all()) {
-        await f.locator("input").fill(words);
-      }
-    };
-    const send = (ask: string) =>
-      sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
-    for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
-      await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
-      if (ask === "edited") await fill(ask, "Pasta instead");
-    }
-    await page.getByRole("heading", { name: "Dinners" }).click();
-    await roundTrip(page);
-    const typed = await shown();
-    const of = (...asks: string[]): Record<string, string> =>
-      Object.fromEntries(
-        Object.entries(typed).filter(([k]) => asks.includes(k.split(" by ")[0]!)),
+      const sent = of("sent", "invalidated-sent");
+      const unsent = Object.fromEntries(
+        Object.entries(typed).filter(([k]) => !(k in sent)),
       );
-    const boxLines = async () =>
-      (await box.evaluate((el) => (el as HTMLInputElement).value)).split("\n\n").sort();
-    const asLines = (words: Record<string, string>) =>
-      Object.entries(words)
-        .map(([l, each]) => `${l}: ${each}`)
-        .sort();
-
-    if (arrives === "live after a reload") {
-      await reloadReady(page);
-      expect(await shown()).toEqual(typed);
-      await expect(box).toHaveJSProperty("value", "");
-    }
-    await send("withdrawn");
-    await undo(page);
-    if (arrives === "while away") {
-      await page.goto("about:blank");
-      await served.publish(2, dinnerAsks("second"), "the next questions");
-      await page.goBack();
-      await waitUntilReady(page);
-    } else {
-      await publish(served, page, 2, dinnerAsks("second"), "the next questions");
-    }
-    await roundTrip(page);
-
-    const stay = of("enlarged", "invalidated", "bob");
-    const ann = of("ann");
-    expect(await shown()).toEqual(
-      Object.fromEntries(
-        Object.keys(typed)
-          .filter((k) => !(k in ann))
-          .map((k) => [k, stay[k] ?? ""]),
-      ),
-    );
-    const sent = of("sent", "invalidated-sent");
-    const unsent = Object.fromEntries(
-      Object.entries(typed).filter(([k]) => !(k in sent)),
-    );
-    expect(await boxLines()).toEqual(
-      asLines(Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay)))),
-    );
-    await fill("invalidated-sent", "Curry for invalidated-sent");
-    await page.getByRole("heading", { name: "Dinners" }).click();
-    await roundTrip(page);
-    await publish(served, page, 3, dinnerAsks(null), "no questions");
-    await roundTrip(page);
-    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("invalidated-sent") }));
-    await consumeBrowserErrors(page, { code: "words-left-screen" });
-  });
+      expect(await boxLines()).toEqual(
+        asLines(
+          Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay))),
+        ),
+      );
+      await fill("invalidated-sent", "Curry for invalidated-sent");
+      await page.getByRole("heading", { name: "Dinners" }).click();
+      await roundTrip(page);
+      await publish(served, page, 3, dinnerAsks(null), "no questions");
+      await roundTrip(page);
+      expect(await boxLines()).toEqual(
+        asLines({ ...unsent, ...of("invalidated-sent") }),
+      );
+      await consumeBrowserErrors(page, { code: "words-left-screen" });
+    },
+  );
 }
 
 test("a choice changed as a rewrite of its sent form waits outlives it", async ({

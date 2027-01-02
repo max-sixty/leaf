@@ -1,9 +1,11 @@
-/** node judge.mjs [LAB...]: compare each truth with what the tabs said, and print every
+/** TAB=person node judge.mjs LAB...: the same of the tab whose pointer rests on the Summary.
+ *  node judge.mjs [LAB...]: compare each truth with what the tabs said, and print every
  *  claim that was wrong or late. Writes $LAB/judged.json. */
 import fs from "node:fs";
 const labs = process.argv.slice(2).length
   ? process.argv.slice(2)
   : [process.env.LAB ?? "/root/ft/lab"];
+const TAB = process.env.TAB ?? "desk";
 const read = (f) =>
   fs.existsSync(f)
     ? fs
@@ -122,7 +124,7 @@ for (const lab of labs) {
   const rail = read(`${lab}/rail.jsonl`),
     truths = read(`${lab}/truth.jsonl`),
     notes = read(`${lab}/notes.jsonl`);
-  const desk = rail.filter((r) => r.tab === "desk"),
+  const desk = rail.filter((r) => r.tab === TAB),
     loads = rail.filter((r) => r.tab === "reload");
   const at = (t) => {
     let lo = 0,
@@ -281,7 +283,7 @@ for (const lab of labs) {
     JSON.stringify([...new Set(rail.map((r) => r.title))].slice(0, 6)),
   );
   fs.writeFileSync(
-    `${lab}/judged.json`,
+    `${lab}/judged${TAB === "desk" ? "" : `-${TAB}`}.json`,
     JSON.stringify({ totals, all }, null, 1),
   );
 }

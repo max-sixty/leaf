@@ -400,6 +400,10 @@ export class Lab {
           },
           { say: "Fleet is mine." },
         ],
+        2: [
+          { bash: `leaf server start --lifetime persistent ${this.fleetDir}` },
+          { say: "Serving it again." },
+        ],
         wake: [{ say: "Seen." }],
       });
       await this.fleet.start();
@@ -500,6 +504,19 @@ export class Lab {
       try {
         process.kill(pid, "SIGKILL");
       } catch {}
+  }
+  /** Have Fleet's own session serve it again, and wait until it answers. */
+  async serveAgain() {
+    await this.fleet.play(2);
+    await until(
+      () =>
+        fetch(this.url).then(
+          (r) => r.ok,
+          () => false,
+        ),
+      "Fleet served again",
+      60e3,
+    );
   }
   /** Every process of this lab, its tmux first, known by the state home it runs with. */
   pids() {

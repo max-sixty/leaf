@@ -740,8 +740,8 @@ life("task-running", async (L) => {
     "turn over, task left marked running",
     {
       ...base,
-      mark: ["idle", "stalled", "running"],
-      band: ["Quiet", "Needs attention", "Running"],
+      mark: ["idle", "stalled"],
+      band: ["Quiet", "Needs attention"],
     },
     { at: await s.shows(/Moved\./, 90e3) },
   );
@@ -1125,7 +1125,7 @@ life("sleep-dialog", async (L) => {
 });
 life("sleep-working", async (L) => {
   const s = await withPage(L, {
-    parts: { 2: [work(60), work(66), say("Two over.")] },
+    parts: { 2: [work(20), work(60), work(50), say("Two over.")] },
   });
   await L.together("sleep", 3);
   await s.play(2);
@@ -1302,6 +1302,46 @@ for (const [name, parts, states] of [
     ],
   ],
   [
+    "box-error-2",
+    { 1: [work(3), errors.limit, errors.limit, errors.limit] },
+    [
+      [
+        "stopped at a usage limit, started from the box",
+        { ...STOPPED, band: ["New", "Needs attention"] },
+      ],
+    ],
+  ],
+  [
+    "box-error-3",
+    { 1: [work(3), errors.limit, errors.limit, errors.limit] },
+    [
+      [
+        "stopped at a usage limit, started from the box",
+        { ...STOPPED, band: ["New", "Needs attention"] },
+      ],
+    ],
+  ],
+  [
+    "box-error-4",
+    { 1: [work(3), errors.limit, errors.limit, errors.limit] },
+    [
+      [
+        "stopped at a usage limit, started from the box",
+        { ...STOPPED, band: ["New", "Needs attention"] },
+      ],
+    ],
+  ],
+  [
+    "box-over",
+    { 1: [work(3), say("One over.")] },
+    [
+      [
+        "its first turn over, nothing asked, started from the box",
+        { ...IDLE, band: ["New", "Quiet"] },
+      ],
+    ],
+  ],
+  [
     "box-killed",
     { 1: [work(200), say("Never.")] },
     [
@@ -1317,7 +1357,14 @@ for (const [name, parts, states] of [
     L.script(parts);
     const t = await L.newSession(`run ${name}#1`);
     const made = await until(() => L.boxed(), "a session from the box", 90e3);
-    if (!/plain|killed/.test(name)) {
+    if (name.startsWith("box-error")) await gaveUp({ id: L.boxed().sessionId });
+    else if (name === "box-over")
+      await until(
+        () => L.modelAt() >= 1 && L.boxed()?.status === "idle",
+        "its turn over",
+        90e3,
+      );
+    else if (!/plain|killed/.test(name)) {
       await L.modelReached(
         parts[1].length > 2 && /asks|permit/.test(name) ? 1 : 2,
       );
@@ -1369,18 +1416,41 @@ life("ordered-reason", async (L) => {
 });
 
 /* ---- twenty at once ---- */
+/** The machine has caught up, so that what is late is Fleet's doing. */
+let calmed;
+const calm = () =>
+  (calmed ??= (async () => {
+    const busy = () =>
+      fs
+        .readFileSync("/proc/stat", "utf8")
+        .split("\n")[0]
+        .split(/\s+/)
+        .slice(1)
+        .map(Number);
+    for (let quiet = 0, n = 0; quiet < 4 && n < 60; n++) {
+      const a = busy();
+      await sleep(2000);
+      const d = busy().map((v, i) => v - a[i]);
+      quiet = d[3] / d.reduce((x, y) => x + y) > 0.5 ? quiet + 1 : 0;
+    }
+  })());
 for (let i = 1; i <= 20; i++)
   life(`crowd-${String(i).padStart(2, "0")}`, async (L) => {
     const kind = i % 4,
       q = kind === 1 ? "Which store?" : "";
     L.script({
       1: [mk(L.name, 1, q), say("Ready one.")],
-      2: kind === 2 ? [curl, say("Got it.")] : [work(64), say("Two over.")],
+      2:
+        kind === 2
+          ? [curl, say("Got it.")]
+          : [work(64), work(64), say("Two over.")],
     });
+    await sleep((i - 1) * 6000);
     const s = await L.session();
     await s.play(1);
     await s.shows(/Ready one/, 90e3);
-    await L.together("crowd", 20);
+    await L.together("crowd", 20, 400e3);
+    await calm();
     if (kind === 1) return L.is("one of twenty: asks", ASKS(1));
     if (kind === 0)
       return L.is("one of twenty: killed in the same second", ENDED, {
@@ -1478,6 +1548,27 @@ for (const [name, minutes] of [
     await L.is("the hidden tab looked at", ASKS(1), { at: t, short: 12 });
     await tab.context().close();
   });
+/* A tablet whose person tapped the Summary once and then only watched: read with
+   TAB=touched. */
+life("summary-touched", async (L) => {
+  const s = await withPage(L, { parts: { 2: [curl, say("Got it.")] } });
+  const tab = await L.lab.tab("touched", {
+    viewport: { width: 1100, height: 900 },
+    hasTouch: true,
+  });
+  await tab.getByText("Summary", { exact: true }).first().tap();
+  await sleep(2000);
+  await tab.touchscreen.tap(760, 420);
+  await sleep(1000);
+  await s.play(2);
+  await L.is("at a prompt, the Summary once touched", DIALOG, {
+    at: await s.shows(PROMPT),
+  });
+  await tab.screenshot({ path: `${LAB}/shots/summary-touched.png` });
+  await L.lab.person.setViewportSize({ width: 1100, height: 900 });
+  await L.lab.person.screenshot({ path: `${LAB}/shots/summary-pointed.png` });
+  await tab.context().close();
+});
 life("fleet-restart", async (L) => {
   const s = await withPage(L, { q: "Which store?" });
   await sleep(4000);
@@ -1490,28 +1581,14 @@ life("fleet-restart", async (L) => {
   await s.shows(/Heard it/, 60e3);
   await sleep(15e3);
   await L.lab.desk.screenshot({ path: `${LAB}/shots/fleet-down.png` });
-  await sh([
-    "leaf",
-    "server",
-    "start",
-    "--lifetime",
-    "persistent",
-    L.lab.fleetDir,
-  ]);
+  await L.lab.serveAgain();
   L.note("fleet started", { answered });
   await L.is("answered while Fleet's server was down, server back", IDLE);
 });
 life("fleet-restart-quick", async (L) => {
   const s = await withPage(L, { parts: { 2: [curl, say("Got it.")] } });
   await leaf("server", "stop", L.lab.fleetDir);
-  await sh([
-    "leaf",
-    "server",
-    "start",
-    "--lifetime",
-    "persistent",
-    L.lab.fleetDir,
-  ]);
+  await L.lab.serveAgain();
   await s.play(2);
   await L.is("Fleet's server restarted as it came to a prompt", DIALOG, {
     at: await s.shows(PROMPT),

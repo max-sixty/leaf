@@ -24,3 +24,10 @@ once, and about 25 sessions fit in 15 GB.
   on, `late` means it came right later, and `wrong` means it never did while it was true.
 - `clean.sh LAB...` ends whatever a broken run left.
 - `CLAIMS.md` lists what Fleet can say, and what each word rests on.
+- `tally.mjs LAB...` adds several labs up, each life counted once, from the last lab that
+  lived it to its end.
+
+`TAB=person node judge.mjs LAB` judges the tab whose pointer rests on the Summary, and
+`TAB=touched` the tablet of `summary-touched`. Keep other work off the machine: twenty
+sessions starting at once take 4 CPUs over a load of 100, and lateness measured then is the
+machine's, not Fleet's.

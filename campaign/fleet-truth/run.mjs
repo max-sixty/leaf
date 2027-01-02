@@ -21,9 +21,8 @@ import { lives } from "./lives.mjs";
 
 const argv = process.argv.slice(2);
 const atOnce = argv[0] === "--at-once" ? Number(argv.splice(0, 2)[1]) : 8;
-const names = Object.keys(lives).filter((n) =>
-  argv.some((a) => (a.endsWith("*") ? n.startsWith(a.slice(0, -1)) : n === a)),
-);
+const asked = argv.map((a) => new RegExp(`^${a.replaceAll("*", ".*")}$`));
+const names = Object.keys(lives).filter((n) => asked.some((a) => a.test(n)));
 const lab = await new Lab([
   "fleet-agent",
   ...names,
@@ -173,12 +172,12 @@ class Life {
   note(what, more) {
     note(this.name, what, more);
   }
-  async together(key, n) {
+  async together(key, n, timeout = 180e3) {
     meeting[key] = (meeting[key] ?? 0) + 1;
     await until(
       () => meeting[key] >= Math.min(n, names.length),
       "all there",
-      180e3,
+      timeout,
       30,
     );
   }

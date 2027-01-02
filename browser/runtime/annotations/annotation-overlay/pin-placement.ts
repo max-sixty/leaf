@@ -84,7 +84,7 @@ type PinSeatingEntry = {
   held: boolean;
   answers: RowAnswers;
   came: number | undefined;
-  pushed: number | undefined;
+  pushed: { x: number; y: number } | undefined;
   read: PinSeatingRead;
   kept?: unknown;
   /** How far the page has moved since `read` was taken, for a row kept from its record. */
@@ -1008,15 +1008,27 @@ export function placePins(
 }
 
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
-// it, and answers the footprint it takes. A rail row is pushed down past them, but a
-// decided change's Undo first stands beside them, level with its own place, where the
-// rail has the width; a pin takes the first seat that suits it (`entry.pin`), which becomes its rect.
+// it, and answers the footprint it takes. A rail row is pushed down past them. One that
+// gives way to a question's answers, as a comment's marker or a decided change's Undo does
+// (`inSeatingOrder`), first stands beside them (`answers`), level with its own place, where
+// the rail has the width: down one column with them, the markers of a page full of
+// changes would all stand below the last one. A pin takes the first seat that suits it
+// (`entry.pin`), which becomes its rect.
 export function placePinEntry(
   entry: PinSeatingEntry,
-  occupied: Footprints,
-  shell: number,
-  folds: Folds,
-  deciding: (entry: PinSeatingEntry) => readonly Box[],
+  {
+    occupied,
+    answers,
+    shell,
+    folds,
+    deciding,
+  }: {
+    occupied: Footprints;
+    answers: Footprints;
+    shell: number;
+    folds: Folds;
+    deciding: (entry: PinSeatingEntry) => readonly Box[];
+  },
 ) {
   const { pin } = entry;
   if (!pin) {
@@ -1024,23 +1036,47 @@ export function placePinEntry(
     // occupied rectangle is exactly the one the stylesheet will paint.
     entry.step = Math.min(0, shell - entry.rect.right);
     const rect = shifted(entry.rect, entry.step, 0);
+    const clear = ({ top, bottom, ...across }: Box) => ({
+      ...across,
+      top: top - GAP,
+      bottom: bottom + GAP,
+    });
+    const settled = entry.answers === "settled";
+    const pushed = (entry.held && entry.pushed) || { x: 0, y: 0 };
+    // A marker the user holds is seated before the pair it stands beside, so it stays
+    // there; Undo is seated after it, and finds its place again.
+    const across = settled ? 0 : Math.max(0, pushed.x);
+    const pair = entry.answers === "waiting" ? undefined : answers.hit(clear(rect));
+    const givesWay = settled || across > 0 || pair;
     const beside =
-      entry.answers === "settled" &&
+      givesWay &&
       slid(
-        shifted(rect, 0, (entry.held && entry.pushed) || 0),
-        ({ top, bottom, ...across }) =>
-          occupied.hit({ ...across, top: top - GAP, bottom: bottom + GAP }),
+        shifted(rect, across, pushed.y),
+        (seat) => occupied.hit(clear(seat)),
         GAP,
         "right",
         shell,
       );
-    if (beside) {
+    if (beside && beside.right <= shell) {
       entry.step = beside.left - entry.rect.left;
       entry.push = beside.top - entry.rect.top;
       return beside;
     }
-    entry.push = packRow({ ...entry, rect }, GAP, occupied);
-    return shifted(rect, 0, entry.push);
+    // With no room level with it, it goes down whichever column takes it least far: its
+    // own, or the one beside the pair.
+    const down = (seat: Box) =>
+      shifted(
+        seat,
+        0,
+        packRow({ ...entry, rect: seat, pushed: pushed.y }, GAP, occupied),
+      );
+    const own = down(rect);
+    const next = pair && shifted(rect, pair.right + GAP - rect.left, 0);
+    const other = next && next.right <= shell ? down(next) : own;
+    const seat = other.top < own.top ? other : own;
+    entry.step = seat.left - entry.rect.left;
+    entry.push = seat.top - entry.rect.top;
+    return seat;
   }
   const { rect, folded: on } = placeRow(pin, {
     gap: GAP,

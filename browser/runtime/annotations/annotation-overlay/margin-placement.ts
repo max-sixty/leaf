@@ -197,12 +197,12 @@ export function arrivals<K>(
 // row that has just come takes the room those already there leave rather than moving
 // them. Then from the top, which is how rows that came together, as a page's do at load,
 // take their places.
-const seatingRank = ({ held, answers }: Row) => {
+const seatingRank = ({ held, answers }: Pick<Row, "held" | "answers">) => {
   if (answers === "settled") return held ? 2 : 3;
   if (held) return 0;
   return answers ? 1 : 4;
 };
-export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
+export const inSeatingOrder = <R extends Omit<Row, "pushed">>(rows: readonly R[]) =>
   [...rows].sort(
     (a, b) =>
       seatingRank(a) - seatingRank(b) ||

@@ -1015,6 +1015,59 @@ test(
   },
 );
 
+// Between pairs an inch apart no marker fits, so down one column with them, every marker
+// stood below the last change.
+for (const width of [1440, 1000])
+  test(
+    `comments on a page full of changes stand by their words (${width}px)`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const clauses = [0, 1, 2, 3, 4, 5];
+      const served = await serve(
+        leafPage(
+          "Terms",
+          `<h1>Terms</h1>${clauses
+            .map(
+              (at) =>
+                `<p id="p-${at}">Clause ${at}: the hall is <lf-suggestion id="c-${at}"><lf-old>let</lf-old><lf-new>lent</lf-new></lf-suggestion> for a year, and the kitchen with it, subject to the terms below. The <span id="s-${at}">deposit</span> stands at ten pounds.</p>`,
+            )
+            .join("")}`,
+        ),
+      );
+      for (const at of clauses)
+        await appendComment(served, `About ${at}`, {
+          anchor: { element: `s-${at}` },
+        });
+      await page.setViewportSize({ width, height: 900 });
+      await openPage(page, served.url);
+      const expectByWords = async () => {
+        await rendered(page);
+        await marginsLaidOut(page);
+        for (const at of clauses)
+          expectNear(
+            (await boxOf(rowFor(page, `s-${at}`))).y,
+            (await boxOf(page.locator(`#s-${at}`))).y,
+            40,
+          );
+      };
+      await expectByWords();
+
+      // Pointed at, a marker stays, and so does the pair beside it.
+      const marker = rowFor(page, "s-2");
+      const pair = rowFor(page, "c-2");
+      const stood = [await boxOf(marker), await boxOf(pair)];
+      await marker.hover();
+      await rendered(page);
+      await marginsLaidOut(page);
+      expect([await boxOf(marker), await boxOf(pair)]).toEqual(stood);
+
+      await sending(page, "the decision", () =>
+        marginBtn(page, "c-1", "accept").click(),
+      );
+      await expectByWords();
+    },
+  );
+
 for (const width of [1200, 960])
   test(
     `refusing an added paragraph, and undoing that, leaves each pair level with its words (${width}px)`,

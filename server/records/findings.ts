@@ -7,6 +7,7 @@
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
 import { Predicate, Schema } from "effect";
+import { shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
@@ -389,8 +390,8 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       v["press"] === true
-        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["item"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
-        : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
+        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${shellJoin(String(v["item"]), "done")}\` or mark it running with \`leaf task status <page> ${shellJoin(String(v["item"]), "running", "--text")} "<what you are doing>"\``
+        : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${shellJoin(String(v["item"]), "running", "--text")} "<what you are doing>"\``,
   },
   "not-pending-update": {
     keeps: GUARANTEES.names,
@@ -801,7 +802,7 @@ const CHECK_TEMPLATES = {
   ),
   "source-not-activated": defineTemplate(
     (_at, v: { readonly page: string; readonly error: string }) =>
-      `the saved index.html isn't live, so the page shows its last valid save, if any: ${v.error}. \`leaf page check ${v.page}\` checks it again`,
+      `the saved index.html isn't live, so the page shows its last valid save, if any: ${v.error}. \`${shellJoin("leaf", "page", "check", v.page)}\` checks it again`,
   ),
   "unplaced-quote": defineTemplate(
     (
@@ -869,7 +870,7 @@ const CHECK_TEMPLATES = {
   ),
   "no-data": defineTemplate(
     (at, v: { readonly line: number; readonly source: string }) =>
-      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`leaf data set PAGE ${v.source}\` stores one`,
+      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`${shellJoin("leaf", "data", "set", "PAGE", v.source)}\` stores one`,
   ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
@@ -904,7 +905,7 @@ const CHECK_TEMPLATES = {
     ) =>
       `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
       (v.marked
-        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
+        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`${shellJoin("leaf", "page", "state", v.page)}\`, then add it back`
         : "mark it `invalidated`"),
   ),
   "stopped-actions": defineTemplate(
@@ -955,7 +956,7 @@ const CHECK_TEMPLATES = {
         : v.installed !== undefined
           ? ` (installed ${v.installed})`
           : "") +
-      `, not this one, so the user's tab may not draw what this Leaf checked; if the page needs something that Leaf lacks, \`leaf server start ${v.page}\` restarts it on this one, which reloads the page under the user`,
+      `, not this one, so the user's tab may not draw what this Leaf checked; if the page needs something that Leaf lacks, \`${shellJoin("leaf", "server", "start", v.page)}\` restarts it on this one, which reloads the page under the user`,
   ),
 } as const;
 

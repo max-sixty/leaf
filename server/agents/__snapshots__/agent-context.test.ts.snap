@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11672,
+    "delivery_clauses_distinct_total_chars": 12106,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -19,7 +19,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "line_fork_idle": 998,
       "line_fork_running": 1059,
       "summary_fork": 2104,
-      "turn_end_check_static_without_page_text": 6237,
+      "turn_end_check_static_without_page_text": 6214,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 526,
-        "handling_bytes": 2890,
+        "handling_bytes": 3306,
         "threads_bytes": 454,
-        "total_bytes": 4287,
+        "total_bytes": 4703,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 495,
-        "handling_bytes": 3029,
+        "handling_bytes": 3445,
         "threads_bytes": 1033,
-        "total_bytes": 5053,
+        "total_bytes": 5469,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 2984,
+      "action_in_thread": 3400,
       "action_page_question": 1423,
-      "comment_untitled": 2824,
-      "edit_rewrite": 3019,
-      "reaction_on_reply": 3367,
-      "reply_titled": 2952,
+      "comment_untitled": 3240,
+      "edit_rewrite": 3435,
+      "reaction_on_reply": 3783,
+      "reply_titled": 3368,
       "resolve": 246,
     },
     "wakes_chars": {
@@ -549,7 +549,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 257,
+      "chars": 275,
       "opening": "Ask in a thread on the element if you need",
       "when": [
         {
@@ -626,7 +626,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1137,
+      "chars": 1553,
       "opening": "If an event asks for work, post a one-line progress note",
       "when": [
         "always",
@@ -885,8 +885,8 @@ The backfill moves to Tuesdays.",
         "conversation-loop.md: Distinguish permission from user-only steps:": 671,
         "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 6237,
-      "turn_end_check_md": 4374,
+      "total_static_chars": 6214,
+      "turn_end_check_md": 4351,
       "writer_system": 6079,
     },
   },

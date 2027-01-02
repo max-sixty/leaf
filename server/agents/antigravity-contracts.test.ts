@@ -335,6 +335,109 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
 
 describe("agents/antigravity contracts", () => {
   it.live(
+    "keeps an `agy` conversation's page after it quits, where what it was doing has stopped, and goes on once the user writes there",
+    () =>
+      withDir("leaf-agy-quit-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const [sid, first, second] = ["agy-cli", 900_020, 900_021];
+          const userHome = p.join(dir, "home");
+          const conversations = p.join(
+            userHome,
+            ".gemini",
+            "antigravity-cli",
+            "conversations",
+          );
+          yield* fs.makeDirectory(conversations, { recursive: true });
+          yield* fs.writeFileString(p.join(conversations, `${sid}.db`), "");
+          const homeSpy = vi.spyOn(fsOps, "homeDir").mockReturnValue(userHome);
+          yield* Effect.addFinalizer(() => Effect.sync(() => homeSpy.mockRestore()));
+          let running: number | undefined = first;
+
+          yield* Effect.gen(function* () {
+            const [claims, sessions] = [yield* Claims, yield* Sessions];
+            const canon = yield* claimPage(
+              yield* initPage(p.join(dir, "page"), HTML),
+              sid,
+              "antigravity",
+              "Antigravity",
+              { kind: "antigravity", pid: first },
+            );
+            const facts = (open: boolean) =>
+              eventually(
+                Effect.gen(function* () {
+                  const resolved = yield* claims.read(canon);
+                  const read = yield* (yield* Presence).liveFacts(canon, resolved);
+                  return read.session_open === open ? read : undefined;
+                }),
+              );
+            const activity = Effect.gen(function* () {
+              const events = yield* readEvents(canon);
+              return (yield* (yield* Presence).readWork(canon, events)).work.activity;
+            });
+            yield* sessions.promptTurn(sid);
+            const task = yield* ownTask(canon, sid, "Restore");
+            yield* appendEvent(canon, {
+              kind: "task_status",
+              author: "agent",
+              agent: "Antigravity",
+              session: sid,
+              turn: turnIdOf(yield* sessions.readLifecycle(sid)),
+              item: task.id,
+              state: "running",
+            });
+            yield* sessions.closeTurn(sid);
+            assert.strictEqual((yield* activity).state, "running");
+
+            // The terminal closes between turns, and no hook says so.
+            running = undefined;
+            const closed = yield* facts(false);
+            assert.isTrue(closed.session_alive);
+            assert.isFalse(closed.input_wakes);
+            yield* (yield* Wake).wakeInterrupted(canon, closed);
+            const left = yield* activity;
+            assert.deepStrictEqual(
+              [left.presence, left.state, left.own_tasks[0]?.reason],
+              ["away", "waiting", "stopped"],
+            );
+
+            // `agy -c` runs no hook until the user writes there.
+            running = second;
+            yield* runHook({
+              hookEventName: "PreInvocation",
+              conversationId: sid,
+              invocationNum: 0,
+            });
+            assert.deepStrictEqual((yield* sessions.readLifecycle(sid))?.owner, {
+              kind: "antigravity",
+              pid: second,
+            });
+            assert.strictEqual((yield* claims.holder(canon))?.claim.id, sid);
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: p.join(dir, "state"),
+                  ANTIGRAVITY_CONVERSATION_ID: sid,
+                  PATH: "",
+                },
+                proc: Layer.mock(ProcessInfo)({
+                  pidAlive: (pid) => Effect.sync(() => pid === running),
+                  processInfo: () => Effect.undefined,
+                  // Linux names a process by the path it was started as.
+                  ancestry: () =>
+                    Effect.sync(() =>
+                      running === undefined ? [] : [{ pid: running, name: "agy" }],
+                    ),
+                  processArgv: () => Effect.succeed(["agy"]),
+                }),
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
+  it.live(
     "keeps a Desktop conversation's page through a restart of the app, and wakes the conversation once for what waited",
     () =>
       withDir("leaf-agy-reopen-", (dir, _fs, p) =>

@@ -6,11 +6,11 @@
  * 1s-TTL `conversation_summaries.db` SQLite fallback, `sidecar: true` URL
  * check, and `agentapi send-message` wake launcher.
  *
- * The Desktop App keeps its conversations when it quits, and runs them again in a new
- * process when it opens. So a session it holds outlives the process its owner names,
- * until the conversation is archived or deleted, and Leaf finds the new process by the
- * record the app writes as it starts (`daemon/hub_*.json`). A conversation of the `agy`
- * CLI ends with its process, since nothing but the user runs it again.
+ * The Desktop App and `agy` keep their conversations when they quit, and run them again
+ * in a new process. So a session outlives the process its owner names, until its
+ * conversation is archived or deleted. Leaf finds the app's new process by the record the
+ * app writes as it starts (`daemon/hub_*.json`). `agy` writes none and runs no hook as it
+ * opens a conversation again, so Leaf learns of its new process at the next prompt there.
  */
 import {
   Cache,
@@ -264,13 +264,15 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
     const home = yield* StateHome;
     const provide = yield* providing(FileSystem.FileSystem, Path.Path);
 
-    /** The Desktop App's data directory, which its conversations stay in. */
+    /** The data directories of the Desktop App and `agy`, which their conversations stay
+     *  in. */
     const appDataDir = () => pathService.join(homeDir(), ".gemini", "antigravity");
+    const cliDataDir = () => pathService.join(homeDir(), ".gemini", "antigravity-cli");
 
-    /** Whether the Desktop App has the conversation, running or not, and unarchived. */
-    const appKeeps = (sessionId: string): Effect.Effect<boolean> =>
+    /** Whether the program whose data is in `appData` has the conversation, running or
+     *  not, and unarchived. */
+    const keepsIn = (appData: string, sessionId: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        const appData = appDataDir();
         const conversation = pathService.join(
           appData,
           "conversations",
@@ -285,6 +287,16 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
             Effect.map((annotations) => !archives(annotations)),
             Effect.orElseSucceed(() => true),
           );
+      });
+    const appKeeps = (sessionId: string) => keepsIn(appDataDir(), sessionId);
+
+    /** The data directory that keeps the conversation, whichever program it is. */
+    const keptIn = (sessionId: string): Effect.Effect<string | undefined> =>
+      Effect.gen(function* () {
+        for (const appData of [appDataDir(), cliDataDir()]) {
+          if (yield* keepsIn(appData, sessionId)) return appData;
+        }
+        return undefined;
       });
 
     /** The Desktop App's endpoint, by its own record, where it is running. */
@@ -431,8 +443,7 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
       lookup: (sessionId: string) =>
         Effect.gen(function* () {
           const appData =
-            (yield* readEndpoint(sessionId))?.appData ??
-            ((yield* appKeeps(sessionId)) ? appDataDir() : undefined);
+            (yield* readEndpoint(sessionId))?.appData ?? (yield* keptIn(sessionId));
           if (appData === undefined) return null;
           return yield* readSummaryRow(sessionId, appData);
         }).pipe(provide),
@@ -531,7 +542,9 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
 
     const ownerLives = (sessionId: string, pid: number): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        if (!(yield* proc.pidAlive(pid)) && !(yield* appKeeps(sessionId))) return false;
+        if (!(yield* proc.pidAlive(pid)) && (yield* keptIn(sessionId)) === undefined) {
+          return false;
+        }
         const lookup = yield* Cache.get(conversationCache, sessionId);
         if (lookup._tag === "not_found") return false;
         if (
@@ -687,7 +700,9 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const endpoint = yield* readEndpoint(harness.session);
-        // Input for a conversation the app isn't running wakes it once the app opens.
+        // Input for a conversation the app isn't running wakes it once the app opens. One
+        // that `agy` left waits for the user's next prompt there, since `agy` records
+        // nowhere how to reach it.
         if (endpoint === undefined) return yield* appKeeps(harness.session);
         if (!hasAddress(endpoint)) return false;
         return (yield* agentapiCommand(endpoint)) !== undefined;

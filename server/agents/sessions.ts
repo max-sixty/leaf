@@ -872,7 +872,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               yield* writeLifecycleLocked({
                 ...(record.owner.kind === "conversation"
                   ? { ...leftByProcess(record, at), owner: { kind: "conversation" } }
-                  : { ...record, turn: closedTurnFor(record.turn, at) }),
+                  : record.owner.kind === "antigravity"
+                    ? leftByProcess(record, at, false)
+                    : { ...record, turn: closedTurnFor(record.turn, at) }),
                 ...(options?.transcriptPath
                   ? { transcriptPath: options.transcriptPath }
                   : {}),

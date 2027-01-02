@@ -23,9 +23,10 @@ turn has ended, and until then it takes input. It tells each connected client wh
 has, and the session's adapter then ends the session. A process being replaced drops its
 clients without a word, so a lock let go of with no such word counts as held for 30
 seconds more (`RESTART_GRACE`).
-A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
-owner names the process that last ran it, and the app opening again changes that process
-and keeps the generation, so the conversation goes on holding its pages.
+A conversation of Antigravity's desktop app or `agy` lives until it is archived or
+deleted. Its owner names the process that last ran it. The app opening again, or the next
+prompt after `agy` opens the conversation again, changes that process and keeps the
+generation, so the conversation goes on holding its pages.
 When a harness process exits, or says it has ended a session it owned, that session ends.
 `leaf session end` ends a session whatever its owner. It is for one that stopped in a
 way Leaf can't see, such as a background job that `claude stop` stopped. A session whose
@@ -407,7 +408,7 @@ start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A `session` server
 retires within about ten seconds of no live session holding its page, and a `persistent`
 one runs until `leaf server stop`. Where a live session holds the page and no process has it
-open (`sessionOpen`), as while Antigravity's app or a Claude Code terminal is closed,
+open (`sessionOpen`), as while Antigravity or a Claude Code terminal is closed,
 the server stays up while a tab has the page open, and for an hour after. A claim coming
 or going never changes the record, so a session that takes the page after its server
 retired can revive it. Only a stop makes the record say to stay down. One server

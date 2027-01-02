@@ -151,6 +151,41 @@ const controlState = (node: Element): ControlState | null => {
   return null;
 };
 
+// As it reads a recording's length, WebKit can drop the place set before then, and the mute
+// of a player at another speed. What tells a drop from a change somebody made, which
+// stands, is that WebKit says nothing of a mute it drops until later, where any change
+// fires `volumechange`, and that it still fires `seeking` for a place it drops, where a
+// recording set back to its start seeks nowhere.
+function keepThroughLoad(
+  node: HTMLMediaElement,
+  { recording, time }: Extract<ControlState, { recording: string }>,
+) {
+  let muted = node.muted;
+  // An earlier change can be announced after the drop, which comes with the length.
+  const heard = () => {
+    if (node.readyState === node.HAVE_NOTHING) muted = node.muted;
+  };
+  node.addEventListener("volumechange", heard);
+  node.addEventListener(
+    "loadedmetadata",
+    () => {
+      node.removeEventListener("volumechange", heard);
+      if (recordingIn(node) !== recording) return;
+      if (node.muted !== muted) node.muted = muted;
+      if (node.currentTime > 0 || time === 0) return;
+      const seeks = new AbortController();
+      const { signal } = seeks;
+      const seek = () => {
+        seeks.abort();
+        node.currentTime = time;
+      };
+      node.addEventListener("seeking", seek, { signal });
+      node.addEventListener("loadeddata", () => seeks.abort(), { signal });
+    },
+    { once: true },
+  );
+}
+
 // A select takes back the chosen options it still has. Where it has none of them, as
 // after a revision that took the chosen option away, it keeps what it shows. A control
 // already holding the state is left unwritten, since a reload puts the state back
@@ -161,18 +196,13 @@ const controlState = (node: Element): ControlState | null => {
 export function putControlState(node: Element, state: ControlState) {
   if (isPlayer(node) && "recording" in state) {
     if (recordingIn(node) !== state.recording) return;
-    const put = () => {
-      if (recordingIn(node) !== state.recording) return;
-      if (node.currentTime < state.time) node.currentTime = state.time;
-      if (node.playbackRate !== state.rate) node.playbackRate = state.rate;
-      node.volume = state.volume;
-      node.muted = state.muted;
-    };
-    put();
-    // WebKit can drop the place, and the mute of a player at another speed, set before it
-    // has read the recording's length.
-    if (node.readyState === node.HAVE_NOTHING)
-      node.addEventListener("loadedmetadata", put, { once: true });
+    // One that plays on already may be past its place.
+    if (node.paused ? node.currentTime !== state.time : node.currentTime < state.time)
+      node.currentTime = state.time;
+    if (node.playbackRate !== state.rate) node.playbackRate = state.rate;
+    node.volume = state.volume;
+    node.muted = state.muted;
+    if (node.readyState === node.HAVE_NOTHING) keepThroughLoad(node, state);
     if (state.paused) node.pause();
     else node.play().catch(() => {});
   } else if (node instanceof HTMLDetailsElement && "open" in state) {

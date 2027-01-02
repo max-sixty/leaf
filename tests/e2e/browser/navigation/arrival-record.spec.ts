@@ -880,7 +880,7 @@ for (const playing of [true, false])
           "Interview",
           `<h1 id="title">Interview</h1><video id="tape" controls aria-label="Interview" width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
             `<video id="drawing" muted width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
-            `<button id="play" onclick="tape.currentTime = 2; tape.playbackRate = 0.5; tape.play(); drawing.currentTime = 4">0:02</button><script>window.version = "${version}";</script>`,
+            `<button id="play" onclick="tape.currentTime = 2; tape.playbackRate = 0.5; tape.play(); drawing.currentTime = 4">0:02</button><script>window.version = "${version}";${playing ? "" : " tape.currentTime = 5;"}</script>`,
         );
       const served = await serve(source("one"), {
         files: {
@@ -930,6 +930,51 @@ for (const playing of [true, false])
       ).toBe(0);
     },
   );
+
+test(
+  "a recording keeps the sound the user sets after a reload, before it has loaded",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = (version: string) =>
+      leafPage(
+        "Interview",
+        `<h1 id="title">Interview</h1><video id="tape" controls preload="none" aria-label="Interview" width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video><script>window.version = "${version}";</script>`,
+      );
+    const served = await serve(source("one"), {
+      files: {
+        "media/2930ad3df7819c50.mp4": exampleMediaBytes("2930ad3df7819c50.mp4"),
+      },
+    });
+    await openPage(page, served.baseUrl);
+    const tape = page.locator("#tape");
+    const read = () =>
+      tape.evaluate((node: HTMLVideoElement) => ({
+        loaded: node.readyState > node.HAVE_NOTHING,
+        muted: node.muted,
+        volume: node.volume,
+      }));
+    await tape.evaluate((node: HTMLVideoElement) => {
+      node.muted = true;
+      node.volume = 0.25;
+    });
+    await page.locator("#title").click();
+    const born = await page.evaluate(() => performance.timeOrigin);
+    await served.publish(2, source("two"), "Change the script");
+    await waitForRevision(page, 2);
+    expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(born);
+    expect(await read()).toEqual({ loaded: false, muted: true, volume: 0.25 });
+    await tape.evaluate((node: HTMLVideoElement) => {
+      node.muted = false;
+      node.volume = 0.75;
+      void node.play().catch(() => {});
+    });
+    await expect.poll(async () => (await read()).loaded).toBe(true);
+    await expect
+      .poll(() => tape.evaluate((node: HTMLVideoElement) => node.readyState))
+      .toBeGreaterThan(2);
+    expect(await read()).toEqual({ loaded: true, muted: false, volume: 0.75 });
+  },
+);
 
 const SCRIPT_DRAWN_PAGE = leafPage(
   "Lines a script draws",

@@ -2972,10 +2972,11 @@ img[data-lf-media-zoom] {
 /* In a list of groups, the space between them hangs above each band but the first, so
    a group joining above the one being read changes the style of no box holding the
    row being read: a margin changed there suppresses the anchoring that holds that row
-   in place. */
+   in place. It is as wide as the gap under a band (below), so a group of one row reads as
+   centered between its bands. */
 .lf-rows-group > .lf-rows-head:not(:first-child),
 .lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head {
-  margin-block-start: 10px;
+  margin-block-start: var(--lf-sp-1);
 }
 /* A band sliding over the stuck one covers it whole: a cap of the band's ground, a
    band tall, stands above it while the band is within a band's height of the slot,
@@ -3017,7 +3018,7 @@ img[data-lf-media-zoom] {
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 .lf-rows-group > .lf-rows-head:not(:last-child) {
-  margin-block-end: 4px;
+  margin-block-end: var(--lf-sp-1);
 }
 .lf-rows-group > .lf-rows-head .lf-row-main {
   flex: 1;
@@ -3057,7 +3058,7 @@ img[data-lf-media-zoom] {
 }
 /* A note is the author's prose about a source line, not another source line. It is a
    small card under its line, placed at the line's code column by its host
-   (`margin-inline-start`), with a caret pointing up at the line's first character. It
+   (`margin-inline-start`), with a caret pointing up at the line, clear of its corner. It
    wears the gutter's ground and the frame's line, the code block's own chrome, rather
    than a color of its own, so the gutter runs on beside it and the block reads as one
    piece. Its words are a size smaller than the code's, so the code leads. The
@@ -3108,7 +3109,7 @@ img[data-lf-media-zoom] {
   content: "";
   position: absolute;
   inset-block-start: 1px;
-  inset-inline-start: 0;
+  inset-inline-start: var(--lf-r);
   inline-size: 8px;
   block-size: 8px;
   border: 1px solid var(--lf-rule);

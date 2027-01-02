@@ -534,10 +534,10 @@ export async function offeredAims({
       const held = heldTo(el, floor);
       const { box, w, h, by } = aim(el, held);
       if (!box.width || !box.height) return;
-      // Panel bar symbols keep the vertical floor and take `--lf-fp-press` wide
-      // (floating-panel.css).
+      // Panel bar symbols, and an error's under them, keep the vertical floor and take
+      // `--lf-fp-press` wide (floating-panel.css).
       const widthFloor = el.matches(
-        ":is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action",
+        ":is(.lf-fp-head, .lf-fp-controls, .lf-fp-error) .lf-symbol-action",
       )
         ? Math.min(
             held,

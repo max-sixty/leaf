@@ -217,3 +217,56 @@ test(
     expect([await pageAt(other), await topOf(clip)]).toEqual([read, before]);
   },
 );
+
+test(
+  "Reset stays under the press as what it resets changes height",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "reset",
+        `<h1>Reset</h1>${paragraphs(4)}<form id="form">
+<p><label><input id="more" type="checkbox"> More</label></p><div id="body"></div>
+<button id="reset" type="reset">Reset</button></form>${paragraphs(40)}`,
+        {
+          head: "<style>#form:has(#more:checked) #body { block-size: 120px }</style>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await page.evaluate(() => {
+      scrollTo({ top: 150, behavior: "instant" });
+    });
+    await page.locator("#more").click();
+    const reset = page.locator("#reset");
+    await page.keyboard.press("Shift");
+    await scrollSettled(page);
+    const top = await topOf(reset);
+    await reset.click();
+    await expect(page.locator("#more")).not.toBeChecked();
+    await rendered(page);
+    await scrollSettled(page);
+    expect(await topOf(reset)).toBe(top);
+  },
+);
+
+test(
+  "a scene's choice stays under the press as the preview takes another width",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPage(page, (await serve.authored("course-page")).url);
+    const phone = page.getByText("Phone", { exact: true });
+    await page.evaluate(() => {
+      scrollTo({ top: 65, behavior: "instant" });
+    });
+    await scrollSettled(page);
+    const top = await topOf(phone);
+    await phone.click();
+    await expect(page.getByRole("radio", { name: "Phone" })).toBeChecked();
+    await rendered(page);
+    await scrollSettled(page);
+    // WebKit scrolls by whole pixels.
+    expect(Math.abs((await topOf(phone)) - top)).toBeLessThanOrEqual(1);
+  },
+);

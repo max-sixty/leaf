@@ -66,7 +66,6 @@ lf-trace-bookmark {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);
-  anchor-scope: --lf-trace-options;
 }
 .lf-trace-transport {
   display: flex;
@@ -87,22 +86,7 @@ lf-trace-bookmark {
   font-variant-numeric: tabular-nums;
 }
 .lf-trace-more {
-  flex: none;
   margin-inline-start: auto;
-  anchor-name: --lf-trace-options;
-}
-/* Its place is lf-shot's Image options' (shot.css, `.lf-shotoptions`). */
-.lf-trace-options {
-  box-sizing: border-box;
-  position: fixed;
-  position-anchor: --lf-trace-options;
-  position-area: bottom span-left;
-  position-try-fallbacks: flip-block;
-  inset: auto;
-  margin: var(--lf-sp-2) 0 var(--lf-sp-2) max(16px, env(safe-area-inset-left));
-  inline-size: max-content;
-  max-inline-size: calc(100vw - 32px);
-  padding: var(--lf-sp-2) var(--lf-sp-3);
 }
 .lf-trace-option {
   display: flex;

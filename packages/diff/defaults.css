@@ -12,6 +12,8 @@
  * of files once drawn, whose drawing scrolls the evidence (styles/diff-drawn.css). */
 lf-diff,
 lf-call-diff {
+  /* The room under code for a sideways scrollbar. */
+  --lf-diff-scroll-room: 15px;
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
   direction: ltr;
 }
@@ -32,7 +34,7 @@ lf-diff {
     content: "";
     float: inline-start;
     inline-size: 100%;
-    block-size: 15px;
+    block-size: var(--lf-diff-scroll-room);
     grid-column: 1 / -1;
   }
 }

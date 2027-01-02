@@ -6,7 +6,7 @@ import { GRAPH_X } from "./film.js";
 
 const W = 1280;
 const H = 720;
-const TERM = { x: 790, y: 96, w: 450, h: 470, line: 21, rows: 19 };
+const TERM = { x: 760, y: 96, w: 480, h: 470, line: 21, rows: 19, cols: 54, inset: 12 };
 const BOX = { x: 36, y: 98, w: 1214, h: 502 };
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 const SANS = "system-ui, -apple-system, 'Segoe UI', sans-serif";
@@ -127,7 +127,7 @@ function lineage(world, id) {
   return seen;
 }
 
-const fit = (text, cols = 48) =>
+const fit = (text, cols = TERM.cols) =>
   text.length > cols ? `${text.slice(0, cols - 1)}…` : text;
 
 const refBox = (ref) => {
@@ -135,10 +135,12 @@ const refBox = (ref) => {
   const y = ref.side < 0 ? ref.y - 58 : ref.y + 50 + (ref.side - 1) * 34;
   return { x: ref.x - w / 2, y, w, h: 24 };
 };
+const chipWords = ({ state, label }) =>
+  `${state === "run" ? "◎ " : state === "bg" ? "◌ " : ""}${label}`;
 const chipBox = (chip) => ({
   x: chip.x,
   y: chip.y,
-  w: Math.max(250, chip.label.length * 8.6 + 32),
+  w: Math.max(250, chipWords(chip).length * 8.6 + 32),
   h: 40,
 });
 const treeBox = (tree) => ({
@@ -182,7 +184,7 @@ function noteGeometry(world, note) {
   const offsets = {
     up: [-w / 2, -r - 40],
     right: [r + 16, -13],
-    "down-left": [-w / 2 - 10, r + 34],
+    "down-left": [20 - w, r + 34],
   };
   const [dx, dy] = offsets[note.side];
   const x = to.x + dx;
@@ -191,7 +193,7 @@ function noteGeometry(world, note) {
   const ey = Math.max(y, Math.min(to.y, y + 26));
   const sx = to.x + Math.sign(ex - to.x) * (note.side === "up" ? 0 : r - 2);
   const sy =
-    to.y + (note.side === "up" ? -r + 2 : note.side === "down-left" ? r - 2 : 0);
+    to.y + (note.side === "up" ? -r + 2 : note.side === "down-left" ? r + 25 : 0);
   return { d: `M${sx},${sy} L${ex},${ey}`, x, y, w };
 }
 
@@ -251,7 +253,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
             fill: C.muted,
             "text-anchor": "middle",
             "font-family": MONO,
-            "font-size": "12",
+            "font-size": "14",
           })
           .children(node.hash),
         h.svgText
@@ -340,10 +342,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
             y: String(y + 22),
             fill: color,
           })
-          .children(
-            (chip.state === "run" ? "◎ " : chip.state === "bg" ? "◌ " : "") +
-              chip.label,
-          ),
+          .children(chipWords(chip)),
       );
   });
 
@@ -379,10 +378,9 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
           .attrs({
             x: String(x + 16),
             y: String(y + 48),
-            "font-size": "12",
             fill: tree.note ? C.bad : tree.dirty > 0.5 ? C.warn : C.muted,
           })
-          .children(`[${tree.branch}]  ${meta}${here ? "  ← you are here" : ""}`),
+          .children(`[${tree.branch}]  ${meta}${here ? "  ← here" : ""}`),
       );
   });
 
@@ -422,7 +420,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
   });
 
   const terminal = terminalLines(frame, "desktop").map((line, i) => {
-    const command = fit(line.text, 46);
+    const command = fit(line.text, TERM.cols - 2);
     const text =
       line.kind === "cmd"
         ? `$ ${command.slice(0, Math.round(command.length * line.shown))}${line.shown < 1 ? "▍" : ""}`
@@ -430,9 +428,9 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
     return h.foreignObject
       .key(String(line.at))
       .attrs({
-        x: String(TERM.x + 18),
+        x: String(TERM.x + TERM.inset),
         y: String(TERM.y + 41 + i * TERM.line),
-        width: String(TERM.w - 36),
+        width: String(TERM.w - 2 * TERM.inset),
         height: String(TERM.line),
       })
       .children(

@@ -168,6 +168,8 @@ export function compile(f, sc = EXAMPLE) {
   const folded = sc.commits.length - shown.length;
 
   // Setup: the target's history, the branch, its uncommitted edits, and what landed since.
+  // It stands whole from the film's first frame, so the start is never an empty stage.
+  const opening = (place) => place(world);
   const pieces = [
     sc.commits.length && plural(sc.commits.length, "commit"),
     sc.dirty && `${plural(sc.dirty, "uncommitted file")}`,
@@ -175,7 +177,7 @@ export function compile(f, sc = EXAMPLE) {
   caption =
     `${B}: ${pieces.join(", ")}` +
     (moved ? ` — and ${T} has moved on.` : `, on top of ${T}.`);
-  scene(1.4, (w) => {
+  opening((w) => {
     sc.base.slice(-2).forEach((c, i, arr) => {
       node(`m${i + 1}`, {
         x: x(i),
@@ -208,7 +210,7 @@ export function compile(f, sc = EXAMPLE) {
   });
   const forkId = `m${Math.min(2, sc.base.length)}`;
   const featIds = [];
-  scene(1.8, (w) => {
+  opening((w) => {
     let prev = forkId;
     shown.forEach((c, i) => {
       const id = `f${i}`;
@@ -268,7 +270,7 @@ export function compile(f, sc = EXAMPLE) {
   });
   if (moved) {
     const last = ahead.at(-1);
-    scene(1.3, (w) => {
+    opening((w) => {
       node("m3", {
         x: x(2),
         y: MAIN_Y,
@@ -293,7 +295,7 @@ export function compile(f, sc = EXAMPLE) {
     });
   }
   const mainTip = moved ? "m3" : forkId;
-  scene(1.0, null, [out(commandLine(f), "ink", "cmd")]);
+  scene(1.6, null, [out(commandLine(f), "ink", "cmd")]);
 
   // 1 · Commit. Squash stages the edits itself, so the default run skips this step.
   let lane = [...featIds];
@@ -394,12 +396,6 @@ export function compile(f, sc = EXAMPLE) {
           ].join(", ")}.`,
         });
         edge(forkId, "sq", { tone: "squash" });
-        note("squash", {
-          at: "sq",
-          text: `${featIds.length} pieces → 1 commit`,
-          side: "down-left",
-          tone: "squash",
-        });
         if (w.refs.backup) w.refs.backup.o = 0;
         Object.assign(w.refs.feature, { at: "sq", o: 1 });
         w.trees.feature.dirty = 0;
@@ -458,7 +454,7 @@ export function compile(f, sc = EXAMPLE) {
         note("stop", {
           at: first,
           text: "✗ stops here: conflict",
-          side: "right",
+          side: "up",
           tone: "bad",
           keep: 1,
         });
@@ -524,9 +520,9 @@ export function compile(f, sc = EXAMPLE) {
         w.flash.o = 1;
         Object.assign(w.refs.main, { tone: "bad" });
         note("stop", {
-          at: first,
+          at: lane.at(-1),
           text: `✗ stops here: not on top of ${T}`,
-          side: "right",
+          side: "up",
           tone: "bad",
           keep: 1,
         });

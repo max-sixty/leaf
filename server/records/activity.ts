@@ -117,7 +117,6 @@ export interface PresenceReading {
   readonly live_turn?: Readonly<{
     readonly state: string | null;
     readonly since: string | null;
-    readonly background?: true;
   }> | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
@@ -154,8 +153,7 @@ export interface Turn {
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
   /** The turn was cut short, by the user's interrupt or a request that failed, and the
-   *  harness shows nothing of the session's going on in the background, such as a fork,
-   *  a subagent or a command. */
+   *  harness shows no subagent or fork of the session's still at work. */
   readonly cut: boolean;
 }
 
@@ -273,7 +271,7 @@ export const claimantTurn = (
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
-  const cut = present.turn_cut === true && said !== "busy" && live.background !== true;
+  const cut = present.turn_cut === true && said !== "busy";
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
   const isNewest = (moment: DateTime.DateTime | null) =>
@@ -292,31 +290,17 @@ export const claimantTurn = (
       said === "busy"
         ? taking(isNewest(closed) ? "background" : "working", newest)
         : atDialog;
-    return {
-      running: false,
-      ended: closed,
-      renewed: null,
-      step,
-      cut,
-    };
+    return { running: false, ended: closed, renewed: null, step, cut };
   }
   if (atDialog !== null) {
     return { running: true, ended: null, renewed: null, step: atDialog, cut: false };
   }
-  // What the harness says of the session dates a turn's end that no hook closed.
   if (
-    present.turn_cut === true ||
-    (said === "idle" &&
-      since !== null &&
-      DateTime.isGreaterThanOrEqualTo(since, opened))
+    said === "idle" &&
+    since !== null &&
+    DateTime.isGreaterThanOrEqualTo(since, opened)
   ) {
-    return {
-      running: false,
-      ended: latestMoment([since, opened]),
-      renewed: null,
-      step: said === "busy" ? taking("background", since) : null,
-      cut,
-    };
+    return { running: false, ended: since, renewed: null, step: null, cut };
   }
   const renewed = latestMoment([
     opened,

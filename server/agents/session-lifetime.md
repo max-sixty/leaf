@@ -34,10 +34,8 @@ A turn is opened by a prompt, a claim that starts a generation, a host that driv
 Server, or a hook or Codex transcript that names a new turn, and takes the harness's own
 id, if any. The agent's acknowledgement of a delivery opens one too, since it proves the
 agent is running even if its prompt hook failed, but not where the harness names its own
-turns. A Stop or Interrupt hook, transcript or host closes a turn. On Claude Code the
-user's interrupt leaves it open, so that no watch reminds the session of what they may
-have stopped on purpose (`hooks/claude-code.ts`). A turn id that has closed never
-reopens. A command acts in its session's turn, even one a subagent ran.
+turns. A Stop or Interrupt hook, transcript or host closes a turn. A turn id that has
+closed never reopens. A command acts in its session's turn, even one a subagent ran.
 Whether a turn is running now is `claimantTurn`'s to say (`records/activity.ts`), since
 an interrupted turn can still read open.
 
@@ -71,8 +69,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
   from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
-  terminal or T3 Code thread, and a session still busy, or running a command in the
-  background, after its turn ended. No harness says which page or input a step was for, so
+  terminal or T3 Code thread, and a session still busy after its turn
+  closed. No harness says which page or input a step was for, so
   its word that the session is busy stays the session's (`step`), and never puts a page or
   a message at work. An interrupt or a dialog does reach messages: an unanswered update
   that the interrupted turn took in and hadn't started reads `stopped`, and work the turn
@@ -94,9 +92,10 @@ The page reads one of four states, the first that holds:
   is stopped or undelivered and nothing takes input; or the turn was cut short, by the
   user's interrupt or a request that failed, with an update it took in unanswered or
   something it started. Nothing goes on with that until the user says so, so the page and
-  each such item say it stopped. Where the harness shows the session still busy or
-  running a command in the background, as Claude Code does for a fork, a subagent or a
-  background command, what the turn started stands until that ends.
+  each such item say it stopped. Where the harness shows the session still busy, as
+  Claude Code does for a fork or a subagent, what the turn started stands until that
+  ends. A command still running in the background doesn't count, since it may be a server
+  that never ends.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
@@ -166,7 +165,8 @@ updates that the session holding the page before took and left unanswered.
 - **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
   prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
-  watch wakes the session for the input the turn left. It is a hook because Claude Code
+  watch goes on and wakes the session for new input, and never for what the turn took and
+  left, which waits for the user ("Nudging a session with no watcher"). It is a hook because Claude Code
   stops a background command after two hours and a hook only at its own `timeout`. A
   plain `claude --print` run has no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
@@ -307,7 +307,7 @@ turn it merely stopped believing in may be in the middle of a long step. It send
 when input arrives that nothing else will carry, when an interrupt or the session's end
 leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
 when a turn ends with something still owed. What a Claude Code turn took and left
-unanswered as it was interrupted or its session ended waits for the user's next prompt,
+unanswered as it was cut short or its session ended waits for the user's next prompt,
 since they may have stopped it on purpose. A session that goes on with nobody at its
 prompt is woken for that too: a background job whose process ended, and the background
 session that an ended one's conversation moved to. A terminal the user closed is

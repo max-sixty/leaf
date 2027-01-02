@@ -360,11 +360,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
-        if (event === "TurnCut") {
-          yield* sessions.cutTurn(sid, turnId);
-          return;
-        }
-
         if (
           (event === "UserPromptSubmit" ||
             event === "PostToolBatch" ||

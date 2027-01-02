@@ -49,7 +49,6 @@ export type ServedReading = {
     "live_turn": {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
-        "background"?: true;
         "cut"?: true;
     } | null;
     "cursor": number;

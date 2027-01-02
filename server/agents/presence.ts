@@ -73,6 +73,7 @@ import type {
 import {
   Sessions,
   isSessionLive,
+  isTurnCut,
   turnIdOf,
   unansweredWake,
   wakeOpening,
@@ -661,11 +662,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             claim_session: resolved?.claim.id ?? null,
             turn,
             turn_closed: turnClosed,
-            turn_cut:
-              (session !== null &&
-                session.turn.kind !== "unstarted" &&
-                session.turn.cut === true) ||
-              live.live_turn?.cut === true,
+            turn_cut: isTurnCut(session) || live.live_turn?.cut === true,
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

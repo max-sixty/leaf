@@ -83,6 +83,11 @@ export const isTurnClosed = (
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
 
+/** Whether `record`'s latest turn closed cut short, by the user's interrupt or a request
+ *  that failed. */
+export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
+  record?.turn.kind === "closed" && record.turn.cut === true;
+
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 
@@ -184,7 +189,7 @@ const closedTurnFor = (
   turn.kind === "closed"
     ? turn
     : turn.kind === "open"
-      ? { ...turn, kind: "closed", closedAt: at }
+      ? { kind: "closed", id: turn.id, openedAt: turn.openedAt, closedAt: at }
       : { kind: "closed", id: null, openedAt: null, closedAt: at };
 
 /** Fields that survive a session restart (`endHarnessInstance` and claimed `endSession`). */
@@ -294,11 +299,6 @@ export interface SessionsService {
       readonly cut?: boolean | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
-  /** Record that the open turn was cut short, leaving it open (`hooks/claude-code.ts`). */
-  readonly cutTurn: (
-    sessionId: string,
-    turnId?: string,
-  ) => Effect.Effect<void, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
   readonly endHarnessInstance: (
     sessionId: string,
@@ -765,22 +765,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               cut: options?.cut,
             });
             return updated !== null;
-          }),
-        );
-      });
-
-      const cutTurn = Effect.fn("Sessions.cutTurn")(function* (
-        sessionId: string,
-        turnId?: string,
-      ): Effect.fn.Return<void, LockedRecordError> {
-        yield* withSessionLock(sessionId, () =>
-          Effect.gen(function* () {
-            const record = yield* readLifecycle(sessionId);
-            if (!isTurnOpen(record, turnId)) return;
-            yield* writeLifecycleLocked({
-              ...record,
-              turn: { ...record.turn, cut: true },
-            });
           }),
         );
       });
@@ -1268,7 +1252,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         startTurn,
         advanceTurn,
         closeTurn,
-        cutTurn,
         endSession,
         endHarnessInstance,
         takeUp,

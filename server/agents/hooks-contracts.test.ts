@@ -1640,6 +1640,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               state: "idle",
               since: DateTime.formatIso(yield* DateTime.now),
             };
+            yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
             const leaseScope = yield* Scope.make();
             yield* leases
               .takeLease(home.sessionLeasePath("s-srv", "wait"))
@@ -2016,6 +2017,39 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             }),
           );
         }),
+      ),
+  );
+
+  it.live(
+    "what an interrupted or failed turn left waits for the user, and the next turn ends as its own",
+    () =>
+      withTempEnv("leaf-hc-cut-", ({ at, stateHome }) =>
+        Effect.gen(function* () {
+          const page = yield* initPage(at("page"));
+          yield* serveFixture(page, 1);
+          const stands = Effect.fnUntraced(function* (id: string) {
+            const { activity } = yield* workOf(page);
+            return activity.workflows.find((w) => w.input === id)?.reason;
+          });
+          for (const [prompt, event, extra] of [
+            ["p1", "Interrupt", {}],
+            ["p2", "Stop", { turn_cut: true }],
+          ] as const) {
+            const left = yield* say(page, "Did CI pass?");
+            yield* cc("UserPromptSubmit", "s1", { prompt_id: prompt });
+            yield* cmdTaskStatus(page, left.id, "running", { text: "Looking" });
+            yield* cc(event, "s1", { prompt_id: prompt, ...extra });
+            assert.strictEqual(yield* stands(left.id), "stopped");
+            assert.deepStrictEqual(yield* leftOwedIds(page), []);
+
+            // Claude Code goes on under the prompt it was interrupted in.
+            const next = yield* say(page, "And lint?");
+            yield* cc("UserPromptSubmit", "s1", { prompt_id: prompt });
+            yield* cmdTaskStatus(page, next.id, "running", { text: "A fork looks" });
+            yield* cc("Stop", "s1", { prompt_id: prompt });
+            assert.isNull(yield* stands(next.id));
+          }
+        }).pipe(inSession(stateHome, { interactive: true })),
       ),
   );
 

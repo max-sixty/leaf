@@ -23,8 +23,7 @@
  * submitted, and after a tool call where the follower says something waits
  * (`Listing.waiting`), and gives the model what Leaf prints as that event's `context`.
  * It runs `leaf hook` too before each `leaf` command, which opens the turn the
- * command's claim joins, and as a turn ends, which closes it unless the user interrupted
- * it ("turn.complete"), and `leaf session-end` as
+ * command's claim joins, and as a turn ends, which closes it, and `leaf session-end` as
  * the session ends. Nothing it returns continues a turn, so what arrives as one ends
  * waits for the background watch to open the next. Claude Code records the context as
  * it does a command hook's (`hook_additional_context`), and names a turn by the same
@@ -594,7 +593,7 @@ let handing: Promise<unknown> = Promise.resolve();
  * nothing. */
 async function deliver(
   $: EngineInterface,
-  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "TurnCut",
+  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "Interrupt",
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
@@ -1132,12 +1131,10 @@ export const register: Register = (on, options) => {
     const during = turning;
     turning = undefined;
     // The hook takes its place before anything is awaited, since Claude Code goes on at
-    // once to a prompt queued behind the turn. A turn the user interrupted is recorded as
-    // cut short and left open: closing it would have the watch remind the session of what
-    // the turn left, which waits for the user's next prompt (`Wake.leftOwed`).
+    // once to a prompt queued behind the turn.
     const stopped = deliver(
       $,
-      e.reason === "aborted" ? "TurnCut" : "Stop",
+      e.reason === "aborted" ? "Interrupt" : "Stop",
       undefined,
       [],
       during,

@@ -352,7 +352,6 @@ const ServedReading = named(
         Schema.Struct({
           state: Schema.Literals(["busy", "awaiting_user", "idle"]),
           since: Schema.String,
-          background: Schema.optionalKey(Schema.Literal(true)),
           cut: Schema.optionalKey(Schema.Literal(true)),
         }),
       ),

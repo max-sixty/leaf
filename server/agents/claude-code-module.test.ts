@@ -856,7 +856,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       for (const reason of ["aborted", "error"])
         yield* cc.emit("turn.complete", { reason });
       expect((yield* readLaunches(dir)).slice(3)).toEqual([
-        [HOOK, launched("TurnCut")],
+        [HOOK, launched("Interrupt")],
         [HOOK, { ...launched("Stop"), turn_cut: true }],
       ]);
 

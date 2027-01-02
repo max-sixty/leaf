@@ -124,7 +124,11 @@ const mathFontReady = async () => {
   const address = documentDelivery.addressOf("/vendor/stix-two-math.woff2");
   if (address) sources.push(`url("${address}") format("woff2")`);
   adoptOnPage(`@font-face { font-family: ${MATH_FACE}; src: ${sources.join(", ")}; }`);
-  await document.fonts.load(`1em ${MATH_FACE}`).catch(() => {});
+  const load = () => document.fonts.load(`1em ${MATH_FACE}`).catch(() => {});
+  // Firefox lists the computer's fonts at a session's first `local()`, and then starts
+  // each face with one afresh, whose load under way never ends. `ready` follows that.
+  await Promise.race([load(), document.fonts.ready]);
+  await load();
 };
 
 let loadedTemml: {

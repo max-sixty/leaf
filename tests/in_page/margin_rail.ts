@@ -63,6 +63,7 @@ export function offerChoices(id: string, state: "idle" | "engaged"): void {
       { key: "choose", glyph: "C", label: `Choose ${id}` },
       { key: "edit", glyph: "E", label: `Edit ${id}`, rank: "secondary" },
       { key: "skip", glyph: "S", label: `Skip ${id}`, rank: "secondary" },
+      { key: "later", glyph: "L", label: `Leave ${id}`, rank: "secondary" },
     ],
   });
 }

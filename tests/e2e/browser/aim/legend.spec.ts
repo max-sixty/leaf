@@ -457,7 +457,7 @@ const paintModes = {
       page.locator(
         '[data-lf-margin-for="pane-ask"] .lf-margin-entry .lf-key-badge:not(:empty)',
       ),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
   },
   ink: async (page: Page) => {
     await expect(page.locator(".lf-drawing-posted")).toHaveCount(1);

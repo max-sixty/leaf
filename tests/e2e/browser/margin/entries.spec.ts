@@ -382,7 +382,7 @@ test.describe("margin entry faces, labeling, retention, and tracing", () => {
         focused: true,
         open: true,
         direct: "b",
-        options: ["a", "c"],
+        options: ["a", "c", "d"],
       });
 
       const actionA = host.locator('[data-lf-margin-entry-key="a"]');

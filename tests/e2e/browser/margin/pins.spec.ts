@@ -273,7 +273,7 @@ test.describe("pin seating, folding, and controls", () => {
         .evaluate((el) => [...el.getClientRects()].map((r) => r.toJSON() as Edges)),
       paintedWords(page, "#p"),
     ]);
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     for (const entry of entries) {
       expect(words.filter((word) => rectsMeet(word, entry))).toEqual([]);
     }
@@ -1271,7 +1271,7 @@ test.describe("pin seating, folding, and controls", () => {
     const pressed = (await toggle.boundingBox())!;
     await toggle.tap();
     const accept = row.locator("[data-lf-margin-entry-key=accept]");
-    await expect(row.locator(".lf-margin-entry:visible")).toHaveCount(3);
+    await expect(row.locator(".lf-margin-entry:visible")).toHaveCount(4);
     await marginsLaidOut(page);
     expect(await toggle.boundingBox()).toEqual(pressed);
     expect((await accept.boundingBox())!.x).toBeLessThan(pressed.x);

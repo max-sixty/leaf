@@ -205,7 +205,7 @@ export function saveBusy(id: string): void {
 /** Two secondary peers on `#how-cap`, which stand after the widget's own entries. */
 export function offerPeersAfter(): void {
   stand("reading-actions", "how-cap", {
-    entries: Array.from({ length: 2 }, (_, index): Entry => ({
+    entries: Array.from({ length: 3 }, (_, index): Entry => ({
       key: `peer-${index}`,
       symbol: "dot",
       label: `Peer ${index}`,

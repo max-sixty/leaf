@@ -590,7 +590,8 @@ const SuggestionMount = Mount.makeStream(
             }
             const closed = wrote && !next.writing && !outcome;
             margin?.update({ focus: held ? focusKey() : closed ? "edit" : null });
-            if (next.writing && !wrote) {
+            // An undo from elsewhere can show the field again, with the user anywhere.
+            if (next.writing && !wrote && !changing) {
               const field = host.querySelector("leaf-text");
               const end = field?.value.length ?? 0;
               if (field) Focus.to(field, "move", { caret: [end, end] });

@@ -118,7 +118,7 @@ test("question binding badges follow the visible margin entries", async ({
       await expect(page.locator("#s-replace")).toBeFocused();
       await expect(
         rowFor(page, "s-replace").locator(".lf-margin-entry .lf-key-badge:not(:empty)"),
-      ).toHaveText(["1", "2"]);
+      ).toHaveText(["1", "2", "3"]);
 
       const g = await page.evaluate(() => {
         const panel = document
@@ -132,7 +132,7 @@ test("question binding badges follow the visible margin entries", async ({
           .filter(
             (b) =>
               b.getBoundingClientRect().width &&
-              /^(Accept|Reject) the /.test(b.ariaLabel ?? ""),
+              /^(Accept|Reject|Edit) the /.test(b.ariaLabel ?? ""),
           )
           .map((c) => {
             const b = c.getBoundingClientRect();
@@ -156,6 +156,7 @@ test("question binding badges follow the visible margin entries", async ({
         return controls;
       });
       expect(g, JSON.stringify(g)).toEqual([
+        { inView: true, clearOfPanel: true, badgeOnTopEdge: true },
         { inView: true, clearOfPanel: true, badgeOnTopEdge: true },
         { inView: true, clearOfPanel: true, badgeOnTopEdge: true },
       ]);
@@ -941,7 +942,7 @@ test("secondary margin entry proxies preserve disabled and focus contracts and k
     await marginClusters.call("offerPeersAfter", page);
     await more.click();
     await expect(item.locator(":scope > .lf-margin-marker")).toBeVisible();
-    for (const index of [0, 1]) {
+    for (const index of [0, 1, 2]) {
       await expect(
         item.getByRole("button", { name: `Peer ${index}`, exact: true }),
       ).toBeVisible();

@@ -126,7 +126,7 @@ test("a quoted widget exhibits without taking input", async ({
     const controls = (id: string) =>
       marginControl(page, `suggestion:${id}`, undefined, { visible: false });
     await expect(controls("quoted-suggestion")).toHaveCount(0);
-    await expect(controls("live-suggestion")).toHaveCount(2);
+    await expect(controls("live-suggestion")).toHaveCount(3);
     await expect(await panelControl(page, "accept-all")).toContainText("1");
     await page.locator(".lf-fp-icon").click();
     await expectPanelOffers(page, "accept-all");

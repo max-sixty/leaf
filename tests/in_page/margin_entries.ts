@@ -116,11 +116,12 @@ const standRetained = () => {
         rank: retainedSwapped ? "primary" : "secondary",
       },
       { key: "c", glyph: "C", label: "Action C", rank: "secondary" },
+      { key: "d", glyph: "D", label: "Action D", rank: "secondary" },
     ],
   });
 };
 
-/** On `#target`, the primary action A beside secondary actions B and C, standing under
+/** On `#target`, the primary action A beside secondary actions B, C and D, standing under
  *  "retained". */
 export function offerRetained(): void {
   retainedSwapped = false;

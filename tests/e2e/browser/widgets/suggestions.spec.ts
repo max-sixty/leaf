@@ -189,8 +189,7 @@ test("suggestions sharing a block keep source and keyboard order", async ({
           ],
       ),
     );
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    for (let tabs = 0; tabs < 3; tabs += 1) await page.keyboard.press("Tab");
     if (
       await page.evaluate(() =>
         Boolean(document.activeElement?.matches(".lf-margin-marker")),
@@ -335,7 +334,7 @@ test("a moved change takes its controls with it", async ({ page, serve }) => {
       ),
     ),
   ).toBe(true);
-  await row.locator("[data-lf-margin-entry-key=accept]").click();
+  await (await unfoldedButton(marginBtn(page, "sug-in-card", "accept"))).click();
   await expect(page.locator("#sug-in-card lf-old")).toBeHidden();
 });
 

@@ -732,7 +732,7 @@ test("g hints press each visible Page Map margin entry and skip local draft edit
       `${CHIPS}[data-lf-go-to-kind="Margin entry"][data-lf-go-to-target="${target}"]`,
     );
   await page.keyboard.press("g");
-  await expect(entryChips("address-action")).toHaveCount(2);
+  await expect(entryChips("address-action")).toHaveCount(3);
   const acceptCode = await addressCode(
     page,
     "Margin entry",

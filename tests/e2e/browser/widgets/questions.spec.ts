@@ -918,7 +918,7 @@ test("the question itself binds each contributed action", async ({ page, serve }
 
   await page.keyboard.press("q");
   await expect(page.locator("#sug-refill")).toBeFocused();
-  expect(await activeDigitBindings(page)).toBe("1–2");
+  expect(await activeDigitBindings(page)).toBe("1–3");
   await expect(
     page.locator("[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"),
   ).toHaveAttribute("aria-keyshortcuts", "1");

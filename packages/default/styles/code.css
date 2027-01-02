@@ -185,8 +185,8 @@ lf-code[inert][aria-busy] > pre {
 /* A docked note is a small card (controls.css, `.lf-code-note`) placed here under the
    annotated line's first character (`--lf-code-line-hang`, stopping where a wrapped line's
    hang does so a deep note in a narrow frame keeps room for its words), with a caret
-   pointing up at the line's first character. A note at the block's foot has no line above
-   it and takes the unindented hang, 2. */
+   pointing up at the line. A note at the block's foot has no line above it and takes
+   the unindented hang, 2. */
 .lf-code-source > .lf-code-note {
   --lf-code-note-start: calc(
     var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-line-hang, 2) - 2) *

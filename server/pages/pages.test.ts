@@ -389,6 +389,19 @@ describe("server/pages/exporting", () => {
   });
 });
 
+const collectNotes = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const ref = yield* Ref.make<{
+      readonly notes: ReadonlyArray<StructuredFinding>;
+    }>({
+      notes: [],
+    });
+    const value = yield* eff.pipe(
+      Effect.provideService(AdviceCollector, Option.some(ref)),
+    );
+    return { value, notes: (yield* Ref.get(ref)).notes };
+  });
+
 describe("server/pages/hosting", () => {
   it("verifies running-leaf provenance, reports restart notes, and stops cleanly with 'stopped' exit reason", async () => {
     const layer = makePagesLayer();
@@ -1572,19 +1585,6 @@ describe("server/pages/hosting", () => {
         expect(yield* fs.readDirectory(canonDeleted)).toEqual([]);
 
         // 3. Re-init reports `dropped-packages` (simple, lock-contended, and when server restart fails).
-        const collectNotes = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
-          Effect.gen(function* () {
-            const ref = yield* Ref.make<{
-              readonly notes: ReadonlyArray<StructuredFinding>;
-            }>({
-              notes: [],
-            });
-            const value = yield* eff.pipe(
-              Effect.provideService(AdviceCollector, Option.some(ref)),
-            );
-            return { value, notes: (yield* Ref.get(ref)).notes };
-          });
-
         const dropPage = pathService.join(temp, "drop-page");
         const initWithNotes = (selected: ReadonlyArray<string>) =>
           collectNotes(cmdInit(dropPage, { selected }));
@@ -1700,7 +1700,11 @@ describe("server/pages/hosting", () => {
             "\n[future]\nx = 1\n",
         );
         const expected = "Load the leaf-preferences skill.\nPrefer ui.";
-        expect((yield* cmdInit(page)).user_instructions).toBe(expected);
+        const { notes, value } = yield* collectNotes(cmdInit(page));
+        expect(value.user_instructions).toBe(expected);
+        expect(notes.map(({ code, values }) => [code, values["keys"]])).toEqual([
+          ["unread-settings", ["instruction", "future_list", "future"]],
+        ]);
         expect((yield* handoffPage(page)).user_instructions).toBe(expected);
 
         const uncreated = pathService.join(temp, "never-made");

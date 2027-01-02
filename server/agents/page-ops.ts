@@ -55,7 +55,7 @@ import { type PageLinks, tunnelCommand } from "../serving/service-record";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, inSample } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { SETTINGS, readPageCandidate } from "../source/layer";
 import { type Passages, collapse, drawnMarkup, valueCopies } from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
 import {
@@ -181,6 +181,9 @@ const makeStructuredFinding = (
     text,
   };
 };
+
+const quoted = (names: ReadonlyArray<string>) =>
+  names.map((name) => `\`${name}\``).join(", ");
 
 export const agentFindings = {
   serverDown: (page: string): StructuredFinding =>
@@ -512,6 +515,16 @@ export const agentFindings = {
       "warning",
       `${page}: another copy of Leaf still serves this page, since this one can't: ${error}`,
       { page, error },
+    ),
+  unreadSettings: (path: string, keys: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "unread-settings",
+      "warning",
+      `${path} sets ${quoted(keys)}, which this Leaf doesn't read. It reads ` +
+        `${quoted(SETTINGS)}, at the top of the file, not under a [table]. Tell the ` +
+        "user what has no effect here, and offer to correct a misspelling or to move a " +
+        "setting out of its table",
+      { path, keys },
     ),
   droppedPackages: (packages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(

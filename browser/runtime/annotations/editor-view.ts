@@ -19,6 +19,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { canPlaceFocus } from "../dom/focus-targets.js";
 import { scrollContainer } from "../dom/geometry.js";
 import {
+  clearSelection,
   composedRanges,
   selectEnds,
   type SelectionEnd,
@@ -239,13 +240,11 @@ function editorViewOver({
         if (!this.#focusing) this.placeSelection();
       });
       // A selection left here would go on aiming input at an editor the user has left:
-      // Chromium and Firefox paste there, and WebKit edits there at every key, and reveals
-      // it as focus arrives even where that prevents scrolling. So the user leaves a caret
-      // just after the editor, where nothing takes input and Leaf still reads that they
-      // were here (`userCaret`), and the state keeps their own caret or words for the
-      // return. The caret has something after it, since from the end of an element Firefox
-      // takes Tab back to the element's start. A window that loses focus leaves the editor
-      // its document's active element, and moves nothing.
+      // Chromium and Firefox paste there, so it goes. WebKit edits there at every key, and
+      // reveals it as focus arrives even where that prevents scrolling, so there the user
+      // leaves a caret just after the editor. The state keeps their own caret or words for
+      // the return. A window that loses focus leaves the editor its document's active
+      // element, and moves nothing.
       this.contentDOM.addEventListener("blur", () => {
         const { root, contentDOM } = this;
         const selection = this.#selection();
@@ -253,10 +252,9 @@ function editorViewOver({
         const inShadow = root instanceof ShadowRoot;
         const [range] = composedRanges(selection, inShadow ? [root] : []);
         if (!range || !contentDOM.contains(range.startContainer)) return;
+        if (!WEBKIT) return clearSelection(selection);
         const after = document.createRange();
-        let left: Element = inShadow ? root.host : this.dom;
-        while (!left.nextSibling && left.parentElement) left = left.parentElement;
-        after.setStartAfter(left);
+        after.setStartAfter(inShadow ? root.host : this.dom);
         const caret: SelectionEnd = [after.startContainer, after.startOffset];
         selectEnds(caret, caret);
       });

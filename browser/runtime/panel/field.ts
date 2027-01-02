@@ -16,7 +16,7 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { heldInPress } from "../dom/press.js";
-import { PanelNav } from "./panel-nav.js";
+import { leavePanel, PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
 import {
   Atom,
@@ -51,7 +51,6 @@ import {
   type Words,
   wordsText,
 } from "../base/voice.js";
-import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
@@ -883,8 +882,7 @@ export const createField = Effect.fnUntraced(function* (
       const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
       if (!parked) return;
       noticeDraftKept(parked, notifications);
-      const host = panelNodes()?.host;
-      if (host) blurToReading(host);
+      leavePanel(read);
       return;
     }
     const saved = latestSavedPageDraft();

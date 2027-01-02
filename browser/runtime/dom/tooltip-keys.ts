@@ -29,7 +29,7 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { contents, registered } from "../lib/effect-helpers.js";
-import { nextTurn, OpenTooltips } from "../lib/tooltip.js";
+import { nextTurn, OpenTooltips } from "../shared/tooltip.js";
 import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
 import { KeyScopeRows } from "./keyboard/key-scopes.js";

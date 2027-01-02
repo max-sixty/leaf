@@ -209,8 +209,8 @@ export async function playgroundInfo(
   await info.scrollIntoViewIfNeeded();
   await info.hover();
   await ctx
-    .expect(page.locator(".lf-playground-pictures[data-lf-playground-drawn]"))
-    .toBeVisible();
+    .expect(page.locator("#look"))
+    .toHaveAttribute("data-lf-playground-field-evenings", "weeks");
 }
 
 export async function motionControls(page: Playwright.Page): Promise<void> {

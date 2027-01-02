@@ -179,7 +179,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 // of it holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readWork, Work } from "./records/work/place.js";
-export { authoredPage, comparisonChanges } from "./features/version.js";
+export { comparisonChanges } from "./features/version.js";
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`Draft`): it
 // saves typed words to the verb's draft automatically, emits `attempt` on send, and Leaf
 // keeps the editing, the errors over the box and the keys that send it.

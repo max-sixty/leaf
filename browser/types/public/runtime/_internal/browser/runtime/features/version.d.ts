@@ -3,11 +3,6 @@ import { AtomRead } from "../base/state-atom.js";
 import { SourceElement } from "../state/page-source.js";
 import { Change } from "./version-comparison.js";
 export type { Change };
-/** The revision showing as its author wrote it, inert, with the scripts and styles a
- *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
- *  scripts, so nothing there reaches the log, and what its scripts store stays there.
- *  Leaf's elements stay undrawn there. Returns its `<html>`. */
-export declare function authoredPage(get: AtomRead): HTMLElement;
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
  *  element id string or `SourceElement`), each change with blocks inside it, read
  *  through `get`. */

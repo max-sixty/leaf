@@ -97,7 +97,6 @@ import {
   authoredRootOf,
   pageSourceAtom,
   pageSourceDrawn,
-  sealed,
   sourceHolds,
   type SourceElement,
   type SourceNode,
@@ -228,9 +227,6 @@ export function captureInitialDocument() {
     declared.innerHTML = root.innerHTML;
     copy.prepend(declared);
   }
-  inert.head.replaceChildren(
-    ...[...document.head.children].map((node) => inert.importNode(node, true)),
-  );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     source,
@@ -281,57 +277,15 @@ export const authoredDocument = (
     ),
   );
 
+/** The revision showing, as its author wrote it: `<body>` (`source`), apart from its own
+ *  document, whose `<html>` is that revision's too (`bodyApart`), the head's nodes it
+ *  brought (`headNodes`), and the delivery root removed when comparing it with the next
+ *  (`root`). */
 type ShownRevision = Readonly<{
   source: HTMLElement;
   headNodes: ReadonlySet<Element>;
   root: string | null;
 }>;
-
-/** The revision showing, as its author wrote it: `<body>` (`source`), apart from its own
- *  document, whose `<html>` and head are that revision's too (`bodyApart`), the head's
- *  nodes it brought (`headNodes`), and the delivery root removed when comparing it with the next (`root`).
- *  `Versions` alone writes it, as it starts and as it installs each revision. */
-const shownRevision = Atom.make<ShownRevision | null>(null).pipe(Atom.keepAlive);
-
-/** What a frame running `authoredPage` runs first. It shares this page's origin, so a
- *  script of the author's that saves as fields change would save this page's: the frame's
- *  scripts read and write a copy of what is stored, which goes with the frame. */
-function storeApart() {
-  for (const name of ["localStorage", "sessionStorage"] as const) {
-    const { get } = Object.getOwnPropertyDescriptor(window, name)!;
-    let copy: Record<string, string> | undefined;
-    const methods = {
-      getItem: (key: string) => copy![key] ?? null,
-      setItem: (key: string, value: unknown) => void (copy![key] = `${value}`),
-      removeItem: (key: string) => void delete copy![key],
-      clear: () => Object.keys(copy!).forEach(methods.removeItem),
-    };
-    Object.defineProperty(window, name, {
-      get: () => (copy ??= Object.assign(Object.create(methods), get!.call(window))),
-    });
-  }
-}
-
-/** The revision showing as its author wrote it, inert, with the scripts and styles a
- *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
- *  scripts, so nothing there reaches the log, and what its scripts store stays there.
- *  Leaf's elements stay undrawn there. Returns its `<html>`. */
-export function authoredPage(get: AtomRead): HTMLElement {
-  const { source } = get(shownRevision)!;
-  const inert = source.ownerDocument;
-  const page = inert.documentElement.cloneNode(true) as HTMLElement;
-  page.append(source.cloneNode(true));
-  // Leaf's module preloads go too: a frame holds its `load` until they arrive, which
-  // Firefox takes hundreds of milliseconds to do.
-  for (const script of page.querySelectorAll(
-    'script[data-lf-runtime]:not([type="importmap"]), link[data-lf-runtime][rel="modulepreload"]',
-  ))
-    script.remove();
-  const first = inert.createElement("script");
-  first.textContent = `(${storeApart})()`;
-  page.querySelector("head")!.prepend(first);
-  return page;
-}
 
 /** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
  *  what they write in `next`, writing only what differs between the two, apart from the
@@ -904,15 +858,13 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           { capture: true, signal: yield* Effect.abortSignal },
         );
 
-        const shown = () => registry.get(shownRevision)!;
-        const show = (next: ShownRevision) => registry.set(shownRevision, sealed(next));
-        show({
+        let shown: ShownRevision = {
           source: initialDocument.source,
           headNodes: initialDocument.authoredHeadNodes,
           root: layerRoot(document),
-        });
+        };
         // Every root a revision has been served from.
-        const seenAssetRoots: string[] = [shown().root].filter((root) => root !== null);
+        const seenAssetRoots: string[] = [shown.root].filter((root) => root !== null);
         // The newest revision's document, loading or loaded (`RevisionSource`).
         let arriving: {
           revision: number;
@@ -942,7 +894,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             Effect.provideService(ServerClient, serverClient),
           );
           const nodes = buildPageSource(source);
-          const held = [...shown().headNodes];
+          const held = [...shown.headNodes];
           const links = [
             ...source.ownerDocument.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET),
           ];
@@ -990,7 +942,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           const view = continuity.captureView();
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
-          const outgoing = shown();
+          const outgoing = shown;
           const outgoingNodes = registry.get(pageSourceAtom);
           const doc = source.ownerDocument;
           const carry = captureCarry(live, outgoing.source, inputs);
@@ -1061,10 +1013,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 "data-lf-layout",
                 doc.documentElement.getAttribute("data-lf-layout"),
               );
-              show({
+              shown = {
                 ...outgoing,
                 headNodes: activateHead(doc, target, outgoing.headNodes, sheets),
-              });
+              };
               // The revision holds its region until the root says it has drawn the
               // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
               // sync Scheduler, in the task of the root's flush, so `placeAgain` and the
@@ -1083,7 +1035,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               restoreSelection();
               restoreCarryScroll = restoreCarry(carry.records, inputs, carry.held);
               currentIntent.handoff(restoreFocus);
-              show({ ...shown(), source, root: layerRoot(doc) });
+              shown = { ...shown, source, root: layerRoot(doc) };
             }),
             land: Effect.promise(() =>
               continuity.landContinuity(async () => {
@@ -1232,7 +1184,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           return () => {
             if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
-              held: shown().root,
+              held: shown.root,
               arriving: layerRoot(source.ownerDocument),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
@@ -1271,7 +1223,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           installArrival: continuity.installArrival,
           captureView: continuity.captureView,
           captureControls: () =>
-            continuity.departing(pageState(pageDocument(), shown().source, inputs)),
+            continuity.departing(pageState(pageDocument(), shown.source, inputs)),
           showComparison,
           endComparison,
           pressComparison,

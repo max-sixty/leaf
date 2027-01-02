@@ -47,7 +47,7 @@ export declare function holdPlace(column: Element, standIn?: (node: Element) => 
 export { onLocationChange } from "./_internal/browser/runtime/dom/focus.js";
 export { onPress, onPressAway } from "./_internal/browser/runtime/dom/press.js";
 export { readWork, Work } from "./_internal/browser/runtime/records/work/place.js";
-export { authoredPage, comparisonChanges } from "./_internal/browser/runtime/features/version.js";
+export { comparisonChanges } from "./_internal/browser/runtime/features/version.js";
 export { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 export { rowWalk, WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export { scopedMediaUrl } from "./_internal/browser/runtime/records/media.js";

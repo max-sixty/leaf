@@ -256,13 +256,12 @@
       <section id="question">
         <h2>What is waiting for you</h2>
         <p id="question-what">
-          The icon counts what is waiting for you: each choice the page asks you to
-          make, each question the agent asks you in a thread, and each update you need
-          to send again. A thread’s question about a choice still open on the page
-          counts together with that choice. Click the icon, or press <kbd>o</kbd>, to
-          open Threads, the page’s conversations, and then <strong>Questions</strong>,
-          the list of what is waiting. <strong>Next question</strong>, or <kbd>q</kbd>,
-          takes you through them one at a time.
+          The icon counts the rows in Questions: each choice the page asks you to make,
+          each question the agent asks you in a thread, and each update you need to send
+          again. Click the icon, or press <kbd>o</kbd>, to open Threads, the page’s
+          conversations, and then <strong>Questions</strong>.
+          <strong>Next question</strong>, or <kbd>q</kbd>, takes you through them one at
+          a time.
         </p>
         <p id="question-answer">
           You can answer an item in the list, or press <strong>Show</strong>, the
@@ -511,7 +510,8 @@
             and how long its server runs (<code>lifetime</code>), and
             <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
-            the agent to run it.
+            the agent to run it. Inside Claude Code, <code>leaf</code> runs Leaf even if
+            you have another program of that name, so call the other by its full path.
           </p>
         </details>
         <details id="replace-key">

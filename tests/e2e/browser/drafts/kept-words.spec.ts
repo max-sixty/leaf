@@ -628,7 +628,7 @@ test.describe("a form's changes left without a signal", () => {
     await context.clock.install();
     const first = await openPage(await context.newPage(), served.baseUrl);
     const other = await openPage(await context.newPage(), served.baseUrl);
-    const instead = first.getByLabel("Instead");
+    const instead = first.getByLabel("Instead", { exact: true });
     // The words save a second after the last letter, and stand unsaved until then.
     await context.clock.pauseAt(Date.now() + 1_000);
     await instead.pressSequentially("Two trays");

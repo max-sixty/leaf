@@ -317,8 +317,9 @@ descendant `selector`, and `HtmlCommand.scrollIntoView(ref, () => Component.noop
 to reveal a ref through Leaf's inset-aware landing scroll; inside a `Mount` or DOM
 callback holding a live node, call `Focus.to(element, cause)` or
 `scrollIntoView(element, options)` from `/runtime/leaf.js`. Where a press removes, hides
-or disables the control that had focus, Leaf puts the user on the nearest one like it, so
-send focus only where another place suits them better. When a script closes a popover,
+or disables the control that had focus, Leaf puts the user on the nearest one like it,
+but never on a button built as an `answer`, so send focus only where another place suits
+them better. When a script closes a popover,
 send focus to its opener with `"return"`. Popovers are native `<dialog>` or `[popover]`
 with the `lf-popover` class. A widget that steps through stops, such as a diff's hunks,
 keeps `WalkStop` on the current one, with `step` raised at each landing.

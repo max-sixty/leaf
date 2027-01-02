@@ -227,7 +227,9 @@ const inWindow = (node: Element) => {
 // drawn again in place of `was`, else one like it, as the next row's Remove, else any; of
 // those, the first after it, else the last before it. Where the user did nothing there,
 // as the agent's change took it, only the same control drawn again is theirs: their next
-// key would press another that they never aimed at.
+// key would press another that they never aimed at. Nor do they go to another question's
+// answer, which a second Enter would give.
+const ANSWER = ".lf-answer";
 function nearest(stood: Range, was: Element, acted: boolean): Element | null {
   const like = likeSelector(was);
   let box = isElement(stood.startContainer)
@@ -241,10 +243,11 @@ function nearest(stood: Range, was: Element, acted: boolean): Element | null {
       ...around.filter(isAfter),
       ...around.filter((stop) => !isAfter(stop)).reverse(),
     ];
-    const alike = stops.filter((stop) => stop.matches(like));
+    const free = acted ? stops.filter((stop) => !stop.matches(ANSWER)) : [];
     const near =
-      alike.find((stop) => stop.textContent === was.textContent) ??
-      (acted ? (alike[0] ?? stops[0]) : null);
+      stops.find((at) => at.matches(like) && at.textContent === was.textContent) ??
+      free.find((stop) => stop.matches(like)) ??
+      free[0];
     if (near) return near;
     stood.setStartBefore(box);
     stood.collapse(true);

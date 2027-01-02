@@ -94,7 +94,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
   });
 
   await test.step("Take selects the recommended option and shows it once in In progress until finished", async () => {
-    await oi.locator(".lf-oi-take", { hasText: "Staff only" }).click();
+    await oi.locator(".lf-oi-take", { hasText: "Staff only" }).press("Enter");
     await expectCounts(oi, {
       decision: 2,
       recommended: 1,
@@ -104,6 +104,10 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       done: 3,
     });
     await expect(page.locator("#oi-staff")).toHaveAttribute("selected", "");
+    // The next Enter opens the next question, and doesn't take its answer.
+    await expect(
+      oi.getByRole("button", { name: "Enable noisy-shard paging for the pilot?" }),
+    ).toBeFocused();
     const doingRow = oi
       .locator('.lf-oi-section[data-lf-oi-kind="doing"]')
       .getByRole("button", { name: /Who gets the new search index first\?/ });

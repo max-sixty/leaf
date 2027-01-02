@@ -21,6 +21,7 @@ import { inPage } from "../harness/in-page.ts";
 import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
+  contentFrameOf,
   openPage,
   readTraffic,
   rendered,
@@ -1134,6 +1135,69 @@ test("a Sweep started from a row puts the user on a loaded page's thread", async
   await page.keyboard.press("s");
   await expect(framed.locator(".lf-page-thread")).toBeFocused();
 });
+
+test(
+  "a click into the page from Fleet's search leaves what is open there, and the next closes it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    // A card fading away is still visible, and reduced motion takes it off at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const plan = await serve(
+      leafPage(
+        "Plan",
+        `<p id="floor">Sweep the floor.</p><p id="roof">Mend the roof.</p>
+<div id="log" style="block-size: 4rem; overflow: auto">${"<p>Swept.</p>".repeat(9)}</div>`,
+      ),
+    );
+    await appendComment(plan, "Which broom?", {
+      anchor: { element: "floor", quote: "Sweep the floor." },
+    });
+    await appendComment(plan, "Who is coming?");
+    const served = await serve(FLEET, ON_FLEET);
+    const [row] = sessionPages({ Plan: {} });
+    await listPages(page, [{ ...row, url: plan.baseUrl }]);
+    await openPage(page, served.url);
+    const shown = page.locator("lf-fleet iframe:not([inert])");
+    await shown.contentFrame().locator("#roof").click();
+    const frame = await contentFrameOf(shown);
+    const roof = frame.locator("#roof");
+    const words = { position: { x: 20, y: 8 } };
+    await page.getByRole("button", { name: "Find" }).click();
+    const search = page.locator("lf-fleet input");
+    for (const [name, surface, open] of [
+      [
+        "a thread beside its words",
+        frame.locator(".lf-page-thread").getByText("Which broom?"),
+        () => frame.locator("#floor").click(words),
+      ],
+      [
+        "a thread in the panel",
+        frame.locator(".lf-page-thread").getByText("Who is coming?"),
+        () => page.keyboard.press("t"),
+      ],
+      [
+        "a comment being written",
+        frame.locator(".lf-anchored-comment-box"),
+        async () => {
+          await roof.dblclick(words);
+          await page.keyboard.press("c");
+          await page.keyboard.type("With slate?");
+        },
+      ],
+    ] as const)
+      await test.step(name, async () => {
+        await open();
+        await expect(surface).toBeVisible();
+        await search.click();
+        // A block that scrolls takes focus from the click, where plain words take none.
+        await frame.locator("#log").click();
+        await rendered(frame);
+        await expect(surface).toBeVisible();
+        await roof.click();
+        await expect(surface).toBeHidden();
+      });
+  },
+);
 
 test("a row's tooltip says what its session works on, beside the sidebar", async ({
   page,

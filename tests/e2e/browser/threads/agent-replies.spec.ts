@@ -15,6 +15,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { takeBrowserErrors } from "../../harness/watches.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { interactionLogged, readObservations } from "../../harness/interaction-log.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
@@ -33,7 +34,6 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import {
   byEvent,
   hasBlockAnim,
@@ -44,6 +44,7 @@ import {
   panelThread,
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
+  summarizeThread,
   THREAD_DIFF_PAGE,
 } from "./support.ts";
 import { shiftsJudged } from "./shifts.ts";
@@ -147,6 +148,222 @@ test("an idle card replaces progress with the answer", async ({ page, serve }) =
   await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
   expect(await opening.boundingBox()).toEqual(resting);
 });
+
+// The second message stands where it was as the answer takes the working line's place,
+// which the shift watch checks, and a half-typed reply keeps its words.
+for (const surface of ["margin", "panel", "phone", "seat"] as const)
+  test(
+    `an answer after a second message moves nothing said (${surface})`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const seat = surface === "seat";
+      const served = await serve(seat ? SEATED_QUESTION_PAGE : PANEL_PAGE);
+      const root = await appendComment(served, "What did the venue cost?", {
+        anchor: { element: seat ? "jobs" : "h-how" },
+      });
+      const say = await served.claimForCodex();
+      await say({ responds: root }, "Looking it up", { progress: true });
+      await openPage(page, served.url);
+      if (surface === "phone") await resized(page, 390, 844);
+      const thread =
+        surface === "margin"
+          ? await openMarginCard(page, root, "h-how")
+          : seat
+            ? page.locator("#jobs .lf-page-thread")
+            : await openPanelThread(page, root);
+      const reply =
+        surface === "margin" || seat
+          ? thread.locator("leaf-text").first()
+          : page.locator(PANEL_REPLY);
+      await writeField(reply, "And who booked it?");
+      await sending(page, "asking again", () =>
+        page.keyboard.press("ControlOrMeta+Enter"),
+      );
+      await told(page);
+      const second = thread.getByText("And who booked it?");
+      const line = thread.locator(".lf-thread-working");
+      await expect(line).toBeVisible();
+      expect((await line.boundingBox())!.y).toBeGreaterThan(
+        (await second.boundingBox())!.y,
+      );
+      await writeField(reply, "And the");
+      await rendered(page);
+
+      const asked = (await served.readEvents()).findLast(
+        (event) => event.kind === "reply" && event.author === "user",
+      )!;
+      const stood = await second.boundingBox();
+      await say({ responds: asked.id }, "£185, by Ana.");
+      await told(page);
+      // A seat grows down the page, so its reply row goes down with the answer.
+      if (seat) {
+        await shiftsJudged(page);
+        const codes = takeBrowserErrors(page).map(({ code }) => code);
+        expect(new Set(codes)).toEqual(new Set(["moved-without-input"]));
+        expect(await second.boundingBox()).toEqual(stood);
+      }
+      await expect(thread.getByText("£185, by Ana.")).toBeInViewport();
+      await expect(line).toHaveCount(0);
+      await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+      await expect(reply).toHaveJSProperty("value", "And the");
+    },
+  );
+
+test(
+  "an answer shows below for a user reading above, and the summary that came with it waits",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const root = "r0000000";
+    const said = Array.from({ length: 9 }, (_, i) => `m000000${i}`);
+    const served = await serve(PANEL_PAGE, {
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          id: root,
+          text: "Record the release",
+          anchor: { element: "h-how" },
+        },
+        ...said.map((id, i) => ({
+          kind: "reply" as const,
+          ...(i % 2
+            ? { author: "user" as const }
+            : { author: "agent" as const, agent: "Codex" }),
+          id,
+          parent: root,
+          text: "The notes name each change that people will see, in a line each.",
+        })),
+      ],
+    });
+    const say = await served.claimForCodex();
+    await openPage(page, served.url);
+    const thread = await openMarginCard(page, root, "h-how");
+    const transcript = thread.locator(".lf-thread-transcript");
+    const news = thread.locator(".lf-thread-news");
+    const line = thread.locator(".lf-thread-working");
+    await writeField(thread.locator("leaf-text").first(), "Is the hall free in June?");
+    await sending(page, "asking in the card", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    await expect(thread.getByText("Is the hall free in June?")).toBeVisible();
+    await told(page);
+    const asked = (await served.readEvents()).findLast(
+      (event) => event.kind === "reply" && event.author === "user",
+    )!;
+    await say({ responds: asked.id }, "Looking it up", { progress: true });
+    await told(page);
+    await expect(line).toBeVisible();
+
+    const read = byEvent(thread, said[2]!);
+    await transcript.hover();
+    const { y } = (await read.boundingBox())!;
+    await page.mouse.wheel(0, y - (await transcript.boundingBox())!.y - 40);
+    await expect(read).toBeInViewport();
+    await rendered(page);
+    const resting = await read.boundingBox();
+    await summarizeThread(served, said[0]!, said.at(-1)!, "Short notes.", "Notes");
+    await say({ responds: asked.id }, "Only the first week.");
+    await told(page);
+    await expect(news).toHaveText("1 new");
+    await rendered(page);
+    expect(await read.boundingBox()).toEqual(resting);
+    await page.mouse.wheel(0, 9999);
+    await expect(thread.getByText("Only the first week.")).toBeInViewport();
+    await expect(line).toHaveCount(0);
+  },
+);
+
+// Words selected in the thread stand where they were while replies arrive below them, in
+// a thread that scrolls and in one whose surface would grow.
+for (const surface of ["margin", "panel", "phone"] as const)
+  for (const earlier of [1, 9])
+    test(
+      `selected words stay put as replies arrive (${surface}, ${earlier} earlier)`,
+      { tag: "@webkit" },
+      async ({ page, serve }) => {
+        const served = await serve(PANEL_PAGE);
+        const root = await appendComment(served, "What did the venue cost?", {
+          anchor: { element: "h-how" },
+        });
+        for (let i = 0; i < earlier; i++)
+          await served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Codex",
+            parent: root,
+            text: `The hall, in week ${i}.`,
+          });
+        await served.appendEvent({
+          kind: "reply",
+          author: "user",
+          parent: root,
+          text: "And who booked it?",
+        });
+        const responds = String((await served.readEvents()).at(-1)!.id);
+        const say = await served.claimForCodex();
+        await say({ responds }, "Looking it up", { progress: true });
+        await openPage(page, served.url);
+        if (surface === "phone") await resized(page, 390, 844);
+        const thread =
+          surface === "margin"
+            ? await openMarginCard(page, root, "h-how")
+            : await openPanelThread(page, root);
+        await expect(thread.locator(".lf-thread-working")).toBeInViewport();
+        await rendered(page);
+        const words = thread.getByText(`The hall, in week ${earlier - 1}.`);
+        await words.dblclick({ position: { x: 36, y: 8 } });
+        await rendered(page);
+        const selected = await page.evaluate(() => String(getSelection()));
+        expect(selected.trim()).not.toBe("");
+        const stood = await words.boundingBox();
+
+        const answer = "It cost £185, with the kitchen and the chairs. ".repeat(6);
+        await say({ responds }, answer);
+        await told(page);
+        await expect(thread.getByText("It cost £185").first()).toBeAttached();
+        await rendered(page);
+        expect(await words.boundingBox()).toEqual(stood);
+        await served.appendEvent({
+          kind: "reply",
+          author: "agent",
+          agent: "Codex",
+          parent: root,
+          text: "Ana booked it.",
+        });
+        await told(page);
+        await expect(page.locator(".lf-new-reply")).toBeVisible();
+        await rendered(page);
+        expect(await words.boundingBox()).toEqual(stood);
+        expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+      },
+    );
+
+test(
+  "an answer waits for the press under way in the panel",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = await appendComment(served, "What did the venue cost?", {
+      anchor: { element: "h-how" },
+    });
+    const say = await served.claimForCodex();
+    await say({ responds: root }, "Looking it up", { progress: true });
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, root);
+    await rendered(page);
+    const words = byEvent(thread, root).getByText("What did the venue cost?");
+    await words.hover();
+    await page.mouse.down();
+    await rendered(page);
+    const stood = await words.boundingBox();
+    await say({ responds: root }, "It cost £185, with the kitchen. ".repeat(9));
+    await told(page);
+    await rendered(page);
+    expect(await words.boundingBox()).toEqual(stood);
+    await page.mouse.up();
+    await expect(thread.getByText("It cost £185").first()).toBeInViewport();
+  },
+);
 
 // Only "scrolls" is watched for shifts: on the short page the draft moves with no input,
 // which the rule accepts where the page has no scroll to give.
@@ -768,7 +985,7 @@ test.describe("agent replies", () => {
   });
 });
 
-test("each message and step stands below what was said before it until the answer", async ({
+test("the work under way stands below everything said until the answer takes its place", async ({
   page,
   serve,
 }) => {
@@ -798,7 +1015,7 @@ test("each message and step stands below what was said before it until the answe
             : node.querySelector<HTMLElement>(".lf-msg-text")!.innerText.trim(),
         ),
     );
-  const sent = ["Record the release", "working", "And the changelog?"];
+  const sent = ["Record the release", "And the changelog?", "working"];
 
   await writeField(page.locator(PANEL_REPLY), "And the changelog?");
   const held = await holdMatching(page, () => true);
@@ -819,14 +1036,10 @@ test("each message and step stands below what was said before it until the answe
     progress: true,
   });
   await told(page);
-  expect(await order()).toEqual([...sent, "working"]);
-  await expect(steps.first()).not.toHaveAttribute("data-lf-live", "");
-  await expect(steps.last()).toHaveAttribute("data-lf-live", "");
-  await expect(steps.last()).toContainText("Reading the changelog");
+  expect(await order()).toEqual(sent);
+  await expect(steps).toHaveAttribute("data-lf-live", "");
+  await expect(steps).toContainText("Reading the changelog");
 
-  // The answer ends both steps, and its words move into the room they leave.
-  await shiftsJudged(page);
-  expect(takeBrowserErrors(page)).toEqual([]);
   const answer = await codexSay(
     { responds: String(asked.id) },
     "Recorded, with the changelog.",
@@ -834,5 +1047,4 @@ test("each message and step stands below what was said before it until the answe
   await told(page);
   await expect(byEvent(view, answer.id)).toBeVisible();
   expect(await order()).toEqual(["Record the release", "And the changelog?"]);
-  await consumeBrowserErrors(page, { code: "moved-without-input" });
 });

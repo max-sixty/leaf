@@ -405,12 +405,10 @@ lf-playground[controls="rail"] {
   :where(:scope, :scope > fieldset:not(:has(> label > input[type="radio"]))) {
     --lf-playground-row: 0px;
   }
-  :where(
-    :scope:where(form):has(
-        > fieldset > legend ~ label > input[type="radio"],
-        > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-      )
-  ),
+  :scope:where(form):has(
+      > fieldset > legend ~ label > input[type="radio"],
+      > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+    ),
   :where(
     :scope
       > fieldset:has(

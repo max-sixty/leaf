@@ -2234,6 +2234,7 @@ export const Playground = Html.component({
         .class(buttonFace("symbol", INFO))
         .attrs({
           type: "button",
+          "data-lf-offer": "button",
           "aria-label": `Preview ${nameOf(option)}`,
           // The picture stands beside the ⓘ it is of.
           "data-lf-pointed": option.node.key === tip?.option ? "" : undefined,

@@ -2,6 +2,7 @@
  *  `fleet-answers` data, which `<lf-fleet answers="fleet-answers">` draws. */
 import { dlopen } from "bun:ffi";
 import { closeSync, mkdirSync, openSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname } from "node:path";
 import type { DataFleetAnswers } from "../../registry.js";
 import { promptTitle } from "../../widgets/listing.js";
@@ -138,3 +139,34 @@ export const dropRows = (fleet: Fleet, sessions: readonly string[]) =>
       }),
     ),
   );
+
+/** How many ended sessions Fleet offers to reopen, the last ended first. */
+const OFFERED = 30;
+
+/** The folder in which the session that `asked` reopens can be reopened. */
+export const offeredFolder = async ({ url }: Fleet, { detail }: Asked) =>
+  (await pageData<DataFleetAnswers>(url, ANSWERS))?.answers[String(detail["ended"])]
+    ?.folder ?? homedir();
+
+/** Say that `asked` ended or reopened a session, which takes it off its row, resolving the
+ *  thread an earlier answer opened. A session ended comes back in `folder`, for as long as
+ *  Ended offers that; one reopened is offered no more. */
+export async function settleEnd(
+  fleet: Fleet,
+  { detail }: Asked,
+  ended: Readonly<{ session: string; folder?: string }>,
+): Promise<void> {
+  const { before } = await changeAnswers(fleet, (answers) => {
+    const settled = { ...answers, [detail.request]: { ...ended, failed: false } };
+    const offered = Object.keys(settled).filter((id) => settled[id]?.folder);
+    const past = [String(detail["ended"]), ...offered.slice(0, -OFFERED)];
+    return Object.fromEntries(
+      Object.entries(settled).map(([id, { folder, ...answer }]) => [
+        id,
+        folder && !past.includes(id) ? { ...answer, folder } : answer,
+      ]),
+    );
+  });
+  const thread = before[detail.request]?.thread;
+  if (thread !== undefined) leaf(["thread", "resolve", fleet.page, thread]);
+}

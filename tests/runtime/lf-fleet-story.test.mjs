@@ -317,7 +317,7 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
     branch,
     added: 0,
     removed: 0,
-    landed: false,
+    state: "unchanged",
     ...extra,
   });
   const long = "launch/uncut-film-at-every-size-the-page-can-take";
@@ -330,14 +330,15 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
             path: `${home}/leaf.thread-place`,
             added: 1677,
             removed: 283,
+            state: "unpushed",
           }),
           change("launch/untouched", { path: `${home}/leaf` }),
-          change(long, { added: 12, removed: 3, landed: true }),
-          change(null, { path: `${home}/leaf.trial`, added: 5 }),
+          change(long, { added: 12, removed: 3, state: "landed" }),
+          change(null, { path: `${home}/leaf.trial`, added: 5, state: "uncommitted" }),
         ],
       }),
       running("solo", "Survey", {
-        changes: [change("survey", { added: 3, removed: 1, landed: true })],
+        changes: [change("survey", { added: 3, removed: 1, state: "landed" })],
       }),
     ],
   };
@@ -369,9 +370,9 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
         .map((node) => Locator.textOf(node).trim());
 
     assert.deepEqual(itemsIn(headMenu), [
-      "launch/thread-place+1,677 −283",
+      "launch/thread-placenot pushed +1,677 −283",
       `${long}landed`,
-      "leaf.trial+5",
+      "leaf.trialnot committed +5",
     ]);
     // Beneath page row carries Close page and no session changes list.
     assert.deepEqual(itemsIn(beneathMenu), []);

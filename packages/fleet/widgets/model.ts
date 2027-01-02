@@ -15,7 +15,10 @@
  * holds (`sessionWorkStatus`). A page says what the agent has in hand there or what has
  * stalled there (`pageWorkStatus`), beside its questions and threads, and nothing of its
  * session: a finished page of a busy session shows no ring. Where a session holds one
- * page, their one row says both.
+ * page, their one row says both. The halo is the harness's word that the session works: an
+ * agent can say it has something in hand and end its turn, to wait for a test run or
+ * because it stopped, so that row keeps the agent's words beside the mark of an idle
+ * session (`idleSince`).
  *
  * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
  * 2026): the listing settles an entry's band. Needs attention holds the entries that need
@@ -122,6 +125,7 @@ import {
   type Finished,
   bySession,
   holder,
+  idleSince,
   promptTitle,
   sessionStep,
   sessionWaiting,
@@ -156,13 +160,15 @@ export type StatusMark =
 
 /** Where a page or session stands, in words, and whose words they are. `ts` is since
  *  when, or null where nothing dates it, and `dated` words read with that age after
- *  them, as "Claude went quiet 20m ago". */
+ *  them, as "Claude went quiet 20m ago". `idle` is whether the harness shows the session
+ *  idle, since `ts`, though its agent still says it is at work. */
 export type WorkStatus = Readonly<{
   mark: StatusMark;
   text: string;
   voice: "agent" | "leaf";
   dated: boolean;
   ts: string | null;
+  idle?: boolean;
 }>;
 
 export type FleetPage = ServedLivePage &
@@ -227,7 +233,13 @@ export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = 
   antigravity: "Antigravity",
 };
 
-type CollapsibleBand = "finished" | "quiet" | "stranded" | "parked" | "sessions";
+type CollapsibleBand =
+  | "finished"
+  | "quiet"
+  | "stranded"
+  | "parked"
+  | "sessions"
+  | "ended";
 
 export type RailSection = Readonly<{
   id: string;
@@ -239,6 +251,8 @@ export type RailSection = Readonly<{
   drawn: readonly RailEntry[];
   // Running sessions holding no page Fleet lists, in the band of their own.
   sessions: readonly FleetSession[];
+  // The sessions Fleet ended and can reopen, in the band of their own.
+  ended: readonly EndedSession[];
   /** What a band that folds is remembered by, and how many it holds. */
   fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
   open: boolean;
@@ -261,6 +275,17 @@ export type FleetRequest = Readonly<{
   session: string | null;
   userTurn: boolean;
   unread: boolean;
+}>;
+
+/** A session Fleet ended, by the id of the request that ended it, which reopens where the
+ *  request's answer says (`folder`). `reopening` is whether the user has asked for that. */
+export type EndedSession = Readonly<{
+  id: string;
+  session: string;
+  title: string;
+  page_key: string;
+  asked: string;
+  reopening: boolean;
 }>;
 
 /** How each of the page's threads stands, by its id. */
@@ -379,7 +404,8 @@ const lastMoved = ({ ts }: Pick<WorkStatus, "ts">) => (ts ? Date.parse(ts) : 0);
 /** Where the session holding `pages` stands, `step` being what its harness shows it doing:
  *  at a question in its agent's window, else its newest stall on any page, else its
  *  newest work, where what the agent says of an item comes before Leaf's word that it
- *  works, and else whether it awaits the user. A page no session holds says so. */
+ *  works, marked as work only while its harness shows it working, and else whether it
+ *  awaits the user. A page no session holds says so. */
 function sessionWorkStatus(
   pages: readonly [FleetPage, ...FleetPage[]],
   step: ReturnType<typeof sessionStep>,
@@ -404,7 +430,14 @@ function sessionWorkStatus(
   const working = at("running");
   if (step) working.push(leafSaid("running", "Working", step.since));
   const [work] = working;
-  if (work) return working.find(({ voice }) => voice === "agent") ?? work;
+  if (work) {
+    const said = working.find(({ voice }) => voice === "agent") ?? work;
+    const idle = idleSince(pages);
+    if (idle === null) return said;
+    return said.voice === "agent"
+      ? { ...said, mark: "idle", ts: idle, idle: true }
+      : leafSaid("idle", "Idle", idle);
+  }
   if (pages.some((page) => page.questions.length > 0)) {
     return leafSaid("waiting_me", agent ? `${agent} awaits` : "Waiting on me", ts);
   }
@@ -799,6 +832,8 @@ export function buildRailSections(
     /** The session holding the Fleet page. */
     readonly agent: string | null;
     readonly sessionsOpen: boolean;
+    readonly ended: readonly EndedSession[];
+    readonly endedOpen: boolean;
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
@@ -831,7 +866,12 @@ export function buildRailSections(
   for (const entry of unparked) buckets[slot(entry).band].push(entry);
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
-    if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
+    if (
+      !holds.requests?.length &&
+      !holds.entries?.length &&
+      !holds.sessions?.length &&
+      !holds.ended?.length
+    ) {
       return;
     }
     sections.push({
@@ -841,6 +881,7 @@ export function buildRailSections(
       entries: [],
       drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
       sessions: [],
+      ended: [],
       fold: null,
       open: true,
       showInlineUnpark: false,
@@ -929,13 +970,26 @@ export function buildRailSections(
   });
   const unpaged = sessionsWithoutPage(
     options.sessions,
-    [options.agent, ...entries.map((entry) => entry.session)],
+    // The harnesses' list holds a session for up to a minute after Fleet ended it.
+    [
+      options.agent,
+      ...entries.map((entry) => entry.session),
+      ...options.ended.map(({ session }) => session),
+    ],
     options.search,
   );
   add("sessions", "Sessions without a page", {
     sessions: unpaged,
     fold: { toggle: "sessions", count: unpaged.length },
     open: searching || options.sessionsOpen,
+  });
+  const ended = options.ended.filter(({ title }) =>
+    title.toLowerCase().includes(options.search.trim().toLowerCase()),
+  );
+  add("ended", "Ended", {
+    ended,
+    fold: { toggle: "ended", count: ended.length },
+    open: searching || options.endedOpen,
   });
   return sections;
 }
@@ -1044,7 +1098,7 @@ export const launchedSessions = (
 /** The user's requests whose answer stands unresolved or is still to come, newest first.
  *  A launch that started a session stands until that session is among `holding`, those
  *  that hold a page Fleet lists, or its answer loses its words for the row, as it does once
- *  the session has held a page or ended. */
+ *  the session has held a page or ended. An end or a reopen that is done has no words. */
 export function fleetRequests(
   state: FleetState | undefined,
   data: DataFleetAnswers | null | undefined,
@@ -1091,6 +1145,10 @@ export function fleetRequests(
       title: `End ${title}`,
       about: page_key,
     })),
+    ...collect("reopen", state?.reopen, ({ title, ended }) => ({
+      title: `Reopen ${title}`,
+      about: ended,
+    })),
     ...collect("close", state?.close, ({ title, page_key }) => ({
       title: `Close ${title}`,
       about: page_key,
@@ -1102,6 +1160,27 @@ export function fleetRequests(
   ];
   return requests.sort((a, b) => Date.parse(b.asked) - Date.parse(a.asked));
 }
+
+/** The sessions Fleet ended and can reopen, none of them among `holding`, the last asked
+ *  for first. */
+export const endedSessions = (
+  state: FleetState | undefined,
+  data: DataFleetAnswers | null | undefined,
+  requests: readonly FleetRequest[],
+  holding: readonly (string | null)[],
+): readonly EndedSession[] =>
+  Object.entries(state?.end?.units ?? {})
+    .flatMap(([id, { detail }]) => {
+      const answer = data?.answers[id];
+      if (!answer?.folder || holding.includes(answer.session ?? null)) return [];
+      const { title, page_key, asked } = detail;
+      const session = answer.session!;
+      const reopening = requests.some(
+        ({ about, line }) => about === id && line === null,
+      );
+      return [{ id, session, title, page_key, asked, reopening }];
+    })
+    .toSorted((a, b) => Date.parse(b.asked) - Date.parse(a.asked));
 
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
 export const requestNeedsUser = ({ failed, userTurn }: FleetRequest) =>
@@ -1245,7 +1324,8 @@ export function rowSubtitle(
   if (reason !== null) {
     return { text: reason, voice: "agent", tone: "default", dated: false };
   }
-  if (mark === "running") return { text, voice, tone: "default", dated };
+  if (mark === "running" || standing.idle)
+    return { text, voice, tone: "default", dated };
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text
@@ -1267,16 +1347,17 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** What an entry's tooltip says of where its session works, and on what while its ring
- *  turns, which it can where the harness shows the session waiting, as while agents it
- *  started work on. */
+/** What an entry's tooltip says of where its session works, and on what while its agent
+ *  says it is at work, with the harness's word where that is otherwise. */
 export const entryPlaceParts = ({
   standing,
   pages: [page],
 }: Pick<RailEntry, "standing" | "pages">): readonly string[] =>
   standing.mark === "running"
     ? [...pageMetaParts(page), standing.text]
-    : pageMetaParts(page);
+    : standing.idle
+      ? [...pageMetaParts(page), standing.text, "Idle"]
+      : pageMetaParts(page);
 
 /** The line a page's row's tooltip adds to its title: what waits on the user there, after
  *  where its session works on the row that stands for its session (`entry`). The view

@@ -1,6 +1,6 @@
 /**
- * What Git says each of the sessions' worktrees and branches has changed, for
- * `sessions.ts watch`.
+ * Where each session works, and what Git says its worktrees and branches have changed,
+ * for `sessions.ts watch` and `end-asked.ts`.
  *
  * A place is a worktree's root, or a repository's Git directory with the name of a branch
  * on `origin`. Its reading is an entry of a session's `changes` in the `fleet-sessions`
@@ -12,21 +12,73 @@
  */
 import {
   closeSync,
+  existsSync,
   lstatSync,
   openSync,
   readFileSync,
   readSync,
   type PathLike,
 } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { DataFleetSessions } from "../../registry.js";
-import { isDirectory } from "./command.ts";
+import { canonical, isDirectory } from "./command.ts";
+import { leaf } from "./harnesses.ts";
 
 export type Place = Readonly<{ directory: string; branch: string | null }>;
 export type Change = DataFleetSessions["sessions"][number]["changes"][number];
 
 export const placeKey = ({ directory, branch }: Place): string =>
   `${directory}\0${branch ?? ""}`;
+
+/** What a session's agent named with `leaf session set`, as `leaf session list` prints
+ *  it. */
+export type Named = Readonly<{
+  session: string;
+  worktrees: readonly string[];
+  branches: readonly Readonly<{ repository: string; branch: string }>[];
+}>;
+
+/** What each session's agent named, by the session's id. */
+export const namedPlaces = (): ReadonlyMap<string, Named> => {
+  const listed: readonly Named[] = JSON.parse(leaf(["session", "list"])).sessions;
+  return new Map(listed.map((entry) => [entry.session, entry]));
+};
+
+/** Where to read what a session working in `cwd` has changed, given what its agent
+ *  named. */
+export function placesOf(
+  cwd: string | null,
+  named: Named | undefined,
+): readonly Place[] {
+  if (named)
+    return [
+      ...named.worktrees.map((directory) => ({ directory, branch: null })),
+      ...named.branches.map(({ repository, branch }) => ({
+        directory: repository,
+        branch,
+      })),
+    ];
+  // A directory that has gone isn't in the repository around it.
+  if (!cwd || !isDirectory(cwd)) return [];
+  for (let at = canonical(cwd); ; at = dirname(at)) {
+    if (existsSync(join(at, ".git"))) return [{ directory: at, branch: null }];
+    if (at === dirname(at)) return [];
+  }
+}
+
+/** Whether files that ending a session could lose stand where Git can't read them: in a
+ *  worktree of its `places`, or in a `cwd` outside every repository. */
+export const unreadable = (
+  cwd: string | null,
+  places: readonly Place[],
+  found: ReadonlyMap<string, Change>,
+  named: Named | undefined,
+): boolean =>
+  places.some(
+    (place) =>
+      !place.branch && isDirectory(place.directory) && !found.has(placeKey(place)),
+  ) ||
+  (!named && places.length === 0 && cwd !== null && isDirectory(cwd));
 
 /** A Git command that failed, or Git missing, where `status` is undefined. */
 class GitError extends Error {
@@ -125,13 +177,13 @@ function hasLanded(
 }
 
 /** The lines `head`, and the files of the worktree at `path` where there is one, add and
- *  remove since `head` left `trunk`, and whether they have landed there. */
+ *  remove since `head` left `trunk`, and how far they have got. */
 function measured(
   path: string | null,
   directory: string,
   trunk: string,
   head: string,
-): Pick<Change, "added" | "removed" | "landed"> {
+): Pick<Change, "added" | "removed" | "state"> {
   const base = git(directory, "merge-base", trunk, head).trim();
   let added = 0;
   let removed = 0;
@@ -167,11 +219,16 @@ function measured(
         );
     }
   }
-  return {
-    added,
-    removed,
-    landed: !uncommitted && head !== base && hasLanded(directory, base, trunk, head),
-  };
+  const state = uncommitted
+    ? "uncommitted"
+    : head === base
+      ? "unchanged"
+      : hasLanded(directory, base, trunk, head)
+        ? "landed"
+        : git(directory, "rev-list", "-n1", head, "--not", "--remotes=origin")
+          ? "unpushed"
+          : "pushed";
+  return { added, removed, state };
 }
 
 /** The commits of the default branch and of a place's own branch on `origin`. */
@@ -200,7 +257,7 @@ export class Changes {
       const last = this.readings.get(key);
       kept.set(
         key,
-        // A branch's reading rests on its refs alone.
+        // A branch's reading rests on its refs alone, and a push moves a worktree's.
         last && (place.branch || !acted.has(key)) && this.stands(last, place)
           ? last
           : this.reading(place),
@@ -212,8 +269,12 @@ export class Changes {
     );
   }
 
-  private stands({ repository, refs }: Reading, { branch }: Place): boolean {
-    const [trunk, own] = this.refs(repository, branch);
+  /** The Git directory the worktree at `place` shares, where the last `read` found one. */
+  repositoryOf = (place: Place): string | null =>
+    this.readings.get(placeKey(place))?.repository ?? null;
+
+  private stands({ repository, refs, change }: Reading, { branch }: Place): boolean {
+    const [trunk, own] = this.refs(repository, branch ?? change?.branch ?? null);
     return trunk === refs[0] && own === refs[1];
   }
 
@@ -259,7 +320,7 @@ export class Changes {
         repository = shared;
         head = commit;
         name = ref === "HEAD" ? null : ref.replace(/^refs\/heads\//, "");
-        refs = this.refs(repository, null);
+        refs = this.refs(repository, name);
       }
       const [trunk] = refs;
       if (trunk && head) {

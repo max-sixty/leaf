@@ -63,12 +63,13 @@
  * stands until that page's row takes its place (`fleetRequests`). End session, beside Park
  * in a session's `···`, saying how many pages it takes where the session holds several,
  * and the × on a finished session's row record the `end` action naming one of the
- * session's pages, which gives Fleet's agent a task (`instructions/author.md`): it ends
- * that session in its harness, or asks the user first where ending it would lose work.
+ * session's pages, which runs `scripts/end-asked.ts`: it ends that session in its harness
+ * at once, or asks the user first where ending it would lose work. Ended, a band folded at
+ * the foot, holds the sessions ended so, and Reopen there records the `reopen` action,
+ * which the same script carries out.
  * Close page, in the `···` of each page beneath its session's row, records the `close` action naming that page: Fleet's agent asks the
- * session holding it to close it. No confirmation precedes either press, since the
- * agent's check stands between it and the end, ⌘Z takes the request back, and each
- * harness keeps an ended session's conversation.
+ * session holding it to close it. No confirmation precedes either press: the script's
+ * check stands between it and the end, Reopen takes an end back, and ⌘Z a close.
  *
  * Sessions without a page, a band folded at the foot of the sidebar, lists the
  * machine's running agent sessions that hold no page Fleet lists, from the
@@ -79,15 +80,15 @@
  * Fleet's agent messages that session to open a page.
  *
  * Each of these shows in the rail (`model.ts`, "What the user asks"). A press on a
- * listed page or session shows its result there at once, "End requested", "Close
+ * listed page or session shows its result there at once, "Ending", "Close
  * requested" or "Page requested" on its row, and moves neither the list nor its filter,
  * since the user may be working down it. The agent's answer shows there too, and the
  * row's `···` opens it, or a press on the row where its session has no page. One that
  * needs the user has a row of its own instead. A launch has no such place, so its row
  * draws at once, and the list clears its filter and scrolls to it (`revealed`) as Send
  * closes the dialog; a refusal opens the dialog again on the words. The `answers` input
- * (`fleet-answers` data) says how each request was answered, a launch by the script that
- * starts it and any other by Fleet's agent (`scripts/answer.ts`), and a row whose answer
+ * (`fleet-answers` data) says how each request was answered, a launch, an end and a reopen
+ * by the script that carries it out and any other by Fleet's agent (`scripts/answer.ts`), and a row whose answer
  * names a thread opens that thread. The verb's state keeps each request apart, by the id
  * it carries.
  *
@@ -169,6 +170,8 @@ import {
   agentReason,
   buildRailSections,
   dedupedUnreadThreads,
+  type EndedSession,
+  endedSessions,
   entryPlaceParts,
   entryRows,
   type FleetPage,
@@ -222,7 +225,7 @@ import {
 import { bandToggle } from "./bands.js";
 import { GlideRows } from "./glide.js";
 import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
-import { usualHarness } from "./listing.js";
+import { atStake, LEFT_BEHIND, usualHarness } from "./listing.js";
 import { ChatNews } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
@@ -296,6 +299,14 @@ const RequestSpec = Schema.Union([
     detail: Schema.Struct({ page_key: Schema.String, title: Schema.String }),
   }),
   Schema.Struct({
+    verb: Schema.Literal("reopen"),
+    detail: Schema.Struct({
+      ended: Schema.String,
+      page_key: Schema.String,
+      title: Schema.String,
+    }),
+  }),
+  Schema.Struct({
     verb: Schema.Literal("ask"),
     detail: Schema.Struct({
       harness: Harness,
@@ -314,6 +325,7 @@ const CollapsibleSectionSchema = Schema.Literals([
   "stranded",
   "parked",
   "sessions",
+  "ended",
 ]);
 const SweepStopSchema = Schema.Struct({
   pageKey: Schema.String,
@@ -339,6 +351,7 @@ const FleetKeptSchema = Schema.Struct({
   strandedOpen: Schema.Boolean,
   parkedOpen: Schema.Boolean,
   sessionsOpen: Schema.Boolean,
+  endedOpen: Schema.Boolean,
 });
 type FleetKeptState = typeof FleetKeptSchema.Type;
 export const FleetKept = Kept.atom({
@@ -354,6 +367,7 @@ export const FleetKept = Kept.atom({
     strandedOpen: false,
     parkedOpen: false,
     sessionsOpen: false,
+    endedOpen: false,
   }),
 });
 
@@ -448,6 +462,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   TogglePark: { key: Schema.String },
   EndSession: { key: Schema.String },
   ClosePage: { pageKey: Schema.String },
+  Reopen: { ended: Schema.String, pageKey: Schema.String, title: Schema.String },
   AskForPage: { harness: Harness, session: Schema.String, name: Schema.String },
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
   ToggleSweep: {},
@@ -729,12 +744,8 @@ function railOf(
   const entries = held ? withGone(listed, held.entries) : listed;
   const sessions = reads.pages ? runningSessions(props) : [];
   const agent = props.sessions?.value?.agent ?? null;
-  const requests = fleetRequests(
-    props.state,
-    answers,
-    reads.threads,
-    entries.map(({ session }) => session),
-  );
+  const holders = entries.map(({ session }) => session);
+  const requests = fleetRequests(props.state, answers, reads.threads, holders);
   const synced = syncRailOrder(
     entries,
     parked,
@@ -763,6 +774,8 @@ function railOf(
     sessions,
     agent,
     sessionsOpen: kept.sessionsOpen,
+    ended: endedSessions(props.state, answers, requests, holders),
+    endedOpen: kept.endedOpen,
   });
   const visible = visiblePagesInSections(sections);
   return {
@@ -974,10 +987,14 @@ type RowLines = {
   readonly subtitle: RowSubtitle | null;
   readonly ts: string | null;
   readonly changes?: FleetSession["changes"];
+  /** What ending the session would leave (`atStake`), on a finished session's row. */
+  readonly stake?: string | null;
+  readonly idle?: boolean | undefined;
 };
 
 /** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
- *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
+ *  session has changed that hasn't landed (`changes`), or its age where that is nothing or
+ *  the session is idle, or what ending the session would leave (`stake`).
  *  A page's row beneath its session's (`beneath`) draws no mark and is one line, whose
  *  subtitle, what the user asked of the page, stands after its title. How many lines a
  *  row has goes by its place alone, so nothing a row comes to say moves the rows under
@@ -991,9 +1008,11 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
     subtitle,
     ts,
     changes = [],
+    stake = null,
+    idle = false,
   } = row;
   const age = liveAge(h, ts);
-  const open = changes.filter(({ landed }) => !landed);
+  const open = changes.filter(({ state }) => state !== "landed");
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
   const words =
@@ -1022,11 +1041,15 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
           .class("lf-fleet-row-sub")
           .children(
             words,
-            added > 0 || removed > 0
-              ? h.span.class("lf-fleet-sub-end").children(lineCounts(h, added, removed))
-              : subtitle?.dated
-                ? null
-                : age?.attr("class", "lf-fleet-sub-end"),
+            stake
+              ? h.span.class("lf-fleet-sub-end lf-fleet-stake").children(stake)
+              : !idle && (added > 0 || removed > 0)
+                ? h.span
+                    .class("lf-fleet-sub-end")
+                    .children(lineCounts(h, added, removed))
+                : subtitle?.dated
+                  ? null
+                  : age?.attr("class", "lf-fleet-sub-end"),
           ),
   ];
 }
@@ -1066,6 +1089,10 @@ function menuHead(
               h.span
                 .attr("data-lf-voice", standing.voice)
                 .children(
+                  standing.idle
+                    ? h.span.attr("data-lf-voice", "leaf").children("Idle")
+                    : null,
+                  standing.idle ? " · " : null,
                   standing.text,
                   standing.dated ? [" ", liveAge(h, standing.ts)] : null,
                 ),
@@ -1079,7 +1106,7 @@ function menuHead(
  *  directory where HEAD is detached. */
 function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
   const listed = changes.filter(
-    ({ added, removed, landed }) => landed || added > 0 || removed > 0,
+    ({ added, removed, state }) => state !== "unchanged" || added > 0 || removed > 0,
   );
   if (listed.length === 0) return null;
   const several = new Set(listed.map(({ repository }) => repository)).size > 1;
@@ -1089,7 +1116,7 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
     .attr("role", "list")
     .attr("aria-label", "Changes")
     .children(
-      listed.map(({ path, repository, branch, added, removed, landed }) => {
+      listed.map(({ path, repository, branch, added, removed, state }) => {
         const own = branch ?? path?.split("/").at(-1) ?? "";
         const name = several ? `${repository} · ${own}` : own;
         return h.div
@@ -1100,9 +1127,17 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
               .class("lf-fleet-pop-change-name")
               .onMount(TitleWhereCut({}))
               .children(name),
-            landed
+            state === "landed"
               ? h.span.class("lf-fleet-landed").children("landed")
-              : lineCounts(h, added, removed),
+              : state === "unchanged"
+                ? lineCounts(h, added, removed)
+                : h.span
+                    .class("lf-fleet-landed")
+                    .children(
+                      LEFT_BEHIND[state].toLowerCase(),
+                      " ",
+                      h.span.children(lineCounts(h, added, removed)),
+                    ),
           );
       }),
     );
@@ -1284,7 +1319,7 @@ function drawRow(
     readonly page: FleetPage;
     readonly attention: boolean;
     readonly held: boolean | undefined;
-    /** What the tooltip says under the row's title, before its age. */
+    /** What the tooltip says under the row's title, before its stake and age. */
     readonly says: string;
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
@@ -1294,9 +1329,10 @@ function drawRow(
   },
   { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, ends, page, attention, held, says } = row;
+  const { lines, place, unparks, ends, page, attention, held } = row;
   const { meta, standing, items, acts } = row;
-  const { title, changes = [] } = lines;
+  const { title, changes = [], stake } = lines;
+  const says = [row.says, stake].filter(Boolean).join(" · ");
   // Whether the row stands for a page rather than a session of several.
   const own = place !== "session";
   const active = own && selectedKey === key;
@@ -1386,9 +1422,16 @@ const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
   );
 
 /** What the session holding the entry has changed, as the machine's list says of the id
- *  its pages' listings name, since they name no harness. */
-const changesOf = (entry: RailEntry, running: readonly FleetSession[]) =>
-  running.find(({ session }) => session === entry.session)?.changes ?? [];
+ *  its pages' listings name, since they name no harness, and what of it ending the session
+ *  would leave, where it has finished. */
+function changesOf(
+  entry: RailEntry,
+  running: readonly FleetSession[],
+  finished = false,
+) {
+  const listed = running.find(({ session }) => session === entry.session);
+  return { changes: listed?.changes ?? [], stake: finished ? atStake(listed) : null };
+}
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row, which says
@@ -1407,8 +1450,7 @@ function renderPageRow(
     ({ verb, about }) => verb === "close" && about === page.page_key,
   );
   const request = ending ?? closing;
-  const asked =
-    request && requestLine(request, ending ? "End requested" : "Close requested");
+  const asked = request && requestLine(request, ending ? "Ending" : "Close requested");
   const { standing } = entry?.entry ?? page;
   return drawRow(
     h,
@@ -1423,7 +1465,10 @@ function renderPageRow(
           asked ??
           (entry ? rowSubtitle(entry.entry, group, entry.options.reason) : null),
         ts: request?.asked ?? entry?.entry.standing.ts ?? null,
-        changes: entry ? changesOf(entry.entry, options.running) : [],
+        idle: entry?.entry.standing.idle,
+        ...(entry
+          ? changesOf(entry.entry, options.running, entry.options.finished && !ending)
+          : undefined),
       },
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
@@ -1477,10 +1522,11 @@ function renderSession(
           title: entry.title,
           counters: priorityCounters([], entry),
           subtitle: ending
-            ? requestLine(ending, "End requested")
+            ? requestLine(ending, "Ending")
             : rowSubtitle(entry, options.group, options.reason),
           ts: ending?.asked ?? standing.ts,
-          changes: changesOf(entry, options.running),
+          idle: standing.idle,
+          ...changesOf(entry, options.running, options.finished && !ending),
         },
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
@@ -1584,6 +1630,54 @@ function renderUnpaged(
           ),
     );
 }
+
+/** A session Fleet ended, which Reopen brings back with its conversation and pages. */
+const renderEnded = (
+  h: Html.H<FleetMessage>,
+  { id, title, page_key, asked, reopening }: EndedSession,
+  readonly: boolean,
+) =>
+  h.div
+    .key(id)
+    .class("lf-fleet-row-shell lf-fleet-unpaged")
+    .attr("data-lf-glide", id)
+    .children(
+      h.div
+        .class("lf-fleet-row")
+        .attr("title", title)
+        .children(
+          rowLines(h, {
+            mark: null,
+            title,
+            subtitle: {
+              text: reopening ? "Reopening" : "Ended",
+              voice: "leaf",
+              tone: "default",
+              dated: false,
+            },
+            ts: asked,
+          }),
+        ),
+      reopening
+        ? null
+        : actionPress(
+            h,
+            "inline",
+            "lf-fleet-more-slot",
+            undefined,
+            { key: `reopen:${id}` },
+            (press) =>
+              press
+                .attr("data-lf-control", "")
+                .attr("aria-label", `Reopen ${title}`)
+                .attr("disabled", readonly ? "" : undefined)
+                .on(
+                  "click",
+                  FleetMessage.Reopen({ ended: id, pageKey: page_key, title }),
+                )
+                .children("Reopen"),
+          ),
+    );
 
 /** A request's row: what the user asked over how it stands, which opens the thread holding
  *  the answer where it has one. A launch reads "Starting" until its session has started. */
@@ -2023,8 +2117,8 @@ export const Fleet = Html.component({
       const { fields, record, focus } = parking($, entry);
       return $.evolve(fields).run(record, ...focus);
     },
-    // End session names one of the session's pages, by which Fleet's agent finds the
-    // session (`scripts/end.ts`).
+    // End session and Reopen name one of the session's pages, by which the script finds
+    // the session (`scripts/end-asked.ts`).
     EndSession: ($, { key }) => {
       const entry = railOf($).entries.find((each) => each.key === key);
       if (!entry) return $.model;
@@ -2035,11 +2129,19 @@ export const Fleet = Html.component({
           spec: { verb: "end", detail: { page_key: pages[0].page_key, title } },
           says:
             pages.length > 1
-              ? `Asked to end ${title} and its ${pages.length} pages`
-              : `Asked to end ${title}`,
+              ? `Ending ${title} and its ${pages.length} pages`
+              : `Ending ${title}`,
         }),
       );
     },
+    Reopen: ($, { ended, pageKey, title }) =>
+      $.run(
+        DateRequest.make({
+          subject: ended,
+          spec: { verb: "reopen", detail: { ended, page_key: pageKey, title } },
+          says: `Reopening ${title}`,
+        }),
+      ),
     ClosePage: ($, { pageKey }) => {
       const page = ($.reads.pages ?? NO_PAGES).find(
         (each) => each.page_key === pageKey,
@@ -2074,11 +2176,17 @@ export const Fleet = Html.component({
               detail: { request, asked, ...spec.detail },
               summary: says,
             })
-          : RecordAction.make({
-              verb: spec.verb,
-              detail: { request, asked, ...spec.detail },
-              summary: says,
-            }),
+          : spec.verb === "reopen"
+            ? RecordAction.make({
+                verb: spec.verb,
+                detail: { request, asked, ...spec.detail },
+                summary: says,
+              })
+            : RecordAction.make({
+                verb: spec.verb,
+                detail: { request, asked, ...spec.detail },
+                summary: says,
+              }),
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
@@ -2498,6 +2606,9 @@ export const Fleet = Html.component({
                   ? section.sessions.map((session) =>
                       renderUnpaged(h, session, rowOptions),
                     )
+                  : null,
+                section.open
+                  ? section.ended.map((ended) => renderEnded(h, ended, readonly))
                   : null,
               )
             : null,

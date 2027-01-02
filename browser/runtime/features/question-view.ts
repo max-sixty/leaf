@@ -277,7 +277,7 @@ export const acceptAll = Layer.effectDiscard(
       // open the comment box.
       getSelection()?.removeAllRanges();
       const act = { id: randomId(), says: "Accepted all suggested changes" };
-      for (const { source } of open(read)) {
+      const made = open(read).flatMap(({ source }) => {
         const children = sourceNodeById(read, source.id)?.children ?? [];
         const attempt = newAttempt();
         const answer = recordWidgetAction(source, {
@@ -286,8 +286,9 @@ export const acceptAll = Layer.effectDiscard(
           summary: `Accepted suggested ${suggestedChange(read, children, source.id)}`,
           attempt,
         });
-        if (answer) retainGesture(attempt, { act });
-      }
+        return answer ? [attempt] : [];
+      });
+      retainGesture(made, { act });
     }
     yield* registered(() =>
       registerPageControl({

@@ -70,14 +70,14 @@ const widgetSays = (get: AtomRead, node: Nameable) => {
   return source ? (get(widgetMetaAtom(source.tag))?.says?.(source, get) ?? "") : "";
 };
 
+/** A suggestion's slot of `tag` among its `children` in its Source. */
+export const slotIn = (children: SourceElement["children"], tag: "lf-old" | "lf-new") =>
+  children.find(
+    (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
+  );
 const suggestionWord = (children: SourceElement["children"]) => {
-  const holds = (tag: string) =>
-    children.some((child) => typeof child !== "string" && child.tag === tag);
-  return holds("lf-old") && holds("lf-new")
-    ? "rewrite"
-    : holds("lf-new")
-      ? "insertion"
-      : "deletion";
+  if (!slotIn(children, "lf-new")) return "deletion";
+  return slotIn(children, "lf-old") ? "rewrite" : "insertion";
 };
 
 /** What a sentence calls an element: its label in quotes, else the word for its kind. */
@@ -94,12 +94,8 @@ export const suggestedChange = (
   children: SourceElement["children"],
   id: string,
 ) => {
-  const slot = (tag: string) =>
-    children.find(
-      (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
-    );
-  const put = slot("lf-new");
-  const words = put ?? slot("lf-old");
+  const put = slotIn(children, "lf-new");
+  const words = put ?? slotIn(children, "lf-old");
   const text = (words && inlineText(named(get, words))) || id;
   return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
 };

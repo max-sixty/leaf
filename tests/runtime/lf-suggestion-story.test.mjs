@@ -507,7 +507,7 @@ test("Accept all tracks pending suggestions, and answers each as one act", (t) =
 
     const noted = [];
     const undoLayer = Layer.succeed(Undo, {
-      retainGesture: (attempt, { act }) => noted.push([attempt, act.id]),
+      retainGesture: (made) => noted.push(made),
     });
     yield* Layer.build(
       acceptAll.pipe(
@@ -540,11 +540,7 @@ test("Accept all tracks pending suggestions, and answers each as one act", (t) =
         "Accepted suggested change: New sug-in-card.",
       ],
     );
-    assert.deepEqual(
-      noted.map(([attempt]) => attempt),
-      recorded.map(({ attempt }) => attempt),
-    );
-    assert.equal(new Set(noted.map(([, act]) => act)).size, 1);
+    assert.deepEqual(noted, [recorded.map(({ attempt }) => attempt)]);
 
     // Once all 3 are settled, Accept all disappears from page controls.
     yield* Effect.promise(() => mounted.decide("sug-thistle", "accept"));

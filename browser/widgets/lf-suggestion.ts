@@ -62,7 +62,7 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
-import { suggestedChange } from "../runtime/readings/addressable-names.js";
+import { slotIn, suggestedChange } from "../runtime/readings/addressable-names.js";
 import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
@@ -87,11 +87,6 @@ const WORDS: Record<Answer, string> = {
 const offeredFor = (outcome: Outcome | null, undoable: boolean): Answer[] =>
   outcome ? (undoable ? ["undo"] : []) : ["accept", "reject"];
 
-// A suggestion's `<lf-old>` or `<lf-new>` slot in its Source.
-const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
-  children.find(
-    (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
-  ) ?? null;
 // What the change says, old words to new, which names the suggestion wherever Leaf
 // names it, its failure receipt and its margin entry included; its id where its slots
 // hold no words. A slot's words are those its author wrote, which name the change

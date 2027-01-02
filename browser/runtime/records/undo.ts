@@ -695,12 +695,14 @@ const updateGestures = (update: (kept: Gestures) => Gestures) =>
   documentRuntime.registry.update(gestures, update);
 const gestureOf = (get: AtomRead, { attempt }: { attempt?: string | undefined }) =>
   attempt === undefined ? undefined : get(gestures)[attempt];
-function retainGesture(attempt: string, facts: GestureFacts) {
+function retainGesture(made: string | readonly string[], facts: GestureFacts) {
   const live = takeableWith(readAtom);
   const stands = ([held]: [string, unknown]) => !live || live.has(held);
   updateGestures((kept) => ({
     ...Object.fromEntries(Object.entries(kept).filter(stands)),
-    [attempt]: { ...kept[attempt], ...facts },
+    ...Object.fromEntries(
+      [made].flat().map((attempt) => [attempt, { ...kept[attempt], ...facts }]),
+    ),
   }));
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
@@ -781,14 +783,13 @@ const wholeAct = (get: AtomRead, event: UndoEvent): readonly UndoEvent[] => {
   const act = gestureOf(get, event)?.act;
   if (!act) return [event];
   const undone = get(undoneAtom);
-  const standing = [
+  return [
     ...get(runtimeAtoms.unresolved)
       .filter((one) => applicationState.drawnLocally(one))
       .map(drawnAs)
       .reverse(),
     ...get(runtimeAtoms.undo).map((candidate) => candidate.event),
   ].filter((one) => !undone.has(one.id) && gestureOf(get, one)?.act?.id === act.id);
-  return [...new Map(standing.map((one) => [one.id, one])).values()];
 };
 // `event` by the words of its whole act, where the act still holds others.
 const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {

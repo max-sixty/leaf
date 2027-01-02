@@ -2355,6 +2355,7 @@ export const Playground = Html.component({
         .attrs({
           type: "button",
           "aria-label": `Preview ${nameOf(option)}`,
+          "data-lf-pointed": option.node.key === tip?.option ? "" : undefined,
           "data-lf-playground-idle":
             changing!.includes(option.query) &&
             !holds(values, settingsOf(option.query, model.fields))

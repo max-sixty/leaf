@@ -112,6 +112,10 @@ export const InlineSchema: Schema.Codec<Inline> = Schema.Union([
 const isFormulaElement = (node: InlineNode): boolean =>
   typeof node !== "string" && node.tag === "code" && hasFormulaClass(node.attrs?.class);
 
+/** Whether `value` is one formula and no words. */
+export const isFormulaAlone = (value: Inline): boolean =>
+  typeof value !== "string" && value.length === 1 && isFormulaElement(value[0]!);
+
 /** Keep only safe directional/language attributes (`dir`, `lang`), plus the canonical
  *  `language-math` class token on `<code>`, stripping all other classes and attributes. */
 export const safeInlineAttrs = (

@@ -215,17 +215,22 @@ test(
 );
 
 test(
-  "a thread on a display formula is headed by it, in the room of three lines",
+  "a thread on a display formula is headed by its first row, in the room of three lines",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const rows = Array.from({ length: 9 }, (_, n) => `a_${n} &= \\frac{b_${n}}{2}`);
-    const formulas = [
-      "a = b \\tag{1}",
-      "\\begin {equation} a = b \\end {equation}",
-      `\\begin{align} ${rows.join(" \\\\ ")} \\tag{3} \\end{align}`,
-      `\\begin{gather} ${LONG} \\\\ = c \\end{gather}`,
-      "\\begin{CD} A @>a>> B \\end{CD}",
+    // Each with the most lines of words its head may be as tall as: a first row, which a
+    // fraction makes two, or what three lines have room for.
+    const heads: [string, number][] = [
+      ["a = b \\tag{1}", 2],
+      ["\\begin {equation} a = b \\end {equation}", 2],
+      [`\\begin{align} ${rows.join(" \\\\ ")} \\tag{3} \\end{align}`, 2.5],
+      [`\\begin{gather} ${LONG} \\\\ = c \\end{gather}`, 2],
+      ["\\begin{CD} A @>a>> B \\end{CD}", 2],
+      [LONG, 2],
+      [`\\begin{pmatrix} ${rows.join(" \\\\ ")} \\end{pmatrix}`, 3.5],
     ];
+    const formulas = heads.map(([latex]) => latex);
     const served = await serve(
       leafPage(
         "Derivation",
@@ -243,17 +248,19 @@ test(
     for (const n of formulas.keys()) threads.push(await on(n));
     const term = await on(2, { shown: { excerpt: "a8" } });
     await openPage(page, served.url);
-    for (const { id } of threads) {
+    for (const [n, { id }] of threads.entries()) {
       const view = await openPanelThread(page, id);
       const quote = view.locator(".lf-thread-quote");
       await expect(quote.locator("math").first()).toBeVisible();
       await expect
-        .poll(() =>
-          quote.evaluate(
-            (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
-          ),
+        .poll(
+          () =>
+            quote.evaluate(
+              (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+            ),
+          { message: formulas[n]! },
         )
-        .toBeLessThan(3.5);
+        .toBeLessThan(heads[n]![1]);
       expect(await view.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       await openThreads(page);
     }

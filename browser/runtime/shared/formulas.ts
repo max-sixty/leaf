@@ -163,21 +163,27 @@ export function formulaElement(
   }
   // WebKit never breaks a line inside a `<math>`, so there each row Temml ends where TeX
   // would break stands in one of its own (browser-support.md, "A long formula in WebKit").
+  // An echo's do in every browser, each in a box, so that a line clamp counts its rows.
   const [math] = into.children;
   if (echo && display) {
     math!.setAttribute("class", "lf-echo");
     math!.removeAttribute("display");
     for (const el of [math!, ...math!.children]) el.removeAttribute("style");
   }
-  if (WEBKIT && math && !display)
+  if ((WEBKIT || echo) && math && !display)
     for (const row of [...math.children].slice(1)) {
       const next = math.cloneNode() as Element;
       next.append(row);
       into.append(next);
     }
+  if (echo)
+    for (const row of [...into.children]) {
+      const box = document.createElement("span");
+      box.style.display = "inline-block";
+      row.replaceWith(box);
+      box.append(row);
+    }
   const host = document.createElement("span");
-  // WebKit's line clamp, as on a thread's head, cuts into a formula that isn't a box.
-  if (WEBKIT && echo) host.style.display = "inline-block";
   const stage = host.attachShadow({ mode: "open" });
   stage.adoptedStyleSheets = [sheet];
   stage.append(...into.childNodes);

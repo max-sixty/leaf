@@ -27,6 +27,7 @@ import {
   Schema,
 } from "effect";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
+import { answeredInWords } from "../../browser/runtime/shared/work-status";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, providing, randomHex, shellJoin } from "../platform/util";
@@ -53,7 +54,6 @@ import {
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
-  answeredInWords,
   discussedBy,
   namedQuestion,
   threadTopics,
@@ -867,7 +867,9 @@ const buildBatchThreads = (
   return carried;
 };
 
-/** Give each event of `batch` the texts of the registry clauses that fit it. */
+/** Give each event of `batch` the texts of the registry clauses that fit it. The clauses
+ *  read the operation an action was admitted under (`meaning.state`), which the agent
+ *  isn't sent. */
 export const applyHandlingClauses = (
   batch: DeliveryBatch,
   registry: PageWorkReading["registry"],
@@ -892,7 +894,12 @@ export const applyHandlingClauses = (
       ...(digest !== undefined ? { thread: digest } : {}),
     };
     const handling = eventClauses(read, registry).map((clause) => clause.text);
-    return handling.length > 0 ? { ...event, handling } : event;
+    const sent: Record<string, unknown> = { ...event };
+    if (Predicate.isObject(event["meaning"])) {
+      const { state: _state, ...meaning } = event["meaning"] as Record<string, unknown>;
+      sent["meaning"] = meaning;
+    }
+    return handling.length > 0 ? { ...sent, handling } : sent;
   });
   return { ...batch, events };
 };
@@ -1126,13 +1133,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
-            if (Predicate.isObject(event["meaning"])) {
-              const meaning = event["meaning"] as Record<string, unknown>;
-              if ("state" in meaning) {
-                const { state: _state, ...rest } = meaning;
-                entry["meaning"] = rest;
-              }
-            }
 
             const owed = answersByInput.get(event.id);
             if (owed !== undefined) {

@@ -734,18 +734,17 @@ test("a heading scrolled partly past stays put across revisions and version trav
   await openPage(page, served.baseUrl);
   await resized(page, 668, 704);
 
-  const clipHeading = () =>
-    page.evaluate(() => {
+  const clipHeading = async () => {
+    const { top } = await landingInPage.call("band", page);
+    return page.evaluate((edge) => {
       const heading = document.querySelector("#summary h1")!;
-      const inset = Number.parseFloat(
-        getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-      );
       document.scrollingElement!.scrollBy({
-        top: heading.getBoundingClientRect().top - inset + 12,
+        top: heading.getBoundingClientRect().top - edge + 12,
         behavior: "instant",
       });
       return heading.getBoundingClientRect().top;
-    });
+    }, top);
+  };
   const headingTop = () =>
     page.evaluate(
       () => document.querySelector("#summary h1")!.getBoundingClientRect().top,

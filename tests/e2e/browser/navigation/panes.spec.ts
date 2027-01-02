@@ -1866,15 +1866,9 @@ test("the question walk lands a question in a bounded log at the log top", async
   await scrollSettled(page);
   const after = await page.evaluate(() => document.scrollingElement!.scrollTop);
   expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
-  const landed = await page.evaluate(() => {
-    const q = document.getElementById("q")!;
-    return (
-      q.getBoundingClientRect().top -
-      document.getElementById("log")!.getBoundingClientRect().top -
-      Number.parseFloat(getComputedStyle(q).scrollMarginTop)
-    );
-  });
-  expect(Math.abs(landed)).toBeLessThanOrEqual(2);
+  const landed = (await page.locator("#q").boundingBox())!.y;
+  const band = await landingInPage.call("bandOf", page.locator("#log"));
+  expect(Math.abs(landed - band.top)).toBeLessThanOrEqual(2);
 });
 
 test("current and proposed results share one review and flow in order", async ({

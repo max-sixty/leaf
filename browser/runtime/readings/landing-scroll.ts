@@ -5,7 +5,8 @@
  * what the inner move leaves out of view. A start landing reveals a short destination
  * whole and the opening of one taller than its enclosing region.
  * These moves keep the sideways reading position across shadow boundaries.
- * CSS scroll-padding and the destination's scroll-margin state landing room. The
+ * CSS scroll-padding and the destination's scroll-margin clear the headers over it, and
+ * every landing keeps one room below them (dom/geometry.js, `landingClearance`). The
  * destination's inherited header slot also clears headers over only its own region,
  * such as an embedded tab strip; a declared margin and that slot are alternative
  * readings of the same clearance, never added twice. A box the page keeps in sight
@@ -121,6 +122,7 @@ import {
   clippedPlace,
   fixedInWindow,
   landingBand,
+  landingClearance,
   pastKept,
   placeBox,
   placeHolder,
@@ -234,13 +236,8 @@ const untilClear = (move: () => boolean) => void (move() && move());
 // side list's run of a group's label and a tab keeps the room the tab's ring needs
 // (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
 export function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
-  if (!(where instanceof Range)) {
-    const style = getComputedStyle(where);
-    const read = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
-    const margin = read(`scroll-margin-${side.toLowerCase()}`);
-    // Its scroll margin has the ring's room only once it has focus (element-marks.css).
-    return side === "Top" ? Math.max(margin, read("--lf-landing-clear")) : margin;
-  }
+  if (!(where instanceof Range))
+    return Number.parseFloat(getComputedStyle(where)[`scrollMargin${side}`]) || 0;
   const edge = (node: Node, at: number) => {
     const element = [node.childNodes[at], node, node.parentElement].find(
       (part) => part instanceof Element,
@@ -387,12 +384,13 @@ export function fitsRun(start: Destination, end: Element) {
   );
 }
 
-// `where`'s box (`destinationBox`) out to its margins, the ring's room. A negative
-// margin, which lets a landing leave a control above the band's top, as one in a stuck
-// header (element-marks.css), takes nothing from the box: the user must see all of it.
+// `where`'s box (`destinationBox`) out to the ring's room: the landing's own above it
+// and its margins elsewhere. A negative margin, as beside a page tab strip
+// (element-marks.css), takes nothing from the box: the user must see all of it.
 function marginBox(where: Destination, box: DOMRect) {
   const margin = (side: MarginSide) => Math.max(0, scrollMargin(where, side));
-  const top = margin("Top");
+  const holder = placeHolder(where);
+  const top = margin("Top") + (holder ? landingClearance(holder) : 0);
   const left = margin("Left");
   return new DOMRect(
     box.left - left,

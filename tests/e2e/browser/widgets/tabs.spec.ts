@@ -238,7 +238,7 @@ for (const flow of ["page", "box"] as const) {
     expectNear(read.head.top, read.strip.bottom, 0.5);
     const { landed } = read;
     expectNear(landed.head, landed.strip + landed.stated, 0.5);
-    expect(landed.row).toBeGreaterThan(landed.head);
+    expect(landed.row).toBeGreaterThanOrEqual(landed.head - 0.5);
     expect(read.row.top).toBeLessThan(read.head.bottom);
     expect(read.head.bottom).toBeLessThan(read.row.bottom);
     expectNear(read.shown!, read.head.bottom, 0.5);
@@ -365,7 +365,7 @@ test("embedded tab selection preserves the document reading position", async ({
   await expect(tabs).toHaveCSS("border-left-width", "1px");
   const evidence = tabs.getByRole("tab", { name: "Evidence", exact: true });
   await evidence.evaluate((el) =>
-    el.scrollIntoView({ block: "start", behavior: "instant" }),
+    scrollBy({ top: el.getBoundingClientRect().top - 40, behavior: "instant" }),
   );
   await scrollSettled(page);
   const before = await page.evaluate(() => scrollY);

@@ -565,7 +565,6 @@
     @container not style(--lf-full-height: 1) {
       [data-lf-layout-box].layout-workspace > header {
         position: sticky;
-        --lf-head-inset: 0px;
         top: var(--lf-top);
         z-index: 1;
         padding-block: var(--lf-sp-2);

@@ -1825,7 +1825,6 @@ lf-medicine-week .one-label.here .label {
   #bar {
     position: sticky;
     top: var(--top-outer);
-    --lf-head-inset: 0px;
     z-index: 3;
     height: 56px;
     margin-inline: -14px;

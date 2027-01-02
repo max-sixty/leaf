@@ -877,13 +877,13 @@ test("a question arrival starts with the context that frames it", async ({
     return {
       question: ask.getBoundingClientRect().top,
       options: document.getElementById("storage-options")!.getBoundingClientRect().top,
-      clear:
-        Number.parseFloat(
-          getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-        ) + Number.parseFloat(getComputedStyle(ask).scrollMarginTop),
     };
   });
-  expectNear(landed.question, landed.clear, 2, landed);
+  const clear = await landingInPage.call(
+    "landingTop",
+    page.locator("#storage-decision"),
+  );
+  expectNear(landed.question, clear, 2, landed);
   expect(landed.options).toBeGreaterThan(landed.question + 100);
 
   await page.keyboard.press("Tab");
@@ -1100,11 +1100,9 @@ test("an arrival on a change takes in the words that explain it and stops there"
       change: at("sc-sug").top,
       foot: at("sc-sug").bottom,
       view: document.scrollingElement!.clientHeight,
-      clear: Number.parseFloat(
-        getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-      ),
     };
   });
+  const clear = (await landingInPage.call("band", page)).top;
   const sentence = page.locator("#sc-api-why");
   expectNear(
     landed.sentence,
@@ -1112,7 +1110,7 @@ test("an arrival on a change takes in the words that explain it and stops there"
     2,
     landed,
   );
-  expect(landed.heading < landed.clear && landed.clear <= landed.change).toBe(true);
+  expect(landed.heading < clear && clear <= landed.change).toBe(true);
   expect(landed.foot).toBeLessThanOrEqual(landed.view);
 
   const arrived = await page.evaluate(() => document.scrollingElement!.scrollTop);
@@ -1139,12 +1137,10 @@ test("an arrival on a change takes in the words that explain it and stops there"
         span: rect("sc-sug").bottom - rect("sc-api-why").top,
         foot: rect("sc-sug").bottom,
         view: document.scrollingElement!.clientHeight,
-        top: Number.parseFloat(
-          getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-        ),
       };
     });
-    return { ...at, bottom: at.view - (await landingInPage.call("band", page)).bottom };
+    const band = await landingInPage.call("band", page);
+    return { ...at, top: band.top, bottom: at.view - band.bottom };
   };
 
   const before = await measure();

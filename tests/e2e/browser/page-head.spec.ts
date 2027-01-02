@@ -3,9 +3,13 @@
  *  header's own words stands in the header, which stands still in the window
  *  (pin-placement.js, `stillBox`). */
 import type { Page } from "playwright/test";
+import type * as Landing from "../../in_page/landing.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import { marginsLaidOut, openPage, resized, scrollSettled } from "../harness/waits.ts";
+
+const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 
 function filler(start: number, count: number): string {
   return Array.from(
@@ -99,19 +103,18 @@ test("a page's fixed header keeps its pins and lands by its scroll margin", asyn
     const landed = await page.evaluate(() => {
       const head = document.getElementById("site-head");
       const risks = document.getElementById("risks");
-      const scroller = document.scrollingElement;
-      if (!head || !risks || !scroller) throw new Error("missing layout element");
+      if (!head || !risks) throw new Error("missing layout element");
       return {
         head: head.getBoundingClientRect().bottom,
         risks: risks.getBoundingClientRect().top,
-        band: Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop),
         scrolled: window.scrollY,
       };
     });
     expect(landed.scrolled, JSON.stringify(landed)).toBeGreaterThan(0);
     expect(landed.risks, JSON.stringify(landed)).toBeGreaterThanOrEqual(landed.head);
+    const band = (await landing.call("band", page)).top;
     expect(
-      Math.abs(landed.risks - (landed.band + ROOM)),
+      Math.abs(landed.risks - (band + ROOM)),
       JSON.stringify(landed),
     ).toBeLessThanOrEqual(1);
   });

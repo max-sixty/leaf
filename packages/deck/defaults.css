@@ -402,7 +402,6 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
   html[data-lf-interactive] lf-deck > .lf-deck-bar {
     position: sticky;
     top: var(--lf-deck-top);
-    --lf-head-inset: 0px;
     z-index: 3;
     background: var(--lf-surface);
   }

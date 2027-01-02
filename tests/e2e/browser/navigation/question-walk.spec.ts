@@ -2,6 +2,7 @@
  *  scrollers, and a question's digits and thread. */
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
+import type * as Landing from "../../../in_page/landing.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionWalk from "../../../in_page/navigation_question_walk.ts";
 import type * as Notices from "../../../in_page/notices.ts";
@@ -62,6 +63,7 @@ const CARD = ".lf-margin-preview";
 const GESTURE_FRAMES = 24;
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
 const navigationQuestionWalk = inPage<typeof NavigationQuestionWalk>(
   "tests/in_page/navigation_question_walk.js",
@@ -262,14 +264,7 @@ for (const [nestedSource, reduced] of [
     });
 
     const landingTop = (target: string) =>
-      page
-        .locator(`#ask-${target}`)
-        .evaluate(
-          (ask) =>
-            Number.parseFloat(
-              getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-            ) + Number.parseFloat(getComputedStyle(ask).scrollMarginTop),
-        );
+      landingInPage.call("landingTop", page.locator(`#ask-${target}`));
 
     const startTrace = () =>
       page.evaluate(() => {
@@ -1462,11 +1457,7 @@ test("the question walk uses the visible reading after its focus is released", a
   ).toBe(true);
 
   const third = page.locator("#question-3 h2");
-  const goal = await page.evaluate(
-    () =>
-      Number.parseFloat(getComputedStyle(document.scrollingElement!).scrollPaddingTop) +
-      8,
-  );
+  const goal = (await landingInPage.call("band", page)).top + 8;
   await page.mouse.move(220, 450);
   await wheelTo(page, third, goal);
   await expect(third).toBeInViewport();

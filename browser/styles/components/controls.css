@@ -1670,7 +1670,6 @@ img[data-lf-media-zoom] {
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  scroll-margin-block-start: var(--lf-focus-ring-landing);
   scroll-margin-block-end: var(--lf-focus-ring-landing);
   /* On its edge (tokens.css, "Where it stands"), since a cluster's entries stand 4px
      apart (`--lf-margin-gap`), closer than a control's ring reaches. */
@@ -3028,8 +3027,7 @@ img[data-lf-media-zoom] {
    already stuck over the list, and the rows under it take that slot plus the band's
    height, which the group passes on under a second name (`--lf-rows-slot`), since a
    custom property cannot read itself (base.css, at `--lf-top`). So what a landing or
-   focus brings into view stands below the band (dom/geometry.js `headerInset`), and a
-   press in the band counts as shown where it sticks (element-marks.css, `--lf-head-inset`).
+   focus brings into view stands below the band (dom/geometry.js `headerInset`).
 
    A group that folds has a press for its band (panel/panel-helpers.js, `BandedGroups`),
    with its arrow hanging in the band's start padding, so its name starts where every
@@ -3080,7 +3078,6 @@ img[data-lf-media-zoom] {
   }
 }
 .lf-rows-group > .lf-rows-head {
-  --lf-head-inset: 0px;
   grid-column: 1 / -1;
   position: sticky;
   top: var(--lf-rows-slot);

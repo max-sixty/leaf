@@ -1356,7 +1356,6 @@ summary {
    other actions. */
 .lf-awaited {
   position: sticky;
-  --lf-head-inset: 0px;
   bottom: 0;
   padding-block-start: 10px;
   background: linear-gradient(transparent, var(--lf-surface) 10px);

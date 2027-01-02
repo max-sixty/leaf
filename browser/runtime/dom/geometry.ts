@@ -667,7 +667,7 @@ function wordsX(where: Element | Range) {
   return line ? Math.max(line.left, box.left, 0) + Math.min(4, line.width / 2) : middle;
 }
 // Where the room for `where` starts (`edge` "top") or ends ("bottom") in the window: at
-// `at`, or past the boxes kept in sight over it there, by a focus ring's room. Such a box
+// `at`, or past the boxes kept in sight over it there, by a landing's room. Such a box
 // sticks in `box`, or is fixed in the window where `box` is the page's scroller; with
 // null, in any box. An author who keeps one there with CSS tells Leaf nothing about it, and
 // its script can hide or move it, so the browser says what it draws where the words of
@@ -724,9 +724,13 @@ export function pastKept(
       break;
     }
   if (past === at) return at;
-  const ring = getComputedStyle(holder).getPropertyValue("--lf-focus-region-room");
-  return past + inward * (Number.parseFloat(ring) || 0);
+  return past + inward * landingClearance(holder);
 }
+// The room a landing keeps between what it lands and whatever stands over it there
+// (`--lf-landing-room`, tokens.css), the same under the window's edge, a pane's, a header
+// a widget declares and one a page keeps in sight without declaring it.
+export const landingClearance = (at: Element) =>
+  Number.parseFloat(getComputedStyle(at).getPropertyValue("--lf-landing-room")) || 0;
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
 export function sticks(
   sticky: Element,
@@ -875,12 +879,12 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
     bottom: band.bottom - inset.bottom,
   };
 }
-// How far each edge of `landingBand` stands in from the scroller's shown band: the
-// band the scroller states, else the `scroll-padding` it declares. The root states
-// Leaf's minimum clearance in `--lf-landing-top` (base.css), which a floating editor's
-// override hides from the browser alone; taking the larger of it and the root's
-// `scroll-padding-top` honors a page's own `scroll-padding-top` while still clearing
-// Leaf's head room and root headers. The root's foot takes the larger of the page's own
+// How far each edge of `landingBand` stands in from the scroller's shown band: what the
+// scroller says it covers, its `scroll-padding` and on the root `--lf-landing-top`
+// (base.css), with a landing's room below that at the top (`landingClearance`). A floating
+// editor's override hides the root's padding from the browser alone, and taking the
+// larger of the two honors a page's own `scroll-padding-top` while still clearing Leaf's
+// head room and root headers. The root's foot takes the larger of the page's own
 // `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
 // reaches the browser: as the root's padding, a band across the whole window would have
 // the browser's own reveals scroll the page under a box stuck beside the panel.
@@ -888,13 +892,14 @@ export const landingInsets = (scroller: Element) => coveredInsets(scroller).inse
 function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
-  const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
+  const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top")) || 0;
   const root = scroller === document.documentElement;
   const cover = (root && footCover(style, coverBoxes(null, { rest: true }))) || 0;
   const insets = {
     ...padding,
     top:
-      (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
+      Math.max(padding.top, top) +
+      landingClearance(scroller) +
       (root ? unpaintedHeaders() : 0),
     bottom: Math.max(padding.bottom, cover),
   };

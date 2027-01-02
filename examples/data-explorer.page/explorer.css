@@ -314,7 +314,6 @@ lf-planet-explorer .callout.above .card {
 lf-planet-explorer .summary {
   position: sticky;
   top: var(--lf-top);
-  --lf-head-inset: 0px;
   z-index: 4;
   box-sizing: border-box;
   height: var(--summary);
@@ -449,7 +448,6 @@ lf-planet-explorer .filters {
   --lf-top: calc(var(--top) + var(--summary));
   position: sticky;
   top: var(--lf-top);
-  --lf-head-inset: 0px;
   z-index: 3;
   box-sizing: border-box;
   height: var(--filters);
@@ -824,7 +822,6 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .filters {
     position: static;
-    --lf-head-inset: initial;
     height: auto;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     align-items: start;
@@ -888,7 +885,6 @@ lf-planet-explorer .change b {
   lf-planet-explorer .row.names {
     position: sticky;
     top: calc(var(--top) + var(--summary));
-    --lf-head-inset: 0px;
     z-index: 3;
     width: auto;
     height: var(--names);

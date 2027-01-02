@@ -2900,7 +2900,7 @@ ${context}
       expect(r.before.shown).toBe(false);
       expect(r.pane).toBe(100 - r.room);
       expect(r.seen).toBe(250 - r.room);
-      expect(r.top).toBe(r.before.top + r.room);
+      expect(r.top).toBe(r.before.top);
       expect(r.after).toBe(true);
     });
 

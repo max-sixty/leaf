@@ -56,7 +56,6 @@ lf-trace-bookmark {
 .lf-trace-heading {
   position: sticky;
   top: var(--lf-top);
-  --lf-head-inset: var(--lf-sp-1);
   z-index: 3;
   background: var(--lf-surface);
 }
@@ -518,7 +517,6 @@ lf-trace-bookmark {
   block-size: var(--lf-trace-control-row);
   align-content: center;
   position: sticky;
-  --lf-head-inset: 0px;
   inset-block-start: 0;
   background: var(--lf-surface);
   z-index: 1;
@@ -649,7 +647,6 @@ lf-trace-compare[inert][aria-busy] > * {
 .lf-trace-compare-controls {
   position: sticky;
   top: var(--lf-top);
-  --lf-head-inset: var(--lf-sp-2);
   z-index: 4;
   background: var(--lf-surface);
   padding-block: var(--lf-sp-1);
@@ -675,7 +672,6 @@ lf-trace-compare lf-trace[label]::before {
 }
 lf-trace-compare .lf-trace-heading {
   position: static;
-  --lf-head-inset: initial;
 }
 lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {

@@ -582,7 +582,6 @@ caption {
   inline-size: 0;
   min-inline-size: 100%;
   position: sticky;
-  --lf-head-inset: 0px;
   inset-inline: 0;
   box-sizing: border-box;
   padding-inline-end: var(--lf-more-fade, 24px);

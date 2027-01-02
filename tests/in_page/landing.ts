@@ -14,8 +14,13 @@ export function landOn(target: Element): void {
  *  and bottom in the window: clear of whatever chrome covers the window's edges, which
  *  with the floating panel at the foot leaves the window's own top. */
 export function band(): { top: number; bottom: number } {
-  const shown = landingBand(document.scrollingElement ?? document.documentElement);
-  if (!shown) throw new Error("the page has no landing band");
+  return bandOf(document.scrollingElement ?? document.documentElement);
+}
+
+/** The same band of `box`, which scrolls inside the page. */
+export function bandOf(box: Element): { top: number; bottom: number } {
+  const shown = landingBand(box);
+  if (!shown) throw new Error("the box has no landing band");
   return { top: shown.top, bottom: shown.bottom };
 }
 

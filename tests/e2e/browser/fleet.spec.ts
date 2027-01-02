@@ -622,9 +622,9 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await expect(harness("Codex")).toBeHidden();
   await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
 
-  // The words cover the choice once they reach it, as they do Send, and the box grows only
-  // for a line of theirs. It and Send come back together, for the pointer or for focus.
-  await page.mouse.move(0, 0);
+  // The words cover the choice once they reach it, as they do Send, though the pointer
+  // still rests on it from the press, and the box grows only for a line of theirs. It and
+  // Send come back together, for the pointer or for focus.
   const start = dialog.getByRole("button", { name: "Start session" });
   const drawn = (press: Locator) =>
     press.evaluate((node) => getComputedStyle(node).opacity === "1");
@@ -676,6 +676,9 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   const { x, y, width, height } = (await start.boundingBox())!;
   await page.mouse.move(x + width / 2, y + height / 2);
   await expect.poll(shows).toBe(true);
+  // The pointer keeps both all the way from one to the other.
+  await page.mouse.move(...(await center(chosen("Antigravity"))), { steps: 20 });
+  expect([await shows(), await drawn(start)]).toEqual([true, true]);
   await chosen("Antigravity").click();
   await expect(harness("Antigravity")).toBeChecked();
   await page.keyboard.press("Escape");

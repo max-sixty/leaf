@@ -31,6 +31,10 @@ const methodOf = (pointerType: string): OpenMethod =>
       ? pointerType
       : "mouse";
 
+/** The press that stays beside the words: the ⋯, or what the user chose. */
+export const PRESS_BESIDE_WORDS =
+  ".lf-response-trigger[data-lf-with-words], .lf-field-chosen";
+
 type Press = {
   /** The id of the row it opens. */
   readonly id: string;

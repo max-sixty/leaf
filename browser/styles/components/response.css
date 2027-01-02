@@ -407,15 +407,16 @@ leaf-composition-field,
 }
 .lf-compose-field:not([data-lf-send-pointed])
   > leaf-text:state(key-corner-taken)
-  ~ .lf-response-trigger:not(:hover, :focus-visible, [aria-expanded="true"]) {
+  ~ .lf-response-trigger:not(:focus-visible, [aria-expanded="true"]) {
   opacity: 0;
   pointer-events: none;
 }
 /* What the user chose there stands on the words' last row, short of Send. Under a mouse
-   the words cover it once they reach it (`:state(foot-taken)`, text-field.js). It and
-   Send come back over them together, as the pointer comes to the corner or focus to the
-   name. It then stands on the field's paper, over the fade Send gives the words, and the
-   letters before it fade as they do before Send, except where its ring ends them. */
+   the words cover it once they reach it (`:state(foot-taken)`, text-field.js), even with
+   the pointer resting on it from a press. It and Send come back over them together, as
+   the pointer comes to Send or focus to the name. It then stands on the field's paper,
+   over the fade Send gives the words, and the letters before it fade as they do before
+   Send, except where its ring ends them. */
 .lf-compose-field > leaf-text > .lf-field-chosen {
   margin-inline-end: calc(var(--lf-compose-corner) - var(--lf-compose-pad-inline-end));
   min-inline-size: 0;
@@ -442,7 +443,7 @@ leaf-composition-field,
   }
   .lf-compose-field:not([data-lf-send-pointed])
     > leaf-text:state(foot-taken)
-    > .lf-field-chosen:not(:hover, :focus-visible) {
+    > .lf-field-chosen:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;
   }

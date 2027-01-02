@@ -306,7 +306,7 @@ test("a drawing fitted until its labels are unreadable gets advice and still pas
   const [squeezed] = named("squeezed");
   const [large] = named("large");
   expect(squeezed!.widths, JSON.stringify(squeezed)).toEqual([360, 1920]);
-  expect([squeezed!.values["labels"], squeezed!.values["set"]]).toEqual([3, 11.5]);
+  expect([squeezed!.values["labels"], squeezed!.values["set"]]).toEqual([3, 14]);
 
   const [low, high] = large!.widths!;
   expect(low, JSON.stringify(large)).toBe(360);

@@ -10,7 +10,7 @@ test.use({ watchShifts: false });
 
 const renderCheck = inPage<typeof RenderCheck>("tests/in_page/render_check.js");
 
-// The first drawing is wider than the column holds, so the fit takes its 11.5px labels
+// The first drawing is wider than the column holds, so the fit takes its 14px labels
 // to under half. The second is fitted by the same fraction, and its 28px labels survive
 // it. The third keeps its natural size, with a step glyph the page sets at 9px. The
 // fourth is fitted like the first, but none of its words is drawn: one label sits in

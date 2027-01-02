@@ -375,4 +375,4 @@ pages talk, as `lf-inbox.ts` does.
 ## Pages without Leaf
 
 Widgets need Leaf's runtime. `leaf page export` writes a page to one file that keeps
-what each widget drew ([serving-pages.md](serving-pages.md), "Exported files").
+what each widget drew ([serving-pages.md](serving-pages.md), "Copies").

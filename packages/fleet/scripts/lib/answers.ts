@@ -13,8 +13,8 @@ const ANSWERS = "fleet-answers";
 const LOCK_EX = 2;
 
 /** An image pasted into a prompt, as Leaf's text box writes it: a Markdown image of page
- *  media, which Leaf names by the digest of its bytes. */
-export const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
+ *  media, which Leaf names by the digest of its bytes and the picture's size. */
+export const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}(?:\.\d+x\d+)?\.[a-z0-9]+)\)/g;
 
 /** What the row of a session of `harness` says until the session says more. */
 export const startingLine = (harness: string): string =>

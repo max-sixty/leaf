@@ -1,7 +1,10 @@
 /** The cheap-flight example's shared pick: whichever widget the user picks a flight in,
  *  the question holds it and every other widget shows it. */
+import fs from "node:fs";
+import path from "node:path";
+import { REPO_ROOT } from "../../harness/session.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { openPage } from "../../harness/waits.ts";
+import { openPage, told } from "../../harness/waits.ts";
 
 // The bands of a day slide to the flight the user picked.
 test.use({ watchShifts: false });
@@ -55,4 +58,42 @@ test("a flight picked in one widget is the one every other widget shows", async 
     await cost("6:05 am").click();
     await expect(page.getByRole("button", { name: "Book this flight" })).toBeEnabled();
   });
+});
+
+test("a flight that new data drops gives way to one the user can still book", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve.authored("cheap-flight");
+  await openPage(page, served.url);
+  const { flights: plans } = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "examples/cheap-flight.data.json"), "utf8"),
+  ) as { flights: { flights: { id: string }[] } };
+  const drop = async (...gone: string[]) => {
+    await served.setData("flights", {
+      ...plans,
+      flights: plans.flights.filter(({ id }) => !gone.includes(id)),
+    });
+    await told(page);
+  };
+  const trying = page.locator("#flight [role='radio'][aria-checked='true']");
+  const pick = (name: string) =>
+    page.locator("#flight [role='radio']", { hasText: name }).click();
+  const book = page.getByRole("button", { name: "Book this flight" });
+  const booked = page.getByRole("button", { name: "Booked" });
+
+  await pick("7:45 pm");
+  await book.click();
+  await expect(booked).toBeDisabled();
+  await pick("8:30 am");
+
+  await drop("f0830");
+  await expect(trying).toContainText("7:45 pm");
+  await expect(booked).toBeDisabled();
+
+  await drop("f0830", "f1945");
+  await expect(trying).toContainText("6:05 am");
+  await expect(page.locator("#journey")).toContainText("Alarm3:25 am");
+  await book.click();
+  await expect(booked).toBeDisabled();
 });

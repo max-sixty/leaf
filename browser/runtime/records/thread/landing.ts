@@ -108,7 +108,7 @@ function returnToThread(thread: Element) {
 // box from, with the thread still open beside it, else to the thread. It keeps the
 // draft's session, which the send's acceptance ends (replies.js). Putting the card away
 // belongs to navigation, not Send.
-export function landSent(node: Element, widget = widgetLeft(readAtom, node)) {
+export function landSent(node: Element, widget: Element | null = null) {
   const back = backFrom(node);
   if (!back) return;
   if (widget) focusDestination(widget, "return");

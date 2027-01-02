@@ -406,12 +406,14 @@ const leavingInSight = (
 // such as a message they edit, stays in sight, though a phone's keyboard takes more room
 // than stands above it. A reading in which what the box holds changed size
 // too keeps nothing, leaving that change to the code that places it, a reply drawn or a
-// send. Where the foot stood is read at each of the box's scrolls and readings, before
-// the next change of its room. Read when that change is answered, by a keystroke's
-// handler, it was read too late wherever the room had already changed, which Firefox
-// showed for a draft from another tab or a resized window. The exception is the clamp a
-// growth makes at the box's end, whose scroll can arrive before the reading that answers
-// the growth. While a scroll the reader's input asked of the box runs (arrivals.js,
+// send. Where the box's own width changed, as when a phone turns, the same words only
+// wrap anew, and a box at its end stays there. Where the foot stood is read at each of
+// the box's scrolls and readings, before the next change of its room. Read when that
+// change is answered, by a keystroke's handler, it was read too late wherever the room
+// had already changed, which Firefox showed for a draft from another tab or a resized
+// window. The exception is the clamp a growth makes at the box's end, whose scroll can
+// arrive before the reading that answers the growth. While a scroll the reader's input
+// asked of the box runs (arrivals.js,
 // `readerScrolls`), the box owes the move, and makes it from wherever that scroll took
 // the box once it ends: made at once, it cancelled the scroll in Firefox, which applies
 // a wheel's a frame or more after the wheel. A scroll that took the box to an edge, as
@@ -422,16 +424,32 @@ export function keepFoot(
   box: HTMLElement,
   inUse: () => Element | Range | null | undefined,
 ): () => void {
-  let foot: { room: number; top: number } | null = null;
+  let foot: { room: number; width: number; top: number; end: boolean } | null = null;
+  // A box with nothing to scroll says nothing new of where its reader stood.
+  const atFoot = () => (scrollLimit(box) > 0 ? atScrollEnd(box) : (foot?.end ?? true));
+  const stand = () => {
+    foot = {
+      room: box.clientHeight,
+      width: box.offsetWidth,
+      top: box.scrollTop,
+      end: atFoot(),
+    };
+  };
   // The move the box owes, and how many moves Leaf had started in it when it began to.
   let owed: { by: number; starts: number } | null = null;
   const stopWatching = watchHeld(box, (entries) => {
     const room = box.clientHeight;
-    if (foot && room !== foot.room && entries.every(({ target }) => target === box)) {
+    const turned = foot !== null && box.offsetWidth !== foot.width;
+    if (
+      foot &&
+      (turned
+        ? foot.end
+        : room !== foot.room && entries.every(({ target }) => target === box))
+    ) {
       const by = leavingInSight(
         box,
         inUse(),
-        foot.top + foot.room - room - box.scrollTop,
+        turned ? fromEnd(box) : foot.top + foot.room - room - box.scrollTop,
         foot.room,
       );
       if (readerScrolls(box))
@@ -441,7 +459,7 @@ export function keepFoot(
         };
       else moveScrollerBy(box, by);
     }
-    foot = { room, top: box.scrollTop };
+    stand();
   });
   const stopEnds = watchScrollEnds((ended) => {
     if (ended !== box || !owed) return;
@@ -449,15 +467,17 @@ export function keepFoot(
     owed = null;
     const atEdge = box.scrollTop <= SCROLL_SLACK || atScrollEnd(box);
     if (!atEdge && (starts.get(box) ?? 0) === since) moveScrollerBy(box, by);
-    foot = { room: box.clientHeight, top: box.scrollTop };
+    stand();
   });
   const scrolled = () => {
     if (
       !foot ||
+      box.offsetWidth !== foot.width ||
       (box.clientHeight > foot.room && box.scrollTop < foot.top && atScrollEnd(box))
     )
       return;
     foot.top = box.scrollTop;
+    foot.end = atFoot();
   };
   box.addEventListener("scroll", scrolled, { passive: true });
   return () => {

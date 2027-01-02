@@ -9,43 +9,32 @@
  * in any dialect. A dynamic import may name what a page can do without.
  */
 import { Effect, type FileSystem, Path, type PlatformError, Result } from "effect";
+import {
+  isExecutableScript,
+  scriptKind,
+} from "../../browser/runtime/shared/script-kind";
 import { type StructuredFinding, toStructuredFinding } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
 import { pluginRoot } from "../storage/files";
 import { jsSyntaxFinding } from "./js-lint";
-import { type AstNode, isAstNode, type ParseProgramResult } from "./scripts";
-import { captureFinding, resourceReference } from "./urls";
+import { type AstNode, parseProgramResult, type ScriptUse } from "./scripts";
+import { captureFinding, type ReadScript } from "./urls";
 
-/** A script as `parseProgramResult` read it, and the line of `file` it starts on. */
-export interface ReadScript {
-  readonly file: string;
-  readonly line: number;
-  readonly source: string;
-  readonly parsed: ParseProgramResult;
+/** One script the page's markup runs: an inline one, with the line its element stands on,
+ *  or the path of a file. */
+export interface RunScript {
+  readonly script: ReadScript | string;
+  readonly use: ScriptUse;
+  readonly line?: number;
 }
 
-const nameOf = (node: unknown): string =>
-  isAstNode(node) ? String(node["name"] ?? node["value"]) : "";
-
-/** Each static import or re-export of `program`, with the names it takes. */
-const staticImports = (program: AstNode) =>
-  (program["body"] as ReadonlyArray<AstNode>).flatMap((node) => {
-    const source = node["source"];
-    if (!isAstNode(source) || !/^(Import|Export)/.test(node.type)) return [];
-    const specifiers = (node["specifiers"] ?? []) as ReadonlyArray<AstNode>;
-    return {
-      specifier: String(source["value"]),
-      names: specifiers.flatMap(({ type, imported, local }) =>
-        type === "ImportDefaultSpecifier"
-          ? ["default"]
-          : type === "ImportSpecifier"
-            ? [nameOf(imported)]
-            : type === "ExportSpecifier"
-              ? [nameOf(local)]
-              : [],
-      ),
-    };
-  });
+/** What the browser runs a `<script>` with `attrs` as, or null where it runs none. */
+export const scriptUse = (attrs: Readonly<Record<string, string>>): ScriptUse | null =>
+  !isExecutableScript(attrs)
+    ? null
+    : scriptKind(attrs) === "module"
+      ? "module"
+      : "classic";
 
 /** The names a module exports, or null where its file doesn't settle them: an `export *`
  *  adds names of another's, or Bun can't read what acorn could. */
@@ -62,17 +51,13 @@ const exportsOf = (source: string, program?: AstNode): ReadonlySet<string> | nul
 };
 
 export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (page: {
-  /** The page's inline scripts. */
-  readonly inline: ReadonlyArray<ReadScript>;
-  /** The paths of the page's own scripts that its markup names. */
-  readonly scripts: ReadonlyArray<string>;
-  /** The paths of the page's own widget modules, each of which has to export a default. */
-  readonly widgets: ReadonlyArray<string>;
+  readonly scripts: ReadonlyArray<RunScript>;
+  /** Each widget's module, by its address under `/widgets/` (`widgetAliases`). */
+  readonly aliases: Readonly<Record<string, string>>;
   /** Each script the page holds under `page/`, by its path. */
   readonly held: ReadonlyMap<string, ReadScript>;
   readonly publicModules: ReadonlySet<string>;
-  /** Whether the page serves a module under `/widgets/`. */
-  readonly servesWidget: (path: string) => boolean;
+  readonly layerPaths: ReadonlySet<string>;
 }): Effect.fn.Return<
   ReadonlyArray<StructuredFinding>,
   PlatformError.PlatformError,
@@ -109,46 +94,44 @@ export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (pag
       if (!has.has(name)) faults.push(captureFinding("import-name", { ...at, name }));
   });
 
-  const pending = [...page.inline];
-  const reached = new Set<string>();
-  const reach = (path: string) => {
-    const script = page.held.get(path);
-    if (script === undefined || reached.has(path)) return;
-    reached.add(path);
-    pending.push(script);
-  };
-  page.scripts.forEach(reach);
-  for (const path of page.widgets) {
-    reach(path);
+  const pending = [...page.scripts];
+  for (const path of Object.values(page.aliases)) {
+    if (!path.startsWith("/page/")) continue;
+    pending.push({ script: path, use: "module" });
     yield* checkNames(path, ["default"], { file: path });
   }
-  for (let script = pending.pop(); script !== undefined; script = pending.pop()) {
-    const { file, line, parsed } = script;
-    if (parsed.error !== undefined) {
-      const { error } = parsed;
+  const reached = new Set<string>();
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { use, line = 1 } = next;
+    let { script } = next;
+    if (typeof script === "string") {
+      const path = page.aliases[script] ?? script;
+      const held = page.held.get(path);
+      if (held === undefined || reached.has(`${use} ${path}`)) continue;
+      reached.add(`${use} ${path}`);
+      script = held;
+    }
+    const { file, source, parsed, imports } = script;
+    // A file is read by whichever grammar allows it until something says how it runs.
+    const { error } = parsed.use === use ? parsed : parseProgramResult(source, use);
+    if (error !== undefined) {
+      const { column, message } = error;
       faults.push(
         toStructuredFinding(
-          jsSyntaxFinding(file, line + error.line - 1, error.column, error.message),
+          jsSyntaxFinding(file, line + error.line - 1, column, message),
         ),
       );
       continue;
     }
-    for (const { specifier, names } of staticImports(parsed.program)) {
-      if (!/^(?:\.{0,2}\/|https?:|data:)/i.test(specifier)) {
+    for (const { specifier, target, names } of imports) {
+      if (names === null) continue;
+      const path = target === null ? null : (page.aliases[target] ?? target);
+      if (path === null || (/^\/widgets\//.test(path) && !page.layerPaths.has(path))) {
         faults.push(captureFinding("import-unserved", { file, specifier }));
         continue;
       }
-      const target = Result.getOrNull(
-        resourceReference(specifier, file, { module: true }),
-      );
-      // An address the capture refuses, or another server's to answer.
-      if (target === null) continue;
-      if (target.startsWith("/widgets/") && !page.servesWidget(target)) {
-        faults.push(captureFinding("import-unserved", { file, specifier }));
-        continue;
-      }
-      reach(target);
-      yield* checkNames(target, names, { file, specifier });
+      pending.push({ script: path, use: "module" });
+      yield* checkNames(path, names, { file, specifier });
     }
   }
   return faults;

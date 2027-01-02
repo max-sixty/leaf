@@ -251,6 +251,48 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it.live("holds back a script the browser can't run as the page uses it", () =>
+    Effect.gen(function* () {
+      const module = (code: string) => `<script type="module">${code}</script>`;
+      const own = '<script src="/page/app.js"></script>';
+      const ownModule = '<script type="module" src="/page/app.js"></script>';
+      for (const [scripts, app, codes] of [
+        [module('try { await import("/page/app.js"); } catch {}'), "const = 1;", []],
+        [module('try { await import("/page/app.js"); } catch {}'), 'import "x";', []],
+        [module('import "/page/app.js";'), "const = 1;", ["js-syntax"]],
+        ['<script>import "/page/app.js";</script>', "", ["js-syntax"]],
+        ['<script>import("/page/app.js");</script>', "", []],
+        [module("with ({}) {}"), "", ["js-syntax"]],
+        [own, "with ({}) {}", []],
+        [own, "export {};", ["js-syntax"]],
+        [ownModule, "with ({}) {}", ["js-syntax"]],
+        [module('import "/page/app.js";'), "with ({}) {}", ["js-syntax"]],
+        [module('import { b } from "/widgets/lf-own.js";'), "", ["import-name"]],
+        [module('import { a } from "/widgets/lf-own.js";'), "", []],
+      ] as const) {
+        const p = yield* makeTestPage({
+          prefix: "leaf-revisions-",
+          html: TEST_PAGE.replace("</head>", `${scripts}</head>`),
+          files: {
+            "page/app.js": app,
+            "page/registry.json": JSON.stringify({
+              "lf-own": { description: "The page's own.", content: "empty" },
+            }),
+            "page/widgets/lf-own.js": "export const a = 1;\nexport default a;\n",
+          },
+        });
+        const { errors } = yield* checkSource(p.pageDir, []).pipe(
+          Effect.provide(makeServingTestLayer(p.stateHome)),
+        );
+        assert.deepStrictEqual(
+          errors.map((f) => f.code),
+          [...codes],
+          `${scripts} ${app}`,
+        );
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "refuses invalid JS/CSS dependencies while keeping r1 active, reports every problem once, and activates all script kinds",
     () =>

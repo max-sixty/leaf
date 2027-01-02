@@ -130,6 +130,17 @@ export const DATA_CONTRACT_NAME = "[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*";
 export const RANK = "[0-9a-z]*[1-9a-z]";
 
 export const MODULES = "$modules";
+
+/** Where each declared widget's module stands, by the `/widgets/` address it has. */
+export const widgetAliases = (
+  registry: Pick<ComposedRegistry, "$modules">,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(registry.$modules).map(([tag, path]) => [
+      `/widgets/${tag}.js`,
+      `/${path}`,
+    ]),
+  );
 export const INPUT_BINDINGS = ["source", "reference"] as const;
 const LAYER_OWNED_EVENTS = ["handling", "answering"] as const;
 const LAYER_OWNED_EVENTS_SET: ReadonlySet<string> = new Set(LAYER_OWNED_EVENTS);

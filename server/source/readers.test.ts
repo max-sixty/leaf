@@ -24,7 +24,7 @@ import { EMPTY_COMPOSED_REGISTRY } from "./registry";
 import { attributeMarks, markupValue } from "../records/projection";
 import { extractJsImports } from "./scripts";
 import {
-  authoredImports,
+  readScript,
   decodeUtf8Strict,
   resolveDependency,
   resourceReference,
@@ -118,8 +118,8 @@ describe("source/urls", () => {
     );
   });
 
-  it("leaves bare/node/escaped imports to the browser, refuses non-UTF-8 modules, and preserves UTF-8 BOM", () => {
-    const bare = authoredImports(
+  it("finds no target for package names, leaves escaped imports to the browser, refuses non-UTF-8 modules, and preserves UTF-8 BOM", () => {
+    const bare = readScript(
       new TextEncoder().encode(
         'import "lodash"; import("node:fs"); import "\\u002e/secret.js";',
       ),
@@ -127,9 +127,12 @@ describe("source/urls", () => {
       publicModules,
     );
     assert.deepStrictEqual(bare.findings, []);
-    assert.deepStrictEqual(bare.imports, []);
+    assert.deepStrictEqual(bare.script?.imports, [
+      { specifier: "lodash", target: null, names: [] },
+      { specifier: "node:fs", target: null, names: null },
+    ]);
 
-    const nonUtf8 = authoredImports(
+    const nonUtf8 = readScript(
       new Uint8Array([0xff, 0xfe]),
       "/page/bad.js",
       publicModules,

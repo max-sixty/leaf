@@ -34,6 +34,7 @@ const GLYPH: Readonly<Record<string, string>> = {
   Enter: "⏎",
   " ": "space",
   Escape: "esc",
+  Backspace: "⌫",
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",

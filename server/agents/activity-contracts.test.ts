@@ -355,7 +355,9 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     assert.isUndefined((yield* actOf(page)).step?.call);
     yield* setReg(sid, "waiting", { ago: 5 });
     yield* hook("claude-code", "PermissionRequest", sid, payload);
-    assert.isUndefined((yield* actOf(page)).step?.call);
+    const unnamed = (yield* actOf(page)).step;
+    assert.strictEqual(unnamed?.kind, "awaiting_user");
+    assert.isUndefined(unnamed?.call);
 
     yield* hook("claude-code", "PermissionDenied", sid, payload);
     yield* setReg(sid, "idle");

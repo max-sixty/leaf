@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
+import type * as Baselines from "../../../dev/in_page/baselines.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -16,6 +17,7 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
 import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
@@ -27,6 +29,8 @@ import {
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
+
+const baselines = inPage<typeof Baselines>("dev/in_page/baselines.js");
 
 const FLEET = leafPage(
   "Fleet",
@@ -382,6 +386,18 @@ test("a page's row holds its marks still as its menu button shows", async ({
     expect(await boxes(parts), title).toEqual(stood);
     await page.keyboard.press("Escape");
   }
+
+  await test.step("what the user asked of a page stands on its title's baseline", async () => {
+    const title = "Mount the poles, and say which of the ladders reaches them";
+    const row = page.locator('lf-fleet [data-lf-fleet-row="beneath"]', {
+      hasText: title,
+    });
+    await row.hover();
+    await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
+    await page.getByRole("button", { name: "Close page" }).click();
+    await expect(row).toContainText("Close requested");
+    expect(await baselines.call("splits", page)).toEqual([]);
+  });
 });
 
 test("another page's listing reaches the reader on its news without refetching state", async ({
@@ -943,16 +959,19 @@ test(
     const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
     const at = () => left.locator("html").evaluate(() => location.hash);
     await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(page).toHaveTitle("Cut the film · Fleet");
     await left.getByRole("link", { name: "To the end" }).click();
     await expect(left.locator("#end")).toBeInViewport();
     await page
       .locator("lf-fleet .lf-fleet-row", { hasText: "Fit the baffles" })
       .click();
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(page).toHaveTitle("Fit the baffles · Fleet");
     await expect(shown).toBeFocused();
 
     await page.evaluate(() => history.back());
     await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(page).toHaveTitle("Cut the film · Fleet");
     await expect(shown).toBeFocused();
     await expect(left.locator("#end")).toBeInViewport();
     expect(await at()).toBe("#end");
@@ -1376,7 +1395,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a working session wears a halo that comes to rest, and its counts look like any other", async ({
+test("a working session wears a halo, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1407,14 +1426,7 @@ test("a working session wears a halo that comes to rest, and its counts look lik
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  // A mark that runs on redraws Fleet for as long as any session works.
-  await expect
-    .poll(() =>
-      mark.evaluate((node) =>
-        node.getAnimations({ subtree: true }).map(({ playState }) => playState),
-      ),
-    )
-    .toEqual(["finished"]);
+  await expect(mark.locator("svg")).toBeVisible();
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");
@@ -1710,8 +1722,8 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?", "is it dry?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, list, row, rows, title } = summaryOf(page);
-    const resolved = list.getByRole("heading", { name: "Resolved" });
+    const { view, list, row, rows, title, box } = summaryOf(page);
+    const resolved = list.locator("[aria-expanded]", { hasText: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
 
@@ -1728,9 +1740,29 @@ test.describe("the summary", () => {
     await sending(page, "the key", () => page.keyboard.press("r"));
     await expect(row("which bracket fits?")).toBeFocused();
 
+    // Leaf's keys for a thread: `r` only resolves, and `R` reopens.
+    await row("which bracket fits?").click();
+    await view.locator(".lf-msg").click();
+    await page.keyboard.press("r");
+    const reopen = view.getByRole("button", { name: "Reopen", exact: true });
+    await expect(reopen).toHaveAttribute("aria-keyshortcuts", /Shift\+r/);
+    await sending(page, "the reopening", () => page.keyboard.press("Shift+r"));
+    await expect(press).toBeVisible();
+    await sending(page, "the key", () => page.keyboard.press("r"));
+    await expect(row("which bracket fits?")).toBeFocused();
+
     await page.reload();
     await waitUntilReady(page);
-    await expect(resolved).toBeVisible();
+    await expect(resolved).toHaveText("Resolved1");
+    await expect(row("which bracket fits?")).toHaveCount(0);
+    // The list is one stop for Tab, and its arrows go on to Resolved.
+    await rows.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(box).toBeFocused();
+    await rows.last().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(resolved).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(rows.last()).toContainText("which bracket fits?");
   });
 
@@ -1966,6 +1998,7 @@ test.describe("the summary", () => {
 
       // So does one a key takes the user to.
       await page.getByRole("button", { name: "Summary" }).click();
+      await expect(page).toHaveTitle("Fleet");
       await page.keyboard.press("t");
       await expect(inThread).toContainText("is the sweep on?");
       // The key's move to the thread is a step of its own.

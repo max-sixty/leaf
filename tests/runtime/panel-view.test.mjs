@@ -135,7 +135,6 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   offers: false,
   asks: false,
   corner: false,
-  unfocused: false,
   yields: false,
   head: null,
   thread: null,
@@ -259,7 +258,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, unfocused, and yields", () =>
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, and yields", () =>
   scene(
     baseProps({
       rest: "mark",
@@ -267,7 +266,6 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       offers: true,
       asks: true,
       corner: true,
-      unfocused: true,
       yields: true,
       expanded: true,
       searchMode: "threads",
@@ -283,7 +281,6 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-tone"], "working");
       assert.equal(panel.attrs["data-lf-asks"], "");
       assert.equal(panel.attrs["data-lf-corner"], "");
-      assert.equal(panel.attrs["data-lf-unfocused"], "");
       assert.equal(panel.attrs["data-lf-yields"], "");
     },
   ));

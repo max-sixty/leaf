@@ -42,7 +42,7 @@ import { syncScheduler } from "./base/effect-runtime.js";
 import { Delivery, sendingLayer } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { onScreenLayer } from "./host/on-screen.js";
-import { haloReturnsLayer } from "./host/halo-returns.js";
+import { haloTimeLayer } from "./host/halo-time.js";
 import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
@@ -387,7 +387,7 @@ export function applicationLayer({
           ),
         }),
         onScreenLayer,
-        haloReturnsLayer,
+        haloTimeLayer,
         openThreadLayer,
         pressMapItemLayer,
         visualActionsLayer(comment.commentOn),

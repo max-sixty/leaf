@@ -622,7 +622,13 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
 ): Effect.fn.Return<
   LoadedPageContext,
   RefusedError | RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache | Presence | PageServices
+  | FileSystem.FileSystem
+  | Path.Path
+  | RevisionCache
+  | Presence
+  | PageServices
+  | Claims
+  | Harnesses
 > {
   const pathService = yield* Path.Path;
   const presenceService = yield* Presence;

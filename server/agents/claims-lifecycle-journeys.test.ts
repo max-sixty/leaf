@@ -41,12 +41,7 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
-import {
-  canonicalPath,
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  launcher,
-} from "../storage/files";
+import { canonicalPath, EVENTS_FILE, launcher } from "../storage/files";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment } from "../records/test-helpers";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -425,7 +420,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             ...(yield* svcs.readService(s2.pg))!,
             enabled: true,
           });
-          yield* writeLayer(s2.pg, KERNEL_PROTOCOL + 1);
+          yield* writeLayer(s2.pg, "999.0");
           const nextClaim = yield* claims.prepare(h, s2.pg, s2.pg);
           const prepErr = yield* startPage(s2.pg, {
             claim: nextClaim,
@@ -606,11 +601,11 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
 
             if (cause === "newer Leaf") {
               yield* writeServiceRecord(page, freeLoopbackPort());
-              yield* writeLayer(page, KERNEL_PROTOCOL + 1);
+              yield* writeLayer(page, "999.0");
               reason = "Use a newer Leaf";
             } else if (cause === "unreadable log") {
               yield* writeServiceRecord(page, freeLoopbackPort());
-              yield* writeLayer(page, KERNEL_PROTOCOL - 1);
+              yield* writeLayer(page, "0.1");
               const bad = JSON.stringify({
                 kind: "unknown_future_kind",
                 id: "u1",
@@ -923,9 +918,15 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               Effect.gen(function* () {
                 const { port, left } = yield* seedDown(page, mode === "after-crash");
                 if (mode === "older-protocol") {
-                  yield* writeLayer(page, KERNEL_PROTOCOL - 1);
+                  yield* writeLayer(page, "0.1");
                   yield* startHook();
-                  assert.isUndefined(yield* svcs.runningServer(page));
+                  // The user may write on the page before the session's first prompt.
+                  assert.strictEqual(
+                    (yield* svcs.runningServer(page))?.port,
+                    port,
+                    mode,
+                  );
+                  assert.isNotNull(yield* readLayerRecord(page), mode);
                 }
                 const ctxText = hookContext(yield* promptHook("s1", "resumed"));
                 assert.strictEqual((yield* svcs.runningServer(page))?.port, port, mode);

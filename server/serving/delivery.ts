@@ -10,6 +10,7 @@ import { Predicate, Result } from "effect";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
+import { documentEntries } from "../platform/document-entries";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -650,18 +651,26 @@ const staticModuleImports = (
   return cached;
 };
 
+/** What boot reads before it draws, for prepaint.js to fetch: each file's kind and address.
+ *  A document Leaf reloads carries the files' own text instead. The browser would paint an
+ *  empty page while boot waited for them (`entryModule`). */
 const deliveryPreloadUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
-  registryUrl: string | undefined,
+  registry: boolean,
+  reloads: boolean,
 ): string => {
-  const entries: Array<readonly [string, string]> = [];
-  const add = (kind: "chrome" | "marks" | "annotations", logicalPath: string) => {
+  const textDecoder = new TextDecoder();
+  const entries: Array<readonly [kind: string, href: string, text?: string]> = [];
+  const add = (kind: string, logicalPath: string) => {
     const resource = resources.get(logicalPath);
     if (resource === undefined || resource.data.byteLength === 0) return;
     const href = address(logicalPath);
-    if (href !== undefined) entries.push([kind, href]);
+    if (href === undefined) return;
+    entries.push(
+      reloads ? [kind, href, textDecoder.decode(resource.data)] : [kind, href],
+    );
   };
   add("chrome", "/runtime/chrome.css");
   add("chrome", "/chrome.css");
@@ -669,7 +678,7 @@ const deliveryPreloadUrls = (
   if (mode === "overlay") {
     add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
-  if (registryUrl !== undefined) entries.push(["registry", registryUrl]);
+  if (registry || reloads) add("registry", "/registry.json");
   return runtimeElement(
     "script",
     { type: "application/json", "data-lf-preload-urls": true },
@@ -677,7 +686,24 @@ const deliveryPreloadUrls = (
   );
 };
 
-const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
+/** The document's entry, which hands boot what draws the page's annotations, if Leaf does.
+ *  Where Leaf reloads a page (browser/runtime/transport/server-client.ts, `reloadDocument`),
+ *  the browser keeps the old page on screen until the entry has run. Whatever boot then
+ *  waits for lets the browser paint an empty page, so the entry imports the overlay itself,
+ *  and the document carries the registry and stylesheets (`deliveryPreloadUrls`). */
+const entryModule = (address: Address, mode: string, reloads: boolean): string => {
+  const [leaf, overlay] = documentEntries(mode).map((path) =>
+    JSON.stringify(address(`/${path}`)),
+  );
+  return runtimeElement(
+    "script",
+    { type: "module", blocking: reloads ? "render" : undefined },
+    `import { boot } from ${leaf};\n` +
+      (overlay === undefined
+        ? "boot(null);"
+        : `import * as overlay from ${overlay};\nboot(overlay);`),
+  );
+};
 
 const deliveryModulePreloads = (
   resources: ReadonlyMap<string, ServingResource>,
@@ -687,7 +713,7 @@ const deliveryModulePreloads = (
   mode: string,
 ): string => {
   const logical = new Set<string>();
-  const queue = ["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])];
+  const queue = documentEntries(mode).map((path) => `/${path}`);
   while (queue.length > 0) {
     const path = queue.shift()!;
     if (logical.has(path) || path.startsWith("/widgets/")) continue;
@@ -730,7 +756,7 @@ export interface Delivery {
       }
     | undefined;
   readonly pageRoot?: string | undefined;
-  readonly holdsPreviousPage?: boolean | undefined;
+  readonly reloads?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
   readonly preloadModules?: boolean | undefined;
@@ -930,7 +956,8 @@ export const composeDocument = (options: {
           resources,
           delivery.address,
           mode,
-          delivery.preloadModules ? delivery.address("/registry.json") : undefined,
+          delivery.preloadModules === true,
+          delivery.reloads === true,
         )
       : "") +
     prepaintScript +
@@ -940,13 +967,7 @@ export const composeDocument = (options: {
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
-    (hasRuntime
-      ? runtimeElement("script", {
-          type: "module",
-          src: delivery.address("/leaf.js"),
-          blocking: delivery.holdsPreviousPage ? "render" : undefined,
-        })
-      : "");
+    (hasRuntime ? entryModule(delivery.address, mode, delivery.reloads === true) : "");
 
   const rootAttrs: Record<string, string> = {
     ...(delivery.htmlAttributes ?? {}),

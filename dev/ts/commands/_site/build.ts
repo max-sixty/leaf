@@ -21,7 +21,7 @@ import {
   htmlElements,
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
-import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
+import { KERNEL_PROTOCOL, protocolRange } from "../../../../server/platform/leases.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
 import { DATA_DIR, PAGE_STATE_FILES } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
@@ -342,7 +342,7 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   const manifestPages = Object.fromEntries(entries);
   const manifest: SiteManifest = {
     release,
-    scope: `${KERNEL_PROTOCOL}.${storeFormat}`,
+    scope: `${protocolRange(KERNEL_PROTOCOL)}.${storeFormat}`,
     routes: PAGE_ROUTES,
     pages: manifestPages,
   };

@@ -1419,8 +1419,8 @@ flowchart TD
               <p id="leaf-copy-reference" class="gist">
                 A session runs one copy of Leaf—the copy its hooks invoke—and brings its
                 long-lived pages and servers to that copy automatically. Each copy
-                serves and writes only pages at its own page protocol, the event log’s
-                version number.
+                writes pages at its own page protocol, the semantic version of what a
+                page saves.
               </p>
               <table id="leaf-copy-pieces" class="site-compact gist">
                 <thead>
@@ -1508,13 +1508,13 @@ flowchart TD
               <details id="leaf-copy-protocol-details">
                 <summary>Page protocol, developer checkouts, and contracts</summary>
                 <p id="leaf-copy-protocol">
-                  The page protocol is the version of the event log, which one Leaf
-                  writes and another must read. Each JSON record beside the log numbers
-                  its own format, except the listing that other pages read, which any
-                  Leaf reads as far as it can. Runtime, widget, and theme changes leave
-                  the protocol unchanged; the build refuses any schema change to a
-                  logged event or
-                  <code>layer.json</code> until the number moves (<a
+                  The page protocol is the semantic version of what a page saves, which
+                  one Leaf writes and another must read: its log,
+                  <code>layer.json</code>, unsent words and, from 1.0, the attributes
+                  and verbs of Leaf’s own widgets. A Leaf promises to open every page of
+                  its own major version up to its own minor, or before 1.0 of its own
+                  number. The build works out which number a change moves and refuses a
+                  lower one (<a
                     href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).
@@ -3517,7 +3517,9 @@ flowchart TD
                   <time>5s</time> <small>intervention</small> <strong>On it</strong> The
                   agent says what it is doing:
                   <em>Cutting the lede to two sentences.</em> The comment reads On it,
-                  and the same sentence becomes the page’s status.
+                  and the same sentence becomes the page’s status until Claude Code runs
+                  a call the agent describes, such as
+                  <em>Check the page at phone width</em>.
                 </li>
                 <li id="progress-phase">
                   <time>1m</time> <small>intervention</small>

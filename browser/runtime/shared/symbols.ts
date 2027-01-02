@@ -51,22 +51,9 @@ export const symbolSvg = <Msg>(h: Html.H<Msg>, symbol: string, className: string
     .children(symbolShapes(symbol).map((shape) => drawShape(h, shape)));
 
 /** The halo of work in hand where a dot goes, with `dot` standing on it, since work and a
- *  reply to read are separate facts. `step` is the work's newest step: each draws the
- *  halo anew, so it breathes once (styles/components/controls.css), and names itself on
- *  it, so the new one differs from the one it replaces. */
-export const halo = <Msg>(
-  h: Html.H<Msg>,
-  step: number,
-  dot: View.Content<Msg> | null,
-) =>
-  h.span
-    .class("lf-halo")
-    .children(
-      symbolSvg(h, "activity", "lf-halo-symbol")
-        .key(`step:${step}`)
-        .attr("data-lf-step", String(step)),
-      dot,
-    );
+ *  reply to read are separate facts. */
+export const halo = <Msg>(h: Html.H<Msg>, dot: View.Content<Msg> | null) =>
+  h.span.class("lf-halo").children(symbolSvg(h, "activity", "lf-halo-symbol"), dot);
 
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);

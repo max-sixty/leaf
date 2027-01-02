@@ -423,11 +423,11 @@ const formatJsLintText = (
     case "js-rendering-global":
       return `${file}:${line}: use \`nextRender\`, \`nextFrame\`, \`cancelRender\`, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work, or \`nextAnimation\` and \`cancelAnimation\` for motion that plays until the user stops it`;
     case "js-random-uuid":
-      return `${file}:${line}: mint ids with a counter or \`crypto.getRandomValues\` (Leaf's own runtime has \`randomId()\` in \`base/ids.js\`) rather than \`crypto.randomUUID\`, which a page served over plain HTTP lacks`;
+      return `${file}:${line}: mint ids with ${isPackage ? "a counter or `crypto.getRandomValues`" : "`randomId()` from `base/ids.js`"} rather than \`crypto.randomUUID\`, which a page served over plain HTTP lacks`;
     case "js-top-level-await":
       return `${file}:${line}: avoid top-level \`await\` in browser modules; await inside a function or Effect instead`;
     case "js-children-spread":
-      return `${file}:${line}: pass the array directly to \`.children(rows)\` rather than spreading \`...rows\`; Effect UI flattens one level of arrays`;
+      return `${file}:${line}: pass the list as one argument, as in \`.children(head, rows)\`, rather than spreading it, since a long list overruns the browser's limit on arguments; it must be flat, as a list inside it fails the widget`;
     case "js-focus-listener":
       return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onLocationChange\` (\`/runtime/leaf.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
     case "js-widget-component":

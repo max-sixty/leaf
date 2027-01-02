@@ -23,7 +23,9 @@ import {
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
 import { readPageHistory } from "../source/page-history";
-import type { RevisionCache } from "../source/revisions";
+import { readTurns } from "../records/turns";
+import { pageWork } from "../records/workflows";
+import { RevisionCache, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
@@ -63,6 +65,7 @@ import {
   requestedViewRevision,
   requireLivePage,
   requireViewRevision,
+  requestOpensTab,
   requireWritable,
 } from "./context";
 import { deliveredResource, deliveryAddress } from "./delivery";
@@ -74,6 +77,7 @@ import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
 import {
   MAX_LOCAL_IMAGE_BYTES,
   MAX_POSTED_BYTES,
+  NOT_READY_HTML,
   READ_ONLY_MESSAGE,
   readBoundedBody,
   readUploadedImage,
@@ -85,6 +89,7 @@ import {
   type ServedStateOrDelta,
 } from "./served-state";
 import { STREAM_HEADERS, buildStreamResponse } from "./sse";
+import { readTrace } from "./trace";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const deliverState = (
@@ -219,6 +224,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         if (revision === null) {
+          if (requestOpensTab(request))
+            return HttpServerResponse.text(NOT_READY_HTML, {
+              status: 404,
+              contentType: "text/html; charset=utf-8",
+            });
           return yield* httpError(
             "this page has no live revision yet: its index.html is missing or has an error",
             404,
@@ -362,6 +372,40 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         Effect.map(ctx.source.events, (events) =>
           jsonFor(API_ENDPOINTS["GET /api/events"].response, events),
         ),
+      ),
+    );
+
+    yield* router.add(
+      "GET",
+      "/api/turns",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage("Only a live page reads back its turns.");
+        const events = yield* ctx.source.events;
+        const revision = latestRevision(events);
+        if (revision === null) return yield* notFound;
+        const { reading } = yield* (yield* RevisionCache).load(
+          ctx.source.pageDir,
+          revision,
+          events,
+        );
+        return jsonFor(
+          API_ENDPOINTS["GET /api/turns"].response,
+          readTurns(pageWork(events, reading, revision)),
+        );
+      }),
+    );
+
+    // What the page's views read of its private trace. Only the page's own server holds
+    // one, and it answers a browser with the page's key.
+    yield* router.add(
+      "GET",
+      "/api/trace",
+      PageRequest.use((ctx) =>
+        ctx.keyed && ctx.source.writable
+          ? Effect.map(readTrace(ctx.source.pageDir), (rows) =>
+              jsonFor(API_ENDPOINTS["GET /api/trace"].response, rows),
+            )
+          : notFound,
       ),
     );
 

@@ -22,10 +22,11 @@
  *
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
- * and on live samples), fills `<output for>`, marks what a preset sets, and
- * records, so that Undo takes back a reset too. A radio button's label and a preset hold
- * the properties of what they set, so that a style query, which takes the nearest value,
- * draws what is in them as it would stand once picked. */
+ * and on live samples), fills `<output for>`, and records, so that Undo takes back a reset
+ * too. A radio button's label and a preset hold the properties of what they set, so that a
+ * style query, which takes the nearest value, draws what is in them as it would stand once
+ * picked. While the user aims at a preset, all of these but the form hold what it would
+ * set, so the preview and the settings show the press before it is made. */
 import {
   AtomRegistry,
   Command,
@@ -62,6 +63,7 @@ import {
   alreadyShown,
   authoredPage,
   drawnFrom,
+  heldSecret,
   onPress,
   PresentCopy,
   says as wordsOf,
@@ -75,7 +77,6 @@ import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
-import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
   nextTurn,
   ofTooltip,
@@ -263,8 +264,7 @@ function read(all: readonly Control[]): Json {
 const write = (controls: readonly Control[], value: Json) =>
   controls.filter((control, at) => {
     const own = Array.isArray(value) ? value[at] : value;
-    const on = (option: string) =>
-      Array.isArray(value) ? value.includes(option) : value === option;
+    const on = (option: string) => holdsOption(value, option);
     if (isSelect(control)) {
       const options = [...control.options];
       if (!control.multiple) {
@@ -278,7 +278,7 @@ const write = (controls: readonly Control[], value: Json) =>
     }
     if (control.type === "radio" || control.type === "checkbox") {
       const box = control as HTMLInputElement;
-      const checked = value === true || on(box.value);
+      const checked = on(box.value);
       if (box.checked === checked) return false;
       box.checked = checked;
       // Of a radio group, the one picked speaks, or the one that was when none is.
@@ -358,16 +358,10 @@ const settingsOf = (
 
 const NEVER = new Set(["button", "submit", "reset", "image", "file"]);
 
-// A field its author wrote for a secret stays one whatever a script makes of it.
-const kept = (control: Control) => {
-  const source = drawnFrom(control)?.attrs ?? {};
-  return ![
-    [control.type, control.getAttribute("autocomplete") ?? ""],
-    [source.type, source.autocomplete],
-  ].some(
-    ([type = "", autocomplete]) => NEVER.has(type) || holdsSecret(type, autocomplete),
-  );
-};
+const kept = (control: Control) =>
+  !NEVER.has(control.type) &&
+  !NEVER.has(drawnFrom(control)?.attrs.type ?? "") &&
+  !heldSecret(control);
 
 const within = (host: Element, member: Element) =>
   member.parentElement?.closest("lf-playground, [data-lf-readonly]") === host;
@@ -426,6 +420,8 @@ const FormArgs = Schema.Struct({
   pointed: Schema.Number,
   /** Index of the currently selected option, or -1 if none of them is selected. */
   selectedAt: Schema.Number,
+  /** What the preset the user aims at would set, which every `<output for>` shows. */
+  aimed: Values,
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -449,6 +445,8 @@ const reading = (
       let loaded = false;
       let telling = false;
       let last: Values = {};
+      // A send that waits for the preview to let go of a preset.
+      let onceUnaimed: (() => void) | null = null;
       const forms = () => ownIn<HTMLFormElement>(host, "form");
       const values = () =>
         Object.fromEntries([...fieldsIn(host)].map(([name, all]) => [name, read(all)]));
@@ -477,10 +475,10 @@ const reading = (
       const said = new WeakMap<Element, { text: string; over: string } | null>();
       const say = () => {
         const fields = fieldsIn(host);
+        const shows = { ...last, ...args.aimed };
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
           const key = (slot.getAttribute("for") ?? "").trim();
           const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
-          const value = last[name ?? key];
           const source = drawnFrom(slot);
           const over = source ? sourceText(source) : "";
           const own = said.get(slot);
@@ -496,6 +494,12 @@ const reading = (
             slot,
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
+          );
+          const value = shows[name ?? key];
+          setAttrIfChanged(
+            slot,
+            "data-lf-playground-would",
+            same(value, last[name ?? key]) ? null : "on",
           );
           if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
@@ -867,20 +871,28 @@ const reading = (
             if (!loaded) ran();
             report("user");
             const at = document.activeElement;
-            send(
-              Message.Submitted({
-                button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
-                entered: at instanceof HTMLInputElement && at.form === form,
-                spoken: Object.fromEntries(
-                  ownIn<HTMLOutputElement>(host, "output[name]")
-                    .filter((output) => !output.form || output.form === form)
-                    .map((output) => [
-                      output.name,
-                      wordsOf(get, output, { format: "lines" }).trim(),
-                    ]),
-                ),
-              }),
-            );
+            const entered = at instanceof HTMLInputElement && at.form === form;
+            const submitted = () =>
+              send(
+                Message.Submitted({
+                  button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
+                  entered,
+                  spoken: Object.fromEntries(
+                    ownIn<HTMLOutputElement>(host, "output[name]")
+                      .filter((output) => !output.form || output.form === form)
+                      .map((output) => [
+                        output.name,
+                        wordsOf(get, output, { format: "lines" }).trim(),
+                      ]),
+                  ),
+                }),
+              );
+            if (!Object.keys(args.aimed).length) return submitted();
+            // A key sent the form while the pointer rests on a preset, so the words sent
+            // with it may say what that preset would set. A task after the preview lets go
+            // of it, any page script that redraws from the attributes has done so too.
+            onceUnaimed = () => setTimeout(submitted);
+            send(Message.StoppedAiming());
           },
           { signal },
         );
@@ -1023,10 +1035,16 @@ const reading = (
           const sentMoved =
             !same(next.sent, args.sent) || next.delivered !== args.delivered;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
+          const previewed = !same(next.aimed, args.aimed);
           const flipped =
             !aimed && next.pointed !== args.pointed && next.outcomes !== null;
           if (!next.outcomes) open = null;
           args = next;
+          if (previewed) say();
+          if (onceUnaimed && !Object.keys(next.aimed).length) {
+            onceUnaimed();
+            onceUnaimed = null;
+          }
           if (redrawn || sentMoved) markSent();
           if (remeasure) measure();
           if (aimed) {
@@ -1385,55 +1403,13 @@ const optionsOf = (setting: SourceElement, id: string | undefined) =>
       : [{ node, query, small: own.find(({ tag }) => tag === "small") }];
   });
 
-const elements = (nodes: readonly SourceNode[]) =>
-  nodes.filter((node): node is SourceElement => typeof node !== "string");
-
-/** The controls with no name that share a row with a named one, and so keep a name's room
- *  over them (`../defaults.css`). A footer shares the row of its form's first section, or
- *  else of the setting before it. */
-function unnamedIn(children: readonly SourceNode[]) {
-  const unnamed = new Set<SourceElement>();
-  const within = (node: SourceElement) => elements(node.children);
-  const named = (node: SourceElement) =>
-    within(node).some(
-      (each) =>
-        each.tag === "legend" ||
-        (node.tag === "label" &&
-          isControl(each) &&
-          !["checkbox", "radio"].includes(attrOf(each, "type"))),
-    );
-  const mark = (row: readonly SourceElement[]) => {
-    if (row.some(named))
-      for (const each of row)
-        if (["button", "fieldset", "label"].includes(each.tag) && !named(each))
-          unnamed.add(each);
-  };
-  for (const form of elements(children).filter(({ tag }) => tag === "form")) {
-    const parts = within(form).filter((node) => attrOf(node, "type") !== "hidden");
-    const sections = parts.filter(
-      (node) =>
-        node.tag === "fieldset" &&
-        !within(node).some(
-          (each) =>
-            each.tag === "label" &&
-            within(each).some((field) => attrOf(field, "type") === "radio"),
-        ),
-    );
-    const settings = parts.filter((node) => !sections.includes(node));
-    for (const row of [settings, ...sections.map(within)]) mark(row);
-    const footer = parts.findIndex(({ tag }) => tag === "footer");
-    const before = parts[footer - 1];
-    const beside = before && (settings.includes(before) ? [before] : within(parts[0]!));
-    if (beside?.some(named)) unnamed.add(parts[footer]!);
-  }
-  return unnamed;
-}
-
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
  *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
  *  name goes to the fieldset that holds them all, or else to their form. */
 function headed(children: readonly SourceNode[], sent: SourceElement | undefined) {
   const names = new Map<SourceElement, string>();
+  const elements = (nodes: readonly SourceNode[]) =>
+    nodes.filter((node): node is SourceElement => typeof node !== "string");
   const name = (node: SourceElement, words: string) => {
     if (!("aria-label" in node.attrs)) names.set(node, words);
   };
@@ -1539,6 +1515,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
   LeftPreset: { query: Schema.String },
+  /** The form is being sent while a preset is aimed at. */
+  StoppedAiming: {},
   /** The option or preset the pointer or the keys are on, by its node's key, or null as
    *  they leave its setting. */
   AimedOption: { option: Schema.NullOr(Schema.String) },
@@ -1691,7 +1669,7 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
 });
 
 /** What an undo calls the playground. */
-const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
+const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
 
 /** The log's settings as they stand now, with what this tab changed from the ones it had
  *  read (`logged`) over them. */
@@ -1769,7 +1747,7 @@ function submissionState(props: Props, model: Model) {
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
-const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
+const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
 
@@ -1873,10 +1851,13 @@ export const Playground = Html.component({
   },
   update: {
     Read: ($, { fields, seen, by, over: then, hand, needs, buttons }) => {
-      const model = { ...$.model, fields, seen, needs, buttons };
       const held = $.model.mine;
       const before = valuesOf($.model.fields);
       const moved = ({ name, value }: Field) => !same(before[name], value);
+      // Once the form moves, as on an undo, it shows, though the pointer may still be on
+      // a preset.
+      const aimed = fields.some(moved) ? null : $.model.aimed;
+      const model = { ...$.model, fields, seen, needs, buttons, aimed };
       const byHand = (field: Field) => field.name === hand && moved(field);
       // One that was theirs already and that this gesture leaves alone is theirs still.
       const own = (field: Field) =>
@@ -1984,6 +1965,7 @@ export const Playground = Html.component({
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     LeftPreset: ($, { query }) =>
       $.model.aimed === query ? $.evolve({ aimed: null }) : $,
+    StoppedAiming: ($) => $.evolve({ aimed: null }),
     // Leaving the setting whose ⓘ was left closes its frames.
     AimedOption: ($, { option }) =>
       $.evolve({ near: option, ...(!option && letGo($.model)) }),
@@ -2084,11 +2066,10 @@ export const Playground = Html.component({
     const interactive = !props.readonly;
     const { submits, sent: sending, said, picks, drawn, plain } = partsOf(props);
     const children = props.children ?? [];
-    const controls = Object.hasOwn(props.attrs ?? {}, "controls");
+    const controls = Object.hasOwn(props.attrs, "controls");
     const named = controls
       ? headed(children, sending)
       : new Map<SourceElement, string>();
-    const unnamed = controls ? unnamedIn(children) : new Set<SourceElement>();
     const laidOut = interactive && controls;
     const values = valuesOf(model.fields);
     const choose = props.state?.choose;
@@ -2102,63 +2083,32 @@ export const Playground = Html.component({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
     });
-    // What the preset under the pointer or the keys leaves out: the largest boxes round
-    // controls it doesn't set, so a setting's name and reading go with it however the
-    // author laid them out. It sets each option it leaves on, on already or not, and any
-    // other field it holds. A control with no name is a page script's own, and may edit a
-    // field that the preset sets. A form it sets nothing in, as the scene's, stands as is.
+    // While the pointer or the keys are on a preset, the preview follows what it would
+    // set, and the sheet draws each setting as a press would leave it, from a mark on each
+    // control and on a radio's label: "on" for what the press would select or change, and
+    // "off" for what it would deselect.
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
-    const isAimed = (node: SourceElement) => {
-      const { name = "", value = "on" } = node.attrs;
-      const option = ["radio", "checkbox"].includes(attrOf(node, "type"));
-      return name in aimed && (!option || holdsOption(aimed[name], value));
+    const then = { ...values, ...aimed };
+    const wouldBe = (control: SourceElement) => {
+      const { name = "", value = "on" } = control.attrs;
+      if (!(name in aimed)) return undefined;
+      const [was, will] = ["radio", "checkbox"].includes(attrOf(control, "type"))
+        ? [holdsOption(values[name], value), holdsOption(then[name], value)]
+        : [false, !same(then[name], values[name])];
+      return was === will ? undefined : will ? "on" : "off";
     };
-    const within = (node: SourceElement) =>
-      node.children.filter(
-        (each): each is SourceElement => typeof each !== "string" && drawn.has(each),
-      );
-    const fieldsOf = (node: SourceElement): readonly SourceElement[] => {
-      const control = picks.get(node) ?? (isControl(node) ? node : undefined);
-      if (!control) return within(node).flatMap(fieldsOf);
-      return control.attrs.name ? [control] : [];
-    };
-    const leftOutOf = (node: SourceElement): readonly SourceElement[] => {
-      const fields = fieldsOf(node);
-      if (fields.some(isAimed)) return within(node).flatMap(leftOutOf);
-      return fields.length && node.tag !== "form" ? [node] : [];
-    };
-    const leftOut = new Set(
-      model.aimed === null
-        ? []
-        : children.flatMap((node) => (typeof node === "string" ? [] : leftOutOf(node))),
-    );
-    const fades = (node: SourceElement) => ({
-      "data-lf-playground-left-out": leftOut.has(node) ? "" : undefined,
-    });
 
-    // An author's element, marked where it is a control with no name.
-    const drawSource = <const C = never>(
-      node: SourceElement,
-      overrides: {
-        readonly attrs: Readonly<Record<string, string | boolean | undefined>>;
-        readonly children?: C;
-      },
-    ) =>
-      renderSource<Msg, C>(h, node, {
-        ...overrides,
-        attrs: {
-          ...overrides.attrs,
-          "data-lf-playground-unnamed": unnamed.has(node) ? "" : undefined,
-        },
-      });
     const drawControl = (node: SourceElement) =>
-      drawSource(node, {
-        attrs: { ...(!interactive && { disabled: true }), ...fades(node) },
+      renderSource(h, node, {
+        attrs: {
+          ...(!interactive && { disabled: true }),
+          "data-lf-playground-would": wouldBe(node),
+        },
       });
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return drawSource(node, {
+      return renderSource(h, node, {
         attrs: {
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
@@ -2178,7 +2128,7 @@ export const Playground = Html.component({
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
       const button = asButton(
-        drawSource(node, {
+        renderSource(h, node, {
           attrs: {
             class: buttonFace("symbol", node.attrs.class),
             "aria-label": name,
@@ -2233,7 +2183,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(node, { attrs: { "data-lf-authored": "" } }),
+              renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")
@@ -2260,7 +2210,7 @@ export const Playground = Html.component({
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
       const button = asButton(
-        drawSource(node, {
+        renderSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
@@ -2282,14 +2232,10 @@ export const Playground = Html.component({
         .on("blur", Message.LeftPreset({ query }));
     };
 
-    // Which of a setting's options stands now.
+    // Which of a setting's options is selected.
     type Options = ReturnType<typeof optionsOf>;
-    const selectedIn = (options: Options) =>
-      options.findIndex(({ query }) =>
-        Object.entries(settingsOf(query, model.fields)).every(([name, value]) =>
-          same(values[name], value),
-        ),
-      );
+    const selectedIn = (options: Options, held = values) =>
+      options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
     // The option whose ⓘ the user aims at, its setting, and its picture, which shows the
     // preview with that option set. The others' wait behind it, so moving to one keeps
     // the open frames.
@@ -2363,13 +2309,14 @@ export const Playground = Html.component({
         .on("focusout", () => (model.near === node.key ? AWAY : undefined));
     };
     // One line under a setting, with the words of the option the user aims at, or else of
-    // the one that stands. Each option's words take the same place, so the line stands as
-    // tall as the longest and moves nothing as it changes.
+    // the one that is selected, or that the preset aimed at would select. Each option's
+    // words take the same place, so the line stands as tall as the longest and moves
+    // nothing as it changes.
     const drawWords = (options: Options) => {
       const keys = options.map(({ node }) => node.key);
       const shown =
         [model.near, tip?.option].find((key) => key && keys.includes(key)) ??
-        options[selectedIn(options)]?.node.key;
+        options[selectedIn(options, then)]?.node.key;
       const worded = options.filter(({ small }) => small);
       return (
         worded.length > 0 &&
@@ -2404,31 +2351,31 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
       if (typeof node === "string") return renderSource(h, node);
-      const radio = picks.get(node)?.attrs;
+      const radio = picks.get(node);
       const attrs = {
         ...(radio && {
-          style: asPicked(node, { [radio.name!]: radio.value ?? "on" }),
+          style: asPicked(node, { [radio.attrs.name!]: radio.attrs.value ?? "on" }),
+          "data-lf-playground-would": wouldBe(radio),
         }),
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
-        ...fades(node),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
-      if (!drawn.has(node)) return drawSource(node, { attrs });
+      if (!drawn.has(node)) return renderSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
       if (laidOut && node.tag === "button" && attrOf(node, "type") === "reset")
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
-        return laidOut ? drawSaid(node) : drawSource(node, { attrs });
+        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
-        return drawSource(node, { attrs: interactive ? {} : { disabled: true } });
+        return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
-      const box = drawSource(node, {
+      const box = renderSource(h, node, {
         attrs: {
           ...attrs,
           // Its options' words stand in the line under it (`drawWords`).
@@ -2450,7 +2397,9 @@ export const Playground = Html.component({
         .on("focusout", ({ within }) => (within ? undefined : Message.LeftSetting()));
     };
 
-    const { attributes, properties } = appearanceOf(model.fields);
+    const { attributes, properties } = appearanceOf(
+      model.fields.map((field) => ({ ...field, value: then[field.name]! })),
+    );
 
     // Each submit button answers the playground's question by its digit in the form's
     // order. The digit works round the playground too where the user would send nothing
@@ -2500,6 +2449,7 @@ export const Playground = Html.component({
       outcomes,
       pointed,
       selectedAt,
+      aimed,
     };
     return renderHost(h, (root) => {
       const box = root

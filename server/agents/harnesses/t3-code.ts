@@ -657,11 +657,12 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         const { locationArgs, env } = t3CliInvocation(stateDir);
         const args = ["thread", "send", ...locationArgs, harness.session, "-"];
 
-        return yield* spawnObserved(cli, args, {
+        yield* spawnObserved(cli, args, {
           env,
           stdin: line(),
           onFailure: options.onFailure,
         });
+        return true;
       });
 
     const openPreview = (

@@ -39,9 +39,9 @@ const eventId = Schema.String.check(Schema.isNonEmpty());
 export const AgentStartSchema = Schema.Struct({ event: eventId });
 export type AgentStart = typeof AgentStartSchema.Type;
 
-/** The failures the Worker reports. The container writes the third, `turn_failed`, from
- * its own reading of a turn it followed, so a failure answer claiming a turn was observed
- * comes only from the code that observed it. */
+/** The failures the Worker reports. The container writes the others, `turn_failed` and
+ * `spend_limit`, from its own reading of a turn it followed, so a failure answer claiming
+ * a turn was observed comes only from the code that observed it. */
 export const AgentFailSchema = Schema.Struct({
   event: eventId,
   failure: Schema.Literals(["rate_limited", "startup_failed"]),

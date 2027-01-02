@@ -18,7 +18,8 @@ keeps a turn going.
   same way.
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
-  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
+  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`) and that a page the
+  session held was moved or deleted (`claims.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).
@@ -65,7 +66,8 @@ and adds nothing to the conversation.
 - **A delivery**: `leaf wait` and `leaf delivery read`.
 - **Any other command's result**, the largest being `leaf page state`, `leaf page check`
   with its screens, `leaf page events` and `leaf page observations`.
-- **The packages' vocabulary and instructions**: `leaf page reference`.
+- **The page's vocabulary, instructions and unselected packages**:
+  `leaf page reference`.
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start`.
 - **Refusals and advice**, from any command: `findings.ts` and `page-ops.ts`.
@@ -81,9 +83,9 @@ A hook sends a delivery as a pointer past its harness's `hookContextBytes`, whic
 leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 `hook-transport.ts`). A thread in a delivery shows `SHOWN_MESSAGES` messages
 (`delivery.ts`), and up to as many more that hold a widget. The turn-end check gets
-each page's visible text, up to `PAGE_TEXT_CHARS` characters, and each closed
-`<details>` body that keeps collapsed text within `DETAILS_BUDGET_CHARS`
-(`turn-end-check.ts`).
+each page's visible text, up to `PAGE_TEXT_CHARS` characters, each closed `<details>`
+body that keeps collapsed text within `DETAILS_BUDGET_CHARS`, and each open thread's
+latest message that has words (`turn-end-check.ts`).
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
 or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a

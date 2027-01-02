@@ -88,8 +88,8 @@ be captured or never gets ready.
 
 **`page check --render`** draws the page at a sweep of window sizes and looks for faults
 at each. It starts from the window and color scheme of the browser that last showed the
-page, and draws in Firefox if that is what the reader uses and the host has it, and
-otherwise in Chromium. An agent runs it before first handing over a page's URL. The
+page, and draws in Playwright's Firefox if the reader uses Firefox and the host has that
+build, and otherwise in Chromium. An agent runs it before first handing over a page's URL. The
 page's server runs it on each revision the agent hands over, and sends the agent a
 `render` event with the findings that the reading before it didn't have
 (`serving/handoff.ts`). `renderRevision` (`render/version.ts`) is its one
@@ -116,10 +116,12 @@ server answers only a request that presents the key (`makePageHttpApp` in
 `serving/page-server.ts`), and a browser that has it sends it in a `SameSite=Lax` cookie,
 which it leaves out of another site's fetches, frames and form posts. A shell that frames
 a page by a link with the key needs a cookie the browser will send from there. So in a
-frame that another site opened (`Sec-Fetch-Site` of `cross-site`), and in every frame on
-`127.0.0.1` or `localhost`, the server sets a `Partitioned` `SameSite=None; Secure` one
-instead (`keyCookieSpec` in `serving/security.ts`), which the browser sends back only
-inside that site's pages.
+frame that another site opened (`Sec-Fetch-Site` of `cross-site`), the server sets a
+`Partitioned` `SameSite=None; Secure` one instead (`keyCookies` in
+`serving/security.ts`), which the browser sends back only inside that site's pages. In
+any other frame on `127.0.0.1` or `localhost` it sets both. Safari keeps no `Secure`
+cookie from a plain HTTP address, so there a local page opens in a frame of another local
+page, as Fleet's pages are, and not in another site's.
 
 Another website can open a page in a tab, as it can any site the user is signed in to,
 by a link to the server's host and port. The browser doesn't let that site read the tab,

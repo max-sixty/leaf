@@ -17,6 +17,7 @@ export interface FleetRow {
   readonly claim_session: string;
   readonly session_name: string | null;
   readonly session_cwd: string;
+  readonly turn: string | null;
   readonly agent: string;
   readonly opened: boolean;
   readonly activity: Record<string, unknown>;
@@ -61,6 +62,7 @@ export const fleetRow = (
     claim_session: session,
     session_name: options?.name ?? null,
     session_cwd: `/Users/max/workspace/aviary.${options?.session ?? key}`,
+    turn: null,
     agent,
     opened: options?.opened ?? true,
     activity: {
@@ -284,10 +286,8 @@ export async function fleetPageMenu(
   await openRowMenu(page, ctx, "Ship the importer release");
 }
 
-export async function fleetAgentOrder(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+/** The sessions that the example's `fleet-order` data ranks, and one it hasn't met. */
+const rankedRows = async (page: Playwright.Page): Promise<ReadonlyArray<FleetRow>> => {
   const origin = await page.evaluate<string>("location.origin");
   // The importer's session works, on the schema: each page it holds says so of it.
   const step = { kind: "working", since: DateTime.formatIso(DateTime.nowUnsafe()) };
@@ -309,7 +309,7 @@ export async function fleetAgentOrder(
     question.offer = { choices, reading: "listed" };
     return row;
   };
-  const pages = [
+  return [
     asks(
       camera,
       "Which box should it watch first?",
@@ -342,8 +342,15 @@ export async function fleetAgentOrder(
     fleetRow(origin, "docs", "Docs sweep", "Codex", 0, 0, {
       activity: { detail: "Rewording", ...working },
     }),
+    fleetRow(origin, "boxes", "Number the nest boxes", "Claude", 0, 0),
   ];
-  await serveFleetListing(page, ctx, pages);
+};
+
+export async function fleetAgentOrder(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await serveFleetListing(page, ctx, await rankedRows(page));
 }
 
 /** The Summary, its chat on the list of threads: two that wait on the user, a long one the
@@ -431,6 +438,22 @@ export async function fleetSummary(
   await openSummary(page, ctx);
 }
 
+/** The Summary with nothing to decide, each goal a line. */
+export async function fleetSummaryClear(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openSummary(page, ctx);
+  const rows = await rankedRows(page);
+  await serveListing(
+    page,
+    rows.map((row) => ({ ...row, questions: [] })),
+  );
+  await ctx.expect(page.locator(".lf-fleet-goal")).toHaveCount(3);
+  await ctx.expect(page.locator(".lf-fleet-asks")).toHaveCount(0);
+  await settle(page);
+}
+
 /** The Summary's chat over the whole width, on its list. */
 export async function fleetThreads(
   page: Playwright.Page,
@@ -497,18 +520,29 @@ export async function fleetRowTooltip(
   await restPastDwell(page);
 }
 
-export async function fleetComposerPicture(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+async function writeNewSession(page: Playwright.Page, words: string) {
   await openFleetSidebar(page);
   await page.getByRole("button", { name: "New session" }).click();
   const field = textField(page.getByRole("dialog", { name: "New session" }), "Prompt", {
     exact: true,
   });
   await field.click();
-  await page.keyboard.insertText("Make the empty state look like this");
+  await page.keyboard.insertText(words);
+  return field;
+}
+
+export async function fleetComposerPicture(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const field = await writeNewSession(page, "Make the empty state look like this");
   await pasteScreenshot(page, ctx, field);
+}
+
+export async function fleetComposerOptions(page: Playwright.Page): Promise<void> {
+  await writeNewSession(page, "Say when each version was made");
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page.getByRole("radio", { name: "Antigravity" }).click();
 }
 
 export async function fleetSessionMenu(

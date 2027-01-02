@@ -31,7 +31,9 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   as they do in Firefox. An answer that arrives above what you're reading leaves it in
   place, but when something above is hidden or shown, the page can jump by its height.
   Before Safari 27 it also jumps when a picture above loads late, or when an answer
-  arrives above as you scroll.
+  arrives above as you scroll. A sent message's card takes its full size at once rather
+  than growing into it. A page on your own machine that another site shows in a frame
+  doesn't start.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
@@ -472,6 +474,19 @@ than vanishing") and `tests/e2e/browser/widgets/deck-motion-and-touch.spec.ts` (
 steps mirror Back and leave the outgoing card out of tab order") run in Chromium and
 Firefox.
 
+### A custom property animated beside a box's height, in WebKit
+
+A message arrives tinted by an animated custom property (`--lf-msg-arrival`,
+`records/thread/messages.ts`) as another animation opens its height (`unfoldBlock`,
+`browser/runtime/dom/motion.ts`). In WebKit 27.2 the height's does nothing while the
+tint's runs, so a sent message's card takes its full size in one frame rather than growing
+into it. It takes an element whose unlayered `all: revert-layer`, which the chrome's guard
+puts on everything in it (`chrome-guard.css`), rolls back to a layered rule that holds a
+`var()`, as the theme's `:where(*)` does. Left as it is, since the card ends where it would
+have. Recheck: with `@layer x { div { padding: var(--p, 0px) } }` and an unlayered
+`div { all: revert-layer }`, animate `--n` and `block-size` on one `div`, and read its
+height halfway.
+
 ### A stuck sticky box bounces with the page
 
 Firefox on macOS bounces a root-sticky box with trackpad overscroll. The contents map
@@ -742,6 +757,17 @@ page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 `selectableAttributes`). Recheck by double-clicking a word in a `<button>` styled
 `user-select: text` and reading the selection.
 
+### A focused field inside `:has()` in WebKit
+
+When focus moves into a shadow tree, WebKit doesn't look again at a rule that finds the
+tree's host by `:has(host:focus)`, so the rule waits for something else to restyle the
+element. `leaf-text` holds its words in such a tree, so a comment box or draft drew no
+ring until the user typed. WebKit does follow a custom state there, so the field sets
+`words-focused` and the stylesheets read that. `:focus-within` is followed too, but also
+matches while a press in the field's light tree has focus. Recheck: give
+`div:has(x-field:focus)` an outline, focus an editable box in the shadow root of an
+`x-field` inside the `div`, and read the outline.
+
 ### A selection written during focus in WebKit
 
 WebKit reveals a selection written inside an editor's `focus` event even where the focus
@@ -822,16 +848,23 @@ user's place back in both.
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
 
-### Firefox focuses a loaded document's fragment target
+### Firefox goes to a fragment's target again after `load`
 
-Firefox 162 focuses the element a document's address names by its fragment, where that
-element takes focus, as a tab's panel does, just after the document's `load`, and
-scrolls to it. Leaf's boot doesn't wait for `load`, so that focus can come before the
-arrival lands or after it. `records/history.ts` (`beginArrival`) counts focus there as
-the arrival's own when it comes first. When it comes after, and the user has done
-nothing since, it puts focus and the page back where the arrival left them, so a
-thread the address opened stays open. Recheck: load a page at `#panel`, whose element
-has `tabindex="0"`, and log `focusin`, `scroll` and `load`.
+Firefox 162 looks for the element a document's address names by its fragment as the
+document parses. Where it finds none, as on a page Leaf has yet to draw, it looks again
+just after `load`, scrolls to the element and focuses it. Firefox also holds `load` until
+every `import()` begun before it has loaded, so that came after the user had begun to
+scroll, select or type, and undid it. `runtime/prepaint.ts` has an empty element bear the
+name while the document parses, so Firefox's first look ends its search. Firefox takes no
+first look in a document held back by `blocking="render"`, so a revision's reload holds
+the old page only where the address has no fragment (`runtime/features/version.ts`,
+`reloadInto`). Without the second look, no element matches `:target` after a reload, as in
+Chromium and WebKit, so a popup that only `:target` shows closes. Aiming it again there
+(`records/history.ts`, `retarget`) scrolled a tab panel away from the reader's place in
+WebKit, and a pane in Firefox. A text fragment (`#:~:text=`) isn't covered: Firefox still scrolls to its
+words after `load`. Recheck: on a page whose script draws `#panel`, with `tabindex="0"`,
+after `DOMContentLoaded`, scroll while an image holds `load`, and log `focusin`, `scroll`
+and `load`.
 
 ### `hashchange` and `:target` for an intercepted traversal
 
@@ -839,6 +872,17 @@ Chromium 160 and WebKit 27.2 leave `hashchange` out of a traversal
 `NavigateEvent.intercept()` takes, so `records/history.ts` fires it. Chromium also moves
 no `:target` there, which Leaf leaves as it is. Recheck: log `popstate`, `hashchange` and
 `document.querySelector(":target")` on a page that intercepts every `navigate` event.
+
+### A `Secure` cookie from plain HTTP in WebKit
+
+Chromium and Firefox keep a `Secure` cookie that `127.0.0.1` or `localhost` sets over
+plain HTTP. WebKit 27.2 refuses it, and only such a cookie is sent from a frame inside
+another site's page. So a local page framed by another site has no key to fetch its modules
+with, and shows its bare words. Framed by another local page, as Fleet's pages are, it goes
+by the `SameSite=Lax` cookie that the server sets beside that one
+(`server/serving/security.ts`, `keyCookies`). Recheck: serve a page from `localhost` that
+frames one on `127.0.0.1`, have the framed one set `SameSite=None; Secure; Partitioned`,
+and see whether its next request sends it.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 
@@ -901,9 +945,8 @@ ordinary way and puts focus and caret back, and a moved frame reloads.
 Chromium has gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and
 `stills` correct for (`catch_up_hover`). Chromium 153 also left a focused node that
-moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), so a
-selector for the focused editor asks for `:focus`. A plain page shows that in none of
-149, 159 and 160, so whether it has closed isn't known.
+moved through a hidden parent unmatched by `:focus-within` (October 12, 2026). A plain
+page shows that in none of 149, 159 and 160, so whether it has closed isn't known.
 
 `moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
 moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the

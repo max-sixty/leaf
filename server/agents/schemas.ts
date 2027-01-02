@@ -94,6 +94,8 @@ const SessionLifecycleSchema = Schema.Struct({
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
   transcriptPath: Schema.optionalKey(Schema.String),
+  /** The folder Claude Code runs the conversation in, whatever folder a command ran in. */
+  folder: Schema.optionalKey(Schema.String),
 });
 export type SessionLifecycle = typeof SessionLifecycleSchema.Type;
 

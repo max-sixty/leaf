@@ -688,6 +688,10 @@ const ServedPageListing = named(
       NullableString,
       "The claimant session's working directory, or null.",
     ),
+    turn: doc(
+      NullableString,
+      "The id of the claimant session's latest turn, open or closed, or null before its first, by which a reader can tell whether the session has worked since it last looked.",
+    ),
     agent: doc(Schema.String, "The agent's display name (`presence.pageAgent`)."),
     opened: doc(
       Schema.Boolean,
@@ -782,6 +786,59 @@ export const ServedEventsResponse = named(
   "The response `GET /api/events` gives: the page's log as logged, for a reader that folds it itself, such as the render check or the agent journey. A tab reads the readings an `/api/state` response makes of it instead.",
 );
 export type ServedEventsResponse = typeof ServedEventsResponse.Type;
+
+export const ServedTraceRow = named(
+  "TraceRow",
+  Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("on_screen"),
+      ts: Schema.String,
+      observed_at: doc(
+        Schema.String,
+        "When the stretch ended, by the clock of the browser that recorded it, which may have sent it later.",
+      ),
+      ms: doc(Schema.Finite, "How long the stretch lasted."),
+      last_input_ms: Schema.optionalKey(
+        doc(
+          Schema.NullOr(Schema.Finite),
+          "How far into it the user last pressed, typed or scrolled, absent or null where they did none.",
+        ),
+      ),
+      focused: doc(Schema.Boolean, "Whether the page had the focus."),
+      passages: Schema.optionalKey(
+        doc(
+          Schema.Array(Schema.Struct({ words: Schema.String, ms: Schema.Finite })),
+          "Each passage shown in it, by the digest of its words, and for how long, which Unseen reads.",
+        ),
+      ),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("activity"),
+      ts: Schema.String,
+      presence: Schema.String,
+      state: Schema.String,
+      step: Schema.NullOr(Schema.String),
+      turn_closed: doc(
+        Schema.NullOr(Schema.String),
+        "When the session's latest turn closed, null while it is open.",
+      ),
+      failed: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("server_exit"),
+      ts: Schema.String,
+      reason: Schema.String,
+    }),
+  ]),
+  "One row of the page's private trace, with the fields a view reads: a stretch the page was on a screen (`browser/runtime/host/on-screen.ts`), a move of the agent's activity (`surroundings.ts`), or the page's server ending, after which nothing was recorded until it started again.",
+);
+
+export const ServedTraceResponse = named(
+  "TraceResponse",
+  Schema.Array(ServedTraceRow),
+  "The response `GET /api/trace` gives (`trace.ts`), oldest first.",
+);
+export type ServedTraceResponse = typeof ServedTraceResponse.Type;
 
 export const ServedPagesEvent = named(
   "PagesEvent",

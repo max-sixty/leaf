@@ -101,6 +101,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
     region: "lf-fleet",
   }),
+  makeState("fleet-summary-clear", "fleet", fleet.fleetSummaryClear, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-threads", "fleet", fleet.fleetThreads, {
     region: "lf-fleet",
   }),
@@ -129,6 +132,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: "lf-fleet",
   }),
+  makeState("fleet-composer-options", "fleet", fleet.fleetComposerOptions, {
+    region: "lf-fleet",
+  }),
   makeState(
     "dynamic-request-preview",
     "dynamic-widgets",
@@ -151,6 +157,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-about-dialog",
   }),
   makeState("page-place", "feature-gallery", panel.pagePlace, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-life", "feature-gallery", panel.pageLife, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-unseen", "feature-gallery", panel.pageUnseen, {
     region: ".lf-page-views",
   }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
@@ -232,6 +244,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("threads-on-it", "ship-review", panel.threadsOnIt, {
     region: ".lf-fp-opened",
   }),
+  makeState("threads-walked", "ship-review", panel.threadsWalked),
   makeState("floating-thread-expanded", "ship-review", panel.floatingThreadExpanded, {
     region: ".lf-floating-panel",
   }),

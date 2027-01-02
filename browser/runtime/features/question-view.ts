@@ -39,13 +39,12 @@ import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js"
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { SUGGESTION } from "../shared/suggestion.js";
-import { pickedMembers } from "../state/widget-reading.js";
 import { hasSource } from "../state/work/source.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { paintLocation } from "../readings/target-paint.js";
 import { QUESTION_CONTROL, QUESTION_CARD } from "../records/questions/view-elements.js";
-import { questionAt, questionIn } from "../records/current-target.js";
+import { questionIn } from "../records/current-target.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { bindQueuedWork } from "../shared/queued-work.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -224,22 +223,6 @@ export function restoreQuestionCurrentLocation(item: string | null) {
   const record = readWork(readAtom).byId.get(item);
   const target = record && arrivalFocus(record);
   if (target) focusForNavigation(target, "return");
-}
-
-/** Whether `node` is in a widget whose question ended with the user's answer: one they
- *  gave there, or picks its author settled it on, as where they answered in chat. What
- *  stands round the widget in its group isn't in it, since the user may still be reading
- *  that. */
-export function inAnsweredQuestion(get: AtomRead, node: Element | null) {
-  const question = questionAt(get, node);
-  const source = questionSource(question);
-  return Boolean(
-    node &&
-    source &&
-    under(node, source) &&
-    question?.state === "ended" &&
-    (question.outcome === "done" || pickedMembers(get, source).size),
-  );
 }
 
 // A thread question is part of the application reading before its message's markup

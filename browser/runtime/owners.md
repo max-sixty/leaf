@@ -66,8 +66,6 @@ where a package answers with the browser's own call instead.
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                     |
 | Where a page walk starts, whether the user is on a stop or at it, and how each walk steps                  | `records/walks.js` `walkOrigin`, `stepFrom`, `Walks`                                      |
 | The question the user is in, answered or not, and the question a thread's view asks them                   | `records/current-target.js` `questionIn`, `questionAsked`                                 |
-| Whether a question that ended has the user's answer                                                        | `features/question-view.js` `inAnsweredQuestion`                                          |
-| The members the user has picked in a widget, sent or not, or its author marked                             | `state/widget-reading.js` `pickedMembers`                                                 |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                       | `shared/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it                    | `lib/composed-tree.js` `hostIn`                                                           |
 | Whether a node is inside another across shadow trees, and its composed parent element                      | `lib/composed-tree.js` `under`, `upFrom`                                                  |

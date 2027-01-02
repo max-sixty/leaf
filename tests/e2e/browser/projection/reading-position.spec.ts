@@ -1099,7 +1099,7 @@ test(
 );
 
 const SUBJECTS = ["berth", "meal", "deck"];
-const threeQuestions = (settled = "", marked = "") =>
+const threeQuestions = (settled = "") =>
   review(
     SUBJECTS.map(
       (subject) =>
@@ -1107,8 +1107,7 @@ const threeQuestions = (settled = "", marked = "") =>
         `<lf-options id="${subject}"${settled}>${[1, 2, 3, 4]
           .map(
             (at) =>
-              `<lf-option id="${subject}-${at}" label="${subject} ${at}"` +
-              `${at === 2 ? marked : ""}>` +
+              `<lf-option id="${subject}-${at}" label="${subject} ${at}">` +
               `<strong>${subject} ${at}</strong><p>What ${subject} ${at} costs.</p>` +
               `<p>Who ${subject} ${at} suits.</p></lf-option>`,
           )
@@ -1116,66 +1115,35 @@ const threeQuestions = (settled = "", marked = "") =>
     ).join("") + '<div style="height: 1400px"></div>',
   );
 
-for (const { name, answers, marked, pointed = true, opens = false } of [
-  { name: "answered on the page", answers: true },
-  {
-    name: "answered on the page, at the window's top",
-    answers: true,
-    pointed: false,
-  },
-  { name: "answered in chat", answers: false, marked: " selected" },
-  { name: "not answered", answers: false, opens: true },
-])
+for (const answered of [true, false])
   test(
-    `a version that settles the question being read ${opens ? "opens it in place" : "leaves it folded"} (${name})`,
+    `a version that settles the question under the pointer leaves it folded (${answered ? "answered" : "not answered"})`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(threeQuestions());
       await openPage(page, served.baseUrl);
       await resized(page, 1000, 800);
-      if (answers)
+      if (answered)
         for (const subject of SUBJECTS)
           await sending(page, `the ${subject}`, () =>
             page.locator(`#${subject}-2 strong`).click(),
           );
-      await page.mouse.move(4, 400);
+      await page.locator("#meal-3 p").first().hover();
       await scrollSettled(page);
-      const option = page.locator("#meal-3");
-      // The window's top cuts the option, or the pointer rests on it lower down.
-      await page.mouse.wheel(
-        0,
-        (await option.boundingBox())!.y + (pointed ? -300 : 30),
-      );
-      await page.waitForFunction(() => scrollY > 0);
-      await scrollSettled(page);
-      if (pointed) await option.locator("p").first().hover();
-      const before = (await option.boundingBox())!.y;
-
-      await served.publish(
-        2,
-        threeQuestions(" settled", marked),
-        "settle the three questions",
-      );
+      await served.publish(2, threeQuestions(" settled"), "settle the three questions");
       await waitForRevision(page, 2);
       await rendered(page);
       const rows = page.locator(".lf-settled");
-      const standing = async () => {
+      const folded = async () => {
         await expect(rows).toHaveCount(3);
-        for (const [at, subject] of SUBJECTS.entries())
-          await expect(rows.nth(at)).toHaveAttribute(
-            "aria-expanded",
-            String(opens && subject === "meal"),
-          );
+        for (const row of await rows.all())
+          await expect(row).toHaveAttribute("aria-expanded", "false");
       };
-      await standing();
-      if (opens)
-        expect(Math.abs((await option.boundingBox())!.y - before)).toBeLessThanOrEqual(
-          4,
-        );
-      else await expect(rows.nth(1)).toHaveText("Settled: meal 2");
+      await folded();
+      if (answered) await expect(rows.nth(1)).toHaveText("Settled: meal 2");
       await page.reload();
       await waitUntilReady(page);
-      await standing();
+      await folded();
     },
   );
 

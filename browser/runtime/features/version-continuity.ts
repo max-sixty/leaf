@@ -134,6 +134,7 @@ import { focusPlace } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
+import { questionAt } from "../records/current-target.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
 import {
@@ -159,7 +160,6 @@ import type { ServerClientService } from "../transport/server-client.js";
 import { scrollToFragment } from "./anchor-travel.js";
 import {
   captureQuestionCurrentLocation,
-  inAnsweredQuestion,
   restoreQuestionCurrentLocation,
 } from "./question-view.js";
 
@@ -399,17 +399,17 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
-  // A revision can fold the passage the user points at, as a review's next round folds the
-  // one before it. It opens where they are, and the rest stays folded. So does a question
-  // they have answered, since its fold names their pick, and the line at the window's top,
-  // which says where the page stands rather than that they are still reading it: a round
-  // of work that is over would open again in front of them.
+  // A revision can fold the passage the user points at, as a review's next round folds the one
+  // before it. It opens where they are, unless it is in a
+  // question that has ended, which folds to its outcome (the maintainer's pick, answered or
+  // not). The line at the window's top says only where the page stands, so it opens
+  // nothing: a round of work that is over would open again in front of them.
   async function restoreThroughRevision(
     { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
     currentIntent: UserIntent,
   ) {
     const folded = pointed && foldedPassage(pointed);
-    if (!folded || inAnsweredQuestion(get, folded.widget ?? folded.words))
+    if (!folded || questionAt(get, folded.widget ?? folded.words)?.state === "ended")
       return restoreView(view, currentIntent);
     const reading = { ...view, page: pointed };
     const shown = folded.words && reveal(folded.words, currentIntent);
@@ -418,7 +418,8 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (folded.widget) await revealAnchor(folded.widget, folded.anchor, currentIntent);
     else if (shown?.pending) await shown.ready;
     else return;
-    if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
+    if (!currentIntent()) return;
+    restoreOnceDrawn(reading, currentIntent);
   }
 
   // An arrival's view can name words the page's own script has yet to draw, as one that

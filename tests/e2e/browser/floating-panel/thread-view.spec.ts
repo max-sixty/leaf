@@ -1222,7 +1222,7 @@ test("reply widgets stand in cards and thread messages read in one face across c
 
   const font = (loc: ReturnType<typeof page.locator>) =>
     loc.evaluate((n) => getComputedStyle(n).font);
-  const card = page.locator(".lf-margin-thread-body .lf-msg").first();
+  const card = page.locator(".lf-margin-thread .lf-msg").first();
   await expect(card).toContainText("Which job should come first?");
   const messageFont = await font(card.locator(".lf-msg-body"));
   await card.locator(".lf-msg-edit").click();

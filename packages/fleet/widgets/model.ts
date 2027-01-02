@@ -35,8 +35,12 @@
  * user. A session that leaves the listing keeps its row too, reading "Gone" (`withGone`),
  * so the × of the next one stays under the pointer as those already ended go. A new entry
  * is the exception: it places at once, at the end of its group until the agent ranks it,
- * since holding it would hide it. A filter shows the entries it
- * matches in that same order.
+ * since holding it would hide it.
+ *
+ * What the user types in Find is a search, so its rows leave that order for one list,
+ * best match first (`Result`), of this machine's pages by all they have said, ended ones
+ * too (`server/pages/find.ts`). What only Fleet's own rows say, as a harness's name,
+ * follows.
  *
  * New leads the list, whatever it is grouped by: the sessions the user started from New
  * session, latest first, from the press until they have opened a page of each (the

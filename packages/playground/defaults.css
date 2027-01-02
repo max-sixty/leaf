@@ -36,7 +36,7 @@ lf-playground {
     z-index: 1;
     inline-size: var(--lf-playground-badge);
     block-size: var(--lf-playground-badge);
-    border-radius: var(--lf-r-s);
+    border-radius: calc(var(--lf-r) / 2);
     background: var(--lf-ok);
     mask-image: linear-gradient(#000 0 0), var(--lf-playground-ticks);
     mask-composite: exclude;

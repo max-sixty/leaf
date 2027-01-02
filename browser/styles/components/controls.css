@@ -502,9 +502,10 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-ok);
 }
 /* The halo: the agent is at work here (shared/symbols.js, `halo`). A small pale square in
-   a soft round light, which fills the dot's box, so work draws no larger than news and
-   nothing beside it moves as work starts. An unread reply's dot covers the square, and
-   shrinks to leave the light showing round it. */
+   a soft round light. It takes the dot's box, so nothing beside it moves as work starts,
+   and looks no larger than the dot: the light fades out a little past the box, since one
+   that fades out at its edge looks smaller than the dot (the maintainer's choice). An
+   unread reply's dot shrinks to cover the square, which leaves the light showing. */
 .lf-halo {
   position: relative;
   flex: none;
@@ -517,20 +518,20 @@ input[data-lf-voice="leaf"]::placeholder {
   position: relative;
   width: 100%;
   height: 100%;
-  scale: 0.6;
+  scale: 0.7;
 }
-/* The symbol's light, 14 of its 16 units across, fills the box. */
+/* In a 7px box, the symbol's square is 5px across and its light 10px. */
 .lf-halo-symbol {
   position: absolute;
   place-self: center;
-  inline-size: calc(100% * 16 / 14);
+  inline-size: 163%;
   block-size: auto;
 }
 svg[data-lf-symbol="activity"] {
   fill-opacity: 0.75;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, currentColor 55%, transparent) 62%,
+    color-mix(in srgb, currentColor 55%, transparent) 48%,
     transparent 87.5%
   );
 }

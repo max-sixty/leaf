@@ -1426,8 +1426,9 @@ test("a working session wears a halo no larger than a finished one's mark, and i
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  // Halfway through a pulse, where it is brightest, the halo with all its light draws no
-  // larger than the mark of a session that waits on the user.
+  // Halfway through a pulse, where it is brightest, the halo looks no larger than the
+  // mark of a session that waits on the user. Its light fades out past the mark, so each
+  // is measured where it is at least half as strong as at its strongest.
   await mark.locator("svg").evaluate((halo) => {
     const [pulse] = halo.getAnimations();
     pulse!.pause();
@@ -1439,9 +1440,11 @@ test("a working session wears a halo no larger than a finished one's mark, and i
     const clip = { x: box.x - 6, y: box.y - 6, width: side, height: side };
     const shot = await page.screenshot({ clip, scale: "css" });
     const { width, pixels } = await sampleRect(page, shot, [0, 0, side, side]);
-    const drawn = pixels.flatMap((pixel, at) =>
-      pixel.some((channel, n) => Math.abs(channel - pixels[0]![n]!) > 8) ? [at] : [],
+    const strength = pixels.map((pixel) =>
+      Math.max(...pixel.map((channel, n) => Math.abs(channel - pixels[0]![n]!))),
     );
+    const half = Math.max(...strength) / 2;
+    const drawn = strength.flatMap((strong, at) => (strong >= half ? [at] : []));
     const span = (along: number[]) => Math.max(...along) - Math.min(...along) + 1;
     return Math.max(
       span(drawn.map((at) => at % width)),

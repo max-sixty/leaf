@@ -324,11 +324,11 @@ lf-fleet {
      * its scroll anchor in Chromium, and lose its place as a band arrives above. */
     overflow-anchor: none;
 
-    /* The symbol's light fills the mark, so a session at work draws no larger than a
+    /* As on a page (Leaf's controls.css), a session at work looks no larger than a
      * finished one. */
     > .lf-fleet-halo {
       position: absolute;
-      inline-size: calc(100% * 16 / 14);
+      inline-size: 163%;
       block-size: auto;
     }
 
@@ -336,7 +336,7 @@ lf-fleet {
       position: relative;
       inline-size: 100%;
       block-size: 100%;
-      scale: 0.6;
+      scale: 0.7;
     }
   }
 

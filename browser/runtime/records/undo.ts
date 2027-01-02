@@ -97,9 +97,15 @@
    keeping with the gesture the reader the resolution was made in, a second record of
    where the thread opens beside the user's choice.
 
+   One act of the user's can record many gestures, as Accept all does, one for each
+   change. ⌘Z takes back those of them that still stand in one press, by the act's own
+   words, and goes to the first where none is in view; an exact control still takes back
+   the one it names. The tab that made the act knows which they are (`act`), and another
+   takes them back one at a time.
+
    A widget's gesture is logged with the words the widget named it by (`summary`), and its
    undo is said in them in every tab, the name its own announcement used: "Fast",
-   then "Undone: Fast just now". A resolution's mark and the draft a widget's action or
+   then "Undone: Fast just now". A resolution's mark, a shared act and the draft a widget's action or
    comment was sent from (below) stay with the tab that made the gesture, over a reload,
    while the gesture can be taken back.
 
@@ -628,6 +634,8 @@ const GestureFacts = Schema.Struct({
       payload: Schema.optional(Schema.Unknown),
     }),
   ),
+  // The act of the user's that made this gesture with others, and its words.
+  act: Schema.optional(Schema.Struct({ id: Schema.String, says: Schema.String })),
 });
 type GestureFacts = typeof GestureFacts.Type;
 const gestures = tabEntry({
@@ -720,11 +728,34 @@ const logged = (get: AtomRead) => {
     ? newest
     : null;
 };
+// The gestures a press takes with `event`, newest first: those of the act that made it
+// which the page can still take back (the header), else `event` alone.
+const wholeAct = (get: AtomRead, event: UndoEvent): readonly UndoEvent[] => {
+  const act = gestureOf(get, event)?.act;
+  if (!act) return [event];
+  const undone = get(undoneAtom);
+  const standing = [
+    ...get(runtimeAtoms.unresolved)
+      .filter((one) => applicationState.drawnLocally(one))
+      .map(drawnAs)
+      .reverse(),
+    ...get(runtimeAtoms.undo).map((candidate) => candidate.event),
+  ].filter((one) => !undone.has(one.id) && gestureOf(get, one)?.act?.id === act.id);
+  return [...new Map(standing.map((one) => [one.id, one])).values()];
+};
+// `event` by the words of its whole act, where the act still holds others.
+const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {
+  const act = gestureOf(get, event)?.act;
+  return act && wholeAct(get, event).length > 1
+    ? ({ ...event, summary: act.says } as UndoEvent)
+    : event;
+};
 // The gesture the next press takes: the newest discard, unless a gesture has been made
 // since, which the reading the page held at the discard didn't hold and this page wasn't
 // sending then (`keepDiscard`).
 const nextAtom = Atom.make((get): UndoEvent | Discard | null => {
-  const event: UndoEvent | null = unlogged(get) ?? logged(get);
+  const newest: UndoEvent | null = unlogged(get) ?? logged(get);
+  const event = newest && namedByAct(get, newest);
   const held = get(discards.atom).at(-1);
   if (!held || !get(runtimeAtoms.view)) return event;
   const { seq, attempts } = held.before;
@@ -1075,8 +1106,11 @@ export const makeUndo = Effect.gen(function* () {
   const notify = (...said: Parameters<Notifications["Service"]["notice"]>) =>
     notifications.notice(...said);
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
-  function withdraw(event: UndoEvent, about: string | null = "undo") {
-    const undone = undoneSays(readAtom, event);
+  function withdraw(
+    event: UndoEvent,
+    about: string | null = "undo",
+    undone = undoneSays(readAtom, event),
+  ) {
     const written = writtenIn(readAtom, event);
     const wrote = written ? null : actionWrote(readAtom, event);
     const boxes = (
@@ -1215,22 +1249,25 @@ export const makeUndo = Effect.gen(function* () {
       if (node) backgroundFlash(node);
   }
 
-  // Take back `event`, then leave the user at its place once the page has drawn the
+  // Take back `event`, with the rest of its act, then leave the user at its place once the page has drawn the
   // withdrawal: for a resolution this page made, its thread, else the place where it stood
   // out of view when they pressed. Both are read before the withdrawal, which takes the
   // resolution's mark with it. What it changed is tinted once the user is there. Only a
   // place out of view is traveled to; a thread in view opens where the user stands.
   const walkTo = Effect.fnUntraced(function* (event: UndoEvent) {
-    const resolved = resolvedHere(event);
-    const inSight = !outOfView(event);
+    const act = wholeAct(readAtom, event);
+    const first = act.at(-1)!;
+    const resolved = resolvedHere(first);
+    const inSight = !act.every(outOfView);
+    const undone = undoneSays(readAtom, event);
     const intent = retainUserIntent();
-    void withdraw(event, null);
+    for (const one of act) void withdraw(one, null, undone);
     yield* nextDraw;
     yield* Effect.tryPromise(async () => {
       // An action's undo may move its place, as a board's card goes back to its column.
-      const away = !inSight || (event.kind === "action" && outOfView(event));
-      if (resolved || away) await show(event, intent, away);
-      tint(event);
+      const away = !inSight || (event.kind === "action" && act.every(outOfView));
+      if (resolved || away) await show(first, intent, away);
+      act.forEach(tint);
     }).pipe(Effect.ignore);
   });
   // Take a discard back: its words go back to their draft as a withdrawn message's do

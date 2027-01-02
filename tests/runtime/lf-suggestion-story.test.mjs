@@ -54,7 +54,7 @@ const { StateApplication } = await import("/runtime/host/state-application.js");
 const { announcementAtom, noticeReadingAtom } =
   await import("/runtime/transport/notifications.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
-const { AnchorTravel, CommandDispatch, Sending, Undo } =
+const { CommandDispatch, Sending, Undo } =
   await import("/runtime/records/app-services.js");
 const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch.js");
 const { makeUndo } = await import("/runtime/records/undo.js");
@@ -491,7 +491,7 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, falls
 
 // ---------- 4. Accept all, optimistic state, refusal rollback, ambiguous retry, refused Undo ----------
 
-test("Accept all tracks pending suggestions and invokes accept() on each pending suggestion", (t) =>
+test("Accept all tracks pending suggestions, and answers each as one act", (t) =>
   Effect.gen(function* () {
     const ids = ["sug-refill", "sug-thistle", "sug-in-card"];
     const recorded = [];
@@ -505,10 +505,15 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
       mountSuggestionMarkup(t, markup, { layer: noopDispatchLayer(recorded) }),
     );
 
-    const anchorLayer = Layer.succeed(AnchorTravel, {
-      openPageThread: async () => null,
+    const noted = [];
+    const undoLayer = Layer.succeed(Undo, {
+      retainGesture: (attempt, { act }) => noted.push([attempt, act.id]),
     });
-    yield* Layer.build(acceptAll.pipe(Layer.provide(anchorLayer)));
+    yield* Layer.build(
+      acceptAll.pipe(
+        Layer.provide(Layer.merge(undoLayer, noopDispatchLayer(recorded))),
+      ),
+    );
 
     const acceptControl = () =>
       pageControls().find((row) => row.key === "accept-all") ?? null;
@@ -519,7 +524,7 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
     yield* Effect.promise(() => mounted.decide("sug-refill", "accept"));
     assert.equal(acceptControl()?.label, "Accept all (2)");
 
-    // Pressing Accept all invokes the real SuggestionMount `accept()` only on the 2 remaining pending suggestions.
+    // Pressing Accept all answers only the 2 suggestions still open.
     acceptControl().press();
     yield* Effect.promise(() => drawSettled());
     assert.deepEqual(
@@ -529,6 +534,11 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
         "Accepted suggested change: New sug-in-card.",
       ],
     );
+    assert.deepEqual(
+      noted.map(([attempt]) => attempt),
+      recorded.map(({ attempt }) => attempt),
+    );
+    assert.equal(new Set(noted.map(([, act]) => act)).size, 1);
 
     // Once all 3 are settled, Accept all disappears from page controls.
     yield* Effect.promise(() => mounted.decide("sug-thistle", "accept"));

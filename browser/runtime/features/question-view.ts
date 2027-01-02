@@ -26,20 +26,24 @@
    on every clipped edge keeps its scroll position. DOM measurements and renderer
    nodes never enter the question record.
 
-   "Accept all" accepts each open suggestion by the suggestion's own method, so the log
-   holds one action for each rather than one page-wide answer. */
+   "Accept all" answers each open suggestion, so the log holds one action for each rather
+   than one page-wide answer. */
 
 import { fitsRun, startShown } from "../readings/landing-scroll.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { offFlow } from "../readings/off-flow.js";
-import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
+import { followDrawn, PageWalk } from "../readings/passages.js";
 import { landingBand, shownBox } from "../dom/geometry.js";
 import { registerPageControl } from "../base/page-controls.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { hasSource } from "../state/work/source.js";
+import { newAttempt } from "../state/storage.js";
+import { sourceNodeById } from "../state/widget-output.js";
+import { randomId } from "../base/ids.js";
+import { suggestedChange } from "../readings/addressable-names.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { paintLocation } from "../readings/target-paint.js";
@@ -74,7 +78,7 @@ import type { Question, Task } from "../state/semantic-application.js";
 import type { OpenThread } from "../records/thread/destination.js";
 import { focusForNavigation } from "./anchor-travel.js";
 import { contributionEntries } from "./contributions.js";
-import { AnchorTravel } from "../records/app-services.js";
+import { AnchorTravel, CommandDispatch, Undo } from "../records/app-services.js";
 
 // What the view is handed: a question, which it places, or a task, which it passes by.
 type Item = Question | Task;
@@ -259,44 +263,36 @@ const isSuggestion = (
 
 /** "Accept all", a row of the page's controls while a suggestion is open. It accepts them
  *  one at a time, so the log records what was consented to, and accepting the rest after
- *  rejecting one stays honest. */
+ *  rejecting one stays honest. It is one act of the user's, which ⌘Z takes back whole
+ *  (records/undo.js). */
 export const acceptAll = Layer.effectDiscard(
   Effect.gen(function* () {
-    const { openPageThread } = yield* AnchorTravel;
-    const materializeQuestion = materializeWith(openPageThread);
-    const accepting = createStateAtom(false);
-    async function accept() {
-      if (accepting.peek()) return;
-      accepting.set(true);
-      try {
-        // Resolve the current open inventory at activation. A control can survive several
-        // publications and toolbar moves; it never captures an earlier question or DOM node.
-        for (const item of readWork(readAtom).user) {
-          if (!isSuggestion(item)) continue;
-          // It reuses any copy of a message's suggestion already drawn (every copy
-          // dispatches the same action) and materializes only those not built yet, so
-          // it never opens or walks threads that are already on screen.
-          const source =
-            item.thread === null
-              ? questionSource(item)
-              : (elementById(item.source.id) ??
-                (item.message
-                  ? questionSource(item, await materializeQuestion(item, item.message))
-                  : null));
-          (source as (Element & { accept?: () => void }) | null)?.accept?.();
-        }
-      } finally {
-        accepting.set(false);
+    const { recordWidgetAction } = yield* CommandDispatch;
+    const { retainGesture } = yield* Undo;
+    const open = (get: AtomRead) => get(workAtom).user.filter(isSuggestion);
+    function accept() {
+      // A selection in a suggestion would be made again from the words that stay, and
+      // open the comment box.
+      getSelection()?.removeAllRanges();
+      const act = { id: randomId(), says: "Accepted all suggested changes" };
+      for (const { source } of open(readAtom)) {
+        const children = sourceNodeById(readAtom, source.id)?.children ?? [];
+        const attempt = newAttempt();
+        const answer = recordWidgetAction(source, {
+          verb: "decide",
+          detail: { outcome: "accept" },
+          summary: `Accepted suggested ${suggestedChange(readAtom, children, source.id)}`,
+          attempt,
+        });
+        if (answer) retainGesture(attempt, { act });
       }
     }
-    const waiting = (get: AtomRead) => get(workAtom).user.filter(isSuggestion).length;
     yield* registered(() =>
       registerPageControl({
         key: "accept-all",
-        label: (get) => `Accept all (${waiting(get)})`,
-        offered: (get) => waiting(get) > 0,
-        disabled: (get) => get(accepting.atom),
-        press: () => void accept(),
+        label: (get) => `Accept all (${open(get).length})`,
+        offered: (get) => open(get).length > 0,
+        press: accept,
       }),
     );
   }),

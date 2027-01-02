@@ -74,6 +74,24 @@ const suggestionWord = (children: SourceElement["children"]) => {
       : "deletion";
 };
 
+/** What deciding a suggestion is about, from its Source: the proposal where there is one,
+ *  since that is what accepting brings about. A deletion has only the words it would
+ *  remove, so it says it is one. */
+export const suggestedChange = (
+  get: AtomRead,
+  children: SourceElement["children"],
+  id: string,
+) => {
+  const slot = (tag: string) =>
+    children.find(
+      (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
+    );
+  const put = slot("lf-new");
+  const words = put ?? slot("lf-old");
+  const text = (words && inlineText(named(get, words))) || id;
+  return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
+};
+
 // The label is rooted at the addressable and reads its authored words. Generated annotation
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.

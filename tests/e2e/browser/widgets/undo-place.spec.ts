@@ -2,10 +2,16 @@
  *  whom it tells once the agent has written an answer into the data the rows draw or the
  *  widget's markup. */
 import type { Page } from "playwright/test";
-import { saveSource, undo } from "../../harness/actions.ts";
+import { marginControl, saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { openPage, scrollSettled, sending } from "../../harness/waits.ts";
+import {
+  openPage,
+  panelControl,
+  scrollSettled,
+  sending,
+  waitUntilReady,
+} from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 const REGISTRY = {
@@ -121,6 +127,60 @@ test("undoing a card's move follows the card back to a column out of view", asyn
   await expect(moved).toBeInViewport();
   await expect.poll(() => tinted(page)).toEqual(["card-38"]);
 });
+
+test(
+  "Accept all is one step of Undo, less a change taken back by itself",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const count = 6;
+    const served = await serve(
+      leafPage(
+        "Minutes",
+        '<h1 id="t">Minutes</h1>' +
+          Array.from(
+            { length: count },
+            (_, at) =>
+              `<p id="line-${at}">Item ${at}: the hall <lf-suggestion id="change-${at}"><lf-old>was</lf-old><lf-new>is ${at}</lf-new></lf-suggestion> booked.</p>`,
+          ).join(""),
+      ),
+    );
+    await openPage(page, served.url);
+    const accepted = page.locator('lf-suggestion[data-lf-state="accept"]');
+    const acceptAll = async () =>
+      sending(page, "the answers", async () =>
+        (await panelControl(page, "accept-all")).click(),
+      );
+    const logged = async (kind: string) =>
+      (await served.readEvents()).filter((event) => event.kind === kind);
+
+    await acceptAll();
+    await expect(accepted).toHaveCount(count);
+    const says = (await logged("action")).map((event) => event["summary"]);
+    expect(new Set(says).size).toBe(count);
+    expect(says[0]).toBe("Accepted suggested change: is 0");
+    await undo(page);
+    await expect(accepted).toHaveCount(0);
+    await expect(page.locator(".lf-live")).toContainText(
+      "Undone: Accepted all suggested changes",
+    );
+    await expect.poll(async () => (await logged("undo")).length).toBe(count);
+
+    // A change taken back by itself leaves the act, which the tab knows after a reload.
+    await acceptAll();
+    await expect.poll(async () => (await logged("action")).length).toBe(2 * count);
+    await marginControl(page, "suggestion:change-3", "undo").click();
+    await sending(page, "one answer", () =>
+      marginControl(page, "suggestion:change-3", "reject").click(),
+    );
+    await page.reload();
+    await waitUntilReady(page);
+    await undo(page);
+    await expect(accepted).toHaveCount(count - 1);
+    await expect(page.locator('[data-lf-state="reject"]')).toHaveCount(0);
+    await undo(page);
+    await expect(accepted).toHaveCount(0);
+  },
+);
 
 for (const written of [true, false])
   test(`undoing a quiet move ${written ? "the agent wrote into the data" : "nothing was written over"} wakes nobody`, async ({

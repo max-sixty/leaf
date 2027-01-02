@@ -150,13 +150,13 @@ export const makeCommandDispatch = Effect.gen(function* () {
     return entry.answer;
   };
   const resolveActionDescriptor = (
-    identity: WidgetIdentity,
+    identity: Pick<WidgetIdentity, "id" | "tag">,
   ): WidgetDescriptor | null => {
     const descriptor = widgetDescriptorFor(identity);
     return descriptor?.declaration.verbs ? descriptor : null;
   };
   const recordWidgetAction = (
-    identity: WidgetIdentity,
+    identity: Pick<WidgetIdentity, "id" | "tag">,
     action: {
       verb: string;
       detail?: Record<string, unknown>;
@@ -177,7 +177,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
     });
   };
   const takeBackWidgetAction = (
-    identity: WidgetIdentity,
+    identity: Pick<WidgetIdentity, "id" | "tag">,
     args: { verb: string; unit?: string },
   ) => {
     const descriptor = resolveActionDescriptor(identity);

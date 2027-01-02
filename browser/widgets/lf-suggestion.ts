@@ -61,6 +61,7 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
+import { suggestedChange } from "../runtime/readings/addressable-names.js";
 import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
@@ -300,15 +301,8 @@ const SuggestionMount = Mount.makeStream(
         const oldSlot = () => host.querySelector(":scope > lf-old");
         const newSlot = () => host.querySelector(":scope > lf-new");
 
-        // What the change is about, for the button's label and failure receipt: the
-        // proposal where there is one, since that is what accepting brings about.
-        // A deletion has only the words it would remove, so it says it is one.
-        const label = () => {
-          const put = slotIn(current.children, "lf-new");
-          const slot = put || slotIn(current.children, "lf-old");
-          const text = (slot && inlineText(named(readAtom, slot))) || current.id;
-          return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
-        };
+        // What the change is about, for the button's label and failure receipt.
+        const label = () => suggestedChange(readAtom, current.children, current.id);
 
         const subject = () => changeSubject(current.children, current.id, readAtom);
 
@@ -460,9 +454,6 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // "Accept all" (`features/question-view.ts`) accepts each suggestion by this.
-        Reflect.set(host, "accept", () => triggerDecide("accept"));
-
         ensureOffer();
         const drawn = Atom.make((get) => {
           followDrawn(get, host);
@@ -479,7 +470,6 @@ const SuggestionMount = Mount.makeStream(
             stopFocus();
             withdrawOffer();
             clearEmphasis(host);
-            Reflect.deleteProperty(host, "accept");
           }),
         );
 

@@ -140,7 +140,13 @@ import {
   type InputDeclaration,
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
-import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
+import {
+  agentName,
+  pageClaimedAtom,
+  selectPart,
+  whenApplicationPresented,
+  widgetRegion,
+} from "../state/semantic-state.js";
 import {
   outputProducer,
   scopeKeyOf,
@@ -918,6 +924,27 @@ const TellTried = Mount.make(
     }),
 );
 
+// What the page tells the user of a widget that fails under a Leaf newer than the version
+// on show, in place of the error, which goes to the agent and which the user can't act
+// on. Null where that Leaf was there before the version.
+const updatedPart = selectPart(({ authoritative }) => {
+  const { installed, committed } = authoritative?.layer.producer ?? {};
+  const since = installed ?? committed;
+  const shown = authoritative?.active?.activated_at;
+  return since != null && shown != null && Date.parse(since) > Date.parse(shown);
+});
+const UpdateNotice = UiAtom.share(
+  Atom.make((get) =>
+    !get(updatedPart.atom)
+      ? null
+      : "This part doesn't work with the updated Leaf: what you chose is kept" +
+        (get(pageClaimedAtom)
+          ? `, and ${agentName(get)} has been asked to mend it`
+          : ""),
+  ),
+  { name: "WidgetHostFailure.updateNotice" },
+);
+
 // A member of a widget's views, without the mark its stylesheet lays views out by
 // (`data-lf-view`): a widget that failed shows them all, and draws nothing that would name
 // one or put one in another's place.
@@ -950,6 +977,7 @@ const WidgetHostFailure = Html.component({
   model: Schema.Boolean,
   message: Schema.Never,
   reads: {
+    updated: UpdateNotice,
     presentation: {
       provider: WidgetPresentation,
       report: (_model, props) => ({
@@ -977,6 +1005,7 @@ const WidgetHostFailure = Html.component({
             ),
           ),
           failureView(h, root.source.tag, reason, {
+            instead: h.reads.updated,
             below: WidgetHostDrafts(h, {
               props: { id: root.source.attrs.id ?? "" },
             }),

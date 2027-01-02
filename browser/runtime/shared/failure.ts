@@ -102,7 +102,8 @@ export function failureBox(tag: string, err: unknown, source = ""): HTMLDivEleme
 }
 
 /** Declarative `.lf-error` view for a failure of `<tag>`, matching `failureBox`, with
- *  optional `source` and trailing view `below` inside the box. */
+ *  optional `source` and trailing view `below` inside the box. The words `instead`, where
+ *  given, stand for the failure, in Leaf's voice and without the danger tone. */
 export const failureView = <Msg, R = never>(
   h: Html.H<Msg>,
   tag: string,
@@ -110,19 +111,28 @@ export const failureView = <Msg, R = never>(
   {
     source = "",
     below = null,
-  }: { source?: string | undefined; below?: View.Input<Msg, R> | undefined } = {},
+    instead = null,
+  }: {
+    source?: string | undefined;
+    below?: View.Input<Msg, R> | undefined;
+    instead?: string | null | undefined;
+  } = {},
 ) =>
   h.div
     .class("lf-callout lf-error")
-    .attr("data-lf-tone", "danger")
+    .attr("data-lf-tone", instead ? undefined : "danger")
     .attr("data-lf-gen", "1")
     .attr("role", "alert")
     .attr("contenteditable", "false")
     .children(
-      h.div
-        .class("lf-error-head")
-        .children(h.code.class("lf-error-tag").children(`<${tag}>`), " failed"),
-      h.div.class("lf-error-reason").children(describeFailure(reason)),
+      ...(instead
+        ? [h.span.attr("data-lf-voice", "leaf").children(instead)]
+        : [
+            h.div
+              .class("lf-error-head")
+              .children(h.code.class("lf-error-tag").children(`<${tag}>`), " failed"),
+            h.div.class("lf-error-reason").children(describeFailure(reason)),
+          ]),
       source ? h.pre.class("lf-error-source").children(source) : null,
       below,
     );

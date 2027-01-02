@@ -158,8 +158,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 .lf-error {
   margin: 0;
   max-inline-size: none;
-  border: 1px solid color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
-  color: var(--lf-danger-ink);
+  border: 1px solid var(--lf-rule);
+  color: var(--lf-ink);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3) 14px;
   font: var(--lf-font-ui);
@@ -167,6 +167,10 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   white-space: normal;
   overflow-wrap: anywhere;
   --lf-block-frame: 1;
+}
+.lf-error[data-lf-tone="danger"] {
+  border-color: color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
+  color: var(--lf-danger-ink);
 }
 .lf-error:not(:first-child) {
   margin-block-start: var(--lf-sp-3);

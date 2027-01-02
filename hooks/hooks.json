@@ -36,6 +36,17 @@
     ],
     "PermissionRequest": [
       {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && command -v bun >/dev/null || exit 0; exec bun hooks/scripts/plan-page.ts",
+            "timeout": 86400,
+            "statusMessage": "The plan is open as a Leaf page; answer there or here"
+          }
+        ]
+      },
+      {
         "matcher": "^(?!AskUserQuestion$|ExitPlanMode$)",
         "hooks": [
           {

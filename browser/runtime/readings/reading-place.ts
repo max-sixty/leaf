@@ -1048,8 +1048,10 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
       }
     : live(closedUp ? next : own);
 }
+const standsWordless = (view: ReadingPlace) =>
+  Boolean(view[WORDLESS]?.deref()?.isConnected);
 function sectionOf(view: ReadingPlace) {
-  if (view[WORDLESS]?.deref()?.isConnected) return null;
+  if (standsWordless(view)) return null;
   const section =
     view.element && targetElement(resolveAnchor({ element: view.element }));
   return section && drawsTextInView(section)
@@ -1065,10 +1067,16 @@ function sectionOf(view: ReadingPlace) {
 function landmarkOf(view: ReadingPlace) {
   return focusedPlace(view) ?? passageOf(view) ?? sectionOf(view);
 }
-// Whether the page has yet to draw the passage a place names, which only its section
-// stands for meanwhile.
-export const passageUndrawn = (view: ReadingPlace) =>
-  Boolean(view.quote) && !focusedPlace(view) && !passageOf(view);
+// Whether the page has yet to draw what a place names: its passage, which only its section
+// stands for meanwhile, or, for a place without words, its section down to the part that
+// stood at the landing edge.
+export const placeUndrawn = (view: ReadingPlace) => {
+  if (focusedPlace(view) || passageOf(view)) return false;
+  if (view.quote) return true;
+  if (!view.element || standsWordless(view)) return false;
+  const section = sectionOf(view);
+  return !section || section.was + shownBox(section.node).height <= 0;
+};
 export const placeNode = (view: ReadingPlace) => landmarkOf(view)?.node ?? null;
 // How far below its box's landing edge a place's landmark stands now, or null.
 export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = null) {

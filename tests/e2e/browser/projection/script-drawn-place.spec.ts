@@ -16,48 +16,59 @@ const SOURCE = leafPage(
 const ROWS = JSON.stringify(
   Array.from({ length: 60 }, (_, row) => `Reading ${row}, taken on the ward`),
 );
-const DRAW = `const rows = await (await fetch("/page/rows.json")).json();
+const draw = (
+  cell: string,
+) => `const rows = await (await fetch("/page/rows.json")).json();
 document.getElementById("rows").replaceChildren(
   ...rows.map((words, row) => {
     const line = document.createElement("tr");
     line.id = "row-" + row;
-    line.insertCell().textContent = words;
+    ${cell};
     return line;
   }),
 );`;
 
-for (const scrolls of [false, true])
-  test(
-    scrolls
-      ? "a reader who scrolls before the page's script draws stays there"
-      : "saving a page's script keeps the place in what it draws",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(SOURCE, {
-        files: { "page/draw.js": DRAW, "page/rows.json": ROWS },
-      });
-      await openPage(page, served.baseUrl);
-      const row = page.locator("#row-30");
-      await row.evaluate((line) => line.scrollIntoView({ block: "start" }));
-      await rendered(page);
-      const top = () => row.evaluate((line) => line.getBoundingClientRect().top);
-      const before = await top();
+const WORDS = "line.insertCell().textContent = words";
+// Fields whose words, in an attribute, name no place.
+const FIELDS =
+  'Object.assign(line.insertCell().appendChild(document.createElement("input")), { ariaLabel: words })';
 
-      fs.writeFileSync(path.join(served.pageDir, "page/draw.js"), `${DRAW}\n// Saved.`);
-      let reached = 0;
-      await holdRoutes(page, "**/page/rows.json*", async (held) => {
-        await served.publish(2, SOURCE, "Saved the script");
-        await held;
-        await waitUntilReady(page);
-        if (!scrolls) return;
-        await page.mouse.move(300, 300);
-        await page.mouse.wheel(0, -200);
-        await rendered(page);
-        reached = await page.evaluate(() => scrollY);
-      });
-      await expect(row).toBeAttached();
+for (const [name, cell, scrolls] of [
+  ["saving a page's script keeps the place in what it draws", WORDS, false],
+  ["saving a page's script keeps the place in the fields it draws", FIELDS, false],
+  ["a reader who scrolls before the page's script draws stays there", WORDS, true],
+  [
+    "a reader who scrolls before the page's script draws fields stays there",
+    FIELDS,
+    true,
+  ],
+] as const)
+  test(name, { tag: ["@firefox", "@webkit"] }, async ({ page, serve }) => {
+    const DRAW = draw(cell);
+    const served = await serve(SOURCE, {
+      files: { "page/draw.js": DRAW, "page/rows.json": ROWS },
+    });
+    await openPage(page, served.baseUrl);
+    const row = page.locator("#row-30");
+    await row.evaluate((line) => line.scrollIntoView({ block: "start" }));
+    await rendered(page);
+    const top = () => row.evaluate((line) => line.getBoundingClientRect().top);
+    const before = await top();
+
+    fs.writeFileSync(path.join(served.pageDir, "page/draw.js"), `${DRAW}\n// Saved.`);
+    let reached = 0;
+    await holdRoutes(page, "**/page/rows.json*", async (held) => {
+      await served.publish(2, SOURCE, "Saved the script");
+      await held;
+      await waitUntilReady(page);
+      if (!scrolls) return;
+      await page.mouse.move(300, 300);
+      await page.mouse.wheel(0, -200);
       await rendered(page);
-      if (scrolls) expect(await page.evaluate(() => scrollY)).toBe(reached);
-      else expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
-    },
-  );
+      reached = await page.evaluate(() => scrollY);
+    });
+    await expect(row).toBeAttached();
+    await rendered(page);
+    if (scrolls) expect(await page.evaluate(() => scrollY)).toBe(reached);
+    else expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
+  });

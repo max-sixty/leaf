@@ -53,7 +53,7 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
-import { landingBand, seenRect, shownBox } from "../dom/geometry.js";
+import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
@@ -102,7 +102,7 @@ import {
   hasLandmark,
   leftPlace,
   pageReadingBlock,
-  passageUndrawn,
+  placeUndrawn,
   placeNode,
   placeOffset,
   rawOffsetFits,
@@ -409,7 +409,11 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const folded = page && foldedPassage(page);
       return folded ? [{ page, folded }] : [];
     });
-    if (!read) return restoreView(view, currentIntent);
+    if (!read) {
+      // Words a revision took out may never come back, so only a section is waited for.
+      const restore = view.page?.quote ? restoreView : restoreOnceDrawn;
+      return restore(view, currentIntent);
+    }
     const { page, folded } = read;
     const reading = { ...view, page };
     const shown = folded.words && reveal(folded.words, currentIntent);
@@ -421,13 +425,14 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
   }
 
-  // An arrival's view can name words the page's own script has yet to draw, as one that
-  // fetches its data first does. Each change of the page's size until they stand looks
-  // for them, and the reader's own input ends the wait.
+  // A view can name words or a section the page's own script has yet to draw, as one that
+  // fetches its data first does, or a section still too short to hold the place, as an empty
+  // diagram's is, whose drawing anchoring would follow down the page. Each change of the
+  // page's size until it stands looks for it, and the reader's own input ends the wait.
   function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
     restoreView(view, currentIntent);
     const { page } = view;
-    const undrawn = () => currentIntent() && page && passageUndrawn(page);
+    const undrawn = () => currentIntent() && page && placeUndrawn(page);
     if (!undrawn()) return;
     const drawing = sizeObserver(() => {
       if (undrawn()) return;
@@ -518,9 +523,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     since: number;
     offset: number;
     top: number;
-    // Whether what marks the place ended above the landing edge, so it has yet to draw
-    // what the user saw there.
-    undrawn: boolean;
     // Whether a record of where the user is was put off while the hold stood.
     located: boolean;
     currentIntent: UserIntent;
@@ -605,10 +607,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       return null;
     }
     if (Math.abs(scrolled) <= SCROLL_SLACK) return null;
-    // Anchoring follows the words below a landmark still undrawn, as an empty diagram's, so
-    // the landmark drawing at last moves the box as a scroll would.
-    if (Math.abs(shifted + scrolled) <= SCROLL_SLACK && !(settling && hold.undrawn))
-      return "carried";
+    if (Math.abs(shifted + scrolled) <= SCROLL_SLACK) return "carried";
     return settling ? null : "carried";
   };
   // The input count when the reader last aimed input at each box: a wheel or touch at
@@ -720,14 +719,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     return found?.lands ? found : null;
   }
 
-  const endsAbove = (reading: ReadingPlace, box: Element) => {
-    const node = placeNode(reading);
-    const band = landingBand(box);
-    return (
-      node instanceof Element && band !== null && shownBox(node).bottom <= band.top
-    );
-  };
-
   // Put `box` back at a place, and hold it there while the layout settles (`watchHolds`).
   function restoreAndHold(
     box: Element,
@@ -747,7 +738,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       since: inputCount(),
       offset,
       top: box.scrollTop,
-      undrawn: endsAbove(reading, box),
       located: false,
       currentIntent,
     });
@@ -835,7 +825,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const offset = placeOffset(hold.reading, region);
       if (offset !== null) hold.offset = offset;
       hold.top = box.scrollTop;
-      hold.undrawn = endsAbove(hold.reading, box);
     }
   };
   const resized = listenEvents<void>((delivered) => {

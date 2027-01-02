@@ -29,10 +29,11 @@
  * reading one would make the browser style and lay out all of that content first
  * (`skipped`, shared/shadow-tree.js), a pass per hidden panel on every revision.
  * Restoring this state creates no event and leaves draft values unsent. A reload does it
- * before the page's scripts run, and once they have, it tells them of each control the
- * user had changed, with the `input` and `change` it would send for them, before the next
- * is put back. So what a script writes as it hears one is under those still to come, and
- * words a script writes over after their turn are put back once more.
+ * as the document arrives, and again once its widgets have drawn, which is before the
+ * page's scripts run. Once they have run, it tells them of each control the user had
+ * changed, with the `input` and `change` it would send for them, before the next is put
+ * back. So what a script writes as it hears one is under those still to come, and words a
+ * script writes over after their turn are put back once more.
  *
  * A control that no longer holds its state by then is the page's (`stillHolds`): its
  * script wrote there as it started. One form that edits whichever item is picked is the
@@ -195,10 +196,9 @@ function keepThroughLoad(
 
 // A select takes back the chosen options it still has. Where it has none of them, as
 // after a revision that took the chosen option away, it keeps what it shows. A control
-// already holding the state is left unwritten, since a reload puts the state back
-// twice, around the page's own startup scripts (features/version-continuity.js), and a
-// recording already playing on from its place is past it by the second time. A player that
-// now plays another recording starts that one afresh, and a browser that plays no sound
+// already holding the state is left unwritten, since a reload puts the state back more
+// than once as the page starts (features/version-continuity.js), and a recording already
+// playing on from its place is past it by the next time. A player that now plays another recording starts that one afresh, and a browser that plays no sound
 // before the user's first press leaves the recording paused at its place.
 export function putControlState(node: Element, state: ControlState) {
   if (isPlayer(node) && "recording" in state) {
@@ -656,7 +656,7 @@ const stillHolds = (node: Element, state: ControlState) =>
 // on the element standing for each record by then: a widget or a page script may have
 // drawn it anew in between.
 // A kept node keeps its state, apart from a select's choice (the header), and a
-// changed tag is a different control. `tell` is a reload's second time (the header).
+// changed tag is a different control. `tell` is a reload's last time (the header).
 export function restoreCarry(
   records: readonly (CarryRecord | TypedWords)[] | null | undefined,
   inputs: UserInputsService,

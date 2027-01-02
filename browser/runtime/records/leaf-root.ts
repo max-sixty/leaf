@@ -7,10 +7,10 @@
    Walks `<template id="lf-source">.content` or detached revision HTML into immutable
    `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
-   `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
-   before them and the one fact that they have run its own (`runHeadScripts`). Compare
-   and a revision's plan (`planRevision`) locate live elements by the Source each was
-   drawn from (`drawnFrom`). */
+   `<head>` scripts with `async = false` while holding `pageReadiness`, the one fact that
+   they have run its own (`runHeadScripts`). Compare and a revision's plan
+   (`planRevision`) locate live elements by the Source each was drawn from
+   (`drawnFrom`). */
 import {
   flushSubscription,
   walkSource,
@@ -30,7 +30,6 @@ import {
 } from "../state/page-source.js";
 import { stillAsks } from "../shared/question.js";
 import { declarationFor, registry } from "../state/registry.js";
-import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../shared/data-body.js";
 import { scriptKind } from "../shared/script-kind.js";
@@ -154,18 +153,18 @@ export const SourceDrawn = flushSubscription(
 const INLINE_SCRIPT_MARK = "leaf.headScript";
 
 /** Run extracted authored scripts in document order inside `<head>` with `async = false`
- *  once the page Leaf drew stands presented, every widget drawn or failed
- *  (state/semantic-state.js, `whenApplicationPresented`), holding `pageReadiness` until
- *  each script has started and completed its synchronous prefix, without deadlocking on
- *  a module's top-level `await` for a later script; then say the page's scripts have run
- *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
- *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a script
- *  runs in a task after the one that adds it, so the first script reads the page as that
- *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
- *  file is still on its way, and much page code starts on one of them. So what it has
- *  said is said again once every script has started. */
+ *  over the page Leaf drew, which has presented by then (page-startup.ts), every widget
+ *  drawn or failed (state/semantic-state.js, `whenApplicationPresented`), holding
+ *  `pageReadiness` until each script has started and completed its synchronous prefix,
+ *  without deadlocking on a module's top-level `await` for a later script; then say the
+ *  page's scripts have run (state/page-source.js, `pageScriptsRan`). A seat's region
+ *  presents only once the draw that shows its widget has committed (host/widget-host.js,
+ *  `MarkRendered`), and a script runs in a task after the one that adds it, so the first
+ *  script reads the page as that draw left it. By then the document has said
+ *  `DOMContentLoaded`, and `load` unless a file is still on its way, and much page code
+ *  starts on one of them. So what it has said is said again once every script has
+ *  started. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
-  await whenApplicationPresented();
   if (scripts.length) {
     const releaseHold = holdRendering();
     // A document's `load` waits for its frames, and a frame whose document is open never

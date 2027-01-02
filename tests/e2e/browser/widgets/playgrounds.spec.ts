@@ -2540,6 +2540,26 @@ test("settings the user keeps come back whole, over a reload and a new version",
   await expect(kept.first()).toHaveText(sent);
 });
 
+test("an Undo as soon as a version comes back takes back that press alone", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Callback",
+    `<lf-group id="call-q" label="When shall we call?"><lf-playground id="call"><form>
+<label>Phone <input name="phone"></label><button>Call me</button></form></lf-playground></lf-group>`,
+  );
+  const phone = page.getByRole("textbox", { name: "Phone" });
+  await sending(page, "no number", () => page.getByRole("button", { name: "Call me" }).click());
+  await sending(page, "the number", () => phone.fill("0770 900"));
+  await page.locator(RECORD).click();
+  await expect(phone).toHaveValue("");
+  await undo(page);
+  await expect(phone).toHaveValue("0770 900");
+});
+
 test("going back to a version moves nothing the user may press next, on a page that ends by it", async ({
   page,
   serve,

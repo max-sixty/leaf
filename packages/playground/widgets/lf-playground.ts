@@ -1756,8 +1756,8 @@ type Step = Component.Step<Model, Msg, never> & { readonly props: Props };
 
 /** `mine` becomes the user's own, to be recorded once their act is over, or once they
  *  pause where none is under way (`acting`). */
-const set = ($: Step, model: Model, mine: Settings, acting = false, acted = true) =>
-  $.set({ ...model, mine, unsent: true, acted }).run(
+const set = ($: Step, model: Model, mine: Settings, acting = false) =>
+  $.set({ ...model, mine, unsent: true, acted: true }).run(
     acting ? Command.interrupt(Pause) : Pause.make(),
     ...hold($.props, { mine, logged: model.logged }),
   );
@@ -1785,10 +1785,10 @@ const rebased = (logged: Settings, mine: Settings, now: Settings): Settings => (
   ...only(mine, (name, setting) => !same(setting, logged[name])),
 });
 
-const record = ($: Step) => {
-  const { mine: settings, sent } = $.model;
+const record = ($: Step, model = $.model) => {
+  const { mine: settings, sent } = model;
   const scripted = scriptedIn(settings);
-  return $.evolve({ unsent: false, sent: [...sent, settings] }).run(
+  return $.set({ ...model, unsent: false, sent: [...sent, settings] }).run(
     Command.interrupt(Pause),
     RecordAction.withAdmission({
       verb: "tune",
@@ -2020,12 +2020,13 @@ export const Playground = Html.component({
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
       const settings = settingsWith(sets);
-      return set(
-        $,
-        { ...model, tip: null, pictured: null },
-        whole ? { ...model.mine, ...settings } : over(props, model, settings),
-        false,
-        !whole,
+      const next = { ...model, tip: null, pictured: null };
+      if (!whole) return set($, next, over(props, model, settings));
+      const mine = { ...model.mine, ...settings };
+      if (!props.state?.tune?.available) return set($, next, mine);
+      // At once, or an Undo soon after would take back the act before it.
+      return record($, { ...next, mine, acted: false }).run(
+        ...hold(props, { mine, logged: model.logged }),
       );
     },
     // Keeps the choices' settings, named by what the user changed by hand, or stops

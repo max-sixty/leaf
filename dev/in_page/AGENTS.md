@@ -82,12 +82,12 @@ module's side of the call. A module follows them, though the checks don't all ho
   one call reads all that one assertion compares, and awaits each step the script
   awaited, since two calls can see different frames and lose the order of the steps
   between them (`margin_scrollers.scrollPasses`).
-- A value one call leaves for a later one is module state, set by one export and read
-  by another (`posts.ts`, `navigation_threads.returnSubject`). Where a module must
-  write a window global that another script reads, such as an init script's record, it
-  writes with `Object.assign` (`rest.arm`); where it must read one,
-  it narrows `Reflect.get(window, …)` with a runtime check. Never augment `Window`'s
-  type: the runtime type-checks in the same program.
+- A value one call leaves for a later one is module state, set by one export and read by
+  another (`navigation_threads.returnSubject`). Where a module must write a window
+  global that another script reads, such as an init script's record, it writes with
+  `Object.assign` (`rest.arm`); where it must read one, it narrows `Reflect.get(window,
+  …)` with a runtime check. Never augment `Window`'s type: the runtime type-checks in
+  the same program.
 - A call that watches for a frame, an event or a request runs on its own, before the
   action that sets it off: `leaf_commands.goToWorkOnPress` before the press, and
   `navigation_threads.returnBeforeLanding` before the `t` that starts the trip. A
@@ -96,11 +96,10 @@ module's side of the call. A module follows them, though the checks don't all ho
 - An element reaches the page as the call's target, a locator or handle, which the
   function takes first (`margin_card.failDraft`); every element a locator matches
   reaches it as one list through `.all` (`aims.flooredAims`).
-- No `any` and no `as unknown as`, which eslint refuses. A cast names a type the
-  runtime declares for a value nothing else types: JSON a module parses, fetches or
-  reads from posted state (`JSON.parse(body) as BrowserCommand` in `posts.ts`), since
-  an `any` the parse infers passes the ban on writing one, and a partial fixture of a
-  declared type (`receipt` in `margin_status.ts`).
+- No `any` and no `as unknown as`, which eslint refuses. A cast names a type the runtime
+  declares for a value nothing else types: JSON a module parses, fetches or reads from
+  posted state, since an `any` the parse infers passes the ban on writing one, and a
+  partial fixture of a declared type (`receipt` in `margin_status.ts`).
 - A module imports Leaf's public entries statically by their served path
   (`/runtime/check-api.js`; `eslint.config.mjs` lists them) and a vendor bundle by its
   own (`/vendor/…`). A name the runtime keeps private that a test must read in the page

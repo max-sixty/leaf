@@ -849,7 +849,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         context: ["from Leaf"],
       });
       expect((yield* readLaunches(dir)).slice(1)).toEqual([
-        ["hook --harness claude-code", launched("PreToolUse")],
+        ["hook --harness claude-code --before-leaf", launched("PreToolUse")],
         [HOOK, launched("PostToolBatch")],
       ]);
 

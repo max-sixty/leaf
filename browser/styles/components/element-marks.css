@@ -549,15 +549,15 @@
   --lf-ring-at: 0px;
   outline-style: solid !important;
 }
-/* A landing clears the sticky headers stacked over what it lands on. Its scroller's
+/* The browser's own scroll to a target clears the sticky headers declared over it, so a
+   control Tab reveals stands clear in its first frame, before Leaf's landing finds every
+   box kept in sight there (dom/geometry.js, `pastKept`). The scroller's
    `scroll-padding` clears those over the whole scroller (the head room, a page tab
    strip); this margin clears the rest, those over part of it, such as a framed tab
    set's strip or a diff's file header: the slot (`--lf-top`, base.css) less what the
    band covers whole (`--lf-top-covered`). A margin the page gives a box itself
-   replaces this one, which is how a page clears a header of its own (page-layout.md). Content the band covers past, beside a page tab
-   strip rather than under it, keeps no margin. The browser's own scroll to a target
-   reads it, and so does the runtime's landing (readings/landing-scroll.js), as one reading of
-   the same clearance. */
+   replaces this one. Content the band covers past, beside a page tab strip rather than
+   under it, keeps no margin. */
 :where(*) {
   scroll-margin-top: max(0px, var(--lf-top) - var(--lf-top-covered, var(--lf-top)));
 }
@@ -599,8 +599,8 @@
    focus-ring room at its scroller's edge, as a margin entry's does (controls.css): a question
    landed at the top of a scrolling pane stood flush with it, the top of its ring cut
    off under the pane's header rule. At no weight, in the theme's tier, so a widget
-   whose box wears the mark keeps a margin of its own, as a deck's card keeps its
-   bar in view above it. */
+   whose box wears the mark keeps a margin of its own, as a deck's card keeps the
+   edges of the cards behind it in view. */
 :where([data-lf-in-question]) {
   scroll-margin-block-start: var(--lf-focus-ring-landing);
   scroll-margin-block-end: var(--lf-focus-ring-landing);

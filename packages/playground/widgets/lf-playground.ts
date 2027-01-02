@@ -49,6 +49,7 @@ import {
   afterPresentation,
   alreadyShown,
   authoredPage,
+  declare,
   drawnFrom,
   heldSecret,
   onPress,
@@ -439,6 +440,18 @@ const reading = (
         starts.set(name, { markup, start: markup });
         return markup;
       };
+
+      const lfFields = () =>
+        new Map(
+          [...fieldsIn(host)].map(([name, controls]) => [
+            name,
+            { controls, start: startOf(name, controls) },
+          ]),
+        );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => declare(host, { lfFields })),
+        (withdraw) => Effect.sync(withdraw),
+      );
 
       const answers = new Set<string>();
       const answered = (before: Values, hand: string | null = null) => {

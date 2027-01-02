@@ -254,7 +254,7 @@ import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { latinKey } from "../shared/latin-key.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
-import { changedSettings, settingOn } from "./recorded-settings.js";
+import { changedPlaces, changedSettings, type Setting } from "./recorded-settings.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { isTurnEvent } from "../state/pending/model.js";
 import { stateCoordinate } from "../state/projection/model.js";
@@ -269,7 +269,7 @@ import {
   keepRefusedWords,
   settleSent,
 } from "./draft-delivery.js";
-import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
+import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
@@ -345,7 +345,7 @@ type UndoPlace = { nodes: (Element | null)[] } & (
   | {
       id: string;
       unit: string | undefined;
-      settings: readonly string[];
+      settings: readonly Setting[];
       message?: string;
       thread?: never;
     }
@@ -416,7 +416,7 @@ function gestureWords(get: AtomRead, event: UndoEvent): Inline {
 
 // The settings of a form that the action `event` changed, from the act on the form that
 // stood before it, whether or not `event` still stands.
-function settingsOf(get: AtomRead, event: UndoEvent): readonly string[] {
+function settingsOf(get: AtomRead, event: UndoEvent): readonly Setting[] {
   const { id, widget, verb } = event;
   return changedSettings(originOf(event), event, () => {
     const undone = get(undoneAtom);
@@ -479,11 +479,7 @@ function placeOf(event: UndoEvent): UndoPlace | null {
     unit,
     settings,
     ...(held && { message: held.message }),
-    nodes: drawn.flatMap((node) => {
-      if (!node) return [];
-      const set = settings.flatMap((name) => settingOn(readAtom, node, name)?.at ?? []);
-      return set.length ? set : [memberElement(node, unit)];
-    }),
+    nodes: drawn.flatMap((node) => (node ? changedPlaces(node, unit, settings) : [])),
   };
 }
 

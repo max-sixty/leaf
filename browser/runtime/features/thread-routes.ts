@@ -121,8 +121,8 @@ import {
   threadDestination,
   threadRunsPast,
 } from "../records/thread/placement.js";
-import { settingOn } from "../records/recorded-settings.js";
-import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
+import { changedPlaces } from "../records/recorded-settings.js";
+import { awaitsDrawing } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
@@ -1048,10 +1048,7 @@ export function createThreadRoutes(
         return yield* arrive(
           () => {
             const drawn = elementById(id, within);
-            const [set] = drawn
-              ? settings.flatMap((name) => settingOn(readAtom, drawn, name)?.at ?? [])
-              : [];
-            const where = set ?? (drawn && memberElement(drawn, unit));
+            const [where] = drawn ? changedPlaces(drawn, unit, settings) : [];
             return where?.isConnected
               ? {
                   where,

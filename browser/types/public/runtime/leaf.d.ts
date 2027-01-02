@@ -114,7 +114,7 @@ export declare const Focus: UiCommand.Factory<{
 }, Component.Noop, false, never> & {
     to: (destination: Parameters<typeof focusDestination>[0], cause: Parameters<typeof focusDestination>[1], options?: Parameters<typeof focusDestination>[2]) => Element | null;
 };
-type Declarations = Partial<Pick<HTMLElement, "lfParts">>;
+type Declarations = Partial<Pick<HTMLElement, "lfFields" | "lfParts">>;
 /** State `declarations` on the widget whose view drew `node`, until cleanup or unmount. */
 export declare function declare(node: Node, declarations: Declarations): () => void;
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */

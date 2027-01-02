@@ -116,6 +116,7 @@ import { tabEntry } from "../../state/storage.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
+import type { Setting } from "../recorded-settings.js";
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
 // The thread the user was last in, and the one before it, which the tab keeps, since a
@@ -229,7 +230,7 @@ export type ShowElement = (
   target: {
     id: string;
     unit?: string | undefined;
-    settings?: readonly string[];
+    settings?: readonly Setting[];
     message?: string;
   },
   intent: UserIntent,

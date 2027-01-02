@@ -249,6 +249,49 @@ test(
   },
 );
 
+test(
+  "undoing one of several boxes that share a name names that box and goes to it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const box = (says: string, more = "") =>
+      `<p><label><input type="checkbox" name="topic" value="${says}"${more}> ${says}</label></p>`;
+    const gap = '<div style="height: 1500px"></div>';
+    const served = await serve(
+      leafPage(
+        "Topics",
+        `<h1 id="t">Topics</h1><lf-playground id="topics" label="Which topics?">${box("Stray", ' form="" checked')}<form><button type="reset">Start over</button>${box("Art")}${gap}${box("Biology")}${gap}${box("Chess")}<button>Use these</button></form></lf-playground>
+<script type="module">document.querySelector('form [value="Chess"]').checked = true;</script>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const says = page.locator(".lf-live");
+    const [art, biology] = [page.getByLabel("Art"), page.getByLabel("Biology")];
+    await expect(page.getByLabel("Chess")).toBeChecked();
+    await sending(page, "Art", () => art.click());
+    await sending(page, "Biology", () => biology.click());
+    await scrollFrom(biology, "down");
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Biology”");
+    await expect(biology).not.toBeChecked();
+    await expect(biology).toBeInViewport();
+    await scrollFrom(biology, "down");
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Art” just now");
+    await expect(art).toBeInViewport();
+
+    await sending(page, "Art", () => art.click());
+    await sending(page, "Biology", () => biology.click());
+    await sending(page, "the reset", () =>
+      page.getByRole("button", { name: "Start over" }).click(),
+    );
+    await scrollFrom(art, "down");
+    await undo(page);
+    await expect(says).toContainText("Undone: Changed “Art” and 1 more");
+    await expect(art).toBeChecked();
+    await expect(biology).toBeChecked();
+  },
+);
+
 for (const written of [true, false])
   test(`undoing a quiet move ${written ? "the agent wrote into the data" : "nothing was written over"} wakes nobody`, async ({
     page,

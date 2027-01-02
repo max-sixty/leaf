@@ -345,7 +345,8 @@ export const Focus = Object.assign(FocusCommand, {
 
 // ---------- Declarations, HoldReading, viewsOf ----------
 
-type Declarations = Partial<Pick<HTMLElement, "lfParts">>;
+type Declarations = Partial<Pick<HTMLElement, "lfFields" | "lfParts">>;
+const DECLARED = ["lfFields", "lfParts"] as const;
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at: Node | null): HTMLElement | undefined => {
@@ -358,15 +359,17 @@ export function declare(node: Node, declarations: Declarations): () => void {
   const element = drawerOf(node);
   if (!element) throw new Error("declare: the node stands in no widget's drawing");
   for (const key of Reflect.ownKeys(declarations)) {
-    if (key !== "lfParts")
+    if (!DECLARED.some((each) => each === key))
       throw new TypeError(`declare: Leaf reads no ${String(key)} off an element`);
   }
-  const { lfParts } = declarations;
-  element.lfParts = lfParts;
+  Object.assign(element, declarations);
   layoutChanged(element);
   return () => {
-    if (element.lfParts !== lfParts) return;
-    element.lfParts = undefined;
+    const stand = DECLARED.filter(
+      (key) => declarations[key] && element[key] === declarations[key],
+    );
+    if (!stand.length) return;
+    for (const key of stand) element[key] = undefined;
     layoutChanged(element);
   };
 }

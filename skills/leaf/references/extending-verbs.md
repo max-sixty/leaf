@@ -30,7 +30,9 @@ be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. Leave it out of an act that only records a form's
-fields, which goes by the fields it changed. For an answer, give its words, as the picked
+fields, which goes by the fields it changed where the widget says what holds them, with
+`declare(node, { lfFields })` from `/runtime/leaf.js`: a function giving a `Map` of each
+field's `controls`, and the value it has at its `start`, by name. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
 To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of

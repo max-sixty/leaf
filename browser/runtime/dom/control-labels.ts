@@ -10,8 +10,11 @@ function labelsOf(control: Element): Element[] {
 // The most of a label read for its control's name.
 const LABEL = 300;
 /** The text of the labels naming a form control, less the control's own where a label
- *  holds it, as a select's options: its name, whether or not the label shows. */
-export function labelText(control: Element) {
+ *  holds it, as a select's options, and less an aside (`<small>`) beside other words: its
+ *  name, whether or not the label shows. */
+export const labelText = (control: Element) =>
+  read(control, "select, datalist, small") || read(control, "select, datalist");
+function read(control: Element, leaves: string) {
   const runs = [];
   let room = LABEL;
   for (const label of labelsOf(control)) {
@@ -22,7 +25,7 @@ export function labelText(control: Element) {
         acceptNode: (node) =>
           node instanceof Text
             ? NodeFilter.FILTER_ACCEPT
-            : node === control || (node as Element).matches("select, datalist")
+            : node === control || (node as Element).matches(leaves)
               ? NodeFilter.FILTER_REJECT
               : NodeFilter.FILTER_SKIP,
       },

@@ -304,6 +304,7 @@ it.layer(PageServerTestLayer, {
         expect(docHtml).toContain("data-lf-live");
         expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
         expect(docHtml).toContain("data-lf-initial-state");
+        expect(docHtml).toContain('http-equiv="x-dns-prefetch-control" content="off"');
         expect(docHtml).toContain('id="lf-drafts"');
         expect(docHtml).not.toContain("data-lf-interaction-log");
 
@@ -2812,7 +2813,7 @@ it.layer(PageServerTestLayer, {
               },
             },
           }),
-          "widgets/lf-local-draft.js": "export function upgrade() {}\n",
+          "widgets/lf-local-draft.js": "export default null;\n",
           "vendor/effect-ui.js": "// the package's own Effect UI",
         });
 

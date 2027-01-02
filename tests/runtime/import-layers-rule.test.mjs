@@ -159,7 +159,7 @@ test("lib/ allows named re-exports from ../shared/*.js while refusing other re-e
   };
 
   for (const allowed of [
-    'export { actionPress } from "../shared/controls.js";',
+    'export { buttonView } from "../shared/controls.js";',
     'export type { PressButton } from "../shared/controls.js";',
   ]) {
     assert.deepEqual(
@@ -175,7 +175,7 @@ test("lib/ allows named re-exports from ../shared/*.js while refusing other re-e
     ["browser/runtime/shared/controls.ts", 'export { x } from "./other.js";'],
     [
       "browser/runtime/records/current-target.ts",
-      'export { actionPress } from "../lib/controls.js";',
+      'export { buttonView } from "../lib/controls.js";',
     ],
   ]) {
     assert.ok((await syntaxErrors(code, filePath)).length > 0, `${filePath}: ${code}`);

@@ -33,7 +33,7 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { under, upFrom } from "../../lib/composed-tree.js";
+import { isWithin, upFrom } from "../../lib/composed-tree.js";
 import { builtIn, composedParentNode } from "../../shared/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
 import { layoutWindow, placeBox } from "../../dom/geometry.js";
@@ -233,7 +233,7 @@ export function threadLanding(
   const scroll: ScrollPlacement[] = [];
   if (at) scroll.push(partLanding(at, part));
   const inside =
-    at !== null && at !== where && where instanceof Element && under(at, where);
+    at !== null && at !== where && where instanceof Element && isWithin(at, where);
   const late =
     !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
   const beside = late ? "nearest" : block;
@@ -367,7 +367,7 @@ export function lookupRegion<T>(
 
 export function nodeInRegion(node: Node | null, region: ThreadRegion): boolean {
   if (!node) return false;
-  if (typeof region !== "string" && !("tag" in region)) return under(node, region);
+  if (typeof region !== "string" && !("tag" in region)) return isWithin(node, region);
   for (let cur: Node | null = node; cur; cur = composedParentNode(cur)) {
     if (!(cur instanceof Element)) continue;
     if (

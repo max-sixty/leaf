@@ -68,7 +68,12 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
+import {
+  documentHoldsKeysAtom,
+  focusDestination,
+  focused,
+  onLocationChange,
+} from "../dom/focus.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { aimedAt, entryInputCount, writingIn } from "../dom/user-inputs.js";
@@ -211,6 +216,8 @@ export const holdsData = (get: AtomRead, widget: Element) => {
   if (pressHeld(get) || dragHeld(get) || typesIn(get, widget)) return true;
   if (aim && renderedUnder(aim, widget)) return true;
   if (!at || !renderedUnder(at, widget) || !writingAt(get, at)) return false;
+  // One who has gone to another window has nothing in hand here.
+  if (!get(documentHoldsKeysAtom)) return false;
   const session = sessionAt(at);
   return session
     ? isWidgetDraft(session)

@@ -118,6 +118,22 @@ test("data waits for the user writing in its row", async ({ page, serve }) => {
   expect(await acts(served)).toEqual([{ row: "ash", text: "Prune it" }]);
 });
 
+test("data comes in once the user writing in a row has left the window", async ({
+  page,
+  serve,
+}) => {
+  const served = await own(page, serve);
+  await type(field(page, "ash"), "Prune");
+  await arrive(page, served, ["fir", "oak", "elm", "ash"]);
+  await expect(row(page, "fir")).toBeHidden();
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+    window.dispatchEvent(new Event("blur"));
+  });
+  await expect(row(page, "fir")).toBeVisible();
+  await expect(field(page, "ash")).toHaveJSProperty("value", "Prune");
+});
+
 test("data waits for a press and the move to it", async ({ page, serve }) => {
   const served = await own(page, serve);
   const elm = row(page, "elm").getByRole("button", { name: "elm", exact: true });

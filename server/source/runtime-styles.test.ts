@@ -1358,7 +1358,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "framed-comment.js": 2,
           "undo.js": 1,
           "user-place.js": 1,
-          "user-inputs.js": 1,
           "interaction-log.js": 1,
           "block-controls.js": 1,
           "controls.js": 2,

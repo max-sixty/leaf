@@ -277,16 +277,31 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     reason: "awaiting_user",
   });
   yield* setReg("s1", "idle");
-  // An interrupt leaves the agent's word that it has the comment in hand, which a fork may
-  // be keeping, but the page no longer says the agent is at it.
+  // A session at rest in an open turn says nothing of an interrupt by itself.
+  assert.strictEqual((yield* actOf(p1)).state, "running");
+  yield* hook("claude-code", "TurnCut", "s1");
+  assert.strictEqual((yield* sessions.readLifecycle("s1"))?.turn.kind, "open");
+  // What the interrupted turn started goes on while a subagent or a command of the
+  // session's runs in the background, and stops with the session's last.
+  for (const going of ["busy", "shell"] as const) {
+    yield* setReg("s1", going);
+    const on = yield* actOf(p1);
+    expectFields(on, { state: "running", reason: null });
+    assert.strictEqual(on.step?.kind, going === "busy" ? "background" : undefined);
+    expectFields(on.answers[0]!, { state: "running", reason: null });
+  }
+  yield* setReg("s1", "idle");
   const e1 = yield* actOf(p1);
   expectFields(e1, {
     presence: "away",
     state: "stalled",
     reason: "stopped",
-    intervention: null,
+    intervention: "nudge",
   });
-  expectFields(e1.answers[0]!, { state: "running", reason: null });
+  expectFields(e1.answers[0]!, { state: "stalled", reason: "stopped" });
+  // Closing the terminal afterwards changes none of that.
+  yield* sessions.closeTurn("s1");
+  expectFields((yield* actOf(p1)).answers[0]!, { state: "stalled", reason: "stopped" });
 
   yield* setReg("s1", "compacting");
   assert.isNull(
@@ -303,7 +318,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     const asked = yield* appendComment(page, "Tighten the lede.");
     const lease = yield* holdLease(home.sessionLeasePath(sid, "wait"));
     for (const [payload, state] of [
-      [{ turn_failed: true }, "stalled"],
+      [{ turn_cut: true }, "stalled"],
       [{}, starts ? "running" : "waiting"],
     ] as const) {
       yield* hook("claude-code", "UserPromptSubmit", sid);

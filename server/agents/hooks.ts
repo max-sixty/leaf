@@ -354,7 +354,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             turnId,
             expected,
             endedAt,
+            cut: true,
           });
+          return;
+        }
+
+        if (event === "TurnCut") {
+          yield* sessions.cutTurn(sid, turnId);
           return;
         }
 
@@ -375,7 +381,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
-              failed: payload.turn_failed,
+              cut: payload.turn_cut,
             });
           }
           return;
@@ -397,7 +403,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           yield* sessions.closeTurn(sid, {
             turnId,
             expected,
-            failed: payload.turn_failed,
           });
           const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
           const wakes = yield* harnesses.inputWakes(hooked);

@@ -240,7 +240,7 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, Served
   readonly claim_session: string | null;
   readonly turn: string | null;
   readonly turn_closed: string | null;
-  readonly turn_failed: boolean;
+  readonly turn_cut: boolean;
   readonly turn_opened: string | null;
   readonly session_began: string | null;
   readonly claimed_at: string | null;
@@ -661,8 +661,11 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             claim_session: resolved?.claim.id ?? null,
             turn,
             turn_closed: turnClosed,
-            turn_failed:
-              session?.turn.kind === "closed" && session.turn.failed === true,
+            turn_cut:
+              (session !== null &&
+                session.turn.kind !== "unstarted" &&
+                session.turn.cut === true) ||
+              live.live_turn?.cut === true,
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

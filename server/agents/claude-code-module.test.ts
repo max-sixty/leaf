@@ -613,38 +613,47 @@ withClaudeCode("agents/claude-code-module", (it) => {
     }),
   );
 
-  it.effect("the band warns when an unclaimed page needs reclaim", () =>
-    Effect.gen(function* () {
-      const pages = [
-        samplePage({
-          page_key: "k-reclaim",
-          url: "http://127.0.0.1:1/?t=k1",
-          title: "Reclaim",
-          activity: { presence: "gone", intervention: "reclaim" },
-        }),
-        samplePage({
-          page_key: "k-idle",
-          url: "http://127.0.0.1:2/?t=k2",
-          title: "Idle",
-          activity: { presence: "gone", state: "idle" },
-        }),
-      ];
-      const { cc } = yield* withPlugin(
-        "cc-reclaim",
-        (d) => stubPages(d, { pages, do: [] }),
-        {},
-        true,
-      );
-      const exp = [
-        ["Leaf Reclaim", pages[0]!.url],
-        ["Leaf Idle", pages[1]!.url],
-      ];
-      const drawn = yield* expectBand(cc, exp);
-      const tones = elements(drawn.terminal, "Text")
-        .filter((n) => eqJson(n.children, ["Leaf"]))
-        .map((n) => n.props["color"]);
-      expect(tones).toEqual(["warning", "inactive"]);
-    }),
+  it.effect(
+    "the band warns when an unclaimed page needs reclaim, and says what stopped",
+    () =>
+      Effect.gen(function* () {
+        const pages = [
+          samplePage({
+            page_key: "k-reclaim",
+            url: "http://127.0.0.1:1/?t=k1",
+            title: "Reclaim",
+            activity: { presence: "gone", intervention: "reclaim" },
+          }),
+          samplePage({
+            page_key: "k-idle",
+            url: "http://127.0.0.1:2/?t=k2",
+            title: "Idle",
+            activity: { presence: "gone", state: "idle" },
+          }),
+          samplePage({
+            page_key: "k-stopped",
+            url: "http://127.0.0.1:3/?t=k3",
+            title: "Cut",
+            activity: { state: "stalled", reason: "stopped" },
+          }),
+        ];
+        const { cc } = yield* withPlugin(
+          "cc-reclaim",
+          (d) => stubPages(d, { pages, do: [] }),
+          {},
+          true,
+        );
+        const exp = [
+          ["Leaf Reclaim", pages[0]!.url],
+          ["Leaf Idle", pages[1]!.url],
+          ["Leaf Cut · Stopped", pages[2]!.url],
+        ];
+        const drawn = yield* expectBand(cc, exp);
+        const tones = elements(drawn.terminal, "Text")
+          .filter((n) => eqJson(n.children, ["Leaf"]))
+          .map((n) => n.props["color"]);
+        expect(tones).toEqual(["warning", "inactive", "warning"]);
+      }),
   );
 
   it.effect.each([true, false] as const)(
@@ -847,7 +856,8 @@ withClaudeCode("agents/claude-code-module", (it) => {
       for (const reason of ["aborted", "error"])
         yield* cc.emit("turn.complete", { reason });
       expect((yield* readLaunches(dir)).slice(3)).toEqual([
-        [HOOK, { ...launched("Stop"), turn_failed: true }],
+        [HOOK, launched("TurnCut")],
+        [HOOK, { ...launched("Stop"), turn_cut: true }],
       ]);
 
       yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });

@@ -110,13 +110,14 @@ export interface PresenceReading {
   readonly turn?: string | null;
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
-  readonly turn_failed?: boolean;
+  readonly turn_cut?: boolean;
   readonly ended?: string | null;
   readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly unanswered_wake: string | null;
   readonly live_turn?: Readonly<{
     readonly state: string | null;
     readonly since: string | null;
+    readonly background?: true;
   }> | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
@@ -152,7 +153,9 @@ export interface Turn {
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
-  /** The turn was cut short, by the user's interrupt or a request that failed. */
+  /** The turn was cut short, by the user's interrupt or a request that failed, and the
+   *  harness shows nothing of the session's going on in the background, such as a fork,
+   *  a subagent or a command. */
   readonly cut: boolean;
 }
 
@@ -270,6 +273,7 @@ export const claimantTurn = (
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
+  const cut = present.turn_cut === true && said !== "busy" && live.background !== true;
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
   const isNewest = (moment: DateTime.DateTime | null) =>
@@ -293,18 +297,26 @@ export const claimantTurn = (
       ended: closed,
       renewed: null,
       step,
-      cut: present.turn_failed === true,
+      cut,
     };
   }
   if (atDialog !== null) {
     return { running: true, ended: null, renewed: null, step: atDialog, cut: false };
   }
+  // What the harness says of the session dates a turn's end that no hook closed.
   if (
-    said === "idle" &&
-    since !== null &&
-    DateTime.isGreaterThanOrEqualTo(since, opened)
+    present.turn_cut === true ||
+    (said === "idle" &&
+      since !== null &&
+      DateTime.isGreaterThanOrEqualTo(since, opened))
   ) {
-    return { running: false, ended: since, renewed: null, step: null, cut: true };
+    return {
+      running: false,
+      ended: latestMoment([since, opened]),
+      renewed: null,
+      step: said === "busy" ? taking("background", since) : null,
+      cut,
+    };
   }
   const renewed = latestMoment([
     opened,
@@ -340,10 +352,12 @@ export const sourceHandedOff = (
 const startLapse = (
   start: ServedStart,
   present: PresenceReading,
+  turn: Turn,
   now: DateTime.DateTime,
 ): "stopped" | "quiet" | null => {
   if (start.session !== null && start.session === present.claim_session) {
-    return startHolds(start, present) ? null : "stopped";
+    const cut = turn.cut && start.turn === (present.turn ?? null);
+    return cut || !startHolds(start, present) ? "stopped" : null;
   }
   const written = parseMoment(start.ts);
   const taken = parseMoment(present.claimed_at);
@@ -405,7 +419,7 @@ const resolveWorkflowStatuses = (
     } else if (start !== null && held) {
       ts = start.ts;
       takenIn = true;
-      reason = startLapse(start, present, now);
+      reason = startLapse(start, present, turn, now);
       if (reason === null) {
         state = "running";
         starts.set(rest.id, start);
@@ -486,6 +500,7 @@ const resolveWorkflowStatuses = (
 const resolveOwnTaskStatuses = (
   ownTasks: ReadonlyArray<OwnTaskRecord>,
   present: PresenceReading,
+  turn: Turn,
   now: DateTime.DateTime,
   held: boolean,
 ): readonly [
@@ -510,7 +525,7 @@ const resolveOwnTaskStatuses = (
   for (const raw of ownTasks) {
     const task = { ...raw };
     if (task.start !== null && held) {
-      const reason = startLapse(task.start, present, now);
+      const reason = startLapse(task.start, present, turn, now);
       if (reason === null) {
         task.state = "running";
         task.reason = null;
@@ -592,6 +607,7 @@ export const canonicalActivity = (
   const [ownTasks, ownStarts] = resolveOwnTaskStatuses(
     work.log.openOwnTasks,
     present,
+    turn,
     now,
     held,
   );
@@ -704,18 +720,7 @@ export const canonicalActivity = (
         ? silent
         : presence !== "here" || (turn.cut && item.reason === "stopped")),
   );
-  // What the agent started in a turn that was cut short stays started, since a fork may
-  // have it, but the page doesn't say the agent is at it while its session sits idle.
-  const dropped = new Set(
-    [...inHandStarts.values()].filter(
-      (start) =>
-        turn.cut &&
-        turn.step === null &&
-        start.session === owner &&
-        start.turn === (present.turn ?? null),
-    ),
-  );
-  const going = [...inHandStarts.values()].filter((start) => !dropped.has(start));
+  const taskStopped = ownTasks.some((task) => task.reason === "stopped");
 
   let state: "running" | "stalled" | "waiting" | "idle";
   let reason: ServedStallReason | null = null;
@@ -723,9 +728,9 @@ export const canonicalActivity = (
   let detailSource: typeof ActivityDetailSource.Type = null;
   let ts: string | null = handed.ts ?? null;
 
-  if (attended && going.length > 0) {
+  if (attended && inHandStarts.size > 0) {
     let newestStart: ServedStart | null = null;
-    for (const s of going) {
+    for (const s of inHandStarts.values()) {
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }
     state = "running";
@@ -741,7 +746,7 @@ export const canonicalActivity = (
     }
     state = "running";
     ts = latest.ts;
-  } else if (left.length > 0 || (attended && dropped.size > 0)) {
+  } else if (left.length > 0 || (turn.cut && taskStopped)) {
     let strongestLeft = left[0];
     for (let i = 1; i < left.length; i++) {
       if (compareTuples(strength(left[i]!), strength(strongestLeft!)) > 0) {

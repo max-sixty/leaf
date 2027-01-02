@@ -59,6 +59,9 @@ export const inOtherTerminal = (
   return one !== undefined && other !== undefined && one !== other;
 };
 
+/** Whether the turn was cut short, by the user's interrupt or a request that failed. */
+const CutSchema = Schema.optionalKey(Schema.Literal(true));
+
 /** Latest turn state of a session. */
 const TurnStateSchema = Schema.Union([
   Schema.Struct({
@@ -68,14 +71,14 @@ const TurnStateSchema = Schema.Union([
     kind: Schema.Literal("open"),
     id: Schema.NonEmptyString,
     openedAt: AwareDateTimeUtc,
+    cut: CutSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal("closed"),
     id: Schema.NullOr(Schema.String),
     openedAt: Schema.NullOr(AwareDateTimeUtc),
     closedAt: AwareDateTimeUtc,
-    /** A failed request ended the turn, rather than the agent. */
-    failed: Schema.optionalKey(Schema.Literal(true)),
+    cut: CutSchema,
   }),
 ]);
 export type TurnState = typeof TurnStateSchema.Type;
@@ -245,6 +248,10 @@ export interface ResolvedClaim {
 const LiveTurnSchema = Schema.Struct({
   state: Schema.Literals(["busy", "awaiting_user", "idle"]),
   since: Schema.NonEmptyString,
+  /** Idle, with a command of the session's still running in the background. */
+  background: Schema.optionalKey(Schema.Literal(true)),
+  /** The turn was cut short, from a harness whose hooks don't say so. */
+  cut: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

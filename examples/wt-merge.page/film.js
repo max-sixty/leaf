@@ -144,7 +144,7 @@ export function compile(f, sc = EXAMPLE) {
     });
   };
   // A callout: `at` is a node id, ref id (`ref:main`), chip id (`chip:pre`), tree id
-  // (`tree:feature`) or {x, y}; `from` makes it an arrow from one anchor to another.
+  // (`tree:feature`); `from` makes it a bare arrow from one anchor to another.
   const note = (id, props) =>
     (world.notes[id] = { o: 1, tone: "ink", side: "up", ...props });
   const begin = (key, state, words) => {
@@ -169,7 +169,6 @@ export function compile(f, sc = EXAMPLE) {
 
   // Setup: the target's history, the branch, its uncommitted edits, and what landed since.
   // It stands whole from the film's first frame, so the start is never an empty stage.
-  const opening = (place) => place(world);
   const pieces = [
     sc.commits.length && plural(sc.commits.length, "commit"),
     sc.dirty && `${plural(sc.dirty, "uncommitted file")}`,
@@ -177,121 +176,113 @@ export function compile(f, sc = EXAMPLE) {
   caption =
     `${B}: ${pieces.join(", ")}` +
     (moved ? ` — and ${T} has moved on.` : `, on top of ${T}.`);
-  opening((w) => {
-    sc.base.slice(-2).forEach((c, i, arr) => {
-      node(`m${i + 1}`, {
-        x: x(i),
-        y: MAIN_Y,
-        tone: "main",
-        hash: c.hash,
-        info:
-          i === arr.length - 1
-            ? `${c.subject} — where ${B} forked off ${T}.`
-            : c.subject,
-      });
-      if (i) edge(`m${i}`, `m${i + 1}`, { tone: "main" });
-    });
-    ref("main", {
-      at: `m${Math.min(2, sc.base.length)}`,
+  sc.base.slice(-2).forEach((c, i, arr) => {
+    node(`m${i + 1}`, {
+      x: x(i),
+      y: MAIN_Y,
       tone: "main",
-      side: -1,
-      label: T,
-      info: `The branch wt merge lands on. It moves only in step 5.`,
+      hash: c.hash,
+      info:
+        i === arr.length - 1 ? `${c.subject} — where ${B} forked off ${T}.` : c.subject,
     });
-    w.trees.repo = {
-      o: 1,
-      i: 0,
-      path: sc.repo,
-      branch: T,
-      dirty: 0,
-      note: "",
-      info: `The primary worktree, on ${T}. The merge ends here.`,
-    };
+    if (i) edge(`m${i}`, `m${i + 1}`, { tone: "main" });
   });
+  ref("main", {
+    at: `m${Math.min(2, sc.base.length)}`,
+    tone: "main",
+    side: -1,
+    label: T,
+    info: `The branch wt merge lands on. It moves only in step 5.`,
+  });
+  world.trees.repo = {
+    o: 1,
+    i: 0,
+    path: sc.repo,
+    branch: T,
+    dirty: 0,
+    note: "",
+    info: `The primary worktree, on ${T}. The merge ends here.`,
+  };
   const forkId = `m${Math.min(2, sc.base.length)}`;
   const featIds = [];
-  opening((w) => {
-    let prev = forkId;
-    shown.forEach((c, i) => {
-      const id = `f${i}`;
-      const more =
-        i === 0 && folded ? ` (+${plural(folded, "earlier commit")} before it)` : "";
-      node(id, {
-        x: x(2 + i),
-        y: FEAT_Y,
-        tone: "feat",
-        hash: c.hash,
-        info: `${c.subject}${more}`,
-      });
-      edge(prev, id, { tone: "feat" });
-      featIds.push(id);
-      prev = id;
-    });
-    if (sc.dirty) {
-      node("wt", {
-        x: x(2 + shown.length),
-        y: FEAT_Y,
-        tone: "feat",
-        wip: 1,
-        hash: `+${plural(sc.dirty, "file")}`,
-        info: `Uncommitted edits in ${sc.worktree} — ${plural(sc.dirty, "file")}, not yet a commit.`,
-      });
-      edge(prev, "wt", { tone: "feat", dash: 1 });
-      featIds.push("wt");
-      note("dirty", {
-        at: "wt",
-        text: "not committed yet",
-        side: "right",
-        tone: "warn",
-      });
-    }
-    note("fork", {
-      at: forkId,
-      text: `${B} forked here`,
-      side: "down-left",
+  let prev = forkId;
+  shown.forEach((c, i) => {
+    const id = `f${i}`;
+    const more =
+      i === 0 && folded ? ` (+${plural(folded, "earlier commit")} before it)` : "";
+    node(id, {
+      x: x(2 + i),
+      y: FEAT_Y,
       tone: "feat",
+      hash: c.hash,
+      info: `${c.subject}${more}`,
     });
-    ref("feature", {
-      at: featIds.at(-1),
-      tone: "feat",
-      side: 1,
-      label: B,
-      info: `The branch being merged. ${removal}`,
-    });
-    w.trees.feature = {
-      o: 1,
-      i: 1,
-      path: sc.worktree,
-      branch: B,
-      dirty: sc.dirty,
-      note: "",
-      info: `The worktree wt merge runs in. ${removal}`,
-    };
+    edge(prev, id, { tone: "feat" });
+    featIds.push(id);
+    prev = id;
   });
+  if (sc.dirty) {
+    node("wt", {
+      x: x(2 + shown.length),
+      y: FEAT_Y,
+      tone: "feat",
+      wip: 1,
+      hash: `+${plural(sc.dirty, "file")}`,
+      info: `Uncommitted edits in ${sc.worktree} — ${plural(sc.dirty, "file")}, not yet a commit.`,
+    });
+    edge(prev, "wt", { tone: "feat", dash: 1 });
+    featIds.push("wt");
+    note("dirty", {
+      at: "wt",
+      text: "not committed yet",
+      side: "right",
+      tone: "warn",
+    });
+  }
+  note("fork", {
+    at: forkId,
+    text: `${B} forked here`,
+    side: "down-left",
+    tone: "feat",
+  });
+  ref("feature", {
+    at: featIds.at(-1),
+    tone: "feat",
+    side: 1,
+    label: B,
+    info: `The branch being merged. ${removal}`,
+  });
+  world.trees.feature = {
+    o: 1,
+    i: 1,
+    path: sc.worktree,
+    branch: B,
+    dirty: sc.dirty,
+    note: "",
+    info: `The worktree wt merge runs in. ${removal}`,
+  };
   if (moved) {
     const last = ahead.at(-1);
-    opening((w) => {
-      node("m3", {
-        x: x(2),
-        y: MAIN_Y,
-        tone: "main",
-        hash: ahead.length > 1 ? `+${ahead.length - 1} · ${last.hash}` : last.hash,
-        info:
-          ahead.length > 1
-            ? `${plural(ahead.length, "commit")} landed on ${T} after the fork; the newest is "${last.subject}".`
-            : `"${last.subject}" — landed on ${T} after ${B} forked.`,
-      });
-      edge(forkId, "m3", { tone: "main" });
-      w.refs.main.at = "m3";
-      note("ahead", {
-        at: "m3",
-        text:
-          ahead.length > 1
-            ? `${ahead.length} commits landed since`
-            : "landed since the fork",
-        side: "right",
-        tone: "main",
-      });
+    node("m3", {
+      x: x(2),
+      y: MAIN_Y,
+      tone: "main",
+      hash: ahead.length > 1 ? `+${ahead.length - 1} · ${last.hash}` : last.hash,
+      info:
+        ahead.length > 1
+          ? `${plural(ahead.length, "commit")} landed on ${T} after the fork; the newest is "${last.subject}".`
+          : `"${last.subject}" — landed on ${T} after ${B} forked.`,
+    });
+    edge(forkId, "m3", { tone: "main" });
+    world.refs.main.at = "m3";
+    note("ahead", {
+      at: "m3",
+      text:
+        ahead.length > 1
+          ? `${ahead.length} commits landed since`
+          : "landed since the fork",
+      side: "right",
+      tone: "main",
     });
   }
   const mainTip = moved ? "m3" : forkId;
@@ -357,7 +348,7 @@ export function compile(f, sc = EXAMPLE) {
         w.refs.feature.o = 0;
         note("sweep", {
           at: featIds.at(-1),
-          text: "all of this becomes one commit",
+          text: "this all becomes one commit",
           side: "right",
           tone: "squash",
         });
@@ -454,7 +445,7 @@ export function compile(f, sc = EXAMPLE) {
         note("stop", {
           at: first,
           text: "✗ stops here: conflict",
-          side: "up",
+          side: "down",
           tone: "bad",
           keep: 1,
         });
@@ -499,8 +490,11 @@ export function compile(f, sc = EXAMPLE) {
         note("replay", {
           from: `${lane.at(-1)}~`,
           at: lane.at(-1),
+        });
+        note("replayed", {
+          at: lane.at(-1),
           text: "replayed on the new tip: new hash",
-          tone: "ink",
+          side: "right",
         });
       },
       [out(`✓ Rebased onto ${T}`, "ok")],
@@ -522,7 +516,7 @@ export function compile(f, sc = EXAMPLE) {
         note("stop", {
           at: lane.at(-1),
           text: `✗ stops here: not on top of ${T}`,
-          side: "up",
+          side: "right",
           tone: "bad",
           keep: 1,
         });
@@ -644,7 +638,7 @@ export function compile(f, sc = EXAMPLE) {
           for (const id of lane)
             Object.assign(w.nodes[id], { y: MAIN_Y, tone: "main" });
           w.refs.main.at = tipId;
-          note("ff", { from: mainTip, at: tipId, text: "", tone: "main" });
+          note("ff", { from: mainTip, at: tipId, tone: "main" });
           note("ffto", {
             at: tipId,
             text: `${T} moved here: a fast-forward`,

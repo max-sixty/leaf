@@ -63,6 +63,7 @@
 import { setScroll } from "../dom/arrivals.js";
 import {
   clippedContents,
+  elementsAt,
   landingBand,
   placeBox,
   placeHolder,
@@ -263,22 +264,13 @@ function readingBounds(region: ReadingRegion | null | undefined) {
 
 // Less than the height of a line of words.
 const PROBE = 8;
-// Every element at a point of the viewport, topmost first, those of a shadow tree ahead of
-// its host.
-const elementsAt = (x: number, y: number, root: Document | ShadowRoot): Element[] =>
-  root
-    .elementsFromPoint(x, y)
-    .filter((hit) => hit.getRootNode() === root)
-    .flatMap((hit) =>
-      hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
-    );
 // The page's elements a box of the window shows, asked down a few columns of it, so words
 // in a narrow box between two of them can go unfound.
 export function shownIn({ left, right, top, bottom }: Box): Set<Element> {
   const shown = new Set<Element>();
   for (const part of [1, 3, 5, 7])
     for (let y = top + 1; y < bottom; y += 2 * PROBE) {
-      const hits = elementsAt(left + ((right - left) * part) / 8, y, document);
+      const hits = elementsAt(left + ((right - left) * part) / 8, y);
       const hit = hits.find((at) => !inChrome(at) && !inUi(at));
       if (hit) shown.add(hit);
     }
@@ -317,7 +309,7 @@ function* shownDown(column: Column, x: number, top: number, stuck: boolean) {
   const known = new Map<Element, boolean>();
   let blank = 0;
   for (let y = Math.max(top, column.top) + 1; y < column.bottom; y += PROBE) {
-    const hit = elementsAt(x, y, document).find((at) => {
+    const hit = elementsAt(x, y).find((at) => {
       if (!known.has(at)) known.set(at, stands(at));
       return known.get(at);
     });
@@ -550,9 +542,7 @@ export function sectionsInView() {
   const sees = (box: Box | null, holder: Element) => {
     if (!box || !overlaps(box, window)) return false;
     const { left, right, top, bottom } = intersect(box, window);
-    const over = elementsAt((left + right) / 2, (top + bottom) / 2, document).find(
-      ours,
-    );
+    const over = elementsAt((left + right) / 2, (top + bottom) / 2).find(ours);
     return Boolean(over && (under(over, holder) || under(holder, over)));
   };
   const seesWords = (at: Element) =>

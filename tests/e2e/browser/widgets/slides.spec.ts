@@ -60,6 +60,7 @@ test("the speaker's slide, keys and links hold through comments and revisions", 
 test("full screen shows the slide alone, without comment marks", async ({
   page,
   serve,
+  browserName,
 }) => {
   const served = await serve(talk(WHY, HOW, ASK), { packages: ["slides"] });
   await openPage(page, served.baseUrl);
@@ -85,8 +86,10 @@ test("full screen shows the slide alone, without comment marks", async ({
   await expect(shown).toHaveId("how");
   await page.keyboard.press("Space");
   await expect(shown).toHaveId("ask");
-  // The user's own press moves the slide from the page to the whole screen.
-  await consumeBrowserErrors(page, { code: "moved-without-input" });
+  // The user's own press moves the slide from the page to the whole screen, which only
+  // Chromium reports as a shift.
+  if (browserName === "chromium")
+    await consumeBrowserErrors(page, { code: "moved-without-input" });
 });
 
 const CHART = `<section id="days"><h2>By day</h2><lf-chart id="chart" data-height="300">

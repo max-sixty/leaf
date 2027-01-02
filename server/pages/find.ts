@@ -6,7 +6,8 @@
  * It looks through every page the state home knows (`knownPages`), whether or not a
  * session still holds it: each title the page has had, what the user and the agent said in
  * its threads, and every passage of every revision, since a finished page is cut down to
- * its outcome and the user remembers what it said before.
+ * its outcome and the user remembers what it said before. What was said in a session's
+ * own window counts too (`transcripts.ts`), and finds a session that never had a page.
  *
  * The index is an SQLite full-text one in this server's memory, so nothing is stored that
  * could fall behind the pages. A search first reads again each page whose log has moved
@@ -17,6 +18,7 @@ import { Database } from "bun:sqlite";
 import { Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
 import * as parse5 from "parse5";
 import { RefusedError } from "../platform/refusals";
+import { shellQuote } from "../platform/util";
 import { initialTailState, readTail, withdrawnIds } from "../records/events";
 import type { EventRecord } from "../records/events";
 import type { PageFinder } from "../serving/context";
@@ -29,6 +31,7 @@ import { revisionEvents, storedDocument } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import { knownPages } from "./known-pages";
+import { makeTranscripts } from "./transcripts";
 
 type Passage = ServedFoundPage["passage"];
 type Voice = Passage["voice"];
@@ -147,13 +150,20 @@ const written = Effect.fnUntraced(function* (
 
 interface Indexed {
   readonly key: string;
-  readonly page: string;
+  /** Null for a session with no page, which `resume` goes back to. */
+  readonly page: string | null;
+  readonly resume: string | null;
   readonly title: string;
   readonly ts: string;
   readonly stamp: string;
   readonly row: number;
   readonly passages: ReadonlyArray<Passage>;
 }
+
+type PageReading = Omit<Indexed, "row" | "resume"> & {
+  readonly page: string;
+  readonly session: string | null;
+};
 
 const makeIndex = () => {
   const db = new Database(":memory:");
@@ -226,7 +236,7 @@ const makeIndex = () => {
         .all(any)
         .slice(0, MOST)
         .map(({ rowid }) => {
-          const { key, title, ts, passages } = byRow.get(rowid)!;
+          const { key, title, ts, resume, passages } = byRow.get(rowid)!;
           const matches = inPage.all(any, rowid);
           // The title it has now stands beside the passage anyway.
           const best = matches.find(({ at }) => at > 0) ?? matches[0]!;
@@ -241,6 +251,7 @@ const makeIndex = () => {
             page_key: key,
             title,
             ts,
+            resume,
             missing: terms.length - held.get(rowid)!,
             passage: { voice, ts: said, target, thread, text: fromMatch(best.said) },
           };
@@ -271,10 +282,13 @@ export const makeFinder = Effect.fn("find.makeFinder")(function* (
       }
     | undefined;
 
+  const transcripts = yield* makeTranscripts;
+  const pages = new Map<string, PageReading>();
+
   const refresh = yield* Effect.gen(function* () {
     index ??= makeIndex();
     const { byKey, put, drop } = index;
-    const gone = new Set(byKey.keys());
+    const gone = new Set(pages.keys());
     yield* Effect.forEach(
       yield* knownPages(),
       (page) =>
@@ -285,17 +299,50 @@ export const makeFinder = Effect.fn("find.makeFinder")(function* (
           const stamp = `${mtime._tag === "Some" ? mtime.value.getTime() : ""}:${size}`;
           const key = pageKeyOfCanonical(page);
           gone.delete(key);
-          if (byKey.get(key)?.stamp === stamp) return;
+          if (pages.get(key)?.stamp === stamp) return;
           const { events } = yield* readTail(log, initialTailState());
           const text = yield* written(page, events);
           const title = text.find(({ voice }) => voice === "title")?.text ?? "";
           const ts = events.findLast(({ author }) => author !== "page")?.ts ?? "";
-          put({ key, page, title, ts, stamp, passages: [...text, ...spoken(events)] });
+          const session = events.findLast((event) => event.session)?.session ?? null;
+          const passages = [...text, ...spoken(events)];
+          pages.set(key, { key, page, title, ts, stamp, passages, session });
           // A page that can't be read, such as one being deleted, is found by no words.
         }).pipe(Effect.ignore),
       { concurrency: 8 },
     );
-    for (const key of gone) drop(key);
+    for (const key of gone) pages.delete(key);
+
+    // What was said in a session's window is found at the page it last worked on, or as
+    // the session itself where it has none.
+    const latest = new Map<string, PageReading>();
+    for (const page of pages.values())
+      if (page.session && (latest.get(page.session)?.ts ?? "") <= page.ts)
+        latest.set(page.session, page);
+    const wanted = new Map<string, Omit<Indexed, "row">>();
+    for (const page of pages.values()) wanted.set(page.key, { ...page, resume: null });
+    for (const [session, { stamp, cwd, said }] of yield* transcripts.read) {
+      if (said.length === 0) continue;
+      const passages = said.map((one) => ({ ...one, target: null, thread: null }));
+      const page = latest.get(session);
+      if (page) {
+        wanted.set(page.key, {
+          ...page,
+          ...{ stamp: `${page.stamp}:${stamp}`, resume: null },
+          passages: [...page.passages, ...passages],
+        });
+      } else {
+        const asked = said.find(({ voice }) => voice === "user")?.text ?? "";
+        wanted.set(session, {
+          ...{ key: session, page: null, stamp, passages, ts: said.at(-1)!.ts },
+          title: asked.split("\n")[0]!.slice(0, 120),
+          resume: `cd ${shellQuote(cwd)} && claude --resume ${session}`,
+        });
+      }
+    }
+    for (const key of byKey.keys()) if (!wanted.has(key)) drop(key);
+    for (const read of wanted.values())
+      if (byKey.get(read.key)?.stamp !== read.stamp) put(read);
     return index;
   }).pipe(Effect.cachedWithTTL(FRESH_FOR));
 
@@ -310,8 +357,7 @@ export const makeFinder = Effect.fn("find.makeFinder")(function* (
       Effect.gen(function* () {
         if (opened?.key === key) return opened.handle.url;
         const page = (yield* refresh).byKey.get(key)?.page;
-        if (page === undefined)
-          return yield* new RefusedError({ reason: "That page is gone" });
+        if (!page) return yield* new RefusedError({ reason: "That page is gone" });
         if (opened) yield* Scope.close(opened.scope, Exit.void);
         opened = undefined;
         const child = yield* Scope.fork(scope);

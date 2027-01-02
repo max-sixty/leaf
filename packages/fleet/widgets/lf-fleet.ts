@@ -139,6 +139,7 @@ import {
   withKeys,
   FindPages,
   type FoundPage,
+  PresentCopy,
   OpenFoundPage,
   OpenThread,
   readThreads,
@@ -1578,42 +1579,46 @@ const renderResult = (
   { readonly, selectedKey, focusSurface }: RowOptions,
 ) => {
   const { page, entry } = result;
-  const { page_key: key, title, ts } = page;
+  const { page_key: key, title, ts, resume } = page;
   const { text, voice } = foundLine(page);
   const active = selectedKey === key;
+  const press = rowPress(
+    h,
+    key,
+    false,
+    entry
+      ? FleetMessage.SelectPage(foundAt(page))
+      : FleetMessage.OpenEnded(foundAt(page)),
+    [
+      h.div
+        .class("lf-fleet-row-main")
+        .attr("data-lf-unmarked", entry ? undefined : "")
+        .children(
+          entry ? statusMark(h, entry.standing.mark) : null,
+          h.span.class("lf-fleet-row-title").children(title),
+          h.span
+            .class("lf-fleet-sub-end")
+            .children(entry ? null : resume ? "No page " : "Ended ", liveAge(h, ts)),
+        ),
+      h.div.class("lf-fleet-row-sub lf-fleet-passage").children(
+        h.span
+          .class("lf-fleet-sub-text")
+          .attr("data-lf-voice", voice === "agent" ? voice : undefined)
+          .children(markedWords(h, text)),
+      ),
+    ],
+    readonly,
+  );
   return h.div
     .key(key)
     .class("lf-fleet-row-shell")
     .attr("data-lf-glide", key)
     .children(
-      rowPress(
-        h,
-        key,
-        false,
-        entry
-          ? FleetMessage.SelectPage(foundAt(page))
-          : FleetMessage.OpenEnded(foundAt(page)),
-        [
-          h.div
-            .class("lf-fleet-row-main")
-            .attr("data-lf-unmarked", entry ? undefined : "")
-            .children(
-              entry ? statusMark(h, entry.standing.mark) : null,
-              h.span.class("lf-fleet-row-title").children(title),
-              h.span
-                .class("lf-fleet-sub-end")
-                .children(entry ? null : "Ended ", liveAge(h, ts)),
-            ),
-          h.div.class("lf-fleet-row-sub lf-fleet-passage").children(
-            h.span
-              .class("lf-fleet-sub-text")
-              .attr("data-lf-voice", voice === "agent" ? voice : undefined)
-              .children(markedWords(h, text)),
-          ),
-        ],
-        readonly,
+      (resume
+        ? press.onMount(PresentCopy({ value: resume, noun: "Command to resume" }))
+        : press
       )
-        .attr("title", title)
+        .attr("title", resume ? `Copy the command that resumes “${title}”` : title)
         .attr("aria-current", active ? "page" : undefined)
         .attr("data-lf-pill", pillFill(active, focusSurface)),
     );
@@ -2086,6 +2091,8 @@ export const Fleet = Html.component({
       const [result] = sections[0]!.results;
       if (result) {
         const { pageKey, ...at } = foundAt(result.page);
+        if (result.page.resume)
+          return $.run(HtmlCommand.focus(RowRef.at(pageKey), noop));
         return result.entry
           ? $.evolve(showing($.model, pageKey, { ...at, focus: true }))
           : $.run(reopen({ pageKey, ...at }));
@@ -2116,7 +2123,11 @@ export const Fleet = Html.component({
         ...(finding ? [find(wanted)] : []),
       );
     },
-    OpenEnded: ($, page) => $.run(reopen(page)),
+    // A session with no page copies the command that resumes it instead.
+    OpenEnded: ($, page) =>
+      $.model.found.some((one) => one.page_key === page.pageKey && one.resume)
+        ? $.model
+        : $.run(reopen(page)),
     Reopened: ($, { pageKey, title, url, target, thread }) =>
       $.evolve({
         ...showing($.model, pageKey, { target, thread, focus: true }),

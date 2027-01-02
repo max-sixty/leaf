@@ -857,6 +857,7 @@ const ServedFoundPage = named(
     page_key: Schema.String,
     title: Schema.String,
     ts: Schema.String,
+    resume: Schema.NullOr(Schema.String),
     missing: NonNegativeInt,
     passage: Schema.Struct({
       voice: Schema.Literals(["title", "user", "agent", "heading", "page"]),
@@ -866,7 +867,7 @@ const ServedFoundPage = named(
       thread: Schema.NullOr(Schema.String),
     }),
   }),
-  "A page of this machine, live or ended, that a search found (`pages/find.ts`): its key as a live page's listing gives it, its title, when the user or the agent last did something there, how many of the search's words it holds nowhere, and the passage that matches best. The passage says whose words it is, its text with U+0001 before and U+0002 after each matching word, when it was said, and the element or the thread to go to for it.",
+  "A page of this machine, live or ended, or a session that never had one, that a search found (`pages/find.ts`): its key as a live page's listing gives it, its title, when the user or the agent last did something there, the command that goes back to a session with no page (null for a page), how many of the search's words it holds nowhere, and the passage that matches best. The passage says whose words it is, its text with U+0001 before and U+0002 after each matching word, when it was said, and the element or the thread to go to for it.",
 );
 export type ServedFoundPage = typeof ServedFoundPage.Type;
 

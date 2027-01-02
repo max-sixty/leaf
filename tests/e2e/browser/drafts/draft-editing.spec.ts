@@ -71,6 +71,7 @@ import {
   expectErrorWaitsInMenu,
   fieldPress,
   heardDraft,
+  heardDraftSettled,
   postDraftEdit,
   readCaret,
   setCaret,
@@ -2677,6 +2678,7 @@ for (const [label, typed] of [
     // Until the other device hears this save, its letter holds the unsent edit, which
     // Resume writing opens in place of the undone words.
     await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
+    await heardDraftSettled(other, "widget:edit:email");
     await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), "One. Two. Three.");
   });
@@ -2736,6 +2738,7 @@ for (const [label, first, typed] of [
     // Until the other device hears this save, the letter there holds an unsent edit,
     // which Resume writing opens in place of the undone words.
     await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
+    await heardDraftSettled(other, "widget:edit:email");
     await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), first);
   });

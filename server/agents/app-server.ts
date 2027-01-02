@@ -1,9 +1,10 @@
 /**
  * Effect-scoped Codex App Server JSON-RPC client using `Scope` resource
- * management over `server/platform/websocket.ts` (`unix://` and `ws://`) and
+ * management over Effect's `Socket` (`unix://` and `ws://`) and
  * `ChildProcessSpawner`.
  */
 import {
+  type Cause,
   Clock,
   Duration,
   Effect,
@@ -17,14 +18,9 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Socket } from "effect/socket";
 import { RefusedError } from "../platform/refusals";
 import { parseJsonObject } from "../platform/util";
-import {
-  connectWebSocket,
-  type WebSocketConnection,
-  type WebSocketError,
-  type WebSocketTimeoutError,
-} from "../platform/websocket";
 import { jsonValue } from "./delivery";
 
 const APP_SERVER_START_TIMEOUT: Duration.Duration = Duration.seconds(20);
@@ -194,21 +190,42 @@ export const decodeAppServerNotification = Schema.decodeUnknownOption(
   AppServerNotificationSchema,
 );
 
+export interface AppServerConnection {
+  readonly send: (text: string) => Effect.Effect<void, Socket.SocketError>;
+  /** The next message, waited for without end unless `timeout` says how long. */
+  readonly receive: (
+    timeout?: Duration.Input,
+  ) => Effect.Effect<string, Socket.SocketError | Cause.TimeoutError>;
+}
+
 /** Open a `Scope`-managed connection to a local Codex App Server (`unix://` or `ws://`). */
-export const connectAppServer = (
+export const connectAppServer = Effect.fn("appServer.connect")(function* (
   endpoint: string,
   options?: { readonly openTimeout?: Duration.Input | undefined },
-): Effect.Effect<WebSocketConnection, WebSocketError, Scope.Scope> =>
-  connectWebSocket(endpoint, {
+): Effect.fn.Return<AppServerConnection, Socket.SocketError, Scope.Scope> {
+  const socket = yield* Socket.makeWebSocket(endpoint.replace(/^unix:/, "ws+unix:"), {
     openTimeout: options?.openTimeout ?? APP_SERVER_START_TIMEOUT,
+  }).pipe(Effect.provide(Socket.layerWebSocketConstructorGlobal));
+  const writer = yield* socket.writer;
+  const pull = yield* Socket.readerString(socket);
+  const buffered: Array<string> = [];
+  const next = Effect.gen(function* () {
+    if (buffered.length === 0) buffered.push(...(yield* pull));
+    return buffered.shift()!;
   });
+  return {
+    send: writer.write,
+    receive: (timeout) =>
+      timeout === undefined ? next : next.pipe(Effect.timeout(timeout)),
+  };
+});
 
 /**
  * Make one JSON-RPC request on an App Server connection and return its `result`
  * object, forwarding interleaved notifications in arrival order.
  */
 export const appServerRequest = Effect.fn("appServer.request")(function* (
-  connection: WebSocketConnection,
+  connection: AppServerConnection,
   method: string,
   requestId: number,
   params: Readonly<Record<string, unknown>>,
@@ -218,7 +235,7 @@ export const appServerRequest = Effect.fn("appServer.request")(function* (
   },
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
-  AppServerRequestRejectedError | WebSocketError | WebSocketTimeoutError
+  AppServerRequestRejectedError | Socket.SocketError | Cause.TimeoutError
 > {
   yield* connection.send(JSON.stringify({ method, id: requestId, params }));
   while (true) {
@@ -246,7 +263,7 @@ export const appServerRequest = Effect.fn("appServer.request")(function* (
 
 /** Complete the standard `initialize` + `initialized` App Server handshake. */
 export const appServerHandshake = Effect.fn("appServer.handshake")(function* (
-  connection: WebSocketConnection,
+  connection: AppServerConnection,
   requestId: number,
   name: string,
   title: string,
@@ -256,7 +273,7 @@ export const appServerHandshake = Effect.fn("appServer.handshake")(function* (
   },
 ): Effect.fn.Return<
   void,
-  AppServerRequestRejectedError | WebSocketError | WebSocketTimeoutError
+  AppServerRequestRejectedError | Socket.SocketError | Cause.TimeoutError
 > {
   yield* appServerRequest(
     connection,
@@ -276,7 +293,7 @@ export const appServerHandshake = Effect.fn("appServer.handshake")(function* (
  * returning its `turn` object.
  */
 export const followTurn = Effect.fn("appServer.followTurn")(function* (
-  connection: WebSocketConnection,
+  connection: AppServerConnection,
   threadId: string,
   options?: {
     readonly turnId?: string | undefined;
@@ -289,7 +306,7 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
   },
 ): Effect.fn.Return<
   AppServerTurn,
-  AppServerTimeoutError | WebSocketError | WebSocketTimeoutError
+  AppServerTimeoutError | Socket.SocketError | Cause.TimeoutError
 > {
   const pending: Array<JsonRpcMessage> = [...(options?.buffered ?? [])];
   const silenceMs =

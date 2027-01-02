@@ -6,6 +6,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  Cause,
   ConfigProvider,
   Deferred,
   Duration,
@@ -21,9 +22,9 @@ import { TestClock } from "effect/testing";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
-import { type WebSocketConnection, WebSocketTimeoutError } from "../platform/websocket";
 import { StateHome } from "../storage/state-home";
 import {
+  type AppServerConnection,
   appServerHandshake,
   appServerRequest,
   connectAppServer,
@@ -49,14 +50,14 @@ describe("agents/codex-dialog & agents/app-server", () => {
     () =>
       Effect.gen(function* () {
         const sent: Array<string> = [];
-        const slow: WebSocketConnection = {
+        const slow: AppServerConnection = {
           send: (text) =>
             Effect.sync(() => {
               sent.push(text);
             }),
           receive: (timeout) =>
             timeout !== undefined
-              ? Effect.fail(new WebSocketTimeoutError({ reason: "unexpected bound" }))
+              ? Effect.fail(new Cause.TimeoutError("unexpected bound"))
               : Effect.succeed(
                   JSON.stringify({
                     id: 1,

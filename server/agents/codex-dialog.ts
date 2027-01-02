@@ -3,8 +3,8 @@
  * is waiting on user approval or input in the terminal.
  */
 import { Duration, Effect, Exit, FileSystem, Option, Path, Scope } from "effect";
-import type { WebSocketConnection } from "../platform/websocket";
 import {
+  type AppServerConnection,
   appServerHandshake,
   appServerRequest,
   connectAppServer,
@@ -41,7 +41,7 @@ export const makeCodexDialog = Effect.fn("codexDialog.make")(function* (
   const outerScope = yield* Scope.Scope;
 
   let connScope: Scope.Closeable | undefined;
-  let connection: WebSocketConnection | undefined;
+  let connection: AppServerConnection | undefined;
   let nextId = 0;
 
   const close: Effect.Effect<void> = Effect.suspend(() => {

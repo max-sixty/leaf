@@ -2774,6 +2774,36 @@ test("a click away saves words kept from an earlier visit", async ({ page, serve
   expect(await actionValues(served)).toEqual(["With good wishes"]);
 });
 
+test("Escape saves words kept from an earlier visit", async ({ page, serve }) => {
+  const { served, editor } = await returnToKeptWords(page, serve);
+  await sending(page, "the save", () => page.keyboard.press("Escape"));
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
+  expect(await actionValues(served)).toEqual(["With good wishes"]);
+});
+
+test("Escape keeps an earlier visit's words for Edit where the agent rewrote the draft", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.baseUrl);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday, and");
+  await roundTrip(page);
+  await served.publish(2, emailPage("Open Monday at nine."), "Nine");
+  await page.reload();
+  await waitUntilReady(page);
+  await expectVal(editor, "Open Tuesday, and");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#email .lf-draft-body")).toHaveText(
+    "Open Monday at nine.",
+  );
+  await roundTrip(page);
+  expect(await actionValues(served)).toEqual([]);
+  await expectVal(await openEdit(page, "email"), "Open Tuesday, and");
+});
+
 for (const [label, hide] of [
   ["scrolled out of the window", () => scrollTo(0, 1500)],
   [

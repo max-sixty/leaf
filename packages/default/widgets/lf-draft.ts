@@ -19,10 +19,10 @@
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
  * an iPhone's keyboard is a press away too. Both save words the user typed on this visit
- * (`wrote`). A press away also saves words kept from an earlier one while the open editor
- * is in the window and the agent hasn't changed the draft since they were typed. Otherwise
- * they stay in the open editor, for Save to send, as the words of a refused save do, so
- * that a press on the refusal doesn't send them again. Words an undo took back wait for
+ * (`wrote`), and words kept from an earlier one where the agent hasn't changed the draft
+ * since they were typed and, for a press away, the open editor is in the window. Otherwise
+ * a press away leaves the editor open and Escape closes it, keeping the words for Edit, as
+ * after a refused save, so that neither sends them again. Words an undo took back wait for
  * Resume writing, and Edit opens on what the draft shows. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
@@ -229,8 +229,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   PressedFrame: {},
   // The draft's saved words are others than it drew.
   ChangedWords: {},
-  // Leaving the draft while it edits: a press away from it, or Escape where the user
-  // typed nothing.
+  // Leaving the draft while it edits: a press away from it, or Escape where it
+  // doesn't save.
   PressedAway: {},
   PressedEscape: {},
   // The words the save sends and the generation of the draft they come from
@@ -908,9 +908,8 @@ const draftKeys = (
     editing: boolean;
     submitted: string | null;
     failed: boolean;
-    text: string | null;
-    wrote: string | null;
   },
+  escapeSaves: boolean,
   available: boolean,
   writes: boolean,
 ): RenderedKeys<DraftMsg> => ({
@@ -930,12 +929,12 @@ const draftKeys = (
       : []),
     {
       id: "draft.save",
-      keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
+      keys: ["Mod+s", "Mod+Enter", ...(escapeSaves ? ["Escape"] : [])],
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
     },
-    ...(model.text === model.wrote
+    ...(escapeSaves
       ? []
       : [
           {
@@ -1224,7 +1223,9 @@ export const Draft = Html.component({
     const asked = h.props.attrs.placeholder;
     const placeholder = asked ?? PROMPT;
     const voice = asked === undefined ? "leaf" : undefined;
-    return withKeys(h, draftKeys(model, available, writes), (keys) =>
+    const escapeSaves =
+      !model.failed && (model.text === model.wrote || model.began.over === saved);
+    return withKeys(h, draftKeys(model, escapeSaves, available, writes), (keys) =>
       withKeys(h, copyKeys(!editing && !writes), (copying) =>
         renderHost(h, (root) =>
           // A save in flight is the draft's own business, which it says on its element

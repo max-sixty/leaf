@@ -8,7 +8,7 @@ const setup = Effect.gen(function* () {
   const story = yield* Story.make(Chart, { value: "" });
   story.send({
     _tag: "Drawn",
-    info: { axis: "x", lengths: [4, 2] },
+    info: { name: "Hours", axis: "x", series: 2 },
     said: null,
   });
   return story;

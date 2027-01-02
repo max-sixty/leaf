@@ -7,12 +7,14 @@
  * serving, preview serving, and offline/static export (`server/pages/exporting.ts`).
  */
 import { Predicate, Result } from "effect";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { documentEntries, FIRST_PAINT } from "../platform/document-entries";
 import { extractCssUrlSpans } from "../source/css";
 import {
+  OPENS,
   attributeReferenceSpans,
   dataBodyText,
   elementAttrs,
@@ -32,6 +34,7 @@ import {
   elementDeclaration,
   upgraded,
 } from "../source/registry";
+import { LATEST_DIR } from "../source/page-paths";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -101,7 +104,7 @@ const pagePath = (
   if (
     resolved.startsWith("//") ||
     !resolved.startsWith("/") ||
-    !PAGE_PATH_RE.test(resolved)
+    !(PAGE_PATH_RE.test(resolved) || BOUND_FILE_RE.test(resolved))
   ) {
     return null;
   }
@@ -179,7 +182,8 @@ export const deliveryAddress = (
     const rawPath = queryAt >= 0 ? withoutHash.slice(0, queryAt) : withoutHash;
     const rawQuery = queryAt >= 0 ? withoutHash.slice(queryAt + 1) : "";
 
-    const root = rawPath.startsWith(`/${MEDIA_DIR}/`) ? cleanPageRoot : cleanAssetRoot;
+    const ofPage = rawPath.startsWith(`/${MEDIA_DIR}/`) || BOUND_FILE_RE.test(rawPath);
+    const root = ofPage ? cleanPageRoot : cleanAssetRoot;
     const decodedFile = safeUnquote(rawPath);
     const mark = marks[decodedFile];
     const queryParts = [rawQuery, mark].filter(
@@ -365,7 +369,12 @@ const rewriteAttributeReferences = (
   rebase: (ref: string) => string | undefined,
 ): string | undefined => {
   const spans = attributeReferenceSpans(tag, name, value);
-  if (spans.length === 0) return value;
+  // A link to a bound file (`/files/ID`) names nothing that a revision captures, so the
+  // references a capture follows leave it out.
+  if (spans.length === 0)
+    return OPENS.has(`${tag}:${name}`) && BOUND_FILE_RE.test(value)
+      ? rebase(value)
+      : value;
   const edits: Array<TextEdit> = [];
   for (const [start, end] of spans) {
     const original = value.slice(start, end);
@@ -388,9 +397,15 @@ interface DocumentScan {
   readonly hasViewportMeta: boolean;
 }
 
+// A link leaves for a tab of its own, which the user may reload, bookmark or come back to
+// after the page's next revision. What the page itself loads has to match the revision
+// that names it.
+const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
+
 const scanDocument = (
   doc: SourceDocument,
   address: Address,
+  linkAddress: Address,
   registry: RegistryObject | undefined,
   inlineStylesheet?: ((path: string) => string | undefined) | undefined,
   hasRuntime = true,
@@ -411,6 +426,8 @@ const scanDocument = (
 
   const rebase = (reference: string): string | undefined =>
     rebaseReference(reference, "/index.html", address);
+  const rebaseLink = (reference: string): string | undefined =>
+    rebaseReference(reference, "/index.html", linkAddress);
 
   const walk = (
     nodes: ReadonlyArray<HtmlNode>,
@@ -541,7 +558,8 @@ const scanDocument = (
             const lower = value.toLowerCase();
             delivered = lower === "open" || lower === "closed" ? "open" : value;
           } else {
-            delivered = rewriteAttributeReferences(tag, name, value, rebase);
+            const target = LINKS.has(tag) ? rebaseLink : rebase;
+            delivered = rewriteAttributeReferences(tag, name, value, target);
           }
           if (delivered !== value) {
             const attrSpan = attrLocs[name.toLowerCase()] ?? attrLocs[name];
@@ -740,6 +758,8 @@ const deliveryModulePreloads = (
 
 export interface Delivery {
   readonly address: Address;
+  /** What a link to one of the page's files names, where that isn't `address`. */
+  readonly linkAddress?: Address | undefined;
   readonly importMap?:
     | { readonly imports: Readonly<Record<string, string>> }
     | undefined;
@@ -801,6 +821,15 @@ export const pageDelivery = (
   });
   return {
     address,
+    // A link names the file as the page's latest revision has it (`LATEST_DIR`), but on a
+    // release, whose files are published only under their revision.
+    linkAddress:
+      options.releaseId === undefined
+        ? deliveryAddress(
+            options.pageRoot,
+            `${options.pageRoot.replace(/\/+$/, "")}/${LATEST_DIR}`,
+          )
+        : undefined,
     importMap: layerImportMap(options.assetRoot),
     runtime,
     pageRoot: options.pageRoot,
@@ -835,6 +864,7 @@ export const composeDocument = (options: {
   const scan = scanDocument(
     doc,
     delivery.address,
+    delivery.linkAddress ?? delivery.address,
     registry,
     delivery.inlineStylesheet,
     hasRuntime,

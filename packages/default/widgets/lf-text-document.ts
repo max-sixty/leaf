@@ -49,37 +49,11 @@
  * marks name the value's origin with its text, before awaiting the frame's
  * presentation.
  *
- * How it is drawn. An Effect UI component (`/runtime/leaf.js`) draws the frame in
- * `WidgetHost`'s box, before the `<pre>` the page wrote, which the view stops
- * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
- * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
- * nodes (`renderSource`), an HTML preview's frame and the text it loads, and the press
- * under the readings with its count, from the Model. The Model holds the input's
- * reading the readings last drew (`drawn`), its value and where the value came from,
- * the listing of its rows (`listing`), the Markdown preview's Source nodes
- * (`previewNodes`), the HTML frame's last loaded text (`loadedFrame`), what the reader
- * did and what the page measured of what they see: whether they asked for the whole
- * document (`all`), whether the reading shown runs past its bound (`overflows`), the
- * height the Source tab keeps (`previewBlock`), and how long a line of the listing is
- * (`lineLength`). Leaf requires
- * the words a widget shows and the marks naming their value to change together
- * (records/projection/data.js), and a new value's rows are ready only once its grammar
- * has loaded (`Grammar`). So the caption, the count, the marks and the origin they name,
- * the rows, the Markdown preview and the frame's text are the drawn reading's: once its
- * grammar is ready, `Revised` lists its rows against the rows drawn (`relist`) and
- * builds its Markdown preview (`previewMarkdown`), and the view draws them in the draw
- * that names it, before the browser paints. Three Mounts do what the renderer can't draw:
- *
- * - On the host (`Readings`), off-screen draw deferral (`drawLater`) and box
- *   measurements (`holdSource`, `measureMore`).
- * - On the Markdown preview when `for` names an editor (`PreviewEditMount`), double-click
- *   to jump to a source line.
- * - On the listing's `code` (`ListingDrawing`), the browser's work on the rows the
- *   view draws: the runs it draws, their color, the drawn heights a new size leaves
- *   out of date, and the line length it measures for `update`.
- *
- * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
- * stands.
+ * Leaf requires the words a widget shows and the marks naming their value to change
+ * together (records/projection/data.js), and a new value's rows are ready only once its
+ * grammar has loaded (`Grammar`). So everything drawn of a value, its caption, count,
+ * marks, rows, Markdown preview and HTML frame, is the last ready reading's, which the
+ * Model holds (`drawn`), and `Revised` moves them all to the next in one draw.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Dropping the JS `pre-wrap` height simulator (`lineColumns`, `rowLines`, `forget()`,
@@ -141,9 +115,10 @@ import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/dom-diff.js";
 import {
   ensureSyntaxLanguage,
+  paintTokens,
   sourceCodeLanguage,
   syntax,
-  tokenHighlight,
+  tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
@@ -625,7 +600,7 @@ const RunView = (
 };
 
 // Syntax color for the runs the browser draws and their neighbors (`follow`), painted
-// over their rows' text as highlights (`tokenHighlight` in lib/syntax-tokens.js, painted
+// over their rows' text as highlights (`paintTokens` in lib/syntax-tokens.js, painted
 // by text-document.css) rather than spans, so the rows
 // stay one text each and color costs nothing where the reader isn't looking. A run is
 // tokenized from the grammar state the run before it ended in (`syntax`), so a run
@@ -637,7 +612,7 @@ const RunView = (
 // the run's first line, such as a docstring, reads wrong. A new listing keeps the
 // states and the paint of the runs before the first run it changed.
 type SyntaxState = Awaited<ReturnType<typeof syntax>>["state"];
-type Paint = { exact: boolean; ranges: [Highlight, StaticRange][] };
+type Paint = { exact: boolean; ranges: ReturnType<typeof paintTokens> };
 class RunColors {
   /** The state each run starts in, as far down as it is known. */
   states: (SyntaxState | undefined)[] = [undefined];
@@ -711,7 +686,6 @@ class RunColors {
     const at = [...code.children].indexOf(run);
     if (at < 0) return;
     const exact = at < this.states.length;
-    const lengths = (this.listing.runs[at]?.rows ?? []).map((row) => row.text.length);
     const { tokens, state } = await syntax(
       this.lines(at),
       this.lang,
@@ -719,44 +693,10 @@ class RunColors {
     );
     if (!current() || this.painted.get(run)?.exact) return;
     if (exact && this.states.length === at + 1) this.states.push(state);
-    const ranges: [Highlight, StaticRange][] = [];
-    const rows = [...run.children];
-    // Where each row's text starts in the run's, a newline between rows. An offset at
-    // a line's end, its newline's place, stays on its line.
-    let row = 0;
-    let start = 0;
-    const place = (offset: number) => {
-      while (row < rows.length - 1 && offset > start + (lengths[row] ?? 0)) {
-        start += (lengths[row] ?? 0) + 1;
-        row++;
-      }
-      const node = rows[row]?.firstChild;
-      return (
-        node && {
-          node,
-          offset: Math.min(offset - start, node.textContent?.length ?? 0),
-        }
-      );
-    };
-    let offset = 0;
-    for (const { text, style } of tokens) {
-      const highlight = tokenHighlight(style);
-      if (highlight) {
-        const from = place(offset);
-        const to = place(offset + text.length);
-        if (from && to) {
-          const range = new StaticRange({
-            startContainer: from.node,
-            startOffset: from.offset,
-            endContainer: to.node,
-            endOffset: to.offset,
-          });
-          highlight.add(range);
-          ranges.push([highlight, range]);
-        }
-      }
-      offset += text.length;
-    }
+    const lines = tokenLines(tokens);
+    const ranges = [...run.children].flatMap((row, line) =>
+      paintTokens(row, lines[line] ?? [], "lf-token-"),
+    );
     this.unpaint([run]);
     this.painted.set(run, { exact, ranges });
   }

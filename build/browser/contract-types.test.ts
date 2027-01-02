@@ -36,7 +36,7 @@ test("widgetVerbEntries handles scalar shorthands and cleared questions", () => 
   assert.deepEqual(entries, [
     [
       "lf-select",
-      '{ "pick": { kind: "widget"; detail: { "value": string; } | { "value": null; }; action: { "value": string; }; }; }',
+      '{ "pick": { kind: "widget"; detail: { "value": string; } | { "value": null; }; action: { "value": string; } | { "value": null; }; }; }',
     ],
     [
       "lf-verdict",

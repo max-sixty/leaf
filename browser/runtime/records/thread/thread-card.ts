@@ -80,7 +80,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { waitsOnStep } from "../../shared/work-status.js";
+import { answeredInWords, waitsOnStep } from "../../shared/work-status.js";
 import { turns } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -95,14 +95,7 @@ import {
 } from "./messages.js";
 import { drawingLink } from "./message-links.js";
 import { changeResolution } from "./folding.js";
-import { answeredInWords } from "../questions/model.js";
-import {
-  threadLeading,
-  inHand,
-  ownTaskWord,
-  workflowWord,
-  hasWorkflowLine,
-} from "./workflow.js";
+import { threadLeading, inHand, ownTaskWord, workflowWord } from "./workflow.js";
 import { leafText } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import type { ResolutionProps } from "./thread-head.js";
@@ -121,8 +114,7 @@ import type { ThreadActs } from "./actions.js";
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
 type MessageReading = ReturnType<typeof messageReading>;
 export type WorkingMessage = {
-  who: string;
-  position: number;
+  who: string | null | undefined;
   timestamp: string | null;
   words: string;
   feedback: {
@@ -198,7 +190,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
         ? leafText("Changed")
         : null;
   const quoteInline =
-    !moved && words && placement?.kind === "passage"
+    !moved && words && !quoted?.shown?.excerpt && placement?.kind === "passage"
       ? inlineOfSegments(placement.segments, placement.place) || words
       : quotedWords(quoted);
   return Object.freeze({
@@ -241,23 +233,19 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 // waits on the user. A message's work speaks before an own task's, and a proactive
 // progress message, which takes no request in hand, gives its own words.
 // `live` while the work runs, and not while it waits on a dialog in the agent's window.
-// Work whose turn ended or went stale without an answer says so beside its last line. It
-// stands where those words were said, at `position`, the original log position
-// (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
+// Work whose turn ended or went stale without an answer says so beside its last line. A
+// resolved thread has no work in hand, and keeps a step nothing has ended.
 const STOPPED = new Set(["stopped", "quiet"]);
 function workingMessage(
   thread: ThreadRecord,
   messages: readonly MessageReading[],
   agent: string,
 ): WorkingMessage | null {
-  if (thread.resolved) return null;
-  const pending = messages.filter((message) => message.progress);
-  const lastProgress = pending.at(-1);
-  const workflows = thread.workflows;
+  const lastProgress = messages.findLast((message) => message.progress);
+  const workflows = thread.resolved ? [] : thread.workflows;
   const running = workflows.find(inHand);
-  const runningLine = running && hasWorkflowLine(running) ? running : null;
   const stopped = workflows.find(
-    (workflow): workflow is Extract<Workflow, { detail: string }> =>
+    (workflow): workflow is Workflow & { detail: string } =>
       workflow.state === "stalled" &&
       workflow.reason !== null &&
       STOPPED.has(workflow.reason) &&
@@ -265,7 +253,9 @@ function workingMessage(
   );
   // The line of the start on a task the agent opened itself on the thread: one running,
   // else one that stopped or went quiet, which keeps the line it last said.
-  const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
+  const ownTasks = thread.resolved
+    ? []
+    : thread.tasks.filter((item) => item.source.kind === "task");
   const ownRunning = ownTasks.find(inHand);
   const ownStart =
     ownRunning?.start && ownRunning.start.text
@@ -279,7 +269,6 @@ function workingMessage(
       : null;
   type Step = {
     words: string;
-    position: number;
     live: boolean;
     condition: Said | null;
     agent: string | null | undefined;
@@ -287,26 +276,23 @@ function workingMessage(
   const progressStep: Step | null = lastProgress
     ? {
         words: lastProgress.body.plainText,
-        position: lastProgress.sequence,
         live: running?.reason === null,
         condition: null,
         agent: running?.agent,
       }
     : null;
-  const step: Step | null = runningLine?.detail
+  const step: Step | null = running?.detail
     ? {
-        words: runningLine.detail,
-        position: runningLine.detail_seq,
-        live: runningLine.reason === null,
+        words: running.detail,
+        live: running.reason === null,
         condition: null,
-        agent: runningLine.agent,
+        agent: running.agent,
       }
     : running
       ? progressStep
       : ownStart
         ? {
             words: ownStart.text,
-            position: ownStart.seq,
             live: ownRunning?.reason === null,
             condition: null,
             agent: null,
@@ -316,7 +302,6 @@ function workingMessage(
           : stopped
             ? {
                 words: stopped.detail,
-                position: stopped.detail_seq,
                 live: false,
                 condition: workflowWord(stopped, agent),
                 agent: stopped.agent,
@@ -324,25 +309,20 @@ function workingMessage(
             : stoppedOwnStart && stoppedOwnTask
               ? {
                   words: stoppedOwnStart.text,
-                  position: stoppedOwnStart.seq,
                   live: false,
                   condition: ownTaskWord(stoppedOwnTask, agent),
                   agent: null,
                 }
               : progressStep;
   if (!step?.words) return null;
-  const { words, position, live, condition, agent: speaker } = step;
+  const { words, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. An own
   // task's line can be user-authored, so it supplies no reply visibility evidence.
-  const work = runningLine?.detail
-    ? runningLine
-    : !running && !ownRunning
-      ? stopped
-      : null;
+  const work = running?.detail ? running : !running && !ownRunning ? stopped : null;
   const progress =
     !work && (running || (!ownStart && !stopped && !stoppedOwnTask))
-      ? pending.at(-1)
+      ? lastProgress
       : null;
   // Date the words being shown, rather than another message or the workflow's
   // liveness condition: the agent's last word on the item, its start's moment where an
@@ -364,7 +344,6 @@ function workingMessage(
       : null;
   return Object.freeze({
     who: work?.agent || progress?.by || speaker || agentMessage?.by || "Agent",
-    position,
     timestamp,
     words: words.trim().replace(/\.$/, ""),
     feedback,

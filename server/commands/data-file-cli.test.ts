@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { leafServerSpawnSpec } from "../platform/detached";
 import { cmdDataClear } from "../records/page-data";
 import { readData, sourceFilePath } from "../source/data";
 import {
@@ -19,7 +20,7 @@ import {
   canonicalPath,
   pluginRoot,
 } from "../storage/files";
-import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import { runMainCli, runMainCliWithStdin, runProcess } from "./cli-test-helpers";
 
 const utf8Encoder = new TextEncoder();
 
@@ -101,7 +102,7 @@ describe("commands/data and commands/file CLI", () => {
   );
 
   it.live(
-    "exercises data set (JSON, --raw, --file, stdin, --contract, rebinding) and data clear end-to-end",
+    "exercises data set (JSON, --raw, stdin, `< PATH`, --contract, rebinding) and data clear end-to-end",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -140,11 +141,15 @@ describe("commands/data and commands/file CLI", () => {
         assert.match(first.run, /^[0-9a-f]{32}$/);
         assert.isFalse("value" in first);
 
-        // 2. Re-writing the exact same value via --file keeps revision and mints a fresh run.
+        // 2. Re-writing the same value from a file keeps revision and mints a fresh run.
         const payloadPath = pathService.join(dir, "payload.json");
         yield* fs.writeFileString(payloadPath, '["api", "worker"]');
-        const rewritten = yield* runMainCli(
-          ["data", "set", pageDir, "deployments", "--file", payloadPath],
+        const leaf = leafServerSpawnSpec(yield* pluginRoot(), pathService, [
+          ...["data", "set", pageDir, "deployments"],
+        ]);
+        const rewritten = yield* runProcess(
+          "sh",
+          ["-c", 'exec "$@" < "$0"', payloadPath, leaf.command, ...leaf.args],
           { env },
         );
         assert.strictEqual(rewritten.exitCode, 0, rewritten.stderr || rewritten.stdout);
@@ -152,10 +157,10 @@ describe("commands/data and commands/file CLI", () => {
         assert.strictEqual(second.revision, first.revision);
         assert.notStrictEqual(second.run, first.run);
 
-        // 3. `--raw` stores text directly (including quotes/backslashes) via --file -.
+        // 3. `--raw` stores text directly (including quotes/backslashes).
         const rawText = '# Plan\n\nKeep "quotes" and \\backslash\n';
         const rawSet = yield* runMainCliWithStdin(
-          ["data", "set", pageDir, "notes", "--raw", "--file", "-"],
+          ["data", "set", pageDir, "notes", "--raw"],
           rawText,
           { env },
         );
@@ -169,21 +174,6 @@ describe("commands/data and commands/file CLI", () => {
         assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
         assert.strictEqual(stored.sources["notes"]?.value, rawText);
 
-        const rawFilePath = pathService.join(dir, "raw-notes.md");
-        const rawFileText = "# From file\n\nPlain UTF-8\n";
-        yield* fs.writeFileString(rawFilePath, rawFileText);
-        const rawFromFile = yield* runMainCli(
-          ["data", "set", pageDir, "notes", "--raw", "--file", rawFilePath],
-          { env },
-        );
-        assert.strictEqual(
-          rawFromFile.exitCode,
-          0,
-          rawFromFile.stderr || rawFromFile.stdout,
-        );
-        const storedFromFile = yield* readData(pageDir, candidate!.registry);
-        assert.strictEqual(storedFromFile.sources["notes"]?.value, rawFileText);
-
         // Dash-prefixed `--text` value (YAML frontmatter) is accepted cleanly.
         const frontmatter = "---\ntitle: x";
         const dashRaw = yield* runMainCli(
@@ -196,26 +186,13 @@ describe("commands/data and commands/file CLI", () => {
 
         // Bytes that aren't UTF-8 are refused, and the last good value stays.
         const notUtf8 = Uint8Array.of(0xff, 0xfe, 0x20, 0x6e, 0x6f, 0x74);
-        const notUtf8Path = pathService.join(dir, "latin.txt");
-        yield* fs.writeFile(notUtf8Path, notUtf8);
-        const rawArgs = ["data", "set", pageDir, "notes", "--raw"];
-        for (const [refused, named] of [
-          [
-            yield* runMainCli([...rawArgs, "--file", notUtf8Path], { env }),
-            notUtf8Path,
-          ],
-          [yield* runMainCliWithStdin(rawArgs, notUtf8, { env }), "stdin"],
-          [
-            yield* runMainCliWithStdin([...rawArgs, "--file", "-"], notUtf8, { env }),
-            "stdin",
-          ],
-        ] as const) {
-          assert.strictEqual(refused.exitCode, 1, refused.stdout);
-          assert.strictEqual(
-            JSON.parse(refused.stdout).error,
-            `${named} must be UTF-8`,
-          );
-        }
+        const refused = yield* runMainCliWithStdin(
+          ["data", "set", pageDir, "notes", "--raw"],
+          notUtf8,
+          { env },
+        );
+        assert.strictEqual(refused.exitCode, 1, refused.stdout);
+        assert.strictEqual(JSON.parse(refused.stdout).error, "stdin must be UTF-8");
         const kept = yield* readData(pageDir, candidate!.registry);
         assert.strictEqual(kept.sources["notes"]?.value, frontmatter);
 
@@ -396,21 +373,11 @@ describe("commands/data and commands/file CLI", () => {
             "no text given",
           ],
           [
-            runMainCli(
-              [
-                "data",
-                "set",
-                pageDir,
-                "deployments",
-                "--text",
-                "[]",
-                "--file",
-                payloadPath,
-              ],
-              { env },
-            ),
+            runMainCli(["data", "set", pageDir, "deployments", "--file", payloadPath], {
+              env,
+            }),
             2,
-            "not both",
+            "give the file on stdin instead, with `< PATH`",
           ],
           [
             runMainCli(["data", "set", pageDir, "mystery", "--text", "[]"], { env }),
@@ -480,12 +447,14 @@ describe("commands/data and commands/file CLI", () => {
           binding: string;
           path: string;
           label: string;
+          link: string;
           bytes: number;
         };
         assert.deepStrictEqual(res1, {
           binding: "values",
           path: valuesFile,
           label: "values.yaml",
+          link: "/files/values",
           bytes: utf8Encoder.encode("# café\r\nreplicas: 3\r\n").byteLength,
         });
 
@@ -539,12 +508,12 @@ describe("commands/data and commands/file CLI", () => {
           const ownRec = yield* FILE_BINDINGS_RECORD.read(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
           );
-          assert.strictEqual(ownRec?.bindings["values"], "notes/plan.md");
+          assert.strictEqual(ownRec?.bindings["values"]?.path, "notes/plan.md");
           const hostRec = yield* FILE_BINDINGS_RECORD.read(
             yield* hostBindingsPath(pageDir),
           );
           assert.isUndefined(hostRec?.bindings["values"]);
-          assert.strictEqual(hostRec?.bindings["runbook"], runbookFile);
+          assert.strictEqual(hostRec?.bindings["runbook"]?.path, runbookFile);
 
           // Read & save work through existing FileBindings service.
           const snap = yield* readFile(pageDir, "values");
@@ -570,7 +539,7 @@ describe("commands/data and commands/file CLI", () => {
           yield* fs.remove(locks);
         }).pipe(Effect.provide(testLayer));
 
-        // Refusal cases: invalid id, missing file, directory, self-grant, binary/UTF-8/mixed/oversize.
+        // Refusal cases: invalid id, missing file, directory, self-grant.
         const badId = yield* runMainCli(
           ["file", "bind", pageDir, "../bad", runbookFile],
           { env },
@@ -602,15 +571,6 @@ describe("commands/data and commands/file CLI", () => {
         );
         assert.strictEqual(selfGrant.exitCode, 1);
         assert.include(JSON.parse(selfGrant.stdout).error, "own file access grants");
-
-        const badContentFile = pathService.join(dir, "bad.txt");
-        yield* fs.writeFile(badContentFile, new Uint8Array([0xff, 0xfe]));
-        const refused = yield* runMainCli(
-          ["file", "bind", pageDir, "bad", badContentFile],
-          { env },
-        );
-        assert.strictEqual(refused.exitCode, 1);
-        assert.include(JSON.parse(refused.stdout).error, "UTF-8");
 
         // Unbind removes the grant and is idempotent while leaving the file on disk.
         for (let i = 0; i < 2; i++) {

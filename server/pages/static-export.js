@@ -239,6 +239,8 @@
     const { clockTime, isCalendarDate } =
       await import("leaf:/runtime/shared/clock-time.js");
     const { shutControls } = await import("leaf:/runtime/shared/copied-controls.js");
+    const { grounds, growing, unmarkedScrollers } =
+      await import("leaf:/runtime/dom/paper-marks.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");
@@ -252,6 +254,17 @@
       `.lf-chrome, body [data-lf-runtime], ${IDLE}`,
     ))
       node.remove();
+    const scrollers = unmarkedScrollers();
+    for (const box of growing(scrollers))
+      box.setAttribute("data-lf-grows-on-paper", "");
+    for (const box of scrollers) box.setAttribute("data-lf-opens-on-paper", "");
+    for (const [el, ink] of grounds()) el.setAttribute("data-lf-ground-on-paper", ink);
+    // The grounds were read in the light scheme, which a page that asks for its reader's
+    // preference leaves for a dark one.
+    const saving = document.createElement("style");
+    saving.textContent =
+      "@media print and (prefers-color-scheme: dark) { body { print-color-adjust: economy } }";
+    document.body.append(saving);
     markHighlights();
     const shown = trees().filter(
       (tree) => !(tree instanceof ShadowRoot && tree.host.localName === "lf-age"),
@@ -386,7 +399,17 @@
       );
       return text.replace(EMBEDDED_URL, (url) => written.get(url) ?? url);
     };
-    return inline(serialize());
+    const written = await inline(serialize());
+    // A bundle of Leaf's travels with its licenses, such as the maths font's.
+    const table = new Map(files);
+    const notices = await Promise.all(
+      files
+        .filter(([path, url]) => path.startsWith("/vendor/") && dataUrls.has(url))
+        .map(([path]) => table.get(path.replace(/\.\w+$/, ".LICENSES.txt")))
+        .filter((url) => url !== undefined)
+        .map(async (url) => `<!--\n${await (await body(url)).text()}-->`),
+    );
+    return written + notices.join("");
   }
   Object.defineProperty(globalThis, "__leafStaticExport", {
     value: { unfold, refold, document: staticDocument },

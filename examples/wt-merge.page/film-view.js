@@ -2,11 +2,11 @@
 // the simulation's stable IDs, so a new frame keeps a part's node or a focused line.
 import { Html } from "/vendor/effect-ui.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { GRAPH_X } from "./film.js";
+import { FEAT_Y, GRAPH_X } from "./film.js";
 
 const W = 1280;
 const H = 720;
-const TERM = { x: 790, y: 96, w: 450, h: 470, line: 21, rows: 19 };
+const TERM = { x: 760, y: 96, w: 480, h: 470, line: 21, rows: 19, cols: 54, inset: 12 };
 const BOX = { x: 36, y: 98, w: 1214, h: 502 };
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 const SANS = "system-ui, -apple-system, 'Segoe UI', sans-serif";
@@ -127,7 +127,7 @@ function lineage(world, id) {
   return seen;
 }
 
-const fit = (text, cols = 48) =>
+const fit = (text, cols = TERM.cols) =>
   text.length > cols ? `${text.slice(0, cols - 1)}…` : text;
 
 const refBox = (ref) => {
@@ -135,10 +135,12 @@ const refBox = (ref) => {
   const y = ref.side < 0 ? ref.y - 58 : ref.y + 50 + (ref.side - 1) * 34;
   return { x: ref.x - w / 2, y, w, h: 24 };
 };
+const chipWords = ({ state, label }) =>
+  `${state === "run" ? "◎ " : state === "bg" ? "◌ " : ""}${label}`;
 const chipBox = (chip) => ({
   x: chip.x,
   y: chip.y,
-  w: Math.max(250, chip.label.length * 8.6 + 32),
+  w: Math.max(250, chipWords(chip).length * 8.6 + 32),
   h: 40,
 });
 const treeBox = (tree) => ({
@@ -148,51 +150,73 @@ const treeBox = (tree) => ({
   h: 64,
 });
 
-// Callouts use the same boxes as the marks they point at.
+// Callouts use the same boxes as the marks they point at. `up` is how far the mark
+// reaches above its anchor.
 function anchor(world, at) {
-  if (typeof at === "object") return { ...at, r: 13 };
   const [kind, id] = at.split(":");
-  if (!id) return world.nodes[at];
+  if (!id) return { ...world.nodes[at], up: world.nodes[at].r };
   const ref = kind === "ref" ? world.refs[id] : undefined;
   const chip = kind === "chip" ? world.chips[id] : undefined;
   const tree = kind === "tree" ? world.trees[id] : undefined;
   const box = ref ? refBox(ref) : chip ? chipBox(chip) : tree ? treeBox(tree) : null;
-  return box && { x: box.x + box.w, y: box.y + box.h / 2, r: 4 };
+  return box && { x: box.x + box.w, y: box.y + box.h / 2, r: 4, up: box.h / 2, box };
 }
+
+const NOTE_H = 26;
+// The free row under the feature lane, its hashes and its branch label.
+const NOTE_ROW = FEAT_Y + 86;
 
 function noteGeometry(world, note) {
   const to = anchor(world, note.at);
   if (!to || note.o < 0.02) return null;
-  const w = note.text.length * 7.4 + 20;
   if (note.from) {
     const from = anchor(world, note.from) ?? to;
-    const dir = note.below ? 1 : -1;
     const mx = (from.x + to.x) / 2;
-    const my = (dir > 0 ? Math.max(from.y, to.y) : Math.min(from.y, to.y)) + dir * 64;
+    const my = Math.min(from.y, to.y) - 64;
     const pad = to.r + 4;
     const angle = Math.atan2(to.y - my, to.x - mx);
     return {
-      d: `M${from.x},${from.y + dir * (from.r + 3)} Q${mx},${my} ${to.x - Math.cos(angle) * pad},${to.y - Math.sin(angle) * pad}`,
-      x: mx - w / 2,
-      y: dir > 0 ? my - 18 : my - 8,
-      w,
+      d: `M${from.x},${from.y - from.r - 3} Q${mx},${my} ${to.x - Math.cos(angle) * pad},${to.y - Math.sin(angle) * pad}`,
     };
   }
+  const w = note.text.length * 7.4 + 20;
   const r = to.r + 4;
-  const offsets = {
-    up: [-w / 2, -r - 40],
-    right: [r + 16, -13],
-    "down-left": [-w / 2 - 10, r + 34],
-  };
-  const [dx, dy] = offsets[note.side];
-  const x = to.x + dx;
-  const y = to.y + dy;
-  const ex = Math.max(x, Math.min(to.x, x + w));
-  const ey = Math.max(y, Math.min(to.y, y + 26));
-  const sx = to.x + Math.sign(ex - to.x) * (note.side === "up" ? 0 : r - 2);
-  const sy =
-    to.y + (note.side === "up" ? -r + 2 : note.side === "down-left" ? r - 2 : 0);
-  return { d: `M${sx},${sy} L${ex},${ey}`, x, y, w };
+  const edge = TERM.x - 12 - w;
+  const beside = Math.min(to.x + r + 16, edge);
+  // Beside its mark where the terminal leaves room. Otherwise a branch label's callout
+  // stands on its other side, and a commit's under the graph.
+  const side =
+    note.side === "right" && beside < to.x + r + 4
+      ? to.box
+        ? "left"
+        : "down"
+      : note.side;
+  const within = (x) => Math.max(BOX.x + 12, Math.min(x, edge));
+  const place = (x, y, d) => ({ x, y, w, d });
+  if (side === "right")
+    return place(beside, to.y - 13, `M${to.x + r - 2},${to.y} H${beside}`);
+  if (side === "left") {
+    const x = to.box.x - r - 16 - w;
+    return place(x, to.y - 13, `M${to.box.x - r + 2},${to.y} H${x + w}`);
+  }
+  if (side === "up") {
+    const y = to.y - to.up - 18 - NOTE_H;
+    return place(
+      within(to.x - w / 2),
+      y,
+      `M${to.x},${to.y - to.up - 2} V${y + NOTE_H}`,
+    );
+  }
+  // Under its commit, past the hash and any branch label there.
+  const foot = Object.values(world.refs)
+    .filter((ref) => ref.o >= 0.3 && ref.side > 0 && ref.x === to.x)
+    .reduce((y, ref) => Math.max(y, refBox(ref).y + 24), to.y + r + 23);
+  const y = side === "down" ? NOTE_ROW : to.y + r + 34;
+  return place(
+    within(side === "down" ? to.x - w / 2 : to.x + 20 - w),
+    y,
+    `M${to.x},${foot + 2} V${y}`,
+  );
 }
 
 export function desktopFilm(h, film, frame, inspected, id, actions) {
@@ -251,7 +275,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
             fill: C.muted,
             "text-anchor": "middle",
             "font-family": MONO,
-            "font-size": "12",
+            "font-size": "14",
           })
           .children(node.hash),
         h.svgText
@@ -340,10 +364,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
             y: String(y + 22),
             fill: color,
           })
-          .children(
-            (chip.state === "run" ? "◎ " : chip.state === "bg" ? "◌ " : "") +
-              chip.label,
-          ),
+          .children(chipWords(chip)),
       );
   });
 
@@ -379,18 +400,16 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
           .attrs({
             x: String(x + 16),
             y: String(y + 48),
-            "font-size": "12",
             fill: tree.note ? C.bad : tree.dirty > 0.5 ? C.warn : C.muted,
           })
-          .children(`[${tree.branch}]  ${meta}${here ? "  ← you are here" : ""}`),
+          .children(`[${tree.branch}]  ${meta}${here ? "  ← here" : ""}`),
       );
   });
 
   const notes = Object.entries(world.notes).map(([key, note]) => {
     const geometry = noteGeometry(world, note);
     if (!geometry) return null;
-    const { d, x: left, y, w } = geometry;
-    const x = Math.max(BOX.x + 12, Math.min(left, TERM.x - w - 12));
+    const { d, x, y, w } = geometry;
     const color = tone(note.tone);
     return h.g
       .key(key)
@@ -409,20 +428,22 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
               x: String(x),
               y: String(y),
               width: String(w),
-              height: "26",
+              height: String(NOTE_H),
               rx: "6",
               fill: C.bg,
               stroke: color,
             })
           : null,
-        h.svgText
-          .attrs({ x: String(x + 10), y: String(y + 18), fill: color })
-          .children(note.text),
+        note.text
+          ? h.svgText
+              .attrs({ x: String(x + 10), y: String(y + 18), fill: color })
+              .children(note.text)
+          : null,
       );
   });
 
   const terminal = terminalLines(frame, "desktop").map((line, i) => {
-    const command = fit(line.text, 46);
+    const command = fit(line.text, TERM.cols - 2);
     const text =
       line.kind === "cmd"
         ? `$ ${command.slice(0, Math.round(command.length * line.shown))}${line.shown < 1 ? "▍" : ""}`
@@ -430,9 +451,9 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
     return h.foreignObject
       .key(String(line.at))
       .attrs({
-        x: String(TERM.x + 18),
+        x: String(TERM.x + TERM.inset),
         y: String(TERM.y + 41 + i * TERM.line),
-        width: String(TERM.w - 36),
+        width: String(TERM.w - 2 * TERM.inset),
         height: String(TERM.line),
       })
       .children(

@@ -3,7 +3,12 @@
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
 import { under } from "../lib/composed-tree.js";
-import { excludedByInert, renderedParent, skipped } from "../shared/shadow-tree.js";
+import {
+  excludedByInert,
+  renderedParent,
+  skipped,
+  closedIn,
+} from "../shared/shadow-tree.js";
 import { inChrome, uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../shared/shadow-tree.js";
@@ -996,9 +1001,14 @@ function drawnFrame(part: Element): Element | null {
 // the drawing's edge. An element with no shown part has none. A level or upright line's
 // box has no height or no width, and is a pixel there, since a clip leaves nothing of a
 // box without area (`clippedRect`).
-export const shownExtent = (el: Element) =>
+export const shownExtent = (el: Element) => extentOf(shownParts(el));
+// Where an element stands though it draws nothing, as a suggestion does once a decision
+// takes its words away. One that generates no box stands nowhere.
+export const emptyExtent = (el: Element) =>
+  extentOf(el.getClientRects().length ? [el] : []);
+const extentOf = (parts: readonly Element[]) =>
   union(
-    shownParts(el).map((part) => {
+    parts.map((part) => {
       const { x, y, width, height } = part.getBoundingClientRect();
       return new DOMRect(x, y, Math.max(width, 1), Math.max(height, 1));
     }),
@@ -1828,9 +1838,15 @@ export function nearWindow(target: Element, clips: ClipCache = new Map()) {
 // any boxes. Text in display: contents has no parent box to ask, so its first boxed
 // ancestor supplies the browser's opacity and display reading; visibility belongs to the
 // text's parent, since its children may override that ancestor.
-export const drawsText = (parent: Element | null) => {
-  if (!parent || skipped(parent) || getComputedStyle(parent).visibility !== "visible")
-    return false;
+export const drawsText = (parent: Element | null) =>
+  parent !== null && !skipped(parent) && showsText(parent);
+// Whether the browser draws it now or will once the window reaches it, as it does what a
+// `content-visibility: auto` box skips only for standing out of view. A reader about to
+// scroll to the text asks this.
+export const drawsTextInView = (parent: Element | null) =>
+  parent !== null && !closedIn(parent) && showsText(parent);
+const showsText = (parent: Element) => {
+  if (getComputedStyle(parent).visibility !== "visible") return false;
   let box: Element | null = parent;
   while (box && getComputedStyle(box).display === "contents") box = renderedParent(box);
   return Boolean(box?.checkVisibility({ opacityProperty: true }));

@@ -28,6 +28,9 @@
       "effect": [
         "./effect.js"
       ],
+      "effect/Result": [
+        "./effect-Result.cjs"
+      ],
       "effect/Schema": [
         "./effect-Schema.cjs"
       ],

@@ -1671,6 +1671,29 @@ test("a patch's far files are colored as the reader nears them, and End reaches 
   expect(await height()).toBe(before);
 });
 
+test(
+  "the browser's find brings a far line of a diff into view",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const body = Array.from({ length: 300 }, (_, i) => `+value_${i} = ${i}\n`).join("");
+    const served = await serve(
+      leafPage(
+        "Long",
+        // The browser skips the whole diff only while it stands out of view.
+        "<p>Words.</p>".repeat(60) +
+          `<lf-diff id="patch"><pre>diff --git a/m.py b/m.py\nnew file mode 100644\n--- /dev/null\n+++ b/m.py\n@@ -0,0 +1,300 @@\n${body}</pre></lf-diff>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const line = page.locator("#patch").getByText("value_280 = 280", { exact: true });
+    await expect(line).not.toBeInViewport();
+    await page.evaluate(() =>
+      (window as Window & { find?: (words: string) => boolean }).find?.("value_280"),
+    );
+    await expect(line).toBeInViewport();
+  },
+);
+
 test("the author's patch stands until its lines are drawn", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
@@ -2612,7 +2635,8 @@ test(
         expectNear(afterSend[0], before[0], 1);
         expectNear(afterSend[1], before[1], 1);
 
-        // Read past the file's end, its Comment doesn't stand over its conversation.
+        // Read past the file's end, its Comment reaches down into its conversation, which
+        // stands over it there.
         await page.evaluate(() =>
           (document.activeElement as HTMLElement | null)?.blur(),
         );
@@ -2623,8 +2647,8 @@ test(
         await rendered(page);
         expect(
           await page.locator("lf-diff .lf-diff-file-comment").evaluate((press) => {
-            const { x, y, width, height } = press.getBoundingClientRect();
-            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            const { x, bottom, width } = press.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, bottom - 2);
             return top !== null && press.contains(top);
           }),
         ).toBe(false);
@@ -2989,6 +3013,8 @@ test(
         await waitDiffsRendered(page);
 
         const head = await page.evaluate(() => {
+          const landingRoom = (el: Element) =>
+            Number.parseFloat(getComputedStyle(el).scrollMarginTop);
           const summary = document.querySelector("lf-diff summary")!;
           const pathEl = summary.querySelector(".lf-diff-path")!;
           const arrowRect = pathEl
@@ -2997,10 +3023,10 @@ test(
           const pathRect = pathEl.getBoundingClientRect();
           return {
             height: summary.getBoundingClientRect().height,
-            reserved: Number.parseFloat(
-              getComputedStyle(summary.parentElement!.querySelector("[data-line]")!)
-                .scrollMarginTop,
-            ),
+            // What a landing keeps above a line past what it keeps above the page's title.
+            reserved:
+              landingRoom(summary.parentElement!.querySelector("[data-line]")!) -
+              landingRoom(document.querySelector("h1")!),
             bases: [...pathEl.querySelectorAll(".lf-diff-base")].map((base) => ({
               text: base.textContent ?? "",
               cut: base.scrollWidth > base.clientWidth,

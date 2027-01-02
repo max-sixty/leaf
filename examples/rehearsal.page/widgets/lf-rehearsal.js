@@ -1845,7 +1845,7 @@ function programme(h, model, { data, book, marks, items }) {
     .onMount(NoteAgain({ id: h.props.id }))
     .children(
       h.h1.children(
-        `${weekday(rehearsal.date)}, ${clock(rehearsal.start, 0)}`,
+        `Choir, ${weekday(rehearsal.date)} ${clock(rehearsal.start, 0)}`,
         h.small.children(
           `${dayMonth(rehearsal.date)}. Concert ${shortDay(rehearsal.concert)}, ${inWords(rehearsal.left.length)} rehearsals after this`,
         ),
@@ -2082,20 +2082,19 @@ function sheet(h, model, reading, piece) {
         h.h2.children(piece.title),
         h.p.class("by").children(piece.by),
         h.p.class("last").children(
-          coverNotes.length
-            ? h.span.key("cover").class("key-cover").children(coverNotes.join(" · "))
-            : null,
-          shortVoices.length
-            ? h.span
-                .key("short")
-                .class("key-to")
-                .children(
-                  `${shortVoices.join(" · ")} `,
-                  h.span
-                    .class("at-time")
-                    .children(`at ${clock(data.rehearsal.start, at)}`),
-                )
-            : null,
+          coverNotes.map((words) =>
+            h.span.key(words).class("key-cover").children(words),
+          ),
+          shortVoices.map((words, i) =>
+            h.span
+              .key(words)
+              .class("key-to")
+              .children(
+                i < shortVoices.length - 1
+                  ? words
+                  : `${words} at ${clock(data.rehearsal.start, at)}`,
+              ),
+          ),
           h.span.key("beat").class("beat").children(piece.beat),
         ),
       ),

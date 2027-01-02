@@ -542,26 +542,7 @@ export class SandboxBridge extends Context.Service<
 const hasBodyFlag = (args: ReadonlyArray<string>): boolean => {
   for (const arg of args) {
     if (arg === "--") break;
-    if (
-      arg === "--text" ||
-      arg.startsWith("--text=") ||
-      arg === "--file" ||
-      arg.startsWith("--file=")
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
-
-const wantsExplicitStdin = (args: ReadonlyArray<string>): boolean => {
-  const first = args[0];
-  if (first === "hook" || first === "session-end") return true;
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]!;
-    if (arg === "--") break;
-    if (arg === "--file=-") return true;
-    if (arg === "--file" && args[i + 1] === "-") return true;
+    if (arg === "--text" || arg.startsWith("--text=")) return true;
   }
   return false;
 };
@@ -718,7 +699,7 @@ export const runBridgeClient = (
     env[STDERR_APART_ENV] = (yield* stdoutStderrApart) ? "1" : "0";
 
     let stdin: Uint8Array | undefined;
-    if (wantsExplicitStdin(rawArgs)) {
+    if (rawArgs[0] === "hook" || rawArgs[0] === "session-end") {
       stdin = yield* readStdinBytes.pipe(Effect.orElseSucceed(() => new Uint8Array()));
     } else if (wantsPipedStdin(rawArgs)) {
       const relayed = yield* readEnv(STDIN_PIPED_ENV);

@@ -430,8 +430,8 @@ words of the `rate_limited` answer, and a visitor's own page that needs a contai
 that the site is busy until it opens.
 
 Two Cloudflare rate limiters count in each Cloudflare location.
-`SOURCE_AGENT_RATE_LIMITER` allows sixty task starts a minute per source address, and
-`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
+`SOURCE_AGENT_RATE_LIMITER` allows sixty task starts a minute per source address or IPv6
+/64, and `MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
 the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. Nothing in the Worker caps the site's total spending. A monthly hard
 limit set on its [OpenAI key](https://platform.openai.com/api-keys) does, and once that

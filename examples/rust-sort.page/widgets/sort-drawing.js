@@ -158,7 +158,7 @@ function drawStack(h, G, step, n, paused) {
           ? `${result.evaluated ? (result.fires ? "true → merge" : "false") : "not reached"}  ${result.detail}`
           : step.checks
             ? `not checked: needs ${row.needs} runs`
-            : "·";
+            : "";
         return h.g
           .key(row.key)
           .attrs(targets(`check:${row.key}`, `collapse() clause ${row.text}`))

@@ -158,16 +158,7 @@ test("warm host commands and locked log appends stay isolated across sessions", 
   fs.writeFileSync(bound, "Alpha notes\n", "utf8");
   await first.served.run(["file", "bind", first.served.pageDir, "notes", bound]);
   await first.served.run(
-    [
-      "data",
-      "set",
-      first.served.pageDir,
-      "piped",
-      "--contract",
-      "text-document",
-      "--file",
-      "-",
-    ],
+    ["data", "set", first.served.pageDir, "piped", "--contract", "text-document"],
     {
       input: JSON.stringify("Piped in alpha"),
     },

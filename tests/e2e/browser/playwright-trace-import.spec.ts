@@ -133,13 +133,9 @@ test("native trace import keeps pixels, pages, action errors, saved tree identit
   await test.step("native trace import keeps pixels, pages, action errors, and saved tree identity", async () => {
     const original = fs.readFileSync(tracePath);
     const value = await importTrace(tracePath, mediaPage, isolatedSession.env);
-    await runLeaf(
-      ["data", "set", mediaPage, "journey", "--file", "-"],
-      isolatedSession.env,
-      {
-        input: JSON.stringify(value),
-      },
-    );
+    await runLeaf(["data", "set", mediaPage, "journey"], isolatedSession.env, {
+      input: JSON.stringify(value),
+    });
 
     expect(fs.readFileSync(tracePath).equals(original)).toBe(true);
     expect(value.pages).toHaveLength(2);

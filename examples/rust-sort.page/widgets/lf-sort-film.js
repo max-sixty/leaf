@@ -532,10 +532,9 @@ export const SortFilm = Html.component({
               h.p
                 .attrs({ class: "sort-stats", "data-lf-said": "" })
                 .children(
-                  `${step.cmp} comparisons and ${step.moves} element moves so far` +
-                    (step.kind === "done"
-                      ? `. A plain top-down merge sort needs ${plainMergeComparisons(film.val)} comparisons on this input.`
-                      : `, of ${film.comparisons} in all.`),
+                  step.kind === "done"
+                    ? `${step.cmp} comparisons and ${step.moves} moves. A plain top-down merge sort needs ${plainMergeComparisons(film.val)} comparisons on this input.`
+                    : `${step.cmp} of ${film.comparisons} comparisons and ${step.moves} of ${film.moves} moves so far.`,
                 ),
             ),
           ]),

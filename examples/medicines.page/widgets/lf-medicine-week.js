@@ -672,7 +672,7 @@ function top({ h, page }) {
         .children(
           h.b.children(
             left.length
-              ? `${spelled(left.length)} ${left.length < going.length ? "more " : ""}${left.length === 1 ? "medicine goes" : "medicines go"} in the box tonight${dark ? ", even where a compartment is dark" : ""}.`
+              ? `${spelled(left.length)} ${left.length < going.length ? "more " : ""}${left.length === 1 ? "medicine" : "medicines"} can go in tonight.${dark ? " Dark compartments also wait on an answer." : ""}`
               : !going.length
                 ? "Nothing more goes in yet."
                 : `All ${spelled(going.length).toLowerCase()} that can go in are in.`,
@@ -2402,6 +2402,7 @@ function fridge(ui) {
   const { h, page } = ui;
   const { data, medicines } = page;
   const { patient } = data;
+  const weighed = page.weights.latest ?? page.weights.baseline;
   const stopped = medicines.filter((m) => m.status === "out" || m.paused);
   const first = medicines.filter((m) => m.first && m.status !== "out");
   const rows = data.times
@@ -2484,7 +2485,7 @@ function fridge(ui) {
               .class("allergy")
               .children(
                 patient.allergies.length
-                  ? `Allergic to ${patient.allergies.join(", ")}`
+                  ? `Allergic to ${patient.allergies.map(lowered).join(", ")}`
                   : "No allergy on any of the papers",
               ),
             medicines
@@ -2502,7 +2503,13 @@ function fridge(ui) {
           ),
           h.p
             .class("conditions")
-            .children(h.b.children(`${patient.stay}.`), ` ${patient.conditions}.`),
+            .children(
+              h.b.children(`${patient.stay}.`),
+              ` ${patient.conditions}.`,
+              weighed
+                ? ` Weight ${weighed.kg.toFixed(1)} kg on ${dayDate(weighed.day)}.`
+                : "",
+            ),
           h.table.children(
             rows.map(({ time, here }) =>
               h.tbody.key(time.id).children(

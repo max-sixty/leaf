@@ -8,6 +8,7 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import {
   isLocationWithin,
   focusDestination,
@@ -46,13 +47,13 @@ import {
   REPLY_HINT,
   voiceOf,
   voicedNodes,
-  type WordPart,
+  type Words,
   wordsText,
 } from "../base/voice.js";
 import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
+import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
@@ -66,7 +67,7 @@ import { actionName } from "../shared/symbols.js";
 import { quotedWords } from "../shared/thread-readings.js";
 import { counted, excerptWords } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
-import type { Hint, HintView } from "../records/field-frame.js";
+import type { Hint } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
 import {
   atEnd,
@@ -80,13 +81,18 @@ import {
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft } from "../records/draft-resume.js";
-import { agentAtom } from "../state/semantic-state.js";
+import { agentAtom, unsentAtom } from "../state/semantic-state.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import { type RenderedThread, panelDrawnAtom } from "../records/thread/card.js";
-import { datedWords, RESOLVED, threadLeading } from "../records/thread/workflow.js";
+import {
+  datedWords,
+  RESOLVED,
+  threadLeading,
+  WAITING_TO_SEND,
+} from "../records/thread/workflow.js";
 import { walkStops, type WalkStops } from "../records/walk-pips.js";
 import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
 import { walkLeads, type Stop, type Walk } from "../records/walks.js";
@@ -105,12 +111,13 @@ import {
   Notifications,
   noticeReadingAtom,
 } from "../transport/notifications.js";
-import { passingWords, readField } from "./field-readings.js";
+import { passingWords, readField, separated } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
-import { statusNodes, type StatusWord } from "./panel-helpers.js";
+import { ledStatusNodes } from "./panel-helpers.js";
+import { turns } from "../state/thread/model.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 import { PageModes } from "../dom/page-modes.js";
 import { ThreadActions } from "../records/thread/actions.js";
@@ -278,14 +285,16 @@ function passingFacts(
   };
 }
 
-// Only the folded icon needs words for a walk. The open field has the strip.
+// Only the folded icon needs words for a walk, and only while the walk has a stop left.
+// The open field has the strip.
 export function passing(
   get: AtomRead = readAtom,
   threadWalk?: Omit<Walk<Stop>, "arrive">,
 ) {
+  const walk = get(answeringStepAtom) ? activeWalk(get) : null;
   return (
     passingWords(passingFacts(SHOWN_FOLDED, get, { pressless: true, threadWalk })) ??
-    (get(answeringStepAtom) ? (activeWalk(get)?.text ?? null) : null)
+    (walk?.total ? walk.text : null)
   );
 }
 
@@ -369,8 +378,9 @@ export const createField = Effect.fnUntraced(function* (
   const fieldError = (get: AtomRead = read) => sayable(get)[0] ?? null;
 
   // Where the user stands on the page, which leads the page field's words for as long
-  // as the user's own choice stands (field-readings.js, `lead`), each fact with its
-  // words in the order they are said (`STATUS_PREFIX_PARTS`): that a Leaf update waits to
+  // as it holds (field-readings.js, `lead`), each fact with its
+  // words in the order they are said (`STATUS_PREFIX_PARTS`): that something they did
+  // waits to send (state/semantic-state.js, `unsentAtom`), that a Leaf update waits to
   // reload the page (transport/server-client.js, `reloadOwedAtom`), the newer revision
   // ready on the live page, or the revision a pinned page shows where it is older than the
   // latest (features/version-picker.js, `ready`, `shownBehind`), how many
@@ -388,6 +398,7 @@ export const createField = Effect.fnUntraced(function* (
     string,
     (get: AtomRead) => ReturnType<typeof leafText> | null,
   ][] = [
+    ["unsent", (get) => (get(unsentAtom) ? WAITING_TO_SEND : null)],
     ["reload", (get) => (get(reloadOwedAtom) ? leafText(LEAF_UPDATED) : null)],
     [
       "version",
@@ -437,31 +448,60 @@ export const createField = Effect.fnUntraced(function* (
   );
   const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
   // The agent's status where it asks the user to act (state/status-copy.ts, `asks`) and
-  // nothing in the panel has said it for `NOTICE_MS`, as while folded or under a draft. The
-  // wait lets a notice pass, and a lost connection come back. Leaf's menu says it too, and
-  // so does an open thread whose own word is how the status begins. Neither the thread nor
-  // the field's one line says whole a status that names a call (`namesCall`). An updated
-  // Leaf's server answers nothing this page reads, which the status takes for a page
-  // offline, so while the reload it needs is owed the peek offers that instead.
-  const openThreadSays = (summary: string, get: AtomRead) => {
-    const key = panel.top(get)?.thread;
-    const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
+  // nothing in the panel has said it whole for `NOTICE_MS`, as while folded, under a draft,
+  // or in a field whose one line cuts it short. The wait lets a notice pass, and a lost
+  // connection come back. Leaf's menu says it too, and so does an open thread whose own
+  // word is all that Leaf says in the status. An updated Leaf's server answers nothing this
+  // page reads, which the status takes for a page offline, so while the reload it needs is
+  // owed the peek offers that instead.
+  const openThreadSays = (said: Words | undefined, get: AtomRead) => {
+    const thread = panel.thread(get);
     const word = thread && threadLeading(thread, get(agentAtom))?.word;
-    return word ? summary.startsWith(wordsText(word)) : false;
+    return Boolean(word && said && wordsText(said) === wordsText(word));
   };
-  const statusShownAtom = lasting((get) => {
-    const { asks, namesCall, summary } = panelStatus(get);
+  const statusAsks = (get: AtomRead) => {
+    const { asks, summaryParts } = panelStatus(get);
     return (
       asks &&
       !get(reloadOwedAtom) &&
       !panel.shows("menu", get) &&
-      (namesCall ||
-        (!openThreadSays(summary, get) &&
-          !(shows(get) && get(reading).says === "status" && pageWaits(get) === null)))
+      !openThreadSays(summaryParts[0], get)
     );
+  };
+  const fieldSaysStatus = (get: AtomRead) =>
+    shows(get) && get(reading).says === "status" && pageWaits(get) === null;
+  const statusUnsaidAtom = lasting((get) => statusAsks(get) && !fieldSaysStatus(get));
+  const statusInFieldAtom = lasting((get) => statusAsks(get) && fieldSaysStatus(get));
+  // Read from the words' box, which takes a new size as they start or stop being cut.
+  const statusCutAtom = Atom.make((get): boolean => {
+    const words =
+      get(statusInFieldAtom) &&
+      fieldEditor(PAGE_BOX)?.querySelector(".lf-compose-placeholder-words");
+    if (!words) return false;
+    const sized = sizeObserver(() =>
+      get.setSelf(words.scrollWidth > words.clientWidth),
+    );
+    sized.observe(words);
+    get.addFinalizer(() => sized.disconnect());
+    return false;
   });
-  const unsaidStatus = (get: AtomRead) =>
-    get(statusShownAtom) ? panelStatus(get).summaryParts : null;
+  // What the user did that waits to send leads it at once, where the user can't see the
+  // page field's words and no message of the open thread says so, as none does for a
+  // reaction.
+  const unsaidStatus = (get: AtomRead) => {
+    const thread = panel.thread(get);
+    const sending = new Set(
+      thread?.workflows.flatMap(({ unsent, message }) => (unsent ? [message] : [])),
+    );
+    const rest =
+      get(statusUnsaidAtom) || get(statusCutAtom) ? panelStatus(get).summaryParts : [];
+    const unsent =
+      get(unsentAtom) &&
+      !(shows(get) && !panel.top(get)?.thread) &&
+      !(thread && turns(thread).some(({ id }) => sending.has(id)));
+    const lead = unsent ? separated([WAITING_TO_SEND], rest.length > 0) : [];
+    return lead.length || rest.length ? { lead, rest } : null;
+  };
   // A staying error whenever the empty field isn't already showing it (panel.ts,
   // `peekProps`).
   function unsaidError(get: AtomRead) {
@@ -502,7 +542,7 @@ export const createField = Effect.fnUntraced(function* (
         : false;
     return {
       word: actionName("close"),
-      keys: ends ? [spell("Escape")] : [],
+      keys: ends ? ["Escape"] : [],
       run: () => exit.press?.(null),
       hint: true,
     };
@@ -717,22 +757,6 @@ export const createField = Effect.fnUntraced(function* (
     return word ? hint(voicedNodes, word) : null;
   }
 
-  // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
-  // `replyTurn`): each drawing is one function for the panel's life, so a paint that
-  // gives equal data draws nothing.
-  const standingNodes: HintView<{
-    standing: readonly WordPart[];
-    rest: readonly StatusWord[];
-  }> = (h, { standing: lead, rest }) => [
-    lead.length
-      ? h.span
-          .key("standing")
-          .class("lf-fp-status-prefix")
-          .children(statusNodes(h, lead))
-      : null,
-    ...statusNodes(h, rest),
-  ];
-
   // A field's empty words (records/comment-field.js, `hint`), and the
   // marks on its editor of whose reading they are, so the face the theme gives that
   // reading changes in the same draw as the words (floating-panel.css). Words all one
@@ -753,13 +777,13 @@ export const createField = Effect.fnUntraced(function* (
   // reaches the native placeholder inside the editor's closed tree: the status, with
   // where the user stands drawn apart before it, so the ink a status that asks wears
   // stays the status's (floating-panel.css). The editor draws them from their data
-  // (`standingNodes`). Null, for no words, leaves the native placeholder.
+  // (`ledStatusNodes`). Null, for no words, leaves the native placeholder.
   function fieldHint({ says, words, lead }: FieldReading): Hint | null {
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
-    return hint(standingNodes, {
-      standing: leadParts,
+    return hint(ledStatusNodes, {
+      lead: leadParts,
       rest: parts.slice(leadParts.length),
     });
   }

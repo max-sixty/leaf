@@ -46,11 +46,10 @@ import { Choice } from "./choice-schema.js";
 
 /** Which of a card's grip rows the board's drawing makes available: a grab, and the
  *  steps, drop and cancel of a keyboard grab. */
-export const CardOpen = Schema.Struct({
+const CardOpen = Schema.Struct({
   grab: Schema.Boolean,
   held: Schema.Boolean,
 });
-export type CardOpen = typeof CardOpen.Type;
 
 /** What a card shows of its board: its title and current column; whether it can move
  *  now and whether the user holds it; whether it shows another widget's choice; which

@@ -287,9 +287,10 @@ describe("agents/sessions", () => {
           assert.strictEqual(taken!.generation, ended!.generation);
           assert.isTrue(isTurnClosed(taken));
           assert.isTrue(isSessionLive(taken));
-          assert.deepStrictEqual(yield* sessions.takeQueuedLines("s1"), [
-            "queued-before-end",
-          ]);
+          assert.deepStrictEqual(
+            yield* sessions.takeQueuedLines("s1", ["queued-before-end"]),
+            ["queued-before-end"],
+          );
           assert.strictEqual((yield* sessions.readChanges("s1"))?.session, "s1");
 
           // Another process has taken the session up since `ended` was read.

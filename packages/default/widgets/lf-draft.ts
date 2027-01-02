@@ -30,22 +30,6 @@
  * editor opened again on the words the last one closed on, as after a save, goes on with
  * its undo history, so ⌘Z there walks back the typing that made them.
  *
- * Single-tree Effect UI: `Draft` reads `widgetProps`,
- * publishes its `text` output via `Leaf`, gives its keys from its view
- * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
- * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
- * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
- * and owns the words while it does (`text`), and the view draws the CodeMirror editor
- * (`leaf-text`, bound as `TextField`) directly inside `<lf-draft>`. A mark's press, by
- * pointer or key, acts in `update`; the caret, focus, scroll and typing-rest debounce
- * (`RestTyping`) are Commands; what the draft hears beyond its own nodes while it edits
- * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
- * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
- * history locally for reopening on the same words, folds back after a pointer
- * discard, and brings the corner toolbar back once the pointer moves over the draft
- * after typing. A
- * ref stays only where a Command looks one up.
- *
  * Rejected simpler alternatives (maintainer decision):
  * - Dropping the ⌘-hover armed ring (`data-lf-armed`, ~45 LOC) was rejected: CSS lacks a
  *   `:modifier` pseudo-class and macOS swallows `keyup` on ⌘-Tab, so 4 hover-scoped

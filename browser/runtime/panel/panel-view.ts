@@ -140,6 +140,7 @@ import {
   chosenMatch,
   ListboxRef,
   PanelRowRef,
+  ledStatusNodes,
   statusNodes,
   StatusWord,
   steppedMatch,
@@ -443,7 +444,7 @@ const fieldBox = (
 };
 const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
   if (peek === null) return [];
-  if (peek.kind === "status") return statusNodes(h, peek.words);
+  if (peek.kind === "status") return ledStatusNodes(h, peek);
   if (peek.kind === "notice")
     return peek.opens
       ? h.button

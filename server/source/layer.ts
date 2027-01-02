@@ -1413,7 +1413,7 @@ export const PageReferenceResult = Schema.StructWithRest(
 export type PageReferenceResult = typeof PageReferenceResult.Type;
 
 /**
- * The candidate vocabulary (without internal `$events` and `$keys` sections)
+ * The candidate vocabulary (without the sections only Leaf reads, such as `$events`)
  * with the layer's shared package instructions under `$instructions`
  * (audience -> package -> Markdown in layer precedence order), resolved from
  * one snapshot, plus unselected optional packages under `$available-packages`.
@@ -1430,7 +1430,15 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const candidate = yield* requirePageCandidate(pageDir);
-  const { $events: _events, $keys: _keys, ...rest } = candidate.registry;
+  const {
+    $events: _events,
+    $keys: _keys,
+    $states: _states,
+    $passages: _passages,
+    $names: _names,
+    $authored: _authored,
+    ...rest
+  } = candidate.registry;
   const selected = candidate.registry.$layer.packages;
   const available = (yield* optionalPackages()).filter(
     ({ name }) => !selected.includes(name),

@@ -38,6 +38,11 @@ const SessionOwnerSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("app"), recordPath: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("codex-chat") }),
+  // A thread in Codex's background process, which Codex replaces as it updates.
+  Schema.Struct({
+    kind: Schema.Literal("codex-thread"),
+    lockPath: Schema.NonEmptyString,
+  }),
   Schema.Struct({ kind: Schema.Literal("antigravity"), pid: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("t3-code"), stateDir: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("app-server"), pid: Schema.Int }),

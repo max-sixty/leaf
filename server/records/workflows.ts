@@ -20,9 +20,10 @@ import {
   threadMarkupReading,
 } from "./projection";
 import {
+  type DocumentReading,
   type QuestionRecord,
   applyTaskGates,
-  pageQuestions,
+  readDocument,
   threadQuestionReadings,
 } from "./questions";
 import type {
@@ -448,6 +449,7 @@ export class WorkReading {
   private _memberships: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
   private _threadQuestions: ReadonlyArray<QuestionRecord> | undefined;
   private _questions: RecordCollection<QuestionRecord> | undefined;
+  private _document: DocumentReading | null | undefined;
   private _handover: Handoff | undefined;
   private _steps: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 
@@ -523,13 +525,21 @@ export class WorkReading {
   get questions(): RecordCollection<QuestionRecord> {
     if (this._questions === undefined) {
       const records = [
-        ...(this.page !== null ? pageQuestions(this.page, this.threads) : []),
+        ...(this.document !== null ? this.document.questions : []),
         ...this.threadQuestions,
       ].map((record) => ({ ...record }));
       applyTaskGates(records, this.log.openOwnTasks);
       this._questions = collection(records);
     }
     return this._questions;
+  }
+
+  get document(): DocumentReading | null {
+    if (this._document === undefined) {
+      this._document =
+        this.page !== null ? readDocument(this.page, this.threads) : null;
+    }
+    return this._document;
   }
 
   private get handoff(): Handoff {
@@ -564,8 +574,8 @@ export class WorkReading {
   get steps(): ReadonlyMap<string, ReadonlyArray<string>> {
     if (this._steps === undefined) {
       const mergedWidgets = new Map<string, LfElementRecord>(this.thread.byId);
-      if (this.page !== null) {
-        for (const [id, rec] of this.page.document.byId) {
+      if (this.document !== null) {
+        for (const [id, rec] of this.document.document.byId) {
           mergedWidgets.set(id, rec);
         }
       }

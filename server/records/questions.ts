@@ -1,6 +1,6 @@
 /**
  * Page and thread question folds, task gating, discussion attribution, and
- * `pageQuestions`.
+ * `readDocument`.
  *
  * Pure TypeScript functions with zero I/O or global caches.
  */
@@ -8,6 +8,7 @@ import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { ended, on } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
+import type { SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import { type ComposedRegistry, elementDeclaration } from "../source/registry";
@@ -295,26 +296,33 @@ const reduceQuestions = (params: {
   return records;
 };
 
-/** The questions the page's document asks. */
-export const pageQuestions = (
-  page: PageReading,
-  threads: ReadonlyMap<string, FoldedThread>,
-): ReadonlyArray<QuestionRecord> => {
-  const passages = page.reading.decidedPassages(
-    retirementOutcomes(page.projection.actions),
-  );
-  const settledAway = new Set(passages.gone.keys());
+const pageQuestionReadings = (params: {
+  readonly sources: QuestionSources;
+  readonly projection: StateProjection;
+  readonly registry: ComposedRegistry;
+  readonly dropped: ReadonlySet<string>;
+  readonly threads: ReadonlyMap<string, FoldedThread>;
+  readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
+  readonly settledAway?: ReadonlySet<string>;
+  readonly revision?: number | null;
+  readonly events?: ReadonlyArray<EventRecord>;
+}): Array<QuestionRecord> => {
   const records = reduceQuestions({
-    sources: page.reading.questionSources,
-    projection: page.projection,
-    registry: page.registry,
-    dropped: new Set([...passages.retired.keys(), ...settledAway]),
-    settledAway,
-    revision: page.revision,
-    events: page.events,
+    sources: params.sources,
+    projection: params.projection,
+    registry: params.registry,
+    dropped: params.dropped,
+    settledAway: params.settledAway ?? new Set(),
+    revision: params.revision ?? null,
+    events: params.events ?? [],
     placeOf: () => ({ thread: null, message: null }),
   });
-  markDiscussed(records, anchorsWithAgent(threads), page.within, page.registry);
+  markDiscussed(
+    records,
+    anchorsWithAgent(params.threads),
+    params.within,
+    params.registry,
+  );
   return records;
 };
 
@@ -440,4 +448,43 @@ export const threadQuestionReadings = (
     }
   }
   return records;
+};
+
+// --- `DocumentReading` ---
+
+export interface DocumentReading {
+  readonly document: SourceDocument;
+  readonly projection: StateProjection;
+  readonly questions: ReadonlyArray<QuestionRecord>;
+  readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
+}
+
+export const readDocument = (
+  page: PageReading,
+  threads: ReadonlyMap<string, FoldedThread>,
+): DocumentReading => {
+  const passages = page.reading.decidedPassages(
+    retirementOutcomes(page.projection.actions),
+  );
+  const dropped = new Set<string>([
+    ...passages.retired.keys(),
+    ...passages.gone.keys(),
+  ]);
+  const questions = pageQuestionReadings({
+    sources: page.reading.questionSources,
+    projection: page.projection,
+    registry: page.registry,
+    dropped,
+    threads,
+    within: page.within,
+    settledAway: new Set(passages.gone.keys()),
+    revision: page.revision,
+    events: page.events,
+  });
+  return {
+    document: page.document,
+    projection: page.projection,
+    questions,
+    within: page.within,
+  };
 };

@@ -26,6 +26,7 @@ import {
   foldedValue,
   pageReading,
 } from "../records/projection";
+import type { DocumentReading } from "../records/questions";
 import type {
   ServedEvent,
   ServedMessage,
@@ -174,7 +175,7 @@ export const servedView = (
  */
 const browserUndoCandidates = (
   events: ReadonlyArray<EventRecord>,
-  page: PageReading,
+  document: DocumentReading,
   threadProjection: StateProjection,
   undoReading: UndoReading,
 ): ServedView["undo"] => {
@@ -217,8 +218,8 @@ const browserUndoCandidates = (
 
     let coordinate: ReadonlyArray<string> | undefined;
     if (event.kind === "action") {
-      if (page.projection.classified.has(event.id)) {
-        if (!page.projection.inForce.has(event.id)) continue;
+      if (document.projection.classified.has(event.id)) {
+        if (!document.projection.inForce.has(event.id)) continue;
       } else if (!threadProjection.classified.has(event.id)) {
         continue;
       }
@@ -414,6 +415,10 @@ export const buildBrowserState = (
         ? activePage
         : pageReading(loaded.reading, events, revision);
     const viewed = durable.viewing(page);
+    const docReading = viewed.document;
+    if (docReading === null) {
+      throw new Error(`Missing document reading for revision r${revision}`);
+    }
     const questions: ReadonlyArray<ServedQuestion> = viewed.questions.all.map(
       (record) => ({
         ...record,
@@ -448,8 +453,13 @@ export const buildBrowserState = (
       },
       questions,
       tasks,
-      undo: browserUndoCandidates(events, page, viewed.thread.projection, undoReading),
-      work_lists: workLists(workflows, records, durable.threads, page.within),
+      undo: browserUndoCandidates(
+        events,
+        docReading,
+        viewed.thread.projection,
+        undoReading,
+      ),
+      work_lists: workLists(workflows, records, durable.threads, docReading.within),
     };
   }
 

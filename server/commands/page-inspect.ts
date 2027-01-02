@@ -11,29 +11,10 @@ import { Argument, Command, Flag } from "effect/cli";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { PositiveInt } from "../platform/util";
+import { CssCountsSchema, CssFindingSchema } from "../source/css";
 import { inspectPage } from "../source/inspect";
 import { RevisionCache } from "../source/revisions";
 import { resolvePageDir } from "../storage/files";
-
-const CssCounts = Schema.Struct({
-  bytes: Schema.Int,
-  rules: Schema.Int,
-  declarations: Schema.Int,
-  inline_styles: Schema.Int,
-  important: Schema.Int,
-}).annotate({ identifier: "CssCounts" });
-
-const CssFinding = Schema.Struct({
-  code: Schema.Literals(["css-syntax", "css-dropped"]),
-  severity: Schema.Literals(["error", "warning"]),
-  values: Schema.Struct({
-    sheet: Schema.String,
-    row: Schema.Int,
-    column: Schema.Int,
-    message: Schema.String,
-  }),
-  text: Schema.String,
-}).annotate({ identifier: "CssFinding" });
 
 const ScriptCounts = Schema.Struct({
   bytes: Schema.Int,
@@ -50,8 +31,8 @@ const PageInspectResult = Schema.Struct({
     artifact_digest: Schema.String,
   }),
   css: Schema.Struct({
-    page: CssCounts,
-    layer: CssCounts,
+    page: CssCountsSchema,
+    layer: CssCountsSchema,
     sources: Schema.Array(
       Schema.Struct({
         path: Schema.String,
@@ -64,7 +45,7 @@ const PageInspectResult = Schema.Struct({
         declarations: Schema.Int,
         inline_styles: Schema.Int,
         important: Schema.Int,
-        syntax_errors: Schema.Array(CssFinding),
+        syntax_errors: Schema.Array(CssFindingSchema),
       }),
     ),
     coverage: Schema.Array(Schema.String),

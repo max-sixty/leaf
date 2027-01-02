@@ -15,17 +15,9 @@ import {
   isTokenNode,
   isWhitespaceNode,
   parseCommaSeparatedListOfComponentValues,
+  parseListOfComponentValues,
 } from "@csstools/css-parser-algorithms";
 import { TokenType, tokenize } from "@csstools/css-tokenizer";
-import {
-  cssDeclarations,
-  isDelim,
-  isIdent,
-  isTokenType as isTok,
-  meaningfulValues,
-  parseStylesheet,
-  tokenizeCss,
-} from "../server/source/css.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
@@ -97,16 +89,33 @@ export const cssLanguageOptions = {
   },
 };
 
-const parseValues = (css) => tokenizeCss(css).cvs;
+// --- CSS Syntax Level 3 token and component-value helpers (`@csstools`) ---
+// Keep these thin wrappers directly on `@csstools` rather than importing
+// `server/source/css.ts`: `css.ts` loads `effect`, which adds ~1.5 s to every ESLint
+// worker startup and no test would catch that performance regression.
 
-const parseCommaValues = (css) =>
-  parseCommaSeparatedListOfComponentValues(
-    tokenize({ css }).filter(
-      ([type]) => type !== TokenType.Comment && type !== TokenType.EOF,
-    ),
+function tokenizeNoComments(css) {
+  return tokenize({ css }).filter(
+    ([type]) => type !== TokenType.Comment && type !== TokenType.EOF,
   );
+}
 
-const isWord = (cv, lower) => isIdent(cv) && cv.value[4].value.toLowerCase() === lower;
+function parseValues(css) {
+  return parseListOfComponentValues(tokenizeNoComments(css));
+}
+
+function parseCommaValues(css) {
+  return parseCommaSeparatedListOfComponentValues(tokenizeNoComments(css));
+}
+
+const isTok = (cv, type) => isTokenNode(cv) && cv.value[0] === type;
+const isDelim = (cv, ch) => isTok(cv, TokenType.Delim) && cv.value[4].value === ch;
+const isCurly = (cv) =>
+  isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenCurly;
+const isIdent = (cv, lower) =>
+  isTok(cv, TokenType.Ident) &&
+  (lower === undefined || cv.value[4].value.toLowerCase() === lower);
+const meaningfulValues = (cvs) => cvs.filter((cv) => !isWhitespaceNode(cv));
 
 /** Normalize CSS source by dropping comments and collapsing whitespace tokens outside strings. */
 function normalizeWs(text) {
@@ -125,6 +134,56 @@ function normalizeWs(text) {
     out += raw;
   }
   return out;
+}
+
+/** Walk every CSS declaration in `cvs` (including inside at-rule and nested blocks). */
+function walkDeclarations(cvs, visit) {
+  let i = 0;
+  while (i < cvs.length) {
+    const cv = cvs[i++];
+    if (isWhitespaceNode(cv) || isTok(cv, TokenType.Semicolon)) continue;
+    if (isTok(cv, TokenType.AtKeyword)) {
+      while (i < cvs.length) {
+        const next = cvs[i++];
+        if (isCurly(next)) {
+          walkDeclarations(next.value, visit);
+          break;
+        }
+        if (isTok(next, TokenType.Semicolon)) break;
+      }
+      continue;
+    }
+    if (isCurly(cv)) {
+      walkDeclarations(cv.value, visit);
+      continue;
+    }
+    const slice = [cv];
+    let hasCurly = false;
+    while (i < cvs.length) {
+      const next = cvs[i++];
+      if (isTok(next, TokenType.Semicolon)) break;
+      slice.push(next);
+      if (isCurly(next)) {
+        hasCurly = true;
+        break;
+      }
+    }
+    const meaningful = meaningfulValues(slice);
+    const first = meaningful[0];
+    const second = meaningful[1];
+    if (
+      !hasCurly &&
+      first !== undefined &&
+      isTok(first, TokenType.Ident) &&
+      second !== undefined &&
+      isTok(second, TokenType.Colon)
+    ) {
+      visit(first.value[4].value, slice.slice(slice.indexOf(second) + 1));
+    } else if (hasCurly) {
+      const last = slice.at(-1);
+      if (last !== undefined && isCurly(last)) walkDeclarations(last.value, visit);
+    }
+  }
 }
 
 function varReadsFromCvs(cvs) {
@@ -194,9 +253,9 @@ function getThemeTokens() {
   if (cachedThemeTokens === null) {
     const tokens = new Set();
     const css = fs.readFileSync(path.join(ASSETS_DIR, "styles/tokens.css"), "utf8");
-    for (const { name } of cssDeclarations(parseStylesheet(css))) {
+    walkDeclarations(parseValues(css), (name) => {
       if (name.startsWith("--")) tokens.add(name);
-    }
+    });
     const fonts = new Set([...tokens].filter((name) => name.startsWith("--lf-font-")));
     cachedThemeTokens = { tokens, fonts };
   }
@@ -232,9 +291,9 @@ export const SUPPRESSED_MOTION_RE =
 function propertyConsumers(texts) {
   const consumers = new Map();
   for (const css of texts) {
-    for (const { name, lowerName, value } of cssDeclarations(parseStylesheet(css))) {
-      const target = name.startsWith("--") ? name : lowerName;
-      for (const read of varReadsFromCvs(value)) {
+    walkDeclarations(parseValues(css), (prop, valueCvs) => {
+      const target = prop.startsWith("--") ? prop : prop.toLowerCase();
+      for (const read of varReadsFromCvs(valueCvs)) {
         let set = consumers.get(read);
         if (!set) {
           set = new Set();
@@ -242,7 +301,7 @@ function propertyConsumers(texts) {
         }
         set.add(target);
       }
-    }
+    });
   }
   return consumers;
 }
@@ -799,7 +858,7 @@ const RAISE_TOKENS = new Set(["--lf-raise-1", "--lf-raise-2", "--lf-raise-3"]);
 
 function boxShadowHasPositiveBlur(layers) {
   for (const layer of layers) {
-    if (layer.some((cv) => isWord(cv, "inset"))) continue;
+    if (layer.some((cv) => isIdent(cv, "inset"))) continue;
     const lengths = layer.filter(
       (cv) =>
         isTok(cv, TokenType.Dimension) ||
@@ -1156,13 +1215,13 @@ function hasThickPx(cvs) {
 }
 
 function hasThickSideBorder(cvs) {
-  if (cvs.some((cv) => isWord(cv, "transparent"))) return false;
+  if (cvs.some((cv) => isIdent(cv, "transparent"))) return false;
   return hasThickPx(cvs);
 }
 
 function hasInsetStripeShadow(layers) {
   for (const layer of layers) {
-    if (!layer.some((cv) => isWord(cv, "inset"))) continue;
+    if (!layer.some((cv) => isIdent(cv, "inset"))) continue;
     const lengths = [];
     for (const cv of layer) {
       const px = pxLengthValue(cv);
@@ -1247,7 +1306,7 @@ const reducedMotionOwnerRule = {
         const prop = node.property.toLowerCase();
         if (prop !== "animation" && prop !== "animation-name") return;
         const cvs = parseValues(sourceCode.getText(node.value));
-        if (cvs.some((cv) => isWord(cv, "none"))) {
+        if (cvs.some((cv) => isIdent(cv, "none"))) {
           const val = declValueText(node, sourceCode);
           context.report({
             node,
@@ -1336,7 +1395,7 @@ function isSuppressedOutline(cvs) {
   if (meaningful.length !== 1) return false;
   const cv = meaningful[0];
   return (
-    isWord(cv, "none") ||
+    isIdent(cv, "none") ||
     (isTok(cv, TokenType.Number) && cv.value[4].value === 0) ||
     (isTok(cv, TokenType.Dimension) &&
       cv.value[4].unit.toLowerCase() === "px" &&

@@ -95,7 +95,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — Claude or your connection stopped” once the server is gone too, or “Page offline — check your connection” at another machine’s address |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `awaiting_user`); “Working”, “Waiting for you in Claude” |
 | **Worker** | A helper the agent starts | |

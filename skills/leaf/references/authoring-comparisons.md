@@ -35,11 +35,12 @@ use container queries.
 ## Options the user tries
 
 When the user tests options by operating them—stepping through states, replaying motion,
-or dragging widths—let the control that tries an option also record the pick. Ask with a
-playground (`leaf package list`) whose choice form records the pick and whose view form
-holds local scene controls. A separate choice widget beside preview controls makes the
-user select each option twice and lets the preview and recorded pick diverge. When making
-an existing question interactive, move it into the playground under the same `id`.
+or dragging widths—let the control that tries an option also record the pick. Where a
+form fits, ask with a playground (`leaf package list`) whose choice form records the
+pick and whose view form holds local scene controls. A separate choice widget beside
+preview controls makes the user select each option twice and lets the preview and
+recorded pick diverge. When making an existing question interactive, move it into the
+playground under the same `id`.
 
 ## Asked blind
 

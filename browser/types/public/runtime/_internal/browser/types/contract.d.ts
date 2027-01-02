@@ -126,12 +126,17 @@ export type ServedStep = {
     "since": string | null;
     "call"?: ServedCall;
 };
+export type ServedDoing = {
+    "text": string;
+    "since": string;
+};
 export type ServedCompactActivity = {
     "presence": "here" | "away";
     "state": "running";
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -148,6 +153,7 @@ export type ServedCompactActivity = {
     "reason": ServedStallReason;
     "intervention": "nudge" | "reclaim" | null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -164,6 +170,7 @@ export type ServedCompactActivity = {
     "reason": null;
     "intervention": "reclaim" | null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -180,6 +187,7 @@ export type ServedCompactActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -197,6 +205,7 @@ export type ServedActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -218,6 +227,7 @@ export type ServedActivity = {
     "reason": ServedStallReason;
     "intervention": "nudge" | "reclaim" | null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -239,6 +249,7 @@ export type ServedActivity = {
     "reason": null;
     "intervention": "reclaim" | null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -260,6 +271,7 @@ export type ServedActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing"?: ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -574,6 +586,9 @@ export type ServedMessage = (EventMap["comment"] & {
 export type ServedAnswer = {
     "value": unknown;
     "words"?: ReadonlyArray<string>;
+    "removed"?: {
+        [key: string]: string;
+    };
     "summary"?: string;
     "event": ServedEventReference | null;
 };
@@ -644,6 +659,9 @@ export type ServedQuestion = {
             "emoji"?: string;
         };
         "words"?: ReadonlyArray<string>;
+        "removed"?: {
+            [key: string]: string;
+        };
         "summary"?: string;
         "event": ServedEventReference | null;
     } | null;
@@ -671,6 +689,9 @@ export type ServedTask = {
     "answer": {
         "value": null;
         "words"?: ReadonlyArray<string>;
+        "removed"?: {
+            [key: string]: string;
+        };
         "summary"?: string;
         "event": ServedEventReference | null;
     } | null;

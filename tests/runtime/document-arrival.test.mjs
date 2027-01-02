@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { isRestoredNavigation, readNavigationKind, resolveDocumentArrival } =
-  await import("/runtime/records/document-arrival.js");
+const {
+  isRestoredNavigation,
+  normalizeNavigationKind,
+  readNavigationKind,
+  resolveDocumentArrival,
+} = await import("/runtime/records/document-arrival.js");
 
 const baseInput = (overrides = {}) => ({
   offline: false,
@@ -16,27 +20,23 @@ const baseInput = (overrides = {}) => ({
   ...overrides,
 });
 
-test("a document arrived restored where either of the browser's readings says so", (t) => {
-  const { navigation } = window;
-  t.after(() => Object.assign(window, { navigation }));
-  for (const [timing, activation, kind, restored] of [
-    ["navigate", "push", "navigate", false],
-    ["prerender", undefined, "navigate", false],
-    ["reload", "reload", "reload", true],
-    ["back_forward", "traverse", "traverse", true],
-    // WebKit, back from about:blank.
-    ["back_forward", "replace", "traverse", true],
-    // A page whose clock a test replaced.
-    [undefined, "reload", "reload", true],
-    [undefined, undefined, "navigate", false],
-  ]) {
-    t.mock.method(performance, "getEntriesByType", () =>
-      timing ? [{ type: timing }] : [],
-    );
-    window.navigation = { activation: { navigationType: activation } };
-    assert.equal(readNavigationKind(), kind);
-    assert.equal(isRestoredNavigation(kind), restored);
-  }
+test("an arrival reads the load's timing first, then the activation", () => {
+  assert.equal(normalizeNavigationKind("reload", undefined), "reload");
+  assert.equal(normalizeNavigationKind("traverse", undefined), "traverse");
+  assert.equal(normalizeNavigationKind("push", undefined), "navigate");
+  assert.equal(normalizeNavigationKind("replace", "back_forward"), "traverse");
+  assert.equal(normalizeNavigationKind("push", "reload"), "reload");
+  assert.equal(normalizeNavigationKind("traverse", "navigate"), "navigate");
+  assert.equal(normalizeNavigationKind(undefined, "reload"), "reload");
+  assert.equal(normalizeNavigationKind(undefined, "back_forward"), "traverse");
+  assert.equal(normalizeNavigationKind(undefined, "navigate"), "navigate");
+  assert.equal(normalizeNavigationKind(undefined, "prerender"), "navigate");
+  assert.equal(normalizeNavigationKind(undefined, undefined), "navigate");
+
+  assert.equal(isRestoredNavigation("navigate"), false);
+  assert.equal(isRestoredNavigation("reload"), true);
+  assert.equal(isRestoredNavigation("traverse"), true);
+  assert.equal(readNavigationKind(), "navigate");
 });
 
 test("a reload's record places the page, whoever asked for the reload", () => {

@@ -2,12 +2,15 @@
    document loads, shared by session history, revision continuity, fragment aiming and
    thread links.
 
-   `readNavigationKind` reads how the document arrived once, so history, continuity,
-   fragment aiming and thread arrival never disagree. It takes a reload or a traversal
-   that either of the browser's two readings names: after Back from `about:blank`,
-   WebKit's `navigation.activation` says "replace" (browser-support.md, "The kind of an
-   arrival in WebKit"), and a page under Playwright's `page.clock` has no navigation
-   timing.
+   The browser reports how the document arrived through two APIs that spell the same
+   three kinds differently: `navigation.activation.navigationType` ("push" | "replace" |
+   "reload" | "traverse") and `PerformanceNavigationTiming.type` ("navigate" | "reload" |
+   "back_forward" | "prerender"). `readNavigationKind` reads that fact once so history,
+   continuity, fragment aiming and thread arrival never disagree. The load's timing
+   decides where the page can read it: WebKit 27.2's activation calls Back from
+   `about:blank` a "replace", which would lose the entry's checkpoint and the words
+   typed in the page. The activation decides where a fake clock, as Playwright's,
+   replaces `performance` and hides the timing.
 
    Precedence on arrival:
    - Reload or history traversal (`isRestoredNavigation`): the entry's `EntryRecord`
@@ -67,17 +70,34 @@ type DocumentArrival = {
 export const isRestoredNavigation = (navigation: NavigationKind) =>
   navigation === "reload" || navigation === "traverse";
 
-/** Read how this document arrived once. Either reading alone can miss a restored arrival,
- *  and neither names one that wasn't. */
+/** Normalize Navigation API and PerformanceNavigationTiming arrival kinds into one enum. */
+export function normalizeNavigationKind(
+  activationType?: string | null,
+  performanceType?: string | null,
+): NavigationKind {
+  if (performanceType === "reload") return "reload";
+  if (performanceType === "back_forward") return "traverse";
+  if (performanceType) return "navigate";
+  if (activationType === "reload") return "reload";
+  if (activationType === "traverse") return "traverse";
+  return "navigate";
+}
+
+/** Read how this document arrived once from the browser's navigation APIs. */
 export function readNavigationKind(): NavigationKind {
-  const [timing] = performance.getEntriesByType(
-    "navigation",
-  ) as PerformanceNavigationTiming[];
-  const kinds = [timing?.type, window.navigation?.activation?.navigationType];
-  if (kinds.includes("reload")) return "reload";
-  return kinds.includes("back_forward") || kinds.includes("traverse")
-    ? "traverse"
-    : "navigate";
+  const activationType =
+    typeof window !== "undefined"
+      ? window.navigation?.activation?.navigationType
+      : undefined;
+  const performanceType =
+    typeof performance !== "undefined"
+      ? (
+          performance.getEntriesByType("navigation")[0] as
+            | PerformanceNavigationTiming
+            | undefined
+        )?.type
+      : undefined;
+  return normalizeNavigationKind(activationType, performanceType);
 }
 
 /** Resolve document-arrival precedence from its pure inputs. */

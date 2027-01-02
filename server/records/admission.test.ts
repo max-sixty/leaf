@@ -1334,7 +1334,7 @@ describe("Event admission refusal classes & enrichment", () => {
           yield* fs.writeFileString(
             path.join(olderDir, "layer.json"),
             JSON.stringify({
-              format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+              format: "leaf-layer/0.1",
               packages: ["default"],
             }),
           );
@@ -1344,7 +1344,7 @@ describe("Event admission refusal classes & enrichment", () => {
           yield* fs.writeFileString(
             path.join(newerDir, "layer.json"),
             JSON.stringify({
-              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              format: "leaf-layer/999.0",
               packages: ["default"],
             }),
           );

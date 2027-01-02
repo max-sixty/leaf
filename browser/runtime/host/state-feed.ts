@@ -548,15 +548,19 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                 message: "the page's initial state was not adopted",
               });
           } else readNothing(fault);
-          if (config.offlineInteractive) return;
+          const everyTick = (work: Effect.Effect<void>) =>
+            Effect.schedule(work, Schedule.spaced(TICK_MS));
           yield* Effect.forEach(
-            [
-              answerAsks,
-              rereadAsHoldsEnd,
-              followStream,
-              Effect.schedule(onTick, Schedule.spaced(TICK_MS)),
-              Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
-            ],
+            // A copy has nothing to ask, and its clock still ticks.
+            config.offlineInteractive
+              ? [everyTick(Effect.sync(tick))]
+              : [
+                  answerAsks,
+                  rereadAsHoldsEnd,
+                  followStream,
+                  everyTick(onTick),
+                  Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
+                ],
             (work) =>
               work.pipe(
                 Effect.ignoreCause({ log: "Unhandled" }),

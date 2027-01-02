@@ -657,34 +657,94 @@ for (const [inPane, formatted, label] of [
 }
 
 test(
-  "a table too wide for its draft wraps in the field as it does in the body",
+  "a table too wide for its draft stands in the field as it does in the body",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 480, height: 800 });
-    const wide = [
+    const wraps = [
       "| Step | What happens | Owner |",
-      "| --- | --- | --- |",
+      "| --- | --- | ---: |",
       "| Import | The importer reads each file in the folder and writes its rows to the staging table | Ada |",
       "| Check | Rows that fail are listed on the review page | The operations team |",
       "",
       "Afterwards.",
     ].join("\n");
-    await serveDraft(serve, page, "Wide", oneDraft("Wide", "wide", wide), {
-      roots: true,
-    });
-    const draft = page.locator("#wide");
-    const words = ["Import", "importer", "staging", "Ada", "review", "team", "After"];
-    const read = await draftAsDrawn(draft, words);
-    const field = await openEdit(page, "wide");
-    for (const caret of ["Afterwards", "Ada", "---"]) {
-      await setCaret(field, wide.indexOf(caret) + 1);
-      await rendered(page);
-      expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
-        keys: words.filter(
-          (word) => caret !== "Ada" || !wide.split("\n")[2]!.includes(word),
-        ),
-      });
+    // Columns of long words scroll, since wrapping them can't make them narrow enough.
+    const scrolls = [
+      "| Responsible | Organisation | Correspondence | Accommodation | Cost |",
+      "| --- | --- | --- | --- | ---: |",
+      "| Hall | Neighbourhood council | Administrator | Congregational | 4200 |",
+      "| Chairs | Ben | None | None | 300 |",
+      "",
+      "Later.",
+    ].join("\n");
+    await serveDraft(
+      serve,
+      page,
+      "Wide",
+      oneDraft(
+        "Wide",
+        "wraps",
+        wraps,
+        `<lf-draft id="scrolls"><pre>${scrolls}</pre></lf-draft>`,
+      ),
+      { roots: true },
+    );
+    for (const { id, source, words, carets } of [
+      {
+        id: "wraps",
+        source: wraps,
+        words: ["Import", "importer", "staging", "Ada", "review", "team", "After"],
+        carets: ["Afterwards", "Ada", "---"],
+      },
+      {
+        id: "scrolls",
+        source: scrolls,
+        words: ["Hall", "council", "4200", "Chairs", "Ben", "300", "Later"],
+        carets: ["Later", "council", "---"],
+      },
+    ]) {
+      const draft = page.locator(`#${id}`);
+      const read = await draftAsDrawn(draft, words);
+      const field = await openEdit(page, id);
+      for (const caret of carets) {
+        await setCaret(field, source.indexOf(caret) + 1);
+        await rendered(page);
+        const own = source.split("\n").find((line) => line.includes(caret))!;
+        expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
+          keys: words.filter((word) => !own.startsWith("|") || !own.includes(word)),
+        });
+      }
     }
+
+    // Scrolled to its last column, the table takes a click there, and the row's source
+    // stands in view.
+    const draft = page.locator("#scrolls");
+    const field = draft.locator("leaf-text");
+    await setCaret(field, scrolls.length);
+    const room = (scroll: boolean) =>
+      field.evaluate((el, scroll) => {
+        const root = (window as DraftWindow).editorRoots!.get(el)!;
+        const room = root.querySelector(".lf-md-table-room")!;
+        if (scroll) room.scrollLeft = room.scrollWidth;
+        const edges = (of?: Element | null) => {
+          const r = of?.getBoundingClientRect();
+          return r && [r.left, r.right];
+        };
+        return {
+          scrolled: room.scrollLeft,
+          edges: edges(room),
+          source: edges(root.querySelector(".lf-md-shows-source .lf-md-row-source")),
+        };
+      }, scroll);
+    expect((await room(true)).scrolled).toBeGreaterThan(20);
+    const box = await boxOf(draft);
+    const [x, y, width, height] = (await draftAsDrawn(draft, ["300"])).boxes["300"]!;
+    await page.mouse.click(box.x + x! + width! - 1, box.y + y! + height! / 2);
+    await rendered(page);
+    expect(await caretPos(field)).toBe(scrolls.indexOf("300") + 1);
+    const { edges, source } = await room(false);
+    expectNearArray(source!, edges!, 1, "the row's source");
   },
 );
 
@@ -1332,6 +1392,42 @@ test(
     await page.keyboard.press("Escape");
   },
 );
+
+// Firefox draws a caret beside an empty span that hides a line's leading spaces in the
+// line's first word, which CodeMirror read back as a move there.
+for (const [name, source] of [
+  ["an item's later line", "> - Item\n>\n>       A\n>       \n>       B"],
+  ["a rule", "> a\n>\n>    ---\n>\nb"],
+] as const)
+  for (const key of ["ArrowLeft", "ArrowRight"] as const)
+    test(
+      `a held ${key} crosses the hidden spaces leading ${name}`,
+      { tag: "@firefox" },
+      async ({ page, serve }) => {
+        const back = key === "ArrowLeft";
+        await serveDraft(
+          serve,
+          page,
+          "Draft indent",
+          oneDraft("Draft indent", "indent", source),
+          { roots: true },
+        );
+        const field = await openEdit(page, "indent");
+        await rendered(page);
+        await setCaret(field, back ? source.length : 0);
+        let [at] = await readCaret(field);
+        for (let next = -1; next !== at;) {
+          if (next >= 0) at = next;
+          await page.keyboard.press(key);
+          await rendered(page);
+          [next] = await readCaret(field);
+          if (back) expect(next, `${key} from ${at}`).toBeLessThanOrEqual(at);
+          else expect(next, `${key} from ${at}`).toBeGreaterThanOrEqual(at);
+        }
+        expect(at).toBe(back ? 0 : source.length);
+        await page.keyboard.press("Escape");
+      },
+    );
 
 test(
   "keys at the edge of a draft's words act on what it shows",

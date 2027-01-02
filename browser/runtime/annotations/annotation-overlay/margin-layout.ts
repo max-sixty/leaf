@@ -186,6 +186,8 @@ type Registration = { row: MarginRow; options: RowOptions; named: Named };
 type RowOptions = {
   anchor: () => Element | null;
   point: () => Element | null;
+  // Whether `point` is a part of the target's picture (`entryPart`).
+  part: () => boolean;
   passage: () => ResolvedTarget | null;
   order: number;
   railOnly: boolean;
@@ -198,6 +200,8 @@ type TargetRead = CarriedTargetRead & {
   options: RowOptions;
   block: { node: Element; box: Box } | null;
   shownWords: Box[];
+  // Whether it is for a part of a picture (`inPicture`).
+  pictured: boolean;
   anchor: Element;
   shown: boolean;
   box: DOMRect;
@@ -475,6 +479,14 @@ function runBlock(target: Element) {
   const holder = blockHolding(target);
   return holder && passageBlock(target, holder);
 }
+// Whether `node` is a part of a picture, whose pin stands on it: a shape of a drawing, or
+// a box a visual sets over its picture (`part`). Words drawn there are not, nor is a part
+// that holds the page's words, such as a table's row, and their pins keep off words.
+const inPicture = (node: Element, part: boolean) =>
+  node instanceof SVGElement
+    ? node.matches("svg *:not(text, text *)")
+    : part && !node.textContent.trim();
+
 // What shows of a block of preformatted lines, a code block for one, whose pins stand
 // at its right edge (`pin-placement.js`, `placePins`): a passage's level with its line,
 // the block's own above its top-right corner. `at` is the box holding a passage's words,
@@ -1457,6 +1469,7 @@ function standLayout(
         passageNode,
         block,
         preformatted: preformatted || null,
+        pictured: !passageNode && inPicture(point ?? target, options.part()),
         anchor,
         scroller,
         lane: rootLane ? ROOT_LANE : null,
@@ -1539,16 +1552,18 @@ function standLayout(
       const box = read.row.getBoundingClientRect();
       seatedFaces.set(read.row, { width: box.width, height: box.height });
       const { width, height } = box;
-      // A pin stands by the row or part its comment points into, as far as the target
-      // shows it, just inside its right edge: over its span, and centered on one narrower
-      // than the pin. The pin of a passage may hang off a short one.
+      // A pin stands just inside the right edge of the row or part its comment points
+      // into, as far as the target shows it. On a part of a picture it stays over the
+      // part, centered on one narrower than the pin. Any other pin's place reads no width
+      // of its row, which folding changes: a place that moved as the row folded could
+      // unfold it again.
       const within = (x: number) => clamp(x, read.extent.left, read.extent.right);
       const { left: spanLeft, right: spanRight } = read.point
         ? read.subject
         : read.extent;
       const spare = within(spanRight) - within(spanLeft) - width;
       const inset =
-        read.words || spare >= pinInset ? pinInset : spare < 0 ? spare / 2 : spare;
+        read.pictured && spare < pinInset ? (spare < 0 ? spare / 2 : spare) : pinInset;
       const pinRight = within(spanRight) - inset;
       // Keep a seat the user is holding. Focus moving into a carried row could hold
       // its stale seat before the pass has checked it.

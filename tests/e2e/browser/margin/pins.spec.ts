@@ -306,6 +306,60 @@ test.describe("pin seating, folding, and controls", () => {
     expect(words.filter((word) => rectsMeet(word, pin))).toEqual([]);
   });
 
+  test("a pin on a tile that touches others stands on that tile", async ({
+    page,
+    serve,
+  }) => {
+    const size = 80;
+    const tiles = Array.from(
+      { length: 8 },
+      (_, n) =>
+        `<g data-part="tile:${n}" aria-label="T${n}" transform="translate(${(n % 4) * size} ${Math.floor(n / 4) * size})">` +
+        `<rect width="${size}" height="${size}" fill="#cfe3c9" stroke="#567"/>` +
+        `<text x="6" y="70" font-size="14">T${n}</text></g>`,
+    ).join("");
+    const on = ["tile:1", "tile:2", "tile:5"];
+    const served = await serve(
+      leafPage(
+        "a map",
+        '<h1 id="t">Map</h1><lf-tiles id="map" style="display: block">' +
+          `<svg viewBox="0 0 ${4 * size} ${2 * size}" width="${4 * size}">${tiles}</svg></lf-tiles>${MARK_PARTS}`,
+        { layout: "workspace" },
+      ),
+      {
+        files: pageWidgets(
+          { "lf-tiles": { description: "A map.", visual: { prefixes: ["tile:"] } } },
+          {},
+        ),
+        events: on.map((part) => ({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: `On ${part}`,
+          anchor: { element: "map", part },
+        })),
+      },
+    );
+    await openPage(page, served.url);
+    for (const width of [1280, 390]) {
+      await resized(page, width, 844);
+      await marginsLaidOut(page);
+      const pins = await readAllEdges(page.locator(".lf-margin-marker"));
+      expect(pins).toHaveLength(on.length);
+      for (const part of on) {
+        const tile = await readEdges(page.locator(`[data-lf-part="${part}"]`));
+        const inside = pins.filter(
+          (pin) =>
+            pin.left >= tile.left &&
+            pin.right <= tile.right &&
+            pin.top >= tile.top - 1 &&
+            pin.bottom <= tile.bottom,
+        );
+        expect(inside, JSON.stringify({ part, tile, pins })).toHaveLength(1);
+      }
+    }
+  });
+
   test("a pin stands over a small part of a picture, centered on one it outgrows", async ({
     page,
     serve,
@@ -400,6 +454,44 @@ test.describe("pin seating, folding, and controls", () => {
       bottom: Math.max(...entries.map((e) => e.bottom)),
     };
     expect(pinDistance(pair, parts)).toBeLessThanOrEqual(12);
+  });
+
+  // Folding a pair narrows its row. A place read from that width could fit the pair open
+  // and then fold it, at every layout. The sweep meets such a place whatever the fonts.
+  test("a pair that folds for room settles wherever its words stand", async ({
+    page,
+    serve,
+  }) => {
+    const words =
+      "he rang and we agreed that somebody would come and look at it before the month was out ";
+    const source = leafPage(
+      "a short change",
+      '<h1>C</h1><p style="margin: 0 0 12px"><span id="room" style="display: inline-block; width: 285px"></span>prior words go on</p>' +
+        '<p style="margin: 0">He had asked for a lot of these <lf-suggestion id="s"><lf-old>4</lf-old>' +
+        `<lf-new>5</lf-new></lf-suggestion> ${words.repeat(2)}</p>`,
+      { layout: null },
+    );
+    await openPage(page, (await serve(source)).url);
+    await resized(page, 1280, 900);
+    for (let room = 285; room <= 335; room += 5) {
+      await page.locator("#room").evaluate((node, width) => {
+        node.style.width = `${width}px`;
+      }, room);
+      await rendered(page);
+      await marginsLaidOut(page);
+      await rendered(page);
+      const writes = await page.evaluate(async () => {
+        let count = 0;
+        const watch = new MutationObserver((records) => (count += records.length));
+        for (const row of document.querySelectorAll(".lf-margin-cluster"))
+          watch.observe(row, { attributes: true, subtree: true });
+        for (let frame = 0; frame < 6; frame += 1)
+          await new Promise((done) => requestAnimationFrame(done));
+        watch.disconnect();
+        return count;
+      });
+      expect(writes, `${room}px before the words above`).toBe(0);
+    }
   });
 
   test("a pin before its target stands clear of the work's bar", async ({

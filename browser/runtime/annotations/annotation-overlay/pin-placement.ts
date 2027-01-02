@@ -75,6 +75,8 @@ type PinSeatingRead = {
   words: DOMRect[] | null;
   shownWords: Box[];
   preformatted: Box | null;
+  /** Whether the pin is for a part of a picture, and stands on it. */
+  pictured: boolean;
   block: { node: Element; box: Box } | null;
   scroller: Element;
   options: { fold: Fold };
@@ -686,7 +688,10 @@ export type Folds = ReturnType<typeof passFolds>;
 // the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of
-// Copy.
+// Copy: seats beside words that reach as far as their neighbors' leave the line. The pin
+// of a part of a picture has one seat as well, on the part at its top-right corner
+// (`pictured`), whatever it covers of the part: on tiles that touch, any seat beside one
+// is on the next and reads as that one's.
 //
 // A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
 // which are worked out rather than read, since only the one it stands at is drawn:
@@ -784,7 +789,8 @@ export function placePins(
     }
     shared ??= readShared();
     const { page, shown, rootBounds, children, standing } = shared;
-    const { target, point, words, row, preformatted } = read;
+    const { target, point, words, row, preformatted, pictured } = read;
+    const alone = Boolean(preformatted) || pictured;
     const height = entry.rect.bottom - entry.rect.top;
     const width = entry.rect.right - entry.rect.left;
     // The face's transparent reach already separates the ink from its target.
@@ -813,7 +819,7 @@ export function placePins(
             : preformatted.top - GAP - height,
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
-    const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
+    const fold = !alone && read.options.fold.able() ? read.options.fold : null;
     if (!fold) folds.stand(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
@@ -990,12 +996,12 @@ export function placePins(
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
-      seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
-      level: Boolean(preformatted),
+      seats: alone ? { before: [], home, after: [], along: [] } : seatsAt(wide),
+      ...(alone ? { alone: pictured ? "down" : "left" } : {}),
       floor,
       cover,
       words: room.words,
-      controls,
+      controls: pictured ? [] : controls,
       folds: dimensions && {
         seats: seatsAt(across(1, dimensions.style)),
         open: across(dimensions.fold.controls(), dimensions.style),

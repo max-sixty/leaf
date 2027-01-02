@@ -506,6 +506,7 @@ export class MarginOverlay extends Context.Service<
         return {
           anchor: () => targetFor(row.entry),
           point: () => entryPoint(row.entry),
+          part: () => entryPart(row.entry) !== null,
           passage: () => entryPassage(row.entry),
           order,
           railOnly: railOnlyRow(row.entry),

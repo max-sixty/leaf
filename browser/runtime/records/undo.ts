@@ -152,7 +152,12 @@
 import { Notifications } from "../transport/notifications.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
-import { annotationsHiddenAtom, unsentActStore, tabEntry } from "../state/storage.js";
+import {
+  annotationsHiddenAtom,
+  ownAttempt,
+  tabEntry,
+  unsentActStore,
+} from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { MESSAGE_KINDS } from "../state/kernel-facts.js";
@@ -954,16 +959,18 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
 // Whether the thread a reply is in has changed since the page sent it, but by what the
-// user sent before (`sent`).
+// user sent from this browser.
 const movedOn = (
-  { active, browser }: ServedState,
+  { active, browser, events }: ServedState,
   { event, through }: NotSent,
-  sent: ReadonlySet<string>,
 ) => {
   const view = browser?.views[String(active?.revision)];
   const thread = threadNames(view?.thread.threads ?? []).get(String(event["parent"]));
   if (!thread) return false;
-  const msgs = thread.msgs.filter(({ id }) => !sent.has(id));
+  const own = new Set(
+    events.flatMap(({ id, attempt }) => (attempt && ownAttempt(attempt) ? [id] : [])),
+  );
+  const msgs = thread.msgs.filter(({ id }) => !own.has(id));
   return lastChange({ ...thread, msgs }) > (through ?? 0);
 };
 const unsentLayer = Layer.effectDiscard(
@@ -1114,13 +1121,12 @@ const unsentLayer = Layer.effectDiscard(
           void until(over).then(clear);
         };
         left.forEach((one) => one.draft || settle(one));
-        const sent = new Set(left.map(({ attempt }) => deriveEventId(attempt)));
         const unsent: NotSent[] = [];
         const resend = Effect.fnUntraced(function* (one: NotSent) {
           const { attempt, draft } = one;
           const logged = own.events.some((each) => each.attempt === attempt);
           const standing = !logged && (yield* stands(draft!.ctx, draft!.words));
-          if (standing && message(one) && !movedOn(own as ServedState, one, sent))
+          if (standing && message(one) && !movedOn(own as ServedState, one))
             return void post(one.event as PendingCommand);
           if (standing) return void unsent.push(one);
           forget(attempt);

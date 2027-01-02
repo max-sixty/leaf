@@ -608,6 +608,7 @@ effectTest("an answer in words is kept unsent, and an error says so", () =>
 
 for (const [meanwhile, goes] of [
   ["nothing was added", true],
+  ["only the first of two went", true],
   ["the agent asked something else", false],
   ["the thread was resolved", false],
 ])
@@ -626,12 +627,14 @@ for (const [meanwhile, goes] of [
           text: "Keep these?",
         });
         const tab = yield* openTab(server);
-        tab.setOffline(true);
+        const held = tab.hold("/api/event");
         const ctx = replyContext(id);
         for (const text of [FIRST, SECOND]) {
           saveDraft(ctx, text);
           tab.sendReply(id);
         }
+        if (meanwhile.startsWith("only the first"))
+          (yield* Effect.promise(() => held.next())).continue();
         yield* tab.settle();
         yield* tab.close();
 

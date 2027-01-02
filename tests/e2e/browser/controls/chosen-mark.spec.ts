@@ -242,10 +242,15 @@ test(
     await page.keyboard.press("Enter");
     expect(await chosen("Quiet")).toMatchObject({ sliding: true, grounds: 1 });
 
-    await option("Bold").click();
-    await chosen("Bold");
-    await button("Reset").click();
-    expect(await chosen("Quiet")).toMatchObject({ sliding: true, grounds: 1 });
+    for (const reset of [
+      () => button("Reset").click(),
+      () => page.keyboard.press("Alt+0"),
+    ]) {
+      await option("Bold").click();
+      await chosen("Bold");
+      await reset();
+      expect(await chosen("Quiet")).toMatchObject({ sliding: true, grounds: 1 });
+    }
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect.poll(() => groundOf(set)).toEqual(quiet);

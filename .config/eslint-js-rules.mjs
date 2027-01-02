@@ -199,7 +199,7 @@ function joinedWords(parts, sourceCode, seen) {
 // --- 1. architecture/press-role ---
 
 const ROLE_BUILDERS = new Set([
-  "offerActionElement",
+  "setButtonAttributes",
   "offerContentElement",
   "buttonAttributes",
   "buttonFace",
@@ -223,7 +223,7 @@ const EFFECT_UI_METHODS = new Set([
 const SELECTABLE_FACE = new Map([["selectableAttributes", 2]]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with buttonAttributes, buttonFace, actionPress, offerActionElement, or a selectable offer's face (shared/control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with buttonAttributes, buttonFace, buttonView, or a selectable offer's face (shared/control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },
@@ -326,51 +326,6 @@ export const pressRoleRule = {
           return calls;
         };
 
-        const mountDressesNode = (expr) => {
-          let mountCall = unwrap(expr);
-          while (
-            mountCall?.type === "CallExpression" &&
-            methodOf(mountCall) === "pipe" &&
-            mountCall.callee.object
-          ) {
-            mountCall = unwrap(mountCall.callee.object);
-          }
-          const target =
-            mountCall?.type === "CallExpression" &&
-            mountCall.callee.type === "Identifier"
-              ? boundExpr(mountCall.callee, sourceCode)
-              : null;
-          if (
-            target?.type !== "CallExpression" ||
-            !["make", "makeStream"].includes(methodOf(target))
-          ) {
-            return false;
-          }
-          const fn = target.arguments
-            .map(unwrap)
-            .find((arg) => /Function/.test(arg?.type));
-          const firstParam = fn?.params?.[0];
-          const param =
-            firstParam?.type === "Identifier"
-              ? firstParam.name
-              : firstParam?.type === "AssignmentPattern" &&
-                  firstParam.left?.type === "Identifier"
-                ? firstParam.left.name
-                : null;
-          if (!param) return false;
-          let isDressed = false;
-          walkAst(fn.body, visitorKeys, (n) => {
-            if (
-              ["offerActionElement", "offerContentElement"].includes(calleeOf(n)) &&
-              unwrap(n.arguments[0])?.type === "Identifier" &&
-              unwrap(n.arguments[0]).name === param
-            ) {
-              isDressed = true;
-            }
-          });
-          return isDressed;
-        };
-
         const viewDressed = (calls) =>
           calls.some((call) => {
             const name = methodOf(call);
@@ -385,7 +340,6 @@ export const pressRoleRule = {
                 return true;
               }
             }
-            if (name === "onMount" && mountDressesNode(arg)) return true;
             return false;
           });
 

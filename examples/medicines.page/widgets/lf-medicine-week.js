@@ -39,7 +39,7 @@ import {
 } from "/runtime/leaf.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import {
   homePart,
   label,
@@ -411,7 +411,7 @@ const Line = Mount.makeStream(
       on("pointerdown", (event) => {
         if (event.button !== 0) return;
         host.setPointerCapture(event.pointerId);
-        release = hold(host);
+        release = holdRevisions(host);
       });
       on("pointermove", (event) => release && to(event));
       on("pointerup", end);

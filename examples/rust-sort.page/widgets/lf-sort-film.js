@@ -26,7 +26,7 @@ import {
   afterPresentation,
   frameFor,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -460,31 +460,31 @@ export const SortFilm = Html.component({
                     fill: colors.ink,
                   }),
                 ),
-              h.div.attrs(offerAttributes("div", "sort-bar")).children(
+              h.div.attrs(controlAttributes("div", "sort-bar")).children(
                 h.button
                   .attrs({
-                    ...offerAttributes("button", "sort-play"),
+                    ...controlAttributes("button", "sort-play"),
                     title: "k play/pause · ← → or , . one step · Home restart",
                   })
                   .on("click", SortMessage.ToggledPlay())
                   .children(title),
                 h.button
                   .attrs({
-                    ...offerAttributes("button", "sort-step-btn sort-previous"),
+                    ...controlAttributes("button", "sort-step-btn sort-previous"),
                     "aria-label": "Previous step",
                   })
                   .on("click", SortMessage.Stepped({ by: -1 }))
                   .children("‹"),
                 h.button
                   .attrs({
-                    ...offerAttributes("button", "sort-step-btn sort-next"),
+                    ...controlAttributes("button", "sort-step-btn sort-next"),
                     "aria-label": "Next step",
                   })
                   .on("click", SortMessage.Stepped({ by: 1 }))
                   .children("›"),
                 h.input
                   .attrs({
-                    ...offerAttributes("input", "sort-scrub", { type: "range" }),
+                    ...controlAttributes("input", "sort-scrub", { type: "range" }),
                     type: "range",
                     name: "sort-position",
                     "aria-label": "Position in the sort",
@@ -499,19 +499,19 @@ export const SortFilm = Html.component({
                   ),
                 h.button
                   .attrs({
-                    ...offerAttributes("button", "sort-speed"),
+                    ...controlAttributes("button", "sort-speed"),
                     "aria-label": `Playback speed, ${speed}×`,
                   })
                   .on("click", SortMessage.ChangedSpeed())
                   .children(`${speed}×`),
               ),
-              h.fieldset.attrs(offerAttributes("fieldset", "sort-inputs")).children(
+              h.fieldset.attrs(controlAttributes("fieldset", "sort-inputs")).children(
                 h.legend("Input"),
                 inputNames.map((key) =>
                   h.label.key(key).children(
                     h.input
                       .attrs({
-                        ...offerAttributes("input", "", { type: "radio" }),
+                        ...controlAttributes("input", "", { type: "radio" }),
                         type: "radio",
                         name: `sort-input-${h.props.id}`,
                       })
@@ -524,7 +524,7 @@ export const SortFilm = Html.component({
                   ),
                 ),
                 h.button
-                  .attrs(offerAttributes("button", "sort-shuffle"))
+                  .attrs(controlAttributes("button", "sort-shuffle"))
                   .disabled(input !== "random")
                   .on("click", SortMessage.Shuffled())
                   .children("Shuffle"),

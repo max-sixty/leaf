@@ -256,8 +256,11 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "covered-words": advice(
     (at, v) =>
       `${at} draws ${JSON.stringify(v["words"])} in the same place as ${str(v, "under")}'s` +
-      ` ${JSON.stringify(v["covered"])}; move one of them, or, where one is` +
-      " decoration, draw it as CSS generated content (::before or ::after" +
+      ` ${JSON.stringify(v["covered"])}; ` +
+      (v["pane"]
+        ? "wrap the pane's blocks in one element, such as a <div>"
+        : "move one of them") +
+      ", or, where one is decoration, draw it as CSS generated content (::before or ::after" +
       " content), which this check doesn't read",
   ),
   "contained-space": advice(

@@ -27,6 +27,7 @@ import {
   Schema,
 } from "effect";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
+import { answeredInWords } from "../../browser/runtime/shared/work-status";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, providing, randomHex, shellJoin } from "../platform/util";
@@ -53,7 +54,6 @@ import {
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
-  answeredInWords,
   discussedBy,
   namedQuestion,
   threadTopics,
@@ -958,6 +958,7 @@ export interface DeliveryService {
   readonly receivePassed: (
     txn: PageTransactionHandle,
     passed: ReadonlySet<string>,
+    received?: number,
   ) => Effect.Effect<void, DeliveryWriteError>;
   readonly awaitingAck: (
     pageDir: string,
@@ -991,7 +992,10 @@ export interface DeliveryService {
     },
     sessionId: string | null,
     confirm: boolean,
-    body: (events: ReadonlyArray<EventRecord>) => Effect.Effect<A, E, R>,
+    body: (
+      events: ReadonlyArray<EventRecord>,
+      through: number,
+    ) => Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | DeliveryRefusedError | DeliveryWriteError, R>;
   readonly receiveOne: (
     txn: PageTransactionHandle,
@@ -1407,8 +1411,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
       const receivePassed: DeliveryService["receivePassed"] = Effect.fn(
         "Delivery.receivePassed",
-      )(function* (txn, passed) {
-        let through = txn.cursor;
+      )(function* (txn, passed, received = txn.cursor) {
+        let through = Math.max(txn.cursor, received);
         const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
@@ -1647,7 +1651,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             if (seq > maxSeq) maxSeq = seq;
           }
 
-          const result = yield* body(matched);
+          const result = yield* body(matched, maxSeq);
           if (confirm) {
             yield* recordAck(txn, maxSeq);
           }
@@ -1668,12 +1672,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         }
 
-        const [resultBatch, passedIds] = yield* receiveBatch(
+        return yield* receiveBatch(
           txn,
           { events: batchRefs },
           sessionId,
-          confirm,
-          (matchedEvents) =>
+          confirm && !reads,
+          (matchedEvents, through) =>
             Effect.gen(function* () {
               let outBatch: DeliveryBatch | DeliveryBatchRecord = batch;
               let eventsToPickup: ReadonlyArray<EventRecord> = matchedEvents;
@@ -1719,15 +1723,14 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 session: sessionId,
                 turn,
               });
-              const ids = new Set(eventsToPickup.map((e) => e.id));
-              return [outBatch, ids] as const;
+              if (reads) {
+                // One ack for the delivery and for what the read found beyond it.
+                const passed = new Set(eventsToPickup.map((e) => e.id));
+                yield* receivePassed(txn, passed, through);
+              }
+              return outBatch;
             }),
         );
-
-        if (reads) {
-          yield* receivePassed(txn, passedIds);
-        }
-        return resultBatch;
       });
 
       const earlierPickup = Effect.fn("Delivery.earlierPickup")(function* (

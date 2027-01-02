@@ -853,8 +853,8 @@ const CHECK_TEMPLATES = {
     ) =>
       `links that open nothing, since the page holds no such file: ${v.links
         .map(({ href, line }) => `${formatQuoted(href)} (line ${line})`)
-        .join(", ")}; put each file under page/ and link it as /page/…, or link its ` +
-      "address on the web",
+        .join(", ")}; put each file under page/ and link it as /page/…, link its ` +
+      "address on the web, or, for the page itself, link ./",
   ),
   "unpointable-section": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>

@@ -3,8 +3,8 @@
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
-    "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 15464,
+    "delivery_clauses_distinct_count": 36,
+    "delivery_clauses_distinct_total_chars": 15726,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -359,10 +359,30 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "chars": 41,
       "opening": "The user already sees the action applied.",
       "when": [
-        "always",
+        {
+          "not": {
+            "required": [
+              "gone",
+            ],
+          },
+        },
       ],
     },
     "c18": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 262,
+      "opening": "A revision has since taken \`widget\` off the page, so the",
+      "when": [
+        {
+          "required": [
+            "gone",
+          ],
+        },
+      ],
+    },
+    "c19": {
       "applies_to": [
         "handling.action",
       ],
@@ -376,7 +396,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c19": {
+    "c20": {
       "applies_to": [
         "handling.action",
       ],
@@ -402,7 +422,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c20": {
+    "c21": {
       "applies_to": [
         "handling.action",
       ],
@@ -423,7 +443,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c21": {
+    "c22": {
       "applies_to": [
         "handling.action",
       ],
@@ -432,6 +452,13 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "when": [
         {
           "allOf": [
+            {
+              "not": {
+                "required": [
+                  "gone",
+                ],
+              },
+            },
             {
               "not": {
                 "properties": {
@@ -481,7 +508,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c22": {
+    "c23": {
       "applies_to": [
         "handling.action",
       ],
@@ -500,7 +527,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c23": {
+    "c24": {
       "applies_to": [
         "handling.action",
       ],
@@ -510,6 +537,11 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         {
           "not": {
             "anyOf": [
+              {
+                "required": [
+                  "gone",
+                ],
+              },
               {
                 "properties": {
                   "meaning": {
@@ -545,7 +577,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c24": {
+    "c25": {
       "applies_to": [
         "handling.action",
       ],
@@ -578,7 +610,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c25": {
+    "c26": {
       "applies_to": [
         "handling.action",
       ],
@@ -592,7 +624,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c26": {
+    "c27": {
       "applies_to": [
         "handling.undo",
       ],
@@ -602,7 +634,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c27": {
+    "c28": {
       "applies_to": [
         "handling.error",
       ],
@@ -612,7 +644,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c28": {
+    "c29": {
       "applies_to": [
         "handling.render",
       ],
@@ -622,7 +654,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c29": {
+    "c30": {
       "applies_to": [
         "answering.reply",
       ],
@@ -632,7 +664,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c30": {
+    "c31": {
       "applies_to": [
         "answering.reply",
       ],
@@ -646,7 +678,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c31": {
+    "c32": {
       "applies_to": [
         "answering.reply",
       ],
@@ -656,7 +688,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c32": {
+    "c33": {
       "applies_to": [
         "answering.reply",
       ],
@@ -682,7 +714,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c33": {
+    "c34": {
       "applies_to": [
         "answering.reply",
         "answering.status",
@@ -697,7 +729,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c34": {
+    "c35": {
       "applies_to": [
         "answering.status",
       ],
@@ -713,7 +745,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c35": {
+    "c36": {
       "applies_to": [
         "answering.status",
       ],

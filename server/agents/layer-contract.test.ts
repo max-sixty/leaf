@@ -457,6 +457,12 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         ...owes("status"),
       },
       "pick before Done": { kind: "action", meaning: onPage, sent: false },
+      "pick on a widget since taken out": {
+        kind: "action",
+        meaning: onPage,
+        gone: true,
+        sent: false,
+      },
       "button that gives work": {
         kind: "action",
         meaning: onPage,

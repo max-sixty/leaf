@@ -488,7 +488,12 @@
       ],
       "action": [
         {
+          "when": { "not": { "required": ["gone"] } },
           "text": "The user already sees the action applied."
+        },
+        {
+          "when": { "required": ["gone"] },
+          "text": "A revision has since taken `widget` off the page, so the user no longer sees what they did there. Where it still matters, put the widget back under its old ids, which brings it back too, or carry it into what took the widget's place. Otherwise tell them it went."
         },
         {
           "when": {
@@ -518,6 +523,7 @@
         {
           "when": {
             "allOf": [
+              { "not": { "required": ["gone"] } },
               {
                 "not": {
                   "required": ["verb"],
@@ -568,6 +574,7 @@
           "when": {
             "not": {
               "anyOf": [
+                { "required": ["gone"] },
                 {
                   "required": ["meaning"],
                   "properties": {

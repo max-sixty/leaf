@@ -255,7 +255,12 @@ export const renderPrompts: Effect.Effect<
     },
   };
   const deliveryBatch = JOURNEY.delivery.batch;
-  const handled = applyHandlingClauses(deliveryBatch, kernelComposed, new Set());
+  const handled = applyHandlingClauses(
+    deliveryBatch,
+    kernelComposed,
+    new Set(),
+    new Set(),
+  );
   const presentedBatch: Record<string, unknown> = {
     page: deliveryBatch.page,
     ...(deliveryBatch.on_hold !== undefined ? { on_hold: deliveryBatch.on_hold } : {}),

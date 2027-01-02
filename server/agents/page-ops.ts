@@ -1189,6 +1189,12 @@ export const changesSince = (
   return out;
 };
 
+/** Whether neither the page nor a thread holds `widget` any more. */
+export const takenOut = ({ durable }: WorkState, widget: string): boolean =>
+  durable.page !== null &&
+  !durable.page.document.byId.has(widget) &&
+  !durable.thread.byId.has(widget);
+
 /** The actions a delivery may tell of: each the projection classifies, less exhibits, and
  *  each on a widget that has gone, since whoever took it out may not know what the user had
  *  done there. */
@@ -1213,12 +1219,7 @@ const toldOf = (
     }
   }
   for (const event of events) {
-    if (
-      event.kind === "action" &&
-      !sources.some(([, elements]) => elements.has(event.widget))
-    ) {
-      tells.add(event.id);
-    }
+    if (event.kind === "action" && takenOut(work, event.widget)) tells.add(event.id);
   }
   return tells;
 };

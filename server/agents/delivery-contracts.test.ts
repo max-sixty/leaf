@@ -34,7 +34,13 @@ import { type ComposedRegistry } from "../source/registry";
 import { loadRevision, type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
-import { Delivery, type DeliveryBatch, quotedInput, wakeInputs } from "./delivery";
+import {
+  applyHandlingClauses,
+  Delivery,
+  type DeliveryBatch,
+  quotedInput,
+  wakeInputs,
+} from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { makeAgentTestLayer } from "./test-helpers";
 import {
@@ -352,152 +358,162 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
   it.live(
     "isolates per-case $events.handling clauses, deduplicates shared clauses, and formats wait ack",
     () =>
-      withPage({}, (p) =>
-        Effect.gen(function* () {
-          const presence = yield* Presence;
-          const basePick = {
-            kind: "action",
-            author: "user",
-            revision: 1,
-            widget: "w",
-            verb: "choose",
-            detail: { value: ["a"] },
-            meaning: {
-              scope: "page",
-              unit: "w",
-              depends: ["a", "w"],
-              answer: null,
-            },
-          };
-          const drawing = {
-            strokes: [
-              [
-                [0, 0],
-                [10, 10],
+      withPage(
+        {
+          html: PAGE.replace(
+            "</main>",
+            '<lf-options id="w" settled><lf-option id="a">A</lf-option></lf-options></main>',
+          ),
+        },
+        (p) =>
+          Effect.gen(function* () {
+            const presence = yield* Presence;
+            const basePick = {
+              kind: "action",
+              author: "user",
+              revision: 1,
+              widget: "w",
+              verb: "choose",
+              detail: { value: ["a"] },
+              meaning: {
+                scope: "page",
+                unit: "w",
+                depends: ["a", "w"],
+                answer: null,
+              },
+            };
+            const drawing = {
+              strokes: [
+                [
+                  [0, 0],
+                  [10, 10],
+                ],
               ],
-            ],
-            box: [640, 120],
-            viewport: [1200, 900],
-            scheme: "light",
-          };
-          yield* withPageTransaction(p.pageDir, {}, (txn) =>
-            txn.appendRecords(
-              [
-                {
-                  kind: "comment",
-                  id: "c1",
-                  author: "user",
-                  text: "hi",
-                  attention: true,
-                },
-                {
-                  kind: "comment",
-                  id: "c2",
-                  author: "user",
-                  anchor: { element: "w" },
-                  drawing,
-                  attention: true,
-                },
-                {
-                  kind: "comment",
-                  id: "c3",
-                  author: "user",
-                  text: "never mind",
-                  attention: true,
-                },
-                {
-                  kind: "resolve",
-                  id: "r3",
-                  author: "user",
-                  thread: "c3",
-                  attention: true,
-                },
-                { ...basePick, id: "p1", attention: true },
-                {
-                  ...basePick,
-                  id: "p2",
-                  attention: true,
-                  meaning: { ...basePick.meaning, scope: "thread" },
-                },
-              ].map((ev, i) => ({
-                seq: txn.events.length + i + 1,
-                ts: "2026-06-01T12:00:00Z",
-                ...ev,
-              })) as ReadonlyArray<EventRecord>,
-            ),
-          );
+              box: [640, 120],
+              viewport: [1200, 900],
+              scheme: "light",
+            };
+            yield* withPageTransaction(p.pageDir, {}, (txn) =>
+              txn.appendRecords(
+                [
+                  {
+                    kind: "comment",
+                    id: "c1",
+                    author: "user",
+                    text: "hi",
+                    attention: true,
+                  },
+                  {
+                    kind: "comment",
+                    id: "c2",
+                    author: "user",
+                    anchor: { element: "w" },
+                    drawing,
+                    attention: true,
+                  },
+                  {
+                    kind: "comment",
+                    id: "c3",
+                    author: "user",
+                    text: "never mind",
+                    attention: true,
+                  },
+                  {
+                    kind: "resolve",
+                    id: "r3",
+                    author: "user",
+                    thread: "c3",
+                    attention: true,
+                  },
+                  { ...basePick, id: "p1", attention: true },
+                  {
+                    ...basePick,
+                    id: "p2",
+                    attention: true,
+                    meaning: { ...basePick.meaning, scope: "thread" },
+                  },
+                ].map((ev, i) => ({
+                  seq: txn.events.length + i + 1,
+                  ts: "2026-06-01T12:00:00Z",
+                  ...ev,
+                })) as ReadonlyArray<EventRecord>,
+              ),
+            );
 
-          const waited = yield* cmdWait(p.pageDir, { maxPasses: 1 });
-          assert.strictEqual(waited.exitCode, 0);
-          const envelope = waited.delivery as unknown as {
-            readonly id: string;
-            readonly ack: string;
-            readonly acknowledge: string | null;
-            readonly batches: ReadonlyArray<Rec>;
-          };
-          const batch = envelope.batches[0]!;
-          const handling = recAt(batch, "handling") as Readonly<Record<string, string>>;
-          const shown = batchEvs(batch);
-          assert.strictEqual(
-            Object.values(handling).length,
-            new Set(Object.values(handling)).size,
-          );
-          assert.include(
-            shown[1]!["handling"] as ReadonlyArray<string>,
-            (shown[0]!["handling"] as ReadonlyArray<string>)[0]!,
-          );
+            const waited = yield* cmdWait(p.pageDir, { maxPasses: 1 });
+            assert.strictEqual(waited.exitCode, 0);
+            const envelope = waited.delivery as unknown as {
+              readonly id: string;
+              readonly ack: string;
+              readonly acknowledge: string | null;
+              readonly batches: ReadonlyArray<Rec>;
+            };
+            const batch = envelope.batches[0]!;
+            const handling = recAt(batch, "handling") as Readonly<
+              Record<string, string>
+            >;
+            const shown = batchEvs(batch);
+            assert.strictEqual(
+              Object.values(handling).length,
+              new Set(Object.values(handling)).size,
+            );
+            assert.include(
+              shown[1]!["handling"] as ReadonlyArray<string>,
+              (shown[0]!["handling"] as ReadonlyArray<string>)[0]!,
+            );
 
-          const [plain, drawn, closed, resolved, onPage, inThread] = shown.map((ev) =>
-            clausesFor({ handling }, ev),
-          );
-          const declared = (yield* presence.readWork(
-            p.pageDir,
-            yield* readEvents(p.pageDir),
-          )).registry.$events;
-          const readingDrawing = (declared.handling["comment"] ?? []).filter(
-            (c) => JSON.stringify(c.when) === JSON.stringify({ required: ["drawing"] }),
-          )[0]!.text;
-          const replying = (declared.answering["reply"] ?? [])
-            .filter((c) => c.when === undefined)
-            .map((c) => c.text);
+            const [plain, drawn, closed, resolved, onPage, inThread] = shown.map((ev) =>
+              clausesFor({ handling }, ev),
+            );
+            const declared = (yield* presence.readWork(
+              p.pageDir,
+              yield* readEvents(p.pageDir),
+            )).registry.$events;
+            const readingDrawing = (declared.handling["comment"] ?? []).filter(
+              (c) =>
+                JSON.stringify(c.when) === JSON.stringify({ required: ["drawing"] }),
+            )[0]!.text;
+            const replying = (declared.answering["reply"] ?? [])
+              .filter((c) => c.when === undefined)
+              .map((c) => c.text);
 
-          assert.strictEqual(envelope.ack, "required");
-          assert.include(
-            envelope.acknowledge ?? "",
-            `leaf delivery ack ${envelope.id}`,
-          );
-          assert.include(envelope.acknowledge ?? "", "`leaf wait`");
-          assert.isFalse(
-            Object.values(handling).some((t) => t.includes("delivery ack")),
-          );
-          assert.deepStrictEqual(plain!.slice(-replying.length), replying);
-          assert.include(drawn!, readingDrawing);
-          assert.deepStrictEqual(
-            drawn!.filter((c) => c !== readingDrawing),
-            plain,
-          );
-          assert.deepStrictEqual(closed, plain);
-          assert.deepStrictEqual(resolved, [declared.handling["resolve"]![0]!.text]);
+            assert.strictEqual(envelope.ack, "required");
+            assert.include(
+              envelope.acknowledge ?? "",
+              `leaf delivery ack ${envelope.id}`,
+            );
+            assert.include(envelope.acknowledge ?? "", "`leaf wait`");
+            assert.isFalse(
+              Object.values(handling).some((t) => t.includes("delivery ack")),
+            );
+            assert.deepStrictEqual(plain!.slice(-replying.length), replying);
+            assert.include(drawn!, readingDrawing);
+            assert.deepStrictEqual(
+              drawn!.filter((c) => c !== readingDrawing),
+              plain,
+            );
+            assert.deepStrictEqual(closed, plain);
+            assert.deepStrictEqual(resolved, [declared.handling["resolve"]![0]!.text]);
 
-          const pageOnly = (declared.handling["action"] ?? [])
-            .filter((c) => {
-              const w = c.when as Rec | undefined;
-              return (
-                w !== undefined &&
-                Object.keys(w).length === 1 &&
-                "not" in w &&
-                JSON.stringify(w["not"]).includes('"const":"thread"')
-              );
-            })
-            .map((c) => c.text);
-          assert.isAbove(pageOnly.length, 0);
-          for (const text of pageOnly) {
-            assert.include(onPage!, text);
-            assert.notInclude(inThread!, text);
-          }
-          const replySet = new Set(replying);
-          assert.isFalse([...onPage!, ...inThread!].some((t) => replySet.has(t)));
-        }),
+            const pageOnly = (declared.handling["action"] ?? [])
+              .filter((c) => {
+                const w = c.when as Rec | undefined;
+                return (
+                  w !== undefined &&
+                  Object.keys(w).length === 1 &&
+                  "not" in w &&
+                  JSON.stringify(w["not"]).includes('"const":"thread"')
+                );
+              })
+              .map((c) => c.text);
+            assert.isAbove(pageOnly.length, 0);
+            for (const text of pageOnly) {
+              assert.include(onPage!, text);
+              assert.notInclude(inThread!, text);
+            }
+            const replySet = new Set(replying);
+            assert.isFalse([...onPage!, ...inThread!].some((t) => replySet.has(t)));
+          }),
       ),
   );
 
@@ -2573,6 +2589,17 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
       assert.deepStrictEqual(ids(quietActsAsWritten(events, work, 0)), ["e1"]);
       // Once told, it isn't told again.
       assert.deepStrictEqual(ids(changesSince(events, work, 2)), []);
+
+      const { handling } = applyHandlingClauses(
+        { page: "p", threads: [], events: [{ ...events[0]! }] },
+        reg,
+        new Set(),
+        new Set(["e1"]),
+      );
+      const told = Object.values(handling).join("\n");
+      assert.include(told, "taken `widget` off the page");
+      assert.notInclude(told, "The user already sees the action applied.");
+      assert.notInclude(told, "leave it out of the markup");
     }),
   );
 

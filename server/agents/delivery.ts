@@ -89,6 +89,7 @@ import {
   changesSince,
   eventClauses,
   quietActsAsWritten,
+  takenOut,
 } from "./page-ops";
 import { Presence } from "./presence";
 import {
@@ -863,6 +864,7 @@ export const applyHandlingClauses = (
   batch: Omit<DeliveryBatch, "handling">,
   registry: PageWorkReading["registry"],
   commandIds: ReadonlySet<string>,
+  goneIds: ReadonlySet<string>,
 ): {
   readonly handling: Readonly<Record<string, string>>;
   readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -883,6 +885,9 @@ export const applyHandlingClauses = (
       ...(batch.on_hold !== undefined ? { on_hold: batch.on_hold } : {}),
       ...(typeof event["id"] === "string" && commandIds.has(event["id"])
         ? { command: true }
+        : {}),
+      ...(typeof event["id"] === "string" && goneIds.has(event["id"])
+        ? { gone: true }
         : {}),
       ...(digest !== undefined ? { thread: digest } : {}),
     };
@@ -1120,6 +1125,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
+          const goneIds = new Set<string>();
 
           for (const event of batch) {
             const known = factsMap.get(event.id) ?? { threads: [] };
@@ -1135,6 +1141,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
+            if (event.kind === "action" && takenOut(work, event.widget))
+              goneIds.add(event.id);
             if (Predicate.isObject(event["meaning"])) {
               const meaning = event["meaning"] as Record<string, unknown>;
               if ("state" in meaning) {
@@ -1209,6 +1217,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               { ...context, events: captured },
               registry,
               commandIds,
+              goneIds,
             ),
           };
         },

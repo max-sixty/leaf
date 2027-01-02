@@ -51,7 +51,12 @@ test(
     await answer("second", 38, "Yes, with one spare.");
     const source = { source: "server", type: "activity", session: "s1" };
     const stand = { presence: "here", state: "idle", reason: null, ...OPEN };
-    const screen = { source: "client", tab: "earlier", type: "on_screen" };
+    const screen = {
+      source: "client",
+      tab: "earlier",
+      type: "on_screen",
+      focused: true,
+    };
     const rows = [
       { ...source, ...stand, ts: at(0), step: "working" },
       { ...source, ...stand, ts: at(10), step: "awaiting_user" },

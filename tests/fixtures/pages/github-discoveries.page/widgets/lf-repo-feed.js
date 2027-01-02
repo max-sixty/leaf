@@ -838,18 +838,11 @@ function card(h, item, opened, age, exhibit, origin) {
     .toUpperCase();
   const day = date.format(new Date(item.at));
   const when = age || day;
-  return h.article
-    .key(item.id)
+  return itemMarks(h.article, item.id, origin, { label: item.headline })
     .class("feed-card")
     .attr("data-change", item.id)
     .attr("data-angle", item.angle)
     .attr("data-topic", item.topic)
-    .attrs(
-      itemMarks(item.id, origin, {
-        label: item.headline,
-        identity: item.id,
-      }),
-    )
     .children(
       // The adjacent repository name supplies the same link to keyboard and AT users.
       externalLink(h, repository)

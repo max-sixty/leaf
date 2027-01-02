@@ -7,9 +7,14 @@
         "says": "Eleven of 14 poles have their baffles. The last three are too thick for the bracket."
       },
       {
+        "id": "guide",
+        "title": "Keep the field guide current",
+        "says": "The winter pages are reworded. The feeder pages are being read."
+      },
+      {
         "id": "survey",
         "title": "Publish the winter survey",
-        "says": "The importer reads the new survey files and its tests pass. The notes are written, and the release comes next."
+        "says": "The importer reads the new survey files, and the notes are written."
       }
     ],
     "order": [
@@ -47,6 +52,7 @@
         "session": "session-docs",
         "title": "Docs sweep",
         "why": "Nothing waits on you",
+        "goal": "guide",
         "waiting": {
           "questions": [],
           "unread": []
@@ -123,6 +129,54 @@
         "cwd": "/Users/max/workspace/aviary.census",
         "changes": []
       }
-    ]
+    ],
+    "models": {
+      "claude-code": [
+        {
+          "id": "opus",
+          "name": "Opus"
+        },
+        {
+          "id": "fable",
+          "name": "Fable"
+        },
+        {
+          "id": "sonnet",
+          "name": "Sonnet"
+        },
+        {
+          "id": "haiku",
+          "name": "Haiku"
+        }
+      ],
+      "codex": [
+        {
+          "id": "gpt-6.3-astra",
+          "name": "GPT-6.3-Astra"
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "name": "GPT-6.2-Sol"
+        },
+        {
+          "id": "gpt-6-luna",
+          "name": "GPT-6-Luna"
+        }
+      ],
+      "antigravity": [
+        {
+          "id": "gemini-4-neon-high",
+          "name": "Gemini Neon (High)"
+        },
+        {
+          "id": "gemini-4-neon-low",
+          "name": "Gemini Neon (Low)"
+        },
+        {
+          "id": "claude-opus-5-5-high",
+          "name": "Claude Opus 5.5 (High)"
+        }
+      ]
+    }
   }
 }

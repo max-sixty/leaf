@@ -4,7 +4,7 @@ Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that w
 change it. A widget that only one page uses needs no package: its declaration goes in
 the page's `page/registry.json`, its module in `page/widgets/<tag>.js` (or `.ts`) and its
 CSS in the page's own stylesheet. This guide holds what neither the starting widget nor a
-check tells you. The rest is in the code under `leaf --root`:
+check tells you. The rest is under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
@@ -13,6 +13,7 @@ check tells you. The rest is in the code under `leaf --root`:
   `browser/runtime/host/leaf-services.ts`, `browser/runtime/annotations/thread-widgets.ts`,
   and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
   exports `says`, `itemLabel`, `standIn`, `select`).
+- **Effect UI** (`/vendor/effect-ui.js`): `browser/types/public/deps/effect/dist/ui/`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
   as `controls.ts` and `digest.ts`.
@@ -25,8 +26,7 @@ check tells you. The rest is in the code under `leaf --root`:
   that take comments) for larger patterns. A module in your package's `widgets/` or in
   `page/widgets/` may be erasable TypeScript. Import `helper.ts` as `./helper.js`, and use
   `import type` for type-only imports. `leaf package check` type-checks a package's `.ts`
-  modules, which catches misspelled props and message fields that rendering can miss. For
-  `page/widgets`, run
+  modules. For `page/widgets`, run
   `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
   Run `leaf package types <package>` after editing `registry.json` to update
   `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
@@ -52,8 +52,9 @@ and a check may not report the import.
 
 - **Hold still under the pointer.** Redraws, new data and tooltips move nothing the user
   is about to press.
-- **Few, quiet controls**, built by role from `/runtime/lib/controls.js`. Draw none that
-  nobody asked for.
+- **Few, quiet controls**, built by role (`ACTION_FACES` in
+  `browser/runtime/shared/control-faces.ts`) from `/runtime/lib/controls.js`. Draw none
+  that nobody asked for.
 - **Nothing essential in a tooltip**, since a touch screen has none. A `title` shows as
   a Leaf tooltip, so an element whose view draws a tooltip needs none. Give a drawing an
   `aria-label` rather than an SVG `<title>`, which the browser draws in its own look.
@@ -74,7 +75,7 @@ build step. Every part is optional:
 
 | File                         | Holds                                                         |
 | ---------------------------- | ------------------------------------------------------------- |
-| `registry.json`              | the declaration of each tag, and data contracts under `$data` |
+| `registry.json`              | each tag's declaration, and contracts in `$data.contracts`    |
 | `registry.d.ts`              | generated verb and data-contract types (`leaf package types`) |
 | `widgets/<tag>.js` or `.ts`  | the module of a widget that draws                             |
 | `theme.css`                  | how the author's own headings, text and tables look           |
@@ -96,7 +97,8 @@ flags after edits. Later tag declarations replace earlier ones whole; `$` maps (
 ### Declaring a widget
 
 A declaration needs a `description`. Give it an `example` as well, for the check below
-to draw. A widget that only frames what the author wrote needs only its declaration
+to draw. Give the schema of each contract it reads `examples`: the check draws it with
+the first. A widget that only frames what the author wrote needs only its declaration
 and CSS.
 
 ### Checking before handoff
@@ -112,8 +114,9 @@ test what wakes the agent: the event of an act that answers the question has
 
 A widget is an Effect UI component exported as `default` from `widgets/<tag>.js` (or
 `.ts`, where `export default MyWidget satisfies WidgetComponent` checks its service
-requirements at typecheck time). Keep `update` and `view(h, model)` pure. Read an
-attribute as `h.props.attrs.NAME`.
+requirements). Keep `update` and `view(h, model)` pure. Read an
+attribute as `h.props.attrs.NAME`, and the text of a tag whose `content` is `data` as
+`h.props.value`, a prop the component declares itself.
 
 ### Connection and Effect lifetimes
 
@@ -129,16 +132,16 @@ Checks can miss these mistakes:
   number is dropped.
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
   show.
-- **Give `children` a flat list**, as `rows.flatMap((row) => [term(row), words(row)])`.
-  An array inside another, such as `renderSource` gives for `h.props.children`, fails the
-  widget.
+- **Give `children` flat lists**, as `rows.flatMap((row) => [term(row), words(row)])`.
+  `renderSource` gives a list for `h.props.children`.
 - **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
   return the next step, which has no `props`.
 - **Read what a handler gets, not a browser event**: `.on("input", ({ value }) => …)`.
   One that throws fails the widget, and loses typed words that no draft holds.
 
-Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
-Its Effect returns a message or `Component.noop`: one that returns nothing fails the
+Put listeners, observers, timers and libraries in a `Mount` (`lf-worktree.ts`), which
+cleans up after them, and work that a message starts in a `Command` (`lf-gloss.ts`). The
+Effect of either returns a message or `Component.noop`: one that returns nothing fails the
 widget. Draw a custom element with `Html.customElement({ tag })`. Place `Tell(h, { key, props: { busy: true } })` while something is still loading (one
 keyed `Tell` per independent hold), which the page then waits for, and
 `Tell(h, { props: { failure: { reason } } })` (with optional `source` text) while the
@@ -197,15 +200,20 @@ For other words that time changes, read `Clock` under `reads`.
 
 Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
 outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
-with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. An output whose
-name isn't declared is published to nobody, without a finding. Give an input both
-`"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one could
-supply it. The page's author then binds it to data the agent sends or to any widget that
-publishes its contract.
+with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. Give an input both
+`"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one of the
+agent's data and another widget could supply it.
 
-A button works another widget with `commandfor` and `command="--name"`, and nothing
-checks that the widget handles that name. Leaf catches the invoker command on the widget's
-element and delivers `{ _tag: "Invoke", id, command, value, label }` through `Leaf`:
+Where several widgets show one value and the user can change it in any of them, as a map
+and a height chart share a place on a walk, one widget owns it. The owner publishes the
+value and takes a command that changes it, which the contract's `producer` instructions
+name. Each of the others draws the value it reads through `for`, and on the user's press
+or drag asks the owner with `Invoke.make({ to, command: "--name", value })`, where `to` is
+the owner's id. An action that the owner records is named in Undo by the `label` you add.
+
+A button asks the same with `commandfor` and `command="--name"`. Nothing checks that the
+widget handles the name. Leaf delivers either as
+`{ _tag: "Invoke", id, command, value, label }` through the owner's `Leaf`:
 
 ```js
 reads: {
@@ -270,9 +278,8 @@ before the widget's `reads` are bound.
   records it as a press there. If it refuses, the Command fails with words to show.
 
 When incoming updates to a live reading or bound input would shift what the user is
-reading, mount `HoldReading(args, { current, shown?, release?, regions?, moves? })` from
-`/runtime/leaf.js` (`lf-activity.ts` shows the pattern). It emits `{ shown, pending }` and
-holds updates until drawing them would move nothing in view or `release` advances.
+reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. It emits
+`{ shown, pending }` and holds updates until drawing them would move nothing in view or `release` advances.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
 Draw them with `renderInline` from `/runtime/lib/inline.js`.

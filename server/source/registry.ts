@@ -422,6 +422,8 @@ const LayerFactsSchema = Schema.StructWithRest(
           resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
         }),
       ),
+    }).annotate({
+      messageUnexpectedKey: "a data contract goes under $data.contracts",
     }),
     $reactions: Schema.StructWithRest(
       Schema.Struct({ emoji: Schema.UniqueArray(pattern(EMOJI_RE)) }),
@@ -552,6 +554,10 @@ const CAPTURE_FINDING_TEMPLATES = {
   ),
   "dependency-unreadable": capture(
     (v: { readonly error: string }) => `cannot capture dependency: ${v.error}`,
+  ),
+  "module-missing": capture(
+    () =>
+      "neither the package nor Leaf's public modules have this file. To import another package's module, name it from the root, as in `/widgets/<tag>.js`",
   ),
   "module-type": capture((v: { readonly specifier?: string }) =>
     v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)

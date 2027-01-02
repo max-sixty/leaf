@@ -94,9 +94,8 @@ export const AtlasTree = Html.component({
     const record = worktree(value.value, id);
     return renderHost(h, (root) =>
       root.onMount(SyncWorktree({ id, value, pending })).children(
-        h.details
+        itemMarks(h.details, id, value.origin, { identity: record ? id : null })
           .class("atlas-tree")
-          .attrs(itemMarks(id, value.origin, { identity: record ? id : undefined }))
           .attr("data-atlas-pending", pending ? "" : undefined)
           .onMount(
             HoldSnapshot({ id, value: h.props.value ?? NO_READING, release }).pipe(

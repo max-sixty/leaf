@@ -1352,7 +1352,7 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
           shown: [...line.querySelectorAll('.lf-md-mark')].map(m => m.textContent),
           strong: line.querySelector('strong')?.textContent,
           listed: getComputedStyle(line.closest('.lf-md-item') ?? line).display === 'list-item',
-          cells: [...line.querySelectorAll(':scope > .lf-md-cell, .lf-md-row-source')].map(c => c.textContent),
+          cells: [...line.querySelectorAll(':scope > .lf-md-cell, :scope.lf-md-shows-source .lf-md-row-source')].map(c => c.textContent),
         }));
       }`,
     );

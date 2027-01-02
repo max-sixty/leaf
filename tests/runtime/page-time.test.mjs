@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { readPageLog } from "/runtime/panel/page-views/page-log.js";
 import { readHistory } from "/runtime/panel/page-views/time-history.js";
 import { inside, readTrace } from "/runtime/panel/page-views/trace-reading.js";
 
@@ -31,6 +32,7 @@ const onScreen = (from, to, rest = {}) => ({
   ts: at(to),
   observed_at: at(to),
   ms: (to - from) * MINUTE,
+  focused: true,
   ...rest,
 });
 const exit = (minute, reason) => ({ type: "server_exit", ts: at(minute), reason });
@@ -110,6 +112,11 @@ test("rows that follow on are one visit, which ends once the page is left alone"
     [200, 210],
   ]);
   assert.deepEqual(visits(touch(0, 20)), [[0, 20]]);
+  // Left beside another window, and read without a touch on coming back to it.
+  assert.deepEqual(visits({ ...touch(0, 60, 5), focused: false }, touch(60, 62)), [
+    [0, 5],
+    [60, 62],
+  ]);
 });
 
 test("a server replaced during a halt leaves it whole", () => {
@@ -154,7 +161,7 @@ const turnsOf = (log, asks) => ({
 });
 const read = (log, asks, rows = null, readAt = 1e6) =>
   readHistory(
-    { events: log, turns: turnsOf(log, asks) },
+    readPageLog({ events: log, turns: turnsOf(log, asks) }),
     "Claude",
     rows && { rows, at: START + readAt * MINUTE },
   );

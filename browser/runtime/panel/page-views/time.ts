@@ -52,7 +52,7 @@ import { timeOfDay } from "../../state/clock.js";
 import { pageUrl, readDocumentConfig, runtimeAtoms } from "../../state/context.js";
 import { pageSourceDrawn } from "../../state/page-source.js";
 import { ViewEvents, pageServerAtom } from "./dialog.js";
-import { logAtom } from "./page-history.js";
+import { pageLogAtom } from "./page-history.js";
 import {
   type History,
   type Line,
@@ -95,7 +95,7 @@ type Shown = History & { readonly standing: ReadonlySet<string> };
 const timeAtom = Atom.make((get): AsyncResult.AsyncResult<Shown, unknown> => {
   const agent = get(agentAtom);
   const trace = get(traceAtom);
-  const log = get(logAtom);
+  const log = get(pageLogAtom);
   get(pageSourceDrawn.atom);
   const known = AsyncResult.value(trace);
   if (Option.isNone(known)) return AsyncResult.initial(true);
@@ -224,32 +224,35 @@ const ShowRevision = Mount.makeStream(
     let standing = "";
     let marked: HTMLElement | null = null;
     let loaded: Promise<unknown> = Promise.resolve();
-    const draw = (name: string, page: Document) => {
+    const draw = (name: string, body: HTMLElement) => {
       standing = name;
-      for (const script of page.querySelectorAll(DROPPED)) script.remove();
+      const page = body.ownerDocument.documentElement;
+      for (const part of [page, body])
+        for (const script of part.querySelectorAll(DROPPED)) script.remove();
       // Where the page's own element and styles are the same the frame stays, and only
       // its body changes.
-      const root = page.documentElement.cloneNode() as Element;
-      const sheets = [root, ...page.head.querySelectorAll("link, style")]
+      const root = page.cloneNode() as Element;
+      const sheets = [root, ...page.querySelectorAll("link, style")]
         .map((part) => part.outerHTML)
         .join("");
       if (sheets === head) {
-        frame.contentDocument!.body.replaceWith(page.body);
+        frame.contentDocument!.body.replaceWith(body);
         return;
       }
       head = sheets;
       loaded = new Promise((done) =>
         frame.addEventListener("load", done, { once: true }),
       );
-      frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML}`;
+      root.append(...page.childNodes, body);
+      frame.srcdoc = `<!doctype html>${root.outerHTML}`;
     };
     const show = async (
       name: string,
-      page: Document | null,
+      body: HTMLElement | null,
       element: string | null,
     ) => {
       await loaded;
-      if (page) draw(name, page);
+      if (body) draw(name, body);
       await loaded;
       // The view closed while it loaded.
       if (!frame.contentDocument) return false;
@@ -278,11 +281,11 @@ const ShowRevision = Mount.makeStream(
       Stream.switchMap(({ name, element }) =>
         Stream.fromEffect(
           Effect.gen(function* () {
-            const page =
+            const body =
               name === standing
                 ? null
                 : yield* Effect.orDie(authoredDocument(`/revisions/${name}.html`));
-            return yield* Effect.promise(() => show(name, page, element));
+            return yield* Effect.promise(() => show(name, body, element));
           }),
         ),
       ),

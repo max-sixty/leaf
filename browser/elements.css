@@ -495,6 +495,10 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
 [data-lf-focus-hidden] {
   display: none !important;
 }
+/* Laid out meanwhile, so the page's scripts and widgets measure what they draw. */
+:root[data-lf-focus-due]:not([data-lf-startup-error]) > body {
+  opacity: 0;
+}
 :root[data-lf-focus]:not([data-lf-focus-expanded]) [data-lf-focus-slice] {
   margin-block-start: 0;
 }

@@ -70,6 +70,12 @@
   // (`data-lf-live`, which its delivery writes on the root: `pageDelivery` in
   // server/serving/delivery.ts).
   root.toggleAttribute("data-lf-interactive", true);
+  // A page asked for one of its questions shows nothing until it has found it
+  // (features/focus-mode.ts, `mark`), since the whole page would stand there first.
+  root.toggleAttribute(
+    "data-lf-focus-due",
+    new URLSearchParams(location.search).has("focus"),
+  );
 
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
   // wheel turn, on a page that couldn't start is them leaving the place the entry's

@@ -147,6 +147,15 @@ test("an arrival with a place to land on shows no words until it is there", asyn
 }) => {
   const served = await serve(PAGE, { files });
   const blank = () => expect(page.locator("h1")).toHaveCount(0);
+  await test.step("one question of the page", async () => {
+    const body = page.locator("body");
+    await early(page, `${served.url}&focus=line59`, () =>
+      expect(body).toHaveCSS("opacity", "0"),
+    );
+    await expect(body).toHaveCSS("opacity", "1");
+    await expect(page.locator("#line59")).toBeVisible();
+    await expect(page.locator("h1")).toBeHidden();
+  });
   await test.step("a link to a place in the page", async () => {
     await early(page, `${served.url}#line59`, blank);
   });
@@ -175,7 +184,7 @@ test("a page that can't start shows its words, whatever follows its source", asy
     await route.fulfill({ response, body });
   });
   await page.route("**/leaf.js", refuse);
-  for (const arrival of ["", "#line59"])
+  for (const arrival of ["", "#line59", "&focus=line59"])
     await test.step(`arriving at "${arrival}"`, async () => {
       await page.goto("about:blank");
       await page.goto(`${served.url}${arrival}`);
@@ -183,6 +192,7 @@ test("a page that can't start shows its words, whatever follows its source", asy
       await expect(page.locator("body > main")).toHaveCount(1);
       await expect(page.locator("body > main")).not.toHaveAttribute("inert");
       await expect(page.locator("h1")).toBeVisible();
+      await expect(page.locator("body")).toHaveCSS("opacity", "1");
     });
 });
 

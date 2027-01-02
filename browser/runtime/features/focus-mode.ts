@@ -110,6 +110,7 @@ export const focusModeLayer = ({
         markSlice(shown);
         markHidden(new Map((alone ? outside(alone) : []).map((el) => [el, "1"])));
         if (alone) reveal(alone, () => true);
+        setAttrIfChanged(root, "data-lf-focus-due", null);
       };
       yield* Effect.addFinalizer(() => Effect.sync(() => mark(UNFOCUSED, null)));
 

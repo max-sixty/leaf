@@ -692,7 +692,7 @@ test("open thread Reply key stands where the page end press's key does, beside w
   });
 });
 
-test("releasing pointer on a pip whose slot shifted never opens its replacement", async ({
+test("a pip stays under the press on it as the walk loses a stop, and opens its own", async ({
   page,
   serve,
 }) => {
@@ -709,16 +709,11 @@ test("releasing pointer on a pip whose slot shifted never opens its replacement"
   await buttons.nth(1).hover({ position: { x: 4, y: 10 } });
   await page.mouse.down();
   await sending(page, "answer Day 1", () => pressKeys(page, "1"));
-  await expect(buttons).toHaveCount(2);
-  await page.mouse.up();
   await rendered(page);
-  await expect(page.locator(".lf-stop-press:hover")).toHaveAttribute(
-    "aria-label",
-    "2 of 2 · Day 3?",
-  );
-  await expect(page.locator("#g1")).toBeFocused();
-  await buttons.first().click();
+  await expect(buttons).toHaveCount(3);
+  await page.mouse.up();
   await expect(page.locator("#g2")).toBeFocused();
+  await expect(buttons).toHaveCount(2);
 });
 
 // The strip as the user sees it: where each pip stands, how wide it is, and how long the

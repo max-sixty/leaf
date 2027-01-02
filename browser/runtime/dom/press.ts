@@ -11,7 +11,7 @@
    Rejected: each owner tracking presses itself, which left each to wait out a release's
    click its own way, by a timer the next press could outrun or a flag that a stopped
    release left standing. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect-ui.js";
 import { PRESSES } from "./control-selectors.js";
 import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -72,6 +72,13 @@ export const pressHeld = (get: AtomRead) => get(presses.atom).held;
  *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
  *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get: AtomRead) => get(presses.atom).owed;
+/** What `atom` says, kept as a press found it until its click. Focus moves as the button
+ *  goes down, and the user may yet let go elsewhere, having pressed nothing. */
+export const heldInPress = <A>(atom: Atom.Atom<A>) =>
+  Atom.make((get): A => {
+    const now = get(atom);
+    return clickOwed(get) ? Option.getOrElse(get.self<A>(), () => now) : now;
+  });
 // How many holds widgets say stand (`HOLD`, shared/widget-events.js), each until its promise
 // settles, as it must when the element leaves the page too: one left standing would hold
 // every waiter for the rest of the page's life.

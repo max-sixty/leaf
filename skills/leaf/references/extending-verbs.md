@@ -88,7 +88,9 @@ in `init`.
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and on
 each `Draft` key, or every row shows the same words. Omit it only where a field's words
-start a new unit.
+start a new unit. A quiet verb that gathers the question's answer in steps, naming the
+same `record` and also declaring `words: true`, shares the question's draft, so give the
+two one field.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words

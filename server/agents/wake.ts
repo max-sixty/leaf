@@ -414,7 +414,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             reopens ||
             (holder !== null &&
               holder.session !== null &&
-              unansweredWake(holder.session, state, live) !== undefined)
+              unansweredWake(holder.session, state, live, yield* DateTime.now) !==
+                undefined)
           ) {
             arrives += `; if it didn't, \`leaf wait ${pageDir}\` hands it to you`;
           }
@@ -607,13 +608,13 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
             const wakeWasUnanswered =
               current.session !== null &&
-              unansweredWake(current.session, state, live) !== undefined &&
+              unansweredWake(current.session, state, live, at) !== undefined &&
               newestInputId !== undefined &&
               inputWakes(state, txn.pageDir, newestInputId) === 0;
 
             const alreadyWoken =
               state.lastWake?.ending === mark ||
-              wakeOpening(current.session, state, at);
+              wakeOpening(current.session, state, live, at);
             if (
               !wakeWasUnanswered &&
               (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))
@@ -712,7 +713,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             const sessionId = holder.claim.id;
             const pageKey = pageKeyOfCanonical(txn.pageDir);
             const mark = turnEnding(holder.session);
-            const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+            const now = yield* DateTime.now;
+            const nowSeconds = DateTime.toEpochMillis(now) / 1000;
 
             const harness = harnesses.fromClaim(holder.claim, holder.session);
             const resumed = turnIdOf(holder.session) === null;
@@ -738,7 +740,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               const wakeWasUnanswered =
                 holder.session !== null &&
                 (isTurnCut(holder.session) ||
-                  unansweredWake(holder.session, state, live) !== undefined) &&
+                  unansweredWake(holder.session, state, live, now) !== undefined) &&
                 newestId !== undefined &&
                 inputWakes(state, txn.pageDir, newestId) === 0;
               if (!wakeWasUnanswered) {

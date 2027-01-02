@@ -3,7 +3,7 @@
  * and `commands/page-state.test.ts`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 import {
   Clock,
   ConfigProvider,
@@ -64,7 +64,13 @@ import { LAYER_FILE, readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { readAndTell, type RenderPass, startHandoffPass, untold } from "./handoff";
+import {
+  drawing,
+  readAndTell,
+  type RenderPass,
+  startHandoffPass,
+  untold,
+} from "./handoff";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
@@ -233,13 +239,23 @@ describe("serving/handoff-pass contracts", () => {
           yield* save(one, "handed over");
           yield* save(two, "handed over");
           yield* sessions.closeTurn("s1");
-          const [first, second] = [yield* passOf(one), yield* passOf(two)];
 
+          const first = yield* passOf(one);
           const drawingOne = yield* Effect.forkChild(first.look);
           yield* Deferred.await(started);
+          const waiting = yield* Deferred.make<void>();
+          const { withPermit } = drawing;
+          const turn = vi
+            .spyOn(drawing, "withPermit")
+            .mockImplementation((look) =>
+              Deferred.succeed(waiting, undefined).pipe(
+                Effect.andThen(withPermit(look)),
+              ),
+            );
+          yield* Effect.addFinalizer(() => Effect.sync(() => turn.mockRestore()));
+          const second = yield* passOf(two);
           const queued = yield* Effect.forkChild(second.look);
-          // Long enough for a look that didn't wait for its turn to find the page due.
-          yield* setupClaimed(p.join(dir, "other"), "s2");
+          yield* Deferred.await(waiting);
           yield* sessions.promptTurn("s1");
           yield* save(two, "unfinished");
           yield* Deferred.succeed(release, undefined);

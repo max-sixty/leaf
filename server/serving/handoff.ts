@@ -243,7 +243,7 @@ export const readAndTell = Effect.fn("handoff.readAndTell")(function* <R>(
  * Held through a page's whole look, so that what makes a draw due still holds when its
  * turn comes: the child draws whatever version is live.
  */
-const drawing = Semaphore.makeUnsafe(1);
+export const drawing = Semaphore.makeUnsafe(1);
 
 /** Run `leaf page _read` in a child process, noting one that ends without a reading. */
 const readInChild = Effect.fn("handoff.readInChild")(function* (pageDir: string) {

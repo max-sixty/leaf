@@ -1799,3 +1799,48 @@ test.describe("pin shift safety", () => {
     }
   });
 });
+
+// A cell's figures fill its line, and the next cell's box starts soon after them, so no
+// seat touching them is clear: the marker stood over the cell's other figures, or the next
+// row's.
+test(
+  "a comment on a cell's words stands level with them, on no other row's",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const row = (load: string) =>
+      `<tr id="r-${load}"><th>${load}%</th><td>2.0× · 100 ms</td><td>1.4× · 68 ms</td><td>1.0× · 51 ms</td></tr>`;
+    const served = await serve(
+      leafPage(
+        "Load",
+        `<style>#load { border-collapse: collapse; font: 14px/20px var(--lf-sans) } #load :is(th, td) { padding: 7px 20px 7px 10px; white-space: nowrap }</style><h1 id="t">Load</h1><table id="load"><tbody>${["50", "70", "85", "95"].map(row).join("")}</tbody></table>`,
+      ),
+    );
+    await appendComment(served, "Measured where?", {
+      anchor: { element: "r-70", quote: "1.4×" },
+    });
+    const page = await openNewPage(browser, served.url, {
+      viewport: { width: 700, height: 800 },
+    });
+    await marginsLaidOut(page);
+    await rendered(page);
+    const marker = page.locator(".lf-margin-cluster .lf-margin-entry:visible").first();
+    await expect(marker).toBeVisible();
+    const pin = await readEdges(marker);
+    const met = await page.locator("#load").evaluate((table, box) => {
+      const walk = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+      const words: string[] = [];
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const at = range.getBoundingClientRect();
+        if (
+          Math.min(at.right, box.right) - Math.max(at.left, box.left) > 1 &&
+          Math.min(at.bottom, box.bottom) - Math.max(at.top, box.top) > 1
+        )
+          words.push(`${node.parentElement!.closest("tr")!.id}: ${node.textContent}`);
+      }
+      return words;
+    }, pin);
+    expect(met).toEqual([]);
+  },
+);

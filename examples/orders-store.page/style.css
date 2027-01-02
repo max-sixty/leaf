@@ -352,6 +352,10 @@ lf-orders-ask {
   .ask {
     opacity: 0.55;
   }
+  /* Room for Leaf's mark on a shard, a finger's width. */
+  .sgrid {
+    --lane: 2.75rem;
+  }
 }
 .mark {
   position: relative;

@@ -31,6 +31,9 @@ export type SeatSet = {
   /** Seats in the margin beside the block holding a run of words, nearest the words'
    *  line first. Absent where the target is no run of words in a block. */
   aside?: readonly Box[] | undefined;
+  /** Seats past either end of the line a passage's words stand on in their block, which
+   *  may reach over a neighbor's empty edge. */
+  ends?: readonly Box[] | undefined;
 };
 /** Whether a row holds a question's answers the user has yet to choose between, or what
  *  a settled one leaves, as a decided change's Undo; null where it holds neither. */
@@ -417,7 +420,9 @@ export function candidatesBy(
 // (`leastCovering`): a pin over a meter's end beats one over the figure beside it, and
 // one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the places along the target's top beside
-// each thing that covers it (`candidatesBy`, `along`), then the corner pushed below any pin
+// each thing that covers it (`candidatesBy`, `along`), then past the ends of a passage's
+// own line (`ends`), where a pin in a table stands over the next cell's empty edge rather
+// than over the next row's figures, then the corner pushed below any pin
 // already seated there, as a short list item's pin stands below its neighbor's rather
 // than over its words; the first wins a tie. The pushed seat competes only while it ends
 // within one pin's height of `floor`, the room `cover` was read from, so what it covers
@@ -603,6 +608,7 @@ export function placeRow(
             ? choices.map((seat) => seat && boundedHome(seat, bounds))
             : choices),
           ...seats.along,
+          ...(seats.ends ?? []),
           ...(read ? [below] : []),
         ],
         [deciding(), pin.words, pin.cover],
@@ -637,6 +643,7 @@ export function shiftedPin(
     span,
     outsideLeft,
     aside,
+    ends,
   }: SeatSet) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
@@ -644,6 +651,7 @@ export function shiftedPin(
     along: along.map(at),
     ...(span ? { span: at(span) } : {}),
     ...(aside ? { aside: aside.map(at) } : {}),
+    ...(ends ? { ends: ends.map(at) } : {}),
     ...(outsideLeft !== undefined
       ? { outsideLeft: outsideLeft && at(outsideLeft) }
       : {}),

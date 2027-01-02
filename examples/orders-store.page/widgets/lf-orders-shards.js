@@ -9,12 +9,14 @@
  * datum, so Ask opens Leaf's comment box on the shard, and Leaf marks and opens its
  * conversations beside the row. */
 import {
+  Atom,
   Effect,
   Html,
   Mount,
   Queue,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -22,6 +24,7 @@ import {
   renderHost,
   renderSource,
   Kept,
+  readThreads,
   widgetProps,
   ComposeThread,
 } from "/runtime/leaf.js";
@@ -133,6 +136,17 @@ const ShardsNoteHidden = Kept.atom({
   defaultValue: () => false,
 });
 
+// The shards an open thread is about. Leaf marks those, so each gives the mark the place
+// its Ask takes on the others.
+const Discussed = UiAtom.share(
+  Atom.make((get) =>
+    readThreads(get)
+      .threads.filter((thread) => !thread.resolved && thread.anchor?.item)
+      .map((thread) => thread.anchor.item),
+  ),
+  { name: "Shards.discussed" },
+);
+
 const Shards = Html.component({
   name: "lf-orders-shards",
   props: Props,
@@ -142,6 +156,7 @@ const Shards = Html.component({
   message: Msg,
   reads: {
     noteHidden: { provider: ShardsNoteHidden, select: (_model, props) => props },
+    discussed: Discussed,
   },
 }).make({
   init: () => ({ at: null }),
@@ -151,7 +166,7 @@ const Shards = Html.component({
     ToggledNote: ($) => $.run(ShardsNoteHidden.set($.props, !$.reads.noteHidden)),
   },
   view: (h, model) => {
-    const { noteHidden } = h.reads;
+    const { noteHidden, discussed } = h.reads;
     const readings = h.props.metrics?.value ?? null;
     const origin = h.props.metrics?.origin ?? null;
     const log = h.props.log?.value ?? null;
@@ -205,6 +220,7 @@ const Shards = Html.component({
           span,
           note,
           noteHidden,
+          asks: !discussed.includes(`shard-${s}`),
         }),
       );
       if (note)
@@ -240,7 +256,7 @@ function nowHead(h, readings, at) {
 
 function shardRow(
   h,
-  { s, k, readings, origin, lag, idx, log, start, span, note, noteHidden },
+  { s, k, readings, origin, lag, idx, log, start, span, note, noteHidden, asks },
 ) {
   const m = readings.metrics;
   const disk = m[`shard_disk.${s}`];
@@ -360,7 +376,9 @@ function shardRow(
                 .on("click", Msg.ToggledNote())
                 .children(icon(h, "i-agent"), h.b.children("!")),
             )
-        : lane(h, { name: `shard ${s}`, ask: Msg.Asked({ item: datum }), cell: true }),
+        : asks
+          ? lane(h, { name: `shard ${s}`, ask: Msg.Asked({ item: datum }), cell: true })
+          : h.span.class("lane").attr("role", "cell"),
     );
 }
 

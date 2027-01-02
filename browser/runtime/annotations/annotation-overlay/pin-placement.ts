@@ -51,7 +51,7 @@ import {
   sidesOf,
   slid,
 } from "./margin-placement.js";
-import { hasArea, shifted, union } from "../../lib/rect.js";
+import { clamp, hasArea, shifted, union } from "../../lib/rect.js";
 import { overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
@@ -975,9 +975,35 @@ export function placePins(
         return { ...seats, after: [...seats.after, ends ? under : null], aside };
       }
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);
+      // Past either end of the words' own line in the block, as near as the next words on
+      // that line, such as the next cell's, leave room for.
+      const endsOf = (part: Box) => {
+        const level = room.words.filter(
+          (box) =>
+            Math.min(box.bottom, part.bottom) - Math.max(box.top, part.top) >
+            (part.bottom - part.top) / 2,
+        );
+        const inBlock = (box: Box) => box.left >= left && box.right <= right;
+        const line = union([part, ...level.filter(inBlock)])!;
+        const after = Math.min(
+          ...level.map((box) => box.left).filter((x) => x >= line.right),
+        );
+        const before = Math.max(
+          ...level.map((box) => box.right).filter((x) => x <= line.left),
+        );
+        const off = (space: number) => clamp(space - size, 0, gap);
+        const start = line.right + off(after - line.right);
+        const end = line.left - off(line.left - before);
+        const seat = { top: part.top, bottom: part.top + height };
+        return [
+          { ...seat, left: start, right: start + size },
+          { ...seat, left: end - size, right: end },
+        ];
+      };
       return {
         ...seats,
         aside,
+        ends: endsOf(parts.at(-1)!),
         after: [
           ...seats.after,
           ...[...extra.before, extra.home, ...extra.after].filter(

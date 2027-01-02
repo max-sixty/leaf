@@ -27,8 +27,8 @@
       #motion-question > p {
         max-inline-size: 68ch;
       }
-      /* The recordings stand two by two, each a card the user selects by pressing it,
-         the chosen one in the accent. */
+      /* The recordings stand two by two, each a card the user selects by pressing its
+         name or description, the chosen one in the accent. */
       #timing {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         font: var(--lf-font-ui);
@@ -48,8 +48,16 @@
         box-shadow: inset 0 0 0 1px var(--lf-accent);
       }
       .timing-candidate > label {
-        display: flex;
+        display: grid;
+        gap: var(--lf-sp-1);
+        margin: calc(-1 * var(--lf-sp-3)) calc(-1 * var(--lf-sp-3)) 0;
+        padding: var(--lf-sp-3) var(--lf-sp-3) 0;
         font: var(--lf-font-ui);
+      }
+      .timing-name {
+        display: flex;
+        align-items: center;
+        gap: var(--lf-sp-2);
         font-weight: 600;
       }
       #panel-candidates video {
@@ -59,9 +67,6 @@
         object-fit: contain;
         background: var(--lf-paper);
         border-radius: var(--lf-r);
-      }
-      #panel-candidates p {
-        margin-block: var(--lf-sp-2) 0;
       }
       #panel-candidates figure {
         margin: var(--lf-sp-3) 0 0;
@@ -111,16 +116,20 @@
                 <fieldset id="timing" class="lf-compare">
                   <legend>Panel timing</legend>
                   <article id="timing-original" class="timing-candidate">
-                    <label
-                      ><input
-                        type="radio"
-                        name="timing"
-                        value="the original recorded 300 ms timing"
-                      />
-                      Original</label
-                    >
-                    <div><small class="lf-tag">300 ms</small></div>
-                    <p>Starts fast and takes a while to settle.</p>
+                    <label>
+                      <span class="timing-name"
+                        ><input
+                          type="radio"
+                          name="timing"
+                          value="the original recorded 300 ms timing"
+                        />
+                        Original
+                        <small class="lf-tag">300 ms</small></span
+                      >
+                      <span class="timing-note"
+                        >Starts fast and takes a while to settle.</span
+                      >
+                    </label>
                     <figure>
                       <video
                         muted
@@ -142,16 +151,18 @@
                     </div>
                   </article>
                   <article id="timing-crisp" class="timing-candidate">
-                    <label
-                      ><input
-                        type="radio"
-                        name="timing"
-                        value="220 ms with cubic-bezier(.23, 1, .32, 1)"
-                      />
-                      Crisp</label
-                    >
-                    <div><small class="lf-tag">220 ms</small></div>
-                    <p>Starts fast and stops quickly.</p>
+                    <label>
+                      <span class="timing-name"
+                        ><input
+                          type="radio"
+                          name="timing"
+                          value="220 ms with cubic-bezier(.23, 1, .32, 1)"
+                        />
+                        Crisp
+                        <small class="lf-tag">220 ms</small></span
+                      >
+                      <span class="timing-note">Starts fast and stops quickly.</span>
+                    </label>
                     <figure>
                       <video
                         muted
@@ -173,19 +184,21 @@
                     </div>
                   </article>
                   <article id="timing-balanced" class="timing-candidate">
-                    <label
-                      ><input
-                        type="radio"
-                        name="timing"
-                        value="260 ms with cubic-bezier(.3, .7, .3, 1)"
-                        checked
-                      />
-                      <span class="lf-recommended">Balanced</span></label
-                    >
-                    <div>
-                      <small class="lf-tag">260 ms</small>
-                    </div>
-                    <p>Starts more gently than the original, and settles sooner.</p>
+                    <label>
+                      <span class="timing-name"
+                        ><input
+                          type="radio"
+                          name="timing"
+                          value="260 ms with cubic-bezier(.3, .7, .3, 1)"
+                          checked
+                        />
+                        <span class="lf-recommended">Balanced</span>
+                        <small class="lf-tag">260 ms</small></span
+                      >
+                      <span class="timing-note"
+                        >Starts more gently than the original, and settles sooner.</span
+                      >
+                    </label>
                     <figure>
                       <video
                         muted
@@ -207,16 +220,20 @@
                     </div>
                   </article>
                   <article id="timing-glide" class="timing-candidate">
-                    <label
-                      ><input
-                        type="radio"
-                        name="timing"
-                        value="280 ms with cubic-bezier(.4, 0, .2, 1)"
-                      />
-                      Glide</label
-                    >
-                    <div><small class="lf-tag">280 ms</small></div>
-                    <p>Builds up speed, then slows to a stop.</p>
+                    <label>
+                      <span class="timing-name"
+                        ><input
+                          type="radio"
+                          name="timing"
+                          value="280 ms with cubic-bezier(.4, 0, .2, 1)"
+                        />
+                        Glide
+                        <small class="lf-tag">280 ms</small></span
+                      >
+                      <span class="timing-note"
+                        >Builds up speed, then slows to a stop.</span
+                      >
+                    </label>
                     <figure>
                       <video
                         muted

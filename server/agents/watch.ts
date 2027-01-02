@@ -651,6 +651,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 const woken = wakeOpening(
                   holder.session,
                   state,
+                  live,
                   DateTime.makeUnsafe(curMs),
                 );
                 if (

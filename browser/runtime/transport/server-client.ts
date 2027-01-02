@@ -474,14 +474,15 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const channel =
         config.delivery.release && !inSample
           ? yield* Effect.acquireRelease(
-              Effect.sync(
+              // Firefox refuses a channel where it refuses the site's cookies.
+              Effect.try(
                 () =>
                   new window.BroadcastChannel(
                     `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
                   ),
               ),
               (opened) => Effect.sync(() => opened.close()),
-            )
+            ).pipe(Effect.orElseSucceed(() => null))
           : null;
 
       const notify = notifications.notice;

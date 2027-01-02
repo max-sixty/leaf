@@ -964,20 +964,25 @@ function waitingPage(reason: string, seconds: number): Response {
 
 const siteUpdating = () => waitingPage("leaf.page is being updated.", 2);
 
-// The answer to a request whose container the site had no slot for. A write's is final, so
-// that a comment's words go back to their box rather than wait for a slot to end.
+// A refusal that is final, so that a comment's words go back to their box rather than wait
+// for another answer.
+const refusal = (error: string, status: number): Response =>
+  Response.json(
+    { ok: false, final: true, error, findings: [] } satisfies ServedEventResponse,
+    { status },
+  );
+
+// The answer to a request whose container the site had no slot for.
 const atCapacity = (request: Request): Response =>
   request.headers.get("Sec-Fetch-Mode") === "navigate"
     ? waitingPage("leaf.page is busy right now.", 10)
-    : Response.json(
-        {
-          ok: false,
-          final: true,
-          error: RATE_LIMITED,
-          findings: [],
-        } satisfies ServedEventResponse,
-        { status: 503 },
-      );
+    : refusal(RATE_LIMITED, 503);
+
+// What a visitor reads whose browser sent no session cookie with a request for a copy of
+// their own, as one that refuses cookies sends none. No later request could find that copy.
+const COOKIE_NEEDED =
+  "This demo needs a cookie, and your browser sent none. " +
+  "Allow cookies for leaf.page, then try again.";
 
 // The events a passive session's runtime sends on its own, which the edge answers
 // rather than activating a private container to hold them. Null for any other event,
@@ -1638,6 +1643,11 @@ const handleEdgeFetch = (
         return document;
       }
     }
+    if (existing === null) {
+      const answer = refusal(COOKIE_NEEDED, 400);
+      answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
+      return answer;
+    }
     // A published page opens its live sample in a container, which can be on a later
     // release than the tab around an upload. The sample is of the container's own copy of
     // the page, and its answer is the tab's release's, so opening a page with one doesn't
@@ -1718,8 +1728,6 @@ const handleEdgeFetch = (
     if (answer.headers.has("Leaf-Session"))
       for (const each of copyCookies(sessionId, secure, route.root, scope, cookie))
         answer.headers.append("Set-Cookie", each);
-    else if (existing === null)
-      answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
     if (isHtml) {
       answer.headers.set(
         "Server-Timing",

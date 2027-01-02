@@ -3,7 +3,7 @@
  * after it. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const DrawingControl = Html.component({
   name: "DrawingControl",
@@ -17,7 +17,7 @@ const DrawingControl = Html.component({
     renderHost(h, (root) =>
       root.children(
         h.button
-          .attrs(offerAttributes("button", "drawing-control"))
+          .attrs(controlAttributes("button", "drawing-control"))
           .attr("id", `${h.props.id ?? ""}-control`)
           .style({ width: "100%" })
           .children("Inspect"),

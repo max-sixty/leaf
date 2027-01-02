@@ -123,10 +123,9 @@
           ><lf-toc id="served-contents"></lf-toc>
           <lf-dial id="served-dial">
             <p id="served-lede" class="gist">
-              A page's document carries its first state, and the runtime reads each
-              later one from <code>GET /api/state</code>. The definitions below describe
-              its nested types and POST responses (reader and interaction endpoints
-              return no body).
+              A page's document carries its first state, and <code>GET /api/state</code>
+              returns the current one. The definitions below cover the types nested in
+              it and what the page's other endpoints return.
               <code>leaf page state</code>
               prints selected fields from the same state.
             </p>

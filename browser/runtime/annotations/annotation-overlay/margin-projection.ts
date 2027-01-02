@@ -304,7 +304,10 @@ export class MarginOverlay extends Context.Service<
       const rowNamed = (key: string) => marginLayoutNow()?.row(key);
       const rowOf = (node: Node | null | undefined) =>
         marginLayoutNow()?.rowOf(node ?? null) ?? null;
-      const threadIdOf = (choice: ThreadChoice) => choice.items[0].thread.id;
+      // The thread an entry's press opens: its first with something unread, which the
+      // entry's dot tells of, else its first.
+      const threadIdOf = (choice: ThreadChoice) =>
+        (choice.items.find((item) => item.unread) ?? choice.items[0]).thread.id;
       // The rows registered with the layout, in the inventory's order.
       const rowsInOrder = () => railNow().keys.flatMap((key) => rowNamed(key) ?? []);
       // Whether the layout stands the row for `key` folded, an atom a row so that a fold

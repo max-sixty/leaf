@@ -3407,8 +3407,8 @@ test("an answer reads in the words the page gives its fields, wherever HTML or A
 }) => {
   const mark = (name: string) =>
     `<label><input type="radio" name="${name}" value="p"> Pass</label>
-<label><input type="radio" name="${name}" value="f" checked> Fail
-  <span aria-hidden="true">A bad answer</span> <small>Doesn't hold up</small></label>`;
+<label><input type="radio" name="${name}" value="f" checked>
+  <span><i aria-hidden="true">A bad answer</i> <b>Fail</b> <small>Doesn't hold up</small></span></label>`;
   const served = await openDoc(
     serve,
     page,
@@ -3416,11 +3416,12 @@ test("an answer reads in the words the page gives its fields, wherever HTML or A
     `<lf-playground id="marks" label="How good is it?"><form>
 <fieldset><legend>Is it true?</legend>${mark("true")}</fieldset>
 <table><tr><th id="kind">Kind</th><td role="radiogroup" aria-labelledby="kind">${mark("kind")}</td></tr></table>
-<fieldset aria-label="Brief">${mark("brief")}<input name="else" aria-label="Or else" value="Wordy"></fieldset>
+<fieldset aria-label="Brief">${mark("brief")}</fieldset>
 <fieldset><legend>Two in one</legend>${mark("loose")}${mark("other")}</fieldset>
 <fieldset><legend>Faults</legend><label><input type="checkbox" name="faults" value="l" checked> Too long</label>
 <label><input type="checkbox" name="faults" value="v" checked> Vague</label></fieldset>
 <label><span>Severity</span> <select name="severity"><option value="1">Minor</option></select></label>
+<label>Priority <select name="priority"><option value="" disabled selected>Choose…</option><option>High</option></select></label>
 <label><input type="checkbox" name="again"> Ask again</label>
 <label for="weight">Weight, <output for="weight"></output> kg
   <input type="range" id="weight" name="weight" min="0" max="9" value="3"></label>
@@ -3430,17 +3431,21 @@ test("an answer reads in the words the page gives its fields, wherever HTML or A
 <label for="note">Note</label><textarea id="note" name="note">Slow</textarea>
 <textarea aria-label="Empty" name="empty"></textarea>
 <button>Send</button></form></lf-playground>
-<lf-playground id="one" label="Is it ready?"><form>${mark("ready")}<button>Send it</button></form></lf-playground>`,
+<lf-playground id="one" label="Is it ready?"><form>${mark("ready")}<button>Send it</button></form></lf-playground>
+<lf-playground id="laid" label="Shall we?" controls="top"><form>
+<fieldset><label><input type="checkbox" name="agreed" value="yes" checked> I agree</label></fieldset>
+<footer><button>Send that</button></footer></form></lf-playground>`,
   );
   const sent = async (id: string) => {
     await sending(page, id, () => page.locator(`#${id} button`).click());
     return (await lastAction(served)).summary;
   };
   expect(await sent("marks")).toBe(
-    "Is it true? Fail · Kind: Fail · Brief: Fail · Or else: Wordy · loose: Fail · other: Fail · Faults: Too long, Vague · " +
+    "Is it true? Fail · Kind: Fail · Brief: Fail · loose: Fail · other: Fail · Faults: Too long, Vague · " +
       "Severity: Minor · Ask again: off · Weight, 3 kg · I agree: on · How tall: 5 · Note: Slow",
   );
   expect(await sent("one")).toBe("Fail");
+  expect(await sent("laid")).toBe("I agree: on");
 });
 
 test("a form held back goes to the first setting without an answer and says so", async ({

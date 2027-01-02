@@ -77,6 +77,9 @@ mtd:has(> .tml-tag, .tml-eqn) {
 math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
   width: min-content;
   min-width: 100%;
+}
+math:not(.tml-display) .tml-eqn {
+  display: none;
 }`;
 
 let loadedTemml: {
@@ -121,23 +124,21 @@ export const loadFormulas = (
   });
 };
 
-// Leaf echoes a display formula among words, as in the head of a thread about it, where
-// LaTeX refuses a number and the environments that set a display. So an echo is drawn
-// without its number, and in the form LaTeX gives each environment there: `equation` is
-// its contents, and the rest have one of their own.
+// Leaf echoes a formula among words, as in the head of a thread about it. There it is
+// drawn without its number, which LaTeX refuses among words, and one LaTeX sets only as a
+// display is set as one and then loses a display's width.
 const unnumbered = () => ({ "\\tag@literal": { tokens: [], numArgs: 1 } });
-const AMONG_WORDS: Record<string, string> = {
-  align: "aligned",
-  alignat: "alignedat",
-  gather: "gathered",
-  multline: "gathered",
-  split: "aligned",
-};
-const amongWords = (latex: string) =>
-  latex.replace(
-    /\\(begin|end)\{(equation|align|alignat|gather|multline|split)\*?\}/g,
-    (_, edge, name) => (AMONG_WORDS[name] ? `\\${edge}{${AMONG_WORDS[name]}}` : ""),
-  );
+
+/** The bottom of the last row of the drawn `formula` that stands whole above `limit`. */
+export function lastWholeRow(formula: Element, limit: number): number | undefined {
+  const drawn = formula.querySelector("span")?.shadowRoot;
+  const rows = [
+    ...(drawn?.querySelectorAll("mtr:not(:has(mtr)), math > :not(:has(mtr))") ?? []),
+  ].map((row) => row.getBoundingClientRect());
+  const cut = (end: number) => rows.some((r) => r.top < end - 1 && r.bottom > end + 1);
+  const ends = rows.map(({ bottom }) => bottom).sort((a, b) => b - a);
+  return ends.find((end) => end <= limit && !cut(end));
+}
 
 /** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
  *  Returns `null` before Temml has loaded or when Temml refuses the source. */
@@ -152,19 +153,25 @@ export function formulaElement(
   // Temml renders into an element, which a shadow root isn't.
   const into = document.createElement("span");
   try {
-    renderer.render(echo ? amongWords(latex) : latex, into, {
+    renderer.render(latex, into, {
       displayMode: display,
       wrap: "tex",
       throwOnError: true,
       macros: echo ? unnumbered() : {},
     });
   } catch (err) {
+    if (echo && !display) return formulaElement(latex, true, onError, echo);
     onError?.(err);
     return null;
   }
   // WebKit never breaks a line inside a `<math>`, so there each row Temml ends where TeX
   // would break stands in one of its own (browser-support.md, "A long formula in WebKit").
   const [math] = into.children;
+  if (echo && display) {
+    math!.removeAttribute("class");
+    math!.removeAttribute("display");
+    for (const el of [math!, ...math!.children]) el.removeAttribute("style");
+  }
   if (WEBKIT && math && !display)
     for (const row of [...math.children].slice(1)) {
       const next = math.cloneNode() as Element;

@@ -12,6 +12,12 @@ what the choice changes, and show a visual downside rather than describe it. Kee
 and notes describing a shown example outside the example's own frame, such as in a
 `<figcaption>` above it, so they do not read as part of what is shown.
 
+Write a design you draw, such as a screen of the user's app, in the page's own HTML, with
+its CSS inside `@scope (#its-id)`, so the user can select any words in it and comment on
+any part. What is inside an `<iframe>` or a shadow root takes no comment, and a picture
+takes one only as a whole. For a phone's width, put the design in a box that wide with
+`container-type: inline-size`, and write container queries where the app has media queries.
+
 For the comparison above the options of a question whether to take a change, use a
 before-and-after capture pair when both are captured, or a capture of the current
 interface beside a concrete sketch when the change is not built yet. Keep alternative

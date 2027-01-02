@@ -68,12 +68,6 @@ describe("source/registry contracts", () => {
       [
         "invalid-declaration",
         "lf-suggestion",
-        { [`${ans}.patternProperties`]: { "^resolv": STR } },
-      ],
-      ["invalid-declaration", "lf-suggestion", { [`${ans}.allOf`]: [{}] }],
-      [
-        "invalid-declaration",
-        "lf-suggestion",
         { "lf-suggestion.verbs.decide.detail.type": "string" },
       ],
       [
@@ -188,8 +182,6 @@ describe("source/registry contracts", () => {
       ["refers", {}],
       ["verbs", []],
       ["verbatim", "false"],
-      ["work", []],
-      ["work", { seat: "content" }],
     ];
     for (const [k, v] of extBad)
       refuse({ [`lf-options.${k}`]: v }, "invalid-declaration", "lf-options");
@@ -199,17 +191,6 @@ describe("source/registry contracts", () => {
       "attributes-schema",
       "lf-options",
     );
-    for (const selector of ["lf-options[", "LF-options", "lf_options"]) {
-      refuse(
-        (r) => {
-          r[selector] = r["lf-options"];
-          delete r["lf-options"];
-        },
-        "layer-idiom",
-        undefined,
-        { selector },
-      );
-    }
     const badUnitDetail = {
       ...CLOSED,
       properties: { option: { type: "integer" } },

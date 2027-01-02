@@ -151,12 +151,7 @@ describe("records/recorded-state declarations", () => {
       unit: "unit",
     });
 
-    const overrides: ReadonlyArray<Record<string, unknown>> = [
-      { "lf-board.verbs.move.detail": CLOSED },
-      { "lf-board.verbs.move.record.value": "custom" },
-      { "lf-board.verbs.move.record.rank": "custom" },
-    ];
-    for (const ops of overrides) refuseReg(ops, "invalid-declaration");
+    refuseReg({ "lf-board.verbs.move.detail": CLOSED }, "invalid-declaration");
 
     refuseReg(
       {
@@ -169,22 +164,6 @@ describe("records/recorded-state declarations", () => {
       "lf-test-worker",
       { attr: "state" },
     );
-
-    const browserBindings = [
-      { kind: "value", attr: "value", property: "value" },
-      { kind: "value", attr: "value", property: "currentValue", event: "sl-change" },
-      { kind: "value", attr: "value", event: "change" },
-      { kind: "body", property: "value" },
-    ];
-    for (const record of browserBindings) {
-      const d = {
-        description: "x",
-        verbatim: true,
-        attributes: { ...CLOSED, properties: { value: STR } },
-        verbs: { first: { unit: "widget", record } },
-      };
-      refuseReg({ "lf-local": d }, "invalid-declaration");
-    }
 
     const slotCases: ReadonlyArray<readonly [string, string, string, string | null]> = [
       ["lf-draft", "edit", "body", null],

@@ -422,8 +422,6 @@ const LayerFactsSchema = Schema.StructWithRest(
           resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
         }),
       ),
-    }).annotate({
-      messageUnexpectedKey: "a data contract goes under $data.contracts",
     }),
     $reactions: Schema.StructWithRest(
       Schema.Struct({ emoji: Schema.UniqueArray(pattern(EMOJI_RE)) }),
@@ -434,13 +432,20 @@ const LayerFactsSchema = Schema.StructWithRest(
 );
 type LayerFacts = typeof LayerFactsSchema.Type;
 
-const STRICT = { onExcessProperty: "error" } as const;
-const decodeElementDeclaration = Schema.decodeUnknownResult(
-  ElementDeclarationSchema,
-  STRICT,
-);
+// Composing leaves out a name or key this Leaf doesn't know instead of refusing it, so a
+// page whose own control was written for another Leaf still opens. `unknownKeys` names
+// each to the author.
+const knownEntries = (declarations: RegistryObject): RegistryObject =>
+  Object.fromEntries(
+    Object.entries(declarations).filter(
+      ([name, entry]) =>
+        name.startsWith("$") ||
+        isElementName(name) ||
+        (LEAF_IDIOMS[name] !== undefined && Equal.equals(LEAF_IDIOMS[name], entry)),
+    ),
+  );
+const decodeElementDeclaration = Schema.decodeUnknownResult(ElementDeclarationSchema);
 const decodeLayerFacts = Schema.decodeUnknownResult(LayerFactsSchema, {
-  ...STRICT,
   errors: "all",
 });
 
@@ -648,12 +653,6 @@ const FINDING_TEMPLATES = {
   "invalid-when": declared(
     (v: SchemaReading & { readonly key: string; readonly kind: string }) =>
       `$events.${v.key}.${v.kind} clause \`when\` is not a valid JSON Schema: ${v.reason}`,
-  ),
-  "layer-idiom": declared(
-    (v: { readonly selector: string; readonly restates: boolean }) =>
-      v.restates
-        ? `${formatQuoted(v.selector)} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
-        : `${formatQuoted(v.selector)} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: leave it out, and describe a package's own classes in its \`instructions/author.md\``,
   ),
   "contract-schema": declared(
     (v: SchemaReading & { readonly contract: string }) =>
@@ -1399,7 +1398,6 @@ const checkLayerFacts = (
   });
 
 const validateLayerDeclarations = (
-  registry: RegistryObject,
   facts: LayerFacts,
   source: string,
 ): ReadonlyArray<RegistryFinding> => {
@@ -1416,16 +1414,6 @@ const validateLayerDeclarations = (
           break;
         }
       }
-    }
-  }
-
-  for (const [selector, entry] of Object.entries(registry)) {
-    if (selector.startsWith("$") || isElementName(selector)) continue;
-    const canonical = LEAF_IDIOMS[selector];
-    if (canonical === undefined || !Equal.equals(canonical, entry)) {
-      findings.push(
-        fail("layer-idiom", { selector, restates: canonical !== undefined }),
-      );
     }
   }
 
@@ -1703,7 +1691,7 @@ export const validateRegistry = (
   if (Result.isFailure(facts)) return Result.fail(facts.failure);
 
   const findings: Array<RegistryFinding> = [
-    ...validateLayerDeclarations(registry, facts.success, source),
+    ...validateLayerDeclarations(facts.success, source),
   ];
 
   const { declarations, findings: schemaFindings } = decodeWidgetSchemas(
@@ -1747,10 +1735,10 @@ export const composeRegistry = (options: {
   }
   const merged = kernelRegistry();
   for (const decls of options.layerDeclarations) {
-    mergeLayerDeclarations(merged, structuredClone(decls));
+    mergeLayerDeclarations(merged, structuredClone(knownEntries(decls)));
   }
   const layerKeys = new Set(Object.keys(merged));
-  mergeLayerDeclarations(merged, structuredClone(pageDeclarations));
+  mergeLayerDeclarations(merged, structuredClone(knownEntries(pageDeclarations)));
   merged[MODULES] = modulePaths(merged, new Set(options.widgetPaths), [
     "page/widgets",
     "widgets",
@@ -1906,6 +1894,48 @@ const widgetAdvice = (
 };
 
 /**
+ * The path of each key in `written` that reading it as `read` left out. A `null`
+ * removes what an earlier package declared, so it says nothing of its own.
+ */
+const leftOut = (
+  written: unknown,
+  read: unknown,
+): Array<ReadonlyArray<SchemaPathSegment>> =>
+  Predicate.isObjectOrArray(written) && Predicate.isObjectOrArray(read)
+    ? Object.entries(written).flatMap(([key, value]) => {
+        if (value === null) return [];
+        if (!Object.hasOwn(read, key)) return [[key]];
+        const inside = leftOut(value, (read as RegistryObject)[key]);
+        return inside.map((rest) => [key, ...rest]);
+      })
+    : [];
+
+/** What one package's or page's own declarations say that composing them left out. */
+const unknownKeys = (
+  declarations: RegistryObject,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const facts = Result.getOrElse(decodeLayerFacts(registry), () => registry);
+  const known = Object.keys(knownEntries(declarations)).map((name) => {
+    const read = isElementName(name)
+      ? Result.getOrElse(decodeElementDeclaration(registry[name]), () => registry[name])
+      : facts[name];
+    return [name, read] as const;
+  });
+  return leftOut(declarations, Object.fromEntries(known)).map((keys) => ({
+    code: "unknown-key",
+    severity: "warning",
+    values: { path: keys, registry: path },
+    text:
+      `${path}: this Leaf doesn't know \`${formatJsonPath(keys)}\`, so it has no ` +
+      "effect. Correct the name or remove it. A data contract goes under " +
+      "$data.contracts, and a package describes its own classes in " +
+      "`instructions/author.md`",
+  }));
+};
+
+/**
  * Advice for one package's or page's own registry declarations against the
  * composed vocabulary.
  */
@@ -1914,7 +1944,10 @@ export const declarationWarnings = (
   registry: RegistryObject,
   path: string,
 ): Array<SourceFinding> => {
-  const found = eventClauseAdvice(declarations, registry, path);
+  const found = [
+    ...unknownKeys(declarations, registry, path),
+    ...eventClauseAdvice(declarations, registry, path),
+  ];
   for (const tag of Object.keys(declarations)) {
     if (isElementName(tag) && Object.hasOwn(registry, tag)) {
       found.push(...widgetAdvice(tag, registry, path));

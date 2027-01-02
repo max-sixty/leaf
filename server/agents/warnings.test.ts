@@ -743,6 +743,65 @@ describe("agents/warnings", () => {
     ),
   );
 
+  it.live(
+    "opens a page whose control declares a key Leaf doesn't know, and names it",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run } = yield* makePage("<p>Soon.</p>");
+          const own = pathService.join(yield* fs.realPath(page), "page");
+          const file = pathService.join(own, "registry.json");
+          const entry = yield* fs.readFileString(file).pipe(
+            Effect.map((text) => JSON.parse(text)),
+            Effect.orElseSucceed(() => ({})),
+          );
+          const lf = {
+            description: "Counts parts.",
+            attributes: { properties: { count: { type: "string" } } },
+            verbs: {
+              count: { record: { kind: "value", attr: "count" }, retired: true },
+            },
+          };
+          yield* fs.makeDirectory(pathService.join(own, "widgets"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(own, "widgets", "lf-parts.js"),
+            "export {};\n",
+          );
+          yield* fs.writeFileString(
+            file,
+            JSON.stringify({
+              ...entry,
+              $data: { contracts: {}, retired: {} },
+              $events: {
+                handling: { comment: [{ text: "Reply.", retired: 1 }], reply: null },
+              },
+              "lf-parts": { ...lf, retired: [] },
+              ".retired": { description: "An idiom." },
+              ".lf-lede": { description: "Another reading of Leaf's own." },
+            }),
+          );
+          const { findings } = yield* run("page", "check", page);
+          assert.deepStrictEqual(
+            findings
+              ?.filter(({ code }) => code === "unknown-key")
+              .map(({ values }) => values["path"]),
+            [
+              ["$data", "retired"],
+              ["$events", "handling", "comment", "0", "retired"],
+              ["lf-parts", "verbs", "count", "retired"],
+              ["lf-parts", "retired"],
+              [".retired"],
+              [".lf-lede"],
+            ],
+          );
+        }),
+      ),
+  );
+
   it.live("advises on the declarations of a package `page init` selects", () =>
     scoped(
       Effect.gen(function* () {

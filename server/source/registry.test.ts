@@ -670,25 +670,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("refuses unknown idioms, restated Leaf idioms, missing/bad layer facts, and invalid contract schemas/refs", () => {
-      for (const [selector, restates] of [
-        [".hazard", false],
-        [".lf-lede", true],
-      ] as const) {
-        const reg = makeBaseLayer();
-        reg[selector] = {
-          description: "Custom idiom.",
-          example: '<aside class="x">hi</aside>',
-        };
-        const f = expectFindingCode(
-          validateRegistry(reg, "registry.json"),
-          "layer-idiom",
-        );
-        assert.strictEqual(f.values?.selector, selector);
-        assert.strictEqual(f.values?.restates, restates);
-        assert.strictEqual(f.text.includes("one of Leaf's idioms"), restates);
-      }
-
+    it("refuses missing/bad layer facts, and invalid contract schemas/refs", () => {
       const missingFacts = makeBaseLayer();
       delete missingFacts["$languages"];
       delete missingFacts["$tones"];
@@ -877,20 +859,26 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "words",
       );
 
-      // Boolean label schema on pane refused beside a layer idiom fault
+      // Boolean label schema on pane refused beside a data contract fault
       for (const labelSchema of [true, false]) {
-        const paneAndIdiom = makeBaseLayer();
+        const paneAndContract = makeBaseLayer();
         (
-          ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
-            "properties"
-          ] as RegistryObject
+          (
+            (paneAndContract["lf-pane"] as RegistryObject)[
+              "attributes"
+            ] as RegistryObject
+          )["properties"] as RegistryObject
         )["label"] = labelSchema;
-        paneAndIdiom[".callout"] = { description: "A callout." };
-        const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
+        (paneAndContract["$data"] as RegistryObject)["contracts"] = {
+          bad: { description: "Bad.", schema: { type: 3 } },
+        };
+        const bothFindings = expectFindings(
+          validateRegistry(paneAndContract, "r.json"),
+        );
         assert.deepStrictEqual(
           bothFindings.map((f) => [f.code, f.at]),
           [
-            ["layer-idiom", undefined],
+            ["contract-schema", undefined],
             ["reading-role-attr", "<lf-pane>"],
           ],
         );
@@ -1230,7 +1218,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ["instructions", ""],
         ["instructions", " \n\t"],
         ["instructions", { author: "Use this." }],
-        ["x-guidance", { author: "Use this." }],
       ] as const) {
         const res = composeRegistry({
           layerDeclarations: BASE_LAYER_DECLARATIONS,

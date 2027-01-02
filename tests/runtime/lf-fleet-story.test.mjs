@@ -49,7 +49,7 @@ const FOUR_MIN_AGO = "2026-12-30T18:56:00.000Z";
 const PROMPT = "Fix the flaky bench test";
 
 const foundPage = (page_key, { title = "Cut the film", passage } = {}) => ({
-  ...{ page_key, title, ts: FOUR_MIN_AGO, missing: 0 },
+  ...{ page_key, title, ts: FOUR_MIN_AGO },
   passage: {
     ...{ voice: "page", text: "the \u0001film\u0002", ts: null },
     ...{ target: null, thread: null, ...passage },

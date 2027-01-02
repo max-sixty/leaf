@@ -766,7 +766,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await page.keyboard.press("/");
   await page.keyboard.type("baffles");
   await page.keyboard.press("Enter");
-  await page.locator("lf-fleet .lf-fleet-band-head").click();
+  await page.locator("lf-fleet .lf-fleet-list").click();
   await page.keyboard.press("/");
   await page.keyboard.type("film");
   await expect(filter).toHaveValue("film");

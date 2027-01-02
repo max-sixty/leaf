@@ -875,7 +875,6 @@ export type ServedFoundPage = {
     "page_key": string;
     "title": string;
     "ts": string;
-    "missing": number;
     "passage": {
         "voice": "title" | "user" | "agent" | "heading" | "page";
         "text": string;

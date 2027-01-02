@@ -857,7 +857,6 @@ const ServedFoundPage = named(
     page_key: Schema.String,
     title: Schema.String,
     ts: Schema.String,
-    missing: NonNegativeInt,
     passage: Schema.Struct({
       voice: Schema.Literals(["title", "user", "agent", "heading", "page"]),
       text: Schema.String,

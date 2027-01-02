@@ -53,7 +53,6 @@ describe("find", () => {
             page_key: edge.key,
             title: "Wrapping up",
             ts: "",
-            missing: 0,
           };
           const said = (text: string) => ({
             text,
@@ -87,8 +86,8 @@ describe("find", () => {
           });
           const asked = yield* best("thinner border");
           assert.deepInclude(asked?.passage, { voice: "user", thread: "c1" });
-          // A word it holds nowhere costs it no place, and is counted.
-          assert.strictEqual((yield* best("thinner border zebra"))?.missing, 1);
+          // A word it holds nowhere costs it no place.
+          assert.strictEqual((yield* best("thinner border zebra"))?.page_key, edge.key);
           assert.deepStrictEqual(yield* find("zebra"), []);
           assert.deepStrictEqual(yield* find(" "), []);
 

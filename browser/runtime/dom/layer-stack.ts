@@ -59,7 +59,7 @@
    where the user is (keyboard/key-location.ts), and its fold leaves Escape to the browser
    past a layer (keyboard/key-reading.ts). */
 
-import { Effect, Stream, Subscription } from "/vendor/effect-ui.js";
+import { Effect, Stream, Subscription } from "/vendor/effect.js";
 import { releaseFocus } from "./focus-layers.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { canPlaceFocus, deepFocus } from "./focus-targets.js";

@@ -3,7 +3,7 @@
    switch a widget makes, and the reveal of a member travel reaches
    (`dom/widget-elements.js`, `reveal`). Its tag stands here so travel and widgets
    (`viewsOf`, `/runtime/leaf.js`) reach it without depending on records/. */
-import { Context, type Effect, type Stream } from "/vendor/effect-ui.js";
+import { Context, type Effect, type Stream } from "/vendor/effect.js";
 
 export class Views extends Context.Service<
   Views,

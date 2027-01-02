@@ -13,7 +13,7 @@
    which only print styling reads, and each layout is measured afresh. The grounds are
    read again where the print layout has turned the page's words another color, as
    Chromium's does to a page drawn dark for the user's preference. */
-import { Layer } from "/vendor/effect-ui.js";
+import { Layer } from "/vendor/effect.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { registered } from "../lib/effect-helpers.js";
 import { paper } from "../lib/paper.js";

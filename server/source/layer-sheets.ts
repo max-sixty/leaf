@@ -27,6 +27,7 @@ import {
 } from "./css";
 import { jsSyntaxFinding } from "./js-lint";
 import {
+  isShippedPackage,
   layerWidgets,
   packageLayer,
   type PackageSnapshot,
@@ -485,8 +486,9 @@ const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
 
 /**
- * Refuse a module of `pkg` that doesn't parse or imports by a relative path a
- * file that isn't served, and one named as a widget's that nothing loads.
+ * Refuse a module of `pkg` that doesn't parse, or imports by a relative path a file that
+ * isn't served or by any path a file of Leaf's that `$public-modules` leaves out, and one
+ * named as a widget's that nothing loads.
  */
 const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(function* (
   pkg: PackageBytes,
@@ -517,6 +519,18 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     ...(yield* layerServedPaths(layer)),
     ...(yield* readPublicModules()),
   ]);
+  const assetsDir = pathService.join(yield* pluginRoot(), "browser");
+  const shipped = yield* isShippedPackage(pkg.root);
+  // The layer serves no runtime file, and of the vendored ones only a package's own.
+  const isLeafPrivate = Effect.fnUntraced(function* (target: string) {
+    if (!/^\/(runtime\/|vendor\/|leaf\.js$)/.test(target) || served.has(target))
+      return false;
+    const file = pathService.join(assetsDir, target);
+    return (
+      (yield* statIfExists(file)) !== undefined ||
+      (yield* statIfExists(file.replace(/\.js$/, ".ts"))) !== undefined
+    );
+  });
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
@@ -547,6 +561,12 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
+      // Leaf builds its own packages' vendored bundles, which may share one of its
+      // private ones, as the diff viewer's does the highlighter's.
+      if (!(shipped && isVendorPath(rel)) && (yield* isLeafPrivate(target)))
+        return yield* refuseFinding(
+          captureFinding("module-private", { file: modulePath, specifier }),
+        );
       // An absolute address can name a module of another package the page selects, and a
       // vendored library may import a file it can do without.
       if (specifier.startsWith(".") && !isVendorPath(rel) && !served.has(target))

@@ -43,7 +43,7 @@ const {
   withRenderingHold,
   observePreparations,
 } = await import("/runtime/base/rendering.js");
-const { Effect, Exit, Latch } = await import("/vendor/effect-ui.js");
+const { Effect, Exit, Latch } = await import("/vendor/effect.js");
 const { nextRender, nextFrame, cancelRender, sizeObserver } =
   await import("/runtime/lib/frame-pass.js");
 

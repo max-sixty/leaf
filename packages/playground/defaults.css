@@ -254,8 +254,6 @@ lf-playground[controls] {
   /* The room the headings stand in, beside the settings. */
   --lf-playground-gutter: 0rem;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
   box-sizing: border-box;
   inline-size: 100%;
   isolation: isolate;
@@ -306,8 +304,6 @@ lf-playground[controls] {
     > form
     > fieldset:where(:has(> button[command="--set"]):not(:has(> legend)))::before {
     content: var(--lf-playground-part);
-    flex: none;
-    box-sizing: border-box;
     inline-size: 100%;
     margin-block-end: calc(var(--lf-sp-1) - var(--lf-sp-2));
     color: var(--lf-playground-heading);
@@ -350,8 +346,7 @@ lf-playground[controls="top"] {
     border-block-end: 1px solid var(--lf-rule);
   }
   & > form:first-of-type {
-    border-start-start-radius: calc(var(--lf-r) - 1px);
-    border-start-end-radius: calc(var(--lf-r) - 1px);
+    border-radius: calc(var(--lf-r) - 1px) calc(var(--lf-r) - 1px) 0 0;
   }
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
     --lf-surface: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
@@ -673,7 +668,6 @@ lf-playground[controls="rail"] {
     anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
-      flex: 0 1 auto;
       white-space: normal;
     }
     & > .lf-playground-more {
@@ -1116,7 +1110,6 @@ lf-playground[controls="rail"] {
       --lf-full-height: inherit;
       /* The preview's. Each form stands in a row of its own before or after it. */
       grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
-      align-content: stretch;
       min-block-size: 0;
       margin-block: 0;
 

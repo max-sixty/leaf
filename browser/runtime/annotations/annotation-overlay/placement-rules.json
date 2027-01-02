@@ -48,7 +48,7 @@
         },
         {
           "id": "side-drawing",
-          "says": "A part of a drawing, such as a chart's point or a diagram's box, is a row of the drawing: right or left of it is right or left of the whole drawing, level with the part, so what the part is compared with stays in view. Under or over it is under or over the part, from the part's left edge."
+          "says": "A part of a drawing, such as a chart's point or a diagram's box, is a row of the drawing: right or left of it is right or left of the whole drawing, level with the part, so what the part is compared with stays in view. A side on which it would stand over another drawing, as in a row of charts, counts as having no room, since there it would read as being about that one. Under or over it is under or over the part, from the part's left edge."
         },
         {
           "id": "side-table",

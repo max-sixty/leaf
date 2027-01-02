@@ -436,7 +436,7 @@ const wholeVisualSurface = (element: Element | null) =>
   element && registry[element.localName]?.visual ? element : null;
 
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
-const declaredVisualSelector = () => declaredVisualTags().join(",");
+export const declaredVisualSelector = () => declaredVisualTags().join(",");
 
 // The selector of the elements that may be pictures: a widget that declares `visual`, or
 // a native drawing (shared/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a

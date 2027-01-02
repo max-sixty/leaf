@@ -214,7 +214,11 @@
    scale, and `fit` is handed lengths in that space, as CSS sizes the surface in it. */
 
 import { scrollAxes } from "../../dom/element-axes.js";
-import { visualOwner } from "../../readings/anchor-resolution.js";
+import {
+  declaredVisualSelector,
+  visualOwner,
+} from "../../readings/anchor-resolution.js";
+import { inChrome } from "../../base/ui-marks.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import {
   carried,
@@ -361,12 +365,29 @@ type ScaledData = {
 export const drawingOf = (about: Element) =>
   visualOwner(about, { unclaimed: false })?.element ?? about;
 
+// The sides of `drawing`, level with `part`, on which a surface would stand over another
+// of the page's drawings, and so read as being about that one (`side-drawing`).
+function drawnSides(drawing: Element, part: Element) {
+  const own = drawing.getBoundingClientRect();
+  const { top } = part.getBoundingClientRect();
+  const reach = cardMinimum() + COMMENT_GAP;
+  const meets = (box: Box) => box.top < top + LEAST_HEIGHT && box.bottom > top;
+  const others = [...document.querySelectorAll(declaredVisualSelector() || "#none")]
+    .filter((other) => other !== drawing && !inChrome(other))
+    .map((other) => other.getBoundingClientRect())
+    .filter((box) => box.width && box.height && meets(box));
+  return {
+    left: others.some((box) => box.right <= own.left && box.right > own.left - reach),
+    right: others.some((box) => box.left >= own.right && box.left < own.right + reach),
+  };
+}
+
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
 // `column` is the part's left edge. What stands in a table's cell is cleared as its
-// whole row (`side-table`). A surface making its room reads this alone
-// (`makeRoom`).
+// whole row (`side-table`). A side another drawing stands on leaves no room at any width.
+// A surface making its room reads this alone (`makeRoom`).
 export function attachmentClearance(
   target: Element,
   point: Element | null = null,
@@ -392,11 +413,15 @@ export function attachmentClearance(
   const own = shownExtent(subject) ?? subject.getBoundingClientRect();
   const whole = union([own, ...reaching.map((part) => part.getBoundingClientRect())]);
   const extent = row ? pointBand(whole, row) : whole;
+  const room = markRoom(subject, own, COMMENT_GAP, commentMarkSpan());
+  const drawn = drawing === about ? null : drawnSides(drawing, about);
+  if (drawn?.left) room.left = Infinity;
+  if (drawn?.right) room.right = Infinity;
   return {
     element: row ?? subject,
     clear: row ? extent : (shown ?? whole),
     extent,
-    room: markRoom(subject, own, COMMENT_GAP, commentMarkSpan()),
+    room,
     column: drawing === about ? null : about.getBoundingClientRect().left,
   };
 }

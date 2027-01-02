@@ -1296,6 +1296,44 @@ test.describe("margin card placement", () => {
     }
   });
 
+  test(
+    "a comment on one of two drawings side by side stays off the other",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const drawing = (id: string) =>
+        `<lf-diagram id="${id}"><pre>flowchart TD
+  ${id}1[Draft] --> ${id}2[Review] --> ${id}3[Ship]</pre></lf-diagram>`;
+      const served = await serve(
+        leafPage(
+          "Two drawings",
+          `<h1>Before and after</h1><div data-width="available" style="display: grid;
+            grid-template-columns: 1fr 1fr; gap: 16px">${drawing("a")}${drawing("b")}</div>`,
+        ),
+      );
+      await resized(page, 1280, 900);
+      await openPage(page, served.url);
+      for (const [on, off] of [
+        ["a", "b"],
+        ["b", "a"],
+      ] as const) {
+        await page
+          .locator(`#${on} .pele-node`, { hasText: "Draft" })
+          .click({ modifiers: ["Alt"] });
+        const field = page.locator(".lf-anchored-comment-box-draft leaf-text");
+        await expect(field).toBeFocused();
+        await rendered(page);
+        const box = (await field.boundingBox())!;
+        const other = (await page.locator(`#${off}`).boundingBox())!;
+        expect(
+          box.x + box.width <= other.x || other.x + other.width <= box.x,
+          JSON.stringify({ on, box, other }),
+        ).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(field).toHaveCount(0);
+      }
+    },
+  );
+
   test("a thread card on a scrollable block or its first row stays uncut", async ({
     page,
     serve,

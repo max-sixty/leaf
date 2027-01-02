@@ -485,8 +485,9 @@ const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
 
 /**
- * Refuse a module of `pkg` that doesn't parse or imports by a relative path a
- * file that isn't served, and one named as a widget's that nothing loads.
+ * Refuse a module of `pkg` that doesn't parse, or imports by a relative path a file that
+ * isn't served or by any path a file of Leaf's that `$public-modules` leaves out, and one
+ * named as a widget's that nothing loads.
  */
 const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(function* (
   pkg: PackageBytes,
@@ -513,10 +514,24 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     }
   }
   const own = new Set(browserModules(pkg));
-  const served = new Set([
-    ...(yield* layerServedPaths(layer)),
-    ...(yield* readPublicModules()),
-  ]);
+  const publicModules = yield* readPublicModules();
+  const served = new Set([...(yield* layerServedPaths(layer)), ...publicModules]);
+  const leafRoot = yield* pluginRoot();
+  // Leaf builds its own packages' vendored bundles, which may share one of its private
+  // ones, as the diff viewer's does the highlighter's.
+  const isLeafBuilt = (rel: string): boolean =>
+    isVendorPath(rel) && isWithinDir(pkg.root, pathService.join(leafRoot, "packages"));
+  const isLeafPrivate = Effect.fnUntraced(function* (target: string) {
+    // A package that ships a vendored file under a name of Leaf's replaces Leaf's.
+    if (!/^\/(runtime|vendor)\//.test(target)) return false;
+    if (publicModules.has(target) || imported.has(target) || own.has(target))
+      return false;
+    const file = pathService.join(leafRoot, "browser", target);
+    return (
+      (yield* statIfExists(file)) !== undefined ||
+      (yield* statIfExists(file.replace(/\.js$/, ".ts"))) !== undefined
+    );
+  });
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
@@ -547,6 +562,10 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
+      if (!isLeafBuilt(rel) && (yield* isLeafPrivate(target)))
+        return yield* refuseFinding(
+          captureFinding("module-private", { file: modulePath, specifier }),
+        );
       // An absolute address can name a module of another package the page selects, and a
       // vendored library may import a file it can do without.
       if (specifier.startsWith(".") && !isVendorPath(rel) && !served.has(target))

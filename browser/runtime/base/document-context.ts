@@ -6,7 +6,7 @@
    `openDocumentLayer` binds this boundary once when the document's composition-root
    Scope opens, refuses to overwrite an already-open root, and clears it with an
    identity check when that Scope closes. */
-import { AtomRegistry, type Context, Effect, Layer, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, type Context, Effect, Layer, Scope } from "/vendor/effect.js";
 import { documentRuntimeFor } from "./effect-runtime.js";
 import type { SampleRuntimeService } from "./sample-protocol.js";
 import type { Views } from "./views.js";

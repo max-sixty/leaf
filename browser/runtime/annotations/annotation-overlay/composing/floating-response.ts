@@ -10,7 +10,7 @@
    subject a decision took off the page stands beside what held it, and one on words a
    version took out beside their gap. One whose subject the page doesn't draw stands at
    the window's top-left corner until it is drawn again. */
-import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect } from "/vendor/effect.js";
 import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";

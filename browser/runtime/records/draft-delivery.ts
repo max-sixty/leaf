@@ -17,7 +17,7 @@
    `sendDraft` snapshots the current record, checks ownership immediately before POST,
    and settles only that attempt. */
 
-import { Atom, Effect, type Scope, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Effect, type Scope, UiAtom } from "/vendor/effect.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";

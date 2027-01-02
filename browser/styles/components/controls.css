@@ -521,9 +521,9 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The symbol's square, 6 of its 16 units (shared/svg-shapes.js), fills the box. */
 .lf-halo-symbol {
   position: absolute;
-  inset: calc(-100% * 5 / 6);
+  place-self: center;
   inline-size: calc(100% * 16 / 6);
-  block-size: calc(100% * 16 / 6);
+  block-size: auto;
 }
 svg[data-lf-symbol="activity"] {
   fill-opacity: 0.6;

@@ -922,6 +922,11 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
   ["ab-card", "tune", { values: { radius: 20, tone: "bold" } }],
   [
     "ab-card",
+    "keep",
+    { settings: "radius=20&tone=bold", name: "Tone: Bold · Radius: 20" },
+  ],
+  [
+    "ab-card",
     "choose",
     {
       values: { radius: 20, tone: "bold" },

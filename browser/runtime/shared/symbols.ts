@@ -110,6 +110,7 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   "expand-all": { name: "Expand all", symbol: "unfold" },
   fit: { name: "Fit", symbol: "fit" },
   minimize: { name: "Minimize", symbol: "subtract" },
+  keep: { name: "Keep", symbol: "bookmark" },
   // The icon: Leaf's own mark, in the page's status tone.
   menu: { name: "Menu", symbol: "leaf" },
   more: { name: "More options", symbol: "more" },

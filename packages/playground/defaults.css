@@ -6,18 +6,36 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* What was sent, on lines of its own under the buttons, whatever row the author stood them
- * in, which its words never widen. */
-.lf-playground-record {
+/* The settings the user keeps and what was sent, on lines of their own under the buttons,
+ * whatever row the author stood them in, which their words never widen. */
+.lf-playground-notes {
   box-sizing: border-box;
   flex: none;
   grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lf-sp-1);
   inline-size: 100%;
   contain: inline-size;
   color: var(--lf-ink);
   font: var(--lf-font-small);
   text-align: start;
+}
+:where(:has(> .lf-playground-notes)) {
+  flex-wrap: wrap;
+}
+.lf-playground-kept {
+  display: flex;
+  flex-wrap: wrap;
+  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
 
+  & > button {
+    block-size: auto;
+    text-align: start;
+    white-space: normal;
+  }
+}
+.lf-playground-record {
   & em {
     color: var(--lf-muted);
   }
@@ -44,17 +62,25 @@ lf-playground {
     display: block;
   }
 }
-:where(:has(> .lf-playground-record)) {
-  flex-wrap: wrap;
-}
-/* Where the buttons stand at the foot of the window, it stands over them, so they stay
+/* Where the buttons stand at the foot of the window, these stand over them, so they stay
  * under the finger that pressed them. */
-form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-record {
+form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-notes {
   order: -1;
 }
 @container (width < 44rem) {
-  lf-playground[controls] > form:first-of-type > footer > .lf-playground-record {
+  lf-playground[controls] > form:first-of-type > footer > .lf-playground-notes {
     order: -1;
+    max-block-size: calc(5lh + var(--lf-target-min));
+
+    & > .lf-playground-kept {
+      flex-wrap: nowrap;
+      overflow: auto hidden;
+
+      & > button {
+        flex: none;
+        max-inline-size: 80%;
+      }
+    }
   }
 }
 /* While a preset is under the pointer or the keys, each setting stands as a press would

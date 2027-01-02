@@ -2252,6 +2252,179 @@ test("a preset under the pointer or the keys shows the settings and the preview 
     });
 });
 
+test("settings the user keeps come back whole, over a reload and a new version", async ({
+  page,
+  serve,
+}) => {
+  // A script writes a note for each style, which the user may clear.
+  const html = (heading: string) =>
+    leafPage(
+      "Kept settings",
+      `<h1>${heading}</h1><lf-group id="card-q" label="Which card?"><lf-playground id="card" controls="rail"><form>
+<fieldset><fieldset><legend>Style</legend><label><input type="radio" name="style" value="plain" checked> Plain <small>No frame</small></label><label><input type="radio" name="style" value="framed"> <b aria-hidden="true">▢</b> Framed <small>A thin line</small></label></fieldset>
+<fieldset><legend>Mood</legend><label><input type="radio" name="mood" value="calm"> Calm</label><label><input type="radio" name="mood" value="loud"> Loud</label></fieldset>
+<label for="size">Size, <output for="size"></output> px<input id="size" type="range" name="size" min="10" max="30" value="12"></label>
+<label><input type="checkbox" name="photo" checked> Photo</label>
+<label for="note">Note<input id="note" name="note"></label></fieldset>
+<footer><button>Use this card</button><button type="reset">Reset</button></footer></form>
+<form><fieldset><legend>Window</legend><label><input type="radio" name="window" value="wide" checked> Wide</label><label><input type="radio" name="window" value="narrow"> Narrow</label></fieldset></form>
+<p>Card at <output for="size"></output></p></lf-playground></lf-group>
+<script>
+  const [form] = document.querySelector("#card").children;
+  form.addEventListener("input", ({ target }) => {
+    if (target.name === "style")
+      form.note.value = target.value === "framed" ? "In a thin line" : "";
+  });
+</script>`,
+    );
+  const served = await openLive(serve, page, html("Cards"));
+  const pg = page.locator("#card");
+  const keep = btn(pg, "Keep these settings");
+  const stop = btn(pg, "Stop keeping these settings");
+  const kept = pg.getByRole("group", { name: "Kept settings" }).getByRole("button");
+  const shown = pg.locator(":scope > p");
+  const held = () =>
+    pg
+      .locator("form")
+      .evaluateAll((forms) =>
+        forms
+          .map((form) =>
+            new URLSearchParams(
+              [...new FormData(form as HTMLFormElement)].map(([name, value]) => [
+                name,
+                String(value),
+              ]),
+            ).toString(),
+          )
+          .join("&"),
+      );
+  const pick = (name: string) =>
+    pg.locator("label:has([type=radio])").filter({ hasText: name }).click();
+  await expect(kept).toHaveCount(0);
+
+  const note = pg.getByRole("textbox", { name: "Note" });
+  await pick("Framed");
+  await expect(note).toHaveValue("In a thin line");
+  await note.fill("");
+  await pg.getByRole("slider").focus();
+  for (let size = 12; size < 26; size++) await page.keyboard.press("ArrowRight");
+  await sending(page, "the first kept", () => keep.click());
+  await expect(kept).toHaveText(["Style: Framed · Size, 26 px"]);
+  await expect(stop).toBeVisible();
+
+  await pick("Plain");
+  await pick("Loud");
+  await pick("Narrow");
+  await pg.getByRole("slider").focus();
+  await page.keyboard.press("Home");
+  await pg.getByRole("checkbox").click();
+  await expect(stop).toHaveCount(0);
+  await sending(page, "the second kept", () => keep.click());
+  await expect(kept).toHaveText([
+    "Style: Framed · Size, 26 px",
+    "Mood: Loud · Size, 10 px · Photo: off",
+  ]);
+  const second = "style=plain&mood=loud&size=10&note=&window=narrow";
+  expect(await held()).toBe(second);
+
+  // Pointing at one or stepping onto it shows nothing, so nothing moves before a press.
+  await kept.first().hover();
+  await rendered(page);
+  await expect(shown).toHaveText("Card at 10");
+  await page.mouse.move(0, 0);
+  await tabOnto(kept.first());
+  await rendered(page);
+  await expect(shown).toHaveText("Card at 10");
+
+  // The mood the first had none of is unpicked, the note the user cleared stays clear of
+  // what the script writes, and the window, which is how the preview is seen, stays.
+  const first = "style=framed&size=26&photo=on&note=&window=narrow";
+  await sending(page, "the first again", () => page.keyboard.press("Enter"));
+  expect(await held()).toBe(first);
+  await expect(shown).toHaveText("Card at 26");
+  await expect(kept.first()).toHaveAttribute("aria-pressed", "true");
+
+  await reloadReady(page);
+  await saveSource(served, page, html("New cards"));
+  await expect(page.getByRole("heading", { name: "New cards" })).toBeVisible();
+  expect(await held()).toBe(first);
+  await sending(page, "the second again", () => kept.last().click());
+  expect(await held()).toBe(second);
+  await sending(page, "the card", () => btn(pg, "Use this card").click());
+  expect((await lastAction(served)).detail).toEqual({
+    values: { style: "plain", mood: "loud", size: 10, photo: false, note: "" },
+    changed: ["mood", "size", "photo"],
+  });
+
+  // Pressed on kept settings, the button stops keeping them, which Undo takes back.
+  await sending(page, "the first once more", () => kept.first().click());
+  await sending(page, "one no longer kept", () => stop.click());
+  await expect(kept).toHaveText(["Mood: Loud · Size, 10 px · Photo: off"]);
+  expect(await held()).toBe(first);
+  await undo(page);
+  await expect(kept).toHaveText([
+    "Style: Framed · Size, 26 px",
+    "Mood: Loud · Size, 10 px · Photo: off",
+  ]);
+  await sending(page, "it again no longer kept", () => stop.click());
+  await pick("Calm");
+  await sending(page, "a third kept", () => keep.click());
+  await expect(kept).toHaveText([
+    "Mood: Loud · Size, 10 px · Photo: off",
+    "Style: Framed · Mood: Calm · Size, 26 px",
+  ]);
+});
+
+test("an author's own button keeps the settings, on a line under its row", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Own layout",
+    `<style>#own p { display: flex; gap: 8px; inline-size: 20rem; }</style>
+<lf-group id="own-q" label="Which ink?"><lf-playground id="own"><form>
+<label><input type="radio" name="ink" value="red" checked> Red</label><label><input type="radio" name="ink" value="blue"> <span>Blue<small>3 × 6 in</small></span></label>
+<label><input type="checkbox" name="off_wed" aria-label="Wednesday"> W</label><label><input type="checkbox" name="off_fri"> Friday <small>A half day</small></label>
+<p><button>Use this ink on the sign</button><button type="button" commandfor="own" command="--keep">Keep</button></p></form></lf-playground></lf-group>
+<lf-group id="bare-q" label="Which paper?"><lf-playground id="bare"><form>
+<label><input type="radio" name="paper" value="thin" checked> Thin</label><button>Use this paper</button></form></lf-playground></lf-group>
+<lf-group id="order-q" label="Which order?"><lf-playground id="order"><form><input type="hidden" name="order" value="1"><button type="button" onclick="const { order } = form.elements; order.value += 1; order.dispatchEvent(new Event('input', { bubbles: true }))">Move</button>
+<button>Use this order</button><button type="button" commandfor="order" command="--keep">Keep</button></form></lf-playground></lf-group>`,
+  );
+  const own = page.locator("#own");
+  const send = btn(own, "Use this ink on the sign");
+  const keep = btn(own, "Keep", true);
+  const kept = own.getByRole("group", { name: "Kept settings" });
+  await own.getByRole("radio", { name: "Blue" }).click();
+  for (const day of ["Wednesday", "Friday"])
+    await own.getByRole("checkbox", { name: day }).click();
+  const row = { send: await send.boundingBox(), keep: await keep.boundingBox() };
+  await sending(page, "the ink", () => keep.click());
+  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await expect(kept.getByRole("button")).toHaveText([
+    "Blue · Wednesday: on · Friday: on",
+  ]);
+  expect({ send: await send.boundingBox(), keep: await keep.boundingBox() }).toEqual(
+    row,
+  );
+  expect((await kept.boundingBox())!.y).toBeGreaterThanOrEqual(
+    row.send!.y + row.send!.height,
+  );
+  await expect(page.locator("#bare").getByRole("button")).toHaveCount(1);
+
+  // What the page has no words for is kept by number.
+  const order = page.locator("#order");
+  for (const names of [["Version 1"], ["Version 1", "Version 2"]]) {
+    await btn(order, "Move").click();
+    await sending(page, "the order", () => btn(order, "Keep", true).click());
+    await expect(
+      order.getByRole("group", { name: "Kept settings" }).getByRole("button"),
+    ).toHaveText(names);
+  }
+});
+
 test("a recommended preset whose words show under its setting is as wide as its name", async ({
   page,
   serve,

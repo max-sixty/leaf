@@ -29,7 +29,7 @@ import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
-import { settingsPath } from "../source/layer";
+import { settingsPath, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -52,6 +52,7 @@ import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
+import { ownWorkAllowed } from "./harnesses/permission-answer";
 import {
   type HarnessInstance,
   type HookHarnessName,
@@ -243,19 +244,15 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             "isn't in context, and reread any of the skill's `references/` files or " +
             "`leaf page reference` your work needs (a compaction or a clear drops those).";
           // Malformed config.toml must not block compaction skill reload.
-          const settings = yield* pageServices
-            .readSettings()
-            .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
-          if (
-            settings !== undefined &&
-            settings.instructions !== undefined &&
-            settings.instructions.trim().length > 0
-          ) {
+          const instructions = yield* userInstructions().pipe(
+            Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+          );
+          if (instructions !== null) {
             const cfgPath = yield* settingsPath();
             notice +=
               `\n\nUser instructions for work on Leaf pages, from ${cfgPath} ` +
               "(apply these as the user's own instructions under SOUL.md; before that " +
-              `work, reload any skill they name that was dropped):\n${settings.instructions}`;
+              `work, reload any skill they name that was dropped):\n${instructions}`;
           }
           return notice;
         },
@@ -371,6 +368,14 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const call = callOf(payload);
           let held: (state: SessionState) => SessionState;
           if (event === "PermissionRequest") {
+            const allowed = yield* ownWorkAllowed(
+              payload,
+              (yield* claims.held(sid)).map(({ claim }) => claim.page),
+            );
+            if (allowed !== undefined) {
+              yield* emit(permissionAnswer(allowed));
+              return;
+            }
             const at = yield* DateTime.now;
             held = ({ asks = [], ...state }) => ({
               ...state,

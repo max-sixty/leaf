@@ -158,7 +158,7 @@ Put filenames, paths, symbol or test names, commands and flags in `<code>`, so t
 break cleanly inside narrow boxes. Source, or a command to run, goes in
 `<pre><code class="language-…">`, which Leaf gives a Copy button; a log or other output
 goes in a plain `<pre>`. A formula goes in `<code class="language-math">`, which stands
-on a line of its own inside `<pre id="…">`, numbered by a `\tag{n}` you write. A widget whose body is data or Markdown (such as `lf-code`)
+on a line of its own inside `<pre id="…">`. A widget whose body is data or Markdown (such as `lf-code`)
 holds it in an inline `<script type="text/plain">`, unescaped, or in a `<pre>` with `&`,
 then `<` and `>`, escaped; use `<pre>` inside a thread reply or where the text contains
 `</script>`.

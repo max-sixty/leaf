@@ -1,4 +1,4 @@
-/* Leaf runtime boot: validation seams, optional overlay loading, the application, and
+/* Leaf runtime boot: validation seams, the application, and
    the document's root, which starts the page over what it drew (runtime/page-startup.js).
 
    Owner construction and application wiring live in runtime/application.ts. The
@@ -40,6 +40,7 @@ import {
 import { renderingState, observePreparations } from "./runtime/base/rendering.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/shared/queued-work.js";
+import type * as AnnotationOverlay from "./runtime/annotations/annotation-overlay/index.js";
 import { applicationLayer } from "./runtime/application.js";
 import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
@@ -99,7 +100,12 @@ const answerThreadCommand = Effect.gen(function* () {
 // says why). Its failure closes the scope before reporting the incomplete startup
 // through `ServerClient`'s scope-independent error runner (transport/server-client.js,
 // `runPageError`), wherever boot stopped.
-if (!document.documentElement.hasAttribute("data-lf-outdated")) {
+//
+// The document's entry calls it with what draws the page's annotations, or with null on a
+// page that presents its own (`entryModule` in server/serving/delivery.ts).
+export function boot(annotationRenderer: typeof AnnotationOverlay | null) {
+  window.lfNameFragment?.();
+  if (document.documentElement.hasAttribute("data-lf-outdated")) return;
   let serverClient: ServerClientService | undefined;
   const startDocument = Effect.gen(function* () {
     const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
@@ -108,23 +114,15 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     serverClient = Context.get(coreContext, ServerClient);
 
     const initialDocument = captureInitialDocument();
-    // Start loading the overlay alongside `/registry.json` so neither blocks the other.
-    // Ignore a discarded rejection if `prepareDocument` exits early or fails.
-    const overlayImport =
-      config.annotationMode === "overlay"
-        ? import("./runtime/annotations/annotation-overlay/index.js")
-        : null;
-    overlayImport?.catch(() => {});
     // Keep the scope open if the registry names another layer: `sameLayer`
-    // starts `ServerClient`'s source probe to decide and run `location.reload()`.
+    // starts `ServerClient`'s source probe to decide and run `reloadDocument`.
     if (
       !(yield* prepareDocument(initialDocument).pipe(
         Effect.provideContext(coreContext),
       ))
     )
       return;
-    // Start preloading widget modules as soon as `$modules` is adopted, without
-    // waiting for the overlay import to settle.
+    // Start preloading widget modules as soon as `$modules` is adopted.
     warmWidgetModules(initialDocument.fragment);
 
     // A published shell may bundle the entry without publishing its source modules beside
@@ -159,9 +157,6 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const annotationRenderer = overlayImport
-      ? yield* Effect.promise(() => overlayImport)
-      : null;
     if (validationEntry && annotationRenderer) {
       validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
       validationEntry.lfAnchorBox = annotationRenderer.anchorBox;

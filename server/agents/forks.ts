@@ -49,6 +49,10 @@
  *   sometimes speaks first, and the line is then dropped. Holding the message back
  *   would need a holder for each thread, a time limit and a wake, only to fix the order
  *   of the two.
+ * - The session still posts a progress message of its own, as its reply instructions
+ *   ask (`$events.answering.reply` in `kernel-registry.json`), though it replaces the
+ *   fork's line seconds later. It is the session's own plan, and sometimes says more
+ *   than the fork's line could.
  * - The prompt carries the whole thread, where a delivery to the session cuts a long
  *   one, because the fork can't read the rest and the conversation it inherits may
  *   have lost it to a compaction.

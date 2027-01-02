@@ -299,6 +299,12 @@ const CompactActivityBase = {
   ts: NullableString,
   next_transition_at: NullableString,
   step: Schema.NullOr(ServedStep),
+  rest: doc(
+    Schema.optionalKey(
+      Schema.NullOr(Schema.Struct({ since: Schema.String, command: Schema.Boolean })),
+    ),
+    "Since when the session's last turn has been over, and whether a `command` it started still runs, as Claude Code alone shows: one it may wait on, or a server that never ends. Null while a turn is open. A page can read `running` with no `step` through it, on the agent's word alone.",
+  ),
   refused: doc(
     Schema.optionalKey(Schema.NullOr(ServedCall)),
     "The call the harness refused in the last turn, while that turn owes an answer, or null.",

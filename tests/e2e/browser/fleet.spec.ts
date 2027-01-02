@@ -1260,7 +1260,7 @@ test(
       cwd: "/Users/max/workspace/aviary",
       changes,
     });
-    const change = { path: null, added: 0, removed: 0, landed: false };
+    const change = { path: null, added: 0, removed: 0, state: "pushed" };
     await served.setData("fleet-sessions", {
       agent: null,
       sessions: [
@@ -1573,6 +1573,7 @@ test.describe("the summary", () => {
       session: `session-${key}`,
       title,
       why: "One pick",
+      turn: null,
       goal,
       waiting: { questions: [`${key}:widget:${question}`], unread: [] },
     });

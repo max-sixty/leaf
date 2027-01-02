@@ -493,6 +493,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         return {
           state: mapped,
           since: DateTime.formatIso(instant.value),
+          ...(current.status === "shell" && { command: true as const }),
           ...(starting && current.startedAt != null && { starting: current.startedAt }),
         };
       });

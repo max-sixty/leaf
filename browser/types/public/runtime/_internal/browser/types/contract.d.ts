@@ -50,6 +50,7 @@ export type ServedReading = {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
         "cut"?: "interrupted" | "failed";
+        "command"?: true;
     } | null;
     "cursor": number;
     "user_unacknowledged": number;
@@ -146,6 +147,10 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -163,6 +168,10 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -180,6 +189,10 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
 } | {
     "presence": "here" | "away" | "gone";
@@ -197,6 +210,10 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
 };
 export type ServedActivity = {
@@ -215,6 +232,10 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -237,6 +258,10 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -259,6 +284,10 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;
@@ -281,6 +310,10 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
+    "rest"?: {
+        "since": string;
+        "command": boolean;
+    } | null;
     "refused"?: ServedCall | null;
     "detail_source": {
         "event_id": string;

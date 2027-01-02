@@ -170,7 +170,9 @@ async function claudeCodeSessions(env: Environment): Promise<readonly Session[]>
             ? "awaiting_user"
             : (await requestFailed(session))
               ? "stopped"
-              : "idle",
+              : status === "shell"
+                ? "command"
+                : "idle",
       since: at === null ? null : new Date(at).toISOString(),
       // `claude agents` doesn't date the status, so it hides a turn that began and ended
       // between two readings.

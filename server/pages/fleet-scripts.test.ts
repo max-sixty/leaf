@@ -1655,17 +1655,17 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
         branch: string,
         added: number,
         removed: number,
-        landed: boolean,
-      ) => [{ path: p, repository: "proj", branch, added, removed, landed }];
-      const still = at(canonBehind, "behind", 0, 0, false);
+        state: string,
+      ) => [{ path: p, repository: "proj", branch, added, removed, state }];
+      const still = at(canonBehind, "behind", 0, 0, "unchanged");
       assert.deepStrictEqual(
         passes.map(([c]) => [c["s1"], c["s2"]]),
         [
-          [at(canonFix, "fix", 0, 0, false), still],
-          [at(canonFix, "fix", 3, 1, false), still],
-          [at(canonFix, "fix", 3, 1, false), still],
-          [at(canonFix, "fix", 3, 1, true), still],
-          [at(canonFix, "fix", 4, 1, false), still],
+          [at(canonFix, "fix", 0, 0, "unchanged"), still],
+          [at(canonFix, "fix", 3, 1, "uncommitted"), still],
+          [at(canonFix, "fix", 3, 1, "unpushed"), still],
+          [at(canonFix, "fix", 3, 1, "landed"), still],
+          [at(canonFix, "fix", 4, 1, "uncommitted"), still],
         ],
       );
     },
@@ -1748,16 +1748,16 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       );
 
       const shown = (cs: ReadonlyArray<Record<string, unknown>>) =>
-        cs.map((c) => [c["path"], c["branch"], c["added"], c["landed"]] as const);
-      const here = [canonFix, "fix", 0, false] as const;
-      const there = [canonGone, "gone", 0, false] as const;
+        cs.map((c) => [c["path"], c["branch"], c["added"], c["state"]] as const);
+      const here = [canonFix, "fix", 0, "unchanged"] as const;
+      const there = [canonGone, "gone", 0, "unchanged"] as const;
       assert.deepStrictEqual(
         passes.map(([found]) =>
           Object.fromEntries(Object.entries(found).map(([s, c]) => [s, shown(c)])),
         ),
         [
           { s1: [there, here], s2: [], s3: [] },
-          { s1: [there, here, [null, "cloud", 1, false]], s2: [], s3: [] },
+          { s1: [there, here, [null, "cloud", 1, "pushed"]], s2: [], s3: [] },
           { s1: [here], s2: [], s3: [] },
         ],
       );

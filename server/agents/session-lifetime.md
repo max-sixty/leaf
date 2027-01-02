@@ -122,6 +122,10 @@ dialog the user can answer from the page. The page says it was refused (`refused
 the end of that turn until the agent answers each update the turn took in or started, or
 another turn begins.
 
+Once the last turn is over, `rest` says since when, and whether a command the session
+started still runs. It leaves `state` as it was, since that command may be what the agent
+waits for or a server, so a view shows it beside the agent's words, as Fleet does.
+
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else
 only the user can do: prompt an idle session (`nudge`), or ask a session to claim the

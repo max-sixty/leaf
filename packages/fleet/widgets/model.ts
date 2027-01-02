@@ -15,7 +15,11 @@
  * holds (`sessionWorkStatus`). A page says what the agent has in hand there or what has
  * stalled there (`pageWorkStatus`), beside its questions and threads, and nothing of its
  * session: a finished page of a busy session shows no ring. Where a session holds one
- * page, their one row says both.
+ * page, their one row says both. The halo is the harness's word that the session works. An
+ * agent can say it has something in hand and end its turn, to wait for a test run or because
+ * it stopped, so once the turn is over (`activity.rest`) the row keeps the agent's words
+ * beside the mark of an idle session, or of one with a command still running, which may be
+ * what it waits for.
  *
  * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
  * 2026): the listing settles an entry's band. Needs attention holds the entries that need
@@ -52,11 +56,15 @@
  *
  * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
  * in its order, each with its reason, which says what came of the session, and an ×
- * (`finishedAs`). The mark is the agent's, since a session with nothing in hand may still
+ * (`leftAs`). The mark is the agent's, since a session with nothing in hand may still
  * have a pull request in review, and it lapses once the session takes another turn
- * (`stillFinished`). The × asks Fleet's agent to end the session, as End session does (the
+ * (`stillSaid`). The × asks Fleet's agent to end the session, as End session does (the
  * maintainer's pick, 1 Jan 2027, over ending it on the press). The agent never ends one
  * unasked (the maintainer's pick, 30 Dec 2026).
+ *
+ * The row of a session in Finished or Quiet says first how far its work is from landing, or
+ * that Fleet can't tell (`atStake`), and that of a session at rest what the agent says it
+ * left (`leftAs`).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line
@@ -117,14 +125,13 @@ import type {
 } from "../registry.js";
 import type { FleetState } from "./lf-fleet.js";
 import {
-  type Finished,
   NOTHING_WAITING,
   bySession,
   holder,
   promptTitle,
   sessionStep,
   sessionWaiting,
-  stillFinished,
+  stillSaid,
   type Waiting,
   waitingChanged,
   waitingOn,
@@ -153,6 +160,7 @@ export type StatusMark =
   | "awaiting_user"
   | "stalled"
   | "running"
+  | "command"
   | "waiting_me"
   | "idle";
 
@@ -210,7 +218,8 @@ type AgentPlace = Readonly<{
   rank: number;
   why: string;
   goal: string | null;
-  finished: Finished | null;
+  finished: boolean;
+  turn: string | null;
   waiting: Waiting;
 }>;
 
@@ -283,6 +292,7 @@ export type PriorityCounter = Readonly<{
 }>;
 
 export type RowSubtitle = Readonly<{
+  stake?: string | null;
   text: string;
   voice: "agent" | "leaf" | "interface";
   tone: "default" | "warn" | "danger";
@@ -409,11 +419,16 @@ function sessionWorkStatus(
   if (stalled) return stalled;
   const working = at("running");
   if (step) working.push(leafSaid("running", "Working", step.since));
-  const [work] = working;
-  if (work) return working.find(({ voice }) => voice === "agent") ?? work;
+  const said = working.find(({ voice }) => voice === "agent") ?? working[0];
+  const rest = step ? null : pages[0].activity.rest;
+  if (!rest && said) return said;
+  const mark = rest?.command ? "command" : "idle";
+  if (rest && said?.voice === "agent")
+    return { ...said, mark, dated: true, ts: rest.since };
   if (pages.some((page) => page.questions.length > 0)) {
     return leafSaid("waiting_me", agent ? `${agent} awaits` : "Waiting on me", ts);
   }
+  if (rest?.command) return leafSaid(mark, "Command running", rest.since);
   return leafSaid("idle", present.includes("here") ? "Idle" : "Away", ts);
 }
 
@@ -462,8 +477,8 @@ function bandForRank(rank: number): RailBand {
 export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder {
   const order: Record<string, AgentPlace> = {};
   for (const [rank, place] of (value?.order ?? []).entries()) {
-    const { session, why, goal = null, finished = null, waiting } = place;
-    order[session] ??= { rank, why, goal, finished, waiting };
+    const { session, why, goal = null, finished = false, turn, waiting } = place;
+    order[session] ??= { rank, why, goal, finished, turn, waiting };
   }
   return order;
 }
@@ -486,10 +501,35 @@ export function agentReason(
     : null;
 }
 
-/** What came of an entry whose session has finished, in the agent's words, or null for any
- *  other. */
-export const finishedAs = (entry: RailEntry, order: AgentOrder): string | null =>
-  entry.band === "finished" && !isGone(entry) ? (order[entry.key]?.why ?? null) : null;
+/** What an entry's session left as it finished or came to rest, in the agent's words, until
+ *  it takes another turn, or null for any other. */
+export function leftAs(
+  { key, band, standing, pages }: RailEntry,
+  order: AgentOrder,
+): string | null {
+  const place = order[key];
+  const rests = band === "finished" || standing.mark === "idle";
+  return place && rests && stillSaid(place, pages) ? place.why : null;
+}
+
+const LEFT_BEHIND = [
+  ["uncommitted", "Not committed"],
+  ["unpushed", "Not pushed"],
+  ["pushed", "Not merged"],
+] as const;
+
+/** How far the work of a session in Finished or Quiet is from landing, by what of it is
+ *  nearest to being lost, or that Git can read none of it. */
+export function atStake(
+  { band, session }: RailEntry,
+  changes: FleetSession["changes"] | undefined,
+): string | null {
+  if (!changes || session === null || (band !== "finished" && band !== "quiet"))
+    return null;
+  if (changes.length === 0) return "Changes unknown";
+  const states = new Set<string>(changes.map(({ state }) => state));
+  return LEFT_BEHIND.find(([state]) => states.has(state))?.[1] ?? null;
+}
 
 function compareTitleThenKey(
   a: Pick<FleetPage, "title" | "page_key">,
@@ -572,9 +612,11 @@ export function railEntries(
       standing,
       band: unopened
         ? "new"
-        : band === "quiet" && stillFinished(order[key]?.finished, group)
+        : band === "quiet" && order[key]?.finished && stillSaid(order[key], group)
           ? "finished"
-          : band,
+          : band === "quiet" && standing.mark === "command"
+            ? "working"
+            : band,
       waiting: sessionWaiting(group),
       parkSignature: [
         `${standing.mark}|${standing.ts ?? ""}`,
@@ -607,6 +649,7 @@ export const unpagedEntries = (
         ),
       ],
       working: ["working", leafSaid("running", "Working", since)],
+      command: ["working", leafSaid("command", "Command running", since)],
       stopped: [
         "needs_attention",
         leafSaid("stalled", "Stopped", since, Boolean(since)),
@@ -1283,21 +1326,24 @@ export function rowSubtitle(
   { standing, pages: [page] }: Pick<RailEntry, "standing" | "pages">,
   group: RailGroup,
   reason: string | null = null,
+  stake: string | null = null,
 ): RowSubtitle {
   const { mark, text, voice, dated } = standing;
   if (isGone({ standing })) return { text, voice, tone: "default", dated };
   if (mark === "awaiting_user") return { text, voice, tone: "danger", dated };
   if (mark === "stalled") return { text, voice, tone: "warn", dated };
   if (reason !== null) {
-    return { text: reason, voice: "agent", tone: "default", dated: false };
+    return { stake, text: reason, voice: "agent", tone: "default", dated: false };
   }
-  if (mark === "running") return { text, voice, tone: "default", dated };
+  if (mark === "running" || mark === "command" || voice === "agent")
+    return { text, voice, tone: "default", dated };
   const label =
     group === "repo"
       ? page?.worktree || page?.agent || standing.text
       : (repoLocation(page?.session_cwd ?? null) ?? (page?.agent || standing.text));
   const standingWords = label === standing.text;
   return {
+    stake,
     text: label,
     voice: standingWords ? "leaf" : "interface",
     tone: "default",
@@ -1313,16 +1359,22 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** What an entry's tooltip says of where its session works, and on what while its ring
- *  turns, which it can where the harness shows the session waiting, as while agents it
- *  started work on. */
+const SHOWN: Partial<Record<StatusMark, string>> = {
+  running: "Working",
+  command: "Command running",
+  idle: "Idle",
+};
+
+/** What an entry's tooltip says of where its session works, what its mark shows, and what
+ *  its agent says it is at. */
 export const entryPlaceParts = ({
-  standing,
+  standing: { mark, text, voice },
   pages: [page],
-}: Pick<RailEntry, "standing" | "pages">): readonly string[] =>
-  standing.mark === "running"
-    ? [...pageMetaParts(page!), standing.text]
-    : pageMetaParts(page!);
+}: Pick<RailEntry, "standing" | "pages">): readonly string[] => [
+  ...pageMetaParts(page!),
+  ...(SHOWN[mark] ? [SHOWN[mark]] : []),
+  ...(voice === "agent" ? [text] : []),
+];
 
 /** The line a page's row's tooltip adds to its title: what waits on the user there, after
  *  where its session works on the row that stands for its session (`entry`). The view

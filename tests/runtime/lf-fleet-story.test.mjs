@@ -317,7 +317,7 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
     branch,
     added: 0,
     removed: 0,
-    landed: false,
+    state: "pushed",
     ...extra,
   });
   const long = "launch/uncut-film-at-every-size-the-page-can-take";
@@ -332,12 +332,12 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
             removed: 283,
           }),
           change("launch/untouched", { path: `${home}/leaf` }),
-          change(long, { added: 12, removed: 3, landed: true }),
+          change(long, { added: 12, removed: 3, state: "landed" }),
           change(null, { path: `${home}/leaf.trial`, added: 5 }),
         ],
       }),
       running("solo", "Survey", {
-        changes: [change("survey", { added: 3, removed: 1, landed: true })],
+        changes: [change("survey", { added: 3, removed: 1, state: "landed" })],
       }),
     ],
   };
@@ -762,7 +762,8 @@ test("the × on a finished session's row asks to end it, as End session does", (
         session: key,
         title,
         why: "all 14 fitted",
-        finished: { turn: null },
+        finished: true,
+        turn: null,
         waiting: { questions: [], unread: [] },
       },
     ],
@@ -796,7 +797,8 @@ test("an ended session's row holds its place until the reader leaves the sidebar
     session: `session-${key}`,
     title,
     why: "merged",
-    finished: { turn: null },
+    finished: true,
+    turn: null,
     waiting: { questions: [], unread: [] },
   });
   const order = {
@@ -848,7 +850,8 @@ test("no row moves under the reader as sessions start and pages open and close a
       session,
       title: session,
       why: "merged",
-      finished: { turn: null },
+      finished: true,
+      turn: null,
       waiting: { questions: [], unread: [] },
     })),
   };
@@ -913,7 +916,6 @@ test("a session marked finished under the reader gains its × once they leave", 
   const key = "a".repeat(32);
   const at = (state) => fleetPages(rawPage(key, "Mount the poles", { state }));
   const place = { session: `session-${key}`, title: "Poles", why: "merged" };
-  const finished = { turn: null };
   const waiting = { questions: [], unread: [] };
   sceneTest(Fleet, fleetProps(), (s) => {
     setupFleetScene(s, { pages: at("running") });
@@ -922,7 +924,12 @@ test("a session marked finished under the reader gains its × once they leave", 
     s.fire(rail, "pointerenter", { pointerType: "mouse" });
     s.shared(FleetLivePages, at("idle"));
     s.props(
-      fleetProps({ order: { goals: [], order: [{ ...place, finished, waiting }] } }),
+      fleetProps({
+        order: {
+          goals: [],
+          order: [{ ...place, finished: true, turn: null, waiting }],
+        },
+      }),
     );
     s.expect(cross).toHaveCount(0);
     s.fire(Locator.className("lf-fleet-shell"), "pointerleave", {
@@ -1175,7 +1182,13 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
   const at = (state) => running(state, `Is ${state}`, { state, since: NOW });
   const doing = {
     agent: null,
-    sessions: [at("awaiting_user"), at("stopped"), at("working"), at("idle")],
+    sessions: [
+      at("awaiting_user"),
+      at("stopped"),
+      at("working"),
+      at("command"),
+      at("idle"),
+    ],
   };
   sceneTest(Fleet, fleetProps({ sessions: doing }), (s) => {
     setupFleetScene(s, { pages: [] });
@@ -1184,7 +1197,8 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
       ["awaiting_user", "awaiting_user", /^Needs attention.*Waiting for you in Claude/],
       ["stopped", "stalled", /^Needs attention.*Is stopped.*Stopped/],
       ["working", "running", /^Running.*Working/],
-      ["idle", "idle", /^Quiet.*Claude Code · aviary/],
+      ["command", "command", /^Running.*Command running/],
+      ["idle", "idle", /^Quiet.*Changes unknown · Claude Code · aviary/],
     ]) {
       const band = Locator.make(`${state} band`, (root) =>
         Locator.elements(root).filter(

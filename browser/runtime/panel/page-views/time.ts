@@ -490,14 +490,14 @@ const storyView = (
         })
         .on("click", TimeMessage.Picked({ key: moment.key }))
         .children(
-          h.span.children(
+          h.span.class("lf-row-lead").children(
             // A story over several days says each as it comes.
             index && dayOf(moment.at) !== dayOf(strand.moments[index - 1]!.at)
               ? h.b.children(dayOf(moment.at))
               : null,
             timeOfDay(moment.at),
           ),
-          h.span.children(moment.words),
+          h.span.class("lf-row-main").children(moment.words),
         ),
     );
   return h.aside.class("lf-time-story").children(

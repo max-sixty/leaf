@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list` before you answer or write a file. It names the pages earlier sessions made.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list`, which names earlier sessions' pages, before you answer or write a file. Open one with `leaf server start <page>`, not its listed URL, so comments on it reach you.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -108,11 +108,12 @@ asking widget or `--question`—before mentioning it in headings, chat, or statu
 
 ## Author the page
 
-Store the page where it lasts, because its directory holds comments and decisions:
-usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the project when a
-sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and remember that
-`git clean -x` or worktree removal deletes hidden directories, so export anything that
-must outlive the directory.
+Give new work a new directory, even on a subject that another page covers, since writing
+into that page's replaces it. Store it where it lasts, because it holds comments and
+decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the
+project when a sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and
+remember that `git clean -x` or worktree removal deletes hidden directories, so export
+anything that must outlive the directory.
 
 Check available packages (bundled and user-installed) and select the ones that fit:
 
@@ -203,15 +204,17 @@ Put follow-on questions (such as whether to commit) on the page. Include the exa
 (or `sidecar_url` when printed). In Claude Code, keep any message sent before a tool call
 under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
 Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
-Include a one-file exported copy with the first link when someone else or a phone will
-read it (`references/serving-pages.md`, "Copies"), and say it won't follow the page. End
-Claude Code background sessions (`$CLAUDE_JOB_DIR`) with their status line
+Include a one-file exported copy with the first link when a phone will read it
+(`references/serving-pages.md`, "Copies"), and say it won't follow the page. When someone
+else will read it, follow "For someone else" there before you serve it. End Claude Code
+background sessions (`$CLAUDE_JOB_DIR`) with their status line
 (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes
-you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Run
-`leaf page close <page>` once the user is done (`references/page-checkpoints.md`,
-"Ending").
+you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Leave the
+page up when its work is finished, even after "that's all for this one", because closing
+it kills the link the user may come back to. Close it only when they ask for the page
+itself to go (`references/page-checkpoints.md`, "Ending").
 
 ## Respond to input
 
@@ -295,8 +298,8 @@ while its full text is still in context—memories and compaction summaries drop
 
 - `references/codex-cloud.md`: before serving a page in Codex Cloud.
 - `references/serving-pages.md`: for exports/copies, phone or remote links, unreachable
-  URLs, persistent pages, URL stability, Leaf updates, or taking over another session's
-  page.
+  URLs, persistent pages, URL stability, Leaf updates, or working on or taking over
+  another session's page.
 - `references/extending-leaf.md`: when building a custom widget, page script helper, or
   package.
 - `references/extending-verbs.md`: when a widget records a verb, takes typed words, or

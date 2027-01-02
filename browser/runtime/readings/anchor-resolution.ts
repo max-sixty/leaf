@@ -263,7 +263,7 @@ export function pressedAt(
     target.anchor.quote ||
     !isElement(hit) ||
     !hit.matches("img, canvas, video") ||
-    !under(hit, target.element)
+    !isWithin(hit, target.element)
   )
     return target;
   const frame = elementFrame(hit);

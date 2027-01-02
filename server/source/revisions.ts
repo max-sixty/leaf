@@ -674,7 +674,14 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       yield* captureGraph(pageFile);
     }
     refused.push(
-      ...(yield* moduleFaults({ scripts, aliases, held, publicModules, layerPaths })),
+      ...(yield* moduleFaults({
+        scripts,
+        aliases,
+        held,
+        resources,
+        publicModules,
+        layerPaths,
+      })),
     );
 
     if (refused.length > 0) {

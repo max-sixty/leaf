@@ -306,6 +306,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
           prefix: "leaf-revisions-",
           files: {
             "page/data.json": '{"value": 1}',
+            "page/torn.json": "{value: 1}",
             "page/notes.txt": "notes",
             "page/empty.js": "export {};",
             // Nothing loads it, so it may be in any dialect.
@@ -344,6 +345,8 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             ['import { noSuchName } from "/runtime/leaf.js";', "import-name"],
             ['export { value } from "./empty.js";', "import-name"],
             ['import value from "./data.json";', "module-type"],
+            ['import { a } from "./data.json" with { type: "json" };', "import-name"],
+            ['import a from "./torn.json" with { type: "json" };', "json-syntax"],
             ['import "./escape.js";', "dependency-symlink"],
             ["export {};", "dependency-symlink"],
           ] as const) {

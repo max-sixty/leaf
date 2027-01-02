@@ -613,6 +613,11 @@ const CAPTURE_FINDING_TEMPLATES = {
         ? 'a browser reads JSON as a module only where the import says so: `import data from "./data.json" with { type: "json" }`'
         : "a module dependency must be JavaScript or JSON",
   ),
+  "json-syntax": capture(
+    (v: { readonly error: string }) =>
+      `a script imports this file, and it isn't JSON: ${v.error}`,
+    GUARANTEES.runs,
+  ),
   "module-outside-page": capture(
     () =>
       `a module the page imports is a public entry point such as /runtime/leaf.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,

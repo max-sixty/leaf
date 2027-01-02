@@ -52,12 +52,26 @@ const exportsOf = (source: string, program?: AstNode): Exports | null =>
     })),
   );
 
+/** Why the browser can't parse a JSON module of these bytes, or null where it can. */
+const jsonError = (data?: Uint8Array): string | null =>
+  data === undefined
+    ? null
+    : Result.match(
+        Result.try({
+          try: (): unknown => JSON.parse(new TextDecoder().decode(data)),
+          catch: String,
+        }),
+        { onFailure: (error) => error, onSuccess: () => null },
+      );
+
 export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (page: {
   readonly scripts: ReadonlyArray<RunScript>;
   /** Each widget's module, by its address under `/widgets/` (`widgetAliases`). */
   readonly aliases: Readonly<Record<string, string>>;
   /** Each script the page holds under `page/`, by its path. */
   readonly held: ReadonlyMap<string, ReadScript>;
+  /** Each file the page's revision holds, by its path. */
+  readonly resources: ReadonlyMap<string, { readonly data: Uint8Array }>;
   readonly publicModules: ReadonlySet<string>;
   readonly layerPaths: ReadonlySet<string>;
 }): Effect.fn.Return<
@@ -75,7 +89,9 @@ export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (pag
     if (known !== undefined) return known;
     const held = page.held.get(path);
     let found: Exports | null = null;
-    if (page.publicModules.has(path)) {
+    if (path.endsWith(".json")) {
+      found = { names: new Set(["default"]), more: false };
+    } else if (page.publicModules.has(path)) {
       const bytes = yield* readShipped(pathService.join(browser, path));
       found = exportsOf(new TextDecoder().decode(bytes));
     } else if (held?.parsed.program !== undefined) {
@@ -133,11 +149,14 @@ export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (pag
         faults.push(captureFinding("import-unserved", { file, specifier }));
         continue;
       }
-      if (path.endsWith(".json")) {
-        if (!json) faults.push(captureFinding("module-type", { file, specifier }));
+      if (!path.endsWith(".json")) pending.push({ script: path, use: "module" });
+      else if (!json) {
+        faults.push(captureFinding("module-type", { file, specifier }));
         continue;
+      } else {
+        const error = jsonError(page.resources.get(path)?.data);
+        if (error) faults.push(captureFinding("json-syntax", { file: path, error }));
       }
-      pending.push({ script: path, use: "module" });
       yield* checkNames(path, names, { file, specifier });
     }
   }

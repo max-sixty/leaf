@@ -1245,7 +1245,7 @@ test("the answer to a comment sent low in the window shows whole", async ({
   await expectShowsWhole("The tilde marks a size");
 });
 
-test("news under a card's words waits once the user begins in its reply box", async ({
+test("news under a card's words waits while its reply box holds words, and shows while it is empty", async ({
   page,
   serve,
 }) => {
@@ -1261,10 +1261,10 @@ test("news under a card's words waits once the user begins in its reply box", as
   await agentSays(page, served, "Shown beside the empty box.");
   await expect(preview.locator(".lf-msg", { hasText: "Shown beside" })).toBeVisible();
   await page.keyboard.type("W");
-  await page.keyboard.press("Backspace");
-  await expect(editor).toHaveJSProperty("value", "");
   await agentSays(page, served, "Held once a word was typed.");
   await expect(news).toHaveText("1 new");
+  await page.keyboard.press("Backspace");
+  await expect(preview.locator(".lf-msg", { hasText: "Held once" })).toBeVisible();
 
   await page.keyboard.type("Second.");
   await sending(page, "the turn", () => page.keyboard.press("ControlOrMeta+Enter"));
@@ -1274,8 +1274,10 @@ test("news under a card's words waits once the user begins in its reply box", as
   await expect(preview.locator(".lf-msg", { hasText: "Shown again" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(editor).toBeFocused();
-  await agentSays(page, served, "Held once they came back.");
-  await expect(news).toHaveText("1 new");
+  // The caret waits in the empty box for what they sent to be answered.
+  await agentSays(page, served, "Shown once they came back.");
+  await expect(preview.locator(".lf-msg", { hasText: "Shown once" })).toBeVisible();
+  await expect(news).toHaveCount(0);
 });
 
 test("long transcript scroll stays put on entering reply, typing, and wheeling to end", async ({

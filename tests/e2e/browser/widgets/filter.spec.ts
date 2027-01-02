@@ -872,9 +872,9 @@ test(
     await page.keyboard.press("c");
     await page.keyboard.type("Sell these");
     await page.keyboard.press("Enter");
-    await expect.poll(async () => (await served.readEvents()).at(-1)?.text).toBe(
-      "Sell these",
-    );
+    await expect
+      .poll(async () => (await served.readEvents()).at(-1)?.text)
+      .toBe("Sell these");
     const cells = ["Desk", "Stool", "Chair"].flatMap((what) => [
       `Oak of ${what}`,
       `${what} of ${what}`,

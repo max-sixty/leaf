@@ -58,8 +58,7 @@
 /* ---------- Shared button chrome ---------- */
 .lm-tool-btn,
 .lm-moment-btn,
-.lm-preset-btn,
-.lm-matrix-btn {
+.lm-preset-btn {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
@@ -68,8 +67,7 @@
 }
 .lm-tool-btn:hover,
 .lm-moment-btn:hover,
-.lm-preset-btn:hover,
-.lm-matrix-btn:hover {
+.lm-preset-btn:hover {
   background: var(--lf-chip);
 }
 .lm-tool-btn[aria-pressed="true"],
@@ -139,18 +137,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@container (width < 38.75rem) {
-  .lm-pair {
-    grid-template-columns: 1fr;
-  }
-  .lm-side + .lm-side {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--lf-rule);
-  }
-}
-
 .lm-side {
   display: grid;
+  align-content: start;
   gap: 10px;
   padding: 12px var(--lf-sp-3);
   background: var(--lf-paper);
@@ -348,6 +337,22 @@
 .lm-panel-icon-btn .lm-svg {
   width: 19px;
   height: 19px;
+}
+
+/* In a narrow window the two still stand side by side, close above the buttons. */
+@container (width < 38.75rem) {
+  .lm-inspect-row {
+    flex-direction: column;
+  }
+  .lm-side-head {
+    flex-direction: column;
+    justify-content: start;
+    gap: 2px;
+    min-block-size: 44px;
+  }
+  .lm-panel-mock {
+    display: none;
+  }
 }
 
 /* Interactive scrubber rail */
@@ -552,88 +557,6 @@
 .lm-submit-row > output {
   font: var(--lf-font-small);
   color: var(--lf-muted);
-}
-
-/* ---------- Anatomy section ---------- */
-.lm-anatomy-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--lf-sp-2);
-  margin-block: var(--lf-sp-2);
-}
-@media (width < 41.25rem) {
-  .lm-anatomy-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.lm-anatomy-card {
-  border: 1px solid var(--lf-rule);
-  border-radius: var(--lf-r);
-  padding: var(--lf-sp-2) var(--lf-sp-3);
-  background: var(--lf-paper);
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.lm-anatomy-card figcaption {
-  font: var(--lf-font-small);
-  color: var(--lf-muted);
-  text-align: center;
-}
-.lm-anatomy-card svg {
-  width: 112px;
-  height: 112px;
-}
-.lm-diff-stack {
-  position: relative;
-  width: 112px;
-  height: 112px;
-}
-.lm-diff-stack svg {
-  position: absolute;
-  inset: 0;
-}
-
-/* ---------- Event table ---------- */
-#lm-events > .lf-scroll {
-  margin-block: var(--lf-sp-2);
-}
-.lm-matrix {
-  width: 100%;
-  margin-block: 0;
-  border-collapse: collapse;
-  font: var(--lf-font-small);
-}
-.lm-matrix th,
-.lm-matrix td {
-  padding: 7px 8px;
-  border-bottom: 1px solid var(--lf-rule);
-  text-align: start;
-  vertical-align: middle;
-}
-.lm-matrix thead th {
-  font: var(--lm-font-heading);
-  color: var(--lf-muted);
-}
-.lm-matrix tbody th {
-  font-weight: 400;
-}
-.lm-matrix-btn {
-  font: var(--lf-font-small);
-  min-block-size: var(--lf-target-min);
-  padding: 2px 10px;
-  border-radius: calc(var(--lf-r) / 2);
-  white-space: nowrap;
-}
-.lm-mini-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.lm-mini-cell svg {
-  width: 22px;
-  height: 22px;
-  flex: none;
 }
 
 /* ---------- Reduced motion ---------- */

@@ -58,9 +58,11 @@ anything an earlier turn-end check message in the conversation already reported.
   work.
 - `unshown`: user-visible work the agent promised or started, such as background jobs or
   subagents, that no page shows; leave out internal servers, watchers, and wait loops.
-- `overtaken`: an open thread the user would misread as it stands because later work or
-  the conversation overtook its latest message, or because an earlier message of the
-  agent's there still gives an answer a later one shows was wrong. State what would be
+- `overtaken`: an open thread the user would misread as it stands, because later work or
+  the conversation overtook what its latest message asks or promises, or because an
+  earlier message of the agent's there still gives an answer a later one shows was
+  wrong, even where the later one says so. A latest message that rightly reported how
+  things then stood, such as a count, stays true of its time. State what would be
   misread and what is true now; leave the fix to the agent.
 
 For each finding, return `kind`, `page`, a self-contained `summary`, the supporting

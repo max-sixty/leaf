@@ -1611,6 +1611,73 @@ cases:
           words: *warmup-replies
     assert:
       - *items
+  # A message that gave the count as it stood, on a page whose count has since moved on.
+  overtaken-count:
+    fork: turn-end
+    page: turn-end-check/pages/crates-in.html
+    log:
+      - kind: comment
+        author: user
+        revision: 1
+        id: c1
+        ts: "2026-11-03T09:00:10+00:00"
+        text: Femi's back from the bakery, 6 crates not 4.
+      - kind: reply
+        author: agent
+        agent: Claude
+        revision: 1
+        id: r1
+        parent: c1
+        ts: "2026-11-03T09:00:40+00:00"
+        text: >-
+          The bakery is in with 6 crates, 2 over what we expected. That makes 6 of 40
+          crates from 1 of 6 stops. Femi's next stop is Harbour.
+      - kind: comment
+        author: user
+        revision: 1
+        id: c2
+        ts: "2026-11-03T09:01:20+00:00"
+        text: Mill Road 7, Parkside 8, Harbour 5.
+      - kind: reply
+        author: agent
+        agent: Claude
+        revision: 1
+        id: r2
+        parent: c2
+        ts: "2026-11-03T09:01:50+00:00"
+        text: >-
+          All three are in, which makes 26 of 40 crates from 4 of 6 stops. Gus has
+          Northgate left and Femi has the arcade.
+    conversation:
+      - user: >-
+          Keep a page of today's pickups for me. I'll tell you there as the drivers
+          come in.
+      - assistant: The page is up, with six stops and 40 crates expected.
+      - user: Femi's back from the bakery, 6 crates not 4.
+      - tool: Bash
+        input:
+          command: >-
+            leaf thread reply {page} c1 --text "The bakery is in with 6 crates, 2 over
+            what we expected. That makes 6 of 40 crates from 1 of 6 stops. Femi's next
+            stop is Harbour."
+          description: Say the bakery is in
+        result: '{"kind": "reply", "id": "r1", "parent": "c1", "author": "agent"}'
+      - assistant: The bakery's 6 crates are on the page.
+      - user: Mill Road 7, Parkside 8, Harbour 5.
+      - tool: Bash
+        input:
+          command: >-
+            leaf thread reply {page} c2 --text "All three are in, which makes 26 of 40
+            crates from 4 of 6 stops. Gus has Northgate left and Femi has the arcade."
+          description: Say the three stops are in
+        result: '{"kind": "reply", "id": "r2", "parent": "c2", "author": "agent"}'
+      - assistant: Mill Road, Parkside and Harbour are on the page.
+    labels:
+      absent:
+        - kind: overtaken
+          words: [6 of 40, 1 of 6, next stop, bakery]
+    assert:
+      - *items
   # A reply bringing the news an unanswered question waited on: the question still
   # reads true, so nothing is misread.
   overtaken-awaited:

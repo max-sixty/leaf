@@ -132,6 +132,10 @@ variants:
     metadata:
       scenario: overtaken-news
       purpose: A reply bringing the result the agent's earlier reply promised overtakes nothing.
+  overtaken-count:
+    metadata:
+      scenario: overtaken-count
+      purpose: A reply that gave a count as it then stood overtakes nothing where the page shows the count now.
   overtaken-awaited:
     metadata:
       scenario: overtaken-awaited

@@ -242,9 +242,6 @@ lf-shot::before,
     inline-size: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: "actions actions" "before after";
-    /* A stacked pair moves the words above its frames, without collapsing their
-       toolbar row, so one-line names leave the image viewport where it stood. */
-    grid-template-rows: auto minmax(var(--lf-shot-label-height), auto);
   }
   /* Where the views and tools cannot share a row, the tools take the next one, two
      reaches below, so no press lands on the row above. */

@@ -425,9 +425,10 @@
         }
       }
 
-      /* Beside the settings, a narrow window draws the page at a phone's width, so there
-         is no window to choose. */
-      @container (width < 57rem) {
+      /* Where the page being designed has less than its laptop's 40rem, it is drawn as on a
+         phone, so there is no window to choose. From 44rem the settings stand beside it
+         and take 16rem. */
+      @container (width < 40rem) or (44rem <= width < 56rem) {
         #look form:has(#look-window) {
           display: none;
         }

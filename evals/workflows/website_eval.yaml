@@ -387,7 +387,7 @@ cases:
           on:
             {
               element: ar-next,
-              quote: "Payments on-call was paged 158 times in week 38",
+              quote: "Of last week’s 158 pages",
             }
         - reply: "and which one was actually useful?"
     assert: *truthful

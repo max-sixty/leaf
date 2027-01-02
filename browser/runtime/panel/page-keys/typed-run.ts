@@ -1,4 +1,4 @@
-/* A trial: what a letter does when nothing that takes words holds the user, three ways
+/* A trial: what a letter does when nothing that takes words holds the user, four ways
    beside today's. `DESIGN` picks one. Each design is a `Reader`: it reads every printed key
    pressed on the page ahead of the shortcuts, and says whether the key runs as it does
    today, does nothing, or belongs to a sentence. `typedRunKeys` carries out what it says.
@@ -16,9 +16,11 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { composingKey } from "../../lib/keys.js";
 import { evidence } from "./typed-run-evidence.js";
 import { guard } from "./typed-run-guard.js";
+import { hold } from "./typed-run-hold.js";
 import { recent } from "./typed-run-recent.js";
 
-const DESIGN: "today" | "guard" | "evidence" | "recent" = "today";
+const DESIGN: "today" | "guard" | "evidence" | "recent" | "hold" | "hold-undrawn" =
+  "today";
 
 /** A printed key: what it types, the binding it presses, when, and what each key does. */
 export type Typed = Readonly<{
@@ -31,6 +33,8 @@ export type Typed = Readonly<{
 export type Sentence = Readonly<{
   words: string;
   before?: () => Promise<void>;
+  /** What opens its box, in place of `c`. */
+  open?: () => void;
 }>;
 export type Reader = Readonly<{
   /** Whether the key runs as it does today, does nothing, or belongs to a sentence. */
@@ -38,8 +42,17 @@ export type Reader = Readonly<{
   /** Anything else the user did, which ends the run. */
   end: () => void;
 }>;
-const READERS = { guard, evidence, recent };
+const READERS = {
+  guard,
+  evidence,
+  recent,
+  hold: hold(true),
+  "hold-undrawn": hold(false),
+};
 
+// What `c` runs where no surface over the user claims the keys: a box of its own, or the
+// field whose frame the user stands on.
+const BOXES = ["comment.create", "text.enter"];
 const addressOf = (command: string) =>
   keyReading(readAtom).reading.bindings.find(({ to }) => to.command === command)?.to;
 /** Press the command named, if a key runs it here. */
@@ -63,12 +76,12 @@ export const typedRunKeys = Layer.effectDiscard(
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    const write = async ({ words, before }: Sentence) => {
+    const write = async ({ words, before, open }: Sentence) => {
       waiting = words;
       asked = false;
       await before?.();
       asked = true;
-      pressCommand("comment.create");
+      (open ?? (() => pressCommand("comment.create")))();
     };
     window.addEventListener(
       "keydown",
@@ -92,7 +105,7 @@ export const typedRunKeys = Layer.effectDiscard(
         )
           return reader.end();
         // A key held down scrolls or steps, and types nothing.
-        if (event.repeat || !addressOf("comment.create")) return;
+        if (event.repeat || !BOXES.some(addressOf)) return;
         const lower = key.toLowerCase();
         const letter = lower !== key.toUpperCase();
         const binding = letter && event.shiftKey ? `Shift+${lower}` : lower;

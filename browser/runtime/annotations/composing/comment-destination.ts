@@ -192,8 +192,9 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
       box: reply,
       panelHint: reply ? null : REPLY_HINT,
       go: async ({ comment, threads }) => {
+        // A box noted earlier (`commentFromHere`) may have been drawn again since.
         const at =
-          reply ??
+          (reply?.isConnected ? reply : null) ??
           (await threads.threadActions.open(threadId!, {
             part: "reply",
             travel: false,
@@ -365,6 +366,15 @@ const presses: Record<string, (here: Here, acting: Acting) => unknown> = {
   "selection.dismiss": (_here, { comment }) => dismissSelection(comment),
 };
 
+let acts: Acting | null = null;
+/** Notes the box `c` enters from where the user is now, and returns what enters it
+ *  wherever they have gone since. */
+export const commentFromHere = () => {
+  const here = readAtom(threadsHereAtom);
+  const noted = here && commentDestination(readAtom, here, true);
+  return () => void (noted && acts && noted.go(acts));
+};
+
 // The draft the box stands on, or last stood on.
 const lastDraft = Atom.make(
   (get): string | null =>
@@ -392,6 +402,7 @@ export const commentLayer = (openPageField: () => unknown) =>
         openPageField,
         threads: yield* ThreadActions,
       };
+      acts = acting;
       return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
     }),
   );

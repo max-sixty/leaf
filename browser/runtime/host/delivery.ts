@@ -49,6 +49,7 @@ import { newAttempt } from "../state/storage.js";
 import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import type { Answer, Sent } from "../records/pending/dispatch.js";
+import { typedActs } from "../records/pending/typed-acts.js";
 import { notSent } from "../records/undo.js";
 import { closeRewrite } from "../records/thread/message-edit.js";
 import { messageText } from "../records/thread/messages.js";
@@ -284,7 +285,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           for (;;) {
             const [attempt] = read(sendingAtom);
             const entry = attempt && waiting.get(attempt);
-            if (!entry) break;
+            if (!entry || typedActs.waits(attempt)) break;
             const thing = applicationState.entry(attempt)?.coordinate;
             const { accepted, refusal, state } = yield* deliver(entry);
             refusals.get(thing)?.clear();
@@ -359,22 +360,31 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 : "refused";
           });
 
+        const drain = (sent?: Sent) => {
+          if (
+            sent &&
+            unreachable() &&
+            !drawsReceipt(registry.get(applicationState.atom), sent.event.attempt)
+          )
+            notifications.notice("Waiting to send");
+          runDrain(
+            drainEffect.pipe(
+              Effect.ignoreCause({ log: "Unhandled", message: "event delivery" }),
+            ),
+            { onlyIfMissing: true },
+          );
+        };
+        typedActs.through({
+          send: drain,
+          forget: (sent) =>
+            answer(
+              [sent.event.attempt, ...applicationState.refuse(sent.event.attempt)],
+              undefined,
+            ),
+        });
         return {
           enqueue,
-          drain: (sent) => {
-            if (
-              sent &&
-              unreachable() &&
-              !drawsReceipt(registry.get(applicationState.atom), sent.event.attempt)
-            )
-              notifications.notice("Waiting to send");
-            runDrain(
-              drainEffect.pipe(
-                Effect.ignoreCause({ log: "Unhandled", message: "event delivery" }),
-              ),
-              { onlyIfMissing: true },
-            );
-          },
+          drain,
           drainEffect,
           deliverBookkeeping: (event) =>
             runBookkeeping(deliverBookkeepingEffect(event)),
@@ -410,7 +420,7 @@ export const sendingLayer = Layer.effect(
       } catch (error) {
         serverClient.reportPageError(error, "optimistic presentation");
       } finally {
-        delivery.drain(entry);
+        if (!typedActs.keeps(entry)) delivery.drain(entry);
       }
       return entry;
     };

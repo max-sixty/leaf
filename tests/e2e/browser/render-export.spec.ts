@@ -803,12 +803,26 @@ test("an export without scripts holds every file its navigator opened", async ({
   await expect(page.getByRole("treeitem", { name: "file69.py" })).toHaveCount(1);
   for (const name of [names[0]!, names[1]!, names[59]!])
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
-  // The drawing window never comes near the last file, which keeps its syntax colors.
+});
+
+test("an export without scripts colors a diff far down the page", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Patch",
+      '<h1>Patch</h1><div style="height: 6000px"></div><lf-diff id="patch"><pre>' +
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old = 1\n" +
+        '+new = "far"\n</pre></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "patch.html");
   await expect(
-    page
-      .locator('[data-lf-highlight~="lf-syntax-syn-string"]')
-      .filter({ hasText: names[59]! }),
-  ).toHaveCount(1);
+    page.locator('#patch [data-lf-highlight~="lf-syntax-syn-string"]'),
+  ).toHaveText('"far"');
 });
 
 test("an export without scripts rings nothing the page put the user on", async ({

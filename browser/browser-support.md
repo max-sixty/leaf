@@ -752,6 +752,16 @@ brought the user to the group, so the ring goes at the first arrow. Left as it i
 the filled radio is the one that holds focus. Recheck on two radios of one name: focus the
 first, press ArrowDown, and read whether the focused one matches `:focus-visible`.
 
+### Tab after a press inside a control in WebKit
+
+After a press on an element inside a focused `<summary>`, option or other control, WebKit
+steps from that element, not from the control. Tab from a `<summary>`, and Shift+Tab from
+any of them, then lands back on the control, however often it is pressed. Leaf gives the
+control its focus anew before the step (`browser/runtime/dom/focus.ts`,
+`currentLocationLayer`). Recheck: click the bold words in
+`<details><summary><strong>Words</strong></summary></details><button>Next</button>`, press
+Tab, and read `document.activeElement`.
+
 ### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have

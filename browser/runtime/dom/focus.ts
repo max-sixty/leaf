@@ -75,6 +75,7 @@ import {
   renderedUnder,
 } from "../shared/shadow-tree.js";
 import { userScrolls } from "../shared/scroll-range.js";
+import { WEBKIT } from "../shared/webkit.js";
 import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
@@ -746,6 +747,23 @@ export const currentLocationLayer = Layer.effectDiscard(
             });
         },
         capture,
+      );
+    // WebKit steps from what the press landed on inside the control, which can lead back
+    // to the control for good (browser-support.md, "Tab after a press inside a control in
+    // WebKit"), so a Tab no one else took gives the control its focus anew.
+    if (WEBKIT)
+      window.addEventListener(
+        "keydown",
+        (event) => {
+          const { key, ctrlKey: ctrl, metaKey: meta } = event;
+          if (event.defaultPrevented || !tabStep({ key, ctrl, meta })) return;
+          const { node, cause, pressed } = read(here.atom);
+          if (cause !== "press" || !node || node !== browserAt()) return;
+          if (typesText(node) || pressed?.on[0]?.deref() === node) return;
+          nativeFocusTarget(node).blur();
+          focusDestination(node, "return", { visible: true });
+        },
+        { signal },
       );
     // Words typed on a touch screen come from the screen's keyboard, so they leave the
     // user a finger's. The edit says so, not the key: Android's Backspace and Enter can

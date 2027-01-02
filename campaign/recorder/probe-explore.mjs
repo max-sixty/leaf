@@ -18,9 +18,9 @@ const host = startLeafHost(session.env);
 const serve = createServeFixture(session.dir, session.env, createPageTemplateCache(host, session), host);
 const browser = await pw[ENGINE].launch({ env: { ...process.env, FONTCONFIG_FILE: LINUX_FONTCONFIG }, ...(ENGINE === "firefox" && { firefoxUserPrefs: FIREFOX_PREFS }) });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const open = async (name, size = { width: 1440, height: 900 }, roots = false) => {
+const open = async (name, size = { width: 1440, height: 900 }, roots = false, touch = false) => {
   const served = await serve.authored(name);
-  const context = await browser.newContext({ viewport: size, timezoneId: "UTC", locale: "en-US", deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: size, timezoneId: "UTC", locale: "en-US", deviceScaleFactor: 2, hasTouch: touch });
   const page = await context.newPage();
   // Words in a closed shadow root can only be read if it opens.
   if (roots) await page.addInitScript(() => { const a = Element.prototype.attachShadow; Element.prototype.attachShadow = function (o) { return a.call(this, { ...o, mode: "open" }); }; });
@@ -220,7 +220,7 @@ const landed = (page, on) => page.waitForFunction(([s, on]) => document.body.tex
 // A revision lengthens a sentence above the control a person has in hand: does it stay put?
 PROBES.place = async () => {
   const rows = [];
-  for (const [name, sel] of [["timeline-clock", ".lf-timeline-next"], ["lost-update", ".lf-timeline-next"], ["essay-playback", "#playback-play"], ["heat-loss", ".lf-pick[role=checkbox]"]]) {
+  for (const [name, sel] of [["timeline-clock", ".lf-timeline-next"], ["lost-update", ".lf-timeline-next"], ["essay-playback", "#playback-play"], ["heat-loss", ".lf-pick[role=checkbox]"], ["file-tree", "lf-diff summary"], ["worktree-diffs", "summary.lf-worktree-summary"]]) {
     for (const how of ["pointer", "pressed", "key focus", "key held"]) {
       const { page, served, close } = await open(name);
       const revise = lengthen(served), c = page.locator(sel).filter({ visible: true }).first();
@@ -316,6 +316,64 @@ PROBES.stepped = async () => {
   if (/Play/.test(await page.locator("#sort-film .sort-play").first().textContent())) await page.mouse.click(at[0], at[1]);
   const was = await top(); await wait(6000); const now = await top();
   rows.push({ was, now, fault: now === 0 });
+  await close(); return rows;
+};
+
+// Hiding a code block's notes: does the button stay under the finger that pressed it?
+PROBES.notes = async () => {
+  const rows = [];
+  for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) for (const name of ["payment-retry", "pr-walkthrough"]) {
+    const { page, load, close } = await open(name, size, false, size.width < 500);
+    const sel = ".lf-code-notes-toggle", n = Math.min(3, await page.locator(sel).count());
+    for (let i = 0; i < n; i++) {
+      await load();
+      const c = page.locator(sel).nth(i);
+      if (!(await c.isVisible())) { await c.evaluate((e) => { for (let d = e; (d = d.parentElement?.closest("details")); ) d.open = true; }).catch(() => {}); }
+      if (!(await c.isVisible())) { rows.push({ name, width: size.width, i, none: true }); continue; }
+      const at = await mid(c);
+      if (size.width > 400) { await page.mouse.move(at[0], at[1]); await wait(300); }
+      const was = await c.boundingBox(), y0 = await page.evaluate(() => scrollY);
+      if (!rows.length) await shot(page, "notes-a");
+      await (size.width < 500 ? page.touchscreen.tap(at[0], at[1]) : page.mouse.click(at[0], at[1])); await wait(700);
+      const now = await c.boundingBox();
+      if (!rows.length) await shot(page, "notes-b");
+      rows.push({ name, width: size.width, i, by: now && Math.round(now.y - was.y), scrolled: (await page.evaluate(() => scrollY)) - y0, fault: Math.abs((now?.y ?? 1e4) - was.y) > 2 });
+    }
+    await close();
+  }
+  return rows;
+};
+
+// The sort film on a phone: its slider under the finger as the sentence above it changes length.
+PROBES.scrub = async () => {
+  const { page, load, close } = await open("rust-sort", { width: 390, height: 844 }), rows = [];
+  for (let k = 0; k < 3; k++) {
+    await load();
+    const c = page.locator("#sort-film .sort-scrub"), at = await mid(c), b = await c.boundingBox(), ys = [];
+    await page.mouse.move(b.x + 8, at[1]); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) { await page.mouse.move(b.x + 8 + ((b.width - 16) * i) / 12, at[1]); await wait(120); ys.push(Math.round((await c.boundingBox()).y - b.y)); }
+    await page.mouse.up();
+    rows.push({ ys, fault: ys.some((y) => Math.abs(y) > 2) });
+  }
+  await close(); return rows;
+};
+
+// Picking a day on low-water's strip: where does the picked day go, and what does a double click pick?
+PROBES.strip = async () => {
+  const { page, load, close } = await open("low-water"), rows = [];
+  const flags = () => page.evaluate(() => { const w = []; const go = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches("button.flag")) { const b = e.getBoundingClientRect(); w.push([e.innerText.replace(/\s+/g, " "), Math.round(b.x), Math.round(b.width), Math.round(b.y), Math.round(b.height)]); } if (e.shadowRoot) go(e.shadowRoot); } }; go(document); return w.filter((f) => f[1] >= 0 && f[1] + f[2] <= 1440); });
+  const picked = () => page.evaluate(() => [...document.querySelectorAll("#shore h1, #shore h2")].map((e) => e.innerText)[0] ?? "");
+  const n = (await flags()).length;
+  for (const clicks of [1, 2]) for (let i = 0; i < n; i++) {
+    await load();
+    const f = (await flags())[i], x = f[1] + f[2] / 2, y = f[3] + f[4] / 2;
+    if (!rows.length) await shot(page, "strip-a");
+    if (clicks === 1) await page.mouse.click(x, y); else await page.mouse.dblclick(x, y, { delay: 60 });
+    await wait(900);
+    if (!rows.length) await shot(page, "strip-b");
+    const after = await flags(), now = after.find((a) => a[0] === f[0]), under = after.find((a) => a[1] <= x && a[1] + a[2] >= x);
+    rows.push({ clicks, flag: f[0], head: await picked(), by: now ? Math.round(now[1] + now[2] / 2 - x) : null, under: under?.[0] ?? null, fault: clicks === 1 ? under?.[0] !== f[0] : !(await picked()).includes(f[0].split(" ")[1]) });
+  }
   await close(); return rows;
 };
 

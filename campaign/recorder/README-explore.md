@@ -20,3 +20,9 @@ LEAF=<checkout> $(bin/leaf _bun) --no-install --no-env-file --config=/dev/null \
   frames into findings: words that come and go (`passing`), a control that moves from
   under the pointer (`aim-moves-*`, `aim-lost`), focus lost, a scroll nobody made.
 - A page that animates by itself (`rust-sort`) fills the list with its own motion.
+
+`--rest=DIR` runs a page again on only the kinds of control that DIR's run of the same page
+left for want of time. Those runs are saved as `*.rest.json`. Probes added for this sweep:
+`notes` (Hide notes by touch), `scrub` (the sort film's slider on a phone) and `strip`
+(picking a day on low-water's strip). `repaired-*.json` are probes run against a throwaway
+copy of Leaf that holds the trial repairs.

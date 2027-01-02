@@ -11,7 +11,7 @@ import {
   renderHost,
   widgetProps,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import {
   along,
   clock,
@@ -119,7 +119,7 @@ const Chart = Html.component({
         .children(
           h.input
             .attrs({
-              ...offerAttributes("input", "", { type: "range" }),
+              ...controlAttributes("input", "", { type: "range" }),
               type: "range",
               min: String(start),
               max: String(start + data.minutes.length),

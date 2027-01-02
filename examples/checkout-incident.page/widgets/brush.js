@@ -2,7 +2,7 @@
  * end moves that end, a drag inside moves the whole, and a press outside brings it there
  * at the length it has. Emits each new stretch as `[from, to]` in minutes along the plot. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import { clamp } from "/runtime/lib/rect.js";
 
 const Stretch = { from: Schema.Number, to: Schema.Number, length: Schema.Number };
@@ -59,7 +59,7 @@ export const Brush = (message) =>
             size: to - from,
             on,
             anchor: on === "end" ? (near === from ? to : from) : at,
-            release: hold(plot),
+            release: holdRevisions(plot),
           };
           plot.setPointerCapture(event.pointerId);
         });

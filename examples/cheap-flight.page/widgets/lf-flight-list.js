@@ -10,7 +10,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { actionPress, radioGroup } from "/runtime/lib/controls.js";
+import { buttonView, radioGroup } from "/runtime/lib/controls.js";
 import { clock, dollars, lands, ticket } from "../flights.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -128,7 +128,7 @@ export default Html.component({
                     ),
                 ),
           }),
-          actionPress(h, "commit", "book", undefined, { key: "book" }, (press) =>
+          buttonView(h, "commit", "book", undefined, { key: "book" }, (press) =>
             keys
               .control(press, "flight.book")
               .attr("disabled", !can || trying === booked ? "" : undefined)

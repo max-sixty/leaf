@@ -12,7 +12,7 @@ import {
   renderHost,
   widgetProps,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { along, minuteOf, spell, within } from "../hour.js";
 
 const AROUND = 5; // minutes either side of a change
@@ -86,7 +86,7 @@ const WentOut = Html.component({
             label: `${at} ${title}`,
           })
             .attrs({
-              ...offerAttributes("button", "change"),
+              ...controlAttributes("button", "change"),
               "aria-pressed": String(id === looking),
               "data-near": near ? "" : undefined,
               "data-late": along(data, at) > 0.5 ? "" : undefined,

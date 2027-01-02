@@ -591,7 +591,7 @@ test("touch selection unfolds folded panel unless over selected words or holding
       await expectRest(page, "row");
       await expect(selectionField(page)).toHaveAttribute(
         "placeholder",
-        `Comment on “${words}”`,
+        `Comment on “${words}” · Whole paragraph`,
       );
       expect(await selectionText(page)).toBe(words);
     };

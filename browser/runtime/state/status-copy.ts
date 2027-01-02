@@ -232,8 +232,7 @@ function statusWords({
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
   // What the agent had in hand ended with its turn, by an interrupt, a failed request or
-  // the end of its process, as where the user's connection to the machine it ran on
-  // dropped. Nothing goes on with it until the user says so, here or in the agent's
+  // the end of a background session's process. Nothing goes on with it until the user says so, here or in the agent's
   // window. Where a request failed, the page gives what the agent's window says of it,
   // since asking again does nothing while, say, a usage limit stands. Only that window
   // says what else stopped it, where it is still open.

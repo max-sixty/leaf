@@ -341,23 +341,23 @@ at work, so a comment still wakes one stopped between turns.
 Once the process that had a conversation open has gone without ending its turn, the
 page's server ends it (`wakeInterrupted` in `wake.ts`).
 
-Leaf sends a nudge only once something saw the session's turn end, since a
-turn it merely stopped believing in may be in the middle of a long step. It sends one
-when input arrives that nothing else will carry, when an interrupt or the session's end
-leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
-when a turn ends with something still owed. What a Claude Code turn took and left
-unanswered as it was cut short or its session ended waits for the user's next prompt,
-since they may have stopped it on purpose: Claude Code ends the same way for a closed
-window as for a dropped SSH connection. Until then the page says that it stopped, and,
-where the session is still open, that a comment starts it again. A session that goes on with nobody at its
+Leaf sends a nudge only once something saw the session's turn end, since a turn it
+merely stopped believing in may be in the middle of a long step. It sends one when input
+arrives that nothing else will carry, when an interrupt or the session's end leaves
+input behind, or, on a harness with no watch whose Stop hook closes the turn, when a
+turn ends with something still owed. What a Claude Code turn took and left unanswered as
+it was cut short or its session ended waits for the user's next prompt, since they may
+have stopped it on purpose: Claude Code ends the same way for a closed window as for a
+dropped SSH connection. Until then the page says that it stopped, and, where the session
+is still open, that a comment starts it again. A session that goes on with nobody at its
 prompt is woken for that too: a background job whose process ended, and the background
-session that an ended one's conversation moved to. Leaf sends one nudge for each ending of a turn, across all the session's
-pages. A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up:
-once the harness says the session has gone idle again, input that has had no wake of its
-own may wake it, on any of its pages. A nudge that fails after it was sent is retried
-with a growing delay and then given up, as is one whose command couldn't start. Until
-one opens a turn, the page reads the session as `away`, so it tells the user to ask in
-the agent.
+session that an ended one's conversation moved to. Leaf sends one nudge for each ending
+of a turn, across all the session's pages. A wake that opened no turn of Leaf's, as
+where its hooks fail, isn't used up: once the harness says the session has gone idle
+again, input that has had no wake of its own may wake it, on any of its pages. A nudge
+that fails after it was sent is retried with a growing delay and then given up, as is
+one whose command couldn't start. Until one opens a turn, the page reads the session as
+`away`, so it tells the user to ask in the agent.
 
 Antigravity and T3 Code depend on nudges. Claude Code needs one where its watch failed or
 timed out, after a clear until the first prompt starts a watch, and where the

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test bot comment format</title>
+<meta name="description" content="Try the test bot's pull request comment in different formats on one made-up failing run.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/comment.js"></script>
+</head>
+<body>
+<main class="layout-workspace">
+<header id="intro">
+  <h1>What should the test bot’s pull request comment look like?</h1>
+  <p>Everyone scrolls past it today. Try formats on one made-up failing run, then send me the one you want. Sending doesn’t change the bot.</p>
+</header>
+<lf-playground id="bot-comment" label="What should the test bot’s comment look like?" controls="rail">
+  <form>
+    <fieldset>
+      <button id="preset-fix" commandfor="bot-comment" command="--set" value="length=medium&amp;format=sentences&amp;opening=fix&amp;fold-failures=false&amp;fold-errors=true&amp;fold-retries=true&amp;fold-suites=true"><span class="lf-recommended">Fix it</span> <small>Opens with something to do, and the failures fit on one screen</small></button>
+      <button id="preset-brief" commandfor="bot-comment" command="--set" value="length=short&amp;format=sentences&amp;opening=merge&amp;fold-failures=true&amp;fold-errors=true&amp;fold-retries=true&amp;fold-suites=true">Brief <small>The result, with the test names one click away</small></button>
+      <button id="preset-report" commandfor="bot-comment" command="--set" value="length=long&amp;format=table&amp;opening=count&amp;fold-failures=false&amp;fold-errors=false&amp;fold-retries=false&amp;fold-suites=false">Full <small>Everything from the run, all in view</small></button>
+    </fieldset>
+    <fieldset>
+      <fieldset id="set-length">
+        <legend>Length</legend>
+        <label id="length-short"><input type="radio" name="length" value="short"> Short <small>Names the failing tests and links to the run</small></label>
+        <label id="length-medium"><input type="radio" name="length" value="medium" checked> Mid <small>Adds why each failed, error output and retried tests</small></label>
+        <label id="length-long"><input type="radio" name="length" value="long"> Long <small>Adds the changed line each failure hit, and every suite</small></label>
+      </fieldset>
+      <fieldset id="set-format">
+        <legend>Results as</legend>
+        <label id="format-table"><input type="radio" name="format" value="table"> Table <small>Quick to scan with many failures; scrolls sideways on a phone</small></label>
+        <label id="format-sentences"><input type="radio" name="format" value="sentences" checked> Sentences <small>Wraps on any screen; slow to read past about ten failures</small></label>
+      </fieldset>
+      <fieldset id="set-opening">
+        <legend>Opens with</legend>
+        <label id="opening-count"><input type="radio" name="opening" value="count"> Count <small>The checks box already says the run failed</small></label>
+        <label id="opening-merge"><input type="radio" name="opening" value="merge"> Can it merge <small>The bot must also know what passes on main</small></label>
+        <label id="opening-fix"><input type="radio" name="opening" value="fix" checked> First fix <small>The bot must match stack traces to the changed lines</small></label>
+        <label id="opening-author"><input type="radio" name="opening" value="author"> Author <small>The mention sends the author a notification</small></label>
+      </fieldset>
+      <fieldset id="set-folds">
+        <legend>Folded away</legend>
+        <label id="folds-failures"><input type="checkbox" name="fold-failures"> Failing tests</label>
+        <label id="folds-errors"><input type="checkbox" name="fold-errors" checked> Error output</label>
+        <label id="folds-retries"><input type="checkbox" name="fold-retries" checked> Passed on retry</label>
+        <label id="folds-suites"><input type="checkbox" name="fold-suites" checked> Results by suite</label>
+        <p id="folds-note"></p>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Send this format</button>
+      <button type="reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <fieldset id="set-screen">
+        <legend>Screen</legend>
+        <label id="screen-desktop"><input type="radio" name="screen" value="desktop" checked> Desktop</label>
+        <label id="screen-phone"><input type="radio" name="screen" value="phone"> Phone</label>
+      </fieldset>
+      <fieldset id="set-theme">
+        <legend>GitHub theme</legend>
+        <label id="theme-light"><input type="radio" name="theme" value="light" checked> Light</label>
+        <label id="theme-dark"><input type="radio" name="theme" value="dark"> Dark</label>
+      </fieldset>
+    </fieldset>
+  </form>
+  <figure id="preview">
+    <figcaption id="preview-size"></figcaption>
+    <div id="pr">
+      <div class="pr-head" id="pr-head">
+        <p class="pr-title">Charge shipping tax by delivery address <span class="dim">#482</span></p>
+        <p class="pr-meta"><span class="pr-state">Open</span> <span class="dim"><b>mira-okafor</b> wants to merge 2 commits into <code>main</code> from <code>shipping-tax</code></span></p>
+      </div>
+      <div class="pr-item" id="pr-description">
+        <span class="pr-avatar" aria-hidden="true">M</span>
+        <div class="pr-box">
+          <p class="pr-by"><b>mira-okafor</b> <span class="dim">commented 3 hours ago</span></p>
+          <div class="pr-body"><p>Shipping was taxed at the warehouse’s rate. This looks the rate up from the delivery address instead.</p></div>
+        </div>
+      </div>
+      <p class="pr-event dim" id="pr-commit"><code>a41f9c2</code> Look up the rate by province</p>
+      <div class="pr-item" id="pr-bot">
+        <span class="pr-avatar bot" aria-hidden="true">T</span>
+        <div class="pr-box">
+          <p class="pr-by"><b>test-bot</b> <span class="pr-label">bot</span> <span class="dim">commented 2 hours ago</span></p>
+          <div class="pr-body" id="bot-body"></div>
+        </div>
+      </div>
+      <div class="pr-item" id="pr-reply">
+        <span class="pr-avatar other" aria-hidden="true">J</span>
+        <div class="pr-box">
+          <p class="pr-by"><b>jonas-lind</b> <span class="dim">commented 1 hour ago</span></p>
+          <div class="pr-body"><p>Does this cover pickup orders too?</p></div>
+        </div>
+      </div>
+      <div class="pr-checks" id="pr-checks">
+        <p><b>Some checks were not successful</b><br><span class="dim">1 failing, 2 successful checks</span></p>
+        <p><span class="bad" aria-hidden="true">✕</span> <b>tests</b> <span class="dim">Failing after 6m</span></p>
+        <p><span class="good" aria-hidden="true">✓</span> <b>build</b> <span class="dim">Successful in 1m</span></p>
+        <p><span class="good" aria-hidden="true">✓</span> <b>lint</b> <span class="dim">Successful in 24s</span></p>
+      </div>
+    </div>
+  </figure>
+</lf-playground>
+</main>
+</body>
+</html>

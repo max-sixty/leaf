@@ -1,0 +1,96 @@
+#intro p { margin-block: .25rem 0; max-inline-size: none; }
+#preview { margin: 0; }
+#preview-size { margin-block-end: .5rem; font-variant-numeric: tabular-nums; }
+#set-folds { display: grid; grid-template-columns: 1fr 1fr; column-gap: .5rem; }
+#set-folds > :is(legend, p) { grid-column: 1 / -1; }
+#folds-note { margin: .25rem 0 0; min-block-size: 1lh; font-size: .85em; color: var(--lf-muted); }
+
+/* The pull request page, in GitHub's own type and colours. */
+#pr {
+  color-scheme: light;
+  --bg: #fff; --fg: #1f2328; --dim: #59636e; --line: #d1d9e0; --head: #f6f8fa;
+  --code: #818b981f; --link: #0969da; --open: #1f883d; --bad: #cf222e; --good: #1a7f37;
+  container-type: inline-size;
+  box-sizing: border-box;
+  max-inline-size: 60rem;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+}
+[data-lf-playground-field-theme="dark"] #pr {
+  color-scheme: dark;
+  --bg: #0d1117; --fg: #f0f6fc; --dim: #9198a1; --line: #3d444d; --head: #151b23;
+  --code: #656c7633; --link: #4493f8; --open: #238636; --bad: #f85149; --good: #3fb950;
+}
+[data-lf-playground-field-screen="phone"] #pr { max-inline-size: 390px; padding: 16px; }
+
+#pr p { margin: 0; max-inline-size: none; }
+#pr .dim { color: var(--dim); }
+#pr code {
+  padding: .2em .4em; border: 0; border-radius: 6px; background: var(--code); color: inherit;
+  font: 85%/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: break-word;
+}
+#pr .pr-head { padding-block-end: 12px; border-block-end: 1px solid var(--line); margin-block-end: 16px; }
+#pr .pr-title { font-size: 24px; line-height: 1.25; margin-block-end: 8px; }
+#pr .pr-state {
+  display: inline-block; padding: 3px 12px; margin-inline-end: 6px; border-radius: 2em;
+  background: var(--open); color: #fff; font-weight: 500;
+}
+#pr .pr-item { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; }
+#pr .pr-avatar {
+  display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 50%;
+  background: #8250df; color: #fff; font-weight: 600;
+}
+#pr .pr-avatar.bot { border-radius: 8px; background: #57606a; }
+#pr .pr-avatar.other { background: #9a6700; }
+#pr .pr-box { border: 1px solid var(--line); border-radius: 6px; }
+#pr .pr-by {
+  padding: 8px 16px; border-block-end: 1px solid var(--line);
+  border-radius: 6px 6px 0 0; background: var(--head);
+}
+#pr .pr-label { padding: 0 6px; border: 1px solid var(--line); border-radius: 2em; font-size: 12px; color: var(--dim); }
+#pr .pr-body { padding: 16px; }
+#pr .pr-event { margin: 16px 0 16px 72px; }
+#pr #pr-reply { margin-block-start: 16px; }
+#pr .pr-checks { margin: 16px 0 0 56px; border: 1px solid var(--line); border-radius: 6px; }
+#pr .pr-checks p { padding: 8px 16px; }
+#pr .pr-checks p + p { border-block-start: 1px solid var(--line); }
+#pr .bad { color: var(--bad); font-weight: 700; }
+#pr .good { color: var(--good); font-weight: 700; }
+@container (width < 500px) {
+  #pr .pr-item { grid-template-columns: minmax(0, 1fr); }
+  #pr .pr-avatar { display: none; }
+  #pr .pr-event, #pr .pr-checks { margin-inline-start: 0; }
+  #pr .pr-title { font-size: 20px; }
+}
+
+/* What GitHub does with the comment's Markdown. */
+#pr #bot-body > * { margin-block: 0 16px; }
+#pr #bot-body > :last-child, #pr #bot-body details > :last-child { margin-block-end: 0; }
+#pr #bot-body h3 { margin-block: 0 8px; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.25; color: inherit; }
+#pr #bot-body h3.opening { margin-block-end: 12px; font-size: 20px; }
+#pr #bot-body .link { color: var(--link); text-decoration: underline; }
+#pr #bot-body .mention { font-weight: 600; }
+#pr #bot-body ul { margin-block: 0 16px; padding-inline-start: 2em; list-style: disc; }
+#pr #bot-body li + li { margin-block-start: 4px; }
+#pr #bot-body details { border: 0; padding: 0; background: none; }
+#pr #bot-body details > * + * { margin-block: 8px 0; }
+#pr #bot-body summary { padding: 0; font: inherit; color: inherit; cursor: pointer; }
+#pr #bot-body table {
+  display: block; inline-size: max-content; max-inline-size: 100%; overflow: auto;
+  border: 0; border-collapse: collapse; font: inherit; color: inherit; background: none;
+}
+#pr #bot-body :is(th, td) {
+  padding: 6px 13px; border: 1px solid var(--line); background: var(--bg);
+  text-align: start; vertical-align: top; font: inherit; color: inherit; text-transform: none; letter-spacing: 0;
+}
+#pr #bot-body th { font-weight: 600; }
+#pr #bot-body pre {
+  margin-block: 0 16px; padding: 16px; border: 0; border-radius: 6px; overflow: auto; background: var(--head); color: inherit;
+  font: 85%/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre;
+}
+#pr #bot-body :is(h3, li) { max-inline-size: none; text-wrap: wrap; }
+#pr #bot-body pre { max-inline-size: none; }

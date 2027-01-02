@@ -1130,7 +1130,7 @@ const testClaimAndServerHandoff = Effect.fnUntraced(function* ({
     "Leaf's note on `leaf page claim`: 1 user update with no answer (`leaf thread reply <answer.ref>` with the `answer.ref` that " +
       `\`leaf wait ${pClaim}\` delivers for ${cClaim.id}); serving or claiming the page does not answer them`,
   ]);
-  yield* sessions.takeQueuedLines("s1");
+  yield* sessions.takeQueuedLines("s1", yield* queuedAgentLines("s1"));
 
   const replied = yield* runMainCli(
     ["thread", "reply", "--done", answerRef(pClaim, cClaim.id, "s1"), "--text", "ok"],

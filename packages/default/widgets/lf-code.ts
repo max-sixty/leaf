@@ -258,8 +258,8 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-// Brings the playhead's row into the source's view, unless the reader took the pane
-// from the widget it follows (`follow`); `followed` is the id the block's `for` names.
+// Brings the playhead's row into the source's view where the reader's latest touch was on
+// the widget it follows (`follow`); `followed` is the id the block's `for` names.
 const FollowPlayhead = Command.make(
   "FollowCodePlayhead",
   { args: { followed: Schema.NullOr(Schema.String) } },

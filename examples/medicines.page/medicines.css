@@ -1817,7 +1817,7 @@ lf-medicine-week .one-label.here .label {
     top: var(--top-outer);
     --lf-head-inset: 0px;
     z-index: 3;
-    height: 48px;
+    height: 56px;
     margin-inline: -14px;
     padding-inline: 14px;
     border-bottom: 1px solid var(--rule);
@@ -1826,11 +1826,8 @@ lf-medicine-week .one-label.here .label {
   }
   /* So what Tab or a link brings up stops below the bar. */
   #after-hospital > :not(#bar) {
-    --lf-top: calc(var(--top-outer) + 48px);
+    --lf-top: calc(var(--top-outer) + 56px);
     isolation: isolate;
-  }
-  #bar lf-icon {
-    margin-inline-end: -10px;
   }
   #bar a {
     display: block;

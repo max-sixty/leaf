@@ -41,6 +41,7 @@ import {
   PANEL,
   panelView,
   refuse,
+  reloadedByLeaf,
   rendered,
   resized,
   roundTrip,
@@ -237,7 +238,7 @@ async function fromAnotherRuntime(route: Route): Promise<boolean> {
 async function restartUnderAnotherRuntime(page: Page, served: Served) {
   const unroute = await answerAsAnotherRuntime(page);
   try {
-    await afterWake(page.waitForNavigation(), served);
+    await afterWake(reloadedByLeaf(page), served);
     await waitUntilReady(page);
   } finally {
     await unroute();
@@ -281,7 +282,7 @@ async function reloadTwice(
     await page.route("**/leaf.js", answer),
   ];
   try {
-    await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+    await afterWake(reloadedByLeaf(page, "commit"), served);
     await arrived.promise;
     // No frame comes while the reload holds the old page on screen.
     await page.waitForFunction(() => document.readyState !== "loading", undefined, {
@@ -293,10 +294,7 @@ async function reloadTwice(
       await page.reload({ waitUntil: "commit" });
       await Promise.all(held.map(passOn));
     } else {
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
-        ...held.map(answer),
-      ]);
+      await Promise.all([reloadedByLeaf(page, "commit"), ...held.map(answer)]);
     }
     await waitUntilReady(page);
   } finally {
@@ -420,7 +418,7 @@ async function recoverFromFailedEntry(
     await expect(page.getByText(WAITING)).toBeVisible();
     await meanwhile();
     await Promise.all([
-      page.waitForNavigation({ waitUntil: "commit" }),
+      reloadedByLeaf(page, "commit"),
       Promise.resolve().then(releaseProbe),
     ]);
     if (replacement === "starts") {
@@ -1125,7 +1123,7 @@ test("words typed before the root fails come back after its reload", async ({
   await typeEverywhere(page);
   await page.evaluate(() => Object.assign(globalThis, { lfFailRoot: true }));
   await Promise.all([
-    page.waitForNavigation(),
+    reloadedByLeaf(page),
     served.publish(
       2,
       leafPage("Restarted", EVERY_EDITABLE.replace("Inside.", "Revised.")),
@@ -1838,7 +1836,7 @@ test(
       });
       await typeIntoWho(page, box, " Lovelace");
       await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
+        reloadedByLeaf(page, "commit"),
         Promise.resolve().then(() => release.resolve()),
       ]);
       await cleanup();
@@ -1963,9 +1961,9 @@ test("checkpoints survive hidden tabs, pre-start hiding, back-to-entry, recovery
       page,
       { initialRuntimeReload: true },
       async ({ probeHeld, releaseProbe }) => {
-        await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+        await afterWake(reloadedByLeaf(page, "commit"), served);
         await probeHeld;
-        const nav = page.waitForNavigation({ waitUntil: "commit" });
+        const nav = reloadedByLeaf(page, "commit");
         releaseProbe();
         await nav;
         await waitUntilReady(page);
@@ -2041,7 +2039,7 @@ test("key typed while a value-only recovery reload starts ends thread arrival", 
       await probeHeld;
       await page.locator("#first").click();
       await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
+        reloadedByLeaf(page, "commit"),
         Promise.resolve().then(releaseProbe),
       ]);
       await moduleHeld;
@@ -2340,7 +2338,7 @@ for (const view of ["card", "panel"] as const)
         expect(await timeOrigin(page)).toBe(origin);
         await expect(reply).toBeFocused();
       },
-      () => Promise.all([page.waitForNavigation(), page.keyboard.press("Escape")]),
+      () => Promise.all([reloadedByLeaf(page), page.keyboard.press("Escape")]),
     );
     // No reload keeps a scrolled box's offset, the maintainer's pick.
     const kept = async () => {
@@ -2414,7 +2412,7 @@ test("a reload by the user while Leaf's waits on a page script carries every wor
   await typeEverywhere(page);
   const unroute = await answerAsAnotherRuntime(page);
   const scripts = await holdMatching(page, () => true, "**/held.js");
-  await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+  await afterWake(reloadedByLeaf(page, "commit"), served);
   await scripts.next();
   await expect(page.locator("#town")).toHaveValue("Paris");
   await page.locator("#town").click();
@@ -2452,7 +2450,7 @@ test("runtime reloads defer while typing, flush sends and picks, and restore pan
       expect(await timeOrigin(fresh)).toBe(origin);
       await expect(field).toBeFocused();
       await expectDraft(fresh, "Hello world");
-      await Promise.all([fresh.waitForNavigation(), fresh.keyboard.press("Escape")]);
+      await Promise.all([reloadedByLeaf(fresh), fresh.keyboard.press("Escape")]);
       await waitUntilReady(fresh);
     } finally {
       await unroute();
@@ -2484,7 +2482,7 @@ test("runtime reloads defer while typing, flush sends and picks, and restore pan
         expect(await timeOrigin(page)).toBe(origin);
         await expect(note).toHaveValue("draft kept");
       },
-      () => Promise.all([page.waitForNavigation(), page.locator("#after").click()]),
+      () => Promise.all([reloadedByLeaf(page), page.locator("#after").click()]),
     );
     expect(await timeOrigin(page)).not.toBe(origin);
     await expect(note).toHaveValue("draft kept");

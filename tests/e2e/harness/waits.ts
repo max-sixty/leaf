@@ -775,6 +775,17 @@ export async function tabOnto(target: Locator): Promise<void> {
   await expect(target).toBeFocused();
 }
 
+/** The document a reload that Leaf makes brings. Leaf marks the page's address just before
+ *  it asks for one, which a bare `waitForNavigation` takes for the reload itself. */
+export const reloadedByLeaf = (
+  page: Page,
+  waitUntil: "commit" | "load" = "load",
+): Promise<unknown> =>
+  page.waitForNavigation({
+    url: (at) => !at.searchParams.has("_leaf-reload"),
+    waitUntil,
+  });
+
 /** Dismiss a standing tooltip/preview with Escape and wait for close-request sync. */
 export async function putPreviewAway(page: Page): Promise<void> {
   const preview = page.locator(PREVIEW);

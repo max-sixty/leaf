@@ -32,6 +32,7 @@ import {
   openPage,
   pressDraftControl,
   refuse,
+  reloadedByLeaf,
   rendered,
   resized,
   roundTrip,
@@ -269,10 +270,7 @@ test("empty panel reply stays focused across in-place revision and defers execut
   await expect(meta).toHaveAttribute("content", String(rev + 1));
   await expect(ed).toBeFocused();
 
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "commit" }),
-    blurActive(page),
-  ]);
+  await Promise.all([reloadedByLeaf(page, "commit"), blurActive(page)]);
   await waitUntilReady(page);
   await waitForRevision(page, rev + 2);
   expect(await timeOrigin(page)).not.toBe(birth);

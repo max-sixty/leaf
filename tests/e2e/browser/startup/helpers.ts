@@ -11,7 +11,7 @@ import {
 } from "playwright/test";
 import { authenticatedUrl, leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { holdRoutes } from "../../harness/waits.ts";
+import { holdRoutes, reloadedByLeaf } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 
@@ -227,7 +227,7 @@ export async function holdRuntimeReloadAtLeaf(
   const unroute = await answerAsAnotherRuntime(page);
   try {
     await holdRoutes(page, "**/leaf.js", async (held) => {
-      await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+      await afterWake(reloadedByLeaf(page, "commit"), served);
       await held;
       await page.waitForFunction(() => document.readyState !== "loading");
       await whileHeld();

@@ -37,6 +37,7 @@ import {
   panelTab,
   panelView,
   refuse,
+  reloadedByLeaf,
   rendered,
   scrollSettled,
   told,
@@ -1709,10 +1710,7 @@ for (const focusBack of [false, true]) {
       await revise(page, served, 3, reworded, "third");
       await held;
       if (focusBack) return;
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
-        publishFourth(),
-      ]);
+      await Promise.all([reloadedByLeaf(page, "commit"), publishFourth()]);
     });
     if (focusBack) {
       await editingBack();

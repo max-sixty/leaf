@@ -92,7 +92,6 @@ import {
   type PageWorkReading,
   actionsInForce,
   agentFindings,
-  changedAfterFinishing,
   changesSince,
   eventClauses,
   quietActsAsWritten,
@@ -443,9 +442,7 @@ export const wakeInputs = (
   work: WorkState,
 ): ReadonlyArray<EventRecord> => {
   const inputs = agentInputs(work.durable);
-  const late = new Set(changedAfterFinishing(work).map(({ id }) => id));
   return batch.filter((event) => {
-    if (late.has(event.id)) return true;
     if (!requiresAgentAttention(event)) return false;
     if (
       (event.kind === "comment" || event.kind === "reply" || event.kind === "edit") &&
@@ -1509,22 +1506,18 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const received = options?.received ?? true;
         const cursor = log.cursor;
         let pending = unacknowledged(log.events, cursor);
-        let reading = options?.reading;
-        if (received) {
-          reading = reading ?? (yield* presence.readWork(log.pageDir, log.events));
-        }
-        let late = reading !== undefined ? changedAfterFinishing(reading.work) : [];
         const held =
-          pending.length > 0 || late.length > 0
+          pending.length > 0
             ? yield* awaitingAck(log.pageDir, log.events, cursor)
             : new Set<string>();
         if (held.size > 0) {
           pending = pending.filter((e) => !held.has(e.id));
-          late = late.filter((e) => !held.has(e.id));
         }
 
+        let reading = options?.reading;
         let owed: Array<EventRecord> = [];
-        if (received && reading !== undefined) {
+        if (received) {
+          reading = reading ?? (yield* presence.readWork(log.pageDir, log.events));
           const passed = new Set<string>();
           for (const item of reading.work.answers) {
             if (item.seq <= cursor && item.answer.ref === undefined) {
@@ -1536,14 +1529,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         }
 
-        if (
-          pending.length === 0 &&
-          owed.length === 0 &&
-          late.length === 0 &&
-          !options?.along
-        ) {
-          return [];
-        }
+        if (pending.length === 0 && owed.length === 0 && !options?.along) return [];
         const refusal = yield* writeRefusal(log.pageDir).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );
@@ -1556,7 +1542,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const along =
           reading !== undefined ? goesAlong(log.events, reading.work, told) : [];
         const merged = new Map<string, EventRecord>();
-        for (const ev of [...along, ...late, ...owed, ...pending]) {
+        for (const ev of [...along, ...owed, ...pending]) {
           merged.set(ev.id, ev);
         }
         return [...merged.values()].sort((a, b) => a.seq - b.seq);

@@ -36,7 +36,6 @@ import {
   type EventRecord,
   acknowledged,
   knownInput,
-  withdrawnIds,
 } from "../records/events";
 import { actionSummary } from "../records/facts";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
@@ -44,8 +43,13 @@ import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import {
   AuthoredOrders,
+  type ProjectedEntry,
+  StateProjection,
+  attributeMarks,
   foldedPositions,
+  foldedValue,
   loggedWords,
+  markupValue,
   pageReading,
   stateProjection,
 } from "../records/projection";
@@ -55,8 +59,8 @@ import {
   type Coordinate,
   InForce,
   coordinateKey,
-  eventCoordinate,
   idSubject,
+  isAnswer,
   unsent,
 } from "../records/threads";
 import { type PageLinks, tunnelCommand } from "../serving/service-record";
@@ -1252,19 +1256,22 @@ export const changesSince = (
   return out;
 };
 
-/** Whether the agent was told, by the command that logged `event`, what the user had
- *  changed: each status it gave, and each message that answered them (`changedMeanwhile`). */
-const wasTold = (event: EventRecord): boolean =>
-  event.author === "agent" &&
-  (event.kind === "task_status" ||
-    (event.kind === "reply" &&
-      event.responds !== undefined &&
-      event.failure === undefined));
+/** What a standing act leaves set. Without a `record` the page's markup can't say what it
+ *  replaced, so an act that sets nothing counts as none. */
+const setBy = ({ event, spec }: ProjectedEntry): unknown =>
+  spec.record !== undefined
+    ? foldedValue(event, spec)
+    : Object.entries(event.detail).filter(
+        ([name, value]) =>
+          name !== spec.unit &&
+          value !== null &&
+          !(Predicate.isObjectOrArray(value) && Object.keys(value).length === 0),
+      );
 
 /**
  * What the user has changed without sending it since the agent last heard from the page,
- * in a delivery or from `changedMeanwhile`. It leaves out a change that came to nothing,
- * as a card moved and moved back does.
+ * in a delivery or from `changedMeanwhile`. A change that came to nothing, such as a card
+ * moved and moved back, is none.
  */
 const changesUnheard = (
   work: WorkState,
@@ -1273,53 +1280,73 @@ const changesUnheard = (
   const handed = knownInput(events);
   let told = acknowledged(events);
   for (const event of events) {
-    if (wasTold(event) || handed.has(event.id)) told = Math.max(told, event.seq);
+    if (event.kind === "task_status" || isAnswer(event) || handed.has(event.id)) {
+      told = Math.max(told, event.seq);
+    }
   }
-  const since = events.filter((event) => event.seq > told);
   if (
     page === null ||
-    !since.some(({ kind }) => kind === "action" || kind === "undo")
+    !events.some(
+      ({ kind, seq }) => seq > told && (kind === "action" || kind === "undo"),
+    )
   ) {
     return [];
   }
   const { registry } = page;
   const before = events.filter((event) => event.seq <= told);
-  const byId = new Map(events.map((event) => [event.id, event]));
-
-  // The page's widgets and those in its threads, each read at once, when first needed.
-  const sameBefore = (
-    { spoken, projection }: Pick<typeof thread, "spoken" | "projection">,
-    byId: typeof thread.byId,
-    revision: number | null,
-  ) => {
-    let was: typeof projection | undefined;
-    const orders = new AuthoredOrders(byId, registry);
-    return (acted: EventMap["action"]): boolean => {
-      was ??= stateProjection(before, byId, spoken, registry, revision);
-      const { widget, verb } = acted;
-      const record = projection.classified.get(acted.id)?.spec.record;
-      const key = coordinateKey(eventCoordinate(acted));
-      const [then, now] = [was, projection].map((reading) =>
-        record?.kind === "position"
-          ? foldedPositions(widget, verb, record, orders, reading)
-          : reading.actions.get(key)?.event.detail,
-      );
-      return Equal.equals(then, now);
-    };
-  };
-  const onPage = sameBefore(page, page.document.byId, page.revision);
-  const inThreads = sameBefore(thread, thread.byId, null);
-  const cameToNothing = (acted: EventMap["action"]) =>
-    (page.document.byId.has(acted.widget) ? onPage : inThreads)(acted);
+  const sources = [
+    { ...page, byId: page.document.byId },
+    { ...thread, revision: null },
+  ].map(({ byId, spoken, projection, revision }) => ({
+    byId,
+    spoken,
+    projection,
+    was: stateProjection(before, byId, spoken, registry, revision),
+    orders: new AuthoredOrders(byId, registry),
+  }));
 
   return changesSince(events, work, told).flatMap((change) => {
-    const acted = change.kind === "undo" ? byId.get(change.undoes) : change;
-    return change.seq > told &&
-      acted?.kind === "action" &&
-      unsent(acted) &&
-      !cameToNothing(acted)
-      ? [[change, acted] as const]
-      : [];
+    const named = change.kind === "undo" ? change.undoes : change.id;
+    const source = sources.find(({ projection }) => projection.classified.has(named));
+    const acted = source?.projection.classified.get(named);
+    if (source === undefined || acted === undefined) return [];
+    if (change.seq <= told || !unsent(acted.event)) return [];
+
+    const { byId, spoken, projection, was, orders } = source;
+    const { spec, event } = acted;
+    const key = coordinateKey(acted.coordinate);
+    const now = projection.actions.get(key);
+    const { record } = spec;
+    let same: boolean;
+    if (record?.kind === "position") {
+      // A card's place shifts as others move, so its own move is read alone.
+      const actions = new Map(was.actions);
+      if (now === undefined) actions.delete(key);
+      else actions.set(key, now);
+      const [then, all, alone] = [
+        was,
+        projection,
+        new StateProjection({ ...projection, actions }),
+      ].map((reading) =>
+        foldedPositions(event.widget, event.verb, record, orders, reading),
+      );
+      same = Equal.equals(then, all) || Equal.equals(then, alone);
+    } else {
+      const unset =
+        record === undefined
+          ? []
+          : markupValue(
+              event.meaning.unit,
+              spec,
+              byId,
+              attributeMarks(byId, spoken, registry),
+            );
+      const [then, is] = [was.actions.get(key), now].map((entry) =>
+        entry === undefined ? unset : setBy(entry),
+      );
+      same = Equal.equals(then, is);
+    }
+    return same ? [] : [[change, event] as const];
   });
 };
 
@@ -1346,39 +1373,6 @@ export const changedMeanwhile = (
       clauses({ sent: false }).filter((text) => !always.has(text)),
     ),
   ];
-};
-
-/**
- * The quiet changes that wake the agent: those made once it has finished every press of
- * the user's, since no later step of that work would tell it. A widget that asks sends what
- * is set in it by its own press, so a change there waits for that.
- */
-export const changedAfterFinishing = (work: WorkState): ReadonlyArray<EventRecord> => {
-  const { events } = work.durable;
-  if (work.answers.length > 0 || runningWorkItems(work).length > 0) return [];
-  const withdrawn = withdrawnIds(events);
-  const pressed = new Set(
-    events.flatMap((event) =>
-      event.kind === "action" && !unsent(event) && !withdrawn.has(event.id)
-        ? [event.id]
-        : [],
-    ),
-  );
-  const finished = events.some(
-    (event) =>
-      wasTold(event) &&
-      (event.kind === "task_status"
-        ? event.state === "done" && pressed.has(event.item)
-        : event.kind === "reply" && pressed.has(event.responds ?? "")),
-  );
-  if (!finished) return [];
-  const registry = work.durable.page?.registry;
-  return changesUnheard(work).flatMap(([change, { meaning }]) =>
-    registry !== undefined &&
-    elementDeclaration(registry, meaning.state?.origin ?? "")?.question === undefined
-      ? [change]
-      : [],
-  );
 };
 
 /** The actions a delivery may tell of: each the projection classifies, less exhibits. */

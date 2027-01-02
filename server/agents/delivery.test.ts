@@ -21,7 +21,6 @@ import {
   presented,
   quotedInput,
   readJsonBlock,
-  wakeInputs,
 } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
@@ -657,7 +656,7 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
     "layer.json",
     JSON.stringify({
       format: `leaf-layer/${KERNEL_PROTOCOL}`,
-      packages: ["default"],
+      packages: ["default", "playground"],
     }),
   );
   const { pick, lock } = LEDGER.verbs;
@@ -711,13 +710,6 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
     comment: post({ kind: "comment", revision: 1, text: "Thanks, send it." }),
     undo: (undoes: string) => post({ kind: "undo", undoes }),
     deliverable,
-    /** The ids that wake an idle agent. */
-    waking: withPageTransaction(pageDir, {}, (txn) =>
-      Effect.gen(function* () {
-        const { work } = yield* (yield* Presence).readWork(pageDir, txn.events);
-        return wakeInputs(yield* delivery.deliverable(txn), work).map(({ id }) => id);
-      }),
-    ),
     frozen,
     heard: Effect.gen(function* () {
       const { id, batches } = yield* frozen;
@@ -831,7 +823,10 @@ describe("what the user changed beside an open question", () => {
     `<lf-board id="plan"><lf-column id="order" label="Order">` +
     `<lf-card id="importer">Importer</lf-card><lf-card id="search">Search</lf-card>` +
     `<lf-card id="export">Export</lf-card></lf-column></lf-board>` +
-    `<lf-draft id="note"><pre>Ships on Friday.</pre></lf-draft>`;
+    `<lf-draft id="note"><pre>Ships on Friday.</pre></lf-draft>` +
+    `<lf-group id="size" label="What size?"><lf-playground id="look"><form>` +
+    `<label id="wide">Size <input type="range" name="size"></label>` +
+    `<button>Use it</button></form></lf-playground></lf-group>`;
   const onPlan = (
     p: Ledger,
     widget: string,
@@ -848,67 +843,53 @@ describe("what the user changed beside an open question", () => {
       ),
     );
 
-  it.live("tells the agent, as it acts on an answer and finishes it, what moved", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        yield* p.stamp(choice(), beside);
-        const answer = yield* p.done;
-        assert.deepStrictEqual(yield* p.heard, [answer]);
-        const status = (state: "running" | "done") =>
-          told(cmdTaskStatus(p.pageDir, answer, state));
-        const move = (rank: string) =>
-          onPlan(p, "plan", "move", { unit: "export", value: "order", rank });
+  it.live(
+    "tells the agent, as it acts on an answer and finishes it, what changed",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          yield* p.stamp(choice(), beside);
+          const answer = yield* p.done;
+          assert.deepStrictEqual(yield* p.heard, [answer]);
+          const status = (state: "running" | "done") =>
+            told(cmdTaskStatus(p.pageDir, answer, state));
+          const move = (unit: string, rank: string) =>
+            onPlan(p, "plan", "move", { unit, value: "order", rank });
+          const write = (value: string) => onPlan(p, "note", "edit", { value });
+          const tune = (values: object) => onPlan(p, "look", "tune", { values });
 
-        yield* move("01");
-        const [started] = yield* status("running");
-        assert.include(
-          started,
-          'made {"form":"move","unit":"Export","to":"Order"} on `plan`',
-        );
-        assert.include(started, `leaf page state ${p.pageDir} plan`);
-        assert.include(started, "`invalidated` asks it again");
+          // Importer goes down and back while Export goes up past it.
+          yield* move("importer", "z");
+          yield* move("export", "01");
+          yield* move("importer", "02");
+          const [started] = yield* status("running");
+          assert.include(
+            started,
+            'the user made {"form":"move","unit":"Export","to":"Order"} on `plan`. ',
+          );
+          assert.include(started, `leaf page state ${p.pageDir} plan`);
+          assert.include(started, "`invalidated` asks it again");
 
-        // Moved on and back to where it stood when the agent last heard.
-        yield* p.undo(yield* move("z"));
-        yield* move("z");
-        yield* move("01");
-        assert.deepStrictEqual(yield* status("running"), []);
+          // Each is back where the agent last heard of it, or as the page has it.
+          yield* p.undo(yield* move("export", "z"));
+          yield* move("export", "z");
+          yield* move("export", "01");
+          yield* write("Ships on Monday.");
+          yield* write("Ships on Friday.");
+          yield* tune({ size: 4 });
+          yield* tune({});
+          assert.deepStrictEqual(yield* status("running"), []);
 
-        yield* onPlan(p, "note", "edit", { value: "Ships on Monday." });
-        const [finished] = yield* status("done");
-        assert.include(finished, 'made {"form":"edit"} on `note`');
-        assert.notInclude(finished, "Export");
-        assert.deepStrictEqual(yield* p.deliverable, []);
-      }),
-    ),
-  );
-
-  it.live("wakes the agent once for a change made after it finished", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        yield* p.stamp(choice(), beside);
-        const move = (rank: string) =>
-          onPlan(p, "plan", "move", { unit: "export", value: "order", rank });
-        yield* move("01");
-        assert.deepStrictEqual(yield* p.deliverable, []);
-        const answer = yield* p.done;
-        yield* p.heard;
-        yield* cmdTaskStatus(p.pageDir, answer, "done");
-        assert.deepStrictEqual(yield* p.deliverable, []);
-
-        const moved = yield* move("z");
-        assert.deepStrictEqual(yield* p.waking, [moved]);
-        yield* move("01");
-        assert.deepStrictEqual(yield* p.waking, []);
-        const last = yield* move("z");
-        assert.deepStrictEqual(yield* p.heard, [last]);
-        assert.deepStrictEqual(yield* p.waking, []);
-
-        // A tick waits for the Done that sends it.
-        yield* p.tick;
-        assert.deepStrictEqual(yield* p.waking, []);
-      }),
-    ),
+          yield* write("Ships on Monday.");
+          yield* tune({ size: 4 });
+          const [finished] = yield* status("done");
+          assert.include(
+            finished,
+            'made {"form":"edit"} on `note`; made {"form":"verb","verb":"tune"} on `look`. ',
+          );
+          assert.deepStrictEqual(yield* p.deliverable, []);
+        }),
+      ),
   );
 
   it.live("reads on past acts on a widget the page no longer declares", () =>

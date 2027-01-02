@@ -537,10 +537,15 @@ export const settingsPath = Effect.fnUntraced(function* (): Effect.fn.Return<
   return pathService.join(baseDir, "leaf", "config.toml");
 });
 
+/** The settings `config.toml` may hold. */
+export const SETTINGS: ReadonlyArray<string> = ["host", "instructions", "full_trace"];
+
 export interface MachineSettings {
   readonly host?: string | undefined;
   readonly instructions?: string | undefined;
   readonly full_trace?: boolean | undefined;
+  /** The keys that are no setting of Leaf's, such as a misspelling of one. */
+  readonly unread?: ReadonlyArray<string> | undefined;
 }
 
 /** Read and validate `~/.config/leaf/config.toml`. */
@@ -566,7 +571,12 @@ export const readMachineSettings = Effect.fn("layer.readMachineSettings")(functi
   }
   const parsed = parsedResult.success;
 
-  const out: { host?: string; instructions?: string; full_trace?: boolean } = {};
+  const out: {
+    host?: string;
+    instructions?: string;
+    full_trace?: boolean;
+    unread: ReadonlyArray<string>;
+  } = { unread: Object.keys(parsed).filter((key) => !SETTINGS.includes(key)) };
   if ("host" in parsed) {
     if (!Predicate.isString(parsed["host"])) {
       return yield* new RefusedError({

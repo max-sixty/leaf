@@ -45,6 +45,8 @@ import {
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
+  readMachineSettings,
+  settingsPath,
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
@@ -447,6 +449,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   const harnesses = yield* Harnesses;
   const pathService = yield* Path.Path;
   const instructions = yield* userInstructions();
+  const { unread = [] } = yield* readMachineSettings();
   const dryRun = options?.dryRun === true;
   const selected = options?.selected;
 
@@ -470,6 +473,9 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   const finish = Effect.fnUntraced(function* (plan: PageInitPlan) {
     yield* hideFromGit(canonicalDir);
     yield* noteFindings(...plan.advice);
+    if (unread.length > 0) {
+      yield* noteFindings(agentFindings.unreadSettings(yield* settingsPath(), unread));
+    }
     return {
       ...(instructions !== null ? { user_instructions: instructions } : {}),
       page: canonicalDir,

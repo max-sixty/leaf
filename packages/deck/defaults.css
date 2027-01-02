@@ -51,11 +51,11 @@ lf-deck {
 .lf-deck-pips {
   display: flex;
   max-inline-size: 100%;
-  gap: var(--lf-sp-1);
 }
 /* Segmented progress pips share one horizontal strip whose items shrink evenly for
    long decks and narrow touch screens, so they opt out of the 44px touch-width floor
-   while keeping a full 24px vertical hit box. */
+   while keeping a full 24px vertical hit box. The space between two marks is part of
+   the pip, so that it shrinks too and leaves forty of them room on a phone. */
 .lf-deck-pip {
   --lf-target-min: 0px;
   display: flex;
@@ -63,7 +63,7 @@ lf-deck {
   justify-content: center;
   flex: auto;
   min-inline-size: 0;
-  inline-size: 28px;
+  inline-size: calc(28px + var(--lf-sp-1));
   block-size: 24px;
   padding-block: 0;
 }
@@ -72,7 +72,7 @@ lf-deck {
   grid-template-rows: 10px 2px;
   align-items: center;
   gap: 3px;
-  inline-size: 100%;
+  inline-size: max(60%, 100% - var(--lf-sp-1));
 }
 .lf-deck-pip-mark::before,
 .lf-deck-pip-mark::after {

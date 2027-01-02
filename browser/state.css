@@ -60,7 +60,7 @@
      tabs.css).
      A box the user scrolls only sideways (`across`, dom/reach.js) lands nothing down, so
      what it holds stays under the headers standing over the box: the slot less what is
-     covered, which a landing's margin reads (surfaces.css), has to count them there. It
+     covered, which a landing's margin reads (element-marks.css), has to count them there. It
      restarts the slot only for what it holds, so the box itself still reads them and
      passes them on as `--lf-top-over`, which what it holds counts as covered less than
      nothing. A sideways box directly inside one keeps the value it met and passes it on

@@ -165,12 +165,16 @@ test("a URL into a hidden root view lands once the view is built", async ({
   await openPage(page, `${served.url}#evidence-sign-in`);
   await expect(page.locator("#evidence-tab")).not.toHaveAttribute("hidden", /.*/);
   await scrollSettled(page);
-  const landing = await page.evaluate(() => ({
-    target: document.querySelector("#evidence-sign-in")!.getBoundingClientRect().top,
-    edge: Number.parseFloat(
-      getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-    ),
-  }));
+  const landing = await page.evaluate(() => {
+    const target = document.querySelector("#evidence-sign-in")!;
+    return {
+      target: target.getBoundingClientRect().top,
+      edge:
+        Number.parseFloat(
+          getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+        ) + Number.parseFloat(getComputedStyle(target).scrollMarginTop),
+    };
+  });
   expectNear(landing.target, landing.edge, 1);
 });
 

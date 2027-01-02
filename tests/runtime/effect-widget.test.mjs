@@ -2934,7 +2934,7 @@ const Listed = Html.component({
     ),
 });
 
-test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {
+test("an answer keeps its digit as others come and go, and one that arrives takes a digit no other has", async () => {
   const tag = registerWidget(`lf-listed-${++tags}`, Listed);
   const id = `listed-${tags}`;
   const digits = () =>
@@ -4060,7 +4060,8 @@ test("Tell busy holds presentation per key and releases when its key disappears 
 
 test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
   const Props = Schema.Struct({ ...widgetProps });
-  const isProps = Schema.is(Props);
+  const accepts = Schema.is(Props);
+  const isProps = (/** @type {object} */ props) => accepts({ attrs: {}, ...props });
   assert.equal(isProps({}), true);
   assert.equal(isProps({ state: undefined }), true);
   assert.equal(

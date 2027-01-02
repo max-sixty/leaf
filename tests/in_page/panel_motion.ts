@@ -3,14 +3,15 @@
 import { renderingState } from "/runtime/check-api.js";
 
 // The panel's motions that end on the clock: a working indicator may keep animating
-// while the panel has settled, and a scroll-driven animation follows the scroll rather
-// than the clock.
+// while the panel has settled, a scroll-driven animation follows the scroll rather than
+// the clock, and a finished one that holds its end, as a halo does, moves nothing.
 const finite = (host: Element) =>
   host
     .getAnimations({ subtree: true })
     .filter(
       (move) =>
         move.timeline === document.timeline &&
+        move.playState !== "finished" &&
         Number.isFinite(move.effect?.getComputedTiming().endTime),
     );
 

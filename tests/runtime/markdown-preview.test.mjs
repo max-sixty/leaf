@@ -24,29 +24,28 @@ const EMITS = {
   linkify: ["link_open"],
   text_join: [],
   blank_lines: [],
-  fence_words: ["fence"],
   // A formula is the code span it is typed as, its dollars the span's markers.
   inline_formulas: ["code_inline"],
   safe_links: [],
   // block
-  line_start: ["paragraph_open"],
+  code: ["code_block"],
   fence: ["fence"],
   blockquote: ["blockquote_open"],
   hr: ["hr"],
   table: ["table_open", "tr_open"],
   list: ["bullet_list_open", "ordered_list_open", "list_item_open"],
   heading: ["heading_open"],
+  lheading: ["heading_open"],
   paragraph: ["paragraph_open"],
   // inline, both passes
   text: ["text"],
   // A break is the source's own line break.
   newline: [],
-  line_backslash: ["text"],
-  // An escape's text_special is joined into the text around it.
-  escape: ["text"],
+  // An escape's text_special is joined into the text around it, and a backslash that ends
+  // a line is a break.
+  escape: ["text", "hardbreak"],
   backticks: ["code_inline"],
   strikethrough: ["s_open"],
-  underscores: ["text"],
   emphasis: ["em_open", "strong_open"],
   link: ["link_open"],
   image: ["image"],

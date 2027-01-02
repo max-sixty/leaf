@@ -428,15 +428,16 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Starts a Claude Code session again in the background, where
-                  <code>claude --resume</code> joins it. In Antigravity’s app, waits
-                  until you open the app. With other agents, the page’s server stops
-                  when its session closes. A tab left open still shows the page. What
-                  you do there waits in that tab until the server is back, so keep the
-                  tab open until then, or you may lose it. Resume the session and send
-                  it any prompt: Leaf serves the page at the same address, and hands
-                  over whatever is still unanswered. Another session can also take the
-                  page over.
+                  Claude Code answers it without a terminal, in the permission mode you
+                  left, and says so if something needed your approval.
+                  <code>claude -c</code> opens the conversation with that answer in it.
+                  In Antigravity’s app, waits until you open the app. With other agents,
+                  the page’s server stops when its session closes. A tab left open still
+                  shows the page. What you do there waits in that tab until the server
+                  is back, so keep the tab open until then, or you may lose it. Resume
+                  the session and send it any prompt: Leaf serves the page at the same
+                  address, and hands over whatever is still unanswered. Another session
+                  can also take the page over.
                 </td>
               </tr>
             </tbody>
@@ -591,17 +592,17 @@
         <p id="machine-lifetime">
           The bridge and the tool server run the agent’s <code>leaf</code> commands
           outside its sandbox. Closing the browser tab ends none of these. A chat in the
-          Claude or Codex desktop app keeps its page’s server until you archive or
-          delete the chat, even after you quit the app. A Claude Code background job
-          keeps it until you delete the job. When you quit Claude Code in a terminal, or
-          Antigravity’s app, a page stays up while a tab has it open and for an hour
-          after. In a terminal, a Codex session ends about a minute after you quit
-          Codex.
+          Claude, Codex or Antigravity app keeps its page’s server until you archive or
+          delete the chat, and in the first two even after you quit the app. A Claude
+          Code background job keeps it until you delete the job. When you quit Claude
+          Code in a terminal, or Antigravity’s app, a page stays up while a tab has it
+          open and for an hour after. In a terminal, a Codex session ends about a minute
+          after you quit Codex.
         </p>
         <details id="machine-more">
           <summary>Restarts, timings and the other commands Leaf runs</summary>
           <p id="machine-times">
-            A page’s server stops one or two seconds after its session ends, and the
+            A page’s server stops about ten seconds after its session ends, and the
             bridge within 15 seconds. The agent can also serve a page with
             <code>--lifetime persistent</code>, and that server runs until
             <code>leaf server stop</code>. If a page’s server is killed while its
@@ -618,7 +619,7 @@
             profile. In Codex and Antigravity, Leaf also runs
             <code>codex app-server</code> or <code>agy</code> for a few seconds to name
             each comment thread. To wake an idle session it can run
-            <code>claude --bg --resume</code>, <code>codex queue</code> or Antigravity’s
+            <code>claude --resume</code>, <code>codex queue</code> or Antigravity’s
             <code>agentapi</code>.
           </p>
         </details>

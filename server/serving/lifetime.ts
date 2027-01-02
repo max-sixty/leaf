@@ -10,7 +10,7 @@ import { errorClassName, errorMessage } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
-import { openWatchFeed } from "./page-inputs";
+import { IDLE_LOOK_INTERVAL, openWatchFeed } from "./page-inputs";
 import { PageServices, SERVICE_FILE } from "./service-record";
 
 const ORPHAN_GRACE_MS = 1_000;
@@ -126,10 +126,11 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     const canonicalDir = yield* canonicalPath(pageDir).pipe(
       Effect.orElseSucceed(() => pageDir),
     );
-    const pollMs = options?.pollMs ?? 1_000;
+    const pollMs = options?.pollMs ?? Duration.toMillis(IDLE_LOOK_INTERVAL);
     const orphanGraceMs = options?.orphanGraceMs ?? ORPHAN_GRACE_MS;
 
-    // Told of a stop or a replacement as it is written, since a command waits for it.
+    // Told of a stop or a replacement as it is written, since a command waits for it. The
+    // looks between are for what no file tells, such as a session whose process died.
     const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
     const feed = yield* openWatchFeed({
       files: [servicePath],
@@ -169,7 +170,6 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
           return "replaced" as const;
         }
         if (service.lifetime === "persistent") {
-          delayMs = pollMs * 2;
           orphanedAtMs = null;
           return null;
         }
@@ -180,11 +180,10 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         const nowMs = yield* Clock.currentTimeMillis;
         if (orphanedAtMs === null) {
           orphanedAtMs = nowMs;
-          return null;
-        }
-        if (nowMs - orphanedAtMs >= orphanGraceMs) {
+        } else if (nowMs - orphanedAtMs >= orphanGraceMs) {
           return "orphaned" as const;
         }
+        delayMs = Math.min(pollMs, orphanGraceMs);
         return null;
       }).pipe(Effect.result);
 

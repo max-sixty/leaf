@@ -50,98 +50,102 @@ interface ObservedWindow extends Window {
   pageHeard?: string[];
 }
 
-test("registered control keys activate once", async ({ page, serve }) => {
-  const served = await serve(KEYS_PAGE);
-  await openPage(page, served.url);
+test(
+  "registered control keys activate once",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(KEYS_PAGE);
+    await openPage(page, served.url);
 
-  const pencil = draftControl(page, "edit", "draft-ops");
-  expect(await pencil.evaluate((el) => el.localName)).toBe("button");
-  await expect(pencil).toHaveAttribute("type", "button");
-  await pencil.focus();
-  await page.keyboard.press("Enter");
+    const pencil = draftControl(page, "edit", "draft-ops");
+    expect(await pencil.evaluate((el) => el.localName)).toBe("button");
+    await expect(pencil).toHaveAttribute("type", "button");
+    await pencil.focus();
+    await page.keyboard.press("Enter");
 
-  const editor = page.locator("#draft-ops leaf-text");
-  await expect(editor).toBeFocused();
+    const editor = page.locator("#draft-ops leaf-text");
+    await expect(editor).toBeFocused();
 
-  const focusPaint = await page.locator("#draft-ops").evaluate((host) => {
-    const field = host.querySelector("leaf-text");
-    if (!field) throw new Error("missing leaf-text inside #draft-ops");
-    const hs = getComputedStyle(host);
-    const es = getComputedStyle(field);
-    return {
-      host: {
-        outline: hs.outlineStyle,
-        width: Number.parseFloat(hs.outlineWidth),
-        offset: hs.outlineOffset,
-      },
-      editor: { outline: es.outlineStyle, shadow: es.boxShadow },
-    };
-  });
-  expect(focusPaint.host.outline).not.toBe("none");
-  expect(focusPaint.host.width).toBeGreaterThanOrEqual(2);
-  expect(
-    focusPaint.editor,
-    "the draft's one editing surface acquired a second focus box",
-  ).toEqual({ outline: "none", shadow: "none" });
+    const focusPaint = await page.locator("#draft-ops").evaluate((host) => {
+      const field = host.querySelector("leaf-text");
+      if (!field) throw new Error("missing leaf-text inside #draft-ops");
+      const hs = getComputedStyle(host);
+      const es = getComputedStyle(field);
+      return {
+        host: {
+          outline: hs.outlineStyle,
+          width: Number.parseFloat(hs.outlineWidth),
+          offset: hs.outlineOffset,
+        },
+        editor: { outline: es.outlineStyle, shadow: es.boxShadow },
+      };
+    });
+    expect(focusPaint.host.outline).not.toBe("none");
+    expect(focusPaint.host.width).toBeGreaterThanOrEqual(2);
+    expect(
+      focusPaint.editor,
+      "the draft's one editing surface acquired a second focus box",
+    ).toEqual({ outline: "none", shadow: "none" });
 
-  await page.emulateMedia({ forcedColors: "active" });
-  const forced = await page.locator("#draft-ops").evaluate((host) => {
-    const field = host.querySelector("leaf-text");
-    if (!field) throw new Error("missing leaf-text inside #draft-ops");
-    const hs = getComputedStyle(host);
-    const highlight = document.createElement("i");
-    highlight.style.color = "Highlight";
-    host.append(highlight);
-    const ink = getComputedStyle(highlight).color;
-    highlight.remove();
-    return {
-      host: [hs.outlineStyle, Number.parseFloat(hs.outlineWidth), hs.outlineOffset],
-      ink: hs.outlineColor === ink,
-      editor: getComputedStyle(field).outlineStyle,
-    };
-  });
-  expect(
-    forced,
-    "forced colors keep the draft's ring where it stands, in Highlight",
-  ).toEqual({
-    host: ["solid", focusPaint.host.width, focusPaint.host.offset],
-    ink: true,
-    editor: "none",
-  });
-  await page.emulateMedia({ forcedColors: "none" });
-  await page.keyboard.press("Escape");
+    await page.emulateMedia({ forcedColors: "active" });
+    const forced = await page.locator("#draft-ops").evaluate((host) => {
+      const field = host.querySelector("leaf-text");
+      if (!field) throw new Error("missing leaf-text inside #draft-ops");
+      const hs = getComputedStyle(host);
+      const highlight = document.createElement("i");
+      highlight.style.color = "Highlight";
+      host.append(highlight);
+      const ink = getComputedStyle(highlight).color;
+      highlight.remove();
+      return {
+        host: [hs.outlineStyle, Number.parseFloat(hs.outlineWidth), hs.outlineOffset],
+        ink: hs.outlineColor === ink,
+        editor: getComputedStyle(field).outlineStyle,
+      };
+    });
+    expect(
+      forced,
+      "forced colors keep the draft's ring where it stands, in Highlight",
+    ).toEqual({
+      host: ["solid", focusPaint.host.width, focusPaint.host.offset],
+      ink: true,
+      editor: "none",
+    });
+    await page.emulateMedia({ forcedColors: "none" });
+    await page.keyboard.press("Escape");
 
-  const mark = page.locator("#opts .lf-pick").first();
-  await mark.focus();
-  await page.keyboard.press(" ");
-  await expect(page.locator("#opts lf-option[selected]")).toHaveCount(1);
-  const chosen = await page.locator("#opts lf-option[selected]").getAttribute("id");
-  expect(chosen).toBeTruthy();
+    const mark = page.locator("#opts .lf-pick").first();
+    await mark.focus();
+    await page.keyboard.press(" ");
+    await expect(page.locator("#opts lf-option[selected]")).toHaveCount(1);
+    const chosen = await page.locator("#opts lf-option[selected]").getAttribute("id");
+    expect(chosen).toBeTruthy();
 
-  await mark.evaluate((el) => {
-    for (let i = 0; i < 5; i += 1) {
-      el.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: " ",
-          repeat: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    }
-  });
-  await expect(page.locator(`#${chosen}[selected]`)).toHaveCount(1);
+    await mark.evaluate((el) => {
+      for (let i = 0; i < 5; i += 1) {
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: " ",
+            repeat: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    });
+    await expect(page.locator(`#${chosen}[selected]`)).toHaveCount(1);
 
-  await roundTrip(page);
-  const chooses = (await served.readEvents()).filter(
-    (event) => event["verb"] === "choose",
-  );
-  expect(
-    chooses.length,
-    "the first press sent nothing, so the repeats below had nothing to duplicate",
-  ).toBeGreaterThan(0);
-  expect(chooses.length, "a held key sent one decision per repeat").toBe(1);
-});
+    await roundTrip(page);
+    const chooses = (await served.readEvents()).filter(
+      (event) => event["verb"] === "choose",
+    );
+    expect(
+      chooses.length,
+      "the first press sent nothing, so the repeats below had nothing to duplicate",
+    ).toBeGreaterThan(0);
+    expect(chooses.length, "a held key sent one decision per repeat").toBe(1);
+  },
+);
 
 test("global shortcuts leave other browser navigation keys alone", async ({
   page,

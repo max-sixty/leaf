@@ -62,6 +62,12 @@
   inherits: true;
   initial-value: 200ms;
 }
+/* One breath of the halo on a thread, task or page the agent works on (controls.css). */
+@property --lf-motion-halo {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 1.6s;
+}
 /* Registered as a length so it computes to one, which the comment placement reads back
    to stand a thread card clear of a region's mark (comment-placement.js, `subjectGap`). */
 @property --lf-focus-region-room {
@@ -217,9 +223,9 @@
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
      with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
-     marker, the agent at work on the icon and in the bar beside a block, a plan's
-     progress, an unread dot for other agent news, and active UI toggles and current rows
-     (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
+     marker, the agent at work on the icon, in a thread's halo and in the bar beside a
+     block, a plan's progress, an unread dot for other agent news, and active UI toggles
+     and current rows (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
      comment's, from the Alt aim that previews it through its draft to its thread, so a
      comment keeps one color while it is written and sent. Ink records what changed or is
      archived: what changed since the version compared wears --lf-muted, and a resolved
@@ -241,16 +247,19 @@
   --lf-warn-ink: light-dark(#8a5a12, #e2bb75);
   --lf-danger: light-dark(#b4402f, #d98b7a);
   --lf-danger-ink: light-dark(#9c3526, #e0a091);
-  /* Corners come in three sizes, set by what wears them: the scale GitHub's Primer and
-     Web Awesome's defaults share. A mark no taller than a line of text (a chip, a key, a
-     count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
-     A control or a box in the page's flow (a button, a field, a margin entry, a menu
-     row, a code block, an option list) takes --lf-r. A surface floating over the page
-     that holds controls (the floating panel and its menu, a thread card, a dialog) takes
+  /* Corners come in four sizes, set by what wears them: the scale GitHub's Primer and Web
+     Awesome's defaults share, and a smaller one for dots, which --lf-r-s would draw as
+     circles. A filled dot takes --lf-r-xs. A mark no taller than a line of text (a chip,
+     a key, a count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
+     A control or a box in the page's flow (a button, a field, a margin entry, a menu row,
+     a code block, an option list) takes --lf-r. A surface floating over the page that
+     holds controls (the floating panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a dot, a radio mark. A theme sets --lf-r, and
-     the other two are half and twice it (below), so one length squares or rounds every
-     corner. */
+     meaning is round: a choice that takes one answer, where a square takes several; an
+     outlined dot, since an outlined square is a box to tick; a point on a line, such as a
+     slider's handle or a stop on the contents map; and a comment in the Time view, where
+     a square is a pick. A theme sets --lf-r, and the others are stepped from it (below),
+     so one length squares or rounds every corner. */
   --lf-r: 6px;
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame
@@ -550,7 +559,7 @@
   /* Focus, reference, and state cues occupy separate channels (4-tier hierarchy,
      element-marks.css):
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`
-       (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
+       (`:focus-visible`, `leaf-text:state(words-focused)`, explicit travel arrivals, proxy shelf focus,
        and declarative `data-lf-focus-face` boxes).
      - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
        (violet `--lf-mark-ink` for a comment's element, from the Alt aim through its
@@ -872,12 +881,13 @@
      own: the suite asks the browser which rule drew a ring it sees, and the token is
      what tells that rule from a contour painted in the same ink. */
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
-  /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
-     surface, and the frame's less its hairline for a box that meets a hairline frame's
-     edge from inside, such as a toolbar's end mark, so
-     the box's edge, and a ring drawn inside it, follows the frame's inner curve
+  /* The corners stepped from --lf-r: a sixth of it for a dot, half it for a mark, twice
+     it for a floating surface, and the frame's less its hairline for a box that meets a
+     hairline frame's edge from inside, such as a toolbar's end mark, so the box's edge,
+     and a ring drawn inside it, follows the frame's inner curve
      (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
      it"). */
+  --lf-r-xs: calc(var(--lf-r) / 6);
   --lf-r-s: calc(var(--lf-r) / 2);
   --lf-r-l: calc(var(--lf-r) * 2);
   --lf-r-in: calc(var(--lf-r) - 1px);

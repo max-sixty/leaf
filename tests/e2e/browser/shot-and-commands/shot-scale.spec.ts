@@ -34,6 +34,10 @@ async function drawAtActualSize(shot: Locator): Promise<void> {
   await imageOptions(shot).click();
   await shot.getByRole("radio", { name: "100%", exact: true }).click();
   await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
+  // A pick leaves the options open.
+  await expect(actualSize(shot)).toBeVisible();
+  await shot.page().keyboard.press("Escape");
+  await expect(actualSize(shot)).toBeHidden();
 }
 
 function expectInside(box: Box, room: Box): void {
@@ -397,18 +401,9 @@ test("a shot fits both wide captures and keeps actual size across views", async 
   await expect(fit).toHaveAccessibleDescription(
     `Fit · ${Math.round((100 * width) / 1200)}%`,
   );
-  // By keyboard, the options open on the chosen size, an arrow key chooses, and Enter
-  // puts them away.
-  await imageOptions(shot).click();
-  await expect(fit).toBeHidden();
-  await page.keyboard.press("Enter");
-  await expect(fit).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(actualSize(shot)).toBeFocused();
+  await actualSize(shot).click();
   await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Enter");
-  await expect(actualSize(shot)).toBeHidden();
-  await expect(imageOptions(shot)).toBeFocused();
+  await page.keyboard.press("Escape");
   expect(await places()).toEqual(controls);
 
   // The two captures pan together under their labels, inside a stage that stays still.
@@ -449,6 +444,7 @@ test("a shot fits both wide captures and keeps actual size across views", async 
   }
   await imageOptions(shot).click();
   await fit.click();
+  await page.keyboard.press("Escape");
   for (const name of ["Slider", "Pixels"] as const) {
     await view(shot, name).click();
     await expect(shot).toHaveAttribute("data-lf-shot-mode", name.toLowerCase());

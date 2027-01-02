@@ -127,11 +127,11 @@ const readExamplePage = (
           message: errors.map(formatConsoleFinding).join("; "),
         });
       }
-      const outputs = [...(yield* outputValues(page))];
       const parts = yield* evaluateProbe<
         ReadonlyArray<Readonly<Record<string, unknown>>>
       >(page, "invalidVisualProviders");
       const threw = yield* pressControls(page, tags, code);
+      const outputs = [...(yield* outputValues(page))];
       return { outputs, parts, threw };
     }).pipe(
       Effect.catchTags({

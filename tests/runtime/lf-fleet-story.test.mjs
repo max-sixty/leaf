@@ -410,7 +410,7 @@ test("New session guards unavailable launch, records launch on send, reopens on 
       prompt: PROMPT,
     });
     assert.equal(s.model.composerOpen, false);
-    assert.equal(s.model.search, "");
+    assert.equal(s.model.search, null);
     assert.equal(s.model.revealed, "req-1");
     s.expectExact(
       RecordAction.make({
@@ -1111,6 +1111,8 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     s.expect(Locator.text("Codex · aviary · census", { exact: false })).toExist();
 
     // Filter matches unpaged session by harness name.
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
     const search = HtmlLocator.role("searchbox", { name: "Find a page" });
     s.type(search, "Claude Code");
     s.expect(Locator.text("restart-nudge-sessions", { exact: false })).toExist();
@@ -1811,7 +1813,17 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
                 source: { kind: "task", id: "task-works", subject: { kind: "page" } },
                 thread: "works",
                 state: "running",
+                reason: null,
                 start: { text: "Checking pole 9 of 14" },
+              },
+              // Held by a dialog in the agent's window, so the agent isn't at work on it.
+              {
+                id: "task-held",
+                source: { kind: "task", id: "task-held", subject: { kind: "page" } },
+                thread: "sent",
+                state: "running",
+                reason: "awaiting_user",
+                start: { text: "Ordering the pegs" },
               },
               {
                 id: "task-sent",
@@ -1916,6 +1928,8 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "SetGroup", group: "attention" },
       { _tag: "SetSearch", query: "film" },
       { _tag: "ClearFilter" },
+      { _tag: "ToggledFind" },
+      { _tag: "FocusSearch" },
       { _tag: "ToggleRailOverlay", open: null },
       { _tag: "ToggleSection", section: "parked" },
       { _tag: "PopoverToggled", key: p1, open: true },

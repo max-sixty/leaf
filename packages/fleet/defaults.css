@@ -96,7 +96,7 @@ lf-fleet {
     background: var(--lf-shade);
   }
 
-  /* Room for the head's three groupings, and for a row's title and its marks. */
+  /* Room for a row's title and its marks. */
   .lf-fleet-rail {
     position: relative;
     flex: none;
@@ -124,7 +124,7 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  /* One line, clipped. An empty item holds it, so what the grouping leaves no room for
+  /* One line, clipped. An empty item holds it, so what the controls leave no room for
    * wraps out of sight whole. */
   .lf-fleet-name {
     flex: 1 1 0;
@@ -158,32 +158,17 @@ lf-fleet {
     margin-inline-start: var(--lf-sp-2);
   }
 
-  /* Three groupings share the head with the seat, so they take the small type. */
-  .lf-fleet-group {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
-  .lf-fleet-group > .lf-fleet-group-btn {
-    padding-inline: 6px;
-    font: var(--lf-font-small);
-    font-weight: 500;
-  }
-
   .lf-fleet-rail-close {
     display: none;
   }
 
-  .lf-fleet-group-btn {
-    padding: 2px var(--lf-sp-2);
-    min-block-size: 1.625rem;
-  }
-
+  /* New session's dialog stands beside these, whether or not Find has taken its
+   * button's room. */
   .lf-fleet-tools {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: var(--lf-sp-1);
-    padding: var(--lf-sp-2);
+    anchor-name: --lf-fleet-tools;
   }
 
   .lf-fleet-search-wrap {
@@ -191,12 +176,14 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  .lf-fleet-new {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 2px;
-    anchor-name: --lf-fleet-new;
+  .lf-fleet-options:popover-open {
+    display: grid;
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-fleet-options > span {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
 
   .lf-fleet-search {
@@ -332,22 +319,34 @@ lf-fleet {
     block-size: 7px;
     /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
     margin-inline: calc((var(--lf-fleet-lead) - 7px) / 2);
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 6);
     box-sizing: border-box;
     flex: none;
     background: var(--lf-muted);
   }
 
-  /* The ring turns in steps, since a dozen turning smoothly take Firefox more than twice
-   * the processor time on a page that is otherwise idle. */
+  /* The halo, as a page marks a thread or task its agent is at work in (Leaf's
+   * controls.css). It rests between breaths: a dozen marks that always move take Firefox
+   * a tenth of a core on an idle Fleet. */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
-    inline-size: 9px;
-    block-size: 9px;
-    margin-inline: calc((var(--lf-fleet-lead) - 9px) / 2);
+    position: relative;
+    display: inline-grid;
+    place-items: center;
     background: transparent;
-    border: 1.5px solid var(--lf-accent);
-    border-block-start-color: transparent;
-    animation: lf-fleet-turn calc(var(--lf-motion-fold) * 9) steps(24) infinite;
+    color: var(--lf-accent);
+
+    /* A list scrolled until only the halo's foot shows at its top would take the halo as
+     * its scroll anchor in Chromium, and lose its place as a band arrives above. */
+    overflow-anchor: none;
+
+    > .lf-fleet-halo {
+      position: absolute;
+      inset: calc(50% - 8px);
+    }
+
+    > .lf-fleet-unread {
+      position: relative;
+    }
   }
 
   .lf-fleet-mark[data-lf-mark-kind="waiting_me"] {
@@ -358,6 +357,7 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="asked"] {
     background: transparent;
     border: 1.5px solid var(--lf-accent);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
@@ -375,11 +375,13 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="idle"] {
     background: transparent;
     border: 1.5px solid var(--lf-ink);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
     background: transparent;
     border: 1.5px solid var(--lf-muted);
+    border-radius: 50%;
   }
 
   /* A row's title inherits the UI face, heavier where something on the page waits on
@@ -417,7 +419,7 @@ lf-fleet {
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 6);
     background: var(--lf-accent);
   }
 
@@ -427,12 +429,6 @@ lf-fleet {
 
   .lf-fleet-row-main > .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
-  }
-
-  /* On its choice's corner, where it comes and goes without moving the words. */
-  .lf-fleet-shows .lf-fleet-unread {
-    position: absolute;
-    inset: 1px 1px auto auto;
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -842,7 +838,7 @@ lf-fleet {
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in
-   * its own column. The switch in the head gives either the whole width. */
+   * its own column. The switch behind the head's ⋯ gives either the whole width. */
   .lf-fleet-summary {
     position: absolute;
     inset: 0;
@@ -867,8 +863,9 @@ lf-fleet {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    gap: var(--lf-sp-1);
     block-size: 2.75rem;
-    padding-inline-end: 1rem;
+    padding-inline-end: var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
   }
 
@@ -1096,8 +1093,8 @@ lf-fleet {
   /* On a phone held sideways the keyboard leaves about 120px, which the box typed in
    * needs. */
   @media (height <= 30rem) and (pointer: coarse) {
-    .lf-fleet-summary-head:has(~ * leaf-text:focus),
-    .lf-fleet-chat-bar:has(~ * leaf-text:focus) {
+    .lf-fleet-summary-head:has(~ * leaf-text:state(words-focused)),
+    .lf-fleet-chat-bar:has(~ * leaf-text:state(words-focused)) {
       display: none;
     }
   }
@@ -1362,15 +1359,16 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: Leaf's standard widget comment box. It stands beside the New
-   * button, or across the window under the button where less than its least width is left
-   * beside it. The pictures pasted into it hang below, as a comment on a page hangs them.
+  /* The New session dialog: Leaf's standard widget comment box. It stands beside the
+   * sidebar on the New button's line, or across the window under the button where less than
+   * its least width is left there. The pictures pasted into it hang below, as a comment on
+   * a page hangs them.
    * The sidebar can be put away when Resume writing opens the box, which then stands under
    * the ribbon. The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
-    position-anchor: --lf-fleet-new;
-    top: calc(anchor(center, 5rem) - var(--lf-floating-row) / 2);
+    position-anchor: --lf-fleet-tools;
+    top: max(var(--lf-sp-1), calc(anchor(center, 5rem) - var(--lf-floating-row) / 2));
     left: anchor(right, 0px);
     right: 12px;
     bottom: auto;
@@ -1501,12 +1499,6 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
 [data-lf-readonly] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-end-opacity: 1;
   --lf-fleet-end-mask: none;
-}
-
-@keyframes lf-fleet-turn {
-  to {
-    rotate: 1turn;
-  }
 }
 
 @position-try --lf-fleet-popover-under {

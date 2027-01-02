@@ -17,13 +17,14 @@
  * to an object names the scope the object was chosen by (`askSession`), and one whose
  * release has another touches no record and says the site is being updated.
  * Every answer names its release (`Leaf-Release`), and a tab reloads at one that names
- * another than its document's (`transport/server-client.js`). A deploy carries the
- * release it replaces, and the edge answers a request that names a release it holds as
- * that release, so a tab still opening as a deploy lands isn't reloaded. A document
- * request names none, and gets the release the edge serves now (`answeringRelease`), or
- * the deployed one where that release lacks the page. A visitor's own page moves to the
- * deployed release as their container does (`VisitorSession`), and a saved response
- * serves only the release whose container captured it.
+ * another than its document's (`transport/server-client.js`). For up to 80 s after an
+ * upload, as measured on leaf.page, one browser's requests land on either version, and a
+ * tab can stay open for days. So the edge answers a request that names a release as that
+ * release, older or newer than its own, and reads its files from the address each release
+ * keeps (`releaseNamed`). A document request names none, and gets the edge's own release.
+ * A visitor's own page moves to the deployed release as their container does
+ * (`VisitorSession`), and a saved response serves only the release whose container
+ * captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -43,7 +44,6 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
-import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -99,15 +99,17 @@ import {
   containerId,
   COPY_KEPT,
   copyCookies,
+  givenRelease,
   isPrivatePageRequest,
   jsonValue,
   needsPageSlash,
   hex,
   readBoundedText,
   RECORD_SCOPE,
-  releasedPageRoot,
+  releaseCookie,
+  releaseOrigin,
   sampleHeaders,
-  sampleObjectId,
+  sampleTarget,
   sessionCookie,
   sessionFromCookie,
   sessionReference,
@@ -172,10 +174,6 @@ const CONTAINER_POLL_MS = 100;
 // first, for this long.
 const CONTAINER_PLACING_MS = 15_000;
 const CONTAINER_PLACING_PAUSE_MS = 250;
-// An upload reaches Cloudflare's edges over some seconds, from 5 to 80 as measured on
-// leaf.page, and until then one browser's requests land on either version. So a version
-// opens, serving its own release, only once every edge should be running it.
-const SETTLING_MS = 5 * 60 * 1000;
 interface AcceptedEvent {
   event: Event;
   needsReply: boolean;
@@ -357,7 +355,7 @@ export class VisitorSession extends DurableObject<Env> {
     const { method, path } = call;
     const json = (): unknown => JSON.parse(new TextDecoder().decode(call.body));
     return Effect.gen(function* () {
-      const { own: manifest } = yield* heldReleases;
+      const manifest = yield* ownRelease;
       if (call.release !== manifest.release) {
         return new Response(`the page store serves release ${manifest.release}`, {
           status: 409,
@@ -416,10 +414,7 @@ export class VisitorSession extends DurableObject<Env> {
     const self = this;
     const container = this.ctx.container!;
     return Effect.gen(function* () {
-      const { release } = yield* heldReleases.pipe(
-        Effect.map(({ own }) => own),
-        Effect.mapError(startError),
-      );
+      const { release } = yield* ownRelease.pipe(Effect.mapError(startError));
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
       yield* self.stayEffect();
       yield* Effect.tryPromise({
@@ -672,12 +667,7 @@ export class VisitorSession extends DurableObject<Env> {
     const self = this;
     return Effect.gen(function* () {
       const url = new URL(request.url);
-      if (releasedPageRoot(url.pathname) !== null) {
-        return (
-          (yield* releasedFile(request)) ?? new Response("not found", { status: 404 })
-        );
-      }
-      const { own: manifest } = yield* heldReleases;
+      const manifest = yield* ownRelease;
       const asked = request.headers.get(RECORD_SCOPE);
       if (asked !== null && asked !== manifest.scope) return siteUpdating();
       yield* self.visitedEffect();
@@ -697,13 +687,13 @@ export class VisitorSession extends DurableObject<Env> {
         );
       }
       if (!self.ctx.container?.running) {
+        // Live samples exist only inside a running container, so a stopped one
+        // holds none and answers 404 instead of waking.
+        if (sampleTarget(url.pathname) !== null) {
+          return new Response("not found", { status: 404 });
+        }
         const route = pageRoute(url.pathname, manifest);
         if (route !== null) {
-          // Live samples exist only inside a running container, so a stopped one
-          // holds none and answers 404 instead of waking.
-          if (sampleObjectId(route.inside) !== null) {
-            return new Response("not found", { status: 404 });
-          }
           // Optional reader snapshots are useful only to a running agent.
           // Like captured previews, a dormant page acknowledges them without work.
           if (request.method === "POST" && route.inside === "api/reader") {
@@ -885,7 +875,7 @@ const recordPageFault = (
   manifest: SiteManifest,
   route: PageRoute,
   reference: string,
-): Effect.Effect<Response> =>
+): Effect.Effect<Response, SiteManifestError, WorkerEnv> =>
   Effect.gen(function* () {
     yield* Console.log({
       component: "leaf-page-error",
@@ -895,7 +885,7 @@ const recordPageFault = (
       // The document's release, which a tab not yet reloaded past a deploy still names,
       // beside the edge's.
       release: request.headers.get("Leaf-Release"),
-      currentRelease: manifest.release,
+      currentRelease: (yield* ownRelease).release,
       revision: fault.revision ?? null,
       reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),
     });
@@ -910,7 +900,7 @@ type InteractionIdentity =
 
 const recordInteractions = (
   request: Request,
-  route: PageRoute,
+  root: string,
   identity: InteractionIdentity,
   release: string,
   admitted: (batch: InteractionProjection) => void = () => undefined,
@@ -928,7 +918,7 @@ const recordInteractions = (
       component: "leaf-interaction",
       event: "client_batch",
       ...identity,
-      route: route.root,
+      route: root,
       release,
       ...batch,
     });
@@ -989,31 +979,28 @@ function stampPassive(
   stampDelivery(headers, page, manifest);
 }
 
-/** A release whose files this version holds, and where they stand in its assets. */
-type HeldRelease = SiteManifest & { root: string };
-interface HeldReleases {
-  own: HeldRelease;
-  /** The release this version replaces, where the deploy carried it
-   * (`leaf-dev site carry`). */
-  replaced: HeldRelease | null;
-}
+/** A release. `file` asks for one of its files by the file's public address. */
+type Release = SiteManifest & {
+  readonly file: (request: Request) => Promise<Response>;
+};
 
-// The isolate keeps the manifests once a request has read them, and keeps no promise of
-// them: a promise settles only in the request that made it, so one shared while pending
+// The isolate keeps the releases its requests have read, by name, and keeps no promise of
+// one: a promise settles only in the request that made it, so one shared while pending
 // never settles for the others once that request ends, as when its browser navigates
 // away, and every later request in the isolate fails.
-const manifests = new WeakMap<object, HeldReleases>();
+const readReleases = new WeakMap<
+  object,
+  { own: Release; named: Map<string, Release> }
+>();
 
 const decodeSiteManifest = Schema.decodeUnknownSync(SiteManifestSchema);
 
-const readManifest = (
-  root: string,
-): Effect.Effect<HeldRelease, SiteManifestError, WorkerEnv> =>
+const readRelease = (
+  file: Release["file"],
+): Effect.Effect<Release, SiteManifestError> =>
   Effect.gen(function* () {
-    const env = yield* WorkerEnv;
     const response = yield* Effect.tryPromise({
-      try: () =>
-        env.ASSETS.fetch(new Request(`${SITE_ORIGIN}${root}/${SITE_MANIFEST}`)),
+      try: () => file(new Request(`${SITE_ORIGIN}/${SITE_MANIFEST}`)),
       catch: (cause) => new SiteManifestError({ message: errorDetail(cause) }),
     });
     if (!response.ok) {
@@ -1021,25 +1008,47 @@ const readManifest = (
         message: `site manifest returned ${response.status}`,
       });
     }
-    const json = yield* Effect.tryPromise({
-      try: () => response.json(),
+    return yield* Effect.tryPromise({
+      try: async () => ({ ...decodeSiteManifest(await response.json()), file }),
       catch: (cause) => new SiteManifestError({ message: errorDetail(cause) }),
     });
-    return { ...decodeSiteManifest(json), root };
   });
 
-const heldReleases: Effect.Effect<HeldReleases, SiteManifestError, WorkerEnv> =
+const releases = Effect.gen(function* () {
+  const { ASSETS } = yield* WorkerEnv;
+  const known = readReleases.get(ASSETS);
+  if (known) return known;
+  const own = yield* readRelease((request) => ASSETS.fetch(request));
+  const read = { own, named: new Map([[own.release, own]]) };
+  readReleases.set(ASSETS, read);
+  return read;
+});
+
+/** The release this version was uploaded with, whose files are its assets. */
+const ownRelease = Effect.map(releases, ({ own }) => own);
+
+/** The release of this name, from the address it keeps its files at where it isn't this
+ * version's own. Null where none can be read there, as weeks after its upload. */
+const releaseNamed = (
+  name: string | null,
+): Effect.Effect<Release | null, SiteManifestError, WorkerEnv> =>
   Effect.gen(function* () {
-    const env = yield* WorkerEnv;
-    const known = manifests.get(env.ASSETS as object);
+    if (name === null) return null;
+    const { named } = yield* releases;
+    const known = named.get(name);
     if (known) return known;
-    const own = yield* readManifest("");
-    const held: HeldReleases = {
-      own,
-      replaced: own.carried === undefined ? null : yield* readManifest(own.carried),
-    };
-    manifests.set(env.ASSETS as object, held);
-    return held;
+    const origin = releaseOrigin(name);
+    if (origin === null) return null;
+    const found = yield* readRelease((request) => {
+      const { pathname, search } = new URL(request.url);
+      const asked = new Request(origin + pathname + search, request);
+      asked.headers.delete("Cookie");
+      return fetch(asked);
+    }).pipe(Effect.orElseSucceed(() => null));
+    // The address holds only part of the name.
+    if (found?.release !== name) return null;
+    named.set(name, found);
+    return found;
   });
 
 function requestedViewRevision(url: URL, request: Request): string | null {
@@ -1049,49 +1058,19 @@ function requestedViewRevision(url: URL, request: Request): string | null {
   );
 }
 
-/** Whether some edges may still run the version before this one. */
-const settling: Effect.Effect<boolean, never, WorkerEnv> = Effect.gen(function* () {
-  const env = yield* WorkerEnv;
-  const uploaded = DateTime.make(env.CF_VERSION_METADATA.timestamp);
-  if (Option.isNone(uploaded)) return false;
-  return (
-    (yield* Clock.currentTimeMillis) <
-    DateTime.toEpochMillis(uploaded.value) + SETTLING_MS
-  );
-});
-
-/** The release that answers a request: the one it names, as a tab asking for its state
- * names its document's, and otherwise the one this version serves now. */
-const answeringRelease = (
-  request: Request,
-  { own, replaced }: HeldReleases,
-): Effect.Effect<HeldRelease, never, WorkerEnv> =>
-  Effect.gen(function* () {
-    const named = request.headers.get("Leaf-Release");
-    if (replaced === null || named === own.release) return own;
-    return named === replaced.release || (yield* settling) ? replaced : own;
-  });
-
 // The file one release has at a public path. A fetched asset's headers are immutable, so
 // this takes the one copy each edge answer makes; the stamps after it edit that copy in
 // place.
 const releaseAsset = (
   request: Request,
-  { root }: HeldRelease,
+  { file }: Release,
   pathname: string,
-): Effect.Effect<Response, never, WorkerEnv> =>
-  Effect.gen(function* () {
-    const env = yield* WorkerEnv;
+): Effect.Effect<Response> =>
+  Effect.promise(async () => {
     const url = new URL(request.url);
-    url.pathname = root + pathname;
-    const response = yield* Effect.promise(() =>
-      env.ASSETS.fetch(new Request(url, request)),
-    );
-    const answer = new Response(response.body, response);
-    // The asset server sends a document asked for by its file name to its address.
-    const location = answer.headers.get("Location");
-    if (location !== null) answer.headers.set("Location", location.slice(root.length));
-    return answer;
+    url.pathname = pathname;
+    const response = await file(new Request(url, request));
+    return new Response(response.body, response);
   });
 
 const QVALUE_RE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
@@ -1120,13 +1099,13 @@ function acceptsEncoding(header: string | undefined, coding: string): boolean {
  * apart from it what the browser accepts. */
 const compressedAsset = (
   request: Request,
-  manifest: HeldRelease,
+  release: Release,
   pathname: string,
-): Effect.Effect<Response | null, never, WorkerEnv> =>
+): Effect.Effect<Response | null> =>
   Effect.gen(function* () {
     const { clientAcceptEncoding } = (request.cf ?? {}) as IncomingRequestCfProperties;
     if (!acceptsEncoding(clientAcceptEncoding, "br")) return null;
-    const file = yield* releaseAsset(request, manifest, `/_leaf/br${pathname}`);
+    const file = yield* releaseAsset(request, release, `/_leaf/br${pathname}`);
     if (file.status === 404) return null;
     file.headers.set("Content-Encoding", "br");
     file.headers.set("Vary", "Accept-Encoding");
@@ -1137,33 +1116,24 @@ const compressedAsset = (
     });
   });
 
-/** The file at a release's own address (`/_leaf-release/<release>/<page>/…`), or null
- * where this version doesn't hold that release. Once the version is open its headers name
- * its own release, so a tab that couldn't start on the one it replaces reloads onto it
- * (`bootstrap.ts`). */
+/** The file at a release's own address (`/_leaf-release/<release>/<page>/…`). */
 const releasedFile = (
   request: Request,
-): Effect.Effect<Response | null, Error, WorkerEnv> =>
+  name: string,
+): Effect.Effect<Response, Error, WorkerEnv> =>
   Effect.gen(function* () {
-    const { pathname } = new URL(request.url);
-    const { own, replaced } = yield* heldReleases;
-    for (const manifest of replaced === null ? [own] : [own, replaced]) {
-      const released = releaseAssetRoute(pathname, manifest);
-      if (released === null) continue;
-      const response =
-        (yield* compressedAsset(request, manifest, released.pathname)) ??
-        (yield* releaseAsset(request, manifest, released.pathname));
-      stampDelivery(
-        response.headers,
-        released.page,
-        (yield* settling) ? manifest : own,
-      );
+    const release = yield* releaseNamed(name);
+    const found = release && releaseAssetRoute(new URL(request.url).pathname, release);
+    if (!release || !found) return new Response("not found", { status: 404 });
+    const response =
+      (yield* compressedAsset(request, release, found.pathname)) ??
+      (yield* releaseAsset(request, release, found.pathname));
+    stampDelivery(response.headers, found.page, release);
+    if (response.status < 400)
       for (const [key, value] of Object.entries(PUBLIC_IMMUTABLE_ASSET_HEADERS)) {
         response.headers.set(key, value);
       }
-      return response;
-    }
-    return null;
+    return response;
   });
 
 // What a tab gets that shows the visitor's own copy, once that copy is out of reach.
@@ -1180,16 +1150,15 @@ function copyGone(): Response {
  * visitors' copies again names one of the copy before. */
 const staticState = (
   request: Request,
-  manifest: HeldRelease,
+  manifest: Release,
   route: PageRoute,
   reference: string,
-): Effect.Effect<Response, never, WorkerEnv> =>
+): Effect.Effect<Response> =>
   Effect.gen(function* () {
-    const env = yield* WorkerEnv;
     const viewRevision = requestedViewRevision(new URL(request.url), request);
     const statePath = route.states[viewRevision ?? ""] ?? route.state;
-    const url = new URL(manifest.root + statePath, request.url);
-    const response = yield* Effect.promise(() => env.ASSETS.fetch(new Request(url)));
+    const url = new URL(statePath, request.url);
+    const response = yield* Effect.promise(() => manifest.file(new Request(url)));
     if (!response.ok) return new Response("state unavailable", { status: 503 });
     const state = (yield* Effect.promise(() => response.json())) as ServedState;
     prepareStateDelivery(state, request, yield* Clock.currentTimeMillis);
@@ -1278,11 +1247,10 @@ const handleEdgeFetch = (
     const secure = url.protocol === "https:";
     const cookie = request.headers.get("Cookie");
     const existing = sessionFromCookie(cookie, secure);
-    const releases = yield* heldReleases;
-    const { own } = releases;
+    const own = yield* ownRelease;
     const { scope } = own;
-    const releasedRoot = releasedPageRoot(pathname);
-    if (releasedRoot !== null) {
+    const released = /^\/_leaf-release\/([^/]+)\//.exec(pathname);
+    if (released !== null) {
       if (request.method === "OPTIONS")
         return new Response(null, {
           status: 204,
@@ -1292,27 +1260,73 @@ const handleEdgeFetch = (
             "Access-Control-Allow-Headers": "*",
           },
         });
-      const held = yield* releasedFile(request);
-      if (held !== null) return held;
-      // A session object moves to a new release before this edge does, and holds the
-      // files of the release whose document it gave the visitor. Their cookie names that
-      // object, at a scope the upload may have moved.
-      const given = activeScope(cookie, secure, releasedRoot);
-      if (
-        (request.method === "GET" || request.method === "HEAD") &&
-        existing !== null &&
-        given !== null
-      )
-        return yield* Effect.promise(() =>
-          askSession(env, containerId(existing, given), request),
-        );
-      return new Response("not found", { status: 404 });
+      return yield* releasedFile(request, released[1]!);
     }
-    let manifest = yield* answeringRelease(request, releases);
+    let manifest = (yield* releaseNamed(request.headers.get("Leaf-Release"))) ?? own;
+    // An opaque sample has no session cookie, and the page showing it asks for it without
+    // naming its release, which can have a page this version lacks. So its address alone
+    // says where it goes: the first sample segment carries a namespace object ID for
+    // routing, and the server admits only the independent random sample capability.
+    // Nested samples retain this first routing reference.
+    const sample = sampleTarget(pathname);
+    if (sample !== null) {
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: sampleCorsHeaders(request.headers),
+        });
+      }
+      const maybeId = yield* Effect.option(
+        Effect.try(() => env.PAGES.idFromString(sample.objectId)),
+      );
+      if (Option.isNone(maybeId)) {
+        return new Response("not found", {
+          status: 404,
+          headers: sampleCorsHeaders(request.headers),
+        });
+      }
+      const id = maybeId.value;
+      const sampleReference =
+        request.method === "POST" && sample.inside.endsWith("/api/interaction")
+          ? sampleInteractionReference(
+              sample.inside.slice(0, -"/api/interaction".length),
+            )
+          : null;
+      const interaction =
+        sampleReference === null ? null : { request: request.clone(), sampleReference };
+      const forwarded = new Request(request);
+      forwarded.headers.delete("Cookie");
+      const fetched = yield* Effect.promise(() => env.PAGES.get(id).fetch(forwarded));
+      // Every answer reaches the opaque frame readable, including one the session
+      // object gives for its stopped or lost container rather than the Leaf server.
+      const headers = sampleHeaders(request.headers, fetched.headers);
+      if (sample.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
+      // The page showing the sample can be on another release (`showing`, below), and
+      // would reload at an answer that names the container's.
+      headers.delete("Leaf-Release");
+      headers.delete("Leaf-Layer");
+      const { status, statusText } = fetched;
+      const response = new Response(fetched.body, { status, statusText, headers });
+      // Only the container can admit this capability. After admission, retain the
+      // same bounded, redacted cloud evidence as a parent batch; the clone lets
+      // the native request also keep its full local trace.
+      if (interaction !== null && response.status === 204)
+        yield* recordInteractions(
+          interaction.request,
+          sample.root,
+          { sampleReference: interaction.sampleReference },
+          manifest.release,
+        );
+      return response;
+    }
+
+    // A picture or a link names no release. Where this version lacks what one asks for, as
+    // while edges that have yet to take an upload answer for a page it adds, the release
+    // whose document the browser was last given has it.
+    const lastGiven = releaseNamed(givenRelease(cookie));
     let route = pageRoute(pathname, manifest);
-    // A page that this upload adds is its own release's from the start.
     if (route === null) {
-      manifest = own;
+      manifest = (yield* lastGiven) ?? own;
       route = pageRoute(pathname, manifest);
     }
     const marked = route && activeScope(cookie, secure, route.root);
@@ -1329,61 +1343,6 @@ const handleEdgeFetch = (
       const canonical = new URL(request.url);
       canonical.pathname += "/";
       return Response.redirect(canonical.toString(), 308);
-    }
-
-    // An opaque sample has no session cookie. The first sample segment carries a
-    // namespace object ID for routing; the server admits only the independent random
-    // sample capability. Nested samples retain this first routing reference.
-    const sampleTarget = sampleObjectId(route.inside);
-    if (sampleTarget !== null) {
-      if (request.method === "OPTIONS") {
-        return new Response(null, {
-          status: 204,
-          headers: sampleCorsHeaders(request.headers),
-        });
-      }
-      const maybeId = yield* Effect.option(
-        Effect.try(() => env.PAGES.idFromString(sampleTarget)),
-      );
-      if (Option.isNone(maybeId)) {
-        return new Response("not found", {
-          status: 404,
-          headers: sampleCorsHeaders(request.headers),
-        });
-      }
-      const id = maybeId.value;
-      const sampleReference =
-        request.method === "POST" && route.inside.endsWith("/api/interaction")
-          ? sampleInteractionReference(
-              `/${route.inside.slice(0, -"/api/interaction".length)}`,
-            )
-          : null;
-      const interaction =
-        sampleReference === null ? null : { request: request.clone(), sampleReference };
-      const forwarded = new Request(request);
-      forwarded.headers.delete("Cookie");
-      const fetched = yield* Effect.promise(() => env.PAGES.get(id).fetch(forwarded));
-      // Every answer reaches the opaque frame readable, including one the session
-      // object gives for its stopped or lost container rather than the Leaf server.
-      const headers = sampleHeaders(request.headers, fetched.headers);
-      if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
-      // The page showing the sample can be on another release (`showing`, below), and
-      // would reload at an answer that names the container's.
-      headers.delete("Leaf-Release");
-      headers.delete("Leaf-Layer");
-      const { status, statusText } = fetched;
-      const response = new Response(fetched.body, { status, statusText, headers });
-      // Only the container can admit this capability. After admission, retain the
-      // same bounded, redacted cloud evidence as a parent batch; the clone lets
-      // the native request also keep its full local trace.
-      if (interaction !== null && response.status === 204)
-        yield* recordInteractions(
-          interaction.request,
-          route,
-          { sampleReference: interaction.sampleReference },
-          manifest.release,
-        );
-      return response;
     }
 
     // Leaf's pages post only from the site itself, and a live sample's posts are answered
@@ -1404,7 +1363,7 @@ const handleEdgeFetch = (
       }
       return yield* recordInteractions(
         request,
-        route,
+        route.root,
         { reference },
         manifest.release,
         (batch) => {
@@ -1463,12 +1422,14 @@ const handleEdgeFetch = (
     ) {
       let response = yield* releaseAsset(request, manifest, pathname);
       let publisher = manifest;
-      const other = manifest === own ? releases.replaced : own;
-      if (response.status === 404 && route.resource === "session" && other !== null) {
-        const found = yield* releaseAsset(request, other, pathname);
-        if (found.status !== 404) {
-          response = found;
-          publisher = other;
+      if (response.status === 404 && route.resource === "session") {
+        const given = (yield* lastGiven) ?? manifest;
+        if (given !== manifest) {
+          const found = yield* releaseAsset(request, given, pathname);
+          if (found.status !== 404) {
+            response = found;
+            publisher = given;
+          }
         }
       }
       const published = publisher.pages[route.root]!;
@@ -1515,6 +1476,7 @@ const handleEdgeFetch = (
         if (existing === null) {
           document.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
         }
+        document.headers.append("Set-Cookie", releaseCookie(publisher.release, secure));
         return document;
       }
     }

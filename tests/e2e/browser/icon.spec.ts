@@ -102,7 +102,10 @@ test("a seat scrolled out of the window leaves the icon in the corner", async ({
   await openPage(page, served.url);
   await expect(page.locator(SEATED)).toBeInViewport();
 
-  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+  // A sliver of the seat left at the window's edge holds no button the user can press.
+  await page.locator("lf-icon").evaluate((seat) => {
+    scrollBy({ top: seat.getBoundingClientRect().bottom - 4, behavior: "instant" });
+  });
   await expect(page.locator(FLOATING)).toBeInViewport();
 
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));

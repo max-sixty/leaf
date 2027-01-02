@@ -1354,6 +1354,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "prepaint.js": 1,
           "text-field.js": 1,
           "focus.js": 1,
+          "follow.js": 1,
           "undo.js": 1,
           "user-place.js": 1,
           "interaction-log.js": 1,

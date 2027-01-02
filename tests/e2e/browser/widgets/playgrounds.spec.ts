@@ -449,7 +449,7 @@ test("playground controls take focus from editors and keep candidate focus", asy
 });
 
 // As in the browser that an app such as X opens on an iPhone.
-test("on a short phone window the settings hold its lower half, and no more", async ({
+test("on a phone the settings leave the preview most of the window, and Leaf's button its place", async ({
   browser,
   serve,
 }) => {
@@ -461,7 +461,7 @@ test("on a short phone window the settings hold its lower half, and no more", as
     leafPage(
       "Settings",
       `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
-<form>${rows}<button type="submit">Send</button></form><p>The preview.</p></lf-playground>`,
+<form>${rows}<footer><button type="submit">Send</button></footer></form><p>The preview.</p></lf-playground>`,
     ),
   );
   const page = await browser.newPage({
@@ -469,10 +469,73 @@ test("on a short phone window the settings hold its lower half, and no more", as
     hasTouch: true,
   });
   await openPage(page, served.url);
-  const { y, height } = (await page.locator("#many > form").boundingBox())!;
-  expect(y).toBeCloseTo(310, 0);
-  expect(y + height).toBeCloseTo(620, 0);
+  const settings = await boxOf(page.locator("#many > form"));
+  expect(settings.y).toBeGreaterThan(620 * 0.66);
+  expect(settings.y + settings.height).toBeCloseTo(620, 0);
+
+  // Leaf's button stands beside Send, and no room is left empty under either.
+  const send = await boxOf(page.getByRole("button", { name: "Send" }));
+  const leaf = await boxOf(page.locator("#many lf-icon .lf-fp-icon"));
+  expect(leaf.x).toBeGreaterThanOrEqual(send.x + send.width);
+  expect(620 - (send.y + send.height)).toBeLessThan(send.height);
+  await page.locator("#many lf-icon .lf-fp-icon").tap();
+  await expect(page.locator(".lf-floating-panel")).toHaveAttribute("data-lf-open");
+  await page.getByText("The preview.").tap();
+
+  // Each setting can stand whole over the buttons.
+  for (const name of ["s0", "s6", "s11"]) {
+    await page.locator(`#many [name=${name}]`).focus();
+    await rendered(page);
+    const field = await boxOf(page.locator(`#many [name=${name}]`));
+    expect(field.y).toBeGreaterThanOrEqual(settings.y);
+    expect(field.y + field.height).toBeLessThanOrEqual(send.y);
+  }
 });
+
+test(
+  "on a phone a setting brings what it changed into view, and leaves what is in view",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Poster",
+        `<h1>Poster</h1><lf-playground id="poster" label="Which poster?" controls="top">
+<form><fieldset>
+  <label id="ink"><input type="checkbox" name="ink"> Blue heading</label>
+  <label id="foot"><input type="checkbox" name="foot"> Blue foot</label>
+</fieldset><footer><button>Print it</button></footer></form>
+<div><h2 id="heading">Spring fair</h2><div class="room"></div><p id="by">By the river</p></div></lf-playground>`,
+        {
+          head:
+            "<style>.room { block-size: 1500px }" +
+            " #poster:has([name=ink]:checked) #heading," +
+            " #poster:has([name=foot]:checked) #by { color: rgb(0, 0, 255) }</style>",
+        },
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: browserName !== "firefox",
+    });
+    await openPage(page, served.url);
+    const press = async (id: string) => {
+      const { x, y, height } = await boxOf(page.locator(id));
+      await page.touchscreen.tap(x + 30, y + height / 2);
+    };
+    await press("#ink");
+    await expect(page.locator("#heading")).toHaveCSS("color", "rgb(0, 0, 255)");
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await press("#foot");
+    await expect
+      .poll(async () => {
+        const { y, height } = await boxOf(page.locator("#by"));
+        return y >= 0 && y + height <= (await boxOf(page.locator("#poster > form"))).y;
+      })
+      .toBe(true);
+  },
+);
 
 test(
   "a phone's keyboard leaves the setting typed in and the preview in sight",

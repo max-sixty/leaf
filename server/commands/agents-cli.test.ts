@@ -2351,6 +2351,59 @@ withAgentsCli(SUITE, (it) => {
     }),
   );
 
+  it.effect("done names what the user changed that the agent hasn't been told of", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const { leaf, pageDir } = yield* madePage(
+        '<lf-board id="plan"><lf-column id="order" label="Order">' +
+          '<lf-card id="a" label="Importer">Importer</lf-card>' +
+          '<lf-card id="b" label="Search">Search</lf-card></lf-column></lf-board>',
+      );
+      const task = yield* leaf(
+        "task",
+        "create",
+        pageDir,
+        "page",
+        "--title=Number them",
+      );
+      const quiet = yield* leaf("task", "status", pageDir, task.id, "running");
+      assert.deepStrictEqual(codes(quiet), []);
+      yield* fs.writeFileString(
+        pathService.join(pageDir, EVENTS_FILE),
+        JSON.stringify({
+          attention: false,
+          id: "move-search",
+          ts: "2026-01-01T00:00:00Z",
+          author: "user",
+          kind: "action",
+          seq: (yield* readEvents(pageDir)).length + 1,
+          widget: "plan",
+          verb: "move",
+          detail: { unit: "b", value: "order", rank: "1" },
+          summary: "Search first in Order",
+          facts: { sent: false },
+          meaning: {
+            scope: "page",
+            unit: "b",
+            depends: ["b", "order", "plan"],
+            state: {
+              origin: "lf-board",
+              unit: "unit",
+              record: { kind: "position", within: "lf-column" },
+              detail: true,
+            },
+          },
+          revision: 1,
+        }) + "\n",
+        { flag: "a" },
+      );
+      const done = yield* leaf("task", "status", pageDir, task.id, "done");
+      assert.strictEqual(done.exitCode, 0, done.error);
+      assert.deepStrictEqual(codes(done), ["changed-meanwhile"]);
+    }),
+  );
+
   it.effect("a write that admission refuses answers with its finding", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');

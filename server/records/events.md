@@ -269,7 +269,9 @@ stood as they wrote them, which the words may be about (`goesAlong` in
 `../agents/delivery.ts`). A quiet act in it says `sent: false`, one that ran a package's script
 (`$verbs.runs`) included. A script that fails is a page error, which has `attention`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
-its thread says whether the thread is closed.
+its thread says whether the thread is closed. When the agent calls work done (`leaf task
+status … done`, `leaf thread reply --done`) before such a delivery, the command names
+what the user has changed that it hasn't been handed (`changedMeanwhile`).
 
 ## Admission
 

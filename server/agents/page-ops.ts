@@ -30,7 +30,12 @@ import {
   answerCommand,
   workState,
 } from "../records/activity";
-import type { EventMap, EventRecord } from "../records/events";
+import {
+  type EventMap,
+  type EventRecord,
+  acknowledged,
+  knownInput,
+} from "../records/events";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
@@ -317,6 +322,15 @@ export const agentFindings = {
       "warning",
       `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --blocks <id>\`, with a \`--blocks\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
       { questions },
+    ),
+  changedMeanwhile: (
+    changes: ReadonlyArray<{ readonly widget: string; readonly summary: string }>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "changed-meanwhile",
+      "warning",
+      `the user has changed this on the page since you were last handed their input: ${changes.map(({ summary, widget }) => `${summary} (\`${widget}\`)`).join("; ")}. Where the work rests on it, what you made holds the earlier state`,
+      { changes },
     ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
@@ -1226,6 +1240,25 @@ export const changesSince = (
     }
   }
   return out;
+};
+
+/** What to note as the agent calls work done: what the user has changed that it hasn't been
+ *  handed. */
+export const changedMeanwhile = (
+  events: ReadonlyArray<EventRecord>,
+  work: WorkState,
+): ReadonlyArray<StructuredFinding> => {
+  const known = knownInput(events);
+  const byId = new Map(events.map((event) => [event.id, event]));
+  const changes = changesSince(events, work, acknowledged(events)).flatMap((event) => {
+    if (known.has(event.id)) return [];
+    const acted = event.kind === "undo" ? byId.get(event.undoes) : event;
+    if (acted?.kind !== "action") return [];
+    const did = acted.summary ?? acted.verb;
+    const summary = event === acted ? did : `took back: ${did}`;
+    return [{ widget: acted.widget, summary }];
+  });
+  return changes.length > 0 ? [agentFindings.changedMeanwhile(changes)] : [];
 };
 
 /** The actions a delivery may tell of: each the projection classifies, less exhibits. */

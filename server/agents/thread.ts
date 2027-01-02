@@ -63,6 +63,7 @@ import { Harnesses } from "./harnesses/index";
 import {
   type PageWorkReading,
   agentFindings,
+  changedMeanwhile,
   answerHere,
   capturePageAnchor,
   checkMessageMarkup,
@@ -719,7 +720,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 inHand = respondsTarget;
               }
 
-              const advice: Array<StructuredFinding> = [];
+              const advice: Array<StructuredFinding> = done
+                ? [...changedMeanwhile(txn.events, work)]
+                : [];
               for (const task of ownTasks) {
                 if ((done || noReply) && answered && task.thread === threadId) {
                   advice.push(

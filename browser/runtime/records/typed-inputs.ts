@@ -41,13 +41,11 @@ export const KeepTypedInputs = flushSubscription(
       const inputs = yield* UserInputs;
       const notifications = yield* Notifications;
       let typed: ReturnType<typeof captureTyped> = [];
-      let undone: Element[] = [];
       let authored: Field[] = [];
       let revises = false;
       return {
         before(revising: boolean) {
-          undone = revising ? inputs.undone() : [];
-          authored = undone.filter(showsAuthored);
+          authored = revising ? [...inputs.undone].filter(showsAuthored) : [];
           typed = captureTyped(inputs);
           revises = revising;
         },
@@ -61,7 +59,6 @@ export const KeepTypedInputs = flushSubscription(
           });
           for (const field of authored)
             if (field.value !== field.defaultValue) field.value = field.defaultValue;
-          for (const node of undone) inputs.restart(node);
           keepOnPage(root, displaced, notifications);
         },
       };

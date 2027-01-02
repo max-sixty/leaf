@@ -453,16 +453,11 @@ test("fresh revision turning an input into type=file leaves its words behind", a
   await expect(page.locator("#where")).toHaveValue("Rome");
 });
 
-for (const [name, field, change] of [
-  [
-    "a text box",
-    '<textarea id="line" aria-label="Line">The law stands.</textarea>',
-    "stands",
-  ],
+for (const [name, field] of [
+  ["a text box", '<textarea id="line" aria-label="Line">The law stands.</textarea>'],
   [
     "an editable passage",
     '<div id="line" role="textbox" aria-label="Line" contenteditable="true"><p>The law stands.</p><p>For now.</p></div>',
-    "stands",
   ],
 ] as const)
   test(
@@ -491,8 +486,7 @@ for (const [name, field, change] of [
         [2, "was scrapped"],
         [3, "was mended"],
       ] as const) {
-        await served.publish(revision, source.replace(change, words), "Correct it");
-        await told(page);
+        await served.publish(revision, source.replace("stands", words), "Correct it");
         await waitForRevision(page, revision);
         await expect.poll(read).toContain(`The law ${words}.`);
       }
@@ -501,6 +495,33 @@ for (const [name, field, change] of [
       await consumeBrowserErrors(page, { code: "words-left-screen", words: start });
     },
   );
+
+test(
+  "a line a script writes in a field after an undone edit isn't the user's",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const editor =
+      '<textarea id="line" aria-label="Line">First line</textarea>' +
+      `<button onclick="document.getElementById('line').value = 'Second line'">Next</button>`;
+    const source = leafPage("Lines", `<h1 id="subject">Lines</h1>${editor}`);
+    const served = await serve(source);
+    await openPage(page, served.baseUrl);
+    const line = page.getByLabel("Line", { exact: true });
+    await line.click();
+    await page.keyboard.type("Across ");
+    await expect(line).not.toHaveValue("First line");
+    await expect(async () => {
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(line).toHaveValue("First line", { timeout: 0 });
+    }).toPass({ timeout: SERVED_TIMEOUT_MS });
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(line).toHaveValue("Second line");
+    await served.publish(2, source.replace(editor, ""), "Take the editor out");
+    await waitForRevision(page, 2);
+    await expect(line).toHaveCount(0);
+    await expect(panelField(page)).toHaveJSProperty("value", "");
+  },
+);
 
 test("words typed in a closed shadow root outlast the revision that redraws it", async ({
   page,

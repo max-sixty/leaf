@@ -459,6 +459,9 @@ for (const [device, size] of [
       await openPage(page, served.baseUrl);
       const bar = page.locator(".lf-table-bar");
       await expect(bar).toBeInViewport({ ratio: 1 });
+      const table = await boxOf(page.locator("#branches"));
+      const inside = await boxOf(bar);
+      expect(inside.x + inside.width).toBeLessThanOrEqual(table.x + table.width);
       const clear = async (row: string) => {
         await expect(page.locator(`#${row}`)).toBeFocused();
         await expect

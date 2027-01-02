@@ -221,7 +221,9 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   /* Its words change with each answer, so they give the columns no width. A table of a few
    * narrow columns is still wide enough to show the track. */
   contain: inline-size;
-  min-inline-size: min(100cqi, 28rem);
+  @container style(--lf-table-short: 0px) {
+    min-inline-size: 28rem;
+  }
   display: flex;
   align-items: center;
   gap: var(--lf-sp-3);

@@ -137,7 +137,6 @@ export type ThreadReading = {
   resolved: boolean;
   leading: ReturnType<typeof threadLeading>;
   resolvedBy: string;
-  resolution: { kind: "resolve" | "reopen"; word: string; label: string };
   summaries: ThreadRecord["summaries"];
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
@@ -375,14 +374,6 @@ function workingMessage(
 // agent.
 export function threadReading(thread: ThreadRecord, agent: string): ThreadReading {
   const resolved = Boolean(thread.resolved);
-  // A resolution in flight has already flipped `resolved`, because what the page can
-  // draw of a gesture stands in the turn that sends it. The control the user is left
-  // looking at is therefore the opposite one, live at once: a press sends the opposite
-  // resolution after the first, as the ledger orders them. A delivery status is not the
-  // result, so there is no "Resolving…" state to name.
-  const kind = resolved ? "reopen" : "resolve";
-  const word = resolved ? "Reopen" : "Resolve";
-  const label = resolved ? word : "Resolve thread";
   const leading = threadLeading(thread, agent);
   // An answer says what it leaves (a question, `--task`); its head says so while that
   // stands: a question the user still owes words to, or a task the agent opened itself
@@ -436,11 +427,6 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     // reads where it never reads that name.
     resolvedBy:
       thread.resolved?.author === "agent" ? `Resolved by ${thread.resolved.agent}` : "",
-    resolution: Object.freeze({
-      kind,
-      word,
-      label,
-    }),
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
     working: workingMessage(thread, messages, agent),
@@ -467,15 +453,16 @@ export const threadReadingAtom = Atom.family((key: string) =>
 );
 
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved
-// it, and Resolve on an open one.
+// it, and Resolve on an open one. A resolution in flight has already flipped `resolved`,
+// so the control turns into the opposite one at once: a press sends the opposite
+// resolution after the first, as the ledger orders them, and no "Resolving…" stands
+// between them.
 export const resolutionProps = ({
-  resolution,
+  resolved,
   resolvedBy,
-}: Pick<ThreadReading, "resolution" | "resolvedBy">): ResolutionProps => {
-  const reopen = resolution.kind === "reopen";
-  return {
-    reopen,
-    label:
-      reopen && resolvedBy ? `${resolvedBy} · ${resolution.label}` : resolution.label,
-  };
-};
+}: Pick<ThreadReading, "resolved" | "resolvedBy">): ResolutionProps => ({
+  reopen: resolved,
+  label: resolved
+    ? [resolvedBy, "Reopen"].filter(Boolean).join(" · ")
+    : "Resolve thread",
+});

@@ -301,6 +301,8 @@ test("words typed with no signal are there when the page is opened again", async
     .poll(() => fs.readFileSync(file, "utf8"))
     .toBe("One and a bit\nTwo and a half\n");
   await expect(status(last)).toContainText("Auto-saves");
+  await storedDrafts(again);
+  await storedDrafts(last);
 
   // Once they're in the file, a later opening has the file alone.
   fs.writeFileSync(file, "One\n", "utf8");

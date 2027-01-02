@@ -55,6 +55,7 @@ import {
 } from "/runtime/leaf.js";
 import type { LfOptions } from "../registry.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
@@ -75,7 +76,6 @@ import {
   REMOVED,
   RemovedPick,
   ownAnswers,
-  picksByPicture,
   SECTION,
   type Face,
 } from "./option-face.js";
@@ -1009,8 +1009,7 @@ const ShowChoice = Mount.makeStream(
           if (!option || option.parentElement !== host) return;
           const mark = markOf(option);
           if (!mark || mark.ariaDisabled === "true") return;
-          const at = aimedAt(event, option);
-          const aimed = picksByPicture(option, at) ? option : at;
+          const aimed = aimedAt(event, option);
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
             if (aimed !== mark) return;
@@ -1035,6 +1034,21 @@ const ShowChoice = Mount.makeStream(
           // A double press on one option is one press; a later one can take the pick back.
           if (doubled && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
+        },
+        { signal },
+      );
+      // What a press where the pointer is would be for, which options.css draws as its
+      // cursor.
+      host.addEventListener(
+        "pointerover",
+        (event) => {
+          const { target } = event;
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          if (!option || option.parentElement !== host) return;
+          const aimed = aimedAt(event, option);
+          if (!aimed) return;
+          const picks = aimed === option || aimed === markOf(option);
+          setAttrIfChanged(option, "data-lf-over", picks ? "press" : "other");
         },
         { signal },
       );

@@ -574,51 +574,82 @@ test("a double press on an option is one press", BOTH, async ({ page, serve }) =
 });
 
 test(
-  "a press on a picture that is the whole of an answer picks it, and the next looks at it",
+  "a press on a picture that is the whole of an answer picks it or takes it back, and Enter enlarges it",
   BOTH,
   async ({ browser, serve }) => {
-    const pictures = ["#345", "#a53", "#3a5"].map((color) => solidSvg(300, 200, color));
+    const pictures = ["#345", "#a53", "#3a5", "#53a"].map((color) =>
+      solidSvg(300, 200, color),
+    );
     const image = (at: number) =>
       `<img src="${mediaPath(pictures[at]!)}" alt="Plate ${at}">`;
     const served = await serve(
       leafPage(
         "Plates",
-        '<h1>Plates</h1><lf-group id="q"><h2>Which plate?</h2><lf-options id="plate" across>' +
+        '<h1>Plates</h1><lf-group id="q"><h2>Which plates?</h2><lf-options id="plate" across multiple>' +
           `<lf-option id="bare" label="Bare">${image(0)}</lf-option>` +
           `<lf-option id="captioned" label="Captioned"><figure>${image(1)}<figcaption>Oak, 1880</figcaption></figure></lf-option>` +
-          `<lf-option id="worded" label="Worded"><strong>Worded</strong>${image(2)}</lf-option>` +
+          '<lf-option id="drawn" label="Drawn"><svg viewBox="0 0 30 20" width="300" height="200" role="img" aria-label="Plan"><rect width="30" height="20" fill="teal"/></svg></lf-option>' +
+          `<lf-option id="linked" label="Linked">${image(2)}<a href="#q">Source</a><details><summary>More</summary><p>Made in Hull.</p></details></lf-option>` +
+          `<lf-option id="worded" label="Worded"><strong>Worded</strong>${image(3)}</lf-option>` +
           "</lf-options></lf-group>",
       ),
       { files: Object.fromEntries(pictures.map((file) => [mediaPath(file), file])) },
     );
-    const picked = (page: Page) => page.locator("#plate > lf-option[selected]");
     for (const hasTouch of [false, true]) {
       const page = await openPage(
-        await browser.newPage({ hasTouch, viewport: { width: 1100, height: 800 } }),
+        await browser.newPage({ hasTouch, viewport: { width: 1100, height: 900 } }),
         served.url,
       );
       const press = (selector: string) =>
         hasTouch ? page.locator(selector).tap() : page.locator(selector).click();
       const viewer = page.locator(".lf-media-viewer[open]");
-      for (const [target, id] of [
-        ["#bare img", "bare"],
-        ["#captioned img", "captioned"],
-        ["#bare img", "bare"],
-        ["#captioned figcaption", "captioned"],
-      ] as const) {
-        await press(target);
-        await expect(picked(page)).toHaveAttribute("id", id);
-        await expect(viewer).toHaveCount(0);
+      const picked = page.locator("#plate > lf-option[selected]");
+      const all = [
+        "#bare img",
+        "#captioned img",
+        "#drawn svg[aria-label]",
+        "#linked img",
+      ];
+      // Each press picks, and a second round takes each back.
+      for (const [at, count] of [1, 2, 3, 4, 3, 2, 1, 0].entries()) {
+        await press(all[at % all.length]!);
+        await expect(picked).toHaveCount(count);
       }
-      // The picked answer's picture opens large and stays picked, and so does one beside
-      // words, which leaves the answer as it was.
-      for (const selector of ["#captioned img", "#worded img"]) {
-        await press(selector);
+      await expect(viewer).toHaveCount(0);
+      // More beside a picture opens its words, and a link stays a link.
+      await press("#linked summary");
+      await expect(page.locator("#linked details")).toHaveAttribute("open", "");
+      await press("#linked a");
+      await expect(page).toHaveURL(/#q$/);
+      await expect(picked).toHaveCount(0);
+      if (!hasTouch) {
+        // A double-click is one press, and opens nothing.
+        await page.locator("#bare img").dblclick();
+        await expect(picked).toHaveAttribute("id", "bare");
+        await expect(page.locator("#bare img")).toHaveCSS("cursor", "pointer");
+        await page.locator("#worded img").hover();
+        await expect(page.locator("#worded img")).toHaveCSS("cursor", "zoom-in");
+        await expect(viewer).toHaveCount(0);
+      } else {
+        await press("#bare img");
+        await expect(picked).toHaveAttribute("id", "bare");
+      }
+      // A picture beside words is looked at, and Enter enlarges any.
+      for (const open of [
+        () => press("#worded img"),
+        async () => {
+          await page.locator("#captioned img").focus();
+          await page.keyboard.press("Enter");
+        },
+      ]) {
+        await open();
         await expect(viewer).toHaveCount(1);
         await page.keyboard.press("Escape");
         await expect(viewer).toHaveCount(0);
-        await expect(picked(page)).toHaveAttribute("id", "captioned");
+        await expect(picked).toHaveAttribute("id", "bare");
       }
+      await press("#bare img");
+      await expect(picked).toHaveCount(0);
       await page.close();
     }
   },

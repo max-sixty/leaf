@@ -343,26 +343,14 @@ lf-option > [part~="ref"] {
  * green. The focus ring is core's, drawn on the option's edge (`data-lf-focus-face`). */
 lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
-}
-/* A press on a picture looks at it: the same pictures as `worksInside` finds
- * (dom/widget-elements.js). Keeping specificity at (0,0,1) lets core's
- * `img[data-lf-media-zoom]` (`cursor: zoom-in`) win on zoomable images without naming
- * that attribute here. */
-:where(lf-option)
-  :is(figure, canvas, video, svg, img:where(:not([alt=""]))):where(
-    :not(
-      [aria-hidden="true"],
-      [role="presentation"],
-      [role="none"],
-      :is(a[href], button) *
-    )
-  ) {
-  cursor: auto;
-}
-/* A picture that is the whole of an answer picks it until it is picked
- * (option-face.js, `picksByPicture`). */
-lf-option[data-lf-picture-answer] :is(figure, canvas, video, svg, img) {
-  cursor: pointer;
+  /* What a press there would be for, as lf-options.js reads it under the pointer: a
+   * picture beside words is looked at, and one that is the whole answer picks it. */
+  &[data-lf-over="other"] {
+    cursor: auto;
+  }
+  &[data-lf-over="press"] img {
+    cursor: pointer;
+  }
 }
 lf-option > [part~="press"] {
   cursor: inherit;

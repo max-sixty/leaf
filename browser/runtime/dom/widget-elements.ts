@@ -38,7 +38,13 @@ import {
   selectionEnds,
 } from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
-import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
+import {
+  CONTROLS,
+  DIRECT_PRESSES,
+  MEDIA_ZOOM_IMAGE,
+  PRESSES,
+  WORKS,
+} from "./control-selectors.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
@@ -218,8 +224,9 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // Inert ones go in with them: a diagram is evidence the user studies with the pointer
 // on it, and which evidence happens to carry a control is nothing they can see. So does
 // a picture, which one page opens large and the next can't, and a figure's caption, where
-// a finger reaching for a small link misses it. A picture its author marks as decoration
-// is the container's.
+// a finger reaching for a small link misses it. The answer says which of the two it is,
+// since a picture is the container's to press where it is all the container holds
+// (`aimedAt`). One its author marks as decoration always is.
 //
 // `data-lf-offer` then catches the controls that belong to no widget — the runtime's own
 // hidden line saying how many comments a block holds, which a screen reader reaches by
@@ -232,7 +239,10 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 const PICTURES =
   ":is(figure, canvas, video, svg, img:not([alt='']))" +
   ":not([aria-hidden='true'], [role='presentation'], [role='none'])";
-export function worksInside(node: Element, container: Element) {
+export function worksInside(
+  node: Element,
+  container: Element,
+): { readonly at: Element; readonly picture: boolean } | null {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
   // grandchild part would land in `held` and swallow the gesture.
@@ -256,19 +266,43 @@ export function worksInside(node: Element, container: Element) {
   if (container.contains(node)) {
     let picture: Element | null = null;
     for (let at: Element | null = node; at && at !== container; at = at.parentElement) {
-      if (at.matches(works) || at.matches(SAYS_MORE)) return at;
-      if (at.matches(PICTURES)) picture ??= at;
+      // An image the viewer opens is a picture, though `WORKS` counts it as a place to
+      // work.
+      if (at.matches(MEDIA_ZOOM_IMAGE)) picture ??= at;
+      else if (at.matches(works) || at.matches(SAYS_MORE))
+        return { at, picture: false };
+      else if (at.matches(PICTURES)) picture ??= at;
     }
-    if (picture) return picture;
+    if (picture) return { at: picture, picture: true };
   }
-  return closestAcross(container.parentNode, DIRECT_PRESSES);
+  const around = closestAcross(container.parentNode, DIRECT_PRESSES);
+  return around && { at: around, picture: false };
 }
+
+// Whether a container holds words of its own to press: some that stand in no picture, in
+// nothing that works, and in no disclosure, whose words the user may have yet to open.
+const hasOwnWords = (container: Element) => {
+  const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const parent = texts.currentNode.parentElement!;
+    const fold = parent.closest("details");
+    if (
+      texts.currentNode.nodeValue!.trim() &&
+      !(fold && fold !== container && container.contains(fold)) &&
+      !worksInside(parent, container)
+    )
+      return true;
+  }
+  return false;
+};
 
 // What a click on such a container was for, asked once so that no caller holds two
 // checks and their order. A click that ended a drag (`endedDrag`) is nothing's, and the
 // answer is null. A click that landed on something working inside or around the
 // container is that thing's (`worksInside`); where that is a control, the click guard
-// (records/pending/first-click.js) has already asked whether the click ended a selection. A click elsewhere
+// (records/pending/first-click.js) has already asked whether the click ended a selection. A picture
+// is the container's where the container has no words of its own, as a card that is one
+// photograph, since a press has nothing else there to land on. A click elsewhere
 // in the container that ended a selection of its words is the selection's, and the
 // answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
 // Any other click is the container's, a double-click on its empty ground included: the
@@ -281,7 +315,7 @@ export function aimedAt(event: MouseEvent, container: Element): Element | null {
   const pointed = !pressIsKeyboardActivation(event);
   if (pointed && endedDrag(event)) return null;
   const inner = worksInside(target, container);
-  if (inner) return inner;
+  if (inner && !(inner.picture && !hasOwnWords(container))) return inner.at;
   // A later click of a double-click on no word it selected is the container's.
   const beside = () => event.detail > 1 && onSelection(event) === false;
   if (pointed && reachedForWords(container) && !beside()) return null;

@@ -920,6 +920,10 @@ lf-planet-explorer .change b {
 }
 
 @media (width < 34rem) {
+  /* The chart has no room for the names of our other planets among the dots. */
+  lf-planet-explorer .neighbor:not(.earth) {
+    display: none;
+  }
   /* Two chips and Clear all fit a phone's line. The range below says each one's unit. */
   lf-planet-explorer .showing {
     column-gap: 8px;

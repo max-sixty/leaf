@@ -1432,7 +1432,7 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       yield* later.step;
       yield* later.passed;
 
-      const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
+      const dataSet = ["data", "set", listed.fleet, "fleet-sessions"];
       const session = (acted: number) => ({
         harness: "claude-code",
         session: "s1",

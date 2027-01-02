@@ -310,8 +310,6 @@ export const clearConnections = Effect.fn("connections.clearConnections")(functi
   yield* CONNECTIONS_RECORD.remove(recordPath);
 });
 
-export type ConnectionFetchResult = ServedConnectionResponse;
-
 const readFailed = () =>
   new ConnectionError({ reason: "The upstream HTTPS read failed.", status: 502 });
 
@@ -385,7 +383,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
   name: string,
   posted: ConnectionRequest,
 ): Effect.fn.Return<
-  ConnectionFetchResult,
+  ServedConnectionResponse,
   | ConnectionError
   | RecordCorruptError
   | FileLockError

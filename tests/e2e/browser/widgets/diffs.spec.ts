@@ -1671,6 +1671,29 @@ test("a patch's far files are colored as the reader nears them, and End reaches 
   expect(await height()).toBe(before);
 });
 
+test(
+  "the browser's find brings a far line of a diff into view",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const body = Array.from({ length: 300 }, (_, i) => `+value_${i} = ${i}\n`).join("");
+    const served = await serve(
+      leafPage(
+        "Long",
+        // The browser skips the whole diff only while it stands out of view.
+        "<p>Words.</p>".repeat(60) +
+          `<lf-diff id="patch"><pre>diff --git a/m.py b/m.py\nnew file mode 100644\n--- /dev/null\n+++ b/m.py\n@@ -0,0 +1,300 @@\n${body}</pre></lf-diff>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const line = page.locator("#patch").getByText("value_280 = 280", { exact: true });
+    await expect(line).not.toBeInViewport();
+    await page.evaluate(() =>
+      (window as Window & { find?: (words: string) => boolean }).find?.("value_280"),
+    );
+    await expect(line).toBeInViewport();
+  },
+);
+
 test("the author's patch stands until its lines are drawn", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

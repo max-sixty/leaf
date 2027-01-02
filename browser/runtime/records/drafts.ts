@@ -83,6 +83,7 @@ import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { selectPart, sendingAtom } from "../state/semantic-state.js";
+import { descriptorsAtom } from "../state/widget-reading.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import type {
@@ -1048,8 +1049,18 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // back to the box they were written in (records/undo.js, `writtenIn`). The prefix keeps
 // a verb named like a message part, such as `reply`, out of the message drafts; a verb
 // name holds no colon and an id no space, so the context names one box.
-export const widgetDraft = (widget: string, verb: string, unit?: string) =>
-  `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+//
+// A verb that gathers the question's answer in steps, naming the same `record` and taking
+// `words` beside it, shares the question's draft, so words half typed stay in their field
+// as a revision has the widget record by the other, as a question that comes to take
+// several answers does.
+const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
+export const widgetDraft = (widget: string, verb: string, unit?: string) => {
+  const { question = verb, verbs } = descriptorOf(widget)?.declaration ?? {};
+  const kept = (each: string) => (verbs?.[each]?.words && verbs[each].record) || null;
+  const shared = kept(verb) && sameFields(kept(verb), kept(question));
+  return `${PREFIX.widget}${shared ? question : verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+};
 // Words an undo took back from a widget's record wait in a draft for each act, so no box
 // opens on them and no typing replaces them, until Resume writing moves them to the box's
 // (draft-resume.js). No verb's name holds a space.
@@ -1313,8 +1324,11 @@ export const draftsAtom = Atom.make((get) => {
 export const standsInWidget = (ctx: string) => {
   const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
   if (part !== "widget" || !name) return false;
-  const widget = readAtom(widgets.atom)?.get(widgetIn(name));
-  return Boolean(widget?.specs.has(name.split(":", 1)[0]!));
+  const widget = descriptorOf(widgetIn(name));
+  return (
+    widget?.document.kind === "page" &&
+    Boolean(widget.declaration.verbs?.[name.split(":", 1)[0]!])
+  );
 };
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>

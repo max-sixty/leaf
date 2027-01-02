@@ -1,0 +1,55 @@
+name: publish-npm
+
+# Submit each package under `libraries/` whose version npm doesn't have yet, so raising the
+# version in its `package.json` is what releases it. npm holds a submitted version until the
+# maintainer approves it there. npm trusts this file, in the `release` environment, to
+# submit and not to publish, so there is no token to keep. Renaming either means setting
+# that again on npm (`npm trust github`).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "libraries/*/package.json"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  submit:
+    if: github.repository_owner == 'max-sixty'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install chromium --only-shell
+
+      # npm never lets a published version be replaced, and a pull request's CI leaves this
+      # browser test to a later run.
+      - run: bun test build/npm.test.ts
+      - run: pnpm run test:e2e --project=browser npm-markdown-editor
+
+      - run: pnpm run build:npm
+      - name: Submit the versions npm doesn't have
+        run: |
+          for package in ./dist/npm/*/; do
+            version=$(jq -r '"\(.name)@\(.version)"' "$package/package.json")
+            if npm view "$version" version 2> /dev/null; then
+              echo "npm has $version"
+            else
+              npm stage publish "$package"
+            fi
+          done

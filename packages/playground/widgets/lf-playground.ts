@@ -58,7 +58,12 @@ import type { LfPlayground } from "../registry.js";
 import { buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
@@ -167,6 +172,15 @@ const isSelect = (control: Control | undefined): control is HTMLSelectElement =>
 
 const Field = Schema.Struct({
   name: Schema.String,
+  /** The page's own words for it, or null for a hidden field: its setting's name, with a
+   *  `SLOT` where its value stands among them, and the words of each option. One with no
+   *  name on the page goes by the name it is sent under. */
+  says: Schema.NullOr(
+    Schema.Struct({
+      name: Schema.String,
+      options: Schema.Record(Schema.String, Schema.String),
+    }),
+  ),
   kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text", "value"]),
   value: Schema.Json,
   options: Schema.Array(Schema.String),
@@ -369,6 +383,51 @@ const elementsOf = (form: HTMLFormElement) =>
     ) as HTMLFormControlsCollection),
   ].filter((each): each is Control => each.matches("input, select, textarea"));
 
+const SLOT = "\0";
+/** What an element says, less what explains or draws it. */
+const ownWords = (element: Element) => {
+  const copy = element.cloneNode(true) as Element;
+  for (const part of copy.querySelectorAll(
+    "small, svg, canvas, select, textarea, [aria-hidden=true]",
+  ))
+    part.remove();
+  for (const output of copy.querySelectorAll("output")) output.replaceWith(SLOT);
+  return copy.textContent.replace(/\s+/g, " ").trim();
+};
+/** What the author named a control or a group of them, as a screen reader finds it. */
+const nameOn = (element: Element) => {
+  const by = element.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
+  const source = drawnFrom(element);
+  const label = source ? source.attrs["aria-label"] : element.ariaLabel;
+  const named = by.length
+    ? by.flatMap((id) => document.getElementById(id) ?? [])
+    : ((element as Control).labels ?? element.querySelectorAll(":scope > legend"));
+  return (!by.length && label) || [...named].map(ownWords).join(" ");
+};
+const saysOf = (controls: readonly Control[]): Field["says"] => {
+  const [first] = controls as [Control];
+  if (first.type === "hidden") return null;
+  const picks = /^(radio|checkbox)$/.test(first.type);
+  const group = picks && first.closest("fieldset, [role=group], [role=radiogroup]");
+  const heading = group ? nameOn(group) : "";
+  const box = kindOf(controls) === "box";
+  const name = picks && !(box && !heading) ? heading : nameOn(first);
+  const options = box
+    ? heading
+      ? { true: nameOn(first), false: "" }
+      : { true: "on", false: "off" }
+    : Object.fromEntries(
+        controls.flatMap((control) =>
+          isSelect(control)
+            ? [...control.options].map(({ value, text }) => [value, text])
+            : picks
+              ? [[control.value, nameOn(control) || control.value]]
+              : [],
+        ),
+      );
+  return { name: name.replace(/:$/, "") || (picks ? "" : first.name), options };
+};
+
 const fieldsIn = (host: Element) => {
   const sent = sentForm(host);
   const controls = ownIn<HTMLFormElement>(host, "form").flatMap((form) =>
@@ -392,8 +451,6 @@ const FormArgs = Schema.Struct({
   acted: Schema.Boolean,
   seen: Schema.Number,
   sampleFocused: Schema.Boolean,
-  sent: Schema.NullOr(Values),
-  delivered: Schema.Boolean,
   /** What each option that may take an ⓘ sets, as form data. */
   options: Schema.Array(Schema.String),
   /** The one whose ⓘ the user aims at. */
@@ -449,19 +506,25 @@ const reading = (
       // shrink as the user drags, and could move the slider from under the pointer. In an
       // `<output name>` it is part of a sentence, which would show the room as a gap.
       const said = new WeakMap<Element, { text: string; over: string } | null>();
+      // The field an `<output for>` names, by its name or id.
+      const shownBy = (slot: Element) => {
+        const key = (slot.getAttribute("for") ?? "").trim();
+        return (
+          host.querySelector(`[id="${CSS.escape(key)}"]`)?.getAttribute("name") ?? key
+        );
+      };
       const say = () => {
         const fields = fieldsIn(host);
         const shows = { ...last, ...args.aimed };
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
-          const key = (slot.getAttribute("for") ?? "").trim();
-          const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
+          const name = shownBy(slot);
           const source = drawnFrom(slot);
           const over = source ? sourceText(source) : "";
           const own = said.get(slot);
           // Words a new version writes over Leaf's are no script's.
           const theirs =
             own === null || (own?.over === over && slot.textContent !== own.text);
-          const control = fields.get(name ?? key)?.[0];
+          const control = fields.get(name)?.[0];
           const slides =
             !theirs &&
             control?.type === "range" &&
@@ -471,11 +534,11 @@ const reading = (
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
           );
-          const value = shows[name ?? key];
+          const value = shows[name];
           setAttrIfChanged(
             slot,
             "data-lf-playground-would",
-            same(value, last[name ?? key]) ? null : "on",
+            same(value, last[name]) ? null : "on",
           );
           if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
@@ -485,25 +548,6 @@ const reading = (
           // The control that changed it already says its value to a listener.
           setAttrIfChanged(slot, "aria-live", "off");
           setTextIfChanged(slot, text);
-        }
-      };
-
-      const markSent = () => {
-        const { sent, delivered } = args;
-        for (const [name, controls] of fieldsIn(host)) {
-          const held = sent?.[name];
-          for (const control of controls) {
-            if (control.type !== "radio" && control.type !== "checkbox") continue;
-            const on = held !== undefined && holdsOption(held, control.value);
-            for (const label of (control as HTMLInputElement).labels ?? []) {
-              setAttrIfChanged(label, "data-lf-playground-sent", on ? "" : null);
-              setAttrIfChanged(
-                label,
-                "data-lf-playground-delivered",
-                on && delivered ? "" : null,
-              );
-            }
-          }
         }
       };
 
@@ -563,6 +607,7 @@ const reading = (
         const all = forms();
         const fields = [...fieldsIn(host)].map(([name, controls]): Field => ({
           name,
+          says: saysOf(controls),
           kind: kindOf(controls),
           options: optionsIn(controls),
           value: read(controls),
@@ -578,7 +623,6 @@ const reading = (
         // What the user sets before the page's scripts have run is read as the page's.
         owed ||= by !== "script";
         say();
-        markSent();
 
         send(
           Message.Read({
@@ -923,12 +967,20 @@ const reading = (
                 button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
                 entered,
                 spoken: Object.fromEntries(
-                  ownIn<HTMLOutputElement>(host, "output[name]")
+                  ownIn<HTMLOutputElement>(host, "output")
                     .filter((output) => !output.form || output.form === form)
-                    .map((output) => [
-                      output.name,
-                      wordsOf(get, output, { format: "lines" }).trim(),
-                    ]),
+                    .flatMap((output) => {
+                      // A script's words for a value, such as “$7.50”, are its name's.
+                      const shown = shownBy(output);
+                      const controls = fieldsIn(host).get(shown);
+                      const theirs =
+                        controls &&
+                        /number|value/.test(kindOf(controls)) &&
+                        !said.get(output);
+                      const name = output.name || (theirs && shown);
+                      const text = wordsOf(get, output, { format: "lines" }).trim();
+                      return name ? [[name, text]] : [];
+                    }),
                 ),
               }),
             );
@@ -1037,7 +1089,6 @@ const reading = (
         // A widget drawn late may hold a field.
         on(host, ["lf-layout"], (event) => {
           if (event.target === host) return;
-          markSent();
           if (same(values(), last)) return;
           fill();
           report("page");
@@ -1047,8 +1098,6 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
-          const sentMoved =
-            !same(next.sent, args.sent) || next.delivered !== args.delivered;
           const aimed = next.pointed !== args.pointed;
           const previewed = !same(next.aimed, args.aimed);
           args = next;
@@ -1057,7 +1106,6 @@ const reading = (
             onceUnaimed();
             onceUnaimed = null;
           }
-          if (redrawn || sentMoved) markSent();
           if (redrawn && loaded) recheck(true);
           if (aimed && args.pointed) {
             picture(args.pointed).catch(failed);
@@ -1250,10 +1298,18 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
-        const observer = sizeObserver(measure);
+        // The height of the buttons sets the form's, which a size delivery can't change.
+        let frame = 0;
+        const observer = sizeObserver(() => {
+          cancelRender(frame);
+          frame = nextRender(measure);
+        });
         observer.observe(deck);
         if (foot) observer.observe(foot);
-        return () => observer.disconnect();
+        return () => {
+          cancelRender(frame);
+          observer.disconnect();
+        };
       }),
     ),
   );
@@ -1951,24 +2007,21 @@ export const Playground = Html.component({
         model.buttons[submits.indexOf(button)] ?? {};
       const values = { ...sending(model), ...(name && { [name]: value }) };
       const says = { ...(name && { [name]: said }), ...spoken };
-      return (model.unsent ? record($) : $).run(
-        RecordAction.make({
-          verb: "choose",
-          detail: {
-            values,
-            changed: model.fields.flatMap(({ name, start }) => {
-              if (!(name in values)) return [];
-              const value = values[name];
-              // A start the page has moved since is no change of theirs.
-              const theirs =
-                !same(value, start) || model.mine[name]?.scripted === false;
-              const last = sent && name in sent ? sent[name] : start;
-              return theirs && !same(value, last) ? [name] : [];
-            }),
-            ...(Object.keys(says).length && { says }),
-          },
-          summary: answerIn(values, says) || said,
+      const detail = {
+        values,
+        changed: model.fields.flatMap(({ name, start }) => {
+          if (!(name in values)) return [];
+          const value = values[name];
+          // A start the page has moved since is no change of theirs.
+          const theirs = !same(value, start) || model.mine[name]?.scripted === false;
+          const last = sent && name in sent ? sent[name] : start;
+          return theirs && !same(value, last) ? [name] : [];
         }),
+        ...(Object.keys(says).length && { says }),
+      };
+      const summary = answerIn(model.fields, values, detail.changed, says) || said;
+      return (model.unsent ? record($) : $).run(
+        RecordAction.make({ verb: "choose", detail, summary }),
       );
     },
     // Leaf puts focus on the field that needs an answer, where the user aims at no option.
@@ -2010,10 +2063,6 @@ export const Playground = Html.component({
       : { sent: null, sender: undefined, matchesSubmitted: false };
     const marked = sent !== null && (matchesSubmitted || !settled(props));
     const delivered = Boolean(choose?.delivered);
-    const sentAttrs = (on: boolean) => ({
-      "data-lf-playground-sent": on ? "" : undefined,
-      "data-lf-playground-delivered": on && delivered ? "" : undefined,
-    });
     // From this mark the sheet draws each control, and a radio's label, as a press of the
     // preset aimed at would leave it.
     const aimed = model.shown ? settingsOf(model.aimed!, model.fields) : {};
@@ -2034,24 +2083,45 @@ export const Playground = Html.component({
           "data-lf-playground-would": wouldBe(node),
         },
       });
-    const drawSubmit = (node: SourceElement) => {
-      const state =
-        node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return renderSource(h, node, {
+    const drawSubmit = (node: SourceElement) =>
+      renderSource(h, node, {
         attrs: {
-          [SUBMIT_ATTR]: state,
-          "aria-pressed": String(state === "chosen"),
-          ...sentAttrs(Boolean(state)),
+          [SUBMIT_ATTR]: "",
+          "aria-pressed": String(node === sender && matchesSubmitted),
           "aria-disabled": ready ? undefined : "true",
-          title:
-            state === "chosen"
-              ? `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
-              : state
-                ? `Changed since you sent it to ${h.reads.agent}`
-                : undefined,
           ...(laidOut && { class: buttonFace("commit", node.attrs.class) }),
         },
       });
+    // What the agent has, in the page's words, and what the user has set since. Two lines
+    // at most say each, and a press opens them whole.
+    const drawRecord = () => {
+      const since = model.fields
+        .filter((each) => each.sent && !each.disabled && each.name in sent!)
+        .filter(({ name, value }) => !same(sent![name], value))
+        .flatMap(changeSaid);
+      return h.div
+        .key("record")
+        .class("lf-playground-record")
+        .attrs({ role: "status", "data-lf-gen": "1" })
+        .children(
+          h.details.children(
+            h.summary
+              .class("lf-disclosure-marker")
+              .children(
+                h.p.children(
+                  h.em.children(
+                    `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`,
+                  ),
+                  ` ${answerIn(model.fields, sent!, choose?.detail.changed, choose?.detail.says)}`,
+                ),
+                !matchesSubmitted &&
+                  h.p.children(
+                    h.em.children("Not sent yet"),
+                    ` ${since.join(" · ") || "The latest changes"}`,
+                  ),
+              ),
+          ),
+        );
     };
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
@@ -2093,7 +2163,6 @@ export const Playground = Html.component({
             style: asPicked(node, sets),
             ...(laidOut && { class: buttonFace("word", node.attrs.class) }),
             "aria-pressed": String(keys.length > 0 && holds(values, sets)),
-            ...sentAttrs(marked && keys.length > 0 && holds(sent, sets)),
           },
         }),
       );
@@ -2253,6 +2322,14 @@ export const Playground = Html.component({
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];
+      // What was sent stands after the buttons beside the one that sends.
+      const sends = marked && node.children.includes(submits.at(-1)!);
+      const last = node.children.findLast(
+        (each) =>
+          sends &&
+          typeof each !== "string" &&
+          (each.tag === "button" || submits.includes(each)),
+      );
       const infos = plain.has(node) && changing !== null;
       const box = renderSource(h, node, {
         attrs: {
@@ -2262,6 +2339,7 @@ export const Playground = Html.component({
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
+            if (each === last) return [draw(each), drawRecord()];
             const option = own.find((one) => one.node === each);
             if (!option) return [draw(each)];
             return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];
@@ -2320,8 +2398,6 @@ export const Playground = Html.component({
       acted,
       seen,
       sampleFocused,
-      sent: marked ? sent : null,
-      delivered,
       pointed,
       aimed,
     };
@@ -2367,11 +2443,58 @@ export const Playground = Html.component({
   },
 });
 
-const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
-  const rest = Object.entries(values)
-    .filter(([name, item]) => !(name in says) && words(item))
-    .map(([name, item]) => `${name}: ${words(item, ", ")}`);
-  return [...Object.values(says).map((said) => words(said)), rest.join(", ")]
+/** The value `held` of a field, in the page's words. */
+const valueSaid = ({ says }: Field, held: Json | undefined) =>
+  [held ?? ""]
+    .flat()
+    .map((each) => says?.options[words(each)] ?? words(each))
+    .filter(Boolean)
+    .join(", ");
+
+/** A setting and its value, as the page would put them. */
+const settingSaid = (name: string, value: string) =>
+  name.includes(SLOT)
+    ? name.replace(SLOT, value)
+    : [name, value || "none"].filter(Boolean).join(": ");
+
+/** A field as it stands, by itself: one box of several says only whether it is on. */
+const changeSaid = (field: Field) => {
+  const { kind, says, value } = field;
+  if (!says) return [];
+  const box = kind === "box" && says.options.false === "" && says.options.true;
+  return box
+    ? settingSaid(box, value ? "on" : "off")
+    : settingSaid(says.name, valueSaid(field, value));
+};
+
+/** What is sent, in the page's words: those sent with it, then each setting, first the
+ *  ones it changed. */
+const answerIn = (
+  fields: readonly Field[],
+  values: Values,
+  changed: readonly string[] = [],
+  says: Readonly<Record<string, string>> = {},
+) => {
+  const own = fields.filter((field) => field.says && field.name in values);
+  const settings = [...Map.groupBy(own, (field) => field.says!.name)].map(
+    ([name, all]) => {
+      const value = all
+        .map((field) => says[field.name] ?? valueSaid(field, values[field.name]))
+        .filter(Boolean)
+        .join(", ");
+      const moved = all.some((field) => changed.includes(field.name));
+      // One the page started empty says nothing until the user fills it.
+      return { moved, text: value || moved ? settingSaid(name, value) : "" };
+    },
+  );
+  return [
+    ...Object.entries(says).map(([name, text]) =>
+      fields.some((field) => field.name === name) ? "" : text,
+    ),
+    ...settings
+      .toSorted((a, b) => Number(b.moved) - Number(a.moved))
+      .map(({ text }) => text),
+  ]
     .filter(Boolean)
     .join(" · ");
 };

@@ -104,6 +104,7 @@ const read = (
   Message.Read({
     fields: Object.entries(start).map(([name, value]) => ({
       name,
+      says: { name: `The ${name}`, options: {} },
       kind: kinds[name] ?? "text",
       options: options[name] ?? [],
       value: name in set ? set[name] : value,
@@ -396,7 +397,7 @@ test("a press sends the choices and not the scene, after what waits to be record
         says: { act: "Build it", summary: "A loud card." },
       },
       // What Questions then shows as the answer.
-      summary: "Build it · A loud card. · title: Field note, tone: loud",
+      summary: "Build it · A loud card. · The tone: loud · The title: Field note",
     });
   }));
 
@@ -1196,6 +1197,9 @@ test("HtmlPlay ignores a touch moving on a preset so touch never aims controls",
 const FIELD = "data-lf-playground-field-";
 const CHOSEN = "data-lf-playground-chosen";
 const SUBMIT = "[data-lf-playground-submit]";
+// What stands beside the button once its form was sent: what the agent has, and what the
+// user has set since.
+const recordIn = (host) => host.querySelector(".lf-playground-record")?.textContent;
 const PLAYGROUND_SPEC = { unit: "widget", record: { kind: "value" } };
 
 const PLAYGROUND_REGISTRY = {
@@ -2278,15 +2282,15 @@ test("mounted author withdrawals across select, radios, checkbox group, multiple
     }
     await pg.revise(dinners("v2"));
     for (const id of Object.keys(variants))
-      assert.match(pg.host(id).querySelector(SUBMIT).title, /^Changed since /);
+      assert.match(recordIn(pg.host(id)), /Not sent yet/);
     await pg.remount(dinners("v2"));
     for (const [id, { pick, picked }] of Object.entries(variants)) {
-      assert.match(pg.host(id).querySelector(SUBMIT).title, /^Changed since /);
+      assert.match(recordIn(pg.host(id)), /Not sent yet/);
       await pg.submit(pg.form(id));
-      assert.match(pg.host(id).querySelector(SUBMIT).title, /^Sent to /);
+      assert.match(recordIn(pg.host(id)), /^Sent to (?!.*Not sent yet)/);
       const [el, val] = pick(pg.host(id));
       await pg.setField(el, val);
-      assert.match(pg.host(id).querySelector(SUBMIT).title, /^Changed since /);
+      assert.match(recordIn(pg.host(id)), /Not sent yet/);
       await pg.submit(pg.form(id));
       assert.deepEqual(pg.last("choose").detail.values, {
         friday: picked,
@@ -2341,7 +2345,7 @@ test("mounted author withdrawals across select, radios, checkbox group, multiple
             ["us-east"],
           );
         }
-        assert.match(pg.host("sent").querySelector(SUBMIT).title, /^Changed since /);
+        assert.match(recordIn(pg.host("sent")), /Not sent yet/);
         if (pass === 0) await pg.remount(next);
       }
     }
@@ -2594,7 +2598,7 @@ test("mounted keyboard digits offer answers around a form only when empty/action
   }
 });
 
-test("mounted settled explorers, multi-form scene isolation, simultaneous revision+sync, reworded summary, and sent-mark lifecycle", async () => {
+test("mounted settled explorers, multi-form scene isolation, simultaneous revision+sync, reworded summary, and the record of what was sent", async () => {
   // 1. Settled form with no submit button records preset & Enter (preventing default) and resets.
   const noSubmitHtml = `<lf-playground id="plan" settled><form id="plan-form">
     <input name="email"><input type="range" name="seats" min="1" max="9" value="3">
@@ -2722,8 +2726,8 @@ test("mounted settled explorers, multi-form scene isolation, simultaneous revisi
     pg.close();
   }
 
-  // 5. Sent marks stay on the sent option and submit button across edits, Reset, and
-  //    undo of a second send, and clear when a revision settles the form.
+  // 5. The record of what was sent stands across edits, Reset, and undo of a second send,
+  //    and goes when a revision settles the form.
   const shifts = (attrs, fields) =>
     `<lf-playground id="shifts" label="Which shifts?"${attrs}><form>${fields}<output name="summary">Book <output for="day"></output>.</output><button>Save</button><button type="reset">Start again</button></form></lf-playground>`;
   const slotRadios =
@@ -2739,57 +2743,39 @@ test("mounted settled explorers, multi-form scene isolation, simultaneous revisi
   pg = await mountPlayground(asked);
   try {
     const save = () => pg.host("shifts").querySelector("form > button");
-    const sentMarks = () => [
-      pg.container.querySelector("#slot-early").hasAttribute("data-lf-playground-sent"),
-      pg.container.querySelector("#slot-late").hasAttribute("data-lf-playground-sent"),
-    ];
-    const assertQuiet = () => {
-      assert.equal(
-        pg.container.querySelectorAll("[data-lf-playground-sent]").length,
-        0,
-      );
-      assert.equal(save().getAttribute("data-lf-playground-submit"), "");
-      assert.equal(/Changed/.test(save().getAttribute("title") ?? ""), false);
+    const has = (sent, since) => {
+      const text = recordIn(pg.host("shifts"));
+      assert.match(text, sent);
+      if (since) assert.match(text.split("Not sent yet")[1], since);
+      else assert.doesNotMatch(text, /Not sent yet/);
     };
     await pg.setField(pg.container.querySelector('[name="day"]'), "Tuesday");
     await pg.submit(pg.form("shifts"));
-    assert.deepEqual(sentMarks(), [true, false]);
+    has(/^Sent to .*Book Tuesday\..*day: Tuesday.*Early/);
 
-    // Switching options, resetting, and undoing a second send all preserve sent marks on Early and Save.
     await pg.setField(pg.container.querySelector('[value="late"]'), true);
-    assert.deepEqual(sentMarks(), [true, false]);
-    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
-    assert.equal(save().hasAttribute("data-lf-playground-sent"), true);
-    assert.match(save().getAttribute("title") ?? "", /Changed/);
+    has(/^Sent to .*Early/, /Late/);
     await pg.reset(pg.form("shifts"));
-    assert.deepEqual(sentMarks(), [true, false]);
-    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
-    assert.equal(save().hasAttribute("data-lf-playground-sent"), true);
+    has(/^Sent to .*day: Tuesday/, /day: Monday/);
     await pg.undo();
-    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
     assert.equal(pg.container.querySelector('[value="late"]').checked, true);
     assert.equal(pg.container.querySelector('[name="day"]').value, "Tuesday");
     await pg.setField(pg.container.querySelector('[value="early"]'), true);
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Elm");
-    assert.equal(
-      pg.container.querySelectorAll("label[data-lf-playground-sent]").length,
-      1,
-    );
     await pg.submit(pg.form("shifts"));
+    has(/^Sent to .*desk: Elm/);
     await pg.undo();
-    assert.deepEqual(sentMarks(), [true, false]);
-    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
-    assert.match(save().getAttribute("title") ?? "", /Changed/);
+    has(/^Sent to .*desk: Oak/, /desk: Elm/);
 
-    // Revising to `settled` clears sent marks across remount and further edits.
+    // Revising to `settled` takes the record away across remount and further edits.
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Oak");
     await pg.revise(ended);
     assert.equal(pg.container.querySelector('[name="hall"]').value, "Oak");
-    assertQuiet();
+    assert.equal(recordIn(pg.host("shifts")), undefined);
     await pg.remount(ended);
-    assertQuiet();
+    assert.equal(recordIn(pg.host("shifts")), undefined);
     await pg.setField(pg.container.querySelector('[name="tea"]'), "black");
-    assertQuiet();
+    assert.equal(recordIn(pg.host("shifts")), undefined);
     await pg.submit(pg.form("shifts"));
     assert.equal(save().getAttribute("aria-pressed"), "true");
     assert.equal(pg.last("choose").detail.values.tea, "black");

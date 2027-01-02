@@ -17,3 +17,11 @@ main: worse. Ended pages are not searched and there is no Ask Fleet.
 Cause: holdsWords wants every word (model.ts:769-775).
 Picture: 5.
 
+## an urgent question stays 7th while the list is open, after Fleet has ranked it first
+
+Steps: open the list on a phone as a question arrives; read on for 35 s.
+Saw: the security report 7th, under 14 stale issues. Closing and opening the list put it first.
+How often: 1 of 1, and 1 of 1 on main.
+Cause: by design, an open drawer holds the rows (lf-fleet.ts:785, inEntries). Nothing says that a newer order waits.
+Picture: 3.
+

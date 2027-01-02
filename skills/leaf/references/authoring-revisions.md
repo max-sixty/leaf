@@ -57,27 +57,35 @@ unfolds a settled question beside it. To ask again about a decision, mark the el
 
 ## Make changes easy to find
 
-Compare your revision against the last one the user saw and tag significant new sections,
-such as a `.lf-tag` reading “new” beside the heading. Remove those tags on the next
-revision.
+Say what has changed since the last revision the user saw (`seen.revision` in page state),
+which can be many revisions ago: near the top, a dated line for each thing that happened,
+linked to its place, and a `.lf-tag` reading “new” beside the heading of each significant
+new section. Take a line and its tag off once the user has seen a revision that held them.
 
 ## Keep the current page current
 
 Every revision should read like the page you would write today for the work as it now
-stands:
+stands. The user comes back to learn what changed and what waits on them, and reads past
+whatever else stands there. So open on those two, the most pressing first, and have an
+update that adds something also take off what it finished:
 
+- **One place for each matter**: what waits on the user is told in its question. A list
+  above gives only its name and date, and the account of where the work stands leaves it to
+  the question. That account tells everything else once. Told twice, a matter is read
+  twice, and one telling goes stale.
+- **What waits on the user**: ask for what they can act on now, and mention a later step
+  only where the page says how the work stands. Show beside it what they need in order to
+  act: what to check before they choose, and the words of a letter to send now. A letter
+  that waits on a decision folds into a disclosure.
+- **Finished work**: cut it to its outcome, in a collapsed section. Drop what the
+  current work no longer rests on, older outcomes too, since the log and revisions keep
+  their history. Show results only for things that still exist. Leave open a section
+  with active commenting, leave self-tracking widgets like boards intact, and keep
+  enough context on deferred items to resume them. Stable `id`s move threads and user
+  state with relocated passages without suggestions or `invalidated`; see `threads.md`,
+  "Preserve revised anchors", when removing quoted text.
 - **Follow-up rounds**: open with what became of each prior request and show the delta
-  from the last version rather than re-dumping the whole thing. Fold already-read material
-  that still holds to one line.
-- **Active column, quiet history**: keep open only what the current work needs and any
-  section with active commenting, showing results only for things that still exist. Drop
-  superseded sections, or collapse them where current work still rests on them. Stable
-  `id`s move threads and user state with relocated passages without suggestions or
-  `invalidated`; see `threads.md`, "Preserve revised anchors", when removing quoted text.
-- **Work lists**: shrink completed items to their outcome and move them to a collapsed
-  finished section. On long-running pages, drop older finished items from `index.html`,
-  since the log and revisions keep their history. Leave self-tracking widgets like boards
-  intact, and keep enough context on deferred items to resume them.
+  from the last version rather than re-dumping the whole thing.
 - **Summaries and status**: rewrite any lede or summary in one or two sentences from
   current state rather than appending a changelog. Present decided-but-unstarted work as
   decided, not under way, keep a decision's result and its evidence in the reading flow

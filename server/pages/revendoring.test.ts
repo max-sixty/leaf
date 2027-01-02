@@ -287,7 +287,7 @@ describe("server/pages/revendoring", () => {
         pageDir,
         parseSourceDocument(html),
         1,
-        { url: "/", process: false },
+        { process: false },
       );
       const preview = yield* startPageServer({
         snapshot: snapshot.source,
@@ -493,7 +493,6 @@ describe("server/pages/revendoring", () => {
           parseSourceDocument(html),
           rev,
           {
-            url: "/",
             process: false,
           },
         )).state.browser!;

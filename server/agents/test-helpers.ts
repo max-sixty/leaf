@@ -71,6 +71,7 @@ import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
 import { Wake, type WakeService } from "./wake";
+import { IDLE_LOOK_INTERVAL } from "../serving/page-inputs";
 import { REVIVAL_CHECK_INTERVAL } from "./watch";
 
 export type Obj = Record<string, unknown>;
@@ -467,26 +468,34 @@ export const mockSpawnerLayer = (
 
 /**
  * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait until its first pass
- * parks in `feed.awaitChange(REVIVAL_CHECK_INTERVAL)`.
+ * parks in `feed.awaitChange`, telling `onPark` how long it rests there.
  */
-export const forkWatchUntilParked = <A, E, R>(watch: Effect.Effect<A, E, R>) =>
+export const forkWatchUntilParked = <A, E, R>(
+  watch: Effect.Effect<A, E, R>,
+  onPark: (rest: Duration.Duration) => void = () => {},
+) =>
   Effect.gen(function* () {
-    const parked = yield* Deferred.make<void>();
+    const parked = yield* Deferred.make<Duration.Duration>();
     const fiber = yield* watch.pipe(
       Effect.updateService(Clock.Clock, (clock) =>
         Object.assign(Object.create(clock) as Clock.Clock, {
           sleep: (duration: Duration.Duration) =>
-            (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
-              ? Deferred.succeed(parked, undefined)
+            (Duration.equals(duration, REVIVAL_CHECK_INTERVAL) ||
+            Duration.equals(duration, IDLE_LOOK_INTERVAL)
+              ? Deferred.succeed(parked, duration)
               : Effect.void
             ).pipe(Effect.andThen(clock.sleep(duration))),
         }),
       ),
       Effect.forkChild,
     );
-    yield* Effect.raceFirst(
-      Deferred.await(parked),
-      Fiber.join(fiber).pipe(Effect.andThen(Effect.die("watch exited before parking"))),
+    onPark(
+      yield* Effect.raceFirst(
+        Deferred.await(parked),
+        Fiber.join(fiber).pipe(
+          Effect.andThen(Effect.die("watch exited before parking")),
+        ),
+      ),
     );
     return fiber;
   });

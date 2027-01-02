@@ -152,7 +152,12 @@
 import { Notifications } from "../transport/notifications.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
-import { annotationsHiddenAtom, unsentActStore, tabEntry } from "../state/storage.js";
+import {
+  annotationsHiddenAtom,
+  ownAttempt,
+  tabEntry,
+  unsentActStore,
+} from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { MESSAGE_KINDS } from "../state/kernel-facts.js";
@@ -220,6 +225,7 @@ import {
   clearDraft,
   commentDraft,
   draftAtom,
+  Drafts,
   fromDraft,
   PAGE_DRAFT,
   replyContext,
@@ -227,6 +233,10 @@ import {
   resumeWritingPlace,
   saveDraft,
   rewriteContext,
+  sendingOf,
+  SendingSchema,
+  startSending,
+  takeSending,
   threadDraft,
   undoneDraft,
   undoneDrafts,
@@ -238,12 +248,19 @@ import { latinKey } from "../shared/latin-key.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
+import { isTurnEvent } from "../state/pending/model.js";
 import { stateCoordinate } from "../state/projection/model.js";
+import { lastChange, threadNames } from "../state/thread/model.js";
 import { standingActs, widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { readWork } from "./work/place.js";
-import { giveBackWords, keepDiscardsWith, settleSent } from "./draft-delivery.js";
+import {
+  giveBackWords,
+  keepDiscardsWith,
+  keepRefusedWords,
+  settleSent,
+} from "./draft-delivery.js";
 import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
@@ -843,10 +860,16 @@ export const UndoKeys = Html.component({
 // keeps from the act until its answer, since a tab can end without a word to its page.
 // The page next opened here names each one the log doesn't hold. An act being taken back
 // isn't kept, but its undo is, and the page next opened, which reads the log, names it
-// where the log holds the act (`undoes`) and no undo of it. Words come back as a draft
-// instead (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of
-// a widget whose state the act set, stands instead of it. One whose verb is quiet wakes
-// nobody, so that page sends it if its place and widget are as they were (`over`).
+// where the log holds the act (`undoes`) and no undo of it. A later act in the same
+// `place`, the part of a widget whose state the act set, stands instead of it. One whose
+// verb is quiet wakes nobody, so that page sends it if its place and widget are as they
+// were (`over`).
+//
+// A gesture made from a draft is kept with the words it sent (`draft`). That page sends a
+// comment, an edit, which the log refuses where its base no longer stands, and a reply
+// whose thread is as the user left it: another message there may ask something else, which
+// the reply would answer. Any other, such as an answer, comes back to its draft, and an
+// error there says it wasn't sent. The maintainer chose what goes by itself.
 const Unsent = Schema.Struct({
   attempt: Schema.String,
   // The attempt of the act an undo takes back.
@@ -855,6 +878,12 @@ const Unsent = Schema.Struct({
   place: Schema.String,
   // The act itself, whose place the error's press goes to.
   act: Schema.Record(Schema.String, Schema.Unknown),
+  // What the page sent for it.
+  event: Schema.Record(Schema.String, Schema.Unknown),
+  // The draft it was made from, as `startSending` takes it.
+  draft: Schema.optional(SendingSchema),
+  // How far the page had read the log.
+  through: Schema.optional(Schema.NullOr(Schema.Number)),
   words: Schema.String,
   typed: Schema.optional(Schema.Array(Schema.String)),
   over: Schema.optional(Schema.String),
@@ -914,6 +943,7 @@ export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     widget: act.widget,
     place: one.coordinate ?? threadPlace(act) ?? what,
     act,
+    event: one.event,
     words: what,
     ...(isQuietAct(one.projection) && { typed: typedIn(act) }),
     at: Date.now(),
@@ -928,6 +958,21 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   const words = asked?.answered && asked.answer?.summary;
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
+// Whether the thread a reply is in has changed since the page sent it, but by what the
+// user sent from this browser.
+const movedOn = (
+  { active, browser, events }: ServedState,
+  { event, through }: NotSent,
+) => {
+  const view = browser?.views[String(active?.revision)];
+  const thread = threadNames(view?.thread.threads ?? []).get(String(event["parent"]));
+  if (!thread) return false;
+  const own = new Set(
+    events.flatMap(({ id, attempt }) => (attempt && ownAttempt(attempt) ? [id] : [])),
+  );
+  const msgs = thread.msgs.filter(({ id }) => !own.has(id));
+  return lastChange({ ...thread, msgs }) > (through ?? 0);
+};
 const unsentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* DocumentConfig;
@@ -936,6 +981,7 @@ const unsentLayer = Layer.effectDiscard(
     const { show } = yield* Undo;
     const registry = yield* AtomRegistry.AtomRegistry;
     const errors = yield* Errors;
+    const { stands } = yield* Drafts;
     const { sessionIsActive, requestJson } = yield* ServerClient;
     const browser = KeyValueStore.toSchemaStore(
       yield* KeyValueStore.KeyValueStore,
@@ -943,32 +989,49 @@ const unsentLayer = Layer.effectDiscard(
     );
     const run = yield* FiberSet.makeRuntime<never>();
     const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
-    const left = (yield* Effect.forEach(attempts, (attempt) =>
+    let left = (yield* Effect.forEach(attempts, (attempt) =>
       browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none<NotSent>())),
     ))
       .flatMap(Option.toArray)
       .sort((a, b) => a.at - b.at);
-    const forget = (attempt: string) => run(Effect.ignore(browser.remove(attempt)));
+    const forget = (attempt: string) => {
+      left = left.filter((one) => one.attempt !== attempt);
+      run(Effect.ignore(browser.remove(attempt)));
+    };
+    const fromDrafts = left.filter(({ draft }) => draft);
+    const message = ({ event }: NotSent) =>
+      isTurnEvent(event as Parameters<typeof isTurnEvent>[0]);
+    // A message's box shows nothing until the page knows whether it goes.
+    for (const one of fromDrafts) if (message(one)) startSending(one.draft!);
 
+    const read: AtomRead = (atom) => registry.get(atom);
+    // What a later gesture stands instead of: nothing, for one made from a draft.
+    const part = ({ attempt, undoes, place }: NotSent) =>
+      fromDraft(attempt) ? attempt : (undoes ?? place);
     let kept: ReadonlySet<string> = new Set();
     const keep = () => {
       const { unresolved, effective } = registry.get(applicationState.atom);
       const acts = unresolved.flatMap((one) => {
-        const act =
-          effective.undone.has(one.localId) || fromDraft(one.event.attempt)
-            ? null
-            : notSent((atom) => registry.get(atom), one);
+        const act = effective.undone.has(one.localId) ? null : notSent(read, one);
         return act ? [act] : [];
       });
-      const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
+      const last = new Map(acts.map((act) => [part(act), act]));
       const standing = new Set([...last.values()].map(({ attempt }) => attempt));
       for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
-      for (const one of last.values()) {
+      for (const [i, one] of [...last.values()].entries()) {
         if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
           continue;
-        const over =
-          one.typed && overIn((atom) => registry.get(atom), one.act as UndoEvent);
-        run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
+        const entry = {
+          ...one,
+          over: one.typed && overIn(read, one.act as UndoEvent),
+          draft: sendingOf(one.attempt) ?? undefined,
+          through: read(runtimeAtoms.seq),
+          // Gestures of one moment keep their order.
+          at: one.at + i,
+        };
+        // The schema takes no field that holds `undefined`, which JSON leaves out.
+        const plain = JSON.parse(JSON.stringify(entry)) as NotSent;
+        run(Effect.ignore(browser.set(one.attempt, plain)));
       }
       kept = standing;
     };
@@ -995,8 +1058,7 @@ const unsentLayer = Layer.effectDiscard(
             }),
           );
       void afterPresentation(() => {
-        const read: AtomRead = (atom) => registry.get(atom);
-        const settle = async (one: NotSent, at: number) => {
+        const settle = async (one: NotSent) => {
           const { attempt, undoes, widget, place, words } = one;
           const held = undoes && own.events.find((event) => event.attempt === undoes);
           const act = (held || one.act) as UndoEvent;
@@ -1018,12 +1080,11 @@ const unsentLayer = Layer.effectDiscard(
           const here = read(runtimeAtoms.unresolved).map((other) =>
             notSent(read, other),
           );
-          const later = [...left.slice(at + 1), ...here].some(
+          const later = [...left.filter(({ at }) => at > one.at), ...here].some(
             (other) => other && !other.undoes && other.place === place,
           );
           if (one.typed && !moved && !later) {
-            const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
-            if ((await post(event as PendingCommand)) !== null) return;
+            if ((await post(one.event as PendingCommand)) !== null) return;
             run(Effect.ignore(browser.set(attempt, one)));
           }
           const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
@@ -1059,9 +1120,45 @@ const unsentLayer = Layer.effectDiscard(
             null;
           void until(over).then(clear);
         };
-        left.forEach(settle);
+        left.forEach((one) => one.draft || settle(one));
+        const unsent: NotSent[] = [];
+        const resend = Effect.fnUntraced(function* (one: NotSent) {
+          const { attempt, draft } = one;
+          const logged = own.events.some((each) => each.attempt === attempt);
+          const standing = !logged && (yield* stands(draft!.ctx, draft!.words));
+          if (standing && message(one) && !movedOn(own as ServedState, one))
+            return void post(one.event as PendingCommand);
+          if (standing) return void unsent.push(one);
+          forget(attempt);
+          settleSent(attempt);
+        });
+        // Each comes back ahead of what its draft holds, so the last goes first.
+        const giveBack = () => {
+          for (const same of Map.groupBy(unsent, (one) => one.draft!.ctx).values())
+            Atom.batch(() => {
+              const attempts = same.map(({ attempt }) => attempt).reverse();
+              for (const { draft } of same) startSending(draft!);
+              attempts.forEach(forget);
+              errors.raiseError(
+                "Not sent. Kept as a draft",
+                keepRefusedWords(attempts),
+              );
+            });
+        };
+        run(
+          Effect.andThen(
+            Effect.forEach(fromDrafts, resend, { discard: true }),
+            Effect.sync(giveBack),
+          ),
+        );
       });
-    }).pipe(Effect.ignore, Effect.forkScoped);
+    }).pipe(
+      Effect.onError(() =>
+        Effect.sync(() => fromDrafts.forEach(({ attempt }) => takeSending(attempt))),
+      ),
+      Effect.ignore,
+      Effect.forkScoped,
+    );
   }),
 );
 

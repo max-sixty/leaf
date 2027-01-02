@@ -67,9 +67,11 @@ Leaf asks this of page code:
   about it, and unless they select words, you are told only the nearest element's `id`,
   with the mark's title or its place among the others, as `circle 14 of 62`. So
   draw a row, dot, block or region as its own element, with an `id` that says which it is
-  and stays through redraws. On a canvas or a photo that can be an empty box over the part
-  that takes the pointer. Where the parts are too many to cover, or are places the user can
-  zoom to, see `picture-parts.md`.
+  and stays through redraws. Where your script sets an `id` only for an ARIA attribute,
+  such as `aria-activedescendant`, start it with `lf-`, so that Leaf doesn't take it for a
+  part. On a canvas or a photo that can be an empty box over the part that takes the
+  pointer. Where the parts are too many to cover, or are places the user can zoom to, see
+  `picture-parts.md`.
 - **Hide a part so that Leaf can show it**: where your script shows one part at a time,
   such as a slide, a step or a tab, give each hidden part `hidden="until-found"`, which
   needs no CSS of yours. When one gets `beforematch`, which bubbles from it, show that
@@ -83,7 +85,9 @@ Leaf asks this of page code:
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes.
+  boxes. In a frame that shows one of the page's own files, Leaf takes only `c`, which
+  comments on the frame. To keep `c` there, call `preventDefault()` from a listener on an
+  element or the frame's `document`, or on its `window` if added before the frame loads.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as

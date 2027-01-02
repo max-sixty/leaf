@@ -25,7 +25,7 @@ import {
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import {
-  type AppServerRequestRejectedError,
+  type AppServerConnection,
   type AppServerTimeoutError,
   appServerHandshake,
   appServerRequest,
@@ -67,11 +67,6 @@ import { Leases } from "../../server/platform/leases";
 import { RefusedError, errorMessage } from "../../server/platform/refusals";
 import { elapsedMs, readEnv } from "../../server/platform/util";
 import { findExecutable } from "../../server/platform/which";
-import type {
-  WebSocketConnection,
-  WebSocketError,
-  WebSocketTimeoutError,
-} from "../../server/platform/websocket";
 import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
@@ -432,10 +427,7 @@ export const prepareCodexDelivery = Effect.fn("agent.prepareCodexDelivery")(func
 
 type ThreadFailureError = Effect.Error<ReturnType<Thread["Service"]["failAnswer"]>>;
 
-type AppServerRpcError =
-  | AppServerRequestRejectedError
-  | WebSocketError
-  | WebSocketTimeoutError;
+type AppServerRpcError = Effect.Error<ReturnType<typeof appServerRequest>>;
 
 export type HostedAgentError =
   | ThreadFailureError
@@ -642,7 +634,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const allocRequestId = (): number => nextRequestId++;
 
     const sendRpc = (
-      conn: WebSocketConnection,
+      conn: AppServerConnection,
       method: string,
       params: Readonly<Record<string, unknown>>,
       pending?: Array<JsonRpcMessage>,
@@ -806,7 +798,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
     const followHostedTurn = (params: {
       readonly endpoint: string;
-      readonly conn: WebSocketConnection;
+      readonly conn: AppServerConnection;
       readonly closeConn: Effect.Effect<void>;
       readonly pageDir: string;
       readonly threadId: string;
@@ -1025,7 +1017,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     };
 
     const endUnfollowedTurn = (
-      conn: WebSocketConnection,
+      conn: AppServerConnection,
       threadId: string,
       pending: Array<JsonRpcMessage>,
       eventId: string,
@@ -1039,7 +1031,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           buffered: pending,
           deadlineMs,
         }).pipe(
-          Effect.catchTag(["AppServerTimeoutError", "WebSocketTimeoutError"], () =>
+          Effect.catchTag(["AppServerTimeoutError", "TimeoutError"], () =>
             Effect.fail(
               new RefusedError({
                 reason: "the running Codex App Server turn did not stop",
@@ -1057,7 +1049,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
     const startTurnOnConnection = (
       endpoint: string,
-      conn: WebSocketConnection,
+      conn: AppServerConnection,
       pageDir: string,
       threadId: string,
       pid: number,

@@ -861,6 +861,69 @@ describe("agents/warnings", () => {
     ),
   );
 
+  it.live("names a link to a bound file until the page is given it", () =>
+    scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
+        const href = "/files/letter";
+        yield* write(
+          document(
+            `<p><a href="${href}">The letter</a>, or <a href="/files/own">mine</a>.</p>`,
+          ),
+        );
+        const own = pathService.join(page, "page", "files");
+        yield* fs.makeDirectory(own, { recursive: true });
+        yield* fs.writeFileString(pathService.join(own, "own"), "Mine");
+        const dead = [["dead-link", { links: [{ href, line: 1 }] }]];
+        const found = run("page", "check", page).pipe(
+          Effect.map(({ findings }) =>
+            findings?.map(({ code, values }) => [code, values]),
+          ),
+        );
+        assert.deepStrictEqual(yield* found, dead);
+        const letter = pathService.join(pathService.dirname(page), "letter.docx");
+        yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
+        yield* run("file", "bind", page, "letter", letter);
+        assert.deepStrictEqual(yield* found, []);
+        yield* run("file", "unbind", page, "letter");
+        assert.deepStrictEqual(yield* found, dead);
+      }),
+    ),
+  );
+
+  it.live("says why a widget can't show a bound file that isn't UTF-8", () =>
+    scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
+        yield* write(
+          document('<lf-text-document id="v" source="values"></lf-text-document>'),
+        );
+        const values = pathService.join(pathService.dirname(page), "values.csv");
+        const codes = run("page", "check", page).pipe(
+          Effect.map(({ findings }) => findings?.map(({ code }) => code)),
+        );
+        yield* fs.writeFile(values, Uint8Array.of(0x50, 0xe9, 0x0a));
+        yield* run("file", "bind", page, "values", values);
+        const { findings } = yield* run("page", "check", page);
+        assert.deepStrictEqual(
+          findings?.map(({ code }) => code),
+          ["unreadable-data"],
+        );
+        assert.include(
+          String(findings![0]!.values["error"]),
+          "File must be UTF-8 text.",
+        );
+        yield* fs.writeFileString(values, "café\n");
+        yield* run("file", "bind", page, "values", values);
+        assert.deepStrictEqual(yield* codes, []);
+      }),
+    ),
+  );
+
   it.live("advises on the declarations of a package `page init` selects", () =>
     scoped(
       Effect.gen(function* () {

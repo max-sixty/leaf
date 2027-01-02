@@ -3,14 +3,7 @@
  * row, including omitted lines, which address the elision that stands for them.
  * Notes inside a gap caption the elision; notes outside the excerpt stand at its
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
- * so a string or comment that spans lines keeps its color.
- *
- * Single-tree Effect UI: `Code` reads `widgetProps` (`id`, `attrs`, `children`,
- * `scope`), `value` (from `content: data`), and `playhead` (from `inputs.playhead`).
- * Authored `<lf-note>` children are drawn inline between lines via `renderSource` inside
- * `[data-lf-authored]` spans (zero `Outlet`), `wrap` and `notesShown` persist via
- * `CodeKept` (`Kept.atom`), and the view draws `<lf-code>` itself (`renderHost`), with
- * the keys and the toolbar on it. */
+ * so a string or comment that spans lines keeps its color. */
 import {
   AsyncResult,
   Command,

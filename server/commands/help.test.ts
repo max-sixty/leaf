@@ -145,6 +145,7 @@ describe("leaf --help", () => {
           "leaf page media",
           "leaf page publish",
           "leaf page try",
+          "leaf session end",
         ]),
       );
     }).pipe(Effect.provide(BunServices.layer)),

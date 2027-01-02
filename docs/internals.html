@@ -1150,9 +1150,10 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Edit a local file</strong><br />Let the page read and
-                        write one chosen text file on the machine serving it, or
-                        withdraw that access.
+                        <strong>Edit or link a local file</strong><br />Let the page
+                        read and write one chosen text file on the machine serving it,
+                        or link any file for the user to download, or withdraw that
+                        access.
                       </td>
                       <td>
                         <code>leaf file bind</code><br /><code>leaf file unbind</code>
@@ -2604,7 +2605,7 @@ flowchart TD
                   <tr id="data-row-files">
                     <td><code>files.json</code></td>
                     <td>
-                      The local files the page may read and write (<code
+                      The local files the page may read, write and link (<code
                         >leaf file bind</code
                       >)
                     </td>
@@ -2620,10 +2621,12 @@ flowchart TD
                     <td><code>observations.jsonl</code></td>
                     <td>
                       A diagnostic trace of requests, Leaf’s commands and hooks, and
-                      which kind of control the user acts on and when, without the words
-                      they type, how long each passage was on their screen, each change
-                      in what the agent was doing, and the Git commit and branch each
-                      revision was written against. The page’s Time and Unseen views
+                      which kind of control the user acts on and when, how long each
+                      passage was on their screen, each change in what the agent was
+                      doing, and the Git commit and branch each revision was written
+                      against. Browser interaction rows omit what you type, paste or
+                      select unless you set
+                      <code>full_trace = true</code>. The page’s Time and Unseen views
                       read when it was on screen, which passages, and what the agent was
                       doing
                     </td>
@@ -2706,9 +2709,9 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Offline<span popover
                           >Shared across every tab and device via the page’s server;
-                          words typed or sent while the server is unreachable stay in
-                          their browser until it answers, and come back unsent if their
-                          tab closes first.</span
+                          words typed while the server is unreachable stay in their
+                          browser until it answers, and come back unsent if their tab
+                          closes first.</span
                         ></lf-gloss
                       >
                     </th>
@@ -3645,8 +3648,9 @@ flowchart TD
                       The tab can’t reach the page’s server, or the server is slow to
                       answer or couldn’t save the update. The tab keeps the update and
                       sends it again until the server saves it. If the tab closes first,
-                      the update’s words come back as an unsent draft, and an update
-                      without words is named as not sent when the page next opens.
+                      a comment, an edit, or a reply whose thread hasn’t changed goes
+                      when the page next opens in that browser, and any other update is
+                      named then as not sent.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -6721,9 +6725,9 @@ flowchart TD
                     <lf-gloss class="note-cue"
                       >Caveat<span popover
                         >Keep the tab open: closing it loses a choice the server hasn’t
-                        taken, which the page names when next opened. A comment’s words
-                        come back then as an unsent draft, and a form’s settings are
-                        sent.</span
+                        taken, which the page names when next opened. Comments, edits, a
+                        form’s settings and replies to unchanged threads are sent
+                        then.</span
                       ></lf-gloss
                     >
                   </td>

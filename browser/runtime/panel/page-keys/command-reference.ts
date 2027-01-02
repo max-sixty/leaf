@@ -126,7 +126,7 @@ import {
   type KeyRow,
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
-import { pageSelection } from "../../annotations/composing/capture.js";
+import { pageSelection } from "../../readings/passages.js";
 import { putAwayReactions } from "../../annotations/reactions.js";
 import { GoToSequence } from "./go-to-sequence.js";
 import { History } from "../../records/history.js";

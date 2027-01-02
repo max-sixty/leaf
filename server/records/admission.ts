@@ -21,6 +21,7 @@ import {
 import { deriveEventId } from "../../browser/runtime/shared/event-id";
 import { givesAnswer } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
+import { namesWhole } from "../../browser/runtime/shared/thread-readings";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
@@ -45,7 +46,7 @@ import {
   type KernelEventKindSpec,
   type StateDefinition,
   type VerbSpec,
-  clearsAnswer,
+  clears,
   detailSchema,
   elementDeclaration,
   kernelEventKinds,
@@ -758,7 +759,7 @@ const declaredEventError = (
   if (spec === null) {
     return makeFinding("undeclared-verb", named);
   }
-  if (clearsAnswer(entry, event)) return null;
+  if (clears(entry!, event)) return null;
   const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });
@@ -860,7 +861,8 @@ const heldCommentError = (
   if (
     rec === undefined ||
     elementDeclaration(registry, rec.tag) === undefined ||
-    !Equal.equals(event.anchor, { element: target })
+    event.anchor?.element !== target ||
+    !namesWhole(event.anchor)
   ) {
     return makeFinding("hold-target", { holds: target });
   }

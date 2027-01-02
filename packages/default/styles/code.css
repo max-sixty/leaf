@@ -226,6 +226,16 @@ lf-code[inert][aria-busy] > lf-note {
 .lf-code-bar {
   --lf-corner-bar-border: 1px;
 }
+/* A finger's row stands above code with notes, so hiding them leaves its button there. */
+@media screen and (hover: none) {
+  .lf-code-source:has(+ .lf-code-bar > .lf-code-notes-toggle) {
+    padding-block: var(--lf-target-min) 0;
+  }
+  .lf-code-bar:has(> .lf-code-notes-toggle) {
+    inset-block: calc(var(--lf-target-min) / 2 - var(--lf-corner-bar-border)) auto;
+    translate: 0 -50%;
+  }
+}
 @media screen {
   .lf-code-source[data-lf-code-folded] > .lf-code-note,
   .lf-code-source[data-lf-code-folded] > .lf-code-elided > .lf-code-caption {

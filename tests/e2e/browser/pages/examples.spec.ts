@@ -816,3 +816,21 @@ test("the essay's dots stay where they stand as each is picked", async ({
     await context.close();
   }
 });
+
+test("a listing's Hide notes stays under the finger that pressed it", async ({
+  browser,
+  serve,
+}) => {
+  const { url } = await serve.authored("payment-retry");
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await openPage(await context.newPage(), url);
+  const toggle = page.locator(".lf-code-notes-toggle:visible").first();
+  await toggle.scrollIntoViewIfNeeded();
+  const stood = (await toggle.boundingBox())!.y;
+  await toggle.tap();
+  await expect(toggle).toHaveAccessibleName(/^Show/);
+  expect((await toggle.boundingBox())!.y).toBeCloseTo(stood, 0);
+});

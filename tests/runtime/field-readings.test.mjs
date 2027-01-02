@@ -70,6 +70,18 @@ test("the end offers a finger's press on what it chose, beside the words chosen"
   assert.equal(readField(facts(finger)).end, "");
 });
 
+test("while the box over the field says the status, the field says Comment… once", () => {
+  const over = (more = {}) => readField(facts({ status: () => null, ...more }));
+  for (const [reading, end] of [
+    [over(), ""],
+    [over({ keys: false }), ""],
+    [over({ pagePress: () => NEXT_QUESTION }), NEXT_QUESTION],
+  ]) {
+    assert.equal(wordsText(reading.words), "Comment…");
+    assert.equal(reading.end, end);
+  }
+});
+
 // Standing words take a separator only where something follows them: none while a
 // newer version waits and the status with it, which the field draws from the lead,
 // and one before words selected on the page.

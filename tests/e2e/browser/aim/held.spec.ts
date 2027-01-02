@@ -3,6 +3,7 @@
  *  (runtime/annotations/composing/long-press.ts). Held words are selection-and-marks.spec.ts's. */
 import fs from "node:fs";
 import path from "node:path";
+import type { Locator } from "playwright/test";
 import { selectionField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -21,29 +22,28 @@ const PAGE = leafPage(
 <lf-timeline id="works" label="Works"><lf-lane label="Loft"><lf-event id="works-lay" at="0" end="4000" label="Lay wool"></lf-event></lf-lane></lf-timeline><div style="height: 1200px"></div>`,
 );
 
+const MEDIA = {
+  files: {
+    [`media/${PICTURE}`]: fs.readFileSync(path.join(exampleMediaDir(), PICTURE)),
+  },
+};
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const middleOf = async (target: Locator) => {
+  const { x, y, width, height } = (await target.boundingBox())!;
+  return [x + width / 2, y + height / 2] as const;
+};
+
 test("a finger held on a picture or a bar offers it, and moving on or a tap lets it go", async ({
   browser,
   serve,
 }) => {
-  const served = await serve(PAGE, {
-    files: {
-      [`media/${PICTURE}`]: fs.readFileSync(path.join(exampleMediaDir(), PICTURE)),
-    },
-  });
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
+  const served = await serve(PAGE, MEDIA);
+  const context = await browser.newContext(PHONE);
   const page = await context.newPage();
   await openPage(page, served.url);
   const finger = await holdingFinger(page);
   const offer = selectionField(page);
   const plan = page.locator("#plan");
-  const middleOf = async (target: typeof plan) => {
-    const { x, y, width, height } = (await target.boundingBox())!;
-    return [x + width / 2, y + height / 2] as const;
-  };
 
   const picture = await middleOf(plan);
   finger.press(picture);
@@ -98,19 +98,10 @@ test("a picture a finger holds offers Draw, to mark one spot in it", async ({
   browser,
   serve,
 }) => {
-  const served = await serve(PAGE, {
-    files: {
-      [`media/${PICTURE}`]: fs.readFileSync(path.join(exampleMediaDir(), PICTURE)),
-    },
-  });
-  const page = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
+  const served = await serve(PAGE, MEDIA);
+  const page = await browser.newPage(PHONE);
   await openPage(page, served.url);
-  const { x, y, width, height } = (await page.locator("#plan").boundingBox())!;
-  const middle = [x + width / 2, y + height / 2] as const;
+  const middle = await middleOf(page.locator("#plan"));
   const draw = page.locator(".lf-fp-field").getByRole("button", { name: "Draw" });
   const finger = await holdingFinger(page);
   finger.press(middle);
@@ -217,3 +208,40 @@ test(
     await page.close();
   },
 );
+
+test("a comment begun on a picture is still on it once its box has scrolled away", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PAGE, MEDIA);
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  const finger = await holdingFinger(page);
+  const offer = selectionField(page);
+  const picture = await middleOf(page.locator("#plan"));
+  finger.press(picture);
+  await expect(offer).toBeVisible();
+  finger.lift(picture);
+  await finger.leave();
+  await offer.tap();
+  const field = page.locator(`${COMMENT_BAR} ${COMMENT_FIELD}`);
+  await expect(field).toBeFocused();
+  await page.evaluate(() => scrollBy({ top: 1000, behavior: "instant" }));
+  await expect(field).not.toBeInViewport();
+
+  await expect(offer).toHaveAttribute("placeholder", /^Comment on .*The floor plan/);
+  await offer.tap();
+  await expect(field).toBeInViewport();
+  await expect(field).toBeFocused();
+  await page.keyboard.insertText("Which way is north?");
+  await sending(page, "a comment on the picture", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  const sent = (await served.readEvents()).findLast(({ kind }) => kind === "comment");
+  expect(sent).toMatchObject({
+    anchor: { element: "plan" },
+    text: "Which way is north?",
+  });
+  await context.close();
+});

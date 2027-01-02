@@ -122,30 +122,36 @@
  * heard an empty box hold its placeholder and its press, beside a second textbox.
  *
  * A box whose Send action stands in the field's trailing corner sets
- * `--lf-field-end-room` to the room the action takes beyond the field's end padding.
- * The field keeps that room at the end of every line, so where its words wrap depends
- * only on the words and the box's width, never on which line Send stands beside or on
- * what follows the last word. A sent message that keeps the draft's wrapping keeps the
- * same room. Rejected: the room after the last words only, which ran
- * the lines above under Send's column but made the last line's wrapping turn on the
- * caret's surroundings: an inline spacer after the last word wrapped alone or carried
- * that word with it, so typing a space after a word could pull it back up a line,
- * and it needed separate modes under a finger and while the field scrolled.
+ * `--lf-field-end-room` to the room the action takes beyond the field's end padding,
+ * which the field keeps at the end of every line: an empty field's hint, or the words on
+ * a phone on its side. Elsewhere the box gives words the whole line, so where they wrap
+ * depends only on the words and the box's width, never on which line Send stands beside
+ * or on what follows the last word, and a sent message keeps the draft's wrapping.
+ * Rejected: that room beside all words, which left a column beside a long draft empty but
+ * for Send; and the room after the last words only, which made the last line's wrapping
+ * turn on the caret's surroundings.
  *
- * A box may instead give the words the whole line and set `--lf-field-corner` to the
- * square at the field's trailing foot its action stands in. The field then says
- * whether words in view, or its caret, reach that square (`:state(corner-taken)`), and
- * the box shows its action while the corner is free, and over the words only when
- * focus comes to it or the pointer rests on it. Wrapping still turns on nothing but the words; only the
- * action comes and goes. Under a mouse, Return sends when the action is hidden. A box
+ * Under a finger the box sets `--lf-field-actions` to the width its actions take at the
+ * trailing end of the words' last row. The field says whether that row or its caret
+ * reaches them, or the words scroll under them (`:state(actions-reached)`), and the box
+ * then stands them on a row of their own, a line tall. The field reads the words' own
+ * last row, and whether they would scroll without that row, so the row changes nothing
+ * read.
+ *
+ * Under a mouse, where Return sends when the action is hidden, the box sets
+ * `--lf-field-corner` to the square at the field's trailing foot its action stands in.
+ * The field says whether words in view, or its caret, reach that square
+ * (`:state(corner-taken)`), and the box shows its action while the corner is free, and
+ * over the words only when focus comes to it or the pointer rests on it. A box
  * that stands a key before its action sets `--lf-field-key-corner` to the corner's
  * width with the key, read on the same row (`:state(key-corner-taken)`), so the key
  * gives way to the words as the action does.
  *
- * What the box keeps in view beside its words, such as the harness a new session starts
- * in, it gives the field as a child in the slot `foot`. That stands at the end of the
- * words' last row, and once the row reaches it, on a row of its own below
- * (`:state(foot-taken)`), so the words never cover it.
+ * What the box names beside its words, such as the harness a new session starts in, it
+ * gives the field as a child in the slot `foot`. That stands at the end of the words' last
+ * row and gives way as the action does once the row reaches it (`:state(foot-taken)`):
+ * under a mouse the box hides it, and under a finger, where the action always shows, it
+ * stands on a row of its own below.
  *
  * `:state(words-focused)` says the words hold focus, which a press in the field's light
  * tree never turns on. Every stylesheet reads it, since the field's `:focus` inside a
@@ -184,6 +190,8 @@ import { keepStage } from "../../base/closed-stages.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { setAttrIfChanged } from "../../lib/dom-diff.js";
+import { coarsePointer } from "../../base/pointer.js";
+import { WEBKIT } from "../../shared/webkit.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
@@ -203,6 +211,8 @@ sheet.replaceSync(`
      hides it that way where the browser can't hold its blink
      (dev/ts/lib/browser.ts, \`takeScreenshot\`). */
   :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
+  /* The same to the eye (\`#redrawCaret\`). */
+  :host(:state(caret-redrawn)) { caret-color: color-mix(in srgb, currentColor 99.6%, transparent); }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
      unlayered editor face: the host supplies type and color, caret color included,
      and these are the only internal padding declarations before Markdown's explicit
@@ -259,12 +269,14 @@ sheet.replaceSync(`
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
   :host(:state(slot-held)) .lf-field { overflow: visible; }
-  /* What the box keeps beside its words, as quiet as the placeholder, stands over the end
-     of their last row until the row reaches it. */
+  /* What the box names beside its words, as quiet as the placeholder, stands over the end
+     of their last row. */
   :host(:state(foot-held)) .lf-field-foot { display: flex; grid-row: 2; justify-self: end;
     max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh;
     color: var(--lf-muted); }
-  :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
+  @media not ((hover: hover) and (pointer: fine)) {
+    :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
+  }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   ${markdownStyles}
@@ -487,6 +499,7 @@ class LeafText extends HTMLElement {
           ["corner-taken", reading.corner],
           ["key-corner-taken", reading.keyCorner],
           ["foot-taken", reading.foot],
+          ["actions-reached", reading.actions],
         ];
         for (const [state, on] of states) {
           // Adding a state already set restyles all the same, on every scrolled frame.
@@ -529,7 +542,31 @@ class LeafText extends HTMLElement {
             span(wide),
           ])
         : [];
-    return { corner, keyCorner, foot: this.#footTaken(module, view) };
+    const foot = this.#footTaken(module, view);
+    const actions = Number.parseFloat(style.getPropertyValue("--lf-field-actions"));
+    const line = Number.parseFloat(style.lineHeight);
+    // Whether the words would scroll with no row kept for the actions, past the pixel the
+    // browser rounds each height by.
+    const row = this.#states.has("actions-reached") ? line : 0;
+    const scrolls = this.scrollHeight - this.clientHeight > row + 1;
+    // What stands in `foot` keeps clear of the actions itself.
+    const reached =
+      actions > 0 &&
+      (scrolls ||
+        (!this.#foot.assignedElements().length &&
+          this.#lastRowReaches(module, view, line * scaleY, span(actions))));
+    return { corner, keyCorner, foot, actions: reached };
+  }
+
+  // Whether the words' last row, `height` tall, or the caret on it reaches `span`.
+  #lastRowReaches(
+    module: FieldEditor,
+    view: EditorView,
+    height: number,
+    span: Pick<Box, "left" | "right">,
+  ) {
+    const middle = view.contentDOM.getBoundingClientRect().bottom - height / 2;
+    return this.#rowReaches(module, view, middle, [span]).some(Boolean);
   }
 
   // Half a row clear of it, so the words stop short of what stands there.
@@ -537,9 +574,10 @@ class LeafText extends HTMLElement {
     if (!this.#foot.assignedElements().length) return false;
     const foot = this.#foot.getBoundingClientRect();
     const clear = foot.height / 2;
-    const middle = view.contentDOM.getBoundingClientRect().bottom - clear;
-    const span = { left: foot.left - clear, right: foot.right + clear };
-    return this.#rowReaches(module, view, middle, [span]).some(Boolean);
+    return this.#lastRowReaches(module, view, foot.height, {
+      left: foot.left - clear,
+      right: foot.right + clear,
+    });
   }
 
   // Whether the words or the caret on the row across `middle` reach each of `spans`.
@@ -749,6 +787,17 @@ class LeafText extends HTMLElement {
     };
   }
 
+  // An iPhone's browser draws the caret in the layer its field paints in, and draws it
+  // again only once its place in the window or its color has changed. A box that grows
+  // toward its start or its head as the user types, as one held at its other edge does,
+  // carries the drawn caret back with it while its place in the window stays, so it stood
+  // before the letter just typed, or a line up. So each edit changes its color, by less
+  // than the eye sees (browser/browser-support.md, "A caret left behind by a growing box").
+  #redrawCaret() {
+    if (!WEBKIT || !coarsePointer.matches) return;
+    if (!this.#states.delete("caret-redrawn")) this.#states.add("caret-redrawn");
+  }
+
   // The root's active element is one of its own, never a press slotted into it.
   #readFocus() {
     if (this.#root.activeElement) this.#states.add("words-focused");
@@ -900,8 +949,10 @@ class LeafText extends HTMLElement {
         module.runOwnerSteps(transactions, this);
         this.#paintEmpty();
         this.#measureOverflow();
-        if (edited) this.#emit("input");
-        else if (transactions.some((tr) => tr.isUserEvent("select")))
+        if (edited) {
+          this.#redrawCaret();
+          this.#emit("input");
+        } else if (transactions.some((tr) => tr.isUserEvent("select")))
           this.dispatchEvent(new Event("lf-caret-move", { bubbles: true }));
       },
     });
@@ -948,6 +999,7 @@ class LeafText extends HTMLElement {
       this.#states.delete("corner-taken");
       this.#states.delete("key-corner-taken");
       this.#states.delete("foot-taken");
+      this.#states.delete("actions-reached");
       const content = this.#content;
       if (content.kind !== "view") return;
       this.#content = {

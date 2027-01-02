@@ -181,6 +181,8 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
   options?: {
     readonly traceFile?: string | undefined;
     readonly lifetime?: "temporary" | "persistent";
+    /** Who serves it: a page a session holds is served by that session alone. */
+    readonly env?: Readonly<Record<string, string>>;
   },
 ): Effect.fn.Return<
   string,
@@ -198,6 +200,7 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
           env: armEnvironment({
             XDG_STATE_HOME: stateDir,
             [TRACE_FILE_ENV]: options?.traceFile,
+            ...options?.env,
           }),
           extendEnv: false,
           stdin: "ignore",

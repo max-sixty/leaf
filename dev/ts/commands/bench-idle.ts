@@ -111,16 +111,12 @@ const serveFleet = Effect.fn("benchIdle.serveFleet")(function* (
     fleet,
   ]);
 
-  const hook = (i: number, event: Readonly<Record<string, unknown>>) =>
-    armLeafRunner(arm, state, { env: session(i) })(
-      ["hook", "--harness", "claude-code"],
-      JSON.stringify({ session_id: `bench-${i}`, ...event }),
-    );
   const text = "Each backup keeps a copy for 35 days, and the oldest goes first. ";
   const sections = Array.from(
     { length: 30 },
     (_, n) => `<h2>Section ${n + 1}</h2><p>${text.repeat(6)}</p>`,
   ).join("");
+  const work = new Map<number, { readonly dir: string; readonly task: string }>();
   yield* Effect.forEach(
     Array.from({ length: PAGES }, (_, i) => i),
     Effect.fn(function* (i) {
@@ -133,11 +129,11 @@ const serveFleet = Effect.fn("benchIdle.serveFleet")(function* (
       yield* leaf(["page", "init", dir]);
       yield* leaf(["page", "claim", dir]);
       if (i < WORKING) {
-        yield* hook(i, { hook_event_name: "UserPromptSubmit", prompt: "Go on" });
-        yield* leaf([
+        const opened = yield* leaf([
           ...["task", "create", dir, "page", "--title", "Check the backups"],
           ...["--status", "running", "--text", "Checking the backups"],
         ]);
+        work.set(i, { dir, task: (JSON.parse(opened) as { readonly id: string }).id });
       }
       yield* spawnTempServer(arm, state, dir, {
         lifetime: "persistent",
@@ -153,12 +149,12 @@ const serveFleet = Effect.fn("benchIdle.serveFleet")(function* (
   let steps = 0;
   const step = Effect.suspend(() => {
     steps += 1;
-    return hook(steps % WORKING, {
-      hook_event_name: "PreToolUse",
-      tool_name: "Bash",
-      tool_use_id: `step-${steps}`,
-      tool_input: { command: "true", description: `Check backup ${steps}` },
-    });
+    const i = steps % WORKING;
+    const { dir, task } = work.get(i)!;
+    return armLeafRunner(arm, state, { env: session(i) })([
+      ...["task", "status", dir, task, "running"],
+      ...["--text", `Checking backup ${steps}`],
+    ]);
   });
   // Fleet's address names a page by the start of its key, which its listing is filed under.
   const listings = path.join(state, "leaf", "page-listings");
@@ -192,6 +188,7 @@ const show = (tab: Playwright.Page, id: string) =>
     const frame = () => new Promise((done) => requestAnimationFrame(done));
     const start = performance.now();
     const address = new URL(location.href);
+    if (address.searchParams.get("page") === id) return 0;
     address.searchParams.set("page", id);
     history.pushState(null, "", address);
     dispatchEvent(new PopStateEvent("popstate"));

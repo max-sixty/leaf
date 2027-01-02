@@ -429,6 +429,12 @@ lf-open-items .lf-oi-take {
     grid-column: 2 / -1;
   }
 
+  /* The symbol press brings the gap before the corner, so a row without one gives its
+     title the full width. */
+  .lf-oi-head {
+    margin-inline-end: calc(-1 * var(--lf-sp-2));
+  }
+
   /* A worded press drops below the row's words; a symbol keeps the row's corner. */
   .lf-oi-actions {
     display: contents;
@@ -442,6 +448,7 @@ lf-open-items .lf-oi-take {
   lf-open-items .lf-oi-actions > .lf-oi-symbol-press {
     grid-area: corner;
     align-self: start;
+    margin-inline-start: var(--lf-sp-2);
     font: var(--lf-font-ui);
     margin-block: calc((1lh - var(--lf-symbol-action-face)) / 2);
   }

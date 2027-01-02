@@ -75,6 +75,8 @@ type PinSeatingRead = {
   words: DOMRect[] | null;
   shownWords: Box[];
   preformatted: Box | null;
+  /** The row of words in the target that the comment points into, such as a table's. */
+  pointedRow: Element | null;
   block: { node: Element; box: Box } | null;
   scroller: Element;
   options: { fold: Fold };
@@ -881,18 +883,20 @@ export function placePins(
     // that box, where the window shows it (`stillBox`).
     const still = stillBox(target);
     const sticky = still ? null : stickyAround(target);
-    const roomBy = (subject: Element, across: Pick<Box, "top" | "bottom">) =>
+    const roomBy = (node: Element, across: Pick<Box, "top" | "bottom">) =>
       coverIn(
         still ?? (stop === pageScroller ? page : stop),
         across,
-        subject,
+        node,
         bands,
         stop,
         still ? [] : standing,
         children,
         sticky,
       );
-    const room = roomBy(target, band);
+    // Round the row itself, so a row that takes focus isn't a control to keep off, and the
+    // rows beside it are its neighbors.
+    const room = roomBy(read.pointedRow ?? target, band);
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =

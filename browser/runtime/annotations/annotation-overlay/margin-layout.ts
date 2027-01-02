@@ -198,6 +198,7 @@ type TargetRead = CarriedTargetRead & {
   options: RowOptions;
   block: { node: Element; box: Box } | null;
   shownWords: Box[];
+  pointedRow: Element | null;
   anchor: Element;
   shown: boolean;
   box: DOMRect;
@@ -1457,6 +1458,8 @@ function standLayout(
         passageNode,
         block,
         preformatted: preformatted || null,
+        pointedRow:
+          point instanceof HTMLElement && point.textContent.trim() ? point : null,
         anchor,
         scroller,
         lane: rootLane ? ROOT_LANE : null,
@@ -1539,6 +1542,11 @@ function standLayout(
       const box = read.row.getBoundingClientRect();
       seatedFaces.set(read.row, { width: box.width, height: box.height });
       const { width, height } = box;
+      // A pin stands by the row its comment points into, as far as the target shows it.
+      const pinRight =
+        (read.pointedRow
+          ? clamp(read.subject.right, read.extent.left, read.extent.right)
+          : read.extent.right) - pinInset;
       // Keep a seat the user is holding. Focus moving into a carried row could hold
       // its stale seat before the pass has checked it.
       const held =
@@ -1546,9 +1554,8 @@ function standLayout(
       return {
         key: read.row,
         rect: {
-          left: read.place === "pin" ? read.extent.right - pinInset - width : railInner,
-          right:
-            read.place === "pin" ? read.extent.right - pinInset : railInner + width,
+          left: read.place === "pin" ? pinRight - width : railInner,
+          right: read.place === "pin" ? pinRight : railInner + width,
           top: read.top,
           bottom: read.top + height,
         },

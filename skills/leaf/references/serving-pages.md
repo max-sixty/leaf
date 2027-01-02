@@ -30,10 +30,12 @@ live sample.
 
 Whoever holds a page's link can read every Leaf page this machine serves, with its
 questions, threads and unsent words, and act as the user. So when someone else will read a
-page or comment on it, give the user a file to send, even where they asked for a link, with
-the line or two to send beside it. Someone who only reads gets a copy. For someone who is
-to answer, write a small HTML file: questions that read without scripts, answers to tap,
-and a button that writes the message they send back, with their name in it. The user still
+page or comment on it, give the user a file to send, even where they asked for a link, and
+with it the line or two to send: what it is, what you need to know from its reader, and
+that they can answer by replying. Someone who reads or comments gets a copy. For people
+who are to answer set questions, write a small HTML file: questions that read without
+scripts, and, `hidden` until its script runs, answers to tap and a button that writes the
+message they send back, with their name in it (“iPhone preview caveat”). The user still
 has a page of their own, to check the questions before they go out and see the answers you
 add as they come back.
 

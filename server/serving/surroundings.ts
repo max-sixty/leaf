@@ -27,10 +27,10 @@ import { readGit } from "../platform/detached";
 import type { FileLock } from "../platform/file-lock";
 import { noteObservation } from "../records/observations";
 import type { LoadedRevision } from "../source/revisions";
-import type { PageListingPayload } from "./listing-publisher";
+import type { ServedPageListing } from "./served-state";
 
 interface Surroundings {
-  readonly listing: PageListingPayload;
+  readonly listing: ServedPageListing;
   /** The active revision. */
   readonly active: Pick<LoadedRevision, "revision" | "activatedAt"> | null;
   readonly claim?: ResolvedClaim | null | undefined;

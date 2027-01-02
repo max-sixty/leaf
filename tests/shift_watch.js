@@ -4861,13 +4861,18 @@ export function watchShifts({
               continue;
             }
           }
-          if (
-            !carriedBy(previousRect, currentRect, "y") &&
-            !carriedBy(previousRect, currentRect, "x")
-          )
-            continue;
+          // A box is carried where both its edges moved, less what the credits explain: one
+          // whose foot only its placement moved grew at its head.
+          const owed = unmoved(currentRect, {
+            left: scroll.left + motion.left,
+            top: scroll.top + motion.top,
+          });
+          const carried = (axis) =>
+            carriedBy(previousRect, currentRect, axis) !== 0 &&
+            carriedBy(previousRect, owed, axis) !== 0;
+          if (!carried("y") && !carried("x")) continue;
           const x =
-            carriedBy(previousRect, currentRect, "x") !== 0 &&
+            carried("x") &&
             uncredited(
               nextLeft - layoutLeft,
               currentRect.left - previousRect.left,
@@ -4875,7 +4880,7 @@ export function watchShifts({
               motion.left,
             );
           const y =
-            carriedBy(previousRect, currentRect, "y") !== 0 &&
+            carried("y") &&
             uncredited(
               nextTop - layoutTop,
               currentRect.top - previousRect.top,

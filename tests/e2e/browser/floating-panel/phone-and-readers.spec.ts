@@ -166,6 +166,13 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
   await test.step("a long on-hold reason leaves each thread its name on a phone", async () => {
     const served = await serve(LONG_PAGE);
     await appendComment(served, "Is the window long enough for the export?");
+    const answered = await appendComment(
+      served,
+      "Which of the two exports do we keep?",
+    );
+    await appendAgentReply(served, answered, "The nightly one.", {
+      responds: answered,
+    });
     const held = await appendComment(
       served,
       "Delete the branch a week after the merge",
@@ -191,10 +198,18 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
     const page = await openTouchPage(browser, served.url);
     await openThreads(page);
     const rows = viewOf(page, "threads").locator(".lf-fp-thread");
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(3);
     await expect(rows.filter({ hasText: "Waiting on the merge" })).toHaveCount(1);
     await settled(page);
-    const boxes = await rows.evaluateAll((list) =>
+    const answeredRow = rows.filter({ hasText: "Which of the two" });
+    expect(
+      await answeredRow
+        .locator(".lf-row-main")
+        .evaluate((name) => name.scrollWidth <= name.clientWidth),
+    ).toBe(true);
+    const withStatus = rows.filter({ has: page.locator(".lf-row-end") });
+    await expect(withStatus).toHaveCount(2);
+    const boxes = await withStatus.evaluateAll((list) =>
       list.map((row) => {
         const [name, end] = [
           row.querySelector(".lf-row-main")!.getBoundingClientRect(),

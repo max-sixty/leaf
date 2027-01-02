@@ -103,9 +103,11 @@ const ThreadRowView = <Msg>(
       .children(
         h.span.class("lf-row-lead").children(dot),
         h.span.class("lf-fp-label lf-row-main").children(name),
-        h.span
-          .class("lf-row-end")
-          .children(status && voicedNodes(h, status), age && [" ", PanelAge(h, age)]),
+        status
+          ? h.span
+              .class("lf-row-end")
+              .children(voicedNodes(h, status), age && [" ", PanelAge(h, age)])
+          : null,
       ),
     { key, side: "inline-end", face: says },
   );

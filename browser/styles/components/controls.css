@@ -2894,8 +2894,9 @@ img[data-lf-media-zoom] {
    `.lf-row-plain`.
 
    The rows of a list (`.lf-rows`) share its columns through subgrid, wrappers included,
-   so names start and are cut on one edge, and rows meet edge to edge. The gaps are the
-   parts' margins, so a list without a lead or an end keeps no room for one. */
+   so names start and are cut on one edge, apart from a thread's with no status (below),
+   and rows meet edge to edge. The gaps are the parts' margins, so a list without a lead
+   or an end keeps no room for one. */
 .lf-row:where(:has(> .lf-row-main)),
 .lf-row-plain:where(:has(> .lf-row-main)) {
   display: grid;
@@ -2957,7 +2958,8 @@ img[data-lf-media-zoom] {
   white-space: nowrap;
 }
 /* A thread's status can be a sentence, as what a task on hold waits on is, so a thread's
-   row in Threads and Page Map gives its end at most half the list, and cuts it there. */
+   row in Threads and Page Map gives its end at most half the list, and cuts it there. A
+   row with no status runs its name to the row's end. */
 .lf-fp-list > .lf-rows,
 .lf-page-map-actions {
   grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] fit-content(50%);
@@ -2968,6 +2970,9 @@ img[data-lf-media-zoom] {
   overflow: hidden;
   text-align: end;
   text-overflow: ellipsis;
+}
+:is(.lf-fp-thread, .lf-page-map-action) > .lf-row-main:last-child {
+  grid-column-end: -1;
 }
 /* A list's group heading (`.lf-rows-head`) names the rows under it, and can say at its
    end how many they are (`.lf-row-end`). It is the sans at weight 600 in the muted

@@ -1053,6 +1053,17 @@ WebKit reveals a match inside `hidden="until-found"` without scrolling to it ([b
 bug, not a local reproduction. Recheck Safari's own find on text in a diff file that the
 diff's filter has folded away.
 
+### Find-in-page and a skipped child of a disclosure in WebKit
+
+`window.find` in WebKit 27.2 selects a match in a `content-visibility: auto` box it is
+skipping, but doesn't scroll to it where the box is an open `<details>`'s own child.
+Any box between the two mends it, so a diff skips each file's `code` rather than the
+`pre` its disclosure holds (`packages/diff/styles/diff-drawn.css`). Safari's own find bar
+hasn't been tried. Recheck: on a page of 60 paragraphs, then a `<details open>` holding
+a `<pre>` of 200 rows with `content-visibility: auto` and
+`contain-intrinsic-block-size: 4000px`, find the text of row 180 and read `scrollY`; the
+gap closes once it isn't 0.
+
 ### State-preserving content reordering
 
 Leaf moves nodes with `moveBefore`, which keeps focus, the caret and a frame's document

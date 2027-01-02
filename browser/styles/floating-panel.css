@@ -1096,7 +1096,8 @@
   }
   /* The stop the user is at is filled at full strength, which the accent wouldn't show
      against. */
-  .lf-fp-field .lf-stop[data-lf-current]:not([data-lf-stop="draft"], [data-lf-stop="settled"]) {
+  .lf-fp-field
+    .lf-stop[data-lf-current]:not([data-lf-stop="draft"], [data-lf-stop="settled"]) {
     --lf-halo-ink: var(--lf-fp-surface);
   }
   .lf-floating-panel[data-lf-asks] {

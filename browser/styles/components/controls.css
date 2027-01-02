@@ -504,7 +504,7 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The halo: the agent is at work here (shared/symbols.js, `halo`). A small pale square in
    a soft round light. It takes the dot's box, so nothing beside it moves as work starts,
    and looks no larger than the dot: the light fades out a little past the box, since one
-   that fades out at its edge looks smaller than the dot (the maintainer's choice). An
+   that fades out at its edge looks smaller than the dot. An
    unread reply's dot shrinks to cover the square, which leaves the light showing. */
 .lf-halo {
   position: relative;
@@ -520,19 +520,20 @@ input[data-lf-voice="leaf"]::placeholder {
   height: 100%;
   scale: 0.7;
 }
-/* In a 7px box, the symbol's square is 5px across and its light 10px. */
+/* In a 7px box, the symbol's square is 5px across and its light 12px, sizes the
+   maintainer set by eye beside a finished mark. */
 .lf-halo-symbol {
   position: absolute;
   place-self: center;
-  inline-size: 163%;
+  inline-size: 190%;
   block-size: auto;
 }
 svg[data-lf-symbol="activity"] {
   fill-opacity: 0.75;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, currentColor 55%, transparent) 48%,
-    transparent 87.5%
+    color-mix(in srgb, currentColor 55%, transparent) 50%,
+    transparent 90%
   );
 }
 /* It pulses for as long as the agent is at work (the maintainer's choice), on a page that

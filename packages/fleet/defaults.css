@@ -328,7 +328,7 @@ lf-fleet {
      * finished one. */
     > .lf-fleet-halo {
       position: absolute;
-      inline-size: 163%;
+      inline-size: 190%;
       block-size: auto;
     }
 

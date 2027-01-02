@@ -24,6 +24,7 @@ import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import {
   commentOnWords,
   fieldTarget,
+  offeredWords,
 } from "../annotations/composing/page-selection.js";
 import {
   longPressTarget,
@@ -729,7 +730,7 @@ export const createField = Effect.fnUntraced(function* (
           ? `“${excerptWords(quotedWords(picked), 60)}”`
           : targetNameWith(get, picked)
         : (held?.label ?? null),
-      targetPress: () => targetPress(picked, held),
+      targetPress: () => targetPress(get(offeredWords), held),
       notice: notice && {
         message: notice.message,
         press: noticed && { ...noticed, notice: true },

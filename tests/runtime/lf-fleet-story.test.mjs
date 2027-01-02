@@ -881,6 +881,7 @@ test("no row moves under the reader as sessions start and pages open and close a
       spec: { verb: "end", detail: { page_key: last, title: "Mount the poles" } },
       says: "Asked to end Mount the poles",
     });
+    resolveCmd(s, "leaf/RecordAction");
   });
 });
 

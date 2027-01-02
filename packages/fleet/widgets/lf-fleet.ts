@@ -2211,6 +2211,7 @@ export const Fleet = Html.component({
   view: (h, model) => {
     const readonly = Boolean(h.props.readonly);
     const loading = h.reads.pages === null;
+    const at = model.popover?.at ?? { props: h.props, reads: h.reads };
     const {
       pages,
       parked,
@@ -2227,10 +2228,7 @@ export const Fleet = Html.component({
       listed,
       rows,
       summary,
-    } = railOf({
-      model,
-      ...(model.popover?.at ?? { props: h.props, reads: h.reads }),
-    });
+    } = railOf({ model, ...at });
     const onSummary = selectedKey === SUMMARY;
     const selected = pages.find((page) => page.page_key === selectedKey);
     const finding = model.search !== null;
@@ -2446,7 +2444,7 @@ export const Fleet = Html.component({
         shownRow,
         requests: requests.filter((request) => !requestJoins(request)),
         listing: h.reads.pages ?? NO_PAGES,
-        running: runningSessions(h.props),
+        running: runningSessions(at.props),
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);

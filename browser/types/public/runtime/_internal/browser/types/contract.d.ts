@@ -901,5 +901,6 @@ export type ServedState = ServedReading & {
         "packages"?: ReadonlyArray<string>;
         "producer"?: ServedProvenance;
     };
+    "tunnel"?: string;
     "reading": string;
 };

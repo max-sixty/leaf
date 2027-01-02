@@ -425,7 +425,10 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 // A tab can't tell a session that ended while it was hidden from a dropped network, so
 // one sentence is true of both. A hosted copy has no session the user could start.
-test("an unreachable local page asks the user to get it back, without work lists", () => {
+test("an unreachable page asks for what the user can do, without work lists", (t) => {
+  const url = location.href;
+  t.after(() => window.happyDOM.setURL(url));
+  window.happyDOM.setURL("http://127.0.0.1/");
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
   const adds = "If Claude has quit, start it first.";
@@ -438,6 +441,20 @@ test("an unreachable local page asks the user to get it back, without work lists
   };
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
   assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
+  // A page from another machine has a connection to lose, which the user can mend: a tunnel
+  // to this computer's own address, or a network that reaches the machine's.
+  const command = "ssh -N -L 127.0.0.1:4000:127.0.0.1:4000 HOST";
+  const reconnect = "Page offline — check your connection";
+  const through = { ...state(READY), tunnel: command };
+  const tunnelled = unreachable(through);
+  assert.equal(tunnelled.summary, reconnect);
+  assert.ok(tunnelled.adds.includes(command));
+  assert.ok(tunnelled.adds.includes("ask Claude to bring the page back"));
+  assert.equal(tunnelled.asks, true);
+  window.happyDOM.setURL("http://devbox/");
+  const networked = unreachable(through);
+  assert.equal(networked.summary, reconnect);
+  assert.ok(networked.adds.startsWith("No answer from devbox."));
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
   const lost = "Lost the connection — reconnecting";
   assert.deepEqual(unreachable(hosted), {

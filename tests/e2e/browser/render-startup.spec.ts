@@ -176,7 +176,7 @@ test("a page on another machine says when the tab itself is offline", async ({
     await context.setOffline(false);
     await expect(status).toHaveAttribute(
       "aria-label",
-      /Page offline — ask Claude to bring it back/,
+      /Page offline — check your connection/,
     );
 
     await serve.restartAt(served.pageDir, port);

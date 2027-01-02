@@ -35,6 +35,7 @@ type ActivityReading = {
   activity: Activity;
   publication?: Publication | null;
   agent?: string;
+  tunnel?: string;
 };
 type Status = {
   kind: string;
@@ -337,10 +338,12 @@ export function pageStatus(
   // An unreachable server is reported, and the user asked to act only where they can: the
   // page retries on its own, the words being written are kept as drafts, and a change the
   // user sends meanwhile says itself that it is waiting. Unless the browser says it has no
-  // network (`cutOff`), a tab can't tell a session that ended while the tab was hidden from
-  // a dropped network, so a local page's words are true of both. No session of the user's
-  // can bring back a hosted copy (`publication`). The icon turns red, except where the
-  // last reading had already said that no session holds the page.
+  // network (`cutOff`), a tab can't tell a server that stopped from a connection that
+  // dropped. Where the page comes from another machine, the connection is the likelier and
+  // the user's to mend, so the words begin there: a laptop that slept ends an SSH tunnel,
+  // and the agent is fine. No session of the user's can bring back a hosted copy
+  // (`publication`). The icon turns red, except where the last reading had already said
+  // that no session holds the page.
   if (reach !== "reached") {
     const agent = state?.agent ?? "the agent";
     // A tab that has read no state draws the page as its author wrote it, as one the
@@ -354,11 +357,19 @@ export function pageStatus(
         ? ["Lost the connection — reconnecting", ""]
         : cutOff(get)
           ? ["You’re offline", "This page catches up once you’re back online."]
-          : [
-              `Page offline — ask ${agent} to bring it back`,
-              `If ${agent} has quit, start it first.`,
-              true,
-            ];
+          : state.tunnel || !LOOPBACK.has(location.hostname)
+            ? [
+                "Page offline — check your connection",
+                LOOPBACK.has(location.hostname)
+                  ? `If you open it through ssh, run that again, with the machine’s name for HOST: ${state.tunnel}. If it is running, ask ${agent} to bring the page back.`
+                  : `No answer from ${location.hostname}. If this computer is on its network or VPN, ask ${agent} to bring the page back.`,
+                true,
+              ]
+            : [
+                `Page offline — ask ${agent} to bring it back`,
+                `If ${agent} has quit, start it first.`,
+                true,
+              ];
     return {
       kind: "unreachable",
       tone: isUnclaimed(state) ? "" : "blocked",

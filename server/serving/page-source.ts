@@ -657,8 +657,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           base.files,
           presenceFingerprint(base.present),
         );
+        const service = yield* pageServices.readService(canonicalDir);
+        const link = service && (yield* pageServices.pageLink(canonicalDir, service));
         return {
           layer: { ...layerInfo, producer },
+          ...(link?.tunnel && { tunnel: link.tunnel.command }),
           ...reading,
           reading: stateReading,
         };

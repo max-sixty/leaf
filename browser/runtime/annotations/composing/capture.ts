@@ -11,8 +11,10 @@ import {
   pageRange,
   selectEnds,
   selectionBackward,
+  wordsInTree,
 } from "../../dom/native-selection.js";
-import { COLLAPSE } from "../../state/kernel-facts.js";
+import { sameAnchor } from "../../base/anchor-coordinate.js";
+import { COLLAPSE, SHOWN_WORDS } from "../../state/kernel-facts.js";
 import {
   pageWords,
   segmentBlock,
@@ -22,6 +24,7 @@ import {
 } from "../../readings/passages.js";
 import { pointAt } from "../../readings/segment-text.js";
 import { sentenceUnits, textUnits } from "../../shared/text-alignment.js";
+import { excerptWords } from "../../shared/text-format.js";
 import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
@@ -37,8 +40,14 @@ import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { Command, type Context, Effect } from "/vendor/effect-ui.js";
 import type { PageReading } from "../../readings/passages.js";
 
-// Selection and control-context capture use the same durable passage producer.
-export const selectionAnchor = (sel: Selection) => anchorForRange(pageRange(sel));
+// Selection and control-context capture use the same durable passage producer. Words
+// selected inside a typeset formula quote all of it, so the anchor also shows which they
+// were (`shown`, server/records/events.md).
+export const selectionAnchor = (sel: Selection): CapturedAnchor | null => {
+  const anchor = anchorForRange(pageRange(sel));
+  const excerpt = anchor?.quote && excerptWords(wordsInTree(sel), SHOWN_WORDS);
+  return anchor && excerpt ? { ...anchor, shown: { excerpt } } : anchor;
+};
 
 // A selection of the page's own words, as against none, a bare caret, or one made inside
 // the runtime's own layer. That is the line between a user reaching for a passage and
@@ -71,6 +80,10 @@ export type Quoted = Anchor & { quote: string };
  *  and exact context, so the resolver finds its occurrence without guessing from length. */
 export const hasQuote = (anchor: Anchor | CapturedAnchor | null): anchor is Quoted =>
   Boolean(anchor?.quote?.trim());
+/** Whether two selections are of the same words, down to the term of a formula they both
+ *  quote. */
+export const sameWords = (a: Anchor | null, b: Anchor | null) =>
+  sameAnchor(a, b) && a?.shown?.excerpt === b?.shown?.excerpt;
 /** The words selected on the page, as the passage a comment on them quotes, or null while
  *  none are or anchoring can't quote them yet. */
 export const selectedWords = (get: AtomRead) => {

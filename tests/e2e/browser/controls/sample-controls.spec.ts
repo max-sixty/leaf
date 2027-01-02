@@ -1,5 +1,6 @@
 /** Where a live sample's Reset, Expand and status show: over its frame while a pointer
- *  that hovers is on it or the keyboard is on them, and above it under a finger. */
+ *  that hovers is on it, the keyboard is on them or Go-to stands, and above it under a
+ *  finger. */
 import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -11,6 +12,7 @@ import {
   sampleControl,
   sampleReady,
 } from "../sample-reading-helpers.ts";
+import { CHIPS } from "../navigation/helpers.ts";
 
 const PRACTICE = leafPage(
   "Sample controls",
@@ -29,7 +31,7 @@ const actionsOf = (sample: Locator) => sample.locator(".lf-sample-actions");
 const box = async (target: Locator) => (await target.boundingBox())!;
 
 test(
-  "Reset and Expand show over a sample while it is pointed at or the keyboard is on them, and move nothing",
+  "Reset and Expand show over a sample while it is pointed at, the keyboard is on them or Go-to stands, and move nothing",
   { tag: ["@firefox", "@webkit"] },
   async ({ browserName, page, serve }) => {
     const served = await serve(PRACTICE);
@@ -72,6 +74,40 @@ test(
       await page.locator("#after").hover();
       await hidden();
       await stood();
+    });
+
+    await test.step("Go-to shows them, and the letter on Reset presses it", async () => {
+      // A key would show a ring on the Reset just pressed, which shows them too.
+      await page.locator("#before").click();
+      await hidden();
+      await page.keyboard.press("g");
+      await shown();
+      await stood();
+      const reset = await box(sampleControl(sample, "Reset"));
+      const letters = page.locator(CHIPS);
+      const codeOnReset = () =>
+        letters.evaluateAll((chips, { x, y, width, height }) => {
+          const on = chips.find((chip) => {
+            const at = chip.getBoundingClientRect();
+            return (
+              at.left < x + width &&
+              at.right > x &&
+              at.top < y + height &&
+              at.bottom > y
+            );
+          });
+          return on?.getAttribute("data-lf-hint-code") ?? null;
+        }, reset);
+      await expect.poll(codeOnReset).not.toBeNull();
+      const before = await childOf(sample);
+      await before.evaluate(() => Object.assign(window, { drawnBefore: true }));
+      for (const key of (await codeOnReset())!) await page.keyboard.press(key);
+      await expect
+        .poll(async () =>
+          (await childOf(sample)).evaluate(() => "drawnBefore" in window),
+        )
+        .toBe(false);
+      await sampleReady(sample);
     });
 
     // WebKit's Tab skips buttons unless the system's keyboard setting asks for them.

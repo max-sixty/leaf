@@ -948,7 +948,7 @@ test("questions sharing context keep their source identity", async ({
 
 const WHICH_FIX = {
   hold: "Hold",
-  upgrade: "Upgrade everything",
+  Upgrade_All: "Upgrade everything",
   small: "Small fix",
 };
 const whichFix = (ids: (keyof typeof WHICH_FIX)[], evidence: number) =>
@@ -969,20 +969,20 @@ test("a question's digits read in order down it once a revision adds an option",
   page,
   serve,
 }) => {
-  const served = await serve(whichFix(["hold", "upgrade"], 1));
+  const served = await serve(whichFix(["hold", "Upgrade_All"], 1));
   await openPage(page, served.baseUrl);
   await page.keyboard.press("q");
   const faces = page.locator("#fix lf-option > .lf-key-badge[data-lf-key-face]");
   await expectKeyFaces(faces, "1", "2");
 
-  await reviseSource(served, whichFix(["hold", "small", "upgrade"], 1));
+  await reviseSource(served, whichFix(["hold", "small", "Upgrade_All"], 1));
   await expectKeyFaces(faces, "1", "2", "3");
   // And the same after a reload, as in any other window.
   await openPage(page, served.baseUrl);
   await page.keyboard.press("q");
   await expectKeyFaces(faces, "1", "2", "3");
   await page.keyboard.press("3");
-  await expect(page.locator("#upgrade")).toHaveAttribute("selected", "");
+  await expect(page.locator("#Upgrade_All")).toHaveAttribute("selected", "");
 });
 
 test("a digit whose option is out of sight shows it first, and the next press picks it", async ({
@@ -990,10 +990,10 @@ test("a digit whose option is out of sight shows it first, and the next press pi
   serve,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openPage(page, (await serve(whichFix(["hold", "upgrade"], 40))).baseUrl);
+  await openPage(page, (await serve(whichFix(["hold", "Upgrade_All"], 40))).baseUrl);
   await page.keyboard.press("q");
   await expect(page.locator("#ask")).toBeFocused();
-  const option = page.locator("#upgrade");
+  const option = page.locator("#Upgrade_All");
   await expect(option).not.toBeInViewport();
 
   await page.keyboard.press("2");

@@ -470,6 +470,8 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     );
     expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
     expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
+    const shown = { excerpt: "Pressed at (1, 2) of 3 × 4 on revision 1" };
+    expect(outletOf({ anchor: { element: "w1", shown }, about: null })).toBe("w1");
     expect(
       outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
     ).toBeNull();

@@ -215,8 +215,10 @@ test("a shot opens on its focus and keeps the reader's choices when it changes",
       // The capture starts at its window's edge, with no strip between them.
       const plane = await boxOf(viewport.locator(".lf-shotplane"));
       const edge = await boxOf(viewport);
-      expectNear(plane.x, edge.x - 5, 0.5, { dir, name, plane, edge });
-      expectNear(plane.y, edge.y - 25, 0.5, { dir, name, plane, edge });
+      // The pixel view's box holds the picture inside its own 1px line.
+      const line = name === "Pixels" ? 1 : 0;
+      expectNear(plane.x, edge.x + line - 5, 0.5, { dir, name, plane, edge });
+      expectNear(plane.y, edge.y + line - 25, 0.5, { dir, name, plane, edge });
     }
   }
   await imageOptions(shot).click();
@@ -329,10 +331,12 @@ for (const { name, viewport, sizes, density } of [
     for (const [i, image] of images.entries()) {
       const [width, height] = sizes[i]!;
       const detail = { image, frame: frames[i], label: labels[i] };
-      // Each frame ends where its capture does, so no blank page seems to follow it, and
-      // its name stands over it.
-      for (const side of ["x", "y", "width", "height"] as const)
-        expectNear(frames[i]![side], image[side], 1.5, detail);
+      // Each frame ends where its capture does, save for its own 1px line, so no blank
+      // page seems to follow it, and its name stands over it.
+      for (const side of ["x", "y"] as const)
+        expectNear(frames[i]![side], image[side] - 1, 0.5, detail);
+      for (const side of ["width", "height"] as const)
+        expectNear(frames[i]![side], image[side] + 2, 0.5, detail);
       expectNear(labels[i]!.x, image.x, 3, detail);
       expect(labels[i]!.y).toBeLessThan(image.y);
       expectNear(image.width / image.height / (width / height), 1, 0.02, detail);

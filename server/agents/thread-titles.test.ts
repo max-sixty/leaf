@@ -555,6 +555,11 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const named = yield* asked({ element: "daily", name: "Cost chart" });
       assert.include(named, "<passage>\nCost chart\n</passage>");
 
+      // Where a press landed on a picture names nothing.
+      const excerpt = "Pressed at (376, 457) of 1200 × 700 on revision 1";
+      const pressed = yield* asked({ element: "daily", shown: { excerpt } });
+      assert.include(pressed, "<passage>\nExport runs nightly\n</passage>");
+
       const circled = yield* asked(
         { element: "daily" },
         {

@@ -997,9 +997,6 @@ lf-triage .between + .message {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-lf-triage .message > details {
-  position: relative;
-}
 lf-triage .sender {
   display: flex;
   gap: 8px;
@@ -1009,11 +1006,13 @@ lf-triage .sender {
 lf-triage summary::-webkit-details-marker {
   display: none;
 }
-/* Open, its head says it all, and a press on the head's blank space still folds it. */
+/* Open, its head says it all, and a press on the head's blank space still folds it. It
+ * lies over the head by its margin, since Firefox draws the words of a positioned box over
+ * the outline of the column that scrolls them. */
 lf-triage details[open] > .sender {
-  position: absolute;
-  inset: 0 0 auto;
+  box-sizing: border-box;
   height: 44px;
+  margin-bottom: -44px;
   overflow: hidden;
   opacity: 0;
 }

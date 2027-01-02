@@ -728,7 +728,7 @@ const NOT_ALLOWED = `leaf: this command didn't run, because Claude Code's sandbo
 
   ! leaf sandbox allow
 
-Tell them what it allows, in these words: "Leaf will run outside Claude's sandbox, with your own access, so that it can keep your pages and open them. Any command Claude runs in the sandbox could use the same way out. \`! leaf sandbox disallow\` takes it back."
+Tell them what it allows, in these words: "Leaf will run outside Claude's sandbox, with your own access, so that it can keep your pages and open them. Any command Claude runs in the sandbox could use the same way out. This also changes your Claude Code settings, so that Claude Code won't ask you about Leaf's address. \`! leaf sandbox disallow\` takes both back."
 
 Don't run that line for them or run \`leaf\` outside the sandbox yourself. Once they have typed it, run this command again and go on. If they are away, do what you can without Leaf.`;
 

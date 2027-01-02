@@ -28,7 +28,11 @@ import { readLeaseRecord } from "./leases";
 const bridged = Effect.fn("test.bridged")(function* (given: {
   readonly XDG_STATE_HOME: string;
 }) {
-  const state = { ...given, XDG_CONFIG_HOME: `${given.XDG_STATE_HOME}/config` };
+  const state = {
+    ...given,
+    XDG_CONFIG_HOME: `${given.XDG_STATE_HOME}/config`,
+    CLAUDE_CONFIG_DIR: `${given.XDG_STATE_HOME}/claude`,
+  };
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const leafHome = `${state.XDG_STATE_HOME}/leaf`;
@@ -125,6 +129,7 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
         const env = {
           XDG_STATE_HOME: `${dir}/unmade/state`,
           XDG_CONFIG_HOME: `${dir}/unmade/config`,
+          CLAUDE_CONFIG_DIR: `${dir}/unmade/claude`,
         };
         const leaf = yield* launcher();
         const refused = yield* runScrubbed(leaf, ["--version"], {

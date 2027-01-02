@@ -94,9 +94,11 @@ then carries each sandboxed `leaf` command to a helper outside the sandbox, whic
 with the user's access. Any other sandboxed command could use the helper too, to run any
 program as the user. `! leaf sandbox disallow` takes it back.
 
-A command reaches the helper at `127.0.0.1`, which Claude Code may ask the user to allow
-too. To allow it ahead of time, they can add it to `~/.claude/settings.json`. Every
-sandboxed command can then reach any server on their machine.
+A command reaches the helper at `127.0.0.1`, so the line the user types also allows that
+address in their `~/.claude/settings.json`, for every project. Every sandboxed command can
+then reach any server on their machine. Leaf leaves a settings file alone that is a link,
+can't be written or isn't plain JSON, and says so. Claude Code may then ask the user to
+allow the address in each project, unless they add it themselves:
 
 ```json
 { "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }

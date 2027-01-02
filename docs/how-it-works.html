@@ -669,7 +669,10 @@
             own access, if the request carries the bridge’s own token. A command in
             Claude Code’s sandbox can read that token, so the bridge starts only after
             you type <code>! leaf sandbox allow</code> in Claude Code, once for the
-            machine. <code>! leaf sandbox disallow</code> ends it.
+            machine. That line also adds <code>127.0.0.1</code> to the addresses your
+            Claude Code settings let sandboxed commands reach, so they can reach any
+            server on your machine. <code>! leaf sandbox disallow</code> ends the bridge
+            and takes out what the line added.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with

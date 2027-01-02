@@ -141,6 +141,12 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
+  "controls-hidden": advice(
+    () =>
+      "the page shows none of Leaf's controls, so the user has nothing to press to" +
+      " comment or to open a thread; a CSS rule of the page's hides them or moves them out" +
+      " of the window, so keep it to the page's own elements",
+  ),
   "slow-resize": advice(
     (_at, v) =>
       `drawing and reading the page took ${num(v, "seconds").toFixed(1)}s at each window` +
@@ -208,6 +214,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} is drawn ${num(v, "past")}px outside ${str(v, "container")}, which does not show it`,
   ),
+  "hidden-at-first": advice((at, v) => {
+    const content = strList(v, "content");
+    const more = content.length - 3;
+    return (
+      `${at} opens with ${content.slice(0, 3).map(formatQuoted).join(", ")}` +
+      `${more > 0 ? ` and ${more} more` : ""} hidden past its edge; check that the user can` +
+      " get to it, as by a button or a scroll"
+    );
+  }),
   "clipped-content": advice((at, v) => {
     const cuts: Array<string> = [];
     if (num(v, "down") > 0) {

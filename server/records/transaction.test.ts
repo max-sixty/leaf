@@ -123,7 +123,7 @@ const writeStoredRevision = Effect.fnUntraced(function* (
 
 const withInitializedPage = <A, E>(
   revisions: ReadonlyArray<{ readonly revision: number; readonly html: string }>,
-  options: { readonly protocol?: number },
+  options: { readonly protocol?: string },
   use: (
     pageDir: string,
     stored: ReadonlyArray<{
@@ -545,8 +545,8 @@ describe("withPageTransaction", () => {
 
   test("appendAdmitted refuses an older protocol's pages and a newer one's", async () => {
     for (const [protocol, expectedCode] of [
-      [KERNEL_PROTOCOL - 1, "older-protocol"],
-      [KERNEL_PROTOCOL + 1, "newer-protocol"],
+      ["0.1", "older-protocol"],
+      ["999.0", "newer-protocol"],
     ] as const) {
       await withInitializedPage(
         [{ revision: 1, html: "<main><p id='p1'>Hello</p></main>" }],

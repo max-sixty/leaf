@@ -155,6 +155,10 @@ lf-open-items .lf-oi-row-btn {
   text-align: start;
 }
 
+.lf-oi-row-btn > :is(.lf-oi-head, .lf-oi-actions) {
+  align-self: baseline;
+}
+
 .lf-oi-row,
 lf-open-item {
   transition: background var(--lf-motion-disclosure) ease-out;

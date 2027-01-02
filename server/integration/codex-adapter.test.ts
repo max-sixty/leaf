@@ -33,7 +33,7 @@ import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
-import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
+import { Leases, readLeaseRecord } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
@@ -219,7 +219,7 @@ const codexTask = Effect.fnUntraced(function* (
   const waitLease = yield* StateHome.useSync((home) =>
     home.sessionLeasePath(session, "wait"),
   ).pipe(Effect.provide(context));
-  const adapter = readAdapterLeaf(waitLease).pipe(Effect.provide(context));
+  const adapter = readLeaseRecord(waitLease).pipe(Effect.provide(context));
   const noAdapter = adapter.pipe(
     Effect.map((running) => (running === undefined ? true : undefined)),
   );
@@ -765,7 +765,6 @@ describe.concurrent("integration/codex-adapter", () => {
           for (const batch of payload.batches) {
             assert.deepStrictEqual(Object.keys(batch).sort(), [
               "events",
-              "handling",
               "page",
               "threads",
             ]);
@@ -944,7 +943,7 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: ["default"],
           }),
         );
@@ -959,7 +958,7 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* fs.writeFileString(
           layerPath,
           `${JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: ["default"],
           })}\n`,
         );

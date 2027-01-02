@@ -660,6 +660,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
                 reason: null,
                 intervention: null,
                 detail: "",
+                doing: null,
                 step: null,
                 counts: {
                   running: 0,
@@ -1155,6 +1156,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                       reason: null,
                       intervention: null,
                       detail: "measuring",
+                      doing: null,
                       step: null,
                       counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
                       ts: null,
@@ -1166,6 +1168,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                       reason: null,
                       intervention: null,
                       detail: "",
+                      doing: null,
                       step: null,
                       counts: { running: 0, waiting: 1, stalled: 0, undelivered: 0 },
                       ts: null,

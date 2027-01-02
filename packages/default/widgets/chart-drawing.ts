@@ -543,7 +543,9 @@ export class ChartDrawing {
     const { svg, reading } = this.nodes;
     const upright = reading.axis === "x";
     const [axis, length] = upright ? ["y", "height"] : ["x", "width"];
+    // Null for a bar with rounded corners, which Plot draws as a path.
     const startOf = (point: Point) => {
+      if (shapeOf(reading, point)?.localName !== "rect") return null;
       const old = before.datum(this.idOf(point));
       const place = point.drawn.scales[axis!]?.copy().clamp?.(true);
       if (!old || !place) return null;
@@ -551,12 +553,11 @@ export class ChartDrawing {
       return [1, 2].map((end) => place(channels[`${axis}${end}`]?.value[old.i]));
     };
     const moves = reading.points.map((point) => {
-      const bar = shapeOf(reading, point);
-      const start = bar?.localName === "rect" && startOf(point);
+      const start = startOf(point);
       if (!start) return null;
       const [from, to] = start.sort((a, b) => a - b) as [number, number];
       const then = { [axis!]: `${from}px`, [length!]: `${to - from}px`, offset: 0 };
-      return motion(bar, [then], ms);
+      return motion(shapeOf(reading, point)!, [then], ms);
     });
     for (const text of svg.querySelectorAll("text")) {
       const point = labeledBar(reading, text);

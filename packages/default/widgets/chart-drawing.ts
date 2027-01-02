@@ -104,10 +104,11 @@ const ringRound = (mark: SVGCircleElement, point: Point) => {
   setAttrIfChanged(mark, "cy", String(point.y));
 };
 
-/* The body as a function of Plot and the width, which returns the chart's options. The
- * newline before the closing parenthesis ends a trailing line comment. */
+/* The body as a function of the values of the widget that `for` names, Plot and the
+ * width, which returns the chart's options. The newline before the closing parenthesis
+ * ends a trailing line comment. */
 export const compile = (source: string): Function =>
-  new Function("Plot", "width", `"use strict";\nreturn (\n${source}\n);`);
+  new Function("values", "Plot", "width", `"use strict";\nreturn (\n${source}\n);`);
 
 /* The options one drawing is made from, made afresh for each so that no mark Plot has
  * already rendered is handed to it a second time. */

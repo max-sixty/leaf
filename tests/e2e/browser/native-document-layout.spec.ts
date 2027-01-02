@@ -804,3 +804,25 @@ test(
     );
   },
 );
+
+test(
+  "the title leaves out what waits on the user while the page prints",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Paper",
+        '<lf-group id="which" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option></lf-options></lf-group>',
+      ),
+    );
+    await openPage(page, served.url);
+    await expect(page).toHaveTitle("(1) Paper");
+    const printing = (name: string) =>
+      page.evaluate((name) => {
+        dispatchEvent(new Event(name));
+        return document.title;
+      }, name);
+    expect(await printing("beforeprint")).toBe("Paper");
+    expect(await printing("afterprint")).toBe("(1) Paper");
+  },
+);

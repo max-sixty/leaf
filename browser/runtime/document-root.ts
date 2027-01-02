@@ -255,7 +255,9 @@ export const bindDocumentBoundary = (
   );
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
-const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
+const AuthoredRootShare = UiAtom.share(authoredRootAtom, {
+  name: "AuthoredRoot",
+});
 const waitingAtom = Atom.make((get) =>
   get(runtimeAtoms.hostAvailable) ? get(questionsCountAtom) : 0,
 );
@@ -263,7 +265,9 @@ const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
-const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
+const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), {
+  name: "PressesMark",
+});
 
 const ChromeMessage = UiSchema.TaggedEnum({
   // A close put the comment box away.
@@ -311,7 +315,10 @@ const ChromeRoot = Html.component({
         // own annotations stands it in the floating panel's row instead. It stands
         // first, as the box Tab leaves for the page behind it and the panel after it.
         h.reads.comment === "floating"
-          ? AnchoredCommentBox(h, { key: "comment", props: { surface: "floating" } })
+          ? AnchoredCommentBox(h, {
+              key: "comment",
+              props: { surface: "floating" },
+            })
           : null,
         // The margin's chrome, its thread card, which the overlay draws on a page whose
         // annotations it presents (annotations/margin-chrome.js), ahead of the chips and
@@ -462,7 +469,9 @@ const TitleWrites = (shown: string) =>
             if (document.title !== shown)
               Queue.offerUnsafe(
                 queue,
-                DocumentMessage.TitleWritten({ title: labelWords(document.title) }),
+                DocumentMessage.TitleWritten({
+                  title: labelWords(document.title),
+                }),
               );
           });
           watch.observe(document.head, {
@@ -473,6 +482,29 @@ const TitleWrites = (shown: string) =>
           return watch;
         }),
         (watch) => Effect.sync(() => watch.disconnect()),
+      ),
+    ),
+  );
+
+/** The count is for the tab, so the title leaves it out while the page prints, when a
+ *  browser writes it at the head of every sheet and names a saved PDF by it. The title
+ *  is then the page's own, which `TitleWrites` takes for no change. */
+const TitleOnPaper = (title: string, shown: string) =>
+  Subscription.make("leaf/TitleOnPaper", [title, shown], ([title, shown]) =>
+    Stream.callback<typeof DocumentMessage.Type>(() =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const listening = new AbortController();
+          const { signal } = listening;
+          addEventListener("beforeprint", () => (document.title = title), {
+            signal,
+          });
+          addEventListener("afterprint", () => (document.title = shown), {
+            signal,
+          });
+          return listening;
+        }),
+        (listening) => Effect.sync(() => listening.abort()),
       ),
     ),
   );
@@ -537,6 +569,9 @@ const LeafDocument = Html.component({
   },
   subscriptions: ({ model: { authored, waiting, sample } }) => [
     TitleWrites(tabTitle(waiting, authored.title)),
+    ...(waiting > 0
+      ? [TitleOnPaper(authored.title, tabTitle(waiting, authored.title))]
+      : []),
     hearDocumentLayers,
     KeepTypedInputs,
     SourceDrawn,

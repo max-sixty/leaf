@@ -4844,6 +4844,7 @@ test(
           name: name && { middle: middle(name), left: name.left },
           top: track?.top ?? control.top,
           left: track?.left ?? (box ?? control).left,
+          right: control.right,
           middle: middle(control),
           words: words && { top: words.top, left: words.left },
           track,
@@ -4852,7 +4853,7 @@ test(
     for (const kind of Object.keys(SETTINGS))
       await test.step(kind, async () => {
         const [it, other] = await Promise.all([read(kind), read(`${kind} beside`)]);
-        expect(it.left, "they share a row").toBeLessThan(other.left);
+        expect(it.right, "they stand side by side").toBeLessThan(other.left);
         const level = TALL.includes(kind) ? "top" : "middle";
         expectNear(it[level], other[level], 1);
         if (it.name) expectNear(it.name.middle, other.name!.middle, 1);

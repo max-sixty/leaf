@@ -587,6 +587,10 @@ lf-playground[controls="rail"] {
       font-size: max(var(--lf-input-text-min), 1em);
     }
   }
+  /* A width in percent counts for nothing in the label's own, so both have the floor. */
+  :where(label:has(> input[type="color"])) {
+    min-inline-size: 3rem;
+  }
   :where(input[type="color"]) {
     inline-size: max(3rem, 100%);
     padding: var(--lf-sp-1);

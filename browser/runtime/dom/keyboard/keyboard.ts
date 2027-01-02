@@ -23,11 +23,11 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
+import { scrollMoves, userScrollsDown } from "../../shared/scroll-range.js";
 import { isHTML, nativeLayerKind, renderedParent } from "../../shared/shadow-tree.js";
-import { MODIFIER_KEYS } from "../control-selectors.js";
+import { MODIFIER_KEYS, SCROLL_KEYS, scrollsUp } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
 import { controlNavigationKeys, deepFocus, typesText } from "../focus-targets.js";
-import { SCROLL_KEYS, scrollsFurther } from "../scrolling.js";
 import {
   QuickShortcuts,
   bindingEnabledFor,
@@ -55,9 +55,10 @@ const scrollsBehind = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
     return false;
   if ([...controlNavigationKeys(focus), ...nativeActivationKeys(focus)].includes(key))
     return false;
+  const top = scrollsUp(key, shift) ? -Infinity : Infinity;
   for (let at: Element | null = focus; at; at = renderedParent(at)) {
     if (nativeLayerKind(at) === "modal") return at.hasAttribute(KEY_SCOPE);
-    if (scrollsFurther(at, key, shift)) return false;
+    if (userScrollsDown(at) && scrollMoves(at, { top })) return false;
   }
   return false;
 };
@@ -153,7 +154,7 @@ const KeyListener = Component.define({
     );
     const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
       const bound = table(press);
-      if (!bound && !press.defaultPrevented && scrollsBehind(press))
+      if (!bound && !press.defaultPrevented && !press.composing && scrollsBehind(press))
         return ListenerMessage.HeldKey();
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
       // A modifier alone is half a press: the Shift that capitalizes G comes ahead of it.

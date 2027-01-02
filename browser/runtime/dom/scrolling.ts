@@ -39,13 +39,20 @@ import {
   watchScrollEnds,
   wheelAxis,
 } from "./arrivals.js";
-import { CONTROLS, PLAIN_PRESSES, RADIOS, SPACE_SCROLLS } from "./control-selectors.js";
+import {
+  CONTROLS,
+  PLAIN_PRESSES,
+  RADIOS,
+  SCROLL_KEYS,
+  SPACE_SCROLLS,
+  scrollsUp,
+} from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
 import { clamp } from "../lib/rect.js";
-import { fromEnd, scrollLimit, userScrollsDown } from "../shared/scroll-range.js";
+import { fromEnd, scrollLimit } from "../shared/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -66,16 +73,6 @@ export const pageScroller = nativeScroller;
 const started = new WeakSet<Element>();
 const starts = new WeakMap<Element, number>();
 const keyScrolled = new WeakSet<Element>();
-/** The keys the browser scrolls with. */
-export const SCROLL_KEYS = new Set([
-  " ",
-  "PageDown",
-  "PageUp",
-  "ArrowDown",
-  "ArrowUp",
-  "Home",
-  "End",
-]);
 let scrollKeyLast = false;
 /** Hears each of the user's inputs for which kind set the browser scrolling last, from
  *  the page's reader of the inputs it scrolls for (readings/scroll-containers.js,
@@ -203,14 +200,6 @@ document.addEventListener(
 // (arrivals.js, `startReaderScroll`), says whether a key set it going, as each of its
 // scroll events does, and records which way it heads the box and where it found it
 // (`readerScroll`).
-const UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
-const headsUp = (key: string, shift: boolean) =>
-  UP_KEYS.has(key) || (key === " " && shift);
-const hasRoom = (box: Element, up: boolean) =>
-  up ? box.scrollTop > SCROLL_SLACK : !atScrollEnd(box);
-/** Whether the user can scroll `box` further the way `key`, one of `SCROLL_KEYS`, goes. */
-export const scrollsFurther = (box: Element, key: string, shift: boolean) =>
-  userScrollsDown(box) && hasRoom(box, headsUp(key, shift));
 // The ways an input heads a box, each ranking above the one before: a scroll heads the
 // way the furthest-ranked of its inputs does.
 const HEADINGS = ["down", "across", "up"] as const;
@@ -226,8 +215,8 @@ export function aimScroll(box: Element, event: Event) {
   else keyScrolled.delete(box);
   const was = readerScrolls(box) ? asked.get(box) : undefined;
   // A key owes the box a move unless the box stands at the edge it heads for.
-  const up = event instanceof KeyboardEvent && headsUp(event.key, event.shiftKey);
-  const room = hasRoom(box, up);
+  const up = event instanceof KeyboardEvent && scrollsUp(event.key, event.shiftKey);
+  const room = up ? box.scrollTop > SCROLL_SLACK : !atScrollEnd(box);
   const { top } = startReaderScroll(
     box,
     event instanceof WheelEvent ? event : undefined,

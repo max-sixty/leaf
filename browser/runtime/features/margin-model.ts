@@ -410,13 +410,14 @@ export function markerFace<O extends Offer>(entry: MarginRow<O>) {
   };
 }
 
-export function readingFace(choice: ReadingChoice | null | undefined) {
-  return (
-    (choice?.items.length === 1 && choice.items[0].workflowFace) ||
-    (choice && KINDS[choice.kind]) ||
-    KINDS.action
-  );
-}
+/** The face an item wears in the margin and the Page Map: its own where it has one, as a
+ *  receipt and the agent's own task do, else its kind's. */
+export const itemFace = (item: AnnotationItem): KindFace =>
+  item.workflowFace ?? KINDS[item.kind];
+
+// Only threads share a reading, and each wears its kind's face.
+export const readingFace = (choice: ReadingChoice | null | undefined) =>
+  choice ? itemFace(choice.items[0]) : KINDS.action;
 
 export function readingState(choice: ReadingChoice | null | undefined) {
   return (

@@ -256,7 +256,8 @@ export const serverProcsFor = (pageDir: string) =>
     Effect.map((procs) =>
       procs.filter(
         ({ argv }) =>
-          argv.includes("_serve") && argv.some((arg) => arg.endsWith(pageDir)),
+          (argv.includes("_serve") || argv.includes("_session")) &&
+          argv.some((arg) => arg.endsWith(pageDir)),
       ),
     ),
     Effect.provide(ProcessInfo.layer),
@@ -269,7 +270,7 @@ export const killServerProcs = (pageDir: string) =>
   serverPidsFor(pageDir).pipe(
     Effect.tap((pids) =>
       Effect.sync(() => {
-        assert.isTrue(pids.length > 0, `no _serve process found for ${pageDir}`);
+        assert.isTrue(pids.length > 0, `no process serves ${pageDir}`);
         for (const pid of pids) process.kill(pid, "SIGKILL");
       }),
     ),

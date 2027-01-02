@@ -94,12 +94,36 @@ export const repairPrompt = (
   ].join("\n\n");
 };
 
-interface ArrayChangeSpan {
-  w1: number;
-  w2: number;
-  v1: number;
-  v2: number;
+/** A run of items that differ: `[a1, a2)` of the first list became `[b1, b2)`. */
+interface Changed {
+  readonly a1: number;
+  readonly a2: number;
+  readonly b1: number;
+  readonly b2: number;
 }
+
+/** The runs in which `b` differs from `a`, joining those fewer than `gap` items apart. */
+const changedRuns = (
+  a: Array<string>,
+  b: Array<string>,
+  gap = 1,
+): ReadonlyArray<Changed> => {
+  const runs: Array<Changed> = [];
+  let at = 0;
+  let bt = 0;
+  for (const { added, removed, value } of diffArrays(a, b)) {
+    const a1 = at;
+    const b1 = bt;
+    if (!added) at += value.length;
+    if (!removed) bt += value.length;
+    if (!added && !removed) continue;
+    const last = runs.at(-1);
+    if (last !== undefined && a1 - last.a2 < gap) {
+      runs[runs.length - 1] = { ...last, a2: at, b2: bt };
+    } else runs.push({ a1, a2: at, b1, b2: bt });
+  }
+  return runs;
+};
 
 /**
  * Compute word-level `{ old, new }` differences between two block-per-line
@@ -112,97 +136,29 @@ export const diffChanges = (
 ): ReadonlyArray<WordChange> => {
   const aLines = before.split("\n");
   const bLines = after.split("\n");
-  const lineParts = diffArrays(aLines, bLines);
-
   const found: Array<WordChange> = [];
-  let i = 0;
-  let j = 0;
-  let idx = 0;
-
-  while (idx < lineParts.length) {
-    const part = lineParts[idx]!;
-    if (!part.added && !part.removed) {
-      i += part.value.length;
-      j += part.value.length;
-      idx += 1;
-      continue;
-    }
-
-    const i1 = i;
-    const j1 = j;
-    while (
-      idx < lineParts.length &&
-      (lineParts[idx]!.added || lineParts[idx]!.removed)
-    ) {
-      const p = lineParts[idx]!;
-      if (p.removed) i += p.value.length;
-      if (p.added) j += p.value.length;
-      idx += 1;
-    }
-    const i2 = i;
-    const j2 = j;
-
-    const oldWords = aLines
-      .slice(Math.max(i1 - 1, 0), i2 + 1)
-      .join(" ")
-      .split(/\s+/)
-      .filter(Boolean);
-    const newWords = bLines
-      .slice(Math.max(j1 - 1, 0), j2 + 1)
-      .join(" ")
-      .split(/\s+/)
-      .filter(Boolean);
-
-    const wordParts = diffArrays(oldWords, newWords);
-    const spans: Array<ArrayChangeSpan> = [];
-    let wi = 0;
-    let vi = 0;
-    let wIdx = 0;
-
-    while (wIdx < wordParts.length) {
-      const wp = wordParts[wIdx]!;
-      if (!wp.added && !wp.removed) {
-        wi += wp.value.length;
-        vi += wp.value.length;
-        wIdx += 1;
-        continue;
-      }
-      const w1 = wi;
-      const v1 = vi;
-      while (
-        wIdx < wordParts.length &&
-        (wordParts[wIdx]!.added || wordParts[wIdx]!.removed)
-      ) {
-        const cur = wordParts[wIdx]!;
-        if (cur.removed) wi += cur.value.length;
-        if (cur.added) vi += cur.value.length;
-        wIdx += 1;
-      }
-      const w2 = wi;
-      const v2 = vi;
-      const prev = spans[spans.length - 1];
-      if (prev !== undefined && w1 - prev.w2 < 3) {
-        prev.w2 = w2;
-        prev.v2 = v2;
-      } else {
-        spans.push({ w1, w2, v1, v2 });
-      }
-    }
-
-    for (const span of spans) {
-      let { w1, w2, v1, v2 } = span;
-      if (w1 === w2 || v1 === v2) {
-        if (w1 > 0 && v1 > 0) {
-          w1 -= 1;
-          v1 -= 1;
+  for (const lines of changedRuns(aLines, bLines)) {
+    const wordsOf = (all: ReadonlyArray<string>, from: number, to: number) =>
+      all
+        .slice(Math.max(from - 1, 0), to + 1)
+        .join(" ")
+        .split(/\s+/)
+        .filter(Boolean);
+    const oldWords = wordsOf(aLines, lines.a1, lines.a2);
+    const newWords = wordsOf(bLines, lines.b1, lines.b2);
+    for (let { a1, a2, b1, b2 } of changedRuns(oldWords, newWords, 3)) {
+      if (a1 === a2 || b1 === b2) {
+        if (a1 > 0 && b1 > 0) {
+          a1 -= 1;
+          b1 -= 1;
         } else {
-          w2 = Math.min(w2 + 1, oldWords.length);
-          v2 = Math.min(v2 + 1, newWords.length);
+          a2 = Math.min(a2 + 1, oldWords.length);
+          b2 = Math.min(b2 + 1, newWords.length);
         }
       }
       found.push({
-        old: oldWords.slice(w1, w2).join(" "),
-        new: newWords.slice(v1, v2).join(" "),
+        old: oldWords.slice(a1, a2).join(" "),
+        new: newWords.slice(b1, b2).join(" "),
       });
     }
   }

@@ -960,8 +960,6 @@ export function messageReading(
     // The link to what the message's drawing was drawn on (message-links.js).
     drawing,
     version: message.content_version,
-    // Original log order: edits move the words without moving where they were said.
-    sequence: message.seq ?? Infinity,
     unread: message.unread,
     userTurn,
     attempt: message.attempt ?? null,

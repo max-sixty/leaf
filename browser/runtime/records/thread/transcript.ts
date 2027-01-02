@@ -36,17 +36,14 @@
    - A step of the agent's work (a progress message) is never a message the transcript
      folds. The server ends each step as the agent next speaks in its thread, or, where
      the user wrote after it, as the agent next replies, or as its turn ends with no
-     message before it reading On it (`served_state.thread.progress_ends`). So between
-     two of the user's messages a thread holds at most one step nothing has ended,
-     which it draws as one dim line, its face (`faceView`), where it was said. The
-     user chose that an ended step goes rather than wait behind a disclosure. The face
-     of the step the agent's work in hand speaks through is the working message; work
-     whose words no step holds stands as a face of its own where those words were said
-     (`facePlaces`). A face arriving in a thread already drawn wears a message's
-     arrival tint (messages.js, `arrivalTint`), as the user asked; a step that takes
-     the place of the one before it, with no message between, changes the face's words
-     and is no arrival. A thread reads in the order it was said, so a message the user
-     sends after a face stands below it.
+     message before it reading On it (`progressEnds`, server/records/threads.ts). The
+     user chose that an ended step goes rather than wait behind a disclosure. What the
+     agent's work in hand last said is the working message, one dim line (`faceView`) at
+     the thread's foot, below every message, where the answer takes its place (the
+     user's decision). Rejected: the line where its words were said, above a message the
+     user sent since, which moved that message up as the answer came. A line arriving in
+     a thread already drawn wears a message's arrival tint (messages.js,
+     `arrivalTint`), as the user asked; a new step changes its words and is no arrival.
    - The transcript is flat: a fold's checkpoint stands before the messages it covers,
      which stay the transcript's own children where they were said and are hidden in
      place while the fold is closed. They are hidden until found, so the browser's
@@ -100,7 +97,7 @@ import { actionPress } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
+import { foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
 import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
 import { SaidTime } from "../../state/said-time.js";
@@ -213,18 +210,7 @@ export const ALONE: Place = Object.freeze({
   foot: null,
 });
 
-type FaceRow = {
-  readonly kind: "face";
-  readonly id: string;
-  readonly step: string | null;
-  readonly who: string | null | undefined;
-  readonly timestamp: string | null;
-  readonly words: string;
-  readonly live: boolean;
-  readonly condition: WorkingMessage["condition"];
-  readonly feedback: WorkingMessage["feedback"];
-  tail: boolean;
-};
+type FaceRow = { readonly kind: "face"; readonly working: WorkingMessage };
 
 type SummaryRow = {
   readonly kind: "summary";
@@ -262,65 +248,14 @@ const MessageListSchema = Schema.declare((value): value is readonly MessageReadi
 );
 const WorkingSchema = objectSchema<WorkingMessage>();
 
-// The face of a step the work in hand does not speak through: the step, still.
-const stepOf = (message: MessageReading) =>
-  Object.freeze({
-    who: message.by,
-    timestamp: message.timestamp,
-    words: message.body.plainText.trim().replace(/\.$/, ""),
-    live: false,
-    condition: null,
-  });
-
 /** Pure transcript row derivation from messages, summaries and working state. */
 export function transcriptRows(
   allMessages: readonly MessageReading[],
   summaries: readonly ThreadReading["summaries"][number][],
   working: WorkingMessage | null,
 ): TranscriptRow[] {
-  const steps = allMessages.filter((message) => message.progress);
-  const ranges = summaryRanges(allMessages, summaries);
-  const place = facePlaces(ranges);
-  const workingAt = working ? place(working.position) : null;
-  const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
-  const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
   const rows: TranscriptRow[] = [];
-  const face = (
-    id: string,
-    step: string | null,
-    reading: Pick<WorkingMessage, "words" | "live" | "condition"> & {
-      who: string | null | undefined;
-      timestamp: string | null;
-    },
-    feedback: WorkingMessage["feedback"] = null,
-  ) => {
-    rows.push({
-      kind: "face",
-      id,
-      step,
-      who: reading.who,
-      timestamp: reading.timestamp,
-      words: reading.words,
-      live: reading.live,
-      condition: reading.condition,
-      feedback,
-      tail: false,
-    });
-  };
-  const standingAt = Map.groupBy(standing, ({ at }) => at);
-  const facesAfter = (at: number, slot: string) => {
-    const here = standingAt.get(at) ?? [];
-    for (const [index, each] of here.entries()) {
-      const hosted = each === host ? working : null;
-      const id = index ? `${slot}:${each.step.id}` : slot;
-      face(id, each.step.id, hosted ?? stepOf(each.step), hosted?.feedback ?? null);
-    }
-    if (working && at === workingAt && !host)
-      face("working", null, working, working.feedback);
-  };
-  // A step in a thread that opened with a mark, a reaction, stands before every turn.
-  facesAfter(-1, "start");
-  for (const [at, range] of ranges.entries()) {
+  for (const range of summaryRanges(allMessages, summaries)) {
     if (range.kind === "message") {
       rows.push({
         kind: "message",
@@ -328,7 +263,6 @@ export function transcriptRows(
         summary: null,
         lastInSummary: false,
       });
-      facesAfter(at, `message:${range.message.id}`);
       continue;
     }
     const { summary, messages: covered } = range;
@@ -348,15 +282,17 @@ export function transcriptRows(
         summary: summary.id,
         lastInSummary: message === last,
       });
-    facesAfter(at, `summary:${summary.id}`);
   }
-  const tail = rows.at(-1);
-  if (tail?.kind === "face") tail.tail = true;
+  if (working) rows.push({ kind: "face", working });
   return rows;
 }
 
 export const transcriptRowKey = (row: TranscriptRow) =>
-  row.kind === "message" ? `message:${row.message.id}` : `${row.kind}:${row.id}`;
+  row.kind === "message"
+    ? `message:${row.message.id}`
+    : row.kind === "summary"
+      ? `summary:${row.id}`
+      : "face";
 
 // ---------------------------------------------------------------------------
 // Shared view helpers and Mounts
@@ -388,9 +324,8 @@ const MarkdownWords = Mount.make(
 );
 
 // A step's face keeps the room of the tallest step it has shown at its width, so a
-// shorter one that takes its place leaves the reply box under it where it stands. The
-// steps after one message draw in one face, which goes with the answer. What a message
-// waits for keeps its room the same way once the agent has taken the message in.
+// shorter one that takes its place leaves the reply box under it where it stands. What a
+// message waits for keeps its room the same way once the agent has taken the message in.
 function holdStepRoom(face: HTMLElement, words: HTMLElement) {
   let width = 0;
   let tallest = 0;
@@ -1568,23 +1503,21 @@ const LandOnFoldToggle = Command.make(
 );
 
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
-// head, but dimmed, and under a passing sheen while it is the working message and the
-// work runs, as a title being generated is.
+// head, but dimmed, and under a passing sheen while the work runs, as a title being
+// generated is.
 export function faceView<M>(
   h: Html.H<M>,
-  face: FaceRow,
+  face: WorkingMessage,
   arrived: boolean,
   surface: string,
 ) {
   const words = h.div.class("lf-thread-working-words");
   return h.div
-    .key(`face:${face.id}`)
+    .key("face")
     .class("lf-thread-working")
-    .attr("data-lf-face", face.id)
-    .attr("data-lf-step", face.step ?? undefined)
     .attr("aria-live", "polite")
     .attr("data-lf-live", face.live ? "" : undefined)
-    .attr("data-lf-append-tail", face.tail ? "" : undefined)
+    .attr("data-lf-append-tail", "")
     .onMount(FaceArrival({ tint: arrived }))
     .children(
       h.div
@@ -1595,7 +1528,7 @@ export function faceView<M>(
             ? h.span
                 .class("lf-msg-meta")
                 .children(
-                  saidTime(h, face.timestamp, `face:${face.id}`),
+                  saidTime(h, face.timestamp, "face"),
                   face.condition
                     ? h.span.key("condition").children(voicedNodes(h, face.condition))
                     : null,
@@ -1729,7 +1662,7 @@ export const ThreadMessages = Html.component({
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(
       rows.map((row) => {
-        if (row.kind === "face") return faceView(h, row, arrived, surface);
+        if (row.kind === "face") return faceView(h, row.working, arrived, surface);
         if (row.kind === "summary")
           return summaryView(
             h,

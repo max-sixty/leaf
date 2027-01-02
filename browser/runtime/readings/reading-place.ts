@@ -828,8 +828,14 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       landmark = quoted;
       break;
     }
-    // The section the first block stands in, kept only until a line supplies its own: a
-    // page with nothing quotable on screen still has somewhere to land.
+    // What the edge cuts in the reader's column is what they see there, ahead of the line
+    // below it, which stands for it where the node is gone.
+    const x = column.xs[0] as number;
+    const drawing = drawnAt(column, box, x, boxTop) ?? paneAbove(box, x, boxTop, foot);
+    // The section the first block stands in, or the drawing where no block is on screen,
+    // kept only until a line supplies its own: a page with nothing quotable on screen
+    // still has somewhere to land.
+    section ??= drawing && closestAcross(drawing.box, ADDRESSABLE);
     if (section)
       view = {
         ...view,
@@ -865,10 +871,6 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
             below: boxTop - shownBox(at).top,
           },
       );
-    // What the edge cuts in the reader's column is what they see there, ahead of the line
-    // below it, which stands for it where the node is gone.
-    const x = column.xs[0] as number;
-    const drawing = drawnAt(column, box, x, boxTop) ?? paneAbove(box, x, boxTop, foot);
     if (drawing) {
       const { box: node, ...cut } = drawing;
       named = node;

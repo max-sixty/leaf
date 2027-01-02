@@ -305,6 +305,64 @@ test.describe("pin seating, folding, and controls", () => {
     expect(words.filter((word) => rectsMeet(word, pin))).toEqual([]);
   });
 
+  test("a pin stands over a small part of a picture, centered on one it outgrows", async ({
+    page,
+    serve,
+  }) => {
+    const spots = [
+      ["spot:11", 60, 11],
+      ["spot:28", 120, 28],
+      ["spot:56", 240, 56],
+    ] as const;
+    const served = await serve(
+      leafPage(
+        "a photo",
+        '<h1 id="t">Photo</h1><lf-photo id="photo" style="display: block; position: relative">' +
+          '<canvas width="320" height="200" style="display: block"></canvas>' +
+          spots
+            .map(
+              ([part, x, size]) =>
+                `<div data-part="${part}" aria-label="${part}" style="position: absolute; left: ${x}px; top: 80px; width: ${size}px; height: ${size}px"></div>`,
+            )
+            .join("") +
+          `</lf-photo>${MARK_PARTS}`,
+        { layout: "workspace" },
+      ),
+      {
+        files: pageWidgets(
+          { "lf-photo": { description: "A photo.", visual: { prefixes: ["spot:"] } } },
+          {},
+        ),
+        events: spots.map(([part]) => ({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: `On ${part}`,
+          anchor: { element: "photo", part },
+        })),
+      },
+    );
+    await openPage(page, served.url);
+    for (const width of [1280, 390]) {
+      await resized(page, width, 844);
+      await marginsLaidOut(page);
+      const pins = await readAllEdges(page.locator(".lf-margin-marker"));
+      pins.sort((a, b) => a.left - b.left);
+      expect(pins).toHaveLength(spots.length);
+      for (const [i, [part, , size]] of spots.entries()) {
+        const spot = await readEdges(page.locator(`[data-lf-part="${part}"]`));
+        const pin = pins[i]!;
+        const seen = { part, spot, pin };
+        if (size < pin.right - pin.left)
+          expectNear(pin.left + pin.right, spot.left + spot.right, 8, seen);
+        else {
+          expect(pin.left, JSON.stringify(seen)).toBeGreaterThanOrEqual(spot.left - 3);
+          expect(pin.right, JSON.stringify(seen)).toBeLessThanOrEqual(spot.right + 3);
+        }
+      }
+    }
+  });
+
   test("a pin stands by its run of text rather than over it", async ({
     page,
     serve,

@@ -1524,15 +1524,20 @@ function standLayout(
           dy,
         };
       }
-      // A pin stands by the row or part its comment points into, as far as the target
-      // shows it.
-      const pinRight =
-        (read.point
-          ? clamp(read.subject.right, read.extent.left, read.extent.right)
-          : read.extent.right) - pinInset;
       const box = read.row.getBoundingClientRect();
       seatedFaces.set(read.row, { width: box.width, height: box.height });
       const { width, height } = box;
+      // A pin stands by the row or part its comment points into, as far as the target
+      // shows it, just inside its right edge: over its span, and centered on one narrower
+      // than the pin. The pin of a passage may hang off a short one.
+      const within = (x: number) => clamp(x, read.extent.left, read.extent.right);
+      const { left: spanLeft, right: spanRight } = read.point
+        ? read.subject
+        : read.extent;
+      const spare = within(spanRight) - within(spanLeft) - width;
+      const inset =
+        read.words || spare >= pinInset ? pinInset : spare < 0 ? spare / 2 : spare;
+      const pinRight = within(spanRight) - inset;
       // Keep a seat the user is holding. Focus moving into a carried row could hold
       // its stale seat before the pass has checked it.
       const held =

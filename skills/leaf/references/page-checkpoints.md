@@ -71,3 +71,12 @@ error or a task of yours is open. A session's server stops once no session holds
 (`serving-pages.md`, "Page lifetime"). The link then stays dead, even once this session is
 resumed, until you run `leaf server start <page>`, which serves the page at the same
 address. What the user wrote meanwhile in a tab they left open reaches you then.
+
+When the user drops the work and asks you to remove what you made, remove the files you
+wrote elsewhere, close the page, and say where its folder is. Delete the folder only when
+they ask for their comments and answers to go too. Do that while its server runs, in
+place of closing the page, so that each open tab says the page was deleted:
+
+```bash
+mv <page> <page>.deleted && rm -r <page>.deleted
+```

@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfaf7, #1b1c1c);
+  --lf-ink: light-dark(#25282a, #e8e5de);
+  --lf-accent: light-dark(#2b4a75, #9dbbe0);
+  --lf-wide: 84rem;
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 15px/1.5 "Gill Sans", "Gill Sans Nova", Cabin, "Segoe UI", system-ui, sans-serif; }
+#top { margin-block: 1rem .75rem; }
+h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif; font-weight: 600; text-wrap: balance; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; }
+#top p { margin: .2rem 0 0; color: var(--lf-muted); max-width: 46rem; }
+h2 { font-size: 1.15rem; margin: 1.5rem 0 .6rem; }
+.rep { inline-size: 2.2rem; block-size: 1.65rem; vertical-align: middle; }
+.rep rect { fill: none; stroke: currentColor; stroke-opacity: .35; }
+.rep path { fill: currentColor; }
+.chip { inline-size: 4rem; block-size: 2rem; vertical-align: middle; border-radius: 3px; }
+#summary { display: block; font-variant-numeric: tabular-nums; }
+figure { margin: 0; }
+#wall { display: block; inline-size: 100%; block-size: clamp(17rem, calc(100dvh - 14.75rem), 50rem); border-radius: 4px; }
+@media (max-width: 44rem) { #wall { block-size: auto; aspect-ratio: 4260 / 3150; } }
+#room figcaption { font-size: .85rem; color: var(--lf-muted); margin-top: .35rem; }
+#sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1rem; }
+#sheets svg { display: block; inline-size: 100%; aspect-ratio: 4 / 5; }
+#sheets p { margin: 0 0 .4rem; font-size: .9rem; line-height: 1.35; }
+#sheets i { display: inline-block; inline-size: .75em; block-size: .75em; border-radius: 50%; margin-inline-end: .35em; box-shadow: 0 0 0 1px var(--lf-rule); }
+#facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1.25rem; margin: 1rem 0 3rem; font-variant-numeric: tabular-nums; }
+#facts dt { color: var(--lf-muted); }
+#facts dd { margin: 0; }
+/* the drawing */
+.ink, .edge { fill: var(--bird); }
+.edge { stroke: var(--paper); stroke-width: 1.6; }
+.bare { fill: var(--paper); }
+.cut { fill: none; stroke: var(--paper); stroke-width: 1.7; stroke-linecap: round; }
+.fleck { fill: none; stroke: var(--bird); stroke-width: 1.8; stroke-linecap: round; }
+.dot { fill: var(--dot); }
+.clear { fill: var(--paper); stroke: var(--paper); stroke-width: 9; stroke-linejoin: round; }
+.stem { fill: var(--reed); }
+.rib { fill: none; stroke: var(--paper); stroke-width: 1.2; stroke-linecap: round; }
+.cloth { fill: var(--chair); }
+.side { fill: color-mix(in oklab, var(--paper) 45%, #efece4); }
+.shade { fill: color-mix(in oklab, var(--paper) 45%, #d5d0c6); }
+
+main { padding-block-start: 1rem; }
+#top { margin-block-start: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+#top p { grid-column: 1 / -1; max-width: none; }
+#set-repeat label { flex: 1 1 42%; padding-inline: .5rem; white-space: nowrap; }
+#set-inks label { flex: 1 1 27%; display: grid; justify-items: center; padding-inline: .3rem; }
+#set-inks .chip { inline-size: 100%; block-size: auto; aspect-ratio: 2; }
+#talk { inline-size: 44px; block-size: 44px; }

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Swallows and reeds</title>
+<meta name="description" content="A hand-printed wallpaper of swallows and reeds: set the bird size, repeat, spacing and inks, and see it on a wall before cutting.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/pattern.js"></script>
+</head>
+<body>
+<svg id="art" width="0" height="0" aria-hidden="true"></svg>
+<main class="layout-column">
+  <header id="top" data-width="available">
+    <h1>Swallows and reeds wallpaper</h1>
+    <lf-icon id="talk"></lf-icon>
+    <p>Change the pattern and the wall follows, to scale. Send me the one you want and I’ll draw its blocks full size, reversed for cutting.</p>
+  </header>
+
+  <lf-playground id="paper" label="Which version should I draw up for cutting?" controls="rail" data-width="available">
+    <form id="choices">
+      <fieldset>
+        <label id="set-span" for="span"><span>Bird size <output for="span">170</output> mm, wingtip to wingtip</span>
+          <input type="range" id="span" name="span" min="100" max="280" step="5" value="170">
+        </label>
+        <fieldset id="set-repeat">
+          <legend>Repeat</legend>
+          <label id="repeat-half"><input type="radio" name="repeat" value="half" checked><svg class="rep" data-rep="half" viewBox="0 0 48 36" aria-hidden="true"></svg> Half-drop <small>Each column sits half a repeat lower than the last.</small></label>
+          <label id="repeat-straight"><input type="radio" name="repeat" value="straight"><svg class="rep" data-rep="straight" viewBox="0 0 48 36" aria-hidden="true"></svg> Straight <small>Lines up across and down. Simplest to register.</small></label>
+          <label id="repeat-brick"><input type="radio" name="repeat" value="brick"><svg class="rep" data-rep="brick" viewBox="0 0 48 36" aria-hidden="true"></svg> Brick <small>Each row steps half a repeat sideways.</small></label>
+          <label id="repeat-mirror"><input type="radio" name="repeat" value="mirror"><svg class="rep" data-rep="mirror" viewBox="0 0 48 36" aria-hidden="true"></svg> Mirrored <small>Every other column is flipped: twice the blocks to cut.</small></label>
+        </fieldset>
+        <label id="set-gap" for="gap"><span>Spacing <output for="gap">25</output> mm between neighbours</span>
+          <input type="range" id="gap" name="gap" min="10" max="120" step="5" value="25">
+        </label>
+        <fieldset id="set-inks">
+          <legend>Inks</legend>
+          <label id="inks-river"><input type="radio" name="inks" value="river" checked><svg class="chip" data-inks="river" viewBox="0 0 96 48" aria-hidden="true"></svg> River <small>Indigo, sage and rust on chalk paper.</small></label>
+          <label id="inks-dusk"><input type="radio" name="inks" value="dusk"><svg class="chip" data-inks="dusk" viewBox="0 0 96 48" aria-hidden="true"></svg> Dusk <small>Cream, verdigris and amber on a dark teal ground.</small></label>
+          <label id="inks-clay"><input type="radio" name="inks" value="clay"><svg class="chip" data-inks="clay" viewBox="0 0 96 48" aria-hidden="true"></svg> Clay <small>Umber, brick and bone on pink clay paper.</small></label>
+        </fieldset>
+        <output id="summary" name="summary"></output>
+      </fieldset>
+      <footer>
+        <button>Send this one to cut</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form id="view">
+      <fieldset>
+        <fieldset id="set-stand">
+          <legend>Stand</legend>
+          <label id="stand-back"><input type="radio" name="stand" value="back" checked> Across the room</label>
+          <label id="stand-near"><input type="radio" name="stand" value="near"> By the chair</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <figure id="room">
+      <svg id="wall" role="img" aria-label="The pattern on a wall 3.6 metres wide and 2.5 metres high, with an armchair in front"></svg>
+      <figcaption>Wall 3.6 × 2.5 m, chair 86 cm high.</figcaption>
+    </figure>
+    <section id="blocks">
+      <h2>What you’d cut</h2>
+      <div id="sheets"></div>
+      <dl id="facts"></dl>
+    </section>
+  </lf-playground>
+</main>
+</body>
+</html>

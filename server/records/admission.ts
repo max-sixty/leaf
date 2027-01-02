@@ -21,6 +21,7 @@ import {
 import { deriveEventId } from "../../browser/runtime/shared/event-id";
 import { givesAnswer } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
+import { namesWhole } from "../../browser/runtime/shared/thread-readings";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
@@ -860,7 +861,8 @@ const heldCommentError = (
   if (
     rec === undefined ||
     elementDeclaration(registry, rec.tag) === undefined ||
-    !Equal.equals(event.anchor, { element: target })
+    event.anchor?.element !== target ||
+    !namesWhole(event.anchor)
   ) {
     return makeFinding("hold-target", { holds: target });
   }

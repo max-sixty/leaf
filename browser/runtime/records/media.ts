@@ -847,7 +847,7 @@ const Inspect = Mount.makeStream(
                 trapFocus: false,
                 returnFocus: false,
                 escKey: false,
-                // The native dialog owns its opening and closing. Zoom alone animates.
+                // The native dialog opens and closes, and `grow` draws the opening.
                 showHideAnimationType: "none",
                 zoomAnimationDuration: !motionPlays()
                   ? 0

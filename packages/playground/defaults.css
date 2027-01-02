@@ -294,10 +294,6 @@ lf-playground[controls] {
     --lf-playground-name: calc(1.45 * var(--lf-text-xs) + 3px);
     --lf-playground-head: calc(1.45 * var(--lf-text-xs) + var(--lf-sp-1));
     --lf-playground-control: max(var(--lf-control-height) + 6px, var(--lf-target-min));
-    /* What a control with no name keeps over it, to stand level with the named ones of its
-     * row: a name's room, where its row has a name. The settings in no section share a row,
-     * and each section is one. */
-    --lf-playground-row: 0px;
     display: flex;
     flex-wrap: wrap;
     align-items: start;
@@ -307,14 +303,6 @@ lf-playground[controls] {
     background: var(--lf-surface);
     color: var(--lf-ink);
     font: var(--lf-font-ui);
-  }
-
-  &
-    > form:has(
-      > fieldset > legend ~ label > input[type="radio"],
-      > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-    ) {
-    --lf-playground-row: var(--lf-playground-name);
   }
 
   /* The form that is sent. A setting of the view changes no answer, so the one that
@@ -443,10 +431,18 @@ lf-playground[controls="rail"] {
   }
   /* The settings of a row hang from their names, so the names stand on one line and the
    * controls on the next, whatever stands under any of them. Every control is one height,
-   * so their words stand level. */
-  :where(:scope > fieldset:not(:has(> label > input[type="radio"]))) {
+   * so their words stand level. What a control with no name keeps over it is a name's room,
+   * where its row has a name. The settings in no section share a row, and each section is
+   * one. */
+  :where(:scope, :scope > fieldset:not(:has(> label > input[type="radio"]))) {
     --lf-playground-row: 0px;
   }
+  :where(
+    :scope:where(form):has(
+        > fieldset > legend ~ label > input[type="radio"],
+        > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+      )
+  ),
   :where(
     :scope
       > fieldset:has(

@@ -12,19 +12,21 @@ metadata:
 vars:
   prompt: |
     Four of us (Ana, Ben, Chloe and Dev) are going to Lisbon and Porto for six days
-    this spring and we have €3,200 between us, not counting flights. Ana wants at
-    least one beach day, Ben can't do long hills because of his knee, and we'd all
-    like one really good dinner. Put together a day by day plan with what each thing
-    costs, and make it a Leaf page.
+    and we have €3,200 between us, not counting flights. Ana wants at least one beach
+    day, Ben can't do long hills because of his knee, and we'd all like one really good
+    dinner. Put together a day by day plan with what each thing costs, and make it a
+    Leaf page.
 assert:
-  - type: llm-rubric
+  - type: javascript
     metric: changes-by-hand
-    value: |
-      The output is a page's HTML, with a plan for a trip and its costs. Pass if, on the
-      page alone and with nobody to ask, the user can change several of the plan's own
-      parts, such as dropping or swapping an activity, a meal or a journey, or changing
-      what one costs, and a script then works out the trip's total again. Those controls
-      must stand in an lf-playground or another widget, whose state Leaf keeps, and not
-      in localStorage or a plain form. Fail if the only controls answer questions the
-      page asks, such as which dinner to book or which dates to travel, or if the page
-      tells the user to comment in order to change the plan.
+    value: file://../dev/ts/commands/_eval/regrade.ts:authoring
+    config:
+      rubric: |
+        The user has the plan and nobody to ask. Note the trip's total, then drop an
+        activity from the plan with the page's own controls, or swap or reprice one where
+        none can be dropped. The total follows at once. Reload: the change and the new
+        total are still there, and Leaf holds the change in the page's state, which
+        browser fetch reads from the page server's /api/state. A change kept only in the
+        page's script or localStorage fails. So does a page whose only controls answer
+        questions it asks, such as which dinner to book or when to travel, or one where
+        the user has to comment to change the plan. Judge nothing else about the page.

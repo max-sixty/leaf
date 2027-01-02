@@ -29,10 +29,12 @@ import { activateSource } from "../records/activation";
 import { liveOtherPageOrigins } from "../render/check";
 import { dedupeFindings, type RenderFinding } from "../render/findings";
 import { formatRenderFinding } from "../render/format-finding";
-import { rendered } from "../render/probes";
+import { outputFindings } from "../render/output-findings";
+import { outputValues, rendered } from "../render/probes";
 import { renderPage } from "../render/version";
 import { DRAFTS_RECORD } from "../records/drafts-record";
 import { copyBoundFiles } from "../source/file-bindings";
+import type { ComposedRegistry } from "../source/registry";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
 import { readBrowserEnvironment } from "./page-check";
@@ -184,12 +186,13 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
   let finished = false;
   const threw: Array<SourceFinding> = [];
   const raised: Array<RenderFinding> = [];
+  const published: Array<RenderFinding> = [];
   const { findings } = yield* renderPage(browser, url, {
     viewport: env.desktop,
     scheme: env.scheme,
     liveOrigins,
     pageCode: raised,
-    codeOnly: (page) =>
+    codeOnly: (page, registry) =>
       Effect.gen(function* () {
         page.context().setDefaultTimeout(SCRIPT_WAIT_MS);
         yield* Effect.promise(() =>
@@ -204,13 +207,16 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
         );
         // An error the last press raises arrives with the drawing that follows it.
         yield* rendered(page).pipe(Effect.ignore);
+        // The script may have closed the page.
+        const reported = yield* outputValues(page).pipe(Effect.orElseSucceed(() => []));
+        published.push(...outputFindings(reported, registry as ComposedRegistry));
       }),
   }).pipe(Effect.mapError(asRefusal));
   return {
     finished,
     findings: [
       ...threw,
-      ...dedupeFindings([...raised, ...findings]).map((finding) =>
+      ...dedupeFindings([...raised, ...findings, ...published]).map((finding) =>
         toSourceFinding(formatRenderFinding(finding)),
       ),
     ],

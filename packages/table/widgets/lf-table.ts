@@ -91,7 +91,7 @@ const words = (node: SourceElement) =>
 
 function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const problems: string[] = [];
-  const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
+  const answers = (widget.attrs.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
   const units = widget.state?.mark?.units ?? {};

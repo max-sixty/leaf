@@ -378,12 +378,14 @@ export async function wordPoint(
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Grant clipboard read/write permissions on Chromium; Firefox allows async clipboard via
- *  `FIREFOX_PREFS` and rejects Chromium's permission names. */
+/** Let a test read the clipboard. Firefox allows it through `FIREFOX_PREFS` and rejects
+ *  the others' permission names, and WebKit has none for writing. */
 export async function allowClipboard(context: BrowserContext): Promise<void> {
-  if (context.browser()?.browserType().name() === "chromium") {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  }
+  const engine = context.browser()?.browserType().name();
+  if (engine === "firefox") return;
+  await context.grantPermissions(
+    engine === "webkit" ? ["clipboard-read"] : ["clipboard-read", "clipboard-write"],
+  );
 }
 
 /** Press `control`, or run `press`, wait for `control` to hear the copy settle, and

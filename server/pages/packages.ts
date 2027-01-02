@@ -18,13 +18,22 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
+  toSourceFinding,
 } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
 import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
+import {
+  joinErrors,
+  markupFindings,
+  questionErrors,
+  suggestionErrors,
+} from "../records/markup-checks";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
+import { payloadError } from "../source/data";
+import { parseSourceDocument } from "../source/html";
 import {
   AvailablePackageSchema,
   isShippedPackage,
@@ -57,7 +66,9 @@ import {
 } from "../source/package-lint";
 import {
   composeRegistry,
+  type ComposedRegistry,
   declarationWarnings,
+  elementDeclaration,
   findingsToRefusedError,
   HTML_NAME,
   HTML_NAME_RE,
@@ -68,7 +79,11 @@ import {
   type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
-import { generatePackageTypes, pascalCase } from "../source/registry-types";
+import {
+  dataContractsOf,
+  generatePackageTypes,
+  pascalCase,
+} from "../source/registry-types";
 import { collectSetProperties, type PropertySet } from "../source/styles";
 import { isVendorPath } from "../source/urls";
 import {
@@ -782,6 +797,48 @@ const typeFindings = Effect.fnUntraced(function* (
   );
 });
 
+/** What `page check` says of each worked example as markup, for an author who copies it.
+ *  An example may name by id an element of the page it goes in, so only what it joins
+ *  within itself is judged. */
+const exampleFindings = (
+  declarations: RegistryObject,
+  registry: ComposedRegistry,
+  source: string,
+): ReadonlyArray<SourceFinding> =>
+  Object.keys(declarations)
+    .filter(isElementName)
+    .flatMap((tag) => {
+      const example = elementDeclaration(declarations, tag)?.example;
+      if (example === undefined) return [];
+      const document = parseSourceDocument(example, { fragment: true });
+      return markupFindings(document, registry, () => [
+        ...questionErrors(document, registry),
+        ...suggestionErrors(document.lfElements),
+        ...document.lfElements.flatMap((rec) =>
+          joinErrors(rec, registry, document.ids, document.byId),
+        ),
+      ]).map((finding) => ({
+        ...toSourceFinding(finding),
+        text: `${source}: the example of <${tag}>: ${finding.text}`,
+      }));
+    });
+
+/** Each of a contract's `examples` that isn't a value of it. */
+const contractExampleFindings = (
+  declarations: RegistryObject,
+  registry: ComposedRegistry,
+  source: string,
+): ReadonlyArray<SourceFinding> =>
+  Object.entries(dataContractsOf(declarations)).flatMap(([contract, { schema }]) =>
+    (schema.examples ?? []).flatMap((value) => {
+      const error = payloadError("one of its `examples`", contract, value, registry);
+      if (error === null) return [];
+      const values = { contract, error };
+      const text = `${source}: ${error}`;
+      return [{ code: "contract-example", severity: "error" as const, values, text }];
+    }),
+  );
+
 /**
  * Validate a package statically on the layer a page selecting it alone composes.
  *
@@ -808,6 +865,16 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
       ...declarationWarnings(
+        declarations,
+        composition.registry,
+        `${pkg.root}/registry.json`,
+      ),
+      ...exampleFindings(
+        declarations,
+        composition.registry,
+        `${pkg.root}/registry.json`,
+      ),
+      ...contractExampleFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,

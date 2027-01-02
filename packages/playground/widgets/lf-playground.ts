@@ -1670,7 +1670,7 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
 });
 
 /** What an undo calls the playground. */
-const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
+const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
 
 /** The log's settings as they stand now, with what this tab changed from the ones it had
  *  read (`logged`) over them. */
@@ -1748,7 +1748,7 @@ function submissionState(props: Props, model: Model) {
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
-const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
+const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
 
@@ -2067,7 +2067,7 @@ export const Playground = Html.component({
     const interactive = !props.readonly;
     const { submits, sent: sending, said, picks, drawn, plain } = partsOf(props);
     const children = props.children ?? [];
-    const controls = Object.hasOwn(props.attrs ?? {}, "controls");
+    const controls = Object.hasOwn(props.attrs, "controls");
     const named = controls
       ? headed(children, sending)
       : new Map<SourceElement, string>();

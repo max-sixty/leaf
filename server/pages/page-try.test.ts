@@ -10,6 +10,7 @@ import { runMainProcess } from "../commands/cli-test-helpers";
 import { writeFiles } from "../platform/fs-test-helpers";
 import { makePageRunner } from "../records/contract-test-helpers";
 import { DRAFTS_RECORD } from "../records/drafts-record";
+import { GIVER_REGISTRY, readWidgetFixture } from "../source/journey-test-helpers";
 import { DRAFTS_FILE } from "../storage/files";
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Try</title></head><body><main class="layout-column"><h1 id="title">Try</h1>
@@ -53,6 +54,10 @@ const EDITS = `export default async (page) => {
   console.log(await page.locator("lf-text-document").getByText("limit = 500").innerText());
 };`;
 
+const GIVES = `export default async (page) => {
+  await page.getByRole("button", { name: "Give" }).click();
+};`;
+
 describe("`leaf page try`", () => {
   it.live("presses a copy of the page, and says where a script or a press failed", () =>
     makePageRunner({ html: PAGE })("leaf-page-try-", (pageDir, dir) =>
@@ -63,6 +68,7 @@ describe("`leaf page try`", () => {
           "picks.mjs": PICKS,
           "fails.mjs": FAILS,
           "crashes.mjs": CRASHES,
+          "gives.mjs": GIVES,
         });
         yield* DRAFTS_RECORD.write(pathService.join(pageDir, DRAFTS_FILE), {
           store: "s",
@@ -137,6 +143,27 @@ describe("`leaf page try`", () => {
           [[], "limit = 500"],
         );
         assert.strictEqual(yield* fs.readFileString(config), "limit = 50\n");
+        // What a press has a widget publish is held to the widget's declaration.
+        yield* writeFiles(pageDir, {
+          "page/registry.json": JSON.stringify(GIVER_REGISTRY),
+          "page/widgets/lf-giver.js": yield* readWidgetFixture("output-on-press"),
+          "index.html": PAGE.replace(
+            "</main>",
+            '<lf-giver id="giver"></lf-giver></main>',
+          ),
+        });
+        const gave = yield* tryScript("gives.mjs");
+        assert.strictEqual(gave.exitCode, 1);
+        assert.deepStrictEqual(
+          gave.findings.map((f: { code: string; values: { output: string } }) => [
+            f.code,
+            f.values.output,
+          ]),
+          [
+            ["invalid-output", "pick"],
+            ["invalid-output", "picked"],
+          ],
+        );
       }),
     ),
   );

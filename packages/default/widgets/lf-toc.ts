@@ -545,7 +545,7 @@ const GoToSection = Command.make(
 const props = Schema.Struct(widgetProps);
 const keyOf = ({ id = "", attrs }: typeof props.Type): Key => ({
   id,
-  maxLevel: Number(attrs?.["max-level"] ?? 6),
+  maxLevel: Number(attrs["max-level"] ?? 6),
 });
 
 const marksWords = ({ matches, questions, threads, changes }: Marks) =>
@@ -565,7 +565,7 @@ export const TocKept = Kept.atom({
 });
 
 const openOf = (kept: boolean | null, attrs: (typeof props.Type)["attrs"]) =>
-  kept ?? attrs?.open !== undefined;
+  kept ?? attrs.open !== undefined;
 
 export const Toc = Html.component({
   name: "Toc",

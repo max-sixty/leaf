@@ -704,6 +704,46 @@ export const questionErrors = (
   return errors;
 };
 
+/** Each input of `rec` that names an element of the document publishing nothing, or more
+ *  than one thing, of its contract. */
+export const joinErrors = (
+  rec: LfElementRecord,
+  registry: ComposedRegistry,
+  ids: ReadonlySet<string>,
+  byId: ReadonlyMap<string, LfElementRecord>,
+): Array<CheckFinding> => {
+  const errors: Array<CheckFinding> = [];
+  const inputs = elementDeclaration(registry, rec.tag)?.inputs ?? {};
+  for (const [inputName, spec] of Object.entries(inputs)) {
+    const refAttr = spec.reference;
+    if (refAttr === undefined) continue;
+    const target = rec.attrs[refAttr];
+    if (target === undefined || target.length === 0 || !ids.has(target)) {
+      continue;
+    }
+    const producerRec = byId.get(target);
+    const outputs =
+      producerRec !== undefined
+        ? (elementDeclaration(registry, producerRec.tag)?.outputs ?? {})
+        : {};
+    const matching = Object.entries(outputs)
+      .filter(([, output]) => output.contract === spec.contract)
+      .map(([name]) => name);
+    if (matching.length !== 1) {
+      errors.push(
+        makeCheckFinding("output-contract", elementAt(rec.tag), {
+          line: rec.line,
+          input: inputName,
+          target,
+          outputs: matching,
+          contract: spec.contract,
+        }),
+      );
+    }
+  }
+  return errors;
+};
+
 export const referenceErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
   registry: ComposedRegistry,
@@ -759,33 +799,7 @@ export const referenceErrors = (
         );
       }
     }
-    for (const [inputName, spec] of Object.entries(entry.inputs ?? {})) {
-      const refAttr = spec.reference;
-      if (refAttr === undefined) continue;
-      const target = rec.attrs[refAttr];
-      if (target === undefined || target.length === 0 || !ids.has(target)) {
-        continue;
-      }
-      const producerRec = byId.get(target);
-      const outputs =
-        producerRec !== undefined
-          ? (elementDeclaration(registry, producerRec.tag)?.outputs ?? {})
-          : {};
-      const matching = Object.entries(outputs)
-        .filter(([, output]) => output.contract === spec.contract)
-        .map(([name]) => name);
-      if (matching.length !== 1) {
-        errors.push(
-          makeCheckFinding("output-contract", elementAt(rec.tag), {
-            line: rec.line,
-            input: inputName,
-            target,
-            outputs: matching,
-            contract: spec.contract,
-          }),
-        );
-      }
-    }
+    errors.push(...joinErrors(rec, registry, ids, byId));
   }
   return errors;
 };

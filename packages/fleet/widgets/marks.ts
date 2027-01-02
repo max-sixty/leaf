@@ -54,22 +54,25 @@ export const otherThreads = <M>(
     : threadsForYou(h, { count: others.length, userTurn: false });
 };
 
-/** The dot of what the user hasn't read, green where some of it waits on them, and the
- *  counts of what waits on them, as the page's own icon marks both. */
+/** A row's end: the dot of what the user hasn't read, green where some of it waits on
+ *  them, and the counts of what waits on them, as the page's own icon marks both. */
 export const waitingMarks = <M>(
   h: Html.H<M>,
   unread: Unread,
   counters: readonly PriorityCounter[],
-) => [
-  unread.count > 0
-    ? unreadDot(h, unread.userTurn, `${unread.count} unread`).key("unread")
-    : null,
-  ...counters.map((counter) =>
-    h.span
-      .key(counter.kind)
-      .class("lf-fleet-count lf-badge-count")
-      .attr("data-lf-count-kind", counter.kind)
-      .attr("aria-label", counter.title)
-      .children(counter.text),
-  ),
-];
+) =>
+  unread.count > 0 || counters.length > 0
+    ? h.span.class("lf-row-end lf-fleet-row-end").children(
+        unread.count > 0
+          ? unreadDot(h, unread.userTurn, `${unread.count} unread`).key("unread")
+          : null,
+        counters.map((counter) =>
+          h.span
+            .key(counter.kind)
+            .class("lf-fleet-count lf-badge-count")
+            .attr("data-lf-count-kind", counter.kind)
+            .attr("aria-label", counter.title)
+            .children(counter.text),
+        ),
+      )
+    : null;

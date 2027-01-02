@@ -367,10 +367,12 @@ function* linesDown(
   const isAbove = (a: Line, b: Line) => a.box.bottom + a.box.height <= b.box.top;
   let nearest: (Line & { rank: number }) | undefined;
   let bottom = column.bottom;
+  // A block asked in one strip, such as a log of thousands of lines, is not asked again.
+  const asked = column.xs.map((x) => ({ x, known: new Set<Element>() }));
   for (let top = edge; top < bottom; top += STRIP)
-    for (const [rank, x] of column.xs.entries()) {
+    for (const [rank, { x, known }] of asked.entries()) {
       if (rank === nearest?.rank) continue;
-      const [first]: Iterable<Line> = down(x, top, Math.min(top + STRIP, bottom));
+      const [first]: Iterable<Line> = down(x, top, Math.min(top + STRIP, bottom), known);
       if (!first) continue;
       if (
         nearest &&

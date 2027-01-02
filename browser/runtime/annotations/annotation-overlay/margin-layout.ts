@@ -229,7 +229,7 @@ type PlacedRow = {
   held: boolean;
   answers: RowAnswers;
   came: number | undefined;
-  pushed: number | undefined;
+  pushed: Move | undefined;
   read: ShownRead;
   holding?: Box;
   step?: number;
@@ -1145,7 +1145,9 @@ function standLayout(
     scheduleRowLayout();
   }
 
-  const pushes = new Map<HTMLElement, number>();
+  // How far each row stands from its own place: across, beside the pair it gives way to
+  // (`placePinEntry`), and down.
+  const pushes = new Map<HTMLElement, Move>();
   // The layout pass each row came at (`arrivals`). One shared order seats held rows
   // first, then a question's answers, then earlier arrivals, across both postures. Each
   // row takes the room left by final rectangles already seated, so news moves nothing
@@ -1555,7 +1557,7 @@ function standLayout(
         held,
         // At its distance from its words, as a rail row is held, since they may have moved.
         ...(read.place === "pin" && held
-          ? { holding: shifted(box, 0, read.top + pushes.get(read.row)! - box.top) }
+          ? { holding: shifted(box, 0, read.top + pushes.get(read.row)!.y - box.top) }
           : {}),
         answers: read.options.answers,
         came: came.get(read.row),
@@ -1575,6 +1577,7 @@ function standLayout(
     const taken = new Set(placed.map(({ key }) => key));
     for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
     const occupied = new Footprints();
+    const answers = new Footprints();
     // One order (`inSeatingOrder`) owns both postures. A posture solver produces its final
     // rectangle once; later rows avoid it rather than translating an earlier clear seat.
     for (const entry of inSeatingOrder(placed)) {
@@ -1592,7 +1595,9 @@ function standLayout(
         entry.fold = seating.fold;
       }
       entry.home = entry.rect;
-      occupied.add(placePinEntry(entry, occupied, shell, folds, deciding));
+      const seat = placePinEntry(entry, { occupied, answers, shell, folds, deciding });
+      occupied.add(seat);
+      if (entry.answers) answers.add(seat);
     }
     return { placed, taken };
   }
@@ -1658,7 +1663,7 @@ function standLayout(
         kept.seatBottom = rect.bottom + push - dy;
         if (!outsideWindow(top, rect.bottom + push)) afterScript(layoutMarginRows);
       }
-      pushes.set(row, top - read.top - dy);
+      pushes.set(row, { x: entry.step ?? 0, y: top - read.top - dy });
       recordSeating(entry, top, rect.bottom + push);
       if (read.carrierPaint) {
         carriers.paintCarrier(read.carrierPaint);

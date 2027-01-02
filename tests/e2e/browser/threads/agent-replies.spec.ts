@@ -2,7 +2,7 @@
  *  place, the working message while the agent works, what an answer's head says it
  *  leaves, and the widgets its markup carries. */
 import { devices, type Locator, type Page } from "playwright/test";
-import type { ServedEvent } from "../../../../browser/types/contract.ts";
+import type { ServedEvent, ServedState } from "../../../../browser/types/contract.ts";
 import type { ReplyOptions } from "../../../../server/agents/thread-types.ts";
 import type * as ThreadsAgentReplies from "../../../in_page/threads_agent_replies.ts";
 import {
@@ -21,6 +21,7 @@ import { interactionLogged, readObservations } from "../../harness/interaction-l
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
+  fetchWholeState,
   holdMatching,
   holdMotion,
   openPage,
@@ -367,6 +368,72 @@ test(
 
 // Only "scrolls" is watched for shifts: on the short page the draft moves with no input,
 // which the rule accepts where the page has no scroll to give.
+test("what the agent is doing moves no one reading below its thread @firefox @webkit", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    SEATED_QUESTION_PAGE.replace("</lf-test-plan>", `</lf-test-plan>${SEAT_FILLER}`),
+  );
+  const root = await appendComment(served, "Which job comes first?", {
+    anchor: { element: "jobs" },
+  });
+  await served.postReply({ responds: root }, "Reading the jobs.", { progress: true });
+  let waits_on: { call: string | null } | null = null;
+  await page.route("**/api/state*", async (route) => {
+    const { response, body } = await fetchWholeState<ServedState>(route);
+    const workflows = body.workflows.map((each) => ({
+      ...each,
+      delivered: waits_on === null,
+      waits_on,
+    }));
+    await route.fulfill({
+      status: response.status(),
+      json: { ...body, workflows },
+    });
+  });
+  await resized(page, 390, 900);
+  await openPage(page, served.url);
+  const thread = page.locator("#jobs .lf-page-thread");
+  const line = thread.locator(".lf-msg-wait");
+  const below = page.getByText("Filler paragraph 0,");
+  const top = async () => (await below.boundingBox())!.y;
+  const call =
+    "Run the full test suite with the warmup awaited, then count the lines that it writes";
+  // Each step posted has the page read its state again.
+  const turns = async (waits: typeof waits_on, step: string) => {
+    waits_on = waits;
+    await served.postReply({ responds: root }, step, { progress: true });
+    await told(page);
+    await rendered(page);
+  };
+  await expect(below).toBeInViewport();
+  let before = await top();
+
+  await turns(
+    { call },
+    "Comparing the mounts, the bird bath and the camera by frost date.",
+  );
+  await expect(line).toHaveText("");
+  expect(await top()).toBe(before);
+
+  // Someone in the thread sees it change at once.
+  const reply = thread.locator("leaf-text");
+  await reply.click();
+  await expect(line).toContainText(call);
+  await turns({ call: null }, "Reading.");
+  const busy = "Claude is busy and hasn’t seen this yet.";
+  await expect(line).toHaveText(busy);
+  await page.locator("#h").click();
+  await rendered(page);
+  before = await top();
+  await turns({ call }, "Reading on.");
+  await expect(line).toHaveText(busy);
+  expect(await top()).toBe(before);
+  await reply.click();
+  await expect(line).toContainText(call);
+});
+
 test("a new step shows at once in the thread being written in (scrolls)", async ({
   page,
   serve,

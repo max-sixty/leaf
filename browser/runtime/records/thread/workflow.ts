@@ -83,11 +83,11 @@ export const RESOLVED = leafText("Resolved");
 // call comes first, as what tells the user how long the wait may be.
 export const waitWords = ({ waits_on }: Workflow, agent: string) =>
   waits_on &&
-  leafText(
-    waits_on.call === null
-      ? `${agent} is busy and hasn’t seen this yet.`
-      : `“${waits_on.call}” is running. ${agent} hasn’t seen this yet.`,
-  );
+  (waits_on.call === null
+    ? busyWords(agent)
+    : leafText(`“${waits_on.call}” is running. ${agent} hasn’t seen this yet.`));
+export const busyWords = (agent: string) =>
+  leafText(`${agent} is busy and hasn’t seen this yet.`);
 
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers

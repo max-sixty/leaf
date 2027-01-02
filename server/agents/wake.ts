@@ -729,7 +729,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             if (
               onlyInterrupted &&
               isTurnClosed(holder.session) &&
-              !isTurnCut(holder.session) &&
               !resumed &&
               (harness === null || (yield* harnesses.watchesBetweenTurns(harness)))
             ) {
@@ -738,7 +737,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
               const wakeWasUnanswered =
                 holder.session !== null &&
-                unansweredWake(holder.session, state, live) !== undefined &&
+                (isTurnCut(holder.session) ||
+                  unansweredWake(holder.session, state, live) !== undefined) &&
                 newestId !== undefined &&
                 inputWakes(state, txn.pageDir, newestId) === 0;
               if (!wakeWasUnanswered) {

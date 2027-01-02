@@ -91,7 +91,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
-| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
+| **Working message** | The agent's current line in a thread, shown until an answer replaces it, and marked “Ended” while that answer waits behind a notice | `detail_seq`; “Ended” |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery
@@ -142,6 +142,7 @@ documents each thread command.
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
 | **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
+| **Options menu** | A quiet ⋯ on a widget's own line and the box of seldom-needed controls it opens | `optionsMenu` (`shared/controls.ts`), named for what it sets; “Image options”, “Sidebar options” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |

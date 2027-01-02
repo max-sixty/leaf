@@ -24,8 +24,8 @@
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
    user's first edit there (panel/field.js, `bind`); a staying error (`stays`) survives
-   edits and moves to `.lf-fp-peek` while the page field cannot show it (`panel/panel.ts`,
-   `peekProps`). An error no field stands for, or one the user has
+   edits and, while new, moves to `.lf-fp-peek` where the page field cannot show it
+   (`panel/panel.ts`, `peekProps`). An error no field stands for, or one the user has
    passed, waits in the Errors list in the Leaf menu, with a dot on the icon, the
    Menu tab and the menu's Errors until the user opens the list (`seeErrors`), so the
    dots lead from the icon to the row. The user chose this over

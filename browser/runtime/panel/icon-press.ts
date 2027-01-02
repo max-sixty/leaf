@@ -14,6 +14,8 @@ import { isNews } from "../shared/thread-readings.js";
 import type { createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
+import type { StatusWord } from "./panel-helpers.js";
+import { wordsText } from "../base/voice.js";
 
 export const createIcon = Effect.fnUntraced(function* (
   field: Effect.Success<ReturnType<typeof createField>>,
@@ -32,6 +34,8 @@ export const createIcon = Effect.fnUntraced(function* (
     const { collection } = get(threadStateAtom);
     const news = collection.phase === "ready" ? collection.threads.filter(isNews) : [];
     const agent = get(agentAtom);
+    const unseen = errorsWaiting(get, get(field.said));
+    const unsaid = field.unsaid(get);
     return {
       questions: get(questionsCountAtom),
       news: news.length,
@@ -40,7 +44,11 @@ export const createIcon = Effect.fnUntraced(function* (
       ),
       kept: news.length ? 0 : get(savedDraftsAtom).length,
       // Whether an error waits unseen that the field doesn't say.
-      unseen: errorsWaiting(get, get(field.said)),
+      unseen,
+      // Whether something else stands that neither the field nor, once it is no longer
+      // new, the peek says, such as that no agent holds the page.
+      asks:
+        unsaid !== null && !field.peekSays(get) && !(unsaid.kind === "error" && unseen),
     };
   });
   // A press opens Threads whatever the page's state, and puts away the view that stands
@@ -49,8 +57,9 @@ export const createIcon = Effect.fnUntraced(function* (
   const pressName = (get: AtomRead) => (panel.top(get) ? "Close" : "Threads");
 
   // What the icon draws. Its name carries the status's summary for a screen reader;
-  // its tooltip says the status in full, folded, where neither the row nor the menu shows
-  // it, and stays away while a notice or the status stands at the folded icon's side.
+  // its tooltip says the status in full where neither the row nor the menu shows it, after
+  // whatever else the field doesn't say, and stays away while the peek stands at the
+  // folded icon's side.
   function face(get: AtomRead) {
     const { anchored, folded } = panel.row(get);
     const { questions, news, kept } = get(marks);
@@ -58,6 +67,12 @@ export const createIcon = Effect.fnUntraced(function* (
     // In the row, whose view stands with its tabs, the icon keeps its name over an open
     // view, since `expanded` says it is open.
     const name = anchored ? pressName(get) : "Threads";
+    const unsaid = field.unsaid(get);
+    const waits: readonly StatusWord[] = !unsaid
+      ? []
+      : unsaid.kind === "status"
+        ? unsaid.lead
+        : [unsaid.words];
     // What the icon's dot stands for; its badge already shows what waits on the user.
     const dot = news
       ? counted(news, "unread thread")
@@ -68,13 +83,21 @@ export const createIcon = Effect.fnUntraced(function* (
       .filter(Boolean)
       .join(", ");
     return {
-      name: [name, counts, status.summary].filter(Boolean).join(" · "),
+      name: [name, counts, wordsText(waits), status.summary]
+        .filter(Boolean)
+        .join(" · "),
       tone: status.tone || "",
       expanded: Boolean(panel.top(get)),
       says:
-        folded && (field.passing(get) || field.unsaidStatus(get))
+        folded && (field.passing(get) || field.peekSays(get))
           ? null
-          : { name, dot, status: folded ? status.explanationParts : null },
+          : {
+              name,
+              dot,
+              waits,
+              status:
+                folded || unsaid?.kind === "status" ? status.explanationParts : null,
+            },
     };
   }
   return { marks, press, pressName, face };

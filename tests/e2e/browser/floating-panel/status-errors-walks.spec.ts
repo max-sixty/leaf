@@ -46,6 +46,7 @@ import {
   fromBody,
   inField,
   leafBtn,
+  openTouchPage,
   openWithScript,
   QUESTION_PAGE,
   raisedErrors,
@@ -57,6 +58,7 @@ import {
   writeHandoverAndTell,
 } from "./helpers.ts";
 
+const ASKS_MARK = ".lf-fp-asks-mark[data-lf-shown]";
 const DISMISS = /^Dismiss: /;
 const expectPips = (pips: Locator, label: string | RegExp) =>
   expect(pips).toHaveAttribute("aria-label", label);
@@ -974,6 +976,88 @@ test("a status that asks the user to act shows wherever nothing else says it", a
   );
 });
 
+// Stops the page's installed clock, which otherwise runs on in real time.
+const holdClock = async (page: Page) =>
+  page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+
+test("a status that names nothing to answer passes, and the icon keeps it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await appendComment(served, "Can we simplify the logging?");
+  await page.clock.install();
+  await floating(page, served.url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  const mark = page.locator(ASKS_MARK);
+  // Past the four seconds a status stands before the box says it, and the box's own four.
+  await holdClock(page);
+  await page.clock.runFor(4100);
+  await page.clock.runFor(4100);
+  await expect(peek).toHaveCount(0);
+  await expect(mark).toBeVisible();
+
+  await leafBtn(page).hover();
+  await page.clock.runFor(2000);
+  await expect(page.getByRole("tooltip")).toContainText("No agent");
+  await page.mouse.move(5, 5);
+
+  // Folding and unfolding make it no newer; sending something does.
+  await fromBody(page, ".");
+  await expectPlaceholder(page, /^No agent/);
+  await expect(mark).toHaveCount(0);
+  await fromBody(page, ".");
+  await expect(mark).toBeVisible();
+  await expect(peek).toHaveCount(0);
+  await Promise.all([
+    page.waitForResponse("**/api/event"),
+    page.locator("#shim .lf-pick").click(),
+  ]);
+  await page.clock.runFor(500);
+  await expect(peek).toHaveText("No agent");
+  await expect(mark).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(1000);
+      return peek.count();
+    })
+    .toBe(0);
+  await expect(mark).toBeVisible();
+});
+
+test("a finger on the icon reads a passed status whole", async ({ browser, serve }) => {
+  const served = await serve(LONG_PAGE);
+  await served.claimForCodex();
+  await appendComment(served, "Can we simplify the logging?");
+  const page = await openTouchPage(browser, served.url, { width: 390, height: 844 });
+  await page.route("**/api/state*", async (route) => {
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
+    const response = await route.fetch({ headers });
+    const state = (await response.json()) as { activity: Record<string, unknown> };
+    Object.assign(state.activity, {
+      presence: "away",
+      intervention: "nudge",
+      step: null,
+    });
+    await route.fulfill({ response, json: state });
+  });
+  await page.clock.install();
+  await holdClock(page);
+  await appendComment(served, "Or drop it?");
+  await expectPlaceholder(page, /^Won't wake Codex/);
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  const words = "Won't wake Codex — ask in Codex";
+  await page.clock.runFor(4100);
+  await expect(peek).toHaveText(words);
+  await page.clock.runFor(4100);
+  await expect(peek).toHaveCount(0);
+  await leafBtn(page).tap();
+  await expect(viewOf(page, "threads")).toBeVisible();
+  await expect(peek).toHaveText(words);
+});
+
 test("what the user did says it waits for as long as it can't get through", async ({
   page,
   serve,
@@ -995,12 +1079,13 @@ test("what the user did says it waits for as long as it can't get through", asyn
     await expectPlaceholder(page, /^Waiting to send · /);
     await fromBody(page, ".");
     await expectRest(page, "mark");
-    await expect(peek).toHaveText("Waiting to send");
+    await expect(peek).toHaveCount(0);
+    await expect(page.locator(ASKS_MARK)).toBeVisible();
   });
   await expect
     .poll(async () => (await served.readEvents()).map(({ kind }) => kind))
     .toContain("action");
-  await expect(peek).toHaveCount(0);
+  await expect(page.locator(ASKS_MARK)).toHaveCount(0);
 });
 
 test("a reply that waits to send says so once, and hides no status that asks", async ({

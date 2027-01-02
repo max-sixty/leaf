@@ -37,7 +37,9 @@
  *   focus exposure, so news and aging words cannot move text being read. The next
  *   exposure, including a return from a hidden tab, reads the current status. The
  *   icon's tone, counts and accessible name stay live, and notices answering a gesture
- *   show immediately.
+ *   show immediately. What Leaf has to say that the field can't shows beside the icon
+ *   only while it is new, but for a call that waits on the user, and then leaves a ! on
+ *   the icon (`peekProps`).
  * - **The row**: the comment field, and at its end the icon, colored by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
@@ -558,11 +560,12 @@ const panelCore = Effect.gen(function* () {
       closeUnoffered: Boolean(search) && !panel.shows("menu", get),
     };
   }
-  // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
-  // first (with `peekPress` for news); otherwise what the field doesn't say: a staying
-  // offline-lost error (`unsaidError`), a status that asks the user to act
-  // (`unsaidStatus`), or a waiting revision (`pageWaits` folded;
-  // `unsaidReady` after `NOTICE_MS` unfolded, so quick comments stay quiet).
+  // The panel's one floating pill (`.lf-fp-peek`), for words that pass: while folded,
+  // notices come first (with `peekPress` for news); otherwise what the field doesn't say
+  // (field.ts, `peekSays`): a staying error, a status that asks the user to act, or a
+  // waiting revision, each while it is new, and a call that waits for the user for as long
+  // as it waits. The icon keeps a mark for the rest, with its words in its tooltip and in
+  // the field under Threads, which its press opens.
   // Maintainer note: max-sixty does not love this floating toast/peek as a separate
   // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
   // the primitive at all.
@@ -578,12 +581,7 @@ const panelCore = Effect.gen(function* () {
         };
       }
     }
-    const error = field.unsaidError(get);
-    if (error) return { kind: "error" as const, ...error };
-    const status = field.unsaidStatus(get);
-    if (status) return { kind: "status" as const, ...status };
-    const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
-    return ready ? { kind: "ready" as const, words: ready } : null;
+    return field.peekSays(get);
   }
   // Where the user goes, while the box stands (`bind`).
   const followLocation = () =>

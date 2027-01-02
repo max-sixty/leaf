@@ -9,6 +9,7 @@
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
 import { isLocationWithin, focusDestination, onLocationChange } from "../dom/focus.js";
+import { aboveKeyboardAtom } from "../dom/on-screen-keyboard.js";
 import { heldInPress } from "../dom/press.js";
 import { leavePanel, PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
@@ -33,7 +34,7 @@ import {
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import { registerPageControl } from "../base/page-controls.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { coarsePointer, pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -44,6 +45,7 @@ import {
   voicedNodes,
   wordsText,
 } from "../base/voice.js";
+import { continuousAtom } from "../base/reading-continuity.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, quickShortcutsAtom } from "../dom/keyboard/bindings.js";
@@ -74,7 +76,7 @@ import {
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft } from "../records/draft-resume.js";
-import { agentAtom, unsentAtom } from "../state/semantic-state.js";
+import { agentAtom, sendingAtom, unsentAtom } from "../state/semantic-state.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
@@ -432,9 +434,8 @@ export const createField = Effect.fnUntraced(function* (
   // page, waits until the user has taken it.
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
-  // The page that waits while the field doesn't lead with it (`standing`), for the peek
-  // once that has lasted `NOTICE_MS` (panel.ts, `peekProps`); it then stays across further
-  // revisions until the field says it or the hold ends.
+  // The page that waits while the field doesn't lead with it (`standing`), once that has
+  // lasted `NOTICE_MS`.
   const lasting = (unsaid: (get: AtomRead) => boolean) => {
     const unsaidAtom = Atom.make(unsaid);
     return Atom.make((get): boolean => {
@@ -447,21 +448,60 @@ export const createField = Effect.fnUntraced(function* (
   const readyShownAtom = lasting(
     (get) => pageWaits(get) !== null && !(shows(get) && get(reading).lead.length),
   );
-  const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
+  const readyUnsaid = (get: AtomRead) =>
+    panel.row(get).folded || get(readyShownAtom) ? pageWaits(get) : null;
   // Whether the agent's status has asked the user to act for `NOTICE_MS` (state/
   // status-copy.ts, `asks`), which lets a lost connection come back first. From then on
-  // the peek says it whole, at every width, and the page's field offers Comment…
-  // (`fieldReading`). “No agent” names nothing to do and always fits, so the field keeps
-  // it, and the peek says it only where the field can't. An updated Leaf's server answers
-  // nothing this page reads, which the status takes for a page offline, so while the
-  // reload it needs is owed the peek offers that instead.
+  // the peek says it whole, at every width, while the page's field offers Comment…
+  // (`fieldReading`): for as long as it names a call that only the user's answer moves on
+  // (`needsAnswer`), and otherwise while it is new, after which the field says it again. A
+  // finger has no tooltip to ask the icon by, so its press on the icon, which opens
+  // Threads, has the peek say the status while Threads stands. “No
+  // agent” names nothing to do and always fits, so the field keeps it, and the peek says
+  // it only where the field can't. An updated Leaf's server answers nothing this page
+  // reads, which the status takes for a page offline, so while the reload it needs is
+  // owed the peek offers that instead.
   const statusStandsAtom = lasting(
     (get) => panelStatus(get).asks && !get(reloadOwedAtom),
   );
   const nobodyAsks = (get: AtomRead) =>
     get(statusEntryAtom).status.kind === "unclaimed";
-  const fieldSaysNobody = (get: AtomRead) =>
-    nobodyAsks(get) &&
+  // The peek covers the page, so words that pass stand in it only while they are news: for
+  // `NOTICE_MS` after they change, after the user sends something, and after they come
+  // back to the page. Folding the panel or covering the field makes them no newer. The
+  // time runs only while the peek can be seen, and the peek never goes from under a
+  // pointer or focus on its press. What stands after that the icon marks (icon-press.ts,
+  // `marks`).
+  const peekUsed = () =>
+    panelNodes()?.host.querySelector(".lf-fp-peek:is(:hover, :focus-within)") != null;
+  const whileNew = (words: (get: AtomRead) => unknown) => {
+    const newsAtom = Atom.make((get) => {
+      const said = words(get);
+      return said && `${said} ${get(sendingAtom).length > 0}`;
+    });
+    return Atom.make((get): boolean => {
+      if (!get(newsAtom)) return false;
+      if (!get(continuousAtom) || get(aboveKeyboardAtom)) return true;
+      let timer: ReturnType<typeof setTimeout>;
+      const pass = () => {
+        timer = setTimeout(() => (peekUsed() ? pass() : get.setSelf(false)), NOTICE_MS);
+      };
+      pass();
+      get.addFinalizer(() => clearTimeout(timer));
+      return true;
+    });
+  };
+  const statusNewAtom = whileNew(
+    (get) => get(statusStandsAtom) && panelStatus(get).summary,
+  );
+  const peekStays = (get: AtomRead) =>
+    panelStatus(get).needsAnswer ||
+    (coarsePointer.matches && panel.shows("threads", get) && !nobodyAsks(get));
+  const peekKeepsStatus = (get: AtomRead) =>
+    get(statusStandsAtom) &&
+    (peekStays(get) || (!nobodyAsks(get) && get(statusNewAtom)));
+  const fieldSaysStatus = (get: AtomRead) =>
+    !peekKeepsStatus(get) &&
     shows(get) &&
     !panel.top(get)?.thread &&
     pageWaits(get) === null &&
@@ -484,7 +524,7 @@ export const createField = Effect.fnUntraced(function* (
       thread?.workflows.flatMap(({ unsent, message }) => (unsent ? [message] : [])),
     );
     const rest =
-      get(statusStandsAtom) && !viewSaysStatus(get) && !fieldSaysNobody(get)
+      get(statusStandsAtom) && !viewSaysStatus(get) && !fieldSaysStatus(get)
         ? panelStatus(get).summaryParts
         : [];
     const unsent =
@@ -504,6 +544,39 @@ export const createField = Effect.fnUntraced(function* (
       words: error.message,
       action: error.press?.stands(get) ? error.press.action : null,
     };
+  }
+  // What stands that the field doesn't say.
+  function unsaid(get: AtomRead) {
+    const error = unsaidError(get);
+    if (error) return { kind: "error" as const, ...error };
+    const status = unsaidStatus(get);
+    if (status) return { kind: "status" as const, ...status };
+    const ready = readyUnsaid(get);
+    return ready ? { kind: "ready" as const, words: ready } : null;
+  }
+  const unsentNewAtom = whileNew((get) => get(unsentAtom));
+  const errorNewAtom = whileNew((get) => unsaidError(get)?.id);
+  const readyNewAtom = whileNew(readyUnsaid);
+  // What the peek says of it now. Each word's time is read first, so it runs while the
+  // field says the word too.
+  function peekSays(get: AtomRead) {
+    const [errorNew, statusNew, unsentNew, readyNew] = [
+      get(errorNewAtom),
+      get(statusNewAtom),
+      get(unsentNewAtom),
+      get(readyNewAtom),
+    ];
+    const error = unsaidError(get);
+    if (error && errorNew) return { kind: "error" as const, ...error };
+    const status = unsaidStatus(get);
+    const rest = status && (peekStays(get) || statusNew) ? status.rest : [];
+    const lead =
+      status?.lead.length && (unsentNew || rest.length)
+        ? separated([WAITING_TO_SEND], rest.length > 0)
+        : [];
+    if (lead.length || rest.length) return { kind: "status" as const, lead, rest };
+    const ready = readyUnsaid(get);
+    return ready && readyNew ? { kind: "ready" as const, words: ready } : null;
   }
   function standing(get: AtomRead) {
     return STATUS_PREFIX_PARTS.map(([, words]) => words(get)).filter(
@@ -699,7 +772,7 @@ export const createField = Effect.fnUntraced(function* (
       status: () =>
         pageWaits(get)
           ? []
-          : get(statusStandsAtom) && !nobodyAsks(get)
+          : peekKeepsStatus(get)
             ? null
             : panelStatus(get).summaryParts,
       close: () => modeClose(get),
@@ -739,8 +812,12 @@ export const createField = Effect.fnUntraced(function* (
       ? settled
       : drawn.leading && datedWords(drawn.leading.word, drawn.leading.since);
     // The peek says it with the call it names.
-    const inPeek = stayingError(get) ? null : unsaidStatus(get);
-    if (word && inPeek && wordsText(inPeek.rest).startsWith(wordsText(word)))
+    const inPeek = peekSays(get);
+    if (
+      word &&
+      inPeek?.kind === "status" &&
+      wordsText(inPeek.rest).startsWith(wordsText(word))
+    )
       return null;
     return word ? hint(voicedNodes, word) : null;
   }
@@ -1044,10 +1121,8 @@ export const createField = Effect.fnUntraced(function* (
     if (isPress(end) && "run" in end) end.run();
   }
   return {
-    pageWaits,
-    unsaidReady,
-    unsaidError,
-    unsaidStatus,
+    unsaid,
+    peekSays,
     reading,
     said,
     face,

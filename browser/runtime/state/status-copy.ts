@@ -43,6 +43,7 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
+  needsAnswer?: boolean;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -465,6 +466,7 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
+    needsAnswer: waitsThere || Boolean(activity.refused),
     actionableWork,
   };
 }
@@ -556,11 +558,20 @@ const statusKind = (
 // beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
 // summary, and whether the status `asks` the user to act, which the panel then shows
-// wherever they are (panel/field.ts, `unsaidStatus`). The explanation names each open
+// wherever they are (panel/field.ts, `unsaidStatus`), and whether it names a call that
+// only their answer in the agent's window moves on (`needsAnswer`). The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of
 // a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
-  const { kind, tone, summary, adds, age = "", asks = false } = status;
+  const {
+    kind,
+    tone,
+    summary,
+    adds,
+    age = "",
+    asks = false,
+    needsAnswer = false,
+  } = status;
   let explained: readonly Said[] | null = null;
   const explain = () => {
     if (explained) return explained;
@@ -578,6 +589,7 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
+    needsAnswer,
     adds,
     age,
   });

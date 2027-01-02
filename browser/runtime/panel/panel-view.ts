@@ -171,6 +171,7 @@ type PanelStageProps = NonNullable<FloatingPanelProps["stage"]>;
 // What the icon's tooltip says.
 const IconSaysProps = Schema.Struct({
   dot: Schema.String,
+  waits: Schema.Array(StatusWord),
   status: Schema.NullOr(Schema.Array(StatusWord)),
 });
 
@@ -1191,11 +1192,15 @@ const IconSays = Html.component({
 }).make({
   init: ($) => $.props,
   update: {},
-  view: (h, { dot, status }) =>
+  view: (h, { dot, waits, status }) =>
     contents(
       h,
       tooltipFace(h, {
-        detail: [dot, status && h.span.children(statusNodes(h, status))],
+        detail: [
+          dot,
+          waits.length > 0 && h.span.children(statusNodes(h, waits)),
+          status && h.span.children(statusNodes(h, status)),
+        ],
       }),
     ),
 });
@@ -1473,6 +1478,7 @@ export function panelIconView<Msg>(
             IconSays(h, {
               props: {
                 dot: icon.says.dot,
+                waits: icon.says.waits,
                 status: icon.says.status,
               },
             }),
@@ -1504,6 +1510,10 @@ export function panelIconView<Msg>(
                       )
                       .attr("data-lf-drafts", !badges.news ? "" : undefined)
                       .attr("data-lf-turn", badges.newsUserTurn ? "user" : undefined),
+                    h.span
+                      .class("lf-fp-asks-mark lf-badge-count")
+                      .attr("data-lf-shown", badges.asks ? "" : undefined)
+                      .children("!"),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
                       .attr("data-lf-turn", "user")

@@ -135,6 +135,9 @@ export type FieldFacts = {
   error: { message: string; press: BoxPress | null } | null;
   /** the words selected on the page, in quotes, or the name of what a finger held */
   selected: string | null;
+  /** to a finger, a press on what it chose: the whole thing the words stand in, to
+   * comment on, or a held picture, to draw on */
+  targetPress?: (() => BoxPress | null) | undefined;
   /** a notice while it shows, its press where that can run now, whether it has a press
    * at all (`owned`), runnable or not, and whether it is news, which answers no gesture
    * of the user's */
@@ -216,9 +219,11 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // which took a mode's steps away while it stood, accepting that a press on the field
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
-  // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
-  // a draft the mode chip names them. What a finger held that has no words under it
-  // (annotations/composing/long-press.ts) is offered the same way.
+  // keys, as to a finger, that end says neither, so the words say Comment themselves.
+  // Under a draft the mode chip names them. What a finger held that has no words under it
+  // (annotations/composing/long-press.ts) is offered the same way. A finger has no Alt to
+  // aim with or key to draw with, so its end offers what it can't reach by holding
+  // (`targetPress`).
   {
     says: "selection",
     claims: (f) =>
@@ -235,6 +240,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
             ),
           ),
     lead: "standing",
+    press: (f) => f.targetPress?.() ?? null,
     end: "comment",
     offers: true,
   },

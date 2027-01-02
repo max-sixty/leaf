@@ -49,7 +49,7 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
   finger.press(picture);
   await expect(offer).toHaveAttribute(
     "placeholder",
-    "Comment on image: The floor plan",
+    "Comment on image: The floor plan · Draw",
   );
   await expect(plan).toHaveAttribute("data-lf-aimed");
   finger.lift(picture);
@@ -93,3 +93,75 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
   await expect(offer).toBeHidden();
   await context.close();
 });
+
+test("a picture a finger holds offers Draw, to mark one spot in it", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PAGE, {
+    files: {
+      [`media/${PICTURE}`]: fs.readFileSync(path.join(exampleMediaDir(), PICTURE)),
+    },
+  });
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await openPage(page, served.url);
+  const { x, y, width, height } = (await page.locator("#plan").boundingBox())!;
+  const middle = [x + width / 2, y + height / 2] as const;
+  const draw = page.locator(".lf-fp-field").getByRole("button", { name: "Draw" });
+  const finger = await holdingFinger(page);
+  finger.press(middle);
+  await expect(draw).toBeVisible();
+  finger.lift(middle);
+  await finger.leave();
+  await draw.tap();
+  await expect(page.getByRole("button", { name: "Exit Draw mode" })).toBeVisible();
+  await expect(selectionField(page)).toBeHidden();
+  await page.close();
+});
+
+test(
+  "a finger's selected words offer the whole thing they stand in",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "The plan",
+        `<p id="first">Delete the account and its notebooks.</p>
+<p id="second">Keep the invoices.</p>
+<table><tbody><tr id="row"><td>Invoices</td><td>Kept</td></tr></tbody></table>`,
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await openPage(page, served.url);
+    const press = page.locator(".lf-fp-field .lf-compose-press");
+    const select = (id: string, words: string) =>
+      page.locator(id).evaluate((node, said) => {
+        const text = node.firstChild!;
+        const at = text.textContent!.indexOf(said);
+        getSelection()!.setBaseAndExtent(text, at, text, at + said.length);
+      }, words);
+
+    await select("#row td:first-child", "Invoices");
+    await expect(press).toHaveText("Whole row");
+    await select("#first", "notebooks");
+    await expect(press).toHaveText("Whole paragraph");
+    await press.tap();
+    await expect(page.locator(`${COMMENT_BAR} ${COMMENT_FIELD}`)).toBeFocused();
+    await page.keyboard.insertText("Who does this?");
+    await sending(page, "a comment on the paragraph", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    const sent = (await served.readEvents()).findLast(({ kind }) => kind === "comment");
+    expect(sent).toMatchObject({ text: "Who does this?" });
+    expect(sent!["anchor"]).toEqual({ element: "first" });
+    await page.close();
+  },
+);

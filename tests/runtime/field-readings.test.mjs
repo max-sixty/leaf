@@ -75,6 +75,18 @@ test("a press stands at the end where a key of its runs, or where it acts from a
   assert.equal(readField(facts({ notice })).end, null);
 });
 
+test("the end offers a finger's press on what it chose, beside the words chosen", () => {
+  const whole = { word: "Whole paragraph", keys: [], anywhere: true, run: () => {} };
+  const finger = { keys: false, selected: "“notebooks”" };
+  const reading = readField(facts({ ...finger, targetPress: () => whole }));
+  assert.equal(said(facts(finger)), "Comment on “notebooks”");
+  assert.deepEqual(
+    [reading.says, reading.end, reading.offers],
+    ["selection", whole, true],
+  );
+  assert.equal(readField(facts(finger)).end, "");
+});
+
 // Standing words take a separator only where something follows them: none while a
 // newer version waits and the status with it, which the field draws from the lead,
 // and one before words selected on the page.

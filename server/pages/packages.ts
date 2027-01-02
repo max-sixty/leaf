@@ -23,7 +23,7 @@ import {
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
-import { readEnv, shellQuote } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import {
   joinErrors,
@@ -756,7 +756,7 @@ const typeFindings = Effect.fnUntraced(function* (
         values: { file: typesPath },
         text:
           `${typesPath} isn't what registry.json generates, so the widgets can't be ` +
-          `checked against it; run \`leaf package types ${shellQuote(pkg.root)}\``,
+          `checked against it; run \`${shellJoin("leaf", "package", "types", pkg.root)}\``,
       },
     ] satisfies ReadonlyArray<SourceFinding>;
   }

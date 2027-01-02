@@ -482,7 +482,12 @@ lf-playground[controls="rail"] {
     }
     /* Each as tall as the send button, at the middle of its row. */
     :where(fieldset > button[command="--set"]) {
-      margin-block: calc((var(--lf-playground-control) - var(--lf-control-height)) / 2);
+      margin-block-start: calc(
+        (var(--lf-playground-control) - var(--lf-control-height)) / 2
+      );
+      margin-block-end: calc(
+        (var(--lf-playground-control) - var(--lf-control-height)) / 2
+      );
     }
   }
   /* A box's own mark stands on the settings' edge, its padding outside it. */
@@ -866,7 +871,10 @@ lf-playground[controls="rail"] {
       margin-inline-start: auto;
 
       & > button {
-        margin-block: calc(
+        margin-block-start: calc(
+          (var(--lf-playground-control) - var(--lf-control-height)) / 2
+        );
+        margin-block-end: calc(
           (var(--lf-playground-control) - var(--lf-control-height)) / 2
         );
       }

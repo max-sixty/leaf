@@ -14,42 +14,21 @@ import { collectStreamText } from "../commands/cli-test-helpers";
 import { writeFile } from "./fs-test-helpers";
 import {
   copyLauncher,
+  hostWithoutTools,
   type RegisteredHarness,
   registeredHook,
   REGISTRATIONS,
   runScrubbed,
   SCRUBBED_ENV,
+  tempDir,
   writeBunStub,
   writeStub,
 } from "./launcher-test-helpers";
 import { readEnv } from "./util";
-import { findExecutable } from "./which";
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "../..");
 const LAUNCHER = path.join(PLUGIN_ROOT, "bin/leaf");
 const INSTALL_BUN = "references/installing-bun.md in the leaf skill";
-
-const tempDir = FileSystem.FileSystem.use((fs) =>
-  fs.makeTempDirectoryScoped({ prefix: "leaf-launcher-" }),
-);
-
-/** The environment of a host without `bun` or `uv`: PATH holds only `cat` and `dirname`. */
-const hostWithoutTools = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const dir = yield* tempDir;
-  const [tools, home] = [path.join(dir, "no-tools"), path.join(dir, "home")];
-  yield* fs.makeDirectory(tools);
-  yield* fs.makeDirectory(home);
-  for (const tool of ["cat", "dirname"]) {
-    yield* fs.symlink((yield* findExecutable(tool))!, path.join(tools, tool));
-  }
-  return {
-    dir,
-    tools,
-    homeBun: path.join(home, ".bun/bin/bun"),
-    env: { PATH: tools, HOME: home, PLUGIN_ROOT },
-  };
-});
 
 describe("platform/launcher (bin/leaf)", () => {
   it.live("an orphaned copy that lost its project refuses naming /reload-plugins", () =>

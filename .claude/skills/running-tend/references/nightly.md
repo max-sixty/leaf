@@ -25,6 +25,26 @@ for each stale section, whether it still holds research or a plan for a design n
 built. Delete what describes shipped or abandoned work, point each citation of it at
 the code or the commit that acted on it, and correct references only in what remains.
 
+## What changed on screen
+
+Small layout faults, such as a name off the middle of its row, mostly show in a picture
+of the change that brought them in. They merge anyway and last for weeks, because
+whoever makes or reviews a change looks for what it set out to do. Find them the night
+they land.
+
+`dev/leaf-dev stills --base <commit>`, given the commit the last successful nightly ran
+on, crops each state that changed since then into a before and an after. Run it at the
+default window and again with `--viewport phone --touch`, since many faults show only on a
+phone. Give the after crops to fresh subagents that read nothing else, and ask each what
+is placed, sized, clipped or aligned in a way its makers wouldn't have intended and a
+person could notice.
+
+They report most of the faults, along with more things that are as intended, so check
+each one: measure it, and read the code and its history for a reason. The cause of a real
+one is usually in a part that several surfaces share, or in a surface that draws its own
+version of that part. Fix it there, since a patch to the one surface leaves the others
+wrong. Put the night's fixes in one pull request, with before and after pictures.
+
 ## Skill file sizes
 
 Check the sizes of skill markdown files so daytime PRs never hit hard compaction or

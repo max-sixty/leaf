@@ -148,6 +148,52 @@
     left: var(--lf-fp-left);
     width: var(--lf-fp-width);
   }
+  /* CANDIDATE `beside`: an open thread stands in the room at the column's right, where a
+     margin card stands, and CANDIDATE `home`: the whole panel does, at rest too. Where
+     that room is under a card's least width, or the page has no reading column, it
+     stands at the window's edge. */
+  @supports (left: anchor(right)) {
+    @media (width > 40rem) {
+      :root[data-lf-candidate~="beside"]
+        &
+        :is(
+          .lf-floating-panel[data-lf-open="thread"]:not(
+              [data-lf-expanded],
+              [data-lf-anchored]
+            ),
+          .lf-floating-panel[data-lf-open="thread"]:not([data-lf-expanded])
+            > .lf-fp-rest-box
+        ),
+      :root[data-lf-candidate~="home"]
+        &
+        :is(
+          .lf-floating-panel:not(
+            [data-lf-expanded],
+            [data-lf-anchored],
+            [data-lf-rest="mark"]:not([data-lf-open])
+          ),
+          .lf-floating-panel:not([data-lf-expanded]) > .lf-fp-rest-box
+        ) {
+        left: min(
+          anchor(--lf-column right, calc(100% - 368px)) - 8px,
+          100% - var(--lf-thread-card-min) - 8px
+        );
+        right: 8px;
+        width: auto;
+        max-width: var(--lf-fp-max);
+      }
+    }
+  }
+  /* CANDIDATE `tall`: beside the column a thread covers nothing, so a long answer takes
+     the window's height before it scrolls. */
+  @media (width > 40rem) {
+    :root[data-lf-candidate~="tall"]
+      &
+      .lf-floating-panel[data-lf-open="thread"]
+      .lf-fp-card {
+      --lf-fp-card-max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
+    }
+  }
   /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
      so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc

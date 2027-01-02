@@ -55,6 +55,12 @@ leaf-text:not([body]) {
   padding-block-start: var(--lf-thread-text-pad-block, 0px);
   padding-block-end: var(--lf-thread-text-pad-block, 0px);
 }
+/* CANDIDATE `fold`: a long answer's first lines. */
+.lf-msg-first-lines {
+  max-height: 6lh;
+  overflow: clip;
+  mask-image: linear-gradient(#000 4.5lh, transparent);
+}
 .lf-msg-media {
   padding-inline-end: var(--lf-msg-text-end, 0px);
 }

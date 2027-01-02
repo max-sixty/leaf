@@ -407,8 +407,27 @@ export function commentAttachment({
 }: AttachmentRequest): Attachment | null {
   // A target that is not drawn has none. A drawn target may have a zero-area box, as an
   // SVG line does, and still supplies the geometry fallback below.
-  const near = attachmentClearance(target, point);
+  let near = attachmentClearance(target, point);
   if (!near) return null;
+  // CANDIDATE `edge`: a card on a drawing, or a whole element, with no room beside it
+  // stands at the window's edge where that covers no more than the element's last
+  // quarter, rather than under or over the part it is about.
+  const room = commentBoundary();
+  const least = cardMinimum() + subjectGap(near.room, "right");
+  const box = near.extent;
+  if (
+    document.documentElement.matches('[data-lf-candidate~="edge"]') &&
+    !passage?.attachment &&
+    windowHoldsCard() &&
+    box.left - room.left < least &&
+    room.right - box.right < least
+  ) {
+    const end = Math.floor(room.right - least);
+    const upTo = ({ left, top, height }: Extent) =>
+      new DOMRect(left, top, end - left, height);
+    if (box.right - end <= box.width / 4)
+      near = { ...near, clear: upTo(near.clear), extent: upTo(box) };
+  }
   const { extent } = near;
   const first = passage?.attachment;
   // A passage whose words are hidden (`!first`, as inside an open draft) has no drawn

@@ -482,6 +482,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   // it), Escape keeping it, Discard, or ↑ to the message before (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
   ClickedTask: { task: Schema.String },
+  // CANDIDATE `fold`: shows the rest of a long answer, or its first lines again.
+  ToggledWhole: {},
   ClickedReaction: { emoji: Schema.String },
   // The kit asking to open or close the reply's reactions, or their trigger leaving
   // view.
@@ -1084,8 +1086,23 @@ const partKeys = (
     },
   });
 
-function wordsView(h: MessageH, message: MessageReading, missing: readonly string[]) {
+// CANDIDATE `fold`: whether an answer runs long enough to show its first lines alone. One
+// that asks the user something, or holds something to press, shows whole.
+const foldsLong = ({ author, body }: MessageReading) =>
+  author === "agent" &&
+  body.kind === "prose" &&
+  body.html.replace(/<[^>]+>/g, "").length > 420 &&
+  !/<(lf-|button|input|select|textarea|details)/.test(body.html) &&
+  document.documentElement.matches('[data-lf-candidate~="fold"]');
+
+function wordsView(
+  h: MessageH,
+  message: MessageReading,
+  missing: readonly string[],
+  whole: boolean,
+) {
   const { body, edited } = message;
+  const folds = foldsLong(message);
   if (body.kind === "deleted")
     return [
       h.div
@@ -1112,9 +1129,18 @@ function wordsView(h: MessageH, message: MessageReading, missing: readonly strin
   return [
     h.div
       .key("words")
-      .class("lf-msg-text")
+      .class("lf-msg-text", folds && !whole && "lf-msg-first-lines")
       .attr("dir", "auto")
       .onMount(MarkdownWords({ markup: body.html, missing })),
+    folds
+      ? actionPress(h, "inline", "lf-msg-rest", undefined, {}, (press) =>
+          press
+            .key("rest")
+            .children(whole ? "Show less" : "Show the rest")
+            .attr("aria-expanded", whole ? "true" : "false")
+            .on("click", ThreadMessageMessage.ToggledWhole()),
+        )
+      : null,
     body.codeBlocks.length
       ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
       : null,
@@ -1142,6 +1168,7 @@ const ThreadMessageNoDeps = Html.component({
     surface: Schema.String,
     // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
     reacting: Schema.Boolean,
+    whole: Schema.Boolean,
   }),
   message: ThreadMessageMessage,
   events: ThreadMessageEvent,
@@ -1165,6 +1192,7 @@ const ThreadMessageNoDeps = Html.component({
   init: () => ({
     surface: `lf-msg-s-${++nextSurface}`,
     reacting: false,
+    whole: false,
   }),
   update: {
     PressedKey: ($, { command }) => {
@@ -1231,6 +1259,7 @@ const ThreadMessageNoDeps = Html.component({
       const pick = reactionPick($.props.message, emoji);
       return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
+    ToggledWhole: ($) => $.evolve({ whole: !$.model.whole }),
     AskedReactions: ($, { open }) =>
       $.props.message.reactions || !open ? $.evolve({ reacting: open }) : $.model,
     PressedReact: ($) =>
@@ -1430,7 +1459,7 @@ const ThreadMessageNoDeps = Html.component({
                       props: { ids: codeBlocks(authoredNodes) },
                     }),
                   ]
-                : wordsView(h, message, h.reads.missing)),
+                : wordsView(h, message, h.reads.missing, model.whole)),
               drawingView(h, message.drawing),
             ],
       );

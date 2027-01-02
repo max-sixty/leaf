@@ -6,6 +6,18 @@
 // (server/serving/delivery.ts, `composeDocument`).
 (() => {
   const root = document.documentElement;
+  // CANDIDATES for where a thread stands, for the maintainer to try side by side and not
+  // to land: `?candidate=beside,tall` turns some on for this browser, `?candidate=none`
+  // turns them off.
+  let kept: string | null = null;
+  try {
+    const asked = new URLSearchParams(location.search).get("candidate");
+    if (asked !== null) localStorage.setItem("lf-candidate", asked);
+    kept = localStorage.getItem("lf-candidate");
+  } catch {
+    // A sandboxed sample has no storage, and shows today's design.
+  }
+  root.dataset["lfCandidate"] = (kept ?? "").split(",").join(" ");
   const THEME_LINK = "[rel=stylesheet][data-lf-runtime]";
   // A document reports faults only until it departs. A navigation away aborts the
   // document's requests, and those failures are the navigation's, not the page's.

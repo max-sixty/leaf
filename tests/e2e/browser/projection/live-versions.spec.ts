@@ -451,6 +451,67 @@ test("executable revision reload defers while typing and reloads on blur", async
   await expect(general).toHaveJSProperty("value", "Keep these words");
 });
 
+// The user leaves the caret in a tool's box and goes to another window, as to ask for the
+// change there. No key can reach the page meanwhile, so the new version has nothing to wait
+// for but a comment they have yet to send.
+test(
+  "a tool changed while the user is in another window is the new one as they return",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const version = (rate: number) =>
+      leafPage(
+        "Quote",
+        `<h1>Quote</h1><p><label>Hours <input id="hours" type="number" value="1"></label></p>
+<p><button id="copy" type="button">Copy email</button> <output id="copied"></output></p>
+<script type="module">
+document.querySelector("#copy").addEventListener("click", () => {
+  document.querySelector("#copied").textContent =
+    "$" + document.querySelector("#hours").value * ${rate};
+});
+</script>`,
+      );
+    await page.addInitScript(() => {
+      document.hasFocus = () => sessionStorage.getItem("test-away") === null;
+    });
+    const goAway = () =>
+      page.evaluate(() => {
+        sessionStorage.setItem("test-away", "");
+        window.dispatchEvent(new Event("blur"));
+      });
+    const comeBack = () =>
+      page.evaluate(() => {
+        sessionStorage.removeItem("test-away");
+        window.dispatchEvent(new Event("focus"));
+      });
+    const served = await serve(version(50));
+    await openPage(page, served.baseUrl);
+    const hours = page.locator("#hours");
+    await hours.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("2");
+
+    // While they are still in this window the version waits under their caret.
+    await saveSource(served, page, version(70));
+    await expectPanelSays(page, "A newer page is ready");
+    await goAway();
+    await waitForRevision(page, 2);
+    await waitUntilReady(page);
+    await comeBack();
+    await expect(hours).toBeFocused();
+    await page.keyboard.type("5");
+    await expect(hours).toHaveValue("125");
+    await page.locator("#copy").click();
+    await expect(page.locator("#copied")).toHaveText("$8750");
+
+    const comment = await pageComment(page);
+    await page.keyboard.type("Round it");
+    await goAway();
+    await saveSource(served, page, version(90));
+    await expectPanelSays(page, "A newer page is ready");
+    await expect(comment).toHaveJSProperty("value", "Round it");
+  },
+);
+
 for (const where of ["page", "reply", "passage"] as const) {
   test(
     `version ready while writing in panel waits beside Open latest (${where})`,

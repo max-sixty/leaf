@@ -259,3 +259,26 @@ test(
     }
   },
 );
+
+test("Shift and an arrow select onto a formula that ends the draft, and back", async ({
+  page,
+  serve,
+}) => {
+  const { field } = await openDraft(page, serve, "ab\n```math\nx^2\n```");
+  await setCaret(field, 1);
+  await rendered(page);
+  for (const [key, end] of [
+    ["ArrowRight", 2],
+    ["ArrowRight", 3],
+    ["ArrowRight", 4],
+    ["ArrowLeft", 3],
+    ["ArrowLeft", 2],
+    ["ArrowDown", 3],
+    ["ArrowDown", 18],
+    ["ArrowUp", 2],
+  ] as const) {
+    await page.keyboard.press(`Shift+${key}`);
+    await rendered(page);
+    expect(await readCaret(field), key).toEqual([1, end]);
+  }
+});

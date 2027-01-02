@@ -320,7 +320,7 @@ const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, ()
 );
 
 const sourceOf = ({ value }: CallDiffProps) => value?.origin?.source ?? null;
-const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs?.for ?? ""}`;
+const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs.for ?? ""}`;
 
 export const CallDiff = Html.component({
   name: "CallDiff",
@@ -511,7 +511,9 @@ export const CallDiff = Html.component({
 });
 
 // Every call of a capture is drawn, so one that isn't has gone from it.
-export const standIn: WidgetMeta["standIn"] = (key, { value }: CallDiffProps) =>
-  value?.value ? [] : [key];
+export const standIn: WidgetMeta["standIn"] = (
+  key,
+  { value }: Pick<CallDiffProps, "value">,
+) => (value?.value ? [] : [key]);
 
 export default CallDiff satisfies WidgetComponent;

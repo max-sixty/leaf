@@ -1,0 +1,1 @@
+Put right (4): Ms Okafor, 12 May, 11 of the 26, 9 February. Taken out: the takeaway paragraph. The ending asks for an answer in writing by 22 January. The counting paragraph shortened, asked for on that paragraph. All of it still so in the letter at the end, with no stray words.

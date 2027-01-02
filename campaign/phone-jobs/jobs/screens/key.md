@@ -1,0 +1,1 @@
+Five to mark, each on its spot in the redesign: medicines line gone (1), phone number 0172 to 0127 (1), "Book 2:00" for 14:30 (2), the £15 sentence too pale to read (3), "OK" and "Cancel" (3). Nothing marked that is only looks. Claude's question about the buttons answered. Ends with "Fix what we've marked here, then ship".

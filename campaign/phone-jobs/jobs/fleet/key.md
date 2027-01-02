@@ -1,0 +1,1 @@
+Venue: Dock Office (within £1,400, holds 55, step-free), which needed the budget page. Newsletter date: 22 April (the only day Dock Office is free). Website: studio@ only, answered in its thread. Software question on the software line, answer read. Ends at the list with nothing waiting, and names the right last session.

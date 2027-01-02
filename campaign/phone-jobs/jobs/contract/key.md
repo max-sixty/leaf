@@ -1,0 +1,1 @@
+Three to question: 4.2 sixty days; 1.6 Licensed Media (found through 7.1, which reads as if it were fine); 11.2 25%. Each comment stands on its own clause's words. Nothing else queried. Both questions back answered (invoice date; the half already paid). Ends with "back with the changes we settle here".

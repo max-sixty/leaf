@@ -64,7 +64,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 export const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
 
 /** A media file's name (`serving/media.ts`, `mediaName`). */
-export const MEDIA_NAME_PATTERN = `[a-f0-9]{${MEDIA_DIGEST}}(?:\\.\\d+x\\d+)?(?:${Object.keys(
+const MEDIA_NAME_PATTERN = `[a-f0-9]{${MEDIA_DIGEST}}(?:\\.\\d+x\\d+)?(?:${Object.keys(
   MEDIA_TYPES,
 )
   .map((ext) => RegExp.escape(ext))

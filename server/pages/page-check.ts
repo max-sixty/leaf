@@ -77,7 +77,7 @@ import { captureCandidateArtifact } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
-  cmdLintPagePackages,
+  lintPagePackages,
   cmdPackageCheck,
   TYPE_FINDINGS,
   type PackageCheckResult,
@@ -428,7 +428,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const errorFiles = new Set(result.errors.map(fileFault));
   const linted =
     result.registry !== null
-      ? (yield* cmdLintPagePackages(canonicalDir)).findings.filter(
+      ? (yield* lintPagePackages(canonicalDir)).filter(
           (f) => !errorFiles.has(fileFault(f)),
         )
       : [];

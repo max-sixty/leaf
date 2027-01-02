@@ -32,12 +32,12 @@ import {
   readAtom,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { pageElementAt } from "../../dom/geometry.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
 import { pressHeld, pressing } from "../../dom/press.js";
+import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { trackSingleAttr } from "../../shared/dom-diff.js";
 import { watchModifier } from "../../shared/keys.js";
@@ -93,6 +93,20 @@ type Pointed = Readonly<{
 }>;
 const NOTHING: Pointed = { target: null, placed: null, hand: null, crosshair: null };
 
+// The page's element at a point, whatever of Leaf's stands over it, inside the shadow
+// trees `elementFromPointAcross` enters.
+function pageElementAt(
+  x: number,
+  y: number,
+  root: Document | ShadowRoot,
+): Element | null {
+  const hit = root
+    .elementsFromPoint(x, y)
+    .find((at) => at.getRootNode() === root && !inChrome(at));
+  const inside = hit && declaredRoot(hit);
+  return (inside && pageElementAt(x, y, inside)) || hit || null;
+}
+
 type AimService = Readonly<{
   pointed: Atom.Atom<Pointed>;
   /** What a press beginning with `event` does as it ends, and whether it draws instead
@@ -116,7 +130,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         const target = margin.marginTargetAt(node);
         if (!target || inChrome(target)) return null;
         const { x, y } = pointerAt();
-        const covered = pageElementAt(x, y);
+        const covered = pageElementAt(x, y, document);
         return covered && under(covered, target) ? covered : target;
       };
       // What an armed press at the pointer comments on, with the element hit. It asks the

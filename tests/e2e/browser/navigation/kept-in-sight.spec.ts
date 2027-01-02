@@ -39,7 +39,7 @@ const STYLE = `
   h2 { margin: 0; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { min-height: 70px; }
-  table { width: 100%; border-spacing: 0; }
+  table { display: table; overflow: visible; width: 100%; border-spacing: 0; }
   #list { height: 420px; overflow: auto; }
 `;
 const keptPage = (title: string, body: string) =>
@@ -48,32 +48,49 @@ const keptPage = (title: string, body: string) =>
     `<h1>Things to settle</h1><p><a id="go" href="#row-2-5">Row 2-5</a></p>${body}`,
     { head: `<style>${STYLE}</style>`, layout: null },
   );
+const LIST = `<div id="list" tabindex="0">${LISTS}</div>`;
 const PAGES = {
   "the window": keptPage("Window", LISTS),
-  "a list that scrolls": keptPage("List", `<div id="list" tabindex="0">${LISTS}</div>`),
+  "a padded list that scrolls": keptPage(
+    "List",
+    `<style>#list { padding: 24px; }</style>${LIST}`,
+  ),
   "a list below the window's foot": keptPage(
     "Far list",
-    `<div style="height: 1500px"></div><div id="list" tabindex="0">${LISTS}</div>` +
-      `<div style="height: 1500px"></div>`,
+    `<div style="height: 1500px"></div>${LIST}<div style="height: 1500px"></div>`,
   ),
   "a table": keptPage("Table", TABLES),
+  "groups whose headings differ in size": keptPage(
+    "Sizes",
+    "<style>header { width: 40%; } section:nth-of-type(odd) > header { height: 80px; }" +
+      `</style>${LISTS}`,
+  ),
 };
 
-/** What stands over the first and the last line of `selector`'s box, or of the focused
- *  box, as the user sees it: nothing where both are its own. */
-const over = (page: Page, selector: string | null) =>
+/** What stands over the first and the last words of `selector`'s box, as the user sees
+ *  them: nothing where both are its own, or for a control its question's. */
+const over = (page: Page, selector: string) =>
   page.evaluate((selector) => {
-    const active = document.activeElement!;
-    const box = selector
-      ? document.querySelector(selector)!
-      : (active.closest("lf-group") ?? active);
-    const { left, right, top, bottom } = box.getBoundingClientRect();
-    return [top + 4, bottom - 4].flatMap((y) => {
-      const on = document
-        .elementsFromPoint((left + right) / 2, y)
-        .find((at) => !at.closest(".lf-chrome"));
-      return on && box.contains(on) ? [] : [`${box.id} at ${y}: ${on?.textContent}`];
-    });
+    const box = document.querySelector(selector)!;
+    const own = box.closest("lf-group") ?? box;
+    const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const lines: DOMRect[] = [];
+    while (texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      if (texts.currentNode.nodeValue!.trim()) lines.push(...range.getClientRects());
+    }
+    if (!lines.length) lines.push(box.getBoundingClientRect());
+    return [lines[0]!, lines.at(-1)!].flatMap(({ left, top, bottom }) =>
+      [top + 2, bottom - 2].flatMap((y) => {
+        const on = document
+          .elementsFromPoint(left + 2, y)
+          .find((at) => !at.closest(".lf-chrome"));
+        return on && own.contains(on)
+          ? []
+          : [`${box.id} at ${Math.round(y)}: ${on?.textContent?.slice(0, 40)}`];
+      }),
+    );
   }, selector);
 
 for (const [scrolls, html] of Object.entries(PAGES))
@@ -89,7 +106,7 @@ for (const [scrolls, html] of Object.entries(PAGES))
     });
     await page.setViewportSize({ width: 1200, height: 800 });
     await openPage(page, served.url);
-    const landed = async (selector: string | null = null) => {
+    const landed = async (selector: string) => {
       await scrollSettled(page);
       await rendered(page);
       return over(page, selector);
@@ -98,7 +115,7 @@ for (const [scrolls, html] of Object.entries(PAGES))
     await test.step("the next and the previous question", async () => {
       for (const key of ["q", "q", "q", "q", "q", "Shift+q", "Shift+q", "Shift+q"]) {
         await page.keyboard.press(key);
-        expect.soft(await landed(), key).toEqual([]);
+        expect.soft(await landed("lf-group:focus-within"), key).toEqual([]);
       }
     });
 
@@ -106,7 +123,7 @@ for (const [scrolls, html] of Object.entries(PAGES))
       await page.locator("#link-3-2").focus();
       for (let n = 0; n < 12; n += 1) {
         await page.keyboard.press(`Shift+${nextControl(browserName)}`);
-        expect.soft(await landed(), `Shift+Tab ${n}`).toEqual([]);
+        expect.soft(await landed(":focus"), `Shift+Tab ${n}`).toEqual([]);
       }
     });
 
@@ -128,6 +145,20 @@ for (const [scrolls, html] of Object.entries(PAGES))
       }
     });
 
+    await test.step("the same landing again, which moves nothing", async () => {
+      const land = () =>
+        page.evaluate(async () => {
+          const { scrollIntoView } = await import("/runtime/leaf.js" as string);
+          const row = document.querySelector("#row-2-0")!;
+          scrollIntoView(row, { block: "start" });
+          return row.getBoundingClientRect().top;
+        });
+      await page.evaluate(() => document.querySelector("#row-3-9")!.scrollIntoView());
+      const first = await land();
+      expect.soft(await landed("#row-2-0")).toEqual([]);
+      expect.soft(await land()).toBe(first);
+    });
+
     await test.step("a thread opened from the panel", async () => {
       await openPanelThread(page, "about");
       // The link stands on the passage's line.
@@ -135,6 +166,7 @@ for (const [scrolls, html] of Object.entries(PAGES))
     });
 
     await test.step("an address that names an id", async () => {
+      await page.goto("about:blank");
       await openPage(page, `${served.url}#row-2-5`);
       expect.soft(await landed("#row-2-5")).toEqual([]);
     });

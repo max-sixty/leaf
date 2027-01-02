@@ -599,8 +599,8 @@
    focus-ring room at its scroller's edge, as a margin entry's does (controls.css): a question
    landed at the top of a scrolling pane stood flush with it, the top of its ring cut
    off under the pane's header rule. At no weight, in the theme's tier, so a widget
-   whose box wears the mark keeps a margin of its own, as a deck's card keeps its
-   bar in view above it. */
+   whose box wears the mark keeps a margin of its own, as a deck's card keeps the
+   edges of the cards behind it in view. */
 :where([data-lf-in-question]) {
   scroll-margin-block-start: var(--lf-focus-ring-landing);
   scroll-margin-block-end: var(--lf-focus-ring-landing);

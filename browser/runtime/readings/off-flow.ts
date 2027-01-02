@@ -24,8 +24,9 @@
    - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
-     keyboard's, the words the box is about (`subject`) come back with it, an element's
-     head clear of a box that stands over it (`room`). A shrink moves
+     keyboard's, the words the box is about (`subject`) come back with it and the rest of
+     their row or paragraph, an element's head clear of a box that stands over it
+     (`room`). A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. Safari can scroll the page to the box
      and away again as its keyboard rises, so the box comes back after each of its scrolls
@@ -73,6 +74,7 @@ import { under } from "../lib/composed-tree.js";
 import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
+import { pointInto } from "./anchor-line.js";
 import { carriersOf } from "./scroll-containers.js";
 import type { Box } from "../base/box.js";
 
@@ -128,6 +130,21 @@ function follow(
         moveScrollerBy(carrier, clear() - room());
         lands = true;
       }
+    // The rest of the row or paragraph the words stand in comes in with them, as far as
+    // the box over them leaves room. Words already in view move only where all of it fits.
+    const around =
+      about instanceof Range && pointInto(document.body, about.startContainer);
+    if (around) {
+      const shown = shownWindow({ item: around });
+      const spare = about.getBoundingClientRect().top - shown.top - room();
+      const below = around.getBoundingClientRect().bottom - shown.bottom;
+      const by = Math.min(spare, below);
+      const [carrier] = carriersOf(around);
+      if (carrier && by >= 1 && (lands || by === below)) {
+        moveScrollerBy(carrier, by);
+        lands = true;
+      }
+    }
     if (lands) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
     // By itself where a popover holds it, whose own box can have no height, or where it

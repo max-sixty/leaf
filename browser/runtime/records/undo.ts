@@ -22,9 +22,10 @@
    "Undone", Leaf's past participle, never "Undid" with its "I" left out
    (reader-facing-words.md). A thread goes by its name as it stands now, a rewrite
    by the words it replaced, a message by the words it was sent with and a reaction by
-   where it stands, all of which the page already holds. An action goes by the words its
-   widget gave it (`summary`), else by its verb's own name. The age is the gesture's own
-   `ts`, worded by the page's one clock (`ago`).
+   where it stands, all of which the page already holds. An action goes by the words it
+   was logged with (`summary`), which its widget gave it or, for a form's, name the
+   settings it changed (recorded-settings.ts), else by its verb's own name. The age is
+   the gesture's own `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
    widget's data or markup was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
@@ -97,11 +98,17 @@
    keeping with the gesture the reader the resolution was made in, a second record of
    where the thread opens beside the user's choice.
 
+   One act of the user's can record many gestures, as Accept all does, one for each
+   change. ⌘Z takes back those of them that still stand in one press, by the act's own
+   words, and goes to the first where none is in view; an exact control still takes back
+   the one it names. The tab that made the act knows which they are (`act`), and another
+   takes them back one at a time.
+
    A widget's gesture is logged with the words the widget named it by (`summary`), and its
    undo is said in them in every tab, the name its own announcement used: "Fast",
-   then "Undone: Fast just now". A resolution's mark and the draft a widget's action or
-   comment was sent from (below) stay with the tab that made the gesture, over a reload,
-   while the gesture can be taken back.
+   then "Undone: Fast just now". A resolution's mark, a shared act and the
+   draft a widget's action or comment was sent from (below) stay with the tab that made
+   the gesture, over a reload, while the gesture can be taken back.
 
    Taking back what the user wrote puts it to draft rather than discarding it, since no
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a
@@ -191,7 +198,7 @@ import { contents, nextDraw, registered } from "../lib/effect-helpers.js";
 import { registerPageControl } from "../base/page-controls.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
-import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
+import { quotedName } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../readings/passages.js";
 import { seenAtRest, placeHolder } from "../dom/geometry.js";
@@ -247,6 +254,7 @@ import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { latinKey } from "../shared/latin-key.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
+import { changedPlaces, changedSettings, type Setting } from "./recorded-settings.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { isTurnEvent } from "../state/pending/model.js";
 import { stateCoordinate } from "../state/projection/model.js";
@@ -261,7 +269,7 @@ import {
   keepRefusedWords,
   settleSent,
 } from "./draft-delivery.js";
-import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
+import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
@@ -334,7 +342,13 @@ type Unresolved = ReturnType<typeof readApplication>["unresolved"][number];
 type UserIntent = ReturnType<typeof retainUserIntent>;
 type UndoPlace = { nodes: (Element | null)[] } & (
   | { thread: string | null; message?: string; id?: never }
-  | { id: string; unit: string | undefined; message?: string; thread?: never }
+  | {
+      id: string;
+      unit: string | undefined;
+      settings: readonly Setting[];
+      message?: string;
+      thread?: never;
+    }
 );
 
 const widgetNode = (get: AtomRead, id: string) =>
@@ -344,9 +358,7 @@ const widgetNode = (get: AtomRead, id: string) =>
 function widgetNamed(get: AtomRead, id: string | null | undefined): Inline {
   if (!id) return "a widget";
   const node = widgetNode(get, id);
-  if (!node) return "a widget";
-  const label = addressableLabelWith(get, node);
-  return label ? quoted(label) : `the ${kindWord(node)}`;
+  return node ? quotedName(get, node) : "a widget";
 }
 
 // Where a reaction stands, as Threads names its anchor.
@@ -402,11 +414,30 @@ function gestureWords(get: AtomRead, event: UndoEvent): Inline {
   }
 }
 
+// The settings of a form that the action `event` changed, from the act on the form that
+// stood before it, whether or not `event` still stands.
+function settingsOf(get: AtomRead, event: UndoEvent): readonly Setting[] {
+  const { id, widget, verb } = event;
+  return changedSettings(originOf(event), event, () => {
+    const undone = get(undoneAtom);
+    const acts = [
+      ...(get(runtimeAtoms.state)?.events ?? []),
+      ...get(runtimeAtoms.unresolved).map(drawnAs),
+    ].filter(
+      (one) =>
+        one.widget === widget &&
+        one.verb === verb &&
+        (one.id === id || !undone.has(one.id)),
+    );
+    return acts[acts.findIndex((one) => one.id === id) - 1]?.detail;
+  });
+}
+
 // Where taking `event` back shows on the page: the thread it resolved, reopened or reacted in, the
 // message a rewrite changed or a reply the user sent, or the element it changed or
 // a comment was on, wherever the page or a message draws that element. An action on one
-// member of a widget has that member for its place, or the widget where the member isn't
-// drawn.
+// member of a widget has that member for its place, and one on a form the settings it
+// changed, or the widget where the page draws none of them.
 // A rewrite changes only its message's words, so the thread's passage or marker in view
 // doesn't show it. Taking a comment back removes its thread unless an answer stands on
 // it, so its place is its passage, never the thread.
@@ -442,11 +473,13 @@ function placeOf(event: UndoEvent): UndoPlace | null {
   const drawn = held
     ? [...document.querySelectorAll(`${MESSAGE_BODY} [id="${CSS.escape(id)}"]`)]
     : [elementById(id)];
+  const settings = event.kind === "action" ? settingsOf(readAtom, event) : [];
   return {
     id,
     unit,
+    settings,
     ...(held && { message: held.message }),
-    nodes: drawn.map((node) => node && memberElement(node, unit)),
+    nodes: drawn.flatMap((node) => (node ? changedPlaces(node, unit, settings) : [])),
   };
 }
 
@@ -504,6 +537,9 @@ function writtenIn(
   }
 }
 
+// The tag of the widget an action was on.
+const originOf = ({ meaning }: Pick<UndoEvent, "meaning">) =>
+  (meaning?.state as { origin?: string } | undefined)?.origin;
 const unitIn = ({ detail, meaning }: UndoEvent) =>
   unitOf(meaning?.state as { unit?: string } | undefined, detail);
 // The words of a widget's action: those its verb declares, the draft it was sent from
@@ -645,6 +681,8 @@ const GestureFacts = Schema.Struct({
       payload: Schema.optional(Schema.Unknown),
     }),
   ),
+  // The act of the user's that made this gesture with others, and its words.
+  act: Schema.optional(Schema.Struct({ id: Schema.String, says: Schema.String })),
 });
 type GestureFacts = typeof GestureFacts.Type;
 const gestures = tabEntry({
@@ -657,12 +695,14 @@ const updateGestures = (update: (kept: Gestures) => Gestures) =>
   documentRuntime.registry.update(gestures, update);
 const gestureOf = (get: AtomRead, { attempt }: { attempt?: string | undefined }) =>
   attempt === undefined ? undefined : get(gestures)[attempt];
-function retainGesture(attempt: string, facts: GestureFacts) {
+function retainGesture(made: string | readonly string[], facts: GestureFacts) {
   const live = takeableWith(readAtom);
   const stands = ([held]: [string, unknown]) => !live || live.has(held);
   updateGestures((kept) => ({
     ...Object.fromEntries(Object.entries(kept).filter(stands)),
-    [attempt]: { ...kept[attempt], ...facts },
+    ...Object.fromEntries(
+      [made].flat().map((attempt) => [attempt, { ...kept[attempt], ...facts }]),
+    ),
   }));
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
@@ -737,11 +777,33 @@ const logged = (get: AtomRead) => {
     ? newest
     : null;
 };
+// The gestures a press takes with `event`, newest first: those of the act that made it
+// which the page can still take back (the header), else `event` alone.
+const wholeAct = (get: AtomRead, event: UndoEvent): readonly UndoEvent[] => {
+  const act = gestureOf(get, event)?.act;
+  if (!act) return [event];
+  const undone = get(undoneAtom);
+  return [
+    ...get(runtimeAtoms.unresolved)
+      .filter((one) => applicationState.drawnLocally(one))
+      .map(drawnAs)
+      .reverse(),
+    ...get(runtimeAtoms.undo).map((candidate) => candidate.event),
+  ].filter((one) => !undone.has(one.id) && gestureOf(get, one)?.act?.id === act.id);
+};
+// `event` by the words of its whole act, where the act still holds others.
+const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {
+  const act = gestureOf(get, event)?.act;
+  return act && wholeAct(get, event).length > 1
+    ? ({ ...event, summary: act.says } as UndoEvent)
+    : event;
+};
 // The gesture the next press takes: the newest discard, unless a gesture has been made
 // since, which the reading the page held at the discard didn't hold and this page wasn't
 // sending then (`keepDiscard`).
 const nextAtom = Atom.make((get): UndoEvent | Discard | null => {
-  const event: UndoEvent | null = unlogged(get) ?? logged(get);
+  const newest: UndoEvent | null = unlogged(get) ?? logged(get);
+  const event = newest && namedByAct(get, newest);
   const held = get(discards.atom).at(-1);
   if (!held || !get(runtimeAtoms.view)) return event;
   const { seq, attempts } = held.before;
@@ -912,10 +974,8 @@ const typedIn = (act: UndoEvent) => {
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
     .filter(holds(act.detail));
 };
-const isQuietAct = (acted: Unresolved["projection"]) => {
-  const { origin = "" } = (acted?.e.meaning.state ?? {}) as { origin?: string };
-  return Boolean(acted && isQuiet(registry[origin] ?? {}, acted.e.verb));
-};
+const isQuietAct = (acted: Unresolved["projection"]) =>
+  Boolean(acted && isQuiet(registry[originOf(acted.e) ?? ""] ?? {}, acted.e.verb));
 export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
@@ -1164,6 +1224,7 @@ const unsentLayer = Layer.effectDiscard(
 
 export const makeUndo = Effect.gen(function* () {
   const registry = yield* AtomRegistry.AtomRegistry;
+  const read: AtomRead = (atom) => registry.get(atom);
   const { post } = yield* Sending;
   const { openPageThread, showElement } = yield* AnchorTravel;
   const { resumeDraft } = yield* WritingResume;
@@ -1172,10 +1233,13 @@ export const makeUndo = Effect.gen(function* () {
   const notify = (...said: Parameters<Notifications["Service"]["notice"]>) =>
     notifications.notice(...said);
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
-  function withdraw(event: UndoEvent, about: string | null = "undo") {
-    const undone = undoneSays(readAtom, event);
-    const written = writtenIn(readAtom, event);
-    const wrote = written ? null : actionWrote(readAtom, event);
+  function withdraw(
+    event: UndoEvent,
+    about: string | null = "undo",
+    undone = undoneSays(read, event),
+  ) {
+    const written = writtenIn(read, event);
+    const wrote = written ? null : actionWrote(read, event);
     const boxes = (
       wrote
         ? [wrote.ctx, undoneDraft(wrote.ctx, event), ...undoneDrafts(wrote.ctx)]
@@ -1217,7 +1281,7 @@ export const makeUndo = Effect.gen(function* () {
         const { attempt } = event;
         if (attempt) updateGestures(({ [attempt]: _taken, ...kept }) => kept);
       } else if (
-        inForce(readAtom, event) &&
+        inForce(read, event) &&
         boxes.every((box, i) => activeDraftRecord(box)?.attempt === given[i]?.attempt)
       )
         // The gesture stands after all, so boxes the user hasn't touched since hold what
@@ -1237,7 +1301,7 @@ export const makeUndo = Effect.gen(function* () {
     ...[...document.querySelectorAll(THREAD)].filter(
       (node) => drawnThreadId(node) === id,
     ),
-    surfaceFocusTarget(readAtom, id, { part: "thread" }),
+    surfaceFocusTarget(read, id, { part: "thread" }),
   ];
   const inView = (place: UndoPlace) =>
     (place.thread
@@ -1273,13 +1337,13 @@ export const makeUndo = Effect.gen(function* () {
 
   // Whether this page made the resolution `event` is.
   const resolvedHere = (event: UndoEvent) =>
-    Boolean(gestureOf(readAtom, event)?.resolution);
+    Boolean(gestureOf(read, event)?.resolution);
 
   // The thread `event` was in, which a reply taken back leaves in its place.
   const threadOf = (event: UndoEvent, place: UndoPlace) =>
     place.thread ??
     (event.kind === "reply" && event.parent
-      ? threadIdNamed(event.parent, readAtom(threadStateAtom))
+      ? threadIdNamed(event.parent, read(threadStateAtom))
       : null);
 
   // Go to what the gesture changed, under the intent of the press that asked for it,
@@ -1312,22 +1376,25 @@ export const makeUndo = Effect.gen(function* () {
       if (node) backgroundFlash(node);
   }
 
-  // Take back `event`, then leave the user at its place once the page has drawn the
-  // withdrawal: for a resolution this page made, its thread, else the place where it stood
-  // out of view when they pressed. Both are read before the withdrawal, which takes the
+  // Take back `event`, with the rest of its act, then leave the user at its place once
+  // the page has drawn the withdrawal: for a resolution this page made, its thread, else
+  // the place where it stood out of view when they pressed. Both are read before the withdrawal, which takes the
   // resolution's mark with it. What it changed is tinted once the user is there. Only a
   // place out of view is traveled to; a thread in view opens where the user stands.
   const walkTo = Effect.fnUntraced(function* (event: UndoEvent) {
-    const resolved = resolvedHere(event);
-    const inSight = !outOfView(event);
+    const act = wholeAct(read, event);
+    const first = act.at(-1)!;
+    const resolved = resolvedHere(first);
+    const inSight = !act.every(outOfView);
+    const undone = undoneSays(read, event);
     const intent = retainUserIntent();
-    void withdraw(event, null);
+    for (const one of act) void withdraw(one, null, undone);
     yield* nextDraw;
     yield* Effect.tryPromise(async () => {
       // An action's undo may move its place, as a board's card goes back to its column.
-      const away = !inSight || (event.kind === "action" && outOfView(event));
-      if (resolved || away) await show(event, intent, away);
-      tint(event);
+      const away = !inSight || (event.kind === "action" && act.every(outOfView));
+      if (resolved || away) await show(first, intent, away);
+      act.forEach(tint);
     }).pipe(Effect.ignore);
   });
   // Take a discard back: its words go back to their draft as a withdrawn message's do
@@ -1336,18 +1403,18 @@ export const makeUndo = Effect.gen(function* () {
   // the route travels where it stood out of view, as for any undo.
   async function takeDiscard(held: Discard) {
     const intent = retainUserIntent();
-    const undone = undoSays(readAtom, "Undone", held);
+    const undone = undoSays(read, "Undone", held);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
     notify(inlineWords(undone), { holds: true });
     await resumeDraft(held.ctx, { intent });
-    const box = focused(readAtom);
+    const box = focused(read);
     if (intent() && box) backgroundFlash(box);
   }
   const undoLast = Effect.gen(function* () {
-    if (replaced(readAtom))
+    if (replaced(read))
       notify("Undo failed: it’s too late to undo this", { holds: true });
-    const event = available(readAtom) ? readAtom(nextAtom) : null;
+    const event = available(read) ? read(nextAtom) : null;
     if (!event) return;
     if (event.kind === "discard")
       yield* Effect.promise(() => takeDiscard(event)).pipe(

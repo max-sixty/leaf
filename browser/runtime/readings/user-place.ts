@@ -47,9 +47,10 @@
    window stands, as a card landing the user on a message it shows or a seat bringing a
    folded thread's summary into view does: a hold keeps nothing once a scroll was chosen
    since, nor a focus that moved.
-   A reader who focused nothing is anchoring's to keep, by the first block in view. A
-   browser without anchoring, as Safari before 27, has no other keeper, so there the hold
-   takes the page's reading line for every reader. Rejected where the browser anchors:
+   A reader who focused nothing is anchoring's to keep, by the first block in view. Safari
+   has none before 27, and since then loses it once the user scrolls
+   (browser/browser-support.md, "A layout during a scroll event in WebKit"), so there the
+   hold takes the page's reading line for every reader. Rejected in other browsers:
    holding that line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words
    above the line went out of view where anchoring kept them in it, and a drag
@@ -128,6 +129,7 @@ import {
   isText,
   renderedParent,
 } from "../shared/shadow-tree.js";
+import { WEBKIT } from "../shared/webkit.js";
 import { isAuthoredNode, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onLocationChange } from "../dom/focus.js";
@@ -618,7 +620,7 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
     if (reading && holds(reading)) places.push({ place: reading, focus: false });
   };
   if (node && !places.some(({ focus }) => focus)) readIn(node);
-  if (!CSS.supports("overflow-anchor: auto")) readIn(document.body);
+  if (WEBKIT) readIn(document.body);
   if (!places.length) return () => {};
   const choices = scrollChoices();
   let acted = false;

@@ -401,7 +401,9 @@ const bundles = {
   // and, in the next frame's animation callbacks, reports its contents skipped
   // (`checkVisibility`) though they are painted. The edit forces only a box whose
   // contents the browser is skipping, read from its first child, so a box on screen is
-  // never touched. Remove it once a release does the same.
+  // never touched. WebKit can leave an `auto` box's contents out of an SVG image, so the
+  // other edit draws the box's copy `visible`, as SnapDOM's own forcing would have. Remove
+  // both once a release leaves drawn boxes alone.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -420,6 +422,10 @@ const bundles = {
           [
             '==="auto"&&o.push(Jf(i,[["content-visibility","visible"]]))',
             '==="auto"&&!i.firstElementChild?.checkVisibility({contentVisibilityAuto:!0})&&o.push(Jf(i,[["content-visibility","visible"]]))',
+          ],
+          [
+            "if(p.__bgClipTextFix&&e&&e.style&&(",
+            'if(p["content-visibility"]==="auto"&&e.style?.setProperty("content-visibility","visible","important"),p.__bgClipTextFix&&e&&e.style&&(',
           ],
         ],
       },

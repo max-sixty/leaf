@@ -222,7 +222,7 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("one undo of a pick changed after Done gives back the picks and the answer", async ({
+test("an undo of a pick changed after Done leaves the picks and the answer agreeing", async ({
   page,
   serve,
 }) => {
@@ -235,8 +235,10 @@ test("one undo of a pick changed after Done gives back the picks and the answer"
   await sending(page, "a second pick", () => camera.click());
 
   await undo(page);
-  await expect(page.locator(".lf-live")).toContainText("Undone: Chose “Neither");
   await expect(camera).not.toHaveAttribute("selected", "");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
+  await undo(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
 });

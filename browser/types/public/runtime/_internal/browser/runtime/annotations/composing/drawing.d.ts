@@ -3,11 +3,7 @@ import { PageModes } from "../../dom/page-modes.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 import { CommentBox } from "./box.js";
-import * as Context from "../../../../../../node_modules/effect/dist/Context.js";
-import * as Layer from "../../../../../../node_modules/effect/dist/Layer.js";
-import * as Schema from "../../../../../../node_modules/effect/dist/Schema.js";
-import { AtomRegistry } from "../../../../../../node_modules/effect/dist/reactivity/index.js";
-import { Command } from "../../../../../../node_modules/effect/dist/ui/index.js";
+import { AtomRegistry, Command, Context, Layer, Schema } from "../../../../../../node_modules/leaf-internal/effect.js";
 declare const PressDraw_base: Command.Service<PressDraw, "leaf/PressDraw", {
     readonly command: string;
 }, import("../../../../../../node_modules/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;

@@ -2,8 +2,7 @@
 import { workResult, workStatus } from "../work-list-work.js";
 import { PlanStep } from "../../state/work-list-api.js";
 import { AtomRead } from "../../base/state-atom.js";
-import { Atom } from "../../../../../../node_modules/effect/dist/reactivity/index.js";
-import { UiAtom } from "../../../../../../node_modules/effect/dist/ui/index.js";
+import { Atom, UiAtom } from "../../../../../../node_modules/leaf-internal/effect.js";
 import { ThreadRegion } from "../thread/placement.js";
 import { Question, Task } from "../../state/semantic-application.js";
 export declare const workAtom: Atom.Atom<{

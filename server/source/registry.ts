@@ -596,8 +596,10 @@ const CAPTURE_FINDING_TEMPLATES = {
       "neither the package nor Leaf's public modules have this file. To import another package's module, name it from the root, as in `/widgets/<tag>.js`",
   ),
   "module-private": capture(
-    () =>
-      "this file is private to Leaf. Of Leaf's files, a package imports only those that `$public-modules` in browser/runtime/kernel-registry.json lists",
+    (v: { readonly specifier: string }) =>
+      v.specifier.endsWith("vendor/effect.js")
+        ? "this file is private to Leaf. Import Effect's names from `/vendor/effect-ui.js`"
+        : "this file is private to Leaf. Of Leaf's files, a package imports only those that `$public-modules` in browser/runtime/kernel-registry.json lists",
     GUARANTEES.lasting,
   ),
   "import-unserved": capture(

@@ -219,6 +219,7 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           ["vendored", { "vendor/a.js": "/vendor/codemirror.esm.js" }, false],
           ["runtime", { "widgets/a.js": "/runtime/shared/controls.js" }, false],
           ["runtime-ts", { "widgets/a.ts": "/runtime/shared/controls.js" }, false],
+          ["page-entry", { "widgets/a.js": "/leaf.js" }, false],
           ["public", { "widgets/a.ts": "/vendor/effect-ui.js" }, true],
           [
             "replaced",
@@ -229,8 +230,6 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           const dir = pathService.join(tmp, `private-${name}`);
           yield* writeFiles(dir, {
             "registry.json": "{}",
-            "widgets/entry.js": 'import "./a.js";\nimport "./entry.js";\n',
-            "widgets/a.js": "export {};\n",
             ...Object.fromEntries(
               Object.entries(files).map(([rel, specifier]) => [
                 rel,
@@ -240,8 +239,6 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
               ]),
             ),
           });
-          if (Object.hasOwn(files, "widgets/a.ts"))
-            yield* fs.remove(pathService.join(dir, "widgets/a.js"));
           const outcome = yield* readPackageBytes(dir).pipe(
             Effect.flatMap(checkPackageLayer),
             Effect.result,

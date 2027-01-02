@@ -27,6 +27,7 @@ import {
 } from "./css";
 import { jsSyntaxFinding } from "./js-lint";
 import {
+  isShippedPackage,
   layerWidgets,
   packageLayer,
   type PackageSnapshot,
@@ -514,19 +515,17 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     }
   }
   const own = new Set(browserModules(pkg));
-  const publicModules = yield* readPublicModules();
-  const served = new Set([...(yield* layerServedPaths(layer)), ...publicModules]);
-  const leafRoot = yield* pluginRoot();
-  // Leaf builds its own packages' vendored bundles, which may share one of its private
-  // ones, as the diff viewer's does the highlighter's.
-  const isLeafBuilt = (rel: string): boolean =>
-    isVendorPath(rel) && isWithinDir(pkg.root, pathService.join(leafRoot, "packages"));
+  const served = new Set([
+    ...(yield* layerServedPaths(layer)),
+    ...(yield* readPublicModules()),
+  ]);
+  const assetsDir = pathService.join(yield* pluginRoot(), "browser");
+  const shipped = yield* isShippedPackage(pkg.root);
+  // The layer serves no runtime file, and of the vendored ones only a package's own.
   const isLeafPrivate = Effect.fnUntraced(function* (target: string) {
-    // A package that ships a vendored file under a name of Leaf's replaces Leaf's.
-    if (!/^\/(runtime|vendor)\//.test(target)) return false;
-    if (publicModules.has(target) || imported.has(target) || own.has(target))
+    if (!/^\/(runtime\/|vendor\/|leaf\.js$)/.test(target) || served.has(target))
       return false;
-    const file = pathService.join(leafRoot, "browser", target);
+    const file = pathService.join(assetsDir, target);
     return (
       (yield* statIfExists(file)) !== undefined ||
       (yield* statIfExists(file.replace(/\.js$/, ".ts"))) !== undefined
@@ -562,7 +561,9 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
-      if (!isLeafBuilt(rel) && (yield* isLeafPrivate(target)))
+      // Leaf builds its own packages' vendored bundles, which may share one of its
+      // private ones, as the diff viewer's does the highlighter's.
+      if (!(shipped && isVendorPath(rel)) && (yield* isLeafPrivate(target)))
         return yield* refuseFinding(
           captureFinding("module-private", { file: modulePath, specifier }),
         );

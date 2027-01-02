@@ -1,5 +1,5 @@
 /* A widget whose field stands only once its button is pressed. With `opens="kept"` it
- * starts open where its draft holds words. Discard shuts it. */
+ * stands open while its draft holds words. Discard shuts it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   WidgetField,
@@ -15,18 +15,19 @@ const Message = UiSchema.TaggedEnum({
   Discarded: {},
 });
 
-const FoldedAnswerBody = Html.component({
-  name: "FoldedAnswerBody",
-  props: Schema.Struct({
-    ...widgetProps,
-    hasDraft: Schema.Boolean,
-  }),
+const FoldedAnswer = Html.component({
+  name: "FoldedAnswer",
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Message,
+  reads: {
+    draft: {
+      provider: Draft,
+      select: (_model, props) => ({ id: props.id ?? "", verb: "answer" }),
+    },
+  },
 }).make({
-  init: ($) => ({
-    open: $.props.attrs?.["opens"] === "kept" && $.props.hasDraft,
-  }),
+  init: () => ({ open: false }),
   update: {
     Toggled: ($) => $.evolve({ open: (open) => !open }),
     Sent: ($) => $.model,
@@ -35,8 +36,10 @@ const FoldedAnswerBody = Html.component({
         Draft.discard({ id: $.props.id ?? "", verb: "answer" }),
       ),
   },
-  view: (h, { open }) =>
-    renderHost(h, (root) =>
+  view: (h, model) => {
+    const kept = h.props.attrs?.["opens"] === "kept" && h.reads.draft?.text;
+    const open = model.open || Boolean(kept);
+    return renderHost(h, (root) =>
       root.children(
         h.button
           .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
@@ -65,28 +68,8 @@ const FoldedAnswerBody = Html.component({
               .children("Discard")
           : null,
       ),
-    ),
-});
-
-const FoldedAnswer = Html.component({
-  name: "FoldedAnswer",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    draft: {
-      provider: Draft,
-      select: (_model, props) => ({ id: props.id ?? "", verb: "answer" }),
-    },
+    );
   },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    FoldedAnswerBody(h, {
-      key: "body",
-      props: { ...h.props, hasDraft: Boolean(h.reads.draft?.text) },
-    }),
 });
 
 export default FoldedAnswer satisfies WidgetComponent;

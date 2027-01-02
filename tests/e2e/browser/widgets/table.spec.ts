@@ -583,3 +583,56 @@ test(
     }
   },
 );
+
+test("rows bound to data are marked one at a time by key, and the marks and reasons come back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Outputs",
+      '<lf-group id="ask"><h1>Is this reply good?</h1>' +
+        '<lf-table id="replies" answers="Good, Bad" source="replies"></lf-table></lf-group>',
+    ),
+    { packages: ["table"] },
+  );
+  await served.setData(
+    "replies",
+    ["one", "two", "three"].map((name) => ({ id: `a-${name}`, body: `Reply ${name}` })),
+  );
+  const card = page.locator(".lf-one-card");
+  await openPage(page, served.baseUrl);
+  await expect(card).toHaveText("Reply one");
+  await page.keyboard.press("1");
+  await expect(card).toHaveText("Reply two");
+
+  await page.keyboard.press("r");
+  await page.keyboard.type("made up");
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveText("Reply two");
+  await page.keyboard.press("2");
+  await expect(card).toHaveText("Reply three");
+
+  // A press on the page's own words doesn't leave the keys dead.
+  await page.locator("h1").click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(card).toHaveText("Reply two");
+  await expect(page.locator("lf-table")).toContainText("made up");
+
+  // The user comes back to the first one left.
+  await page.reload();
+  await expect(card).toHaveText("Reply three");
+  await page.keyboard.press("1");
+  await sending(page, "Done", () =>
+    page.getByRole("button", { name: "Done" }).press("Enter"),
+  );
+  await expect
+    .poll(async () => (await served.readEvents()).find(({ verb }) => verb === "done"))
+    .toMatchObject({
+      detail: {
+        answered: { "a-one": "Good", "a-two": "Bad", "a-three": "Good" },
+        reasons: { "a-two": "made up" },
+        left: {},
+      },
+    });
+});

@@ -6,7 +6,7 @@
    `chrome`); a page that presents its own annotations draws no margin
    (`noMarginChrome`) and loads none of the overlay's code
    (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`). */
-import { Feature, Html, Schema } from "/vendor/effect-ui.js";
+import { Feature, Html, Schema } from "/vendor/effect.js";
 import { contents } from "../lib/effect-helpers.js";
 
 export class MarginChrome extends Feature.Service<MarginChrome>()("leaf/MarginChrome", {

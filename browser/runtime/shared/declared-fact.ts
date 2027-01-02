@@ -56,3 +56,10 @@ export const authoredInert = (
   if (key === "space" && holdsFor(attrs, declaration?.flow)) return "flow";
   return content ? null : "content";
 };
+
+/** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
+export const FORMULA_CLASS = "language-math";
+
+/** Whether `className` carries the `language-math` token. */
+export const hasFormulaClass = (className: string | null | undefined): boolean =>
+  Boolean(className && className.split(/\s+/).includes(FORMULA_CLASS));

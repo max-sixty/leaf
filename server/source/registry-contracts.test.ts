@@ -15,7 +15,7 @@ import { inspectPage } from "./inspect";
 import { packageLayer, readPackage, readPageCandidate } from "./layer";
 import {
   composeRegistry,
-  declarationWarnings,
+  declarationFindings,
   detailSchema,
   ELEMENT_ID,
   elementDeclaration,
@@ -160,7 +160,7 @@ describe("source/registry contracts", () => {
             }),
           ).registry;
           assert.deepStrictEqual(
-            decls.flatMap((own) => declarationWarnings(own, reg, snap.name)),
+            decls.flatMap((own) => declarationFindings(own, reg, snap.name)),
             [],
           );
           for (const tag of Object.keys(reg).filter(isElementName)) {

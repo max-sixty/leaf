@@ -9,7 +9,9 @@
  * new check advises until its author names one. Choosing the severity where a check
  * builds its finding, as a later change may be tempted to, lets a check refuse by
  * default without saying what it protects, and lets one code refuse at one door and
- * advise at another.
+ * advise at another. The one exception is also the maintainer's choice: a key Leaf doesn't
+ * know refuses a publish by the author who can correct it, and not the page that holds it
+ * (`server/source/layer-registry.md`).
  */
 import {
   Clock,

@@ -8,7 +8,7 @@ import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
-  declarationWarnings,
+  declarationFindings,
   elementDeclaration,
   validateRegistry,
 } from "../source/registry";
@@ -226,7 +226,7 @@ describe("records/recorded-state declarations", () => {
     const nestedReg = composeBase({ "lf-board": boardDecl, "lf-column": colDecl }, [
       "widgets/lf-column.js",
     ]);
-    const [advice] = declarationWarnings(
+    const [advice] = declarationFindings(
       { "lf-board": nestedReg["lf-board"] },
       nestedReg,
       "test",

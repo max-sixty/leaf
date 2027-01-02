@@ -26,14 +26,14 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { optionalPackages, readPageCandidate } from "../source/layer";
+import { optionalPackages, packageAdvice, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
-  type RegistryObject,
   EMPTY_COMPOSED_REGISTRY,
+  declarationFindings,
   kernelEventKinds,
   kindsDeclaring,
   registryFinding,
@@ -120,15 +120,24 @@ export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
   readonly errors: ReadonlyArray<CheckFinding>;
-  /** What the check advises without refusing the source. */
+  /** What the check says that doesn't keep the source from going live (`refusals`). */
   readonly notes: ReadonlyArray<CheckFinding>;
-  /** The page's own registry declarations, which `registry` composes. */
-  readonly declarations: RegistryObject;
   /** The names of the data sources the page has (`suppliedSources`). */
   readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
 }
+
+/** What keeps a source from being published: what keeps it from going live, and an error
+ *  in the page's own declarations, which its author can correct and a saved page opens
+ *  without. */
+export const refusals = ({
+  errors,
+  notes,
+}: SourceCheck): ReadonlyArray<CheckFinding> => [
+  ...errors,
+  ...notes.filter((note) => note.refuses),
+];
 
 // ============================================================================
 // Page / message / sample document gates
@@ -938,7 +947,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       registry: null,
       errors: [error],
       notes: [],
-      declarations: {},
       supplied: new Set(),
       artifact: null,
       revision: FIRST_REVISION,
@@ -973,7 +981,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         registry: null,
         errors: typed,
         notes: [],
-        declarations: {},
         supplied: new Set(),
         artifact: null,
         revision: FIRST_REVISION,
@@ -1020,13 +1027,24 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
 
   const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
   const rev = yield* transition(pageDir, events, artifact);
+  const pathService = yield* Path.Path;
+  const declared =
+    pageCandidate === null
+      ? []
+      : [
+          ...declarationFindings(
+            pageCandidate.declarations,
+            pageCandidate.registry,
+            pathService.join(pageDir, "page", "registry.json"),
+          ).map(toStructuredFinding),
+          ...(yield* packageAdvice(pageCandidate.packages, pageCandidate.registry)),
+        ];
 
   return {
     reading,
     registry,
     errors,
-    notes: allFindings.filter((f) => !f.refuses),
-    declarations: pageCandidate?.declarations ?? {},
+    notes: [...allFindings.filter((f) => !f.refuses), ...declared],
     supplied,
     artifact,
     revision: rev,

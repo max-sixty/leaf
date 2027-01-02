@@ -6,11 +6,7 @@
  */
 import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import {
-  type RefusedError,
-  type StructuredFinding,
-  toStructuredFinding,
-} from "../platform/refusals";
+import { type RefusedError, type StructuredFinding } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
 import { makeCheckFinding } from "../records/findings";
@@ -28,7 +24,6 @@ import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
-import { declarationWarnings } from "../source/registry";
 import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
 
@@ -288,20 +283,12 @@ const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
 
 const sourceWarnings = Effect.fnUntraced(function* (
   pageDir: string,
-  { reading: { document }, registry, declarations, notes }: SourceCheck,
+  { reading: { document }, registry, notes }: SourceCheck,
 ) {
-  const pathService = yield* Path.Path;
   const { sources } = yield* readData(pageDir, registry);
   return [
     ...notes,
     ...(yield* droppedCss(pageDir, document)),
-    ...(registry === null
-      ? []
-      : declarationWarnings(
-          declarations,
-          registry,
-          pathService.join(pageDir, "page", "registry.json"),
-        ).map(toStructuredFinding)),
     ...Object.entries(sources).flatMap(([source, { error }]) =>
       error === undefined
         ? []

@@ -382,14 +382,34 @@ const ClausesSchema = nonEmptyArray(
   Schema.Struct({ text: NonBlank, when: Schema.optionalKey(Schema.Unknown) }),
 );
 
+const LayerOwnedEvents = {
+  handling: Schema.Record(Schema.String, ClausesSchema),
+  answering: Schema.Record(Schema.String, ClausesSchema),
+};
+const DataFactsSchema = Schema.Struct({
+  description: Schema.NonEmptyString,
+  contracts: keyedRecord(
+    DataContractName,
+    Schema.Struct({
+      description: Schema.NonEmptyString,
+      schema: PlainObject,
+      instructions: Schema.optionalKey(keyedRecord(HtmlName, NonBlank)),
+      records: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            items: Schema.NonEmptyString,
+            key: Schema.NonEmptyString,
+          }),
+        ),
+      ),
+      resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+    }),
+  ),
+});
 const LayerFactsSchema = Schema.StructWithRest(
   Schema.Struct({
     $events: Schema.StructWithRest(
-      Schema.Struct({
-        kinds: PlainObject,
-        handling: Schema.Record(Schema.String, ClausesSchema),
-        answering: Schema.Record(Schema.String, ClausesSchema),
-      }),
+      Schema.Struct({ kinds: PlainObject, ...LayerOwnedEvents }),
       [PlainObject],
     ),
     $languages: Schema.StructWithRest(
@@ -403,26 +423,7 @@ const LayerFactsSchema = Schema.StructWithRest(
       Schema.Struct({ names: Schema.UniqueArray(Schema.String) }),
       [PlainObject],
     ),
-    $data: Schema.Struct({
-      description: Schema.NonEmptyString,
-      contracts: keyedRecord(
-        DataContractName,
-        Schema.Struct({
-          description: Schema.NonEmptyString,
-          schema: PlainObject,
-          instructions: Schema.optionalKey(keyedRecord(HtmlName, NonBlank)),
-          records: Schema.optionalKey(
-            Schema.NullOr(
-              Schema.Struct({
-                items: Schema.NonEmptyString,
-                key: Schema.NonEmptyString,
-              }),
-            ),
-          ),
-          resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
-        }),
-      ),
-    }),
+    $data: DataFactsSchema,
     $reactions: Schema.StructWithRest(
       Schema.Struct({ emoji: Schema.UniqueArray(pattern(EMOJI_RE)) }),
       [PlainObject],
@@ -432,9 +433,19 @@ const LayerFactsSchema = Schema.StructWithRest(
 );
 type LayerFacts = typeof LayerFactsSchema.Type;
 
-// Composing leaves out a name or key this Leaf doesn't know instead of refusing it, so a
-// page whose own control was written for another Leaf still opens. `unknownKeys` names
-// each to the author.
+// What one package or page may say of the facts it adds to, each a part of the merged
+// fact `LayerFactsSchema` reads.
+const OwnFactsSchema = Schema.StructWithRest(
+  Schema.Struct({
+    $events: Schema.optionalKey(Schema.Struct(LayerOwnedEvents)),
+    $data: Schema.optionalKey(DataFactsSchema),
+  }),
+  [PlainObject],
+);
+
+// Composing leaves out a name this Leaf doesn't know, as decoding does a key, instead of
+// refusing it, so a page whose own control was written for another Leaf still opens.
+// `unknownKeys` names each to the author.
 const knownEntries = (declarations: RegistryObject): RegistryObject =>
   Object.fromEntries(
     Object.entries(declarations).filter(
@@ -448,8 +459,15 @@ const decodeElementDeclaration = Schema.decodeUnknownResult(ElementDeclarationSc
 const decodeLayerFacts = Schema.decodeUnknownResult(LayerFactsSchema, {
   errors: "all",
 });
+const EVERY_KEY = { errors: "all", onExcessProperty: "error" } as const;
+const readOwnElement = Schema.decodeUnknownResult(ElementDeclarationSchema, EVERY_KEY);
+const readOwnFacts = Schema.decodeUnknownResult(OwnFactsSchema, EVERY_KEY);
 
-const formatSchemaIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+const UNKNOWN_KEY = "is a key this Leaf doesn't know";
+const formatSchemaIssue = SchemaIssue.makeFormatterStandardSchemaV1({
+  leafHook: (issue) =>
+    issue._tag === "UnexpectedKey" ? UNKNOWN_KEY : SchemaIssue.defaultLeafHook(issue),
+});
 
 type DeclarationIssue = {
   readonly path: ReadonlyArray<SchemaPathSegment>;
@@ -1277,7 +1295,6 @@ const namedAttributes = (
 };
 
 const stampAttributeConstraints = (
-  registry: RegistryObject,
   declarations: Record<string, ElementDeclaration>,
   tones: ReadonlyArray<string>,
 ): Record<string, ElementDeclaration> => {
@@ -1302,10 +1319,6 @@ const stampAttributeConstraints = (
         properties[attr] = { ...properties[attr], pattern: `^${grammar}$` };
       }
     }
-    const rawEntry = registry[tag];
-    if (Predicate.isObject(rawEntry) && Predicate.isObject(rawEntry["attributes"])) {
-      rawEntry["attributes"]["properties"] = properties;
-    }
     stamped[tag] = { ...decl, attributes: { ...decl.attributes, properties } };
   }
   return stamped;
@@ -1313,17 +1326,11 @@ const stampAttributeConstraints = (
 
 const stampDerivedStates = (
   registry: RegistryObject,
-  declarations: Record<string, ElementDeclaration>,
-): void => {
-  const states: RegistryObject = {};
-  for (const [tag, decl] of Object.entries(declarations)) {
-    const rawEntry = registry[tag];
-    const rawAttrs = Predicate.isObject(rawEntry) ? rawEntry["attributes"] : undefined;
-    const rawProps =
-      Predicate.isObject(rawAttrs) && Predicate.isObject(rawAttrs["properties"])
-        ? rawAttrs["properties"]
-        : undefined;
-
+): Readonly<Record<string, RegistryObject>> => {
+  const states: Record<string, RegistryObject> = {};
+  for (const tag of Object.keys(elementDeclarations(registry))) {
+    const decl = elementDeclaration(registry, tag)!;
+    const properties = decl.attributes.properties as RegistryObject;
     if (decl.verbs !== undefined) {
       const specs = stateSpecs(decl);
       const byVerb: RegistryObject = {};
@@ -1331,16 +1338,16 @@ const stampDerivedStates = (
         byVerb[name] = stateDefinition(tag, decl, spec);
       }
       states[tag] = byVerb;
-      if (rawProps !== undefined && specs.some(([, spec]) => spec.unit === "widget")) {
-        rawProps[INVALIDATED_ATTRIBUTE] = { type: "boolean" };
+      if (specs.some(([, spec]) => spec.unit === "widget")) {
+        properties[INVALIDATED_ATTRIBUTE] = { type: "boolean" };
       }
     }
-    if (decl.question !== undefined && rawProps !== undefined) {
-      rawProps[GOAL_ATTRIBUTE] = { type: "string" };
-      rawProps["settled"] = { type: "boolean" };
+    if (decl.question !== undefined) {
+      properties[GOAL_ATTRIBUTE] = { type: "string" };
+      properties["settled"] = { type: "boolean" };
     }
   }
-  registry["$states"] = states;
+  return states;
 };
 
 // --- Validation (returns typed findings, never throws for control flow) ---
@@ -1678,15 +1685,13 @@ const validateWidgetRelationsEntry = (
 /**
  * Validate one complete vocabulary in order: layer facts -> declaration structure ->
  * derived attribute constraints -> cross-declaration relations, refusing with the
- * first problem per independent unit.
+ * first problem per independent unit. Returns the vocabulary as decoded, which every
+ * reader takes, so a key the schemas don't know has no effect anywhere.
  */
 export const validateRegistry = (
   registry: RegistryObject,
   source: string,
-): Result.Result<
-  Record<string, ElementDeclaration>,
-  ReadonlyArray<RegistryFinding>
-> => {
+): Result.Result<RegistryObject, ReadonlyArray<RegistryFinding>> => {
   const facts = checkLayerFacts(registry, source);
   if (Result.isFailure(facts)) return Result.fail(facts.failure);
 
@@ -1703,17 +1708,14 @@ export const validateRegistry = (
     return Result.fail(findings);
   }
 
-  const stamped = stampAttributeConstraints(
-    registry,
-    declarations,
-    facts.success.$tones.names,
-  );
+  const stamped = stampAttributeConstraints(declarations, facts.success.$tones.names);
+  const decoded: RegistryObject = { ...facts.success, ...stamped };
   for (const [tag, decl] of Object.entries(stamped)) {
-    const problem = validateWidgetRelationsEntry(tag, decl, registry, source);
+    const problem = validateWidgetRelationsEntry(tag, decl, decoded, source);
     if (problem !== null) findings.push(problem);
   }
 
-  return findings.length > 0 ? Result.fail(findings) : Result.succeed(stamped);
+  return findings.length > 0 ? Result.fail(findings) : Result.succeed(decoded);
 };
 
 /**
@@ -1746,23 +1748,23 @@ export const composeRegistry = (options: {
   completeDeclarations(merged);
   const validated = validateRegistry(merged, options.source);
   if (Result.isFailure(validated)) return Result.fail(validated.failure);
+  const decoded = validated.success;
   for (const tag of Object.keys(pageDeclarations)) {
-    const verbs = Object.entries(validated.success[tag]?.verbs ?? {});
+    const verbs = stateSpecs(elementDeclaration(decoded, tag));
     const running = verbs.find(([, spec]) => spec.runs !== undefined);
     if (running !== undefined) {
       const values = { registry: options.source, verb: running[0] };
       return Result.fail([registryFinding("page-runs", values, tag)]);
     }
   }
-  stampDerivedStates(merged, validated.success);
 
   const ordered: RegistryObject = {};
-  for (const key of layerKeys) ordered[key] = merged[key];
-  ordered[MODULES] = merged[MODULES];
-  ordered["$states"] = merged["$states"];
+  for (const key of layerKeys) ordered[key] = decoded[key];
+  ordered[MODULES] = decoded[MODULES];
+  ordered["$states"] = stampDerivedStates(decoded);
   ordered["$layer"] = { packages: [...options.packageNames] };
-  for (const [key, value] of Object.entries(merged)) {
-    if (!Object.hasOwn(ordered, key)) ordered[key] = value;
+  for (const key of Object.keys(merged)) {
+    if (!Object.hasOwn(ordered, key)) ordered[key] = decoded[key];
   }
   return Result.succeed({
     registry: ordered as ComposedRegistry,
@@ -1842,11 +1844,8 @@ const positionContainers = (
     const current = frontier.pop()!;
     for (const member of members.get(current) ?? []) {
       if (member === tag || inside.has(member)) continue;
-      const decoded = decodeElementDeclaration(registry[member]);
-      if (
-        Result.isSuccess(decoded) &&
-        stateSpecs(decoded.success).some(([, spec]) => spec.record?.kind === "position")
-      ) {
+      const specs = stateSpecs(elementDeclaration(registry, member));
+      if (specs.some(([, spec]) => spec.record?.kind === "position")) {
         continue;
       }
       inside.add(member);
@@ -1862,12 +1861,9 @@ const widgetAdvice = (
   registry: RegistryObject,
   path: string,
 ): Array<SourceFinding> => {
-  const decoded = decodeElementDeclaration(registry[tag]);
-  if (Result.isFailure(decoded)) return [];
-  const decl = decoded.success;
   const members = elementMembers(registry);
   const found: Array<SourceFinding> = [];
-  for (const [verb, spec] of stateSpecs(decl)) {
+  for (const [verb, spec] of stateSpecs(elementDeclaration(registry, tag))) {
     if (spec.record?.kind !== "position" || spec.record.within === undefined) {
       continue;
     }
@@ -1894,41 +1890,37 @@ const widgetAdvice = (
 };
 
 /**
- * The path of each key in `written` that reading it as `read` left out. A `null`
- * removes what an earlier package declared, so it says nothing of its own.
+ * What one package's or page's own declarations say that composing them leaves out, read
+ * by the schemas that leave it out, before another package's declaration replaces any. It
+ * is an error, since an author who misspelled `question` would have an answer that no one
+ * hears. So `package check` and a publish refuse it, while an opened page, whose control
+ * may be older than this Leaf, only goes without it.
  */
-const leftOut = (
-  written: unknown,
-  read: unknown,
-): Array<ReadonlyArray<SchemaPathSegment>> =>
-  Predicate.isObjectOrArray(written) && Predicate.isObjectOrArray(read)
-    ? Object.entries(written).flatMap(([key, value]) => {
-        if (value === null) return [];
-        if (!Object.hasOwn(read, key)) return [[key]];
-        const inside = leftOut(value, (read as RegistryObject)[key]);
-        return inside.map((rest) => [key, ...rest]);
-      })
-    : [];
-
-/** What one package's or page's own declarations say that composing them left out. */
 const unknownKeys = (
   declarations: RegistryObject,
-  registry: RegistryObject,
   path: string,
 ): Array<SourceFinding> => {
-  const facts = Result.getOrElse(decodeLayerFacts(registry), () => registry);
-  const known = Object.keys(knownEntries(declarations)).map((name) => {
-    const read = isElementName(name)
-      ? Result.getOrElse(decodeElementDeclaration(registry[name]), () => registry[name])
-      : facts[name];
-    return [name, read] as const;
-  });
-  return leftOut(declarations, Object.fromEntries(known)).map((keys) => ({
+  const known = completeDeclarations(structuredClone(knownEntries(declarations)));
+  const names = Object.keys(declarations).filter((name) => !Object.hasOwn(known, name));
+  const unknownIn = (read: Result.Result<unknown, Schema.SchemaError>) =>
+    Result.isFailure(read)
+      ? schemaIssueReadings(read.failure.issue)
+          .filter(({ reason }) => reason === UNKNOWN_KEY)
+          .map(({ path }) => path)
+      : [];
+  const keys = [
+    ...names.map((name) => [name]),
+    ...unknownIn(readOwnFacts(known)),
+    ...Object.entries(elementDeclarations(known)).flatMap(([tag, entry]) =>
+      unknownIn(readOwnElement(entry)).map((rest) => [tag, ...rest]),
+    ),
+  ];
+  return keys.map((key) => ({
     code: "unknown-key",
-    severity: "warning",
-    values: { path: keys, registry: path },
+    severity: "error",
+    values: { path: key, registry: path },
     text:
-      `${path}: this Leaf doesn't know \`${formatJsonPath(keys)}\`, so it has no ` +
+      `${path}: \`${formatJsonPath(key)}\` ${UNKNOWN_KEY}, so it has no ` +
       "effect. Correct the name or remove it. A data contract goes under " +
       "$data.contracts, and a package describes its own classes in " +
       "`instructions/author.md`",
@@ -1936,16 +1928,16 @@ const unknownKeys = (
 };
 
 /**
- * Advice for one package's or page's own registry declarations against the
- * composed vocabulary.
+ * What one package's or page's own registry declarations say that has no effect in the
+ * composed vocabulary, or not the one they ask for.
  */
-export const declarationWarnings = (
+export const declarationFindings = (
   declarations: RegistryObject,
   registry: RegistryObject,
   path: string,
 ): Array<SourceFinding> => {
   const found = [
-    ...unknownKeys(declarations, registry, path),
+    ...unknownKeys(declarations, path),
     ...eventClauseAdvice(declarations, registry, path),
   ];
   for (const tag of Object.keys(declarations)) {

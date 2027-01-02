@@ -8,6 +8,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { noteFindings } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { type RevisionCache, stampedVersion } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -20,7 +21,7 @@ import {
 } from "./activation";
 import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
-import { type SourceCheck, checkSource, checkedText } from "./source-checks";
+import { type SourceCheck, checkSource, checkedText, refusals } from "./source-checks";
 import { type PageTransactionHandle, withPageTransaction } from "./transaction";
 
 const pruneEmptyDirs = Effect.fnUntraced(function* (
@@ -101,10 +102,11 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
-  if (checked.errors.length > 0) {
+  const refused = refusals(checked);
+  if (refused.length > 0) {
     return yield* new RefusedError({
-      reason: `refusing to publish ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
-      findings: [...checked.errors],
+      reason: `refusing to publish ${source}: ${refused.map((e) => e.text).join("; ")}`,
+      findings: [...refused],
     });
   }
   const revision = checked.revision.candidate;
@@ -128,7 +130,16 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
     revision,
     text: body,
   };
-  return yield* activateCheckedEvent(tx, checked, event, [], undefined, voice);
+  const published = yield* activateCheckedEvent(
+    tx,
+    checked,
+    event,
+    [],
+    undefined,
+    voice,
+  );
+  yield* noteFindings(...checked.notes);
+  return published;
 });
 
 interface StampOptions {

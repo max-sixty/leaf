@@ -13,6 +13,7 @@ import {
   Schema,
 } from "effect";
 import { revisionWarnings, stoppedActions } from "../agents/warnings";
+import { collectFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
 import {
   RefusedError,
@@ -31,7 +32,7 @@ import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
 import { makeCheckFinding } from "../records/findings";
-import { checkSource } from "../records/source-checks";
+import { checkSource, refusals } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
@@ -486,7 +487,7 @@ export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* 
     checked.shortCircuit !== null
       ? checked.shortCircuit
       : ({
-          status: checked.result.errors.length > 0 || checked.badDrafts ? 1 : 0,
+          status: refusals(checked.result).length > 0 || checked.badDrafts ? 1 : 0,
           findings: checked.staticFindings,
           browser: null,
         } satisfies PageCheckCommandResult),
@@ -589,7 +590,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   const browserFindingEntries = summary.formatted.map((f) =>
     findingToJson(f, { text: true }),
   );
-  const status = result.errors.length > 0 ? 1 : summary.status;
+  const status = refusals(result).length > 0 ? 1 : summary.status;
   const report: PageCheckCommandResult = {
     status,
     findings: [...staticFindings, ...summary.formatted.map(toSourceFinding)],
@@ -810,9 +811,12 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           const tmpPage = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-widgets-",
           });
-          yield* cmdInit(tmpPage, {
-            selected: [`./${pathService.relative(process.cwd(), root)}`],
-          });
+          // The static check has said what `cmdInit` notes of the package.
+          yield* collectFindings(
+            cmdInit(tmpPage, {
+              selected: [`./${pathService.relative(process.cwd(), root)}`],
+            }),
+          );
           const candidate = yield* readPageCandidate(tmpPage);
           if (candidate === null) {
             return yield* new RefusedError({

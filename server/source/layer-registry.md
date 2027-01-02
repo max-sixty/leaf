@@ -33,10 +33,14 @@ the user decided.
 Leaf validates a page's merged vocabulary whenever it reads one, so a package whose
 registry breaks stops every command that reads the page's state or documents. A
 declaration is JSON, so hooks, `package check` and the browser can read it without
-running the package's code. A key that this Leaf doesn't know breaks nothing: composing
-the vocabulary leaves it out, so a page whose own control was written for another Leaf
-still opens, and the page's check and publish, `page init` and `package check` name the
-key to the author (`declarationWarnings`). Leaf checks the rest of the layer only where it uses it:
+running the package's code.
+
+Composing the vocabulary leaves out a key that this Leaf doesn't know, so a saved page
+whose own control was written for another Leaf still opens. An author's misspelling
+would reach the user the same way, as an answer that no one hears, so `package check`
+refuses a package that declares such a key, and `page check` and `page publish` refuse a
+page that does. Of a package the page selects, whose author may be someone else, they
+and `page init` only name the key. Leaf checks the rest of the layer only where it uses it:
 
 - **Stylesheets** are parsed to change the page's selection, and to serve, check, export
   or inspect the page. One that doesn't parse is refused, and the refusal names the

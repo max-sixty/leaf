@@ -744,26 +744,14 @@ describe("agents/warnings", () => {
   );
 
   it.live(
-    "opens a page whose control declares a key Leaf doesn't know, and names it",
+    "refuses to publish a control that declares a key Leaf doesn't know, and opens it saved",
     () =>
       scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
           const { page, run } = yield* makePage("<p>Soon.</p>");
-          const own = pathService.join(yield* fs.realPath(page), "page");
-          const file = pathService.join(own, "registry.json");
-          const entry = yield* fs.readFileString(file).pipe(
-            Effect.map((text) => JSON.parse(text)),
-            Effect.orElseSucceed(() => ({})),
-          );
-          const lf = {
-            description: "Counts parts.",
-            attributes: { properties: { count: { type: "string" } } },
-            verbs: {
-              count: { record: { kind: "value", attr: "count" }, retired: true },
-            },
-          };
+          const own = pathService.join(page, "page");
           yield* fs.makeDirectory(pathService.join(own, "widgets"), {
             recursive: true,
           });
@@ -772,32 +760,32 @@ describe("agents/warnings", () => {
             "export {};\n",
           );
           yield* fs.writeFileString(
-            file,
+            pathService.join(own, "registry.json"),
             JSON.stringify({
-              ...entry,
-              $data: { contracts: {}, retired: {} },
-              $events: {
-                handling: { comment: [{ text: "Reply.", retired: 1 }], reply: null },
+              "lf-parts": {
+                description: "Counts parts.",
+                attributes: { properties: { count: { type: "string" } } },
+                verbs: { count: { record: { kind: "value", attr: "count" } } },
+                asks: "count",
               },
-              "lf-parts": { ...lf, retired: [] },
-              ".retired": { description: "An idiom." },
-              ".lf-lede": { description: "Another reading of Leaf's own." },
             }),
           );
-          const { findings } = yield* run("page", "check", page);
-          assert.deepStrictEqual(
-            findings
-              ?.filter(({ code }) => code === "unknown-key")
-              .map(({ values }) => values["path"]),
-            [
-              ["$data", "retired"],
-              ["$events", "handling", "comment", "0", "retired"],
-              ["lf-parts", "verbs", "count", "retired"],
-              ["lf-parts", "retired"],
-              [".retired"],
-              [".lf-lede"],
-            ],
-          );
+          for (const args of [
+            ["check", page],
+            ["publish", page, "--text", "Second"],
+          ]) {
+            const { exitCode, stdout } = yield* runMainCli(["page", ...args], {
+              env: { XDG_STATE_HOME: pathService.join(page, "..", "state") },
+            });
+            assert.strictEqual(exitCode, 1, stdout);
+            assert.deepStrictEqual(
+              (JSON.parse(stdout) as Told).findings
+                ?.filter(({ code }) => code === "unknown-key")
+                .map(({ values }) => values["path"]),
+              [["lf-parts", "asks"]],
+            );
+          }
+          yield* run("page", "state", page);
         }),
       ),
   );
@@ -807,7 +795,7 @@ describe("agents/warnings", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
         const chip = pathService.join(pathService.dirname(page), "chip");
         yield* run("package", "init", chip, "--widget", "lf-chip");
         const file = pathService.join(chip, "registry.json");
@@ -815,20 +803,34 @@ describe("agents/warnings", () => {
         yield* fs.writeFileString(
           file,
           JSON.stringify({
-            ...declared,
+            "lf-chip": { ...declared["lf-chip"], asks: "choose" },
             $events: { handling: { whisper: [{ text: "Say what you did." }] } },
           }),
         );
-        const { findings } = yield* run(
-          "page",
-          "init",
-          "--package",
-          pathService.relative(process.cwd(), chip),
-          page,
+        const checked = yield* runMainCli(["package", "check", chip], {});
+        assert.strictEqual(checked.exitCode, 1, checked.stdout);
+        const said = (registry: string, { findings }: Told) =>
+          assert.deepStrictEqual(
+            findings?.map(({ code, values }) => [code, values["registry"]]),
+            [
+              ["unknown-key", registry],
+              ["undeclared-event-kind", registry],
+            ],
+          );
+        said(
+          file,
+          yield* run(
+            "page",
+            "init",
+            "--package",
+            pathService.relative(process.cwd(), chip),
+            page,
+          ),
         );
-        assert.deepStrictEqual(
-          findings?.map(({ code, values }) => [code, values["registry"]]),
-          [["undeclared-event-kind", file]],
+        yield* write(document("<p>Now.</p>"));
+        said(
+          pathService.join(page, "package-copies", "chip", "registry.json"),
+          yield* run("page", "publish", page, "--text", "Second"),
         );
       }),
     ),

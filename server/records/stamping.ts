@@ -21,7 +21,7 @@ import {
 } from "./activation";
 import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
-import { type SourceCheck, checkSource, checkedText, refusals } from "./source-checks";
+import { type SourceCheck, checkSource, checkedText } from "./source-checks";
 import { type PageTransactionHandle, withPageTransaction } from "./transaction";
 
 const pruneEmptyDirs = Effect.fnUntraced(function* (
@@ -102,11 +102,10 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
-  const refused = refusals(checked);
-  if (refused.length > 0) {
+  if (checked.errors.length > 0) {
     return yield* new RefusedError({
-      reason: `refusing to publish ${source}: ${refused.map((e) => e.text).join("; ")}`,
-      findings: [...refused],
+      reason: `refusing to publish ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
+      findings: [...checked.errors],
     });
   }
   const revision = checked.revision.candidate;

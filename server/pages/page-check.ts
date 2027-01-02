@@ -32,7 +32,7 @@ import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
 import { makeCheckFinding } from "../records/findings";
-import { checkSource, refusals } from "../records/source-checks";
+import { checkSource } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
@@ -487,7 +487,7 @@ export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* 
     checked.shortCircuit !== null
       ? checked.shortCircuit
       : ({
-          status: refusals(checked.result).length > 0 || checked.badDrafts ? 1 : 0,
+          status: checked.result.errors.length > 0 || checked.badDrafts ? 1 : 0,
           findings: checked.staticFindings,
           browser: null,
         } satisfies PageCheckCommandResult),
@@ -590,7 +590,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   const browserFindingEntries = summary.formatted.map((f) =>
     findingToJson(f, { text: true }),
   );
-  const status = refusals(result).length > 0 ? 1 : summary.status;
+  const status = result.errors.length > 0 ? 1 : summary.status;
   const report: PageCheckCommandResult = {
     status,
     findings: [...staticFindings, ...summary.formatted.map(toSourceFinding)],

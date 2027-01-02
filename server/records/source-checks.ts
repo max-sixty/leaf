@@ -120,24 +120,13 @@ export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
   readonly errors: ReadonlyArray<CheckFinding>;
-  /** What the check says that doesn't keep the source from going live (`refusals`). */
+  /** What the check says that doesn't keep the source from going live. */
   readonly notes: ReadonlyArray<CheckFinding>;
   /** The names of the data sources the page has (`suppliedSources`). */
   readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
 }
-
-/** What keeps a source from being published: what keeps it from going live, and an error
- *  in the page's own declarations, which its author can correct and a saved page opens
- *  without. */
-export const refusals = ({
-  errors,
-  notes,
-}: SourceCheck): ReadonlyArray<CheckFinding> => [
-  ...errors,
-  ...notes.filter((note) => note.refuses),
-];
 
 // ============================================================================
 // Page / message / sample document gates
@@ -1025,26 +1014,29 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     }
   }
 
-  const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
   const rev = yield* transition(pageDir, events, artifact);
   const pathService = yield* Path.Path;
-  const declared =
-    pageCandidate === null
-      ? []
-      : [
-          ...declarationFindings(
-            pageCandidate.declarations,
-            pageCandidate.registry,
-            pathService.join(pageDir, "page", "registry.json"),
-          ).map(toStructuredFinding),
-          ...(yield* packageAdvice(pageCandidate.packages, pageCandidate.registry)),
-        ];
+  if (pageCandidate !== null) {
+    const { declarations, packages, registry: composed } = pageCandidate;
+    const path = pathService.join(pageDir, "page", "registry.json");
+    // The maintainer's choice: a change to the page is refused while it declares a name
+    // Leaf doesn't know, and a revision that already stands, as on a page opened after
+    // Leaf was updated, goes on without it.
+    for (const finding of declarationFindings(declarations, composed, path))
+      allFindings.push(
+        toStructuredFinding(
+          rev.unchanged ? { ...finding, severity: "warning" } : finding,
+        ),
+      );
+    allFindings.push(...(yield* packageAdvice(packages, composed)));
+  }
+  const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
 
   return {
     reading,
     registry,
     errors,
-    notes: [...allFindings.filter((f) => !f.refuses), ...declared],
+    notes: allFindings.filter((f) => !f.refuses),
     supplied,
     artifact,
     revision: rev,

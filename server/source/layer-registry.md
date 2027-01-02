@@ -38,9 +38,11 @@ running the package's code.
 Composing the vocabulary leaves out a key that this Leaf doesn't know, so a saved page
 whose own control was written for another Leaf still opens. An author's misspelling
 would reach the user the same way, as an answer that no one hears, so `package check`
-refuses a package that declares such a key, and `page check` and `page publish` refuse a
-page that does. Of a package the page selects, whose author may be someone else, they
-and `page init` only name the key. Leaf checks the rest of the layer only where it uses it:
+refuses a package that declares such a key, and no changed source of a page that
+declares one goes live, by a save, a reply or a publish. The last valid revision stays
+live, and the page's state names the key. `page check` and `page init` only advise of a
+key that the live revision already holds, or that a package the page selects declares,
+whose author may be someone else. Leaf checks the rest of the layer only where it uses it:
 
 - **Stylesheets** are parsed to change the page's selection, and to serve, check, export
   or inspect the page. One that doesn't parse is refused, and the refusal names the

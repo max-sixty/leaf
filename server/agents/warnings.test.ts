@@ -6,6 +6,8 @@ import type { WholePageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { answerRef } from "../records/tasks";
 import { starterWidgetModule } from "../pages/packages";
+import { activateCheckedEvent } from "../records/activation";
+import { checkSource } from "../records/source-checks";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { sourceReading } from "../source/data";
@@ -744,13 +746,13 @@ describe("agents/warnings", () => {
   );
 
   it.live(
-    "refuses to publish a control that declares a key Leaf doesn't know, and opens it saved",
+    "keeps a changed page that declares a key Leaf doesn't know from going live, and opens one that stands",
     () =>
       scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const { page, run } = yield* makePage("<p>Soon.</p>");
+          const { page, run, user } = yield* makePage("<p>Soon.</p>");
           const own = pathService.join(page, "page");
           yield* fs.makeDirectory(pathService.join(own, "widgets"), {
             recursive: true,
@@ -770,22 +772,54 @@ describe("agents/warnings", () => {
               },
             }),
           );
+          const thread = yield* user({
+            kind: "comment",
+            revision: 1,
+            text: "How many?",
+          });
           for (const args of [
-            ["check", page],
-            ["publish", page, "--text", "Second"],
+            ["page", "check", page],
+            ["page", "publish", page, "--text", "Second"],
+            ["thread", "reply", page, thread, "--done", "--text", "<p>Three.</p>"],
           ]) {
-            const { exitCode, stdout } = yield* runMainCli(["page", ...args], {
-              env: { XDG_STATE_HOME: pathService.join(page, "..", "state") },
+            const { exitCode, stdout } = yield* runMainCli(args, {
+              env: {
+                XDG_STATE_HOME: pathService.join(page, "..", "state"),
+                CLAUDE_CODE_SESSION_ID: "advice-1",
+                CLAUDE_PID: String(process.pid),
+              },
             });
             assert.strictEqual(exitCode, 1, stdout);
-            assert.deepStrictEqual(
-              (JSON.parse(stdout) as Told).findings
-                ?.filter(({ code }) => code === "unknown-key")
-                .map(({ values }) => values["path"]),
-              [["lf-parts", "asks"]],
-            );
+            assert.include(stdout, "take out `lf-parts.asks`");
           }
-          yield* run("page", "state", page);
+          const standing = Effect.map(
+            run("page", "state", page),
+            (told) =>
+              told as unknown as {
+                readonly source: { readonly error: string | null };
+                readonly active: { readonly revision: number };
+              },
+          );
+          const saved = yield* standing;
+          assert.include(saved.source.error ?? "", "take out `lf-parts.asks`");
+          assert.strictEqual(saved.active.revision, 1);
+
+          // As a Leaf that knew the name would have put it live.
+          yield* withPageTransaction(page, {}, (tx) =>
+            Effect.gen(function* () {
+              const checked = yield* checkSource(page, tx.events);
+              const event = { kind: "activation", author: "page" };
+              yield* activateCheckedEvent(tx, { ...checked, errors: [] }, event);
+            }),
+          ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
+          const opened = yield* standing;
+          assert.isNull(opened.source.error);
+          assert.strictEqual(opened.active.revision, 2);
+          const { findings } = yield* run("page", "check", page);
+          assert.deepStrictEqual(
+            findings?.map(({ code }) => code),
+            ["unknown-key"],
+          );
         }),
       ),
   );

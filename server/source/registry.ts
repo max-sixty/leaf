@@ -1893,8 +1893,7 @@ const widgetAdvice = (
  * What one package's or page's own declarations say that composing them leaves out, read
  * by the schemas that leave it out, before another package's declaration replaces any. It
  * is an error, since an author who misspelled `question` would have an answer that no one
- * hears. So `package check` and a publish refuse it, while an opened page, whose control
- * may be older than this Leaf, only goes without it.
+ * hears. `checkSource` says where it only advises.
  */
 const unknownKeys = (
   declarations: RegistryObject,
@@ -1920,8 +1919,8 @@ const unknownKeys = (
     severity: "error",
     values: { path: key, registry: path },
     text:
-      `${path}: \`${formatJsonPath(key)}\` ${UNKNOWN_KEY}, so it has no ` +
-      "effect. Correct the name or remove it. A data contract goes under " +
+      `${path}: take out \`${formatJsonPath(key)}\`, or correct its spelling: it ` +
+      `${UNKNOWN_KEY}, so it has no effect. A data contract goes under ` +
       "$data.contracts, and a package describes its own classes in " +
       "`instructions/author.md`",
   }));

@@ -121,7 +121,7 @@ export async function press(page, camera, aim, { route = "mouse", style = "hold"
       if (!touch || touch.holds) await wait(hold - (Date.now() - t));
     } else await wait(40);
     if (style === "off") {
-      const [ox, oy] = [x, Math.min(y + 130, page.viewportSize().height - 4)];
+      const [ox, oy] = [x, y + 130 < page.viewportSize().height ? y + 130 : y - 130];
       if (touch) await touch.move(ox, oy);
       else await page.mouse.move(ox, oy, { steps: 4 });
       await wait(160);
@@ -201,7 +201,7 @@ export const momentsOf = (act) => {
   const mark = (m) => rec.marks.find(([, n]) => n === m)?.[0];
   const [down, up] = [mark("down") ?? 0, mark("up") ?? 0];
   return [
-    { says: "aiming", data: upTo(Math.min(mark("go") + 150, down - 60)) },
+    { says: "aiming", data: upTo(mark("go") + (down - mark("go") < 600 ? 20 : 150)) },
     { says: "press", data: upTo(down + 30) },
     { says: `held, ${up - down} ms`, data: upTo(up - 20) },
     { says: "after", data: upTo(rec.ended) },

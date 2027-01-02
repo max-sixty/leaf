@@ -1,0 +1,384 @@
+[
+ {
+  "what": "typing in a thread: its answer arrives",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   1,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "why is the count so slow?",
+  "picture": "00.jpg"
+ },
+ {
+  "what": "typing in a thread: an answer arrives in another",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "why is the count so slow?",
+  "picture": "01.jpg"
+ },
+ {
+  "what": "typing in a thread: the agent starts another",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "did anything get merged without a review?",
+  "picture": "02.jpg"
+ },
+ {
+  "what": "typing in a thread: the listing changes",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "did anything get merged without a review?",
+  "picture": "03.jpg"
+ },
+ {
+  "what": "typing in a thread: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "did anything get merged without a review?",
+  "picture": "04.jpg"
+ },
+ {
+  "what": "typing a new thread: an answer arrives below",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|New thread|",
+  "inner": null,
+  "thread": null,
+  "picture": "06.jpg"
+ },
+ {
+  "what": "typing a new thread: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|New thread|",
+  "inner": null,
+  "thread": null,
+  "picture": "07.jpg"
+ },
+ {
+  "what": "typing in the framed page: it has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "08.jpg"
+ },
+ {
+  "what": "typing in the framed page: a line is added above",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "09.jpg"
+ },
+ {
+  "what": "typing in the framed page: a session starts",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "10.jpg"
+ },
+ {
+  "what": "typing in the framed page: the order is given again",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "11.jpg"
+ },
+ {
+  "what": "typing in the framed page: its session leaves the list",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "12.jpg"
+ },
+ {
+  "what": "typing in the framed page: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "13.jpg"
+ },
+ {
+  "what": "typing in New session: a session starts",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "thread": null,
+  "picture": "14.jpg"
+ },
+ {
+  "what": "typing in New session: the running sessions change",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "thread": null,
+  "picture": "15.jpg"
+ },
+ {
+  "what": "typing in New session: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "thread": null,
+  "picture": "16.jpg"
+ },
+ {
+  "what": "typing in search: a session starts",
+  "ok": true,
+  "words": "photo",
+  "at": "input|Find a page|lf-search-input",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "picture": "17.jpg"
+ },
+ {
+  "what": "reading up a long thread: its answer arrives",
+  "ok": true,
+  "was": [
+   150,
+   3250
+  ],
+  "became": [
+   150,
+   3906
+  ],
+  "picture": "18.jpg"
+ },
+ {
+  "what": "words selected in the framed page: a sentence above changes",
+  "ok": true,
+  "was": "Release note 3",
+  "became": "Release note 3",
+  "lede": "The count takes 13 hours.",
+  "picture": "21.jpg"
+ },
+ {
+  "what": "scrolled down the framed page: a paragraph is added above",
+  "ok": true,
+  "was": 366,
+  "became": 366,
+  "lede": "The count takes 14 hours.",
+  "picture": "22.jpg"
+ },
+ {
+  "what": "Back and Forward as sessions start",
+  "ok": true,
+  "back": [
+   "Ship the importer release",
+   "lf-fleet|"
+  ],
+  "forward": [
+   "Docs sweep",
+   "iframe|Docs sweep|lf-fleet-frame"
+  ],
+  "picture": "39.jpg"
+ },
+ {
+  "what": "a row's menu open: its session opens a second page",
+  "ok": true,
+  "was": [
+   "Details and actions for Count the winter visitors"
+  ],
+  "became": [
+   "Details and actions for Count the winter visitors"
+  ],
+  "items": [
+   [
+    "↳Count by hour or by day?Answer",
+    "Park",
+    "End session",
+    "Open tab"
+   ],
+   [
+    "↳Count by hour or by day?Answer",
+    "Close page",
+    "Open tab"
+   ]
+  ],
+  "at": "button|Details and actions for Count the winter visitors|in Count the winter visitor|lf-ui-face",
+  "picture": "40.jpg"
+ },
+ {
+  "what": "New session's options open: the models change",
+  "ok": true,
+  "radio": "true",
+  "visible": true,
+  "moved": [
+   -117,
+   0,
+   0
+  ],
+  "offers": [
+   "Usual model",
+   "Astra 2, which thinks longer",
+   "Astra"
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "words": "half of this, while it comescount the nests",
+  "shown": "Ship the importer release",
+  "frame": "Ship the importer release",
+  "open": [
+   "New session",
+   ""
+  ],
+  "sel": "",
+  "thread": null,
+  "picture": "41.jpg"
+ },
+ {
+  "what": "New session: a picture, a session starts, Send",
+  "ok": false,
+  "pics": 1,
+  "launches": 0,
+  "left": "half of this, while it comescount the nestscount these\n\n",
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "words": "half of this, while it comescount the nestscount these\n\n",
+  "shown": "Ship the importer release",
+  "frame": "Ship the importer release",
+  "open": [
+   "New session"
+  ],
+  "sel": "",
+  "thread": null,
+  "picture": "42.jpg"
+ },
+ {
+  "what": "New session: Escape, then open again",
+  "ok": false,
+  "closedOn": "button|New session|lf-ui-face",
+  "words": "half of this, while it comescount the nestscount these\n\nkept words",
+  "picture": "43.jpg"
+ },
+ {
+  "what": "the sidebar's ⋯ open: a session starts",
+  "ok": true,
+  "was": [
+   "Sidebar options"
+  ],
+  "became": [
+   "Sidebar options"
+  ],
+  "at": "button|lf-ui-face",
+  "picture": "44.jpg"
+ },
+ {
+  "what": "typing in a thread: the agent resolves it",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "which bracket fits the thick poles?",
+  "picture": "05.jpg"
+ }
+]

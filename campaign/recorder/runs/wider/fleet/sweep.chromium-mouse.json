@@ -1,0 +1,1287 @@
+[
+ {
+  "what": "a row",
+  "act": "hold",
+  "faults": 1,
+  "ended": "iframe Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Docs sweep Rewording the install page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    6,
+    847.171875,
+    263,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7107,
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7851,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     842,
+     1583
+    ],
+    "from": 1844,
+    "until": null,
+    "by": [
+     0,
+     -26
+    ],
+    "others": 16,
+    "most": 26,
+    "why": {},
+    "box": [
+     6,
+     821,
+     263,
+     53
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     842,
+     1583
+    ],
+    "from": 1844,
+    "until": null,
+    "to": "Docs sweep",
+    "had": "2 31 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2632,
+  "point": [
+   96,
+   873.65625
+  ],
+  "marks": [
+   [
+    75,
+    "go"
+   ],
+   [
+    917,
+    "down"
+   ],
+   [
+    1658,
+    "up"
+   ]
+  ],
+  "frames": 107,
+  "watched": 518,
+  "worst": 14.9,
+  "hit": [
+   [
+    102,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a row",
+  "act": "agent",
+  "faults": 1,
+  "ended": "iframe Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Docs sweep Rewording the install page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    6,
+    847.171875,
+    263,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4888,
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8525,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     850,
+     4484
+    ],
+    "from": 4656,
+    "until": null,
+    "by": [
+     0,
+     -26
+    ],
+    "others": 16,
+    "most": 26,
+    "why": {},
+    "box": [
+     6,
+     821,
+     263,
+     53
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     850,
+     4484
+    ],
+    "from": 4656,
+    "until": null,
+    "to": "Docs sweep",
+    "had": "2 31 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 5181,
+  "point": [
+   96,
+   873.65625
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    918,
+    "down"
+   ],
+   [
+    4552,
+    "up"
+   ]
+  ],
+  "frames": 269,
+  "watched": 518,
+  "worst": 26.6,
+  "hit": [
+   [
+    104,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a row",
+  "act": "off",
+  "faults": 0,
+  "ended": "iframe Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Docs sweep Rewording the install page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    6,
+    847.171875,
+    263,
+    52.96875
+   ]
+  },
+  "style": "off",
+  "route": "mouse",
+  "aimed": {
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4996,
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6017,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [],
+  "ms": 2675,
+  "point": [
+   96,
+   873.65625
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    922,
+    "down"
+   ],
+   [
+    1941,
+    "up"
+   ]
+  ],
+  "frames": 132,
+  "watched": 518,
+  "worst": 21.3,
+  "hit": [
+   [
+    94,
+    "target"
+   ],
+   [
+    2167,
+    "control Flaky bench test Running it 40 times"
+   ]
+  ]
+ },
+ {
+  "what": "a row",
+  "act": "twice",
+  "faults": 1,
+  "ended": "iframe Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Docs sweep Rewording the install page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    6,
+    847.171875,
+    263,
+    52.96875
+   ]
+  },
+  "style": "twice",
+  "route": "mouse",
+  "aimed": {
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5165,
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5250,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   },
+   {
+    "type": "click",
+    "t": 5711,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     843,
+     927
+    ],
+    "from": 1161,
+    "until": null,
+    "by": [
+     0,
+     -26
+    ],
+    "others": 16,
+    "most": 26,
+    "why": {},
+    "box": [
+     6,
+     821,
+     263,
+     53
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     843,
+     927
+    ],
+    "from": 1161,
+    "until": null,
+    "to": "Docs sweep",
+    "had": "2 31 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2157,
+  "point": [
+   96,
+   873.65625
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    915,
+    "down"
+   ],
+   [
+    999,
+    "up"
+   ]
+  ],
+  "frames": 79,
+  "watched": 518,
+  "worst": 13.5,
+  "hit": [
+   [
+    111,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Find",
+  "act": "hold",
+  "faults": 1,
+  "ended": "input Find a page",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1",
+   "name": "Find a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    185,
+    7.5,
+    28,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5754,
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6479,
+    "control": "Find a page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-search-wrap:1>div.lf-search-field:1>input.lf-search-input:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     822,
+     1545
+    ],
+    "from": 1625,
+    "until": null,
+    "by": [
+     56,
+     0
+    ],
+    "on": "control Find a page",
+    "others": 0,
+    "most": 0,
+    "why": {},
+    "box": [
+     241,
+     7.5,
+     28,
+     28
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     822,
+     1545
+    ],
+    "from": 1625,
+    "until": null,
+    "to": "Find a page",
+    "had": "2 31 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2434,
+  "point": [
+   199,
+   21.5
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    887,
+    "down"
+   ],
+   [
+    1610,
+    "up"
+   ]
+  ],
+  "frames": 115,
+  "watched": 521,
+  "worst": 19.8,
+  "hit": [
+   [
+    93,
+    "target"
+   ],
+   [
+    1690,
+    "control Find a page"
+   ]
+  ]
+ },
+ {
+  "what": "Find",
+  "act": "agent",
+  "faults": 1,
+  "ended": "input Find a page",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1",
+   "name": "Find a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    185,
+    7.5,
+    28,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4581,
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8204,
+    "control": "Find a page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-search-wrap:1>div.lf-search-field:1>input.lf-search-input:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     833,
+     4455
+    ],
+    "from": 4549,
+    "until": null,
+    "by": [
+     56,
+     0
+    ],
+    "on": "control Find a page",
+    "others": 0,
+    "most": 0,
+    "why": {},
+    "box": [
+     241,
+     7.5,
+     28,
+     28
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     833,
+     4455
+    ],
+    "from": 4549,
+    "until": null,
+    "to": "Find a page",
+    "had": "2 31 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 5055,
+  "point": [
+   199,
+   21.5
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    895,
+    "down"
+   ],
+   [
+    4517,
+    "up"
+   ]
+  ],
+  "frames": 269,
+  "watched": 521,
+  "worst": 18.9,
+  "hit": [
+   [
+    83,
+    "target"
+   ],
+   [
+    4611,
+    "control Find a page"
+   ]
+  ]
+ },
+ {
+  "what": "Find",
+  "act": "off",
+  "faults": 0,
+  "ended": "button Find a page",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1",
+   "name": "Find a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    185,
+    7.5,
+    28,
+    28
+   ]
+  },
+  "style": "off",
+  "route": "mouse",
+  "aimed": {
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4486,
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5476,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1"
+  ],
+  "found": [],
+  "ms": 2553,
+  "point": [
+   199,
+   21.5
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    936,
+    "down"
+   ],
+   [
+    1925,
+    "up"
+   ]
+  ],
+  "frames": 130,
+  "watched": 517,
+  "worst": 14,
+  "hit": [
+   [
+    128,
+    "target"
+   ],
+   [
+    1672,
+    "control Summary 4"
+   ],
+   [
+    1690,
+    "none"
+   ],
+   [
+    1732,
+    "control Importer release Ship it today, with the slow count? +677 −2"
+   ]
+  ]
+ },
+ {
+  "what": "Find",
+  "act": "twice",
+  "faults": 1,
+  "ended": "input Find a page",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1",
+   "name": "Find a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    185,
+    7.5,
+    28,
+    28
+   ]
+  },
+  "style": "twice",
+  "route": "mouse",
+  "aimed": {
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4673,
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4748,
+    "control": "Find a page",
+    "row": null,
+    "key": null,
+    "in": null
+   },
+   {
+    "type": "click",
+    "t": 4932,
+    "control": "Find a page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-search-wrap:1>div.lf-search-field:1>input.lf-search-input:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     858,
+     931
+    ],
+    "from": 1031,
+    "until": null,
+    "by": [
+     56,
+     0
+    ],
+    "on": "control Find a page",
+    "others": 0,
+    "most": 0,
+    "why": {},
+    "box": [
+     241,
+     7.5,
+     28,
+     28
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     858,
+     931
+    ],
+    "from": 1031,
+    "until": null,
+    "to": "Find a page",
+    "had": "2 31 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1833,
+  "point": [
+   199,
+   21.5
+  ],
+  "marks": [
+   [
+    77,
+    "go"
+   ],
+   [
+    935,
+    "down"
+   ],
+   [
+    1008,
+    "up"
+   ]
+  ],
+  "frames": 88,
+  "watched": 521,
+  "worst": 12.9,
+  "hit": [
+   [
+    109,
+    "target"
+   ],
+   [
+    1108,
+    "control Find a page"
+   ]
+  ]
+ },
+ {
+  "what": "a question's choice",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "Hold it until the count is quick",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ship it today, with the slow count?",
+   "box": [
+    608,
+    153.953125,
+    219.515625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Hold it until the count is quick",
+   "row": "Ship it today, with the slow count?",
+   "key": "61f0c1f60ea584f921a9ea42eb5ba9643da249cff999bd6b4bd9cecbba2ecc6c:widget:ship",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5448,
+   "control": "Hold it until the count is quick",
+   "row": "Ship it today, with the slow count?",
+   "key": "61f0c1f60ea584f921a9ea42eb5ba9643da249cff999bd6b4bd9cecbba2ecc6c:widget:ship",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6222,
+    "control": "Hold it until the count is quick",
+    "row": "Ship it today, with the slow count?",
+    "key": "61f0c1f60ea584f921a9ea42eb5ba9643da249cff999bd6b4bd9cecbba2ecc6c:widget:ship",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     856,
+     1627
+    ],
+    "from": 1822,
+    "until": null,
+    "count": 2,
+    "most": 29,
+    "mates": 0,
+    "names": [
+     "Ship the importer release",
+     "Importer schema"
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     32,
+     193.5,
+     237,
+     28.5
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 2393,
+  "point": [
+   698,
+   169.9453125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    918,
+    "down"
+   ],
+   [
+    1689,
+    "up"
+   ]
+  ],
+  "frames": 106,
+  "watched": 590,
+  "worst": 22.4,
+  "hit": [
+   [
+    104,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a question's choice",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "The barn",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Which box should it watch first?",
+   "box": [
+    773.546875,
+    111.96875,
+    83.75,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "The barn",
+   "row": "Which box should it watch first?",
+   "key": "48b022dbd847b28c8dcf1e6598d4daf857d9a787dcc0d5d8b5c2cfeb1660a581:widget:box",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6545,
+   "control": "The barn",
+   "row": "Which box should it watch first?",
+   "key": "48b022dbd847b28c8dcf1e6598d4daf857d9a787dcc0d5d8b5c2cfeb1660a581:widget:box",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 10172,
+    "control": "The barn",
+    "row": "Which box should it watch first?",
+    "key": "48b022dbd847b28c8dcf1e6598d4daf857d9a787dcc0d5d8b5c2cfeb1660a581:widget:box",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 5164,
+  "point": [
+   815.421875,
+   127.9609375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    872,
+    "down"
+   ],
+   [
+    4497,
+    "up"
+   ]
+  ],
+  "frames": 288,
+  "watched": 580,
+  "worst": 17.8,
+  "hit": [
+   [
+    91,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a question's choice",
+  "act": "off",
+  "error": "Error: newPage: Protocol error (Target.createTarget): Not supported"
+ },
+ {
+  "what": "a question's choice",
+  "act": "twice",
+  "error": "Error: newPage: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /opt/pw-browsers/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-ba"
+ },
+ {
+  "what": "a harness",
+  "act": "hold",
+  "error": "Error: newPage: Target page, context or browser has been closed"
+ },
+ {
+  "what": "a harness",
+  "act": "agent",
+  "error": "Error: newPage: Target page, context or browser has been closed"
+ },
+ {
+  "what": "a harness",
+  "act": "off",
+  "error": "Error: newPage: Target page, context or browser has been closed"
+ },
+ {
+  "what": "a harness",
+  "act": "twice",
+  "error": "Error: newPage: Target page, context or browser has been closed"
+ }
+]

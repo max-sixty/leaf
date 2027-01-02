@@ -8,7 +8,7 @@ import { contextFor, ENGINES, momentsOf, outTo, press, slim, strip, watch } from
 
 const [engine = "chromium", route = "mouse", only = ""] = process.argv.slice(2);
 const phone = route === "touch";
-const out = outTo(`.tmp/rows/${engine}-${route}`);
+const out = outTo(`.tmp/rows/${engine}-${route}${only && "-part"}`);
 const rig = await startRig();
 const base = rig.pages;
 const swap = (title, f) => base.map((p) => (p.title === title ? f(p) : p));
@@ -36,8 +36,10 @@ const CASES = [
   ["the row itself asks", "Number the nest boxes", (p) => p.list(swap("Number the nest boxes", asking))],
   ["the row itself ends", "Count the winter visitors", (p) => p.list(base.filter((x) => x.title !== "Count the winter visitors"))],
   ["the order is given again", "Ring numbers import", () => order({ front: ["s-15", "s-13", "s-8"], finished: ["s-16", "s-17", "s-14"] })],
-  ["a parked session stirs", "Number the nest boxes", (p) => p.list(swap("Docs sweep", asking)), async (p, page) => {
-    await moreOf("Docs sweep")(page).evaluate((e) => e.click());
+  ["a parked session stirs", "Number the nest boxes", (p, page) => p.list(swap(page.parked, asking)), async (p, page) => {
+    // Parking lasts from one case to the next, so each parks a session of its own.
+    page.parked = PARKS.shift();
+    await moreOf(page.parked)(page).evaluate((e) => e.click());
     await page.getByRole("button", { name: "Park", exact: true }).click();
     await page.waitForTimeout(500);
   }],
@@ -45,6 +47,7 @@ const CASES = [
   ["a session with no page ends", "Sort the ladders", () => rig.data("fleet-sessions", running(LOOSE.slice(1))), "loose"],
   ["a session with no page opens one", "Sort the ladders", (p) => p.list([...base, row(43, "Poles", { session: `loose-${LOOSE[0].replace(/\W/g, "")}`, ...busy })]), "loose"],
 ];
+const PARKS = ["Docs sweep", "Flaky bench test"];
 const report = [];
 const browser = await ENGINES[engine].launch();
 const context = await contextFor(browser, phone);
@@ -60,7 +63,13 @@ for (const c of todo) {
       await page.locator(".lf-fleet-ribbon-trigger").tap();
       await page.waitForTimeout(500);
     }
-    if (c.ready === "loose") await page.locator(".lf-fleet-band-toggle", { hasText: "Sessions without" }).click();
+    // What an ask would send, which stays here so the next case finds the session unasked.
+    const sent = [];
+    if (c.ready === "loose") {
+      await page.route("**/api/event", (route) => (sent.push(route.request().postDataJSON()), route.fulfill({ json: { ok: false, final: true, error: "Kept here" } })));
+      const band = page.locator(".lf-fleet-band-toggle", { hasText: "Sessions without" });
+      if (!(await page.locator(".lf-fleet-unpaged").count())) await band.click();
+    }
     else if (c.ready) await c.ready(list, page);
     const camera = await watch(page);
     const aim = c.ready === "loose" ? page.locator(".lf-fleet-unpaged", { hasText: c.title }).getByRole("button", { name: "Ask for a page", includeHidden: true }) : rowOf(c.title)(page);
@@ -70,13 +79,13 @@ for (const c of todo) {
     const change = () => c.change(list, page);
     const act = await press(page, camera, aim, { route, hold: route === "touch" ? 420 : 1000, at: 150, ...(c.when === "before" ? { before: change, early: slow ? 0 : 200 } : { during: change }) });
     const shown = await page.evaluate(() => document.querySelector(".lf-fleet-row[aria-current] .lf-fleet-row-title")?.textContent ?? null);
-    const asked = rig.events().filter((e) => ["ask", "end", "close", "park"].includes(e.verb)).at(-1);
+    const asked = sent.find((e) => e.verb === "ask");
     const took = act.clicks.at(-1) ?? null;
     const wrong = !took || took.row !== c.title;
     const name = `${String(c.i).padStart(2, "0")}-${c.when}.jpg`;
     await strip(desk, `${out}/${name}`, momentsOf(act), { box: [0, 0, phone ? 390 : 400, phone ? 844 : 900], point: act.point, size: page.viewportSize() });
     report.push({ what: c.what, when: c.when, aimed: c.title, took: took && { row: took.row, control: took.control }, shown, asked: asked && { verb: asked.verb, detail: asked.detail }, wrong, ...slim(act), picture: name });
-    console.log(wrong ? "✗" : "✓", engine, route, c.when.padEnd(6), `${c.what} | aimed ${c.title} | pressed ${act.down?.row} | took ${took ? `${took.row ?? took.control}` : "nothing"} | shows ${shown} | slid ${act.slides.aiming} ${act.slides.held}`);
+    console.log(wrong ? "✗" : "✓", engine, route, c.when.padEnd(6), `${c.what} | aimed ${c.title} | pressed ${act.down?.row} | took ${took ? `${took.row ?? took.control}` : "nothing"} | shows ${shown} ${asked ? `| asked ${asked.detail?.name}` : ""} | slid ${act.slides.aiming} ${act.slides.held}`);
   } catch (error) {
     console.log("!", c.what, c.when, String(error).split("\n")[0].slice(0, 200));
     report.push({ what: c.what, when: c.when, error: String(error).slice(0, 300) });

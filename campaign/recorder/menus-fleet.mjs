@@ -6,7 +6,7 @@ import { call, contextFor, ENGINES, momentsOf, outTo, press, slim, strip, watch 
 
 const [engine = "chromium", route = "mouse", only = ""] = process.argv.slice(2);
 const phone = route === "touch";
-const out = outTo(`.tmp/menus/${engine}-${route}`);
+const out = outTo(`.tmp/menus/${engine}-${route}${only && "-part"}`);
 const rig = await startRig();
 const base = rig.pages;
 const swap = (pages, title, f) => pages.map((p) => (p.title === title ? f(p) : p));
@@ -21,6 +21,7 @@ const changed = (n) => {
   return r;
 };
 // [what comes, the menu's row, the item aimed at, the change, how the list stands first]
+const two = (base) => swap(base, "Count the winter visitors", (x) => ({ ...x, questions: [...x.questions, ...row(91, "x", { asks: ["Which gate should we count first?"] }).questions] }));
 const CASES = [
   ["its page asks a question", "Ring numbers import", "End session", (p) => p(swap(base, "Ring numbers import", asking))],
   ["its page asks a question", "Ring numbers import", "Park", (p) => p(swap(base, "Ring numbers import", asking))],
@@ -39,6 +40,8 @@ const CASES = [
   ["another session starts", "Tidy the README", "×", (p) => p([...more(base), row(40, "New: bat survey", busy)]), more],
   ["the session above it in Finished ends", "Tidy the README", "×", (p) => p(base.filter((x) => x.title !== "Number the nest boxes"))],
   ["the session above it in Finished stirs", "Tidy the README", "×", (p) => p(swap(base, "Number the nest boxes", (x) => ({ ...x, turn: "t2", activity: { ...x.activity, ...busy } })))],
+  ["one of two questions is answered elsewhere", "Count the winter visitors", "Which gate should we count first?", (p) => p(swap(two(base), "Count the winter visitors", (x) => ({ ...x, questions: x.questions.slice(1) }))), two],
+  ["one of two questions is answered elsewhere", "Count the winter visitors", "Count by hour or by day?", (p) => p(swap(two(base), "Count the winter visitors", (x) => ({ ...x, questions: x.questions.slice(0, 1) }))), two],
 ];
 const report = [];
 const browser = await ENGINES[engine].launch();
@@ -69,12 +72,14 @@ for (const c of todo) {
       await page.waitForTimeout(300);
     }
     const camera = await watch(page);
-    const was = rig.events().length;
+    // What an act would send stays here, so the next case finds its session as it was.
+    const sent = [];
+    await page.route("**/api/event", (route) => (sent.push(route.request().postDataJSON()), route.fulfill({ json: { ok: false, final: true, error: "Kept here" } })));
     const slow = /order is|changes are/.test(c.what);
     const change = () => c.change(list);
     const act = await press(page, camera, aim, { route, hold: phone ? 420 : 1000, at: 150, ...(c.when === "before" ? { before: change, early: slow ? 0 : 200 } : { during: change }) });
     await page.waitForTimeout(300);
-    const logged = rig.events().slice(was).filter((e) => e.verb).map((e) => ({ verb: e.verb, detail: e.detail }));
+    const logged = sent.filter((e) => e.verb).map((e) => ({ verb: e.verb, detail: e.detail }));
     const shown = await page.evaluate(() => document.querySelector(".lf-fleet-row[aria-current] .lf-fleet-row-title")?.textContent ?? null);
     const took = act.clicks.at(-1) ?? null;
     const open = await page.evaluate(() => [...document.querySelectorAll(":popover-open.lf-fleet-popover")].map((e) => e.getAttribute("aria-label")));

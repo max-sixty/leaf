@@ -1,10 +1,11 @@
 /* The page's own rules stop at what Leaf draws, unless they mean to reach it: Leaf's
-   chrome (`.lf-chrome`), and inside the page the symbols, native controls, disclosures
-   and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
+   chrome (`.lf-chrome`), and inside the page the symbols, native controls, disclosures,
+   headings and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
    one is, so a rule it writes for its own `button` or `summary` would otherwise dress
    each of Leaf's too: a filled, padded button face turns a quiet symbol button into a
-   solid block, a page's margin on `details` pulls each file of a patch apart, and a
-   page's font sets the panel's. Here these elements roll their properties back to the
+   solid block, a page's margin on `details` pulls each file of a patch apart, its margin
+   on `h3` drops a widget's title below the button beside it, and a page's font sets the
+   panel's. Here these elements roll their properties back to the
    layered cascade (Leaf's faces in shadow.css and base.css), and the chrome's own rules
    after this one restate the rest.
 
@@ -53,11 +54,24 @@
    property on them crashed Chrome 155's renderer at any zoom but 100%. */
 .lf-chrome,
 .lf-chrome *,
-:is(a, button, code, details, input, label, pre, select, summary, textarea):where(
-  .lf-ui,
-  [class^="lf-"],
-  [class*=" lf-"]
-),
+:is(
+  a,
+  button,
+  code,
+  details,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  input,
+  label,
+  pre,
+  select,
+  summary,
+  textarea
+):where(.lf-ui, [class^="lf-"], [class*=" lf-"]),
 svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#),
 svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#) * {
   all: revert-layer;

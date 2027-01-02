@@ -4,7 +4,7 @@
  *
  * Pure functions over `SourceDocument` and `ComposedRegistry`.
  */
-import { Predicate, Result } from "effect";
+import { Predicate } from "effect";
 import * as parse5 from "parse5";
 import { authoredInert, bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { SECTION_TAGS } from "../../browser/runtime/lib/element-title";
@@ -28,7 +28,6 @@ import {
   linksWithRel,
   inSample,
 } from "../source/html";
-import { resourceReference } from "../source/urls";
 import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
@@ -229,31 +228,6 @@ const literalMarkdown = (document: SourceDocument): Array<CheckFinding> => {
   document.authoring.content.forEach(visit);
   return elements.length > 0
     ? [makeCheckFinding("literal-markdown", "", { elements })]
-    : [];
-};
-
-/**
- * Links that name a file by its path from the page's source, such as
- * `../admin/setup.md` or `meetings.html`. The page's server answers only what stands
- * under `page/` and `media/`, where capture refuses a link to a file that isn't there
- * (`server/source/revisions.ts`), and no browser opens a `file:` URL from a served
- * page, so a press on one of these opens an error or nothing. A path from the root, as
- * `/using/`, can name a page of the site this one is published to.
- */
-const unservedLinks = (document: SourceDocument): Array<CheckFinding> => {
-  const found = [...htmlElements(document.tree)].flatMap((element) => {
-    const href = elementAttrs(element)["href"]?.trim();
-    if (!["a", "area"].includes(element.tagName) || !href || /^[/?#]/.test(href))
-      return [];
-    const reference = resourceReference(href, "/index.html");
-    const unserved = Result.isSuccess(reference)
-      ? reference.success !== null &&
-        !/^\/(page|media|versions)\//.test(reference.success)
-      : /^file:/i.test(href);
-    return unserved ? [{ href, line: document.positionOf(element).line }] : [];
-  });
-  return found.length > 0
-    ? [makeCheckFinding("unserved-link", "", { links: found })]
     : [];
 };
 
@@ -900,7 +874,6 @@ export const markupFindings = (
     ...idErrors(document),
     ...(registry !== null ? instanceErrors(document, registry) : []),
     ...literalMarkdown(document),
-    ...unservedLinks(document),
     ...own(),
   ];
 };

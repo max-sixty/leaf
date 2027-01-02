@@ -68,7 +68,7 @@ import {
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, pageSelection } from "../../readings/passages.js";
 import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import { deriveEventId } from "../../shared/event-id.js";
 import {
@@ -125,7 +125,7 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
-import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
+import { type Quoted, sameWords, selectedWords } from "./capture.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 

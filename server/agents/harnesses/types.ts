@@ -17,7 +17,7 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
+import { HARNESS_ENV, HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, errorMessage } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
@@ -47,7 +47,7 @@ export const HOOK_HARNESS_NAMES = [
 ] as const;
 export type HookHarnessName = (typeof HOOK_HARNESS_NAMES)[number];
 
-export type EnvironmentHarnessName = HookHarnessName | "t3-code";
+export type EnvironmentHarnessName = keyof typeof HARNESS_ENV;
 
 export type HarnessName = EnvironmentHarnessName | "embedded";
 
@@ -125,10 +125,7 @@ export const decodeHookPayloadJson = (
   );
 
 export interface HarnessSpec {
-  readonly name: HarnessName;
   readonly defaultAgent?: string | undefined;
-  readonly sessionVariables: ReadonlyArray<string>;
-  readonly identityVariables: ReadonlyArray<string>;
   readonly deliveryAck: DeliveryAckMode;
   readonly adapter: boolean;
   readonly stopContinues: boolean;
@@ -173,7 +170,6 @@ export interface LastAnswer {
 }
 
 export interface HarnessRuntime {
-  readonly spec: HarnessSpec;
   readonly processPid?: () => Effect.Effect<number | undefined>;
   readonly refreshFromEnv?: () => Effect.Effect<void>;
   readonly ownsChild?: (
@@ -254,15 +250,10 @@ export interface HarnessRuntime {
   readonly hooksSilent?: () => Effect.Effect<boolean>;
   /** Whether the process a hook runs for leaves the session's turn to another. */
   readonly standsAside?: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;
   readonly inputUnpicked: (pageDir: string, listening: boolean) => string;
   readonly nothingListening?: (pageDir: string, listening: boolean) => string;
-  readonly retitle?: (
-    sessionId: string,
-    questions: number,
-  ) => Effect.Effect<string | null>;
 }
 
 /**
@@ -447,8 +438,9 @@ export const makeObservedSpawner = (
         );
       });
 
-    return { spawnObserved };
+    return spawnObserved;
   });
+export type SpawnObserved = Effect.Success<ReturnType<typeof makeObservedSpawner>>;
 
 /** The file a session's record says its conversation is saved in, while it is there. */
 export const savedTranscript = (

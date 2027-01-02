@@ -505,8 +505,8 @@ export const Filter = Html.component({
     const nodes = h.props.children ?? [];
     // A field of numbers has a unit, if only an empty one.
     const fields: { name: string; unit?: string }[] = [
-      ...names(h.props.attrs?.by).map((name) => ({ name })),
-      ...names(h.props.attrs?.numbers).map((field) => {
+      ...names(h.props.attrs.by).map((name) => ({ name })),
+      ...names(h.props.attrs.numbers).map((field) => {
         const [name = "", unit = ""] = field.split(/:(.*)/su);
         return { name: name.trim(), unit: unit.trim() };
       }),

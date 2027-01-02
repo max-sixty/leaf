@@ -1,6 +1,6 @@
 /** `widgetVerbEntries` derives each package's `registry.d.ts` verb map from raw registry declarations, including
- * omitted defaults (`completeDeclarations`), scalar value records, and cleared unrecorded
- * questions. */
+ * omitted defaults (`completeDeclarations`), scalar value records, cleared unrecorded
+ * questions, and a tag with no verbs. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { widgetVerbEntries } from "../../server/source/registry-types.ts";
@@ -31,6 +31,7 @@ test("widgetVerbEntries handles scalar shorthands and cleared questions", () => 
         },
       },
     },
+    "lf-plain": { description: "No verbs" },
   });
   assert.deepEqual(entries, [
     [
@@ -45,5 +46,6 @@ test("widgetVerbEntries handles scalar shorthands and cleared questions", () => 
       "lf-confirm",
       '{ "done": { kind: "widget"; detail: Partial<{ "ok": boolean; }> | { "value": null; }; action: { "ok": boolean; } | { "value": null; }; }; }',
     ],
+    ["lf-plain", "{}"],
   ]);
 });

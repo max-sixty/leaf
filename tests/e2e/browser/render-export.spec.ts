@@ -638,7 +638,8 @@ test(
       leafPage(
         "Your letter",
         `<h1>Your letter</h1><p><a href="/files/letter">Word file</a></p>
-        <lf-draft id="note"><pre>\nSend the [letter](/files/letter).</pre></lf-draft>`,
+        <lf-draft id="note"><pre>\nSend the [letter](/files/letter).</pre></lf-draft>
+        <div><template shadowrootmode="open"><a href="/files/letter">Signed file</a></template></div>`,
       ),
     );
     const letter = path.join(session.dir, "letter.docx");
@@ -647,9 +648,9 @@ test(
     const still = await openStatic(browser, session, served.pageDir, "still.html");
     await openExport(page, session, served.pageDir, "live.html");
     for (const [copy, names] of [
-      [still.page, ["Word file", "letter"]],
+      [still.page, ["Word file", "letter", "Signed file"]],
       // A copy opened from disk writes no Markdown link to a path, so it holds the words.
-      [page, ["Word file"]],
+      [page, ["Word file", "Signed file"]],
     ] as const) {
       for (const name of names) {
         const link = copy.getByRole("link", { name, exact: true });

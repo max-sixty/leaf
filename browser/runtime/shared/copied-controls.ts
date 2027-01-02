@@ -2,6 +2,7 @@
    placed by CSS alone, says why at whichever the reader points at. */
 import { actionClass } from "./control-faces.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
+import { openRoot } from "./shadow-tree.js";
 
 const COPY =
   "This is a copy, so its controls and its links to files don’t work. To answer, or to ask for a file, reply to the message it came with.";
@@ -91,11 +92,12 @@ const sends = (form: HTMLFormElement, by?: Element | null) =>
   );
 
 /** Shuts each link to a file that only the page's server can hand over
- *  (`leaf file bind`). */
+ *  (`leaf file bind`), in `tree` and the open shadow roots under it. */
 export function shutFileLinks(tree: Document | ShadowRoot): void {
-  for (const link of tree.querySelectorAll<HTMLElement>(
-    ':is(a, area)[href^="/files/"]',
-  )) {
+  for (const link of tree.querySelectorAll<HTMLElement>("*")) {
+    const root = openRoot(link);
+    if (root) shutFileLinks(root);
+    if (!link.matches(':is(a, area)[href^="/files/"]')) continue;
     link.removeAttribute("href");
     link.setAttribute("role", "link");
     link.tabIndex = 0;

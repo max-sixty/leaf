@@ -45,7 +45,7 @@ import { HTML_NAME_RE } from "./registry";
 import { decodeUtf8Strict } from "./urls";
 
 export const FILE_CONTRACT = "text-document";
-const NOT_TEXT = "File must be UTF-8 text.";
+export const NOT_TEXT = "File must be UTF-8 text.";
 /** The largest file the editor opens or saves. */
 export const MAX_EDITED_BYTES = 256 * 1024;
 const REVISION_HEX_RE = /^[0-9a-f]{64}$/;

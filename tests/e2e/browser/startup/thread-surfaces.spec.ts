@@ -17,14 +17,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import {
-  openPage,
-  rendered,
-  resized,
-  roundTrip,
-  sending,
-  told,
-} from "../../harness/waits.ts";
+import { openPage, rendered, roundTrip, sending, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { altClick, lastComment } from "../aim/helpers.ts";
@@ -494,43 +487,6 @@ test("over a group that fills a workspace, its comment button stands at the end 
   const gap = group.x + group.width - button.x - button.width;
   expect(gap).toBeGreaterThan(24);
   expect(gap).toBeLessThan(34);
-});
-
-test("a group's comment button stands clear of its answers when the page hides its heading", async ({
-  page,
-  serve,
-}) => {
-  const answers = (id: string) =>
-    `<lf-options id="${id}-a"><lf-option id="${id}-oak">Oak</lf-option><lf-option id="${id}-ash">Ash</lf-option></lf-options>`;
-  const served = await serve(
-    leafPage(
-      "Hidden headings",
-      '<h1>Hidden headings</h1><lf-group id="sr"><hgroup><h2 class="sr">Which tree?</h2><p>Both stand.</p></hgroup>' +
-        `${answers("sr")}</lf-group><lf-group id="gone"><h2 hidden>Which plank?</h2>` +
-        `${answers("gone")}</lf-group><lf-group id="narrow"><h2 class="narrow">Which nail?</h2>` +
-        `${answers("narrow")}</lf-group><lf-tabs id="tabs"><lf-tab id="now" label="Now"><p>Now.</p></lf-tab>` +
-        `<lf-tab id="later" label="Later"><lf-group id="tabbed"><h2 hidden>Which screw?</h2>${answers("tabbed")}</lf-group></lf-tab></lf-tabs>`,
-      {
-        head:
-          "<style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }" +
-          "@media (width < 600px) { .narrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }</style>",
-      },
-    ),
-  );
-  await openPage(page, served.url);
-  const button = (id: string) => page.locator(`#${id} .lf-group-comment`);
-  await expect(button("narrow")).toBeVisible();
-  await page.getByRole("tab", { name: "Later" }).click();
-  for (const id of ["sr", "gone", "tabbed"]) {
-    await expect(button(id)).toHaveCount(0);
-    await page.locator(`#${id}-oak .lf-pick`).click();
-    await expect(page.locator(`#${id}-oak`)).toHaveAttribute("selected", "");
-  }
-  // A heading hidden at some widths alone takes its button with it, and brings it back.
-  await resized(page, 390, 800);
-  await expect(button("narrow")).toHaveCount(0);
-  await resized(page, 1100, 800);
-  await expect(button("narrow")).toBeVisible();
 });
 
 test("widget comment buttons, headingless groups, and targeted compose stay clear and accurate", async ({

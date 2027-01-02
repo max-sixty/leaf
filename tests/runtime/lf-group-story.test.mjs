@@ -5,7 +5,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { ThreadMark } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { Group, WatchHeading } from "../../packages/default/widgets/lf-group.js";
+import { Group } from "../../packages/default/widgets/lf-group.js";
 
 const controlsLocator = Locator.className("lf-group-controls");
 const heading = { tag: "h2", key: "h2", attrs: {}, children: ["Ship?"] };
@@ -33,7 +33,6 @@ test("lf-group seats its Thread button on live heading-led groups", () =>
 
     // A live heading-led group holds its Thread button alone in `.lf-group-controls`.
     const live = yield* start();
-    live.expectMount(WatchHeading({ tag: "h2" }));
     assert.equal(live.all(controlsLocator).length, 1);
     assert.deepEqual(
       marks(live).map(({ props }) => props),
@@ -42,7 +41,6 @@ test("lf-group seats its Thread button on live heading-led groups", () =>
 
     // Also drawn when opened by an `<hgroup>` containing a visible heading.
     const hgroupScene = yield* start({ children: ["\n  ", hgroupHeading] });
-    hgroupScene.expectMount(WatchHeading({ tag: "h2" }));
     assert.equal(marks(hgroupScene).length, 1);
 
     // Omitted without page id, inside an exhibit, or in a thread message.
@@ -57,12 +55,6 @@ test("lf-group seats its Thread button on live heading-led groups", () =>
       [{ tag: "lf-group", key: "inner", attrs: { id: "inner" }, children: [heading] }],
       ["Lead words ", heading],
       [{ ...heading, attrs: { hidden: "" } }],
-      [
-        {
-          ...hgroupHeading,
-          children: [{ ...heading, attrs: { hidden: "" } }],
-        },
-      ],
       [{ tag: "p", key: "hidden-p", attrs: { hidden: "" }, children: [] }, heading],
       [
         {

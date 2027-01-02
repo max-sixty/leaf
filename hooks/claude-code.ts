@@ -608,7 +608,7 @@ async function deliver(
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
-  ending: { readonly turn_cut?: true } = {},
+  ending: { readonly turn_cut?: true; readonly ended_at?: number } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
@@ -1164,7 +1164,14 @@ export const register: Register = (on, options) => {
       undefined,
       [],
       during,
-      answered || e.reason === "aborted" ? {} : { turn_cut: true },
+      // A turn cut short says when, since a prompt queued behind it makes the session
+      // busy again at once.
+      answered
+        ? {}
+        : {
+            ended_at: Date.now() / 1000,
+            ...(e.reason === "aborted" ? {} : { turn_cut: true }),
+          },
     );
     const completed = await next(e);
     rename($);

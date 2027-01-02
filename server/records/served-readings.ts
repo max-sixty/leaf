@@ -284,7 +284,7 @@ export const ActivityDetailSource = Schema.NullOr(
 const CompactActivityBase = {
   detail: Schema.String,
   doing: doc(
-    Schema.NullOr(ServedDoing),
+    Schema.optionalKey(Schema.NullOr(ServedDoing)),
     "While `running` and the session works, the described call it is making in its open turn, or made last while it makes no other, where it is newer than `detail`; then it says what the agent is doing in place of `detail`. Null otherwise, and where the harness keeps no record of its calls.",
   ),
   counts: doc(

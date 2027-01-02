@@ -1,0 +1,427 @@
+{
+ "page": "made-loading-feed.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 146,
+ "frames": 0,
+ "holds": false,
+ "controls": 13,
+ "acts": [
+  {
+   "key": "#first-shapes",
+   "name": "Gray shapes",
+   "setting": "At first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 741,
+   "frames": 27,
+   "watched": 100,
+   "read": 31,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#first-spinner",
+   "name": "Spinner",
+   "setting": "At first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 609,
+   "frames": 24,
+   "watched": 101,
+   "read": 38,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#first-nothing",
+   "name": "Nothing",
+   "setting": "At first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 599,
+   "frames": 27,
+   "watched": 101,
+   "read": 36,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      6
+     ],
+     "from": 97,
+     "until": null,
+     "count": 2,
+     "to": 0.45,
+     "names": [
+      "Shows after 200 ms",
+      "Each sweep or turn takes 1.5 s"
+     ],
+     "through": true,
+     "box": [
+      26,
+      599,
+      338,
+      63.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-loading-feed.webkit.touch.phone-000-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#arrive-appear",
+   "name": "At once",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 566,
+   "frames": 21,
+   "watched": 101,
+   "read": 26,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      7
+     ],
+     "from": 56,
+     "until": 143,
+     "for": 87,
+     "was": [
+      "29,334.5,180,34"
+     ],
+     "became": [
+      "29,289.5,180,34"
+     ],
+     "count": 10,
+     "where": [
+      "#first-shapes",
+      "#first-spinner",
+      "#first-nothing",
+      "#delay-setting"
+     ],
+     "names": [
+      "Gray shapes",
+      "Spinner",
+      "Nothing",
+      "Shows after 200 ms",
+      "Each sweep or turn takes 1.5 s",
+      "Fade in"
+     ],
+     "box": [
+      29,
+      334.5,
+      180,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-loading-feed.webkit.touch.phone-001-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#arrive-fade",
+   "name": "Fade in",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 509,
+   "frames": 19,
+   "watched": 101,
+   "read": 21,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      12
+     ],
+     "from": 79,
+     "until": 175,
+     "for": 96,
+     "was": [
+      "29,334.5,180,34"
+     ],
+     "became": [
+      "29,289.5,180,34"
+     ],
+     "count": 10,
+     "where": [
+      "#first-shapes",
+      "#first-spinner",
+      "#first-nothing",
+      "#delay-setting"
+     ],
+     "names": [
+      "Gray shapes",
+      "Spinner",
+      "Nothing",
+      "Shows after 200 ms",
+      "Each sweep or turn takes 1.5 s",
+      "At once"
+     ],
+     "box": [
+      29,
+      334.5,
+      180,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-loading-feed.webkit.touch.phone-001-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#arrive-slide",
+   "name": "Slide up",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 502,
+   "frames": 19,
+   "watched": 101,
+   "read": 32,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      8
+     ],
+     "from": 99,
+     "until": 175,
+     "for": 76,
+     "was": [
+      "29,334.5,180,34"
+     ],
+     "became": [
+      "29,289.5,180,34"
+     ],
+     "count": 10,
+     "where": [
+      "#first-shapes",
+      "#first-spinner",
+      "#first-nothing",
+      "#delay-setting"
+     ],
+     "names": [
+      "Gray shapes",
+      "Spinner",
+      "Nothing",
+      "Shows after 200 ms",
+      "Each sweep or turn takes 1.5 s",
+      "At once"
+     ],
+     "box": [
+      29,
+      334.5,
+      180,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-loading-feed.webkit.touch.phone-001-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#arrive-one",
+   "name": "One by one",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 471,
+   "frames": 21,
+   "watched": 101,
+   "read": 35,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      6
+     ],
+     "from": 67,
+     "until": 147,
+     "for": 80,
+     "was": [
+      "29,334.5,180,34"
+     ],
+     "became": [
+      "29,289.5,180,34"
+     ],
+     "count": 10,
+     "where": [
+      "#first-shapes",
+      "#first-spinner",
+      "#first-nothing",
+      "#delay-setting"
+     ],
+     "names": [
+      "Gray shapes",
+      "Spinner",
+      "Nothing",
+      "Shows after 200 ms",
+      "Each sweep or turn takes 1.5 s",
+      "At once"
+     ],
+     "box": [
+      29,
+      334.5,
+      180,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-loading-feed.webkit.touch.phone-001-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#load",
+   "name": "Load the feed",
+   "setting": "View",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 404,
+   "frames": 22,
+   "watched": 101,
+   "read": 26,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#wait",
+   "name": "Load takes 2 s",
+   "setting": "View",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 398,
+   "frames": 24,
+   "watched": 101,
+   "read": 27,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#loading>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 431,
+   "frames": 21,
+   "watched": 101,
+   "read": 33,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#delay",
+   "name": "Shows after 200 ms",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 442,
+   "frames": 24,
+   "watched": 101,
+   "read": 37,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#speed",
+   "name": "Each sweep or turn takes 1.5 s",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 451,
+   "frames": 25,
+   "watched": 101,
+   "read": 28,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#loading>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 486,
+   "frames": 14,
+   "watched": 101,
+   "read": 31,
+   "worst": 8,
+   "found": []
+  }
+ ],
+ "seconds": 8.1,
+ "perControl": 508
+}

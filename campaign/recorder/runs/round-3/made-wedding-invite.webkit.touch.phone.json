@@ -1,0 +1,456 @@
+{
+ "page": "made-wedding-invite.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 385,
+ "frames": 0,
+ "holds": false,
+ "controls": 17,
+ "acts": [
+  {
+   "key": "#shape-upright",
+   "name": "Upright",
+   "setting": "Shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 482,
+   "frames": 21,
+   "watched": 114,
+   "read": 28,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#shape-sideways",
+   "name": "Sideways",
+   "setting": "Shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 521,
+   "frames": 12,
+   "watched": 115,
+   "read": 26,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#wording-formal",
+   "name": "Formal",
+   "setting": "Wording",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 506,
+   "frames": 20,
+   "watched": 115,
+   "read": 38,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#wording-warm",
+   "name": "Warm",
+   "setting": "Wording",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 518,
+   "frames": 23,
+   "watched": 115,
+   "read": 29,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#wording-casual",
+   "name": "Casual",
+   "setting": "Wording",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 491,
+   "frames": 21,
+   "watched": 115,
+   "read": 25,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#typeface-cormorant",
+   "name": "Cormorant",
+   "setting": "Typeface",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 463,
+   "frames": 21,
+   "watched": 115,
+   "read": 34,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      8
+     ],
+     "from": 82,
+     "until": 125,
+     "for": 43,
+     "was": [
+      "29,481.5,155.5,34"
+     ],
+     "became": [
+      "29,348.5,155.5,34"
+     ],
+     "count": 14,
+     "where": [
+      "#shape-upright",
+      "#shape-sideways",
+      "#wording-formal",
+      "#wording-warm"
+     ],
+     "names": [
+      "Upright",
+      "Sideways",
+      "Formal",
+      "Warm",
+      "Casual",
+      "Fell"
+     ],
+     "box": [
+      29,
+      481.5,
+      155.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-wedding-invite.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#typeface-fell",
+   "name": "Fell",
+   "setting": "Typeface",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 795,
+   "frames": 22,
+   "watched": 115,
+   "read": 36,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      8
+     ],
+     "from": 339,
+     "until": 445,
+     "for": 106,
+     "was": [
+      "29,481.5,155.5,34"
+     ],
+     "became": [
+      "29,348.5,155.5,34"
+     ],
+     "count": 14,
+     "where": [
+      "#shape-upright",
+      "#shape-sideways",
+      "#wording-formal",
+      "#wording-warm"
+     ],
+     "names": [
+      "Upright",
+      "Sideways",
+      "Formal",
+      "Warm",
+      "Casual",
+      "Cormorant"
+     ],
+     "box": [
+      29,
+      481.5,
+      155.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-wedding-invite.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#typeface-jost",
+   "name": "Jost",
+   "setting": "Typeface",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 520,
+   "frames": 22,
+   "watched": 115,
+   "read": 27,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      8
+     ],
+     "from": 99,
+     "until": 178,
+     "for": 79,
+     "was": [
+      "29,481.5,155.5,34"
+     ],
+     "became": [
+      "29,348.5,155.5,34"
+     ],
+     "count": 14,
+     "where": [
+      "#shape-upright",
+      "#shape-sideways",
+      "#wording-formal",
+      "#wording-warm"
+     ],
+     "names": [
+      "Upright",
+      "Sideways",
+      "Formal",
+      "Warm",
+      "Casual",
+      "Cormorant"
+     ],
+     "box": [
+      29,
+      481.5,
+      155.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-wedding-invite.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#typeface-pinyon",
+   "name": "Pinyon",
+   "setting": "Typeface",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 523,
+   "frames": 20,
+   "watched": 115,
+   "read": 36,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      6
+     ],
+     "from": 97,
+     "until": 192,
+     "for": 95,
+     "was": [
+      "29,481.5,155.5,34"
+     ],
+     "became": [
+      "29,348.5,155.5,34"
+     ],
+     "count": 14,
+     "where": [
+      "#shape-upright",
+      "#shape-sideways",
+      "#wording-formal",
+      "#wording-warm"
+     ],
+     "names": [
+      "Upright",
+      "Sideways",
+      "Formal",
+      "Warm",
+      "Casual",
+      "Cormorant"
+     ],
+     "box": [
+      29,
+      481.5,
+      155.5,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-wedding-invite.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#ink-green",
+   "name": "Green",
+   "setting": "Main color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 580,
+   "frames": 20,
+   "watched": 115,
+   "read": 23,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#ink-plum",
+   "name": "Plum",
+   "setting": "Main color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 490,
+   "frames": 16,
+   "watched": 115,
+   "read": 24,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#ink-blue",
+   "name": "Blue",
+   "setting": "Main color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 472,
+   "frames": 21,
+   "watched": 115,
+   "read": 39,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#fruit-none",
+   "name": "None",
+   "setting": "Second color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 624,
+   "frames": 22,
+   "watched": 115,
+   "read": 34,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#fruit-red",
+   "name": "Red",
+   "setting": "Second color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 500,
+   "frames": 22,
+   "watched": 115,
+   "read": 31,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#fruit-gold",
+   "name": "Gold",
+   "setting": "Second color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 511,
+   "frames": 22,
+   "watched": 115,
+   "read": 27,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#reset",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 469,
+   "frames": 18,
+   "watched": 115,
+   "read": 35,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#send",
+   "name": "Send this card",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 489,
+   "frames": 13,
+   "watched": 115,
+   "read": 24,
+   "worst": 5,
+   "found": []
+  }
+ ],
+ "seconds": 10.4,
+ "perControl": 527
+}

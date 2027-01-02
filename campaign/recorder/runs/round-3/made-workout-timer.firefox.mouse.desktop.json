@@ -1,0 +1,692 @@
+{
+ "page": "made-workout-timer.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 188,
+ "frames": 0,
+ "holds": true,
+ "controls": 29,
+ "acts": [
+  {
+   "key": "#size",
+   "name": "Number height, 50 % of the wall",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2195,
+   "frames": 125,
+   "watched": 133,
+   "read": 173,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#split-wall",
+   "name": "Wall colour",
+   "setting": "Work and rest",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1054,
+   "frames": 63,
+   "watched": 133,
+   "read": 79,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-split>button.lf-symbol-action:1",
+   "name": "Preview Wall colour",
+   "setting": "Work and rest",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2261,
+   "frames": 99,
+   "watched": 140,
+   "read": 132,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1307,
+      1556
+     ],
+     "from": 1665,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      315.5,
+      384,
+      182
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#split-number",
+   "name": "Number colour",
+   "setting": "Work and rest",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1151,
+   "frames": 66,
+   "watched": 133,
+   "read": 85,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-split>button.lf-symbol-action:2",
+   "name": "Preview Number colour",
+   "setting": "Work and rest",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2443,
+   "frames": 126,
+   "watched": 140,
+   "read": 173,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1429,
+      1652
+     ],
+     "from": 1864,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      351.5,
+      384,
+      182
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#split-swap",
+   "name": "White and black",
+   "setting": "Work and rest",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1099,
+   "frames": 65,
+   "watched": 133,
+   "read": 86,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-split>button.lf-symbol-action:3",
+   "name": "Preview White and black",
+   "setting": "Work and rest",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2326,
+   "frames": 113,
+   "watched": 140,
+   "read": 143,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1386,
+      1654
+     ],
+     "from": 1726,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      387.5,
+      384,
+      182
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#next-always",
+   "name": "Always",
+   "setting": "Next exercise",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1048,
+   "frames": 64,
+   "watched": 133,
+   "read": 78,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#set-next>button.lf-symbol-action:1",
+   "name": "Preview Always",
+   "setting": "Next exercise",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2413,
+   "frames": 118,
+   "watched": 140,
+   "read": 151,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1398,
+      1637
+     ],
+     "from": 1819,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      416.5,
+      384,
+      98
+     ],
+     "asked": true,
+     "share": 0.07,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#next-rest",
+   "name": "In rest only",
+   "setting": "Next exercise",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1087,
+   "frames": 65,
+   "watched": 133,
+   "read": 118,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-next>button.lf-symbol-action:2",
+   "name": "Preview In rest only",
+   "setting": "Next exercise",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2272,
+   "frames": 117,
+   "watched": 140,
+   "read": 147,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1401,
+      1614
+     ],
+     "from": 1688,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      416.5,
+      384,
+      98
+     ],
+     "asked": true,
+     "share": 0.07,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#next-never",
+   "name": "Never",
+   "setting": "Next exercise",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1076,
+   "frames": 65,
+   "watched": 133,
+   "read": 79,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#set-next>button.lf-symbol-action:3",
+   "name": "Preview Never",
+   "setting": "Next exercise",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2330,
+   "frames": 105,
+   "watched": 140,
+   "read": 148,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1368,
+      1570
+     ],
+     "from": 1736,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      452.5,
+      384,
+      98
+     ],
+     "asked": true,
+     "share": 0.07,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#last-flash",
+   "name": "Orange flash",
+   "setting": "Last three seconds",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1049,
+   "frames": 64,
+   "watched": 133,
+   "read": 95,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-last>button.lf-symbol-action:1",
+   "name": "Preview Orange flash",
+   "setting": "Last three seconds",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2732,
+   "frames": 126,
+   "watched": 142,
+   "read": 192,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1645,
+      1920
+     ],
+     "from": 2142,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      416,
+      384,
+      221
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#last-grow",
+   "name": "Giant number",
+   "setting": "Last three seconds",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1079,
+   "frames": 65,
+   "watched": 133,
+   "read": 92,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#set-last>button.lf-symbol-action:2",
+   "name": "Preview Giant number",
+   "setting": "Last three seconds",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2980,
+   "frames": 151,
+   "watched": 142,
+   "read": 185,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1891,
+      2138
+     ],
+     "from": 2374,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      452,
+      384,
+      221
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#last-blocks",
+   "name": "Three blocks",
+   "setting": "Last three seconds",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1061,
+   "frames": 63,
+   "watched": 133,
+   "read": 91,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-last>button.lf-symbol-action:3",
+   "name": "Preview Three blocks",
+   "setting": "Last three seconds",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2913,
+   "frames": 140,
+   "watched": 142,
+   "read": 158,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1843,
+      2080
+     ],
+     "from": 2318,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      488,
+      384,
+      221
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#last-none",
+   "name": "No change",
+   "setting": "Last three seconds",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1213,
+   "frames": 62,
+   "watched": 133,
+   "read": 94,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-last>button.lf-symbol-action:4",
+   "name": "Preview No change",
+   "setting": "Last three seconds",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2831,
+   "frames": 138,
+   "watched": 142,
+   "read": 176,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1740,
+      2029
+     ],
+     "from": 2248,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      488,
+      384,
+      221
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-workout-timer.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#moment-work",
+   "name": "Work",
+   "setting": "Large wall shows",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1052,
+   "frames": 64,
+   "watched": 133,
+   "read": 97,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#moment-rest",
+   "name": "Rest",
+   "setting": "Large wall shows",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1088,
+   "frames": 62,
+   "watched": 133,
+   "read": 103,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#moment-last",
+   "name": "Last three seconds",
+   "setting": "Large wall shows",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1092,
+   "frames": 62,
+   "watched": 133,
+   "read": 105,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#run",
+   "name": "Run a short round",
+   "setting": "View",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1130,
+   "frames": 63,
+   "watched": 133,
+   "read": 117,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#run-last",
+   "name": "Play last 3 seconds",
+   "setting": "View",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1043,
+   "frames": 63,
+   "watched": 133,
+   "read": 112,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#full",
+   "name": "Full screen",
+   "setting": "View",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1085,
+   "frames": 60,
+   "watched": 133,
+   "read": 106,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#wall-timer>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1788,
+   "frames": 105,
+   "watched": 135,
+   "read": 300,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#wall-timer>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this timer",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1244,
+   "frames": 70,
+   "watched": 133,
+   "read": 280,
+   "worst": 13,
+   "found": []
+  }
+ ],
+ "seconds": 53.5,
+ "perControl": 1660
+}

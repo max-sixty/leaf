@@ -1,0 +1,1599 @@
+{
+ "page": "made-bot-comment.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 231,
+ "frames": 0,
+ "holds": false,
+ "controls": 38,
+ "acts": [
+  {
+   "key": "#preset-fix",
+   "name": "Fix it Opens with something to do, and the failures fit on o",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 456,
+   "frames": 22,
+   "watched": 175,
+   "read": 33,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Fix it",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 810,
+   "frames": 21,
+   "watched": 182,
+   "read": 50,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      7
+     ],
+     "from": 488,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      7
+     ],
+     "from": 488,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-brief",
+   "name": "Brief The result, with the test names one click away",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 572,
+   "frames": 24,
+   "watched": 178,
+   "read": 57,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      10,
+      12
+     ],
+     "from": 116,
+     "until": null,
+     "count": 2,
+     "to": 0.5,
+     "names": [
+      "Error output",
+      "Passed on retry"
+     ],
+     "through": true,
+     "box": [
+      194,
+      922.5,
+      165,
+      44
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.webkit.touch.phone-002-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Brief",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 761,
+   "frames": 25,
+   "watched": 167,
+   "read": 47,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      6
+     ],
+     "from": 433,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      6
+     ],
+     "from": 433,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-report",
+   "name": "Full Everything from the run, all in view",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 572,
+   "frames": 11,
+   "watched": 209,
+   "read": 42,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Full",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 874,
+   "frames": 22,
+   "watched": 212,
+   "read": 49,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      10
+     ],
+     "from": 554,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      10
+     ],
+     "from": 554,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-short",
+   "name": "Short",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 585,
+   "frames": 19,
+   "watched": 206,
+   "read": 50,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      11
+     ],
+     "from": 156,
+     "until": 236,
+     "for": 80,
+     "was": [
+      "26,455.5,85,34"
+     ],
+     "became": [
+      "26,416.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      455.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg"
+    },
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      11
+     ],
+     "from": 156,
+     "until": null,
+     "count": 3,
+     "to": 0.5,
+     "names": [
+      "Error output",
+      "Passed on retry",
+      "Results by suite"
+     ],
+     "through": true,
+     "box": [
+      194,
+      922.5,
+      165,
+      44
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.webkit.touch.phone-004-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:1",
+   "name": "Preview Short",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 654,
+   "frames": 12,
+   "watched": 168,
+   "read": 27,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      11
+     ],
+     "from": 543,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      11
+     ],
+     "from": 543,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-medium",
+   "name": "Mid",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 561,
+   "frames": 21,
+   "watched": 179,
+   "read": 50,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      17
+     ],
+     "from": 164,
+     "until": 234,
+     "for": 70,
+     "was": [
+      "26,455.5,85,34"
+     ],
+     "became": [
+      "26,416.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      455.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:2",
+   "name": "Preview Mid",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 805,
+   "frames": 26,
+   "watched": 186,
+   "read": 48,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      9
+     ],
+     "from": 494,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      9
+     ],
+     "from": 494,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-long",
+   "name": "Long",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 687,
+   "frames": 19,
+   "watched": 206,
+   "read": 67,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      24
+     ],
+     "from": 242,
+     "until": 344,
+     "for": 102,
+     "was": [
+      "26,455.5,85,34"
+     ],
+     "became": [
+      "26,416.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      455.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:3",
+   "name": "Preview Long",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 943,
+   "frames": 27,
+   "watched": 212,
+   "read": 53,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      12,
+      22
+     ],
+     "from": 553,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      12,
+      22
+     ],
+     "from": 553,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#format-table",
+   "name": "Table",
+   "setting": "Results as",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 426,
+   "frames": 20,
+   "watched": 205,
+   "read": 55,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      10,
+      14
+     ],
+     "from": 55,
+     "until": 106,
+     "for": 51,
+     "was": [
+      "26,455.5,85,34"
+     ],
+     "became": [
+      "26,258.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      455.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-format>button.lf-symbol-action:1",
+   "name": "Preview Table",
+   "setting": "Results as",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 687,
+   "frames": 27,
+   "watched": 210,
+   "read": 52,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      12
+     ],
+     "from": 354,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      12
+     ],
+     "from": 354,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#format-sentences",
+   "name": "Sentences",
+   "setting": "Results as",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 557,
+   "frames": 20,
+   "watched": 223,
+   "read": 51,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      17
+     ],
+     "from": 149,
+     "until": 225,
+     "for": 76,
+     "was": [
+      "26,455.5,85,34"
+     ],
+     "became": [
+      "26,258.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      455.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-format>button.lf-symbol-action:2",
+   "name": "Preview Sentences",
+   "setting": "Results as",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 631,
+   "frames": 25,
+   "watched": 183,
+   "read": 50,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      7
+     ],
+     "from": 312,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.webkit.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      7
+     ],
+     "from": 312,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-count",
+   "name": "Count",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 860,
+   "frames": 16,
+   "watched": 178,
+   "read": 24,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      120,
+      123
+     ],
+     "from": 235,
+     "until": null,
+     "by": [
+      0,
+      85
+     ],
+     "others": 17,
+     "most": 85,
+     "why": {
+      "inner": "248 → 163"
+     },
+     "box": [
+      29,
+      622,
+      142,
+      34
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-bot-comment.webkit.touch.phone-005-aim-moves.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:1",
+   "name": "Preview Count",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 969,
+   "frames": 28,
+   "watched": 187,
+   "read": 55,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      10,
+      15
+     ],
+     "from": 572,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278.5,
+      378,
+      140.5
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-merge",
+   "name": "Can it merge",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 565,
+   "frames": 22,
+   "watched": 179,
+   "read": 45,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      12,
+      14
+     ],
+     "from": 135,
+     "until": 216,
+     "for": 81,
+     "was": [
+      "26,292.5,85,34"
+     ],
+     "became": [
+      "26,207.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      292.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:2",
+   "name": "Preview Can it merge",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 885,
+   "frames": 29,
+   "watched": 188,
+   "read": 40,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      8
+     ],
+     "from": 557,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278.5,
+      378,
+      140.5
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-fix",
+   "name": "First fix",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 465,
+   "frames": 20,
+   "watched": 179,
+   "read": 35,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      10
+     ],
+     "from": 102,
+     "until": 151,
+     "for": 49,
+     "was": [
+      "26,292.5,85,34"
+     ],
+     "became": [
+      "26,106.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      292.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:3",
+   "name": "Preview First fix",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 843,
+   "frames": 26,
+   "watched": 188,
+   "read": 38,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      8
+     ],
+     "from": 509,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278.5,
+      378,
+      140.5
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-author",
+   "name": "Author",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 510,
+   "frames": 19,
+   "watched": 180,
+   "read": 49,
+   "worst": 23,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      9
+     ],
+     "from": 109,
+     "until": 198,
+     "for": 89,
+     "was": [
+      "26,292.5,85,34"
+     ],
+     "became": [
+      "26,106.5,85,34"
+     ],
+     "count": 31,
+     "where": [
+      "#preset-fix",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+      "#preset-brief",
+      "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4"
+     ],
+     "names": [
+      "Fix it Opens with something to do, and the failures fit on o",
+      "Preview Fix it",
+      "Brief The result, with the test names one click away",
+      "Preview Brief",
+      "Full Everything from the run, all in view",
+      "Preview Full"
+     ],
+     "box": [
+      26,
+      292.5,
+      85,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-bot-comment.webkit.touch.phone-003-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:4",
+   "name": "Preview Author",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 792,
+   "frames": 28,
+   "watched": 189,
+   "read": 41,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      9
+     ],
+     "from": 476,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278.5,
+      378,
+      140.5
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#folds-failures",
+   "name": "Failing tests",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 530,
+   "frames": 23,
+   "watched": 181,
+   "read": 48,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#folds-errors",
+   "name": "Error output",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 496,
+   "frames": 19,
+   "watched": 182,
+   "read": 51,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#folds-retries",
+   "name": "Passed on retry",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 459,
+   "frames": 21,
+   "watched": 182,
+   "read": 45,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#folds-suites",
+   "name": "Results by suite",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 461,
+   "frames": 21,
+   "watched": 182,
+   "read": 42,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#screen-desktop",
+   "name": "Desktop",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 411,
+   "frames": 23,
+   "watched": 181,
+   "read": 40,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#screen-phone",
+   "name": "Phone",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 448,
+   "frames": 24,
+   "watched": 181,
+   "read": 50,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#theme-light",
+   "name": "Light",
+   "setting": "GitHub theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 414,
+   "frames": 24,
+   "watched": 181,
+   "read": 34,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#theme-dark",
+   "name": "Dark",
+   "setting": "GitHub theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 460,
+   "frames": 23,
+   "watched": 181,
+   "read": 38,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#part-failures>summary:1",
+   "name": "3 failing tests",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 614,
+   "frames": 22,
+   "watched": 181,
+   "read": 33,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#part-errors>summary:1",
+   "name": "Error output",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 679,
+   "frames": 24,
+   "watched": 181,
+   "read": 46,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#part-retries>summary:1",
+   "name": "2 tests passed on retry",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 613,
+   "frames": 23,
+   "watched": 181,
+   "read": 32,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#part-suites>summary:1",
+   "name": "Results by suite",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 614,
+   "frames": 23,
+   "watched": 181,
+   "read": 32,
+   "worst": 2,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 465,
+   "frames": 21,
+   "watched": 182,
+   "read": 41,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      7
+     ],
+     "from": 93,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Results by suite"
+     ],
+     "through": true,
+     "box": [
+      194,
+      666.5,
+      165,
+      44
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.webkit.touch.phone-006-dims.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      7
+     ],
+     "from": 93,
+     "until": null,
+     "had": "Results by suite",
+     "says": "focus went to nothing",
+     "picture": "made-bot-comment.webkit.touch.phone-007-focus-lost.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bot-comment>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this format",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 574,
+   "frames": 11,
+   "watched": 176,
+   "read": 26,
+   "worst": 10,
+   "found": []
+  }
+ ],
+ "seconds": 29.3,
+ "perControl": 624
+}

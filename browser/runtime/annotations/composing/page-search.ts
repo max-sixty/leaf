@@ -80,6 +80,7 @@ import {
   drawn,
   holdingElement,
   isNativeLayer,
+  isSVG,
   renderedParent,
   renderedUnder,
   skipped,
@@ -315,7 +316,9 @@ export const searchMarksLayer = Layer.effectDiscard(
         const unheld = around.filter((element) => !holding.has(element));
         for (const element of unheld) holding.set(element, "");
         if (unheld.length) holders(new Map(holding));
-        activeHolders(new Map(around.map((element) => [element, ""])));
+        activeHolders(
+          new Map(around.filter((at) => isSVG(at)).map((element) => [element, ""])),
+        );
         CSS.highlights.set(
           SEARCH_ACTIVE,
           Object.assign(new Highlight(...ranges), { priority: 5 }),

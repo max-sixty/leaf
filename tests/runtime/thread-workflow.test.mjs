@@ -343,7 +343,7 @@ test("a started update's status line says the agent's last word with its time", 
     ts: "2026-11-05T10:00:00Z",
   };
   const working = (detail, ts) => {
-    const started = workflow("root", WORKING, { detail, detail_seq: 2, ts });
+    const started = workflow("root", WORKING, { detail, ts });
     const [record] = readThreadRecords(
       [servedThread([root], { leading: started.task })],
       THREAD_BOARD,

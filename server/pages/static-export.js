@@ -139,7 +139,7 @@
   }
 
   // `DRAWING_EMBEDDED` (exporting.ts), or an object URL.
-  const EMBEDDED_URL = /(?:blob:|https:\/\/leaf\.invalid\/embedded\/)[^\s"'()<>,#]+/g;
+  const EMBEDDED_URL = /(?:blob:|http:\/\/leaf\.localhost\/embedded\/)[^\s"'()<>,#]+/g;
   const STATE = /:state\(\s*([\w-]+)\s*\)/g;
   /** @param {string} css */
   const withoutScript = (css) =>
@@ -399,7 +399,17 @@
       );
       return text.replace(EMBEDDED_URL, (url) => written.get(url) ?? url);
     };
-    return inline(serialize());
+    const written = await inline(serialize());
+    // A bundle of Leaf's travels with its licenses, such as the maths font's.
+    const table = new Map(files);
+    const notices = await Promise.all(
+      files
+        .filter(([path, url]) => path.startsWith("/vendor/") && dataUrls.has(url))
+        .map(([path]) => table.get(path.replace(/\.\w+$/, ".LICENSES.txt")))
+        .filter((url) => url !== undefined)
+        .map(async (url) => `<!--\n${await (await body(url)).text()}-->`),
+    );
+    return written + notices.join("");
   }
   Object.defineProperty(globalThis, "__leafStaticExport", {
     value: { unfold, refold, document: staticDocument },

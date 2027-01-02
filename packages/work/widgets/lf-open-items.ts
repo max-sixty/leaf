@@ -684,6 +684,7 @@ const OpenItems = Html.component({
     const titleLink = (title: Inline, msg: Message, opts?: { muted?: boolean }) =>
       h.button
         .attrs(buttonAttributes("inline", "lf-oi-title-link"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-hint", opts?.muted ? "" : undefined)
         .attr("disabled", readonly ? "" : undefined)
         .on("click", msg)

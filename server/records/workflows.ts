@@ -6,7 +6,12 @@
  */
 import { Equal } from "effect";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
-import { collection } from "../../browser/runtime/shared/work-status";
+import {
+  collection,
+  ended,
+  on,
+  updateTask,
+} from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
@@ -20,25 +25,20 @@ import {
   threadMarkupReading,
 } from "./projection";
 import {
-  type DocumentReading,
   type QuestionRecord,
   applyTaskGates,
-  readDocument,
+  pageQuestions,
   threadQuestionReadings,
 } from "./questions";
-import type {
-  ServedAsk,
-  ServedStart,
-  ServedWorkflow,
-  ServedWorkflowLine,
-} from "./served-readings";
+import type { ServedAsk, ServedStart, ServedWorkflow } from "./served-readings";
 import {
   type Actor,
   type DistributiveOmit,
   type RecordCollection,
   answered,
+  eventReference,
 } from "./work-status";
-import { type UpdateTaskRecord, TaskReading, updateTask } from "./tasks";
+import { type UpdateTaskRecord, TaskReading } from "./tasks";
 import {
   type FoldedThread,
   type ThreadStructure,
@@ -215,17 +215,26 @@ const handedOver = (params: {
     const message =
       subject.kind === "thread"
         ? turnMessage(source)
-        : thread !== null && "id" in subject
+        : thread !== null
           ? (holdingMessage?.get(subject.id) ?? null)
           : null;
-    const record = updateTask(source.id, subject, thread, message, {
-      nextActor: actor,
-      answer,
-      summary:
-        thread === null && source.kind === "action" && !answersQuestion(source)
-          ? source.summary
-          : undefined,
-    });
+    const opened = updateTask(source.id, subject, thread, message);
+    // What the press that gave the work says, by which the user knows it.
+    const text =
+      thread === null && source.kind === "action" && !answersQuestion(source)
+        ? (source.summary ?? null)
+        : null;
+    const record: UpdateTaskRecord = {
+      ...opened,
+      prompt: { ...opened.prompt, text },
+      ...(answer === null
+        ? on(actor)
+        : {
+            ...ended("done"),
+            answer: { value: null, event: eventReference(answer) },
+            delivered: true,
+          }),
+    };
     records.set(source.id, record);
     return record.id;
   };
@@ -252,12 +261,8 @@ const handedOver = (params: {
     const authorRec = failure ?? start;
     const tsSource = failure ?? pickup ?? source;
 
-    const line: ServedWorkflowLine =
-      start !== null && start.text !== null
-        ? { detail: start.text, detail_seq: start.seq }
-        : { detail: null, detail_seq: null };
     const common = {
-      ...line,
+      detail: start?.text ?? null,
       id: source.id,
       input: source.id,
       message: target.kind === "thread" ? turnMessage(source) : null,
@@ -447,9 +452,7 @@ export class WorkReading {
   private _threads: ReadonlyMap<string, FoldedThread> | undefined;
   private _thread: ThreadMarkupReading | undefined;
   private _memberships: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
-  private _threadQuestions: ReadonlyArray<QuestionRecord> | undefined;
   private _questions: RecordCollection<QuestionRecord> | undefined;
-  private _document: DocumentReading | null | undefined;
   private _handover: Handoff | undefined;
   private _steps: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 
@@ -513,33 +516,21 @@ export class WorkReading {
     ));
   }
 
-  get threadQuestions(): ReadonlyArray<QuestionRecord> {
-    return (this._threadQuestions ??= threadQuestionReadings(
-      this.events,
-      this.registry,
-      this.threads,
-      this.thread,
-    ));
-  }
-
   get questions(): RecordCollection<QuestionRecord> {
     if (this._questions === undefined) {
       const records = [
-        ...(this.document !== null ? this.document.questions : []),
-        ...this.threadQuestions,
-      ].map((record) => ({ ...record }));
+        ...(this.page !== null ? pageQuestions(this.page, this.threads) : []),
+        ...threadQuestionReadings(
+          this.events,
+          this.registry,
+          this.threads,
+          this.thread,
+        ),
+      ];
       applyTaskGates(records, this.log.openOwnTasks);
       this._questions = collection(records);
     }
     return this._questions;
-  }
-
-  get document(): DocumentReading | null {
-    if (this._document === undefined) {
-      this._document =
-        this.page !== null ? readDocument(this.page, this.threads) : null;
-    }
-    return this._document;
   }
 
   private get handoff(): Handoff {
@@ -574,8 +565,8 @@ export class WorkReading {
   get steps(): ReadonlyMap<string, ReadonlyArray<string>> {
     if (this._steps === undefined) {
       const mergedWidgets = new Map<string, LfElementRecord>(this.thread.byId);
-      if (this.document !== null) {
-        for (const [id, rec] of this.document.document.byId) {
+      if (this.page !== null) {
+        for (const [id, rec] of this.page.document.byId) {
           mergedWidgets.set(id, rec);
         }
       }

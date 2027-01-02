@@ -19,6 +19,7 @@
 import { marksSheet } from "./base/stylesheets.js";
 import { watchArrivalsIn } from "./dom/arrivals.js";
 import { setChildren } from "./dom/dom-children.js";
+import { hearFrames } from "./dom/keyboard/framed-comment.js";
 import { hearLayers } from "./dom/layer-stack.js";
 import { shadowRules } from "./dom/shadow.js";
 import { watchPassageRoot } from "./readings/passages.js";
@@ -54,5 +55,6 @@ export function mountShadowRoot(host: Element, nodes: Iterable<Node>) {
 function stageFor(host: Element) {
   const root = host.attachShadow({ mode: "open" });
   hearLayers(root);
+  hearFrames(root);
   return root;
 }

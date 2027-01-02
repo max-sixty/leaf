@@ -8,76 +8,45 @@
  * the comparison's to find: the comparison runs after presentation, so a region it
  * found would resize a shot the reader already sees, and its bounds would take in
  * whatever else moved, such as every row below one that grew.
- * Fit keeps both frames in the allocated box and never enlarges a capture
- * past 100%, because stretching a capture blurs it. A capture narrower than the box
- * sits at its own size; how large to capture is the author's call. Actual size pans
- * their images together inside those same windows, keeping both labels and views
- * visible.
- * Captures at two widths, such as a laptop beside a phone or 1x beside 2x, share no
- * coordinates to slide, flip, subtract or crop, so they show whole in Pair alone, each
- * fitted to its own half. The views and options that need shared coordinates go, and an
- * author's `view`, `focus` and `outlines` don't apply.
- * Captures at one width share one source scale. The retained header belongs to the
- * allocated viewport, outside the image canvas. Controls stay in place when views
- * or scale change. Source labels are passive, and images never change modes.
- * In Slider, a plain image click alternates the divider's Before/After endpoints;
- * dragging and the divider's keyboard controls retain continuous adjustment.
- * Source labels retain their color while any of that image is visible; a fully
- * hidden source has a muted label, so endpoints identify the image being inspected.
- * A stacked pair, and one at two widths, labels each frame instead of the header, whose
- * two ends don't stand over those frames. Other views label the header.
  *
- * Pair chooses the orientation that gives both images the larger scale. A bounded
- * host supplies the height; stacked frames in flow fit the screen below the toolbar.
- * In ordinary flow it takes only the height its windows need; the toolbar stays
- * in place while content below follows the images. This module states the captures'
- * sizes and shot.css fits them. 100% retains the captured CSS scale, or bitmap pixels
- * when no `density` is stated. The reader's inspection choices, the view, scale, full frame, outlines and the divider's position, are how
- * they look at the pair in this tab, not the document's application state. The tab
- * keeps each choice that differs from where the pair opens (the `inspection` member,
- * extending-leaf.md, "Where a widget keeps its state"), so a shot that mounts again, as one
- * in a thread view the user closes and opens again does, or after a reload, opens as
- * they left it, and follows the author's `view` and `outlines` until the reader picks
- * otherwise.
+ * Fit never enlarges a capture past 100%, because stretching a capture blurs it. How
+ * large to capture is the author's call. 100% is the captured CSS scale, or bitmap pixels
+ * when no `density` is stated. This module states the captures' sizes and shot.css fits
+ * them.
+ * Captures at two widths, such as a laptop beside a phone or 1x beside 2x, share no
+ * coordinates to slide, flip, subtract or crop, so they show whole in Pair alone. The
+ * views and options that need shared coordinates go, and an author's `view`, `focus` and
+ * `outlines` don't apply.
+ * Controls stay in place when views or scale change. In Slider, a click on the image
+ * flips between the two captures, and a name is muted while none of its image shows.
+ *
+ * A pair opens in the view its `view` attribute names, Pair by default, with its changes
+ * outlined where it has `outlines`, and the reader chooses from there. The maintainer
+ * chose to make both the author's settings, since each view shows a different kind of
+ * change best, and chose Pair as the default, since Slider's even split shows only one
+ * version of a change that sits in one half of the frame. What the reader chose is how
+ * they look at the pair in this tab, which keeps it (`ShotKept`), so a shot that mounts
+ * again, as one in a thread view the user closes and opens again does, opens as they
+ * left it.
  *
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
- * the focus rectangle. Pixel comparison runs on demand, one comparison at a time, each
- * once the frames drawn before it have painted. A page can open outlined, so outlines
- * also wait for every pair that is loading, and no picture waits for them. Masks are
- * computed only while Pixels shows, and change outlines only while Outline changes is on
- * outside Pixels.
+ * the focus rectangle. Pixel comparison runs on demand. A page can open outlined, so
+ * outlines also wait for every pair that is loading, and no picture waits for them.
  *
- * A pair opens in the view its `view` attribute names, Pair by default, with its changes
- * outlined where it has `outlines`, unless the reader chose otherwise in this tab, and the
- * reader chooses from there. The maintainer chose to make both the author's settings,
- * since each view shows a different kind of change best, and chose Pair as the default,
- * since Slider's even split shows only one version of a change that sits in one half of
- * the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
- * `RadioGroup` (`radioGroup`) owns the view and scale choosers. Pixels needs only the two
- * images, so it shows at once, and its mask follows.
- * The divider's exact position survives switching views.
- * Replacing either capture refreshes evidence inside the retained controls and
- * viewports, preserving the reader's inspection. A replaced pair loads as the first
- * pair does: its predecessor's frames stand until its own load, and outlines and a
- * mask show only once read for the frames drawn, so none stands over another pair's
- * frames. New facts for the same pair, such as a focus, keep its reading. A refused
- * pair draws no frames beside its refusal. Holding the old frames, outlines and mask
+ * A replaced pair loads as the first pair does: its predecessor's frames stand until its
+ * own load, and outlines and a mask show only once read for the frames drawn, so none
+ * stands over another pair's frames. Holding the old frames, outlines and mask
  * whole until the new pair's reading and mask had loaded took a second set of queries,
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
- * The props are data: the pair's facts as its attributes state them. Refusals report
- * through `Tell`.
+ *
  * Each picture takes comments of its own, as the part `image:before` or `image:after`, in
  * any view that shows it, and the user going to such a comment has its picture shown
- * (`PictureRevealed`). In Slider a picture's window is its side of the divider, so a press
- * there names the picture it lands on and the comment's brackets close on that side.
- * Pixels paints the two as one picture, so a comment there is on the pair, as one from the
- * toolbar's button is in any view.
- * Pair's images are original-image links using the shared viewer; dragging or
- * scrolling them never opens the viewer. Image options holds scale, outlines and the
- * pixel key, so the row holds only the views and nothing there reads as a fourth one.
- * Print shows both complete original images. */
+ * (`PictureRevealed`). Pixels paints the two as one picture, so a comment there is on the
+ * pair, as one from the toolbar's button is in any view.
+ * Image options holds scale, outlines and the pixel key, so the row holds only the views
+ * and nothing there reads as a fourth one. Print shows both complete original images. */
 import {
   AsyncResult,
   Command,

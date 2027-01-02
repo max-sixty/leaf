@@ -57,17 +57,6 @@ export const TITLE_INSTRUCTIONS =
 
 const TITLE_ASK = "Write the title of this thread.";
 
-// Asked where the same words, or the page as a whole, have other threads, so that one
-// question asked twice, as “What do we believe now?” is, doesn't leave two threads that
-// Threads can't tell apart. “Why did this fail?” asked of two rows is two questions. It
-// gives how each message opens, since from titles alone the model takes a new question on
-// an old subject for a repeat.
-const EARLIER_ASK =
-  "Those are the other threads about the same thing, newest first: each one's title, " +
-  "then how its message opens. Where this message only repeats what one of them " +
-  "asked, begin the title with “Again: ”. A message that says something new, even on " +
-  "the same subject, isn't a repeat.";
-
 export const TITLE_OUTPUT_SCHEMA = {
   type: "object",
   properties: { title: { type: "string" } },
@@ -130,8 +119,7 @@ export const fallbackTitle = (thread: FoldedThread): string | null => {
 /**
  * What a harness is asked for a thread's title: the `passage` the thread is about, or
  * the `page`'s title where it has no words, and its first spoken `message`, each between
- * its own tags, then the `earlier` threads about the same thing, a line each, and
- * `TITLE_ASK`. Empty when the thread has neither passage nor message.
+ * its own tags, then `TITLE_ASK`. Empty when the thread has neither passage nor message.
  *
  * The message alone can mislead: “Why is the 13th the worst day?”, asked of a page of
  * sales, reads as one about superstition.
@@ -140,17 +128,14 @@ export const titleText = (
   passage: string | null,
   message: string | null,
   page = "",
-  earlier: readonly string[] = [],
 ): string => {
   if (!passage && !message) return "";
-  const others = message ? earlier.join("\n") : "";
-  const parts = Object.entries({ page, passage, message, earlier: others }).flatMap(
-    ([tag, text]) =>
-      text
-        ? [`<${tag}>\n${[...text].slice(0, TITLE_EXCERPT_LIMIT).join("")}\n</${tag}>`]
-        : [],
+  const parts = Object.entries({ page, passage, message }).flatMap(([tag, text]) =>
+    text
+      ? [`<${tag}>\n${[...text].slice(0, TITLE_EXCERPT_LIMIT).join("")}\n</${tag}>`]
+      : [],
   );
-  return [...parts, ...(others ? [EARLIER_ASK] : []), TITLE_ASK].join("\n\n");
+  return [...parts, TITLE_ASK].join("\n\n");
 };
 
 type TitleGenerate = (
@@ -298,20 +283,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           if (thread === undefined || thread.title !== null) return null;
           const passage = passageWords(thread);
           const page = passage ? "" : (active?.reading.document.title ?? "");
-          const place = (of: FoldedThread) => passageWords(of) ?? of.anchor?.element;
-          const earlier = [...work.durable.threads.values()]
-            .filter((other) => place(other) === place(thread))
-            .flatMap((other) => {
-              const words = other.title === null ? null : firstWords(other);
-              return words === null
-                ? []
-                : [`${other.title}: ${excerptWords(words, FALLBACK_TITLE_CHARS)}`];
-            })
-            .toReversed();
-          return [
-            threadId,
-            titleText(passage, firstWords(thread), page, earlier),
-          ] as const;
+          return [threadId, titleText(passage, firstWords(thread), page)] as const;
         },
         Effect.orElseSucceed(() => null),
         withFsPathLock,

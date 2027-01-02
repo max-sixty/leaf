@@ -69,7 +69,7 @@ const UNAVAILABLE = {
   codexErrorInfo: "other",
 };
 const HTML =
-  "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section><ul><li id='energy'>Energy demand failed</li><li id='traffic'>Road traffic failed</li></ul></body></html>";
+  "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section><ul><li id='energy'>Energy demand failed</li></ul></body></html>";
 
 const makeLayer = (env: TestEnv) =>
   WakeNotifier.liveLayer.pipe(
@@ -243,17 +243,6 @@ it.layer(ThreadTitlesWorkspaceLayer, {
         assert.strictEqual(r2[0]![0], "thread_title_failed");
         assert.strictEqual(r2[0]![1]["error"], "InferenceError");
         assert.include(String(r2[0]![1]["detail"]), UNAVAILABLE.message);
-
-        // The request shows what the other threads about the page asked, the newest first,
-        // so that a question asked again can be titled as one.
-        const again = yield* appendComment(page, "Why is the export slow?");
-        const [, request] = (yield* titles.titleRequest(page, again.id))!;
-        assert.include(
-          request,
-          "<earlier>\nWhy is the export slow?: Why is the export slow?\n" +
-            "Export speed: Why is the export slow?\n</earlier>",
-        );
-        assert.notInclude(prompt, "<earlier>");
 
         const c3 = yield* appendComment(page, "Tighten the intro");
         const words = `Tightening\nthe ${"long introduction ".repeat(8)}`;
@@ -550,31 +539,15 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       yield* cmdStamp(page, "v1");
       const asked = Effect.fnUntraced(function* (anchor: Obj) {
         const { id } = yield* appendComment(page, "Why did this one fail?", { anchor });
-        const [, request] = (yield* titles.titleRequest(page, id))!;
-        yield* appendEvent(page, {
-          kind: "thread_title",
-          author: "agent",
-          agent: "Claude",
-          session: "s1",
-          thread: id,
-          title: `Title of ${id}`,
-        });
-        return { id, request };
+        return (yield* titles.titleRequest(page, id))![1];
       });
-      const first = yield* asked({ element: "energy" });
-      assert.include(first.request, "<passage>\nEnergy demand failed\n</passage>");
-      assert.notInclude(first.request, "<page>");
-
-      // The same words on another row ask about something else.
-      const other = yield* asked({ element: "traffic" });
-      assert.notInclude(other.request, "<earlier>");
-      const again = yield* asked({ element: "energy" });
-      assert.include(again.request, `<earlier>\nTitle of ${first.id}: `);
-      assert.notInclude(again.request, `Title of ${other.id}`);
+      const row = yield* asked({ element: "energy" });
+      assert.include(row, "<passage>\nEnergy demand failed\n</passage>");
+      assert.notInclude(row, "<page>");
 
       const shown = { label: "sales 9, day 13" };
       const drawn = yield* asked({ element: "daily", item: "day-13", shown });
-      assert.include(drawn.request, "<passage>\nsales 9, day 13\n</passage>");
+      assert.include(drawn, "<passage>\nsales 9, day 13\n</passage>");
     }),
   );
 

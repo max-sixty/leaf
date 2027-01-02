@@ -61,6 +61,7 @@ import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import {
+  changedMeanwhile,
   type PageWorkReading,
   agentFindings,
   answerHere,
@@ -876,6 +877,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 });
               }
 
+              if (responds !== undefined) {
+                advice.push(...changedMeanwhile(txn.pageDir, work));
+              }
               const beforeEvents = [...txn.events];
               const record = yield* appendReplyLocked(txn, reading, eventFields, {
                 question: options?.question,

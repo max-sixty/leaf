@@ -6,6 +6,7 @@
 import {
   DateTime,
   Effect,
+  Equal,
   FileSystem,
   Path,
   type PlatformError,
@@ -30,17 +31,33 @@ import {
   answerCommand,
   workState,
 } from "../records/activity";
-import type { EventMap, EventRecord } from "../records/events";
+import {
+  type EventMap,
+  type EventRecord,
+  acknowledged,
+  knownInput,
+} from "../records/events";
+import { actionSummary } from "../records/facts";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
-import { loggedWords, pageReading } from "../records/projection";
+import {
+  AuthoredOrders,
+  attributeMarks,
+  foldedPositions,
+  foldedValue,
+  loggedWords,
+  markupValue,
+  pageReading,
+  stateProjection,
+} from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
   type Coordinate,
   InForce,
   coordinateKey,
+  eventCoordinate,
   idSubject,
   unsent,
 } from "../records/threads";
@@ -317,6 +334,22 @@ export const agentFindings = {
       `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --blocks <id>\`, with a \`--blocks\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
       { questions },
     ),
+  changedMeanwhile: (
+    pageDir: string,
+    changes: ReadonlyArray<{ readonly widget: string; readonly did: string }>,
+    handling: ReadonlyArray<string>,
+  ): StructuredFinding => {
+    const widgets = [...new Set(changes.map(({ widget }) => widget))];
+    const reads = widgets.map(
+      (widget) => `\`${shellJoin("leaf", "page", "state", pageDir, widget)}\``,
+    );
+    return makeStructuredFinding(
+      "changed-meanwhile",
+      "warning",
+      `since you last heard from the page, the user ${changes.map(({ did }) => did).join("; ")}. ${reads.join(" and ")} prints what stands now. ${handling.join(" ")}`,
+      { changes },
+    );
+  },
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "owed-response",
@@ -1215,6 +1248,143 @@ export const changesSince = (
     }
   }
   return out;
+};
+
+/** Whether the agent was told, by the command that logged `event`, what the user had
+ *  changed: each status it gave, and each message that answered them (`changedMeanwhile`). */
+const wasTold = (event: EventRecord): boolean =>
+  event.author === "agent" &&
+  (event.kind === "task_status" ||
+    (event.kind === "reply" &&
+      event.responds !== undefined &&
+      event.failure === undefined));
+
+/**
+ * What the user has changed without sending it since the agent last heard from the page,
+ * in a delivery or from `changedMeanwhile`. It leaves out a change that came to nothing,
+ * as a card moved and moved back does.
+ */
+const changesUnheard = (
+  work: WorkState,
+): ReadonlyArray<readonly [change: EventRecord, acted: EventMap["action"]]> => {
+  const { events, page, thread } = work.durable;
+  const handed = knownInput(events);
+  let told = acknowledged(events);
+  for (const event of events) {
+    if (wasTold(event) || handed.has(event.id)) told = Math.max(told, event.seq);
+  }
+  const since = events.filter((event) => event.seq > told);
+  if (
+    page === null ||
+    !since.some(({ kind }) => kind === "action" || kind === "undo")
+  ) {
+    return [];
+  }
+  const { registry } = page;
+  const before = events.filter((event) => event.seq <= told);
+  const byId = new Map(events.map((event) => [event.id, event]));
+
+  // The page's widgets and those in its threads, each read at once, when first needed.
+  const sourceOf = ({
+    byId,
+    spoken,
+    projection,
+    revision,
+  }: Pick<typeof thread, "byId" | "spoken" | "projection"> & {
+    readonly revision: number | null;
+  }) => {
+    let then: typeof projection | undefined;
+    return {
+      byId,
+      spoken,
+      projection,
+      orders: new AuthoredOrders(byId, registry),
+      then: () => (then ??= stateProjection(before, byId, spoken, registry, revision)),
+    };
+  };
+  const onPage = sourceOf({ ...page, byId: page.document.byId });
+  const inThreads = sourceOf({ ...thread, revision: null });
+
+  const cameToNothing = (acted: EventMap["action"]): boolean => {
+    const source = onPage.byId.has(acted.widget) ? onPage : inThreads;
+    const spec = source.projection.classified.get(acted.id)?.spec;
+    if (spec === undefined) return false;
+    const key = coordinateKey(eventCoordinate(acted));
+    const [was, is] = [source.then(), source.projection].map((projection) => {
+      if (spec.record?.kind === "position") {
+        return foldedPositions(
+          acted.widget,
+          acted.verb,
+          spec.record,
+          source.orders,
+          projection,
+        );
+      }
+      const stands = projection.actions.get(key)?.event;
+      if (spec.record === undefined) return stands?.detail;
+      return stands !== undefined
+        ? foldedValue(stands, spec)
+        : markupValue(
+            acted.meaning.unit,
+            spec,
+            source.byId,
+            attributeMarks(source.byId, source.spoken, registry),
+          );
+    });
+    return Equal.equals(was, is);
+  };
+
+  return changesSince(events, work, told).flatMap((change) => {
+    const acted = change.kind === "undo" ? byId.get(change.undoes) : change;
+    return change.seq > told &&
+      acted?.kind === "action" &&
+      unsent(acted) &&
+      !cameToNothing(acted)
+      ? [[change, acted] as const]
+      : [];
+  });
+};
+
+/** What the log records of a quiet act, in the agent's terms. */
+const recordedChange = (acted: EventMap["action"]): string => {
+  const did = actionSummary(acted);
+  const on = `\`${acted.widget}\``;
+  switch (did.form) {
+    case "move":
+      return `moved “${did.unit}”${did.to === undefined ? "" : ` in “${did.to}”`} on ${on}`;
+    case "edit":
+      return `rewrote ${on}`;
+    case "choice":
+      return `set ${on} to ${did.chosen.map((name) => `“${name}”`).join(", ") || "nothing"}`;
+    case "set":
+      return `set ${on} to ${JSON.stringify(did.value)}`;
+    case "verb":
+      return `\`${did.verb}\` ${JSON.stringify(acted.detail)} on ${on}`;
+  }
+};
+
+/** What to tell the agent, as it acts on the user's input or reports it done, of changes
+ *  it hasn't heard of. */
+export const changedMeanwhile = (
+  pageDir: string,
+  work: WorkState,
+): ReadonlyArray<StructuredFinding> => {
+  const changes = changesUnheard(work);
+  const registry = work.durable.page?.registry;
+  if (changes.length === 0 || registry === undefined) return [];
+  const clauses = (act: object) =>
+    eventClauses({ kind: "action", ...act }, registry).map(({ text }) => text);
+  const always = new Set(clauses({}));
+  return [
+    agentFindings.changedMeanwhile(
+      pageDir,
+      changes.map(([change, acted]) => ({
+        widget: acted.widget,
+        did: `${change === acted ? "" : "took back: "}${recordedChange(acted)}`,
+      })),
+      clauses({ sent: false }).filter((text) => !always.has(text)),
+    ),
+  ];
 };
 
 /** The actions a delivery may tell of: each the projection classifies, less exhibits. */

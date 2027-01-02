@@ -514,7 +514,7 @@
           "when": {
             "required": ["sent"]
           },
-          "text": "Saved quietly (`sent: false`) without asking for a reply: read it as context beside what else the user says (if they edited it again after writing, their words refer to the state before)."
+          "text": "Saved quietly (`sent: false`) without asking for a reply: read it as context beside what else the user says (if they edited it again after writing, their words refer to the state before). Correct whatever it makes untrue on the page; whether a decision that rested on it needs asking again is your judgment, and marking the widget that asked `invalidated` asks it again."
         },
         {
           "when": {

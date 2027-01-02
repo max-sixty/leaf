@@ -1,6 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { cmdTaskStatus } from "../commands/task";
+import { collectFindings } from "../platform/command-result";
 import { withActivatedPage } from "../records/activation";
 import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -813,6 +815,59 @@ describe("what the user changed beside an open question", () => {
             [asked, undefined],
           ],
         );
+      }),
+    ),
+  );
+
+  const beside =
+    `<lf-board id="plan"><lf-column id="order" label="Order">` +
+    `<lf-card id="importer">Importer</lf-card><lf-card id="search">Search</lf-card>` +
+    `<lf-card id="export">Export</lf-card></lf-column></lf-board>` +
+    `<lf-draft id="note"><pre>Ships on Friday.</pre></lf-draft>`;
+  const onPlan = (
+    p: Ledger,
+    widget: string,
+    verb: string,
+    detail: Record<string, unknown>,
+  ) => p.post({ kind: "action", revision: 2, widget, verb, detail });
+  /** What a command told the agent, by the finding it printed. */
+  const told = <A, E, R>(run: Effect.Effect<A, E, R>) =>
+    collectFindings(run).pipe(
+      Effect.map(({ findings }) =>
+        findings.flatMap(({ code, text }) =>
+          code === "changed-meanwhile" ? [text] : [],
+        ),
+      ),
+    );
+
+  it.live("tells the agent, as it acts on an answer and finishes it, what moved", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.stamp(choice(), beside);
+        const answer = yield* p.done;
+        assert.deepStrictEqual(yield* p.heard, [answer]);
+        const status = (state: "running" | "done") =>
+          told(cmdTaskStatus(p.pageDir, answer, state));
+        const move = (rank: string) =>
+          onPlan(p, "plan", "move", { unit: "export", value: "order", rank });
+
+        yield* move("01");
+        const [started] = yield* status("running");
+        assert.include(started, "moved “Export” in “Order” on `plan`");
+        assert.include(started, `leaf page state ${p.pageDir} plan`);
+        assert.include(started, "`invalidated` asks it again");
+
+        // Moved on and back to where it stood when the agent last heard.
+        yield* p.undo(yield* move("z"));
+        yield* move("z");
+        yield* move("01");
+        assert.deepStrictEqual(yield* status("running"), []);
+
+        yield* onPlan(p, "note", "edit", { value: "Ships on Monday." });
+        const [finished] = yield* status("done");
+        assert.include(finished, "rewrote `note`");
+        assert.notInclude(finished, "Export");
+        assert.deepStrictEqual(yield* p.deliverable, []);
       }),
     ),
   );

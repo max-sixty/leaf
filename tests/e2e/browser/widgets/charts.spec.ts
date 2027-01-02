@@ -1205,17 +1205,14 @@ test("a chart that fails on a redraw recovers once drawn again", async ({
   ).toHaveLength(1);
 });
 
-test(
-  "a chart draws what the user sets in the playground it names",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Signups",
-        "<h1>Signups</h1>" +
-          chartMarkup(
-            "signups",
-            `{
+const SETTINGS = `<lf-playground id="settings" settled><form>
+<label><input type="radio" name="month" value="April" checked> April</label>
+<label><input type="radio" name="month" value="May"> May</label>
+<label>Growth <input type="range" name="growth" min="0" max="100" value="0"></label>
+</form></lf-playground>`;
+const SIGNUPS = chartMarkup(
+  "signups",
+  `{
   ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
   y: {domain: [0, 100]},
   marks: [Plot.barY(
@@ -1223,14 +1220,15 @@ test(
     {x: "plan", y: (d) => d.n * (1 + values.growth / 100)},
   )],
 }`,
-            'for="settings"',
-          ) +
-          `<lf-playground id="settings" settled><form>
-<label><input type="radio" name="month" value="April" checked> April</label>
-<label><input type="radio" name="month" value="May"> May</label>
-<label>Growth <input type="range" name="growth" min="0" max="100" value="0"></label>
-</form></lf-playground>`,
-      ),
+  'for="settings"',
+);
+
+test(
+  "a chart draws what the user sets in the playground it names",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Signups", `<h1>Signups</h1>${SIGNUPS}${SETTINGS}`),
     );
     await openPage(page, served.baseUrl);
     const chart = page.locator("#signups");
@@ -1261,6 +1259,72 @@ test(
     await page.getByRole("radio", { name: "April" }).check();
     await named("April", 0);
     expect(await bars()).toEqual(april);
+  },
+);
+
+test(
+  "a chart's bars move to the numbers the user sets, and keep up with a dragged slider",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Signups",
+        `<h1>Signups</h1>${SETTINGS}${SIGNUPS}`,
+        // A move lasting a minute stays under way, so each reading places it by hand.
+        { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+      ),
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The chart counts a minute from its first drawing before a change can move.
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    const chart = page.locator("#signups");
+    const named = (month: string, growth: number) =>
+      expect(chart).toHaveAccessibleName(
+        `Signups by plan in ${month}, at ${growth}% growth`,
+      );
+    // Each bar's height as drawn at `progress` of its move, or null where it has none.
+    const moving = (progress: number) =>
+      chart.locator("svg [data-lf-plot=bar] rect").evaluateAll(
+        (bars, at) =>
+          bars.map((bar) => {
+            const [move] = bar.getAnimations();
+            if (!move) return null;
+            move.pause();
+            move.currentTime = at * Number(move.effect!.getTiming().duration);
+            return Math.round(bar.getBoundingClientRect().height);
+          }),
+        progress,
+      );
+    const heights = () =>
+      chart
+        .locator("svg [data-lf-plot=bar] rect")
+        .evaluateAll((bars) =>
+          bars.map((bar) => Math.round(Number(bar.getAttribute("height")))),
+        );
+    await named("April", 0);
+    const april = await heights();
+    await page.clock.fastForward(61_000);
+
+    await page.getByRole("radio", { name: "May" }).check();
+    await named("May", 0);
+    const may = await heights();
+    expect(may).not.toEqual(april);
+    expect(await moving(0)).toEqual(april);
+    expect(await moving(0.99999)).toEqual(may);
+
+    await page.getByRole("slider", { name: "Growth" }).fill("50");
+    await named("May", 50);
+    expect(await moving(0), "numbers that keep coming show at once").toEqual([
+      null,
+      null,
+    ]);
+
+    await page.clock.fastForward(61_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("radio", { name: "April" }).check();
+    await named("April", 50);
+    expect(await moving(0)).toEqual([null, null]);
   },
 );
 

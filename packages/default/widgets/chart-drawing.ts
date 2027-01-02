@@ -29,6 +29,8 @@ import type { Dimensions, PlotOptions, RenderFunction } from "@observablehq/plot
 import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { labelWords } from "/runtime/lib/text-format.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { motion } from "/runtime/leaf.js";
 import {
   boxPoint,
   datumOf,
@@ -529,6 +531,30 @@ export class ChartDrawing {
     ringRound(mark, point);
     this.nodes.marks.append(mark);
     return mark;
+  }
+
+  /** Draws each bar on its way here from where `before` drew it for the same datum, so
+   * the user sees which rose and by how much. The axes, the ring and the tooltip are at
+   * their new places at once, as is a bar `before` lacks or one Plot drew as a path.
+   * Experimental: change this freely, or take it out. Without it each bar is at its new
+   * place at once. */
+  moveFrom(before: ChartDrawing, ms: number) {
+    for (const point of this.reading.frames.flatMap((frame) => frame.points)) {
+      const bar = shapeOf(this.reading, point);
+      const old = bar && before.datum(this.idOf(point));
+      const was = old && shapeOf(before.reading, old);
+      if (!(bar instanceof SVGRectElement && was instanceof SVGRectElement)) continue;
+      const from = ["x", "y", "width", "height"].map((side) => [
+        side,
+        `${was.getAttribute(side)}px`,
+      ]);
+      const arrived = () => layoutChanged(bar);
+      motion(
+        bar,
+        [{ ...Object.fromEntries(from), offset: 0 }],
+        ms,
+      )?.finished.then(arrived, arrived);
+    }
   }
 
   // Stand the ring, and the rule to the axis, at `at`, or at no point.

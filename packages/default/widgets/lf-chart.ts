@@ -48,6 +48,7 @@ import {
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -537,6 +538,8 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled: { source: string; body: Function } | undefined;
+        // The settings last drawn, and when they came.
+        let set = { values: undefined as unknown, at: 0 };
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
             const bundle = yield* Effect.promise(loadPlot);
@@ -571,6 +574,14 @@ const ChartSurface = Mount.makeStream(
             place = again(place);
             away = again(away);
             drawing = next;
+            if (values !== set.values) {
+              // Settings that keep coming, as while the user drags a slider, show at once
+              // rather than trailing their hand.
+              const ms = motionTime("--lf-motion-fold", node);
+              const now = performance.now();
+              if (before && now - set.at > ms) next.moveFrom(before, ms);
+              set = { values, at: now };
+            }
             clearWalk();
             next.nodes.dot.id = shown.ring;
             next.present(at);

@@ -87,10 +87,12 @@ import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
+import { clippedPlace } from "../dom/geometry.js";
+import { hasArea } from "../lib/rect.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
-import { motionPlays } from "../dom/motion.js";
+import { motion, motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
@@ -362,13 +364,12 @@ const surfaceOf = (el: Element) =>
     ? document
     : closestAcross(el, `${THREAD}, ${DRAFT_MEDIA}`);
 
-// Whether the browser draws what a press on `el` shows: its picture, since a link may
-// draw no box of its own around one.
+// The picture a press on `el` shows, since a link may draw no box of its own around one,
+// and whether the browser draws it.
+const pictureOf = (el: Element) =>
+  el instanceof HTMLImageElement ? el : (el.querySelector("img, canvas") ?? el);
 const drawn = (el: Element) =>
-  (el instanceof HTMLImageElement
-    ? el
-    : (el.querySelector("img, canvas") ?? el)
-  ).checkVisibility({ visibilityProperty: true });
+  pictureOf(el).checkVisibility({ visibilityProperty: true });
 
 // The images a step from `from` reaches, in reading order: each the viewer opens from
 // where `from` stands that the browser draws. An image no such reading finds, as in a
@@ -749,10 +750,51 @@ const Prepare = Mount.makeStream(
     ),
 );
 
+// Grow the image `pswp` shows from its `picture` on the page while the viewer's ground
+// fades in, and return what plays. The image starts as the page draws it, fitted,
+// rounded and cropped alike, with the page's own copy out of sight, so the user sees one
+// picture move. It plays over an image already open at its fit, so a key or press on the
+// way does what it always does, where PhotoSwipe's own opening leaves taps and its
+// close unheard until it ends.
+//
+// Experimental: change this freely, or take it out. Without it the image shows at its
+// full size at once.
+const grow = (pswp: PhotoSwipe, picture: Element) => {
+  const image = pswp.currSlide!.content.element!;
+  const seen = clippedPlace(picture, new Map());
+  if (!seen || !hasArea(seen)) return [];
+  const from = picture.getBoundingClientRect();
+  const to = image.getBoundingClientRect();
+  const { objectFit, objectPosition, borderRadius, border, padding } =
+    getComputedStyle(picture);
+  const crop = [
+    seen.top - from.top,
+    from.right - seen.right,
+    from.bottom - seen.bottom,
+    seen.left - from.left,
+  ];
+  const onPage = {
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+    translate: `${from.left - to.left}px ${from.top - to.top}px`,
+    clipPath: `inset(${crop.map((edge) => `${edge}px`).join(" ")})`,
+    ...{ objectFit, objectPosition, borderRadius, border, padding },
+  };
+  // The crop ends outside the image's box, which shows its shadow.
+  const inViewer = { objectFit, objectPosition, clipPath: "inset(-100px)" };
+  const ms = motionTime("--lf-motion-fold");
+  return [
+    motion(image, [onPage, inViewer], ms),
+    motion(picture, { opacity: [0, 0] }, ms),
+    motion(pswp.bg!, [{ opacity: 0 }, {}], ms),
+  ];
+};
+
 // Show a prepared image in a PhotoSwipe of its own, which fits it to the stage the
 // viewer has drawn for it, and tell the viewer how it stands zoomed. `zoom` counts the
-// presses of zoom asked of it. PhotoSwipe's styles stand in the viewer, since the
-// authored head is replaced on revision.
+// presses of zoom asked of it. The image the viewer opens on grows from its place on the
+// page (`grow`). PhotoSwipe's styles stand in the viewer, since the authored head is
+// replaced on revision.
 const Inspect = Mount.makeStream(
   "MediaViewer.inspect",
   {
@@ -832,6 +874,12 @@ const Inspect = Mount.makeStream(
             }),
         );
         pswp.addFilter("useContentPlaceholder", () => false);
+        // The image has decoded, so it stands at once, where PhotoSwipe has Safari decode
+        // it again first.
+        pswp.on("contentAppend", (event) => {
+          event.preventDefault();
+          event.content.appendImage();
+        });
         pswp.on("keydown", (event) => {
           // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
           // cancellation and scopes, and Tab stays the browser's. Its document listener
@@ -868,6 +916,13 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
+        const { items } = readAtom(viewerNodes);
+        // A step shows its image at once.
+        if (items.length === 1)
+          yield* Effect.acquireRelease(
+            Effect.sync(() => grow(pswp, pictureOf(items[0]!.from))),
+            (played) => Effect.sync(() => played.forEach((one) => one?.cancel())),
+          );
         yield* changes.pipe(
           Stream.drop(1),
           Stream.runForEach(() =>

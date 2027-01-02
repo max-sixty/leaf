@@ -63,6 +63,7 @@ import {
   comparisonChangesAtom,
 } from "../features/version.js";
 import { actionName } from "../shared/symbols.js";
+import { quotedWords } from "../shared/thread-readings.js";
 import { counted, excerptWords } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint, HintView } from "../records/field-frame.js";
@@ -661,7 +662,7 @@ export const createField = Effect.fnUntraced(function* (
             : null,
       },
       selected: picked
-        ? `“${excerptWords(picked.shown?.excerpt ?? picked.quote, 60)}”`
+        ? `“${excerptWords(quotedWords(picked), 60)}”`
         : (held?.label ?? null),
       notice: notice && {
         message: notice.message,

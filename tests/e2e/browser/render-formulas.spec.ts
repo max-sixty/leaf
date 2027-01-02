@@ -90,32 +90,49 @@ test(
   async ({ page, serve }) => {
     const served = await serve(FORMULAS);
     await openPage(page, served.url);
-    const field = page.getByLabel(/^Comment on “/);
-    const term = (name: string) =>
-      page.locator("#cost math").getByText(name, { exact: true }).first();
+    const field = (name: string) => page.getByLabel(`Comment on “${name}”`);
     const highlight = async (name: string) => {
-      const box = await term(name).boundingBox();
-      if (!box) throw new Error(`no term ${name}`);
+      const box = await wordBox(page.locator("#cost math"), name);
       const y = box.y + box.height / 2;
-      await select(page, [box.x + 0.5, y], [box.x + box.width + 0.5, y]);
-      await expect(field).toBeVisible();
+      await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
+      await expect(field(name)).toBeVisible();
+    };
+    const write = async (name: string, words: string) => {
+      await highlight(name);
+      await page.keyboard.press("c");
+      await expect(field(name)).toBeFocused();
+      await page.keyboard.type(words);
+      await page.keyboard.press("Escape");
     };
 
-    // The term asked about is the last one selected, though both quote one formula.
-    await highlight("c");
-    await page.keyboard.press("c");
-    await expect(field).toBeFocused();
-    await page.keyboard.type("What is this?");
-    await highlight("h");
-    await expect(field).toHaveAccessibleName("Comment on “h”");
-    await page.keyboard.press("c");
-    await expect(field).toBeFocused();
-    await page.keyboard.press("Enter");
-    const asked = async () =>
-      (await served.readEvents()).find((event) => event.kind === "comment");
-    await expect.poll(asked).toMatchObject({
-      anchor: { element: "cost", quote: "c(x) = h x + c_0", shown: { excerpt: "h" } },
+    // Each term of one formula has a draft of its own, which another term's leaves alone.
+    await write("c", "Cost of what?");
+    await write("h", "Per hour?");
+    await page.reload();
+    const sent = async () =>
+      (await served.readEvents())
+        .filter((event) => event.kind === "comment")
+        .map(({ text, anchor }) => ({ text, anchor }));
+    const said = (excerpt: string, text: string) => ({
+      text,
+      anchor: expect.objectContaining({
+        element: "cost",
+        quote: "c(x) = h x + c_0",
+        shown: { excerpt },
+      }),
     });
+    for (const [name, words] of [
+      ["c", "Cost of what?"],
+      ["h", "Per hour?"],
+    ] as const) {
+      await highlight(name);
+      await expect(field(name)).toHaveJSProperty("value", words);
+      await page.keyboard.press("c");
+      await expect(field(name)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await sent()).at(-1)).toEqual(said(name, words));
+    }
+    expect(await sent()).toHaveLength(2);
   },
 );
 

@@ -1025,7 +1025,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 // draft (`moveDraft`).
 // - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
 //   (`pageDraftContext`, listed under Drafts);
-// - `comment`: a comment on a passage or element, under its anchor's key
+// - `comment`: a comment on a passage or element, under its key
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's id;
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
@@ -1086,12 +1086,14 @@ export type AnchoredCommentBoxDraft = {
 };
 
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
-// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
-// passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
+// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, the anchor's and,
+// where the quote holds more than the user selected, as of a formula, that selection's
+// words. `anchoredCommentBoxPayload` is the record kept beside the words, touched now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
-  commentContext(anchorKey(anchor));
+  commentContext(
+    anchorKey(anchor?.quote ? { ...anchor, excerpt: anchor.shown?.excerpt } : anchor),
+  );
 export const anchoredCommentBoxPayload = (
   fields: Omit<AnchoredCommentBoxDraft, "format" | "touched">,
 ): AnchoredCommentBoxDraft => ({

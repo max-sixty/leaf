@@ -197,12 +197,10 @@ export function wordsInTree(sel: Selection) {
   )
     return "";
   const words = document.createRange();
-  words.selectNodeContents(root);
-  const all = words.toString().trim();
   words.setStart(range.startContainer, range.startOffset);
   words.setEnd(range.endContainer, range.endOffset);
   const some = words.toString().trim();
-  return some === all ? "" : some;
+  return some === root.textContent.trim() ? "" : some;
 }
 // The selection's anchor and focus where the page draws them (`drawnRange`), or null,
 // for code that holds the user's selection across a change to the page or hands it back

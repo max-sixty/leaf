@@ -112,7 +112,7 @@ import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-stat
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Immutable } from "../../base/snapshot.js";
 import { halo } from "../../shared/symbols.js";
-import { isNews } from "../../shared/thread-readings.js";
+import { isNews, quotedWords } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
@@ -1149,10 +1149,7 @@ export const anchorLabelWith = (
   about?: string | null | undefined,
 ): Inline =>
   joinInline(
-    [
-      anchorPlaceWith(get, anchor, about),
-      anchor?.quote && `“${anchor.shown?.excerpt ?? anchor.quote}”`,
-    ],
+    [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${quotedWords(anchor)}”`],
     " · ",
   );
 export const anchorLabel = (

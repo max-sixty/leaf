@@ -571,6 +571,10 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
         },
       );
       assert.include(circled, "<passage>\nnightly\n</passage>");
+
+      const quote = "b = \\sigma^2 a";
+      const term = yield* asked({ element: null, quote, shown: { excerpt: "σ2" } });
+      assert.include(term, "<passage>\nσ2\n</passage>");
     }),
   );
 
@@ -601,13 +605,6 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
         );
         const [, request] = (yield* titles.titleRequest(page, quoted.id))!;
         assert.notInclude(request, "<page>");
-        const term = yield* appendComment(page, "What is this?", {
-          anchor: { element: null, quote: "b = \\sigma^2 a", shown: { excerpt: "σ2" } },
-        });
-        assert.include(
-          (yield* titles.titleRequest(page, term.id))![1],
-          "<passage>\nσ2\n</passage>",
-        );
 
         const comp = yield* Effect.scoped(
           Effect.gen(function* () {

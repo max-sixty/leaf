@@ -488,7 +488,7 @@ export const passedOver = Atom.make((get): PassedOver => {
   const { on } = get(box.atom);
   const words = on && selectedWords(get);
   const last = Option.getOrNull(get.self<PassedOver>());
-  const stays = on !== last?.on || sameAnchor(words, last.words);
+  const stays = on !== last?.on || sameWords(words, last.words);
   return { on, words: stays ? words : null };
 });
 // Whether the draft `ctx` has gone, sent or discarded wherever that was, since the box
@@ -530,8 +530,8 @@ const make = Effect.gen(function* () {
       const words = selectedWords(get);
       const kept =
         !words ||
-        sameAnchor(words, get(passedOver).words) ||
-        sameAnchor(words, boxAnchor(get));
+        sameWords(words, get(passedOver).words) ||
+        sameWords(words, boxAnchor(get));
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
@@ -607,8 +607,7 @@ const make = Effect.gen(function* () {
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun, unless the gesture selected another
-   *  term of the formula it is on. */
+   *  the words its place showed when it was begun. */
   const open = (
     to: Anchor | null,
     {
@@ -629,10 +628,7 @@ const make = Effect.gen(function* () {
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
     const anchor =
-      to &&
-      (begun && !to.shown
-        ? { ...to, ...(begun.shown && { shown: begun.shown }) }
-        : shown(to));
+      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;
@@ -656,8 +652,6 @@ const make = Effect.gen(function* () {
       // The box on the drawing's draft stands as the box draws it, after this.
       rememberWriting(null, draft);
     }
-    const writing = draftNow(get);
-    if (begun && writing && !sameWords(begun, anchor)) save(writing, { anchor });
   };
   /** Opens the box on `anchor` with the user in its field, and adds the pictures `making`
    *  gives once they are made. */

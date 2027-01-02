@@ -541,7 +541,7 @@ const pick = (
 ) => {
   if (groupConfig(props).multiple)
     return [
-      ...(answeredIn(props, facts) ? [takeBack()] : []),
+      ...(answeredIn(props, facts) ? takeBack(props, facts, options) : []),
       record("mark", picks, says, attempt),
     ];
   return [
@@ -550,8 +550,21 @@ const pick = (
       : clearAnswer(says),
   ];
 };
-/** Takes the group's answer back, and leaves its marks. */
-const takeBack = () => clearAnswer("Took back the answer");
+/** Takes the group's answer back, and leaves its marks. Words the user answered in while the
+ *  question took one answer are in no mark yet, so they are marked first, or they would go
+ *  back to the field. */
+const takeBack = (
+  props: OptionsProps,
+  facts: GroupFacts,
+  options: readonly OptionEntry[],
+) => {
+  const picks = pickedWith(props, facts);
+  const unmarked = picks.words.length > 0 && !picksAt(props.state, "mark");
+  return [
+    ...(unmarked ? [record("mark", picks, namesOf(options, picks))] : []),
+    clearAnswer("Took back the answer"),
+  ];
+};
 
 /** What the user has picked, with `text` joining it as an answer in their own words. */
 const pickedWith = (props: OptionsProps, facts: GroupFacts, text?: string): Picks => {

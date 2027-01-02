@@ -172,7 +172,7 @@ body.site-page footer.site-footer p + p {
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
   background: var(--lf-ok-tint);
   vertical-align: middle;
 }

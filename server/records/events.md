@@ -125,6 +125,8 @@ An anchor on something other than authored words uses other fields:
   identifies nothing: the thread stands by the fields above. Its fields are read as the
   user begins the comment, the words cut at 500 characters. `label` is what the page
   calls an item or part, such as “The copper box”, which their comment box shows.
+  On a picture it is its caption, then its own name where the caption is over several,
+  or its own name alone.
   On a whole widget it is the name of the control, cell or words they pressed in what
   the widget drew, cut at 60 characters, with its place where others say the same, as
   `Drop here · button 3 of 28`. `excerpt` is an item's words, where they quoted none, or

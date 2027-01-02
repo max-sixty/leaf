@@ -1,6 +1,6 @@
-/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a browser can
- *  show, held over one draft of every construct the field draws: what
- *  stays still as the caret moves, and where the arrow keys take it. The fuzzers hold the
+/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a
+ *  browser can show, held over one draft of every construct the field draws: what stays
+ *  still as the caret moves, and where the arrow keys take it. The fuzzers hold the
  *  rest over drafts they make up (`tests/runtime/field-editor.test.mjs`,
  *  `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`). */
 import type { Locator, Page } from "playwright/test";
@@ -210,20 +210,23 @@ test(
   "a press puts the caret where the pointer is and selects nothing",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const { field } = await openDraft(page, serve, TABLE);
-    for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
-      await setCaret(field, 0);
-      await rendered(page);
-      const point = await wordAt(field, word);
-      await press(page, point);
-      const at = TABLE.indexOf(word);
-      expect(await selected(field), word).toBe("");
-      const [caret] = await readCaret(field);
-      expect([at + 1, at + 2], word).toContain(caret);
-      // The source the first press showed has moved the word from under the second.
-      await press(page, point, 2);
-      expect(await selected(field)).toBe(word);
-    }
+    // The last line is empty, and reads differently while the caret is on it.
+    const source = `${TABLE}\n\n>`;
+    const { field } = await openDraft(page, serve, source);
+    for (const start of [0, source.length])
+      for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
+        await setCaret(field, start);
+        await rendered(page);
+        const point = await wordAt(field, word);
+        await press(page, point);
+        const at = TABLE.indexOf(word);
+        expect(await selected(field), word).toBe("");
+        const [caret] = await readCaret(field);
+        expect([at + 1, at + 2], word).toContain(caret);
+        // The source the first press showed has moved the word from under the second.
+        await press(page, point, 2);
+        expect(await selected(field)).toBe(word);
+      }
     // A drag selects the words it crosses as they stood when it began.
     await setCaret(field, 0);
     await rendered(page);

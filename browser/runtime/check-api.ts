@@ -151,7 +151,6 @@ export { failureBox } from "./shared/failure.js";
 export { motionEasing } from "./shared/motion-timing.js";
 export { overflowStyle, userScrollport } from "./shared/scroll-range.js";
 export { DRAWING } from "./shared/shown-box.js";
-export { overlaps } from "./shared/rect.js";
 export { LAYOUT } from "./shared/widget-events.js";
 export {
   builtIn,

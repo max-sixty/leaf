@@ -1023,6 +1023,13 @@ export async function traceControls(page: Playwright.Page): Promise<void> {
   });
 }
 
+export async function traceOptions(page: Playwright.Page): Promise<void> {
+  await traceControls(page);
+  const trace = page.locator("#release-trace");
+  await trace.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await trace.getByRole("button", { name: "Recording options", exact: true }).click();
+}
+
 export async function traceComparison(page: Playwright.Page): Promise<void> {
   await page.getByRole("radio", { name: "Before the fix", exact: true }).click();
   await page
@@ -1067,6 +1074,26 @@ export async function liveSampleEmbedded(
     .toBeVisible();
 }
 
+export async function liveSamplePointed(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await liveSampleEmbedded(page, ctx);
+  await page.locator("#bg-live-sample iframe").hover();
+}
+
+export async function liveSampleFailed(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await page.route("**/api/samples", (route) => route.abort());
+  await page.getByRole("tab", { name: "Page & layout", exact: true }).click();
+  const sample = page.locator("#bg-live-sample");
+  await sample.scrollIntoViewIfNeeded();
+  await ctx.expect(sample).toHaveAttribute("data-lf-load-state", "failed");
+  await page.mouse.move(0, 0);
+}
+
 export async function galleryComparison(page: Playwright.Page): Promise<void> {
   await page
     .locator("#bg-gallery-tabs")
@@ -1083,7 +1110,7 @@ export async function liveSampleFullView(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await liveSampleEmbedded(page, ctx);
+  await liveSamplePointed(page, ctx);
   const sample = page.locator("#bg-live-sample");
   await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await ctx

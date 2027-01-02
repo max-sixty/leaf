@@ -21,7 +21,6 @@ import {
   isSVG,
   openRoot,
   overflowStyle,
-  overlaps,
   renderedParent,
   renderedUnder,
   skipped,
@@ -61,6 +60,9 @@ const breaksOut = (style: CSSStyleDeclaration): boolean =>
   style.getPropertyValue("--lf-breakout").trim() === "1";
 
 const MAX_OVERFLOWING = 3;
+
+type Span = readonly [low: number, high: number];
+type Box = NonNullable<ReturnType<typeof shownBand>>;
 
 // The deepest drawn page elements reaching farthest past the root scrollport's
 // scrollable edge (at scroll position zero), skipping elements clipped horizontally
@@ -786,7 +788,9 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // and a picture the edge crosses is cropped. A line of words, a control or a declared
   // drawing (--lf-drawing) that the edge crosses is lost. What lies wholly past the edge
   // may be lost or may wait for a control to bring it in, as a carousel's next slide
-  // does. Nothing here can tell which, so it is named only as hidden at first.
+  // does. Nothing here can tell which, so it is named only as hidden at first. Each is
+  // followed out through every clip around it (`followOut`), since a cell or a slide that
+  // clips its own words says nothing of the box that hides the cell.
   //
   // The nearest container and no further, because past it what an outer box sees is
   // that container's own edges, and the container answers the same question on its
@@ -798,7 +802,8 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // A box's blank padding is no loss, so what is asked is where its content stands.
   const windowScrolls = !windowHides();
   const scrolls = (box: Element, s: CSSStyleDeclaration): boolean =>
-    box === pageScroller ? windowScrolls : userScrollport(s.overflowX);
+    box.scrollWidth > box.clientWidth &&
+    (box === pageScroller ? windowScrolls : userScrollport(s.overflowX));
   const lost = new Map<Element, [number, Element]>();
   // Up the containing blocks rather than the markup, since those are the boxes that
   // hold this one: an absolutely-placed box hangs off the nearest ancestor that
@@ -818,62 +823,111 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         ? null
         : el.parentElement;
   };
-  // Each line of words, control and drawing in `el`, with the element holding it, the box
-  // that clips it and what a finding calls it. `picture` is a drawing an edge may crop.
-  const wordBoxes = memo((el) =>
-    openRoots(el).flatMap((root) => {
-      const found: {
-        box: DOMRect;
-        holder: Element;
-        clip: Element | undefined;
-        name: string;
-        picture?: boolean;
-      }[] = [];
-      const walk = document.createTreeWalker(
-        root,
-        NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-      );
-      for (let node: Node | null = root; node; node = walk.nextNode()) {
-        const holder = node instanceof Element ? node : renderedParent(node);
-        if (!holder || !visible(holder)) continue;
-        const around = nearestClip(holder)?.[0];
-        if (node instanceof Text) {
-          const name = node.data.trim().replace(/\s+/g, " ").slice(0, 40);
-          if (name)
-            for (const box of contentsRects(node))
-              found.push({ box, holder, clip: bandOf(holder) ? holder : around, name });
-        } else if (node instanceof Element) {
-          const whole =
-            node.matches("button, input, select, textarea") ||
-            styleOf(node).getPropertyValue("--lf-drawing").trim() === "1";
-          const picture = !whole && node.matches(DRAWING);
-          if (whole || picture)
-            found.push({
-              box: rectOf(node),
-              holder,
-              clip: around,
-              name: at(node),
-              picture,
-            });
-        }
-      }
-      return found;
-    }),
-  );
-  const hiddenIn = new Map<Element, Set<string>>();
-  const hide = (clip: Element, name: string): void => {
-    const names = hiddenIn.get(clip);
-    if (names) names.add(name);
-    else hiddenIn.set(clip, new Set([name]));
-  };
-  const nearestClip: (
-    el: Element,
-  ) => [Element, NonNullable<ReturnType<typeof shownBand>>] | null = memo((el) => {
+  const nearestClip: (el: Element) => [Element, Box] | null = memo((el) => {
     const a = holder(el);
     if (!a) return null;
     const band = bandOf(a);
     return band ? [a, band] : nearestClip(a);
   });
+  // The lines, controls and drawings each clip's edge crosses, and what each hides whole.
+  const crossed: { holder: Element; by: Element; beside: boolean; below: boolean }[] =
+    [];
+  const hiddenIn = new Map<Element, Set<string>>();
+  // What of the span from `low` to `high` a clip showing `start` to `end` lets through,
+  // and how much it cuts. A box the user scrolls brings in all but what lies before its
+  // start, asked from scroll position zero by `gone`, how far it has scrolled, since where
+  // it stands while the gate reads it says nothing of where its content ends.
+  const through = (
+    [low, high]: Span,
+    [start, end]: Span,
+    user: boolean,
+    gone: number,
+    rtl = false,
+  ): [Span, number] => {
+    const before = start - low - (user ? gone : 0);
+    const after = high - end + (user ? gone : 0);
+    const past = user ? (rtl ? after : before) : Math.max(before, after);
+    return user && past <= 1
+      ? [[start, end], 0]
+      : [[Math.max(low, start), Math.min(high, end)], past];
+  };
+  const throughAcross = ([a, band]: [Element, Box], span: Span): [Span, number] => {
+    const s = styleOf(a);
+    return through(
+      span,
+      [band.left, band.right],
+      scrolls(a, s),
+      a.scrollLeft,
+      s.direction === "rtl",
+    );
+  };
+  const followOut = (
+    box: DOMRect,
+    holder: Element,
+    from: ReturnType<typeof nearestClip>,
+    name: string,
+    picture = false,
+  ): void => {
+    let x: Span = [box.left, box.right];
+    let y: Span = [box.top, box.bottom];
+    for (let over = from; over; over = nearestClip(over[0])) {
+      const [by, band] = over;
+      const s = styleOf(by);
+      const root = by === pageScroller;
+      // A box that shows nothing, and a drawing's viewport, answer for what they hold.
+      if (!root && (by.clientWidth < 2 || by.clientHeight < 2)) return;
+      if (s.getPropertyValue("--lf-drawing").trim() === "1") return;
+      const axes = root ? { x: true, y: false } : clippingAxes(s);
+      let [beside, below] = [0, 0];
+      if (axes.x) [x, beside] = throughAcross(over, x);
+      if (axes.y)
+        [y, below] = through(
+          y,
+          [band.top, band.bottom],
+          by.scrollHeight > by.clientHeight && userScrollport(s.overflowY),
+          by.scrollTop,
+        );
+      // An ellipsis and a line clamp mark what they cut, each on its own axis.
+      const marked = [s.textOverflow !== "clip", s.webkitLineClamp !== "none"];
+      // Less than a pixel is a rounding, as of slides a third of their box wide each.
+      const [goneAcross, goneDown] = [x, y].map(([low, high]) => high - low < 1);
+      if (goneAcross || goneDown) {
+        if (marked[goneAcross ? 0 : 1]) return;
+        const names = hiddenIn.get(by) ?? new Set();
+        hiddenIn.set(by, names.add(name));
+        return;
+      }
+      if (!picture && (beside > 1 || below > 1))
+        crossed.push({ holder, by, beside: beside > 1, below: below > 1 });
+    }
+  };
+  for (const root of openRoots(main)) {
+    const walk = document.createTreeWalker(
+      root,
+      NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    );
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const holder = node instanceof Element ? node : renderedParent(node);
+      if (!holder || !pageBox(holder) || !visible(holder)) continue;
+      if (node instanceof Text) {
+        const words = node.data.trim().replace(/\s+/g, " ");
+        if (!words || holder.closest("svg") || holder.matches(TEXT_BOX)) continue;
+        const band = bandOf(holder);
+        const from = band ? ([holder, band] as [Element, Box]) : nearestClip(holder);
+        if (!from) continue;
+        const lines = contentsRects(node);
+        const name = lines.length > 1 ? `a line of ${at(holder)}` : words.slice(0, 40);
+        for (const line of lines) followOut(line, holder, from, name);
+      } else if (holder.parentElement?.closest("svg")) continue;
+      else if (
+        holder.matches("button, input, select, textarea") ||
+        styleOf(holder).getPropertyValue("--lf-drawing").trim() === "1"
+      )
+        followOut(rectOf(holder), holder, nearestClip(holder), at(holder));
+      else if (holder.matches(DRAWING))
+        followOut(rectOf(holder), holder, nearestClip(holder), at(holder), true);
+    }
+  }
   for (const el of descendants) {
     if (!pageBox(el) || !visible(el)) continue;
     // A drawing owns its internal coordinates: SVG clips foreignObject and diagram
@@ -891,32 +945,19 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
     if (b.width < 1) continue;
     const clip = nearestClip(el);
     if (!clip) continue;
-    const [a, band] = clip;
+    const [a] = clip;
     const s = styleOf(a);
     // text-overflow is the mark, declared in the rule that does the cutting, the
     // way --lf-block-frame is declared where the frame is drawn. The box itself still
     // answers here on its own turn.
     if (s.textOverflow !== "clip") continue;
-    // A scroller reaches its whole content on the side it scrolls toward, so only
-    // its leading edge is asked — and asked from scroll position zero, since where
-    // the container happens to be scrolled while the gate reads it says nothing
-    // about where its content ends.
-    const pastClip = ({ left, right }: { left: number; right: number }) =>
-      Math.round(
-        !scrolls(a, s)
-          ? Math.max(band.left - left, right - band.right)
-          : s.direction === "rtl"
-            ? right - band.right + a.scrollLeft
-            : band.left - left - a.scrollLeft,
-      );
+    const pastClip = ({ left, right }: { left: number; right: number }): number =>
+      Math.round(throughAcross(clip, [left, right])[1]);
     if (pastClip(b) <= 1) continue;
     const past = pastClip(contentBounds(el, b));
     if (past <= 1) continue;
-    for (const { box, clip, name, picture } of wordBoxes(el)) {
-      if (clip !== a || pastClip(box) <= 1) continue;
-      if (pastClip({ left: box.right, right: box.left }) >= 0) hide(a, name);
-      else if (!picture) lost.set(el, [past, a]);
-    }
+    if (crossed.some((c) => c.beside && c.by === a && renderedUnder(c.holder, el)))
+      lost.set(el, [past, a]);
   }
   for (const [el, [past, a]] of lost) {
     // Out of the same container, because that is what makes the outer box's report
@@ -963,29 +1004,14 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         ? cut(el.scrollHeight, el.clientHeight)
         : 0;
     if (!across && !down) continue;
-    const band = bandOf(el);
-    if (!band) continue;
-    let [cutAcross, cutDown] = [false, false];
-    const names: string[] = [];
-    for (const { box, holder, clip, name, picture } of wordBoxes(el)) {
-      if (clip !== el) continue;
-      const beside = box.right - band.right > 1 || band.left - box.left > 1;
-      const below = box.bottom - band.bottom > 1 || band.top - box.top > 1;
-      if (!beside && !below) continue;
-      if (!overlaps(box, band)) names.push(name);
-      else if (!picture) {
-        // Across, only the words the box holds itself, which no box of it carried.
-        if (beside && holder === el) cutAcross = true;
-        if (below) cutDown = true;
-      }
-    }
+    const here = crossed.filter(({ by }) => by === el);
     const lostHere = {
-      across: cutAcross ? across : 0,
-      down: cutDown ? down : 0,
+      // Across, only the words the box holds itself, which no box of it carried.
+      across: here.some((c) => c.beside && c.holder === el) ? across : 0,
+      down: here.some((c) => c.below) ? down : 0,
     };
     if (lostHere.across || lostHere.down)
       report(el, "clipped-content", { ...lostHere, ...built(el) });
-    for (const name of names) hide(el, name);
   }
   // Its content is part of its place, so each run of widths names what those widths hide.
   for (const [clip, names] of hiddenIn) {

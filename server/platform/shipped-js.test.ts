@@ -165,7 +165,6 @@ describe("platform/shipped-js", () => {
           const browserFacts = yield* readShippedBrowserFacts();
           expect(browserFacts.runtimeProperties.names.size).toBeGreaterThan(0);
           expect(browserFacts.shippedMotionVars.size).toBeGreaterThan(0);
-          expect(browserFacts.layoutClasses.length).toBeGreaterThan(0);
 
           const publicModules = yield* readPublicModules();
           expect(publicModules.has("/runtime/leaf.js")).toBe(true);

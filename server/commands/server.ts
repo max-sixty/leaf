@@ -100,7 +100,7 @@ const prepareStart = (
 
 /** What a start tells the agent to do next, until the user has opened the page. */
 const SEND_LINK =
-  "before any other command, write the user a message with the url, since a command's output and description stay folded away: “The page is up: <url>. I'm checking how it looks while you read.” Then check the page";
+  "before any other command, write the user a message with the url, since a command's output and description stay folded away: “The page is up: <url>.” If you haven't checked the page, add “I'm checking how it looks while you read.” and then check it";
 
 const serverStartCommand = resultCommand(
   "start",

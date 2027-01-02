@@ -999,8 +999,8 @@ export async function playgroundHeldBack(
   await settle(page);
 }
 
-/** A playground sent on one preset and then reset, showing the edited button's ringed
- *  corner mark and the sent marks on the previously sent preset and radio options. */
+/** A playground sent on one preset and then reset, whose record says what was sent and
+ *  what has changed since. */
 export async function playgroundEdited(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -1010,9 +1010,9 @@ export async function playgroundEdited(
   await page.locator("#preset-brackets").click();
   const send = pg.locator("[data-lf-playground-submit]");
   await send.click();
-  await ctx.expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await ctx.expect(send).toHaveAttribute("aria-pressed", "true");
   await pg.locator('button[type="reset"]').click();
-  await ctx.expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+  await ctx.expect(send).toHaveAttribute("aria-pressed", "false");
   await pg.locator(":scope > form:first-of-type").evaluate((form) => {
     form.scrollTop = 0;
   });

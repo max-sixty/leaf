@@ -127,8 +127,9 @@ interface ActionEvent {
 const CHOSEN = "data-lf-playground-chosen";
 const FIELD = "data-lf-playground-field-";
 const SUBMIT = "[data-lf-playground-submit]";
+const RECORD = ".lf-playground-record";
 const SENT = "Sent to Claude";
-const CHANGED = "Changed since you sent it to Claude";
+const UNSENT = "Not sent yet";
 
 const actions = async (served: ServedPage) =>
   (await served.readEvents()).filter(
@@ -724,7 +725,7 @@ test("a playground keeps one typed working state until the user chooses", async 
 
   const title = pg.getByLabel("Title", { exact: true });
   await title.fill("Another title");
-  await expect(send).toHaveAttribute("title", CHANGED);
+  await expect(pg.locator(RECORD)).toContainText(`${UNSENT} Title: Another title`);
   await expect(pg).not.toHaveAttribute(CHOSEN, /.*/);
   await title.fill("Ridge note; alert");
   await expect(pg).toHaveAttribute(CHOSEN, sentJson);
@@ -1669,7 +1670,7 @@ test("words added or sent while a page script loads keep what the form shows", a
       await expect(note).toHaveValue("Side door, by noon");
     });
     await waitUntilReady(page);
-    await expect(btn(page, "Book it")).toHaveAttribute("title", SENT);
+    await expect(page.locator(RECORD)).toContainText(SENT);
     const detail = (await lastAction(served)).detail;
     expect([detail.changed, detail.says?.["summary"]]).toEqual([
       ["note"],
@@ -2664,129 +2665,28 @@ test("a choice made while the settings hold a retired field reads as chosen", as
   await told(page);
 
   await choose.click();
-  await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await expect(choose).toHaveAttribute("aria-pressed", "true");
   await roundTrip(page);
-  await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await expect(choose).toHaveAttribute("aria-pressed", "true");
   expect((await lastAction(served)).detail.values).toEqual(values);
-
-  await test.step("the sent segment and preset stay marked when controls change", async () => {
-    const moss = page.locator("#inks-moss");
-    const cobalt = page.locator("#inks-cobalt");
-    await expect(moss).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(cobalt).not.toHaveAttribute("data-lf-playground-sent");
-    await expect(prospectus).toHaveAttribute("data-lf-playground-sent", "");
-
-    await cobalt.click();
-    await expect(choose).toHaveAttribute("data-lf-playground-submit", "edited");
-    await expect(choose).toHaveAttribute("aria-pressed", "false");
-    await expect(moss).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(cobalt).not.toHaveAttribute("data-lf-playground-sent");
-    await expect(prospectus).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(prospectus).toHaveAttribute("aria-pressed", "false");
-    expect(
-      await choose.evaluate((el) => getComputedStyle(el, "::before").content),
-    ).not.toBe("none");
-    expect(
-      await moss.evaluate((el) => getComputedStyle(el, "::before").content),
-    ).not.toBe("none");
-  });
 });
 
-test("sent options inside another widget stay marked, and touch controls keep their target minimum", async ({
-  browser,
-  page,
-  serve,
-}) => {
-  await test.step("an option inside lf-motion keeps its sent mark across Reset", async () => {
-    const served = await serve.authored("motion-playground");
-    await openPage(page, served.url);
-    const pg = page.locator("#panel-motion");
-    const crisp = page.locator("#timing-crisp label");
-    const send = pg.locator(SUBMIT);
-    await crisp.click();
-    await sending(page, "the crisp timing", () => send.click());
-    await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
-    await expect(crisp).toHaveAttribute("data-lf-playground-sent", "");
-
-    await sending(page, "resetting the timing", () => btn(pg, "Reset").click());
-    await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
-    await expect(crisp).toHaveAttribute("data-lf-playground-sent", "");
-  });
-
-  await test.step("sent preset, segment and edited submit button keep the 44px touch reach", async () => {
-    const served = await serve.authored("course-page");
-    const phone = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      isMobile: browser.browserType().name() !== "firefox",
-    });
-    try {
-      await openPage(phone, served.url);
-      const pg = phone.locator("#look");
-      const preset = pg.locator("#look-handbill");
-      const segment = pg.locator("#inks-moss");
-      const send = pg.locator(SUBMIT);
-      await preset.click();
-      await sending(phone, "the preset choice", () => send.click());
-      await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
-      await sending(phone, "resetting on phone", () => btn(pg, "Reset").click());
-      await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
-      for (const control of [send, preset, segment]) {
-        await control.scrollIntoViewIfNeeded();
-        await rendered(phone);
-        const rect = await aimsInPage.call("aimRect", control);
-        expect(rect.height).toBeGreaterThanOrEqual(43.5);
-      }
-    } finally {
-      await phone.close();
-    }
-  });
-});
-
-test("plain choice sent marks track their input, stay together on hidden-input tiles, and themed grid buttons keep start alignment", async ({
+test("a themed button laid out as a grid keeps its words at the start", async ({
   page,
   serve,
 }) => {
   await openDoc(
     serve,
     page,
-    "Plain choice marks and grid buttons",
+    "Grid buttons",
     `<style>
   .preset-btn {
     display: grid;
-    grid-template-rows: auto auto;
     align-content: start;
     inline-size: 220px;
     padding: 8px 10px;
     border: 1px solid var(--lf-border);
-    background: var(--lf-card);
     text-align: start;
-  }
-  .grid-choice {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: baseline;
-    column-gap: 8px;
-    padding: 4px 6px;
-  }
-  .grid-choice small { grid-column: 2; }
-  .tile-choice {
-    position: relative;
-    display: block;
-    overflow: hidden;
-    inline-size: 80px;
-    block-size: 33px;
-    border: 1px solid var(--lf-border);
-    text-align: center;
-  }
-  /* As wide in every font, and nearly as wide as the tile. */
-  .tile-choice b { display: inline-block; inline-size: 50px; overflow: hidden; }
-  .shrunk-choice input { appearance: none; inline-size: 0; block-size: 0; margin: 0; }
-  .tile-choice input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
   }
 </style>
 <lf-playground id="pg" label="Choose">
@@ -2794,24 +2694,11 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     <button type="button" id="preset-a" class="preset-btn" commandfor="pg" command="--set" value="mode=b">
       <strong>Short</strong><small>detail</small>
     </button>
-    <fieldset>
-      <legend>Grid radio</legend>
-      <label id="mode-a" class="grid-choice"><input type="radio" name="mode" value="a" /><span>First</span><small>Line one<br />Line two<br />Line three</small></label>
-      <label id="mode-b" class="grid-choice"><span><input type="radio" name="mode" value="b" checked /></span><span>Second</span><small>Line one<br />Line two<br />Line three</small></label>
-    </fieldset>
-    <label id="flag-on"><input type="checkbox" name="flag" checked /> Keep flag</label>
-    <fieldset>
-      <legend>Tile radio</legend>
-      <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
-      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>At once</b></label>
-    </fieldset>
-    <label id="shrunk" class="shrunk-choice"><input type="radio" name="shrunk" value="a" checked />Shrunk</label>
+    <label><input type="radio" name="mode" value="b" /> B</label>
     <button type="submit">Pick</button>
   </form>
 </lf-playground>`,
   );
-
-  // A themed page button switching to `display: grid` starts flush-left rather than centering.
   const insetLeft = await page.locator("#preset-a").evaluate((el) => {
     const s = getComputedStyle(el);
     const title = el.querySelector("strong")!;
@@ -2823,80 +2710,6 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     );
   });
   expect(Math.abs(insetLeft)).toBeLessThan(2);
-
-  await sending(page, "plain choices", () =>
-    page.locator("#pg button[type=submit]").click(),
-  );
-
-  const badgeGeometry = (selector: string) =>
-    page.locator(selector).evaluate((label) => {
-      const input = label.querySelector("input")!;
-      const labelRect = label.getBoundingClientRect();
-      const inputRect = input.getBoundingClientRect();
-      const before = getComputedStyle(label, "::before");
-      const after = getComputedStyle(label, "::after");
-      return {
-        labelWidth: labelRect.width,
-        inputCenterX: inputRect.left - labelRect.left + inputRect.width / 2,
-        inputCenterY: inputRect.top - labelRect.top + inputRect.height / 2,
-        beforeSize: parseFloat(before.inlineSize),
-        beforeTop: parseFloat(before.top),
-        beforeLeft: parseFloat(before.left),
-        beforeContent: before.content,
-        beforeImage: before.backgroundImage,
-        beforeRadius: before.borderTopLeftRadius,
-        afterContent: after.content,
-        afterTop: parseFloat(after.top),
-        afterLeft: parseFloat(after.left),
-      };
-    });
-
-  // In-flow multi-line radio (wrapped in a span) and checked checkbox anchor an opaque
-  // choice-sized badge over their input.
-  for (const [sel, isBox] of [
-    ["#mode-b", false],
-    ["#flag-on", true],
-  ] as const) {
-    const g = await badgeGeometry(sel);
-    expect(g.beforeSize).toBeGreaterThanOrEqual(16);
-    expect(g.beforeImage).toBe("none");
-    expect(g.afterContent).not.toBe("none");
-    expectNear(g.beforeLeft + g.beforeSize / 2, g.inputCenterX, 2);
-    expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);
-    expectNear(g.afterLeft, g.beforeLeft, 1);
-    expectNear(g.afterTop, g.beforeTop, 1);
-    if (isBox) expect(g.beforeRadius).not.toBe("50%");
-    else expect(g.beforeRadius).toBe("50%");
-  }
-
-  // An input that page CSS shrinks out of sight still carries a mark the user can see.
-  expect((await badgeGeometry("#shrunk")).beforeSize).toBe(12);
-
-  // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so
-  // it never reads as still checked or floats a badge over neighboring rows.
-  await page.locator("#flag-on").click();
-  await rendered(page);
-  const uncheckedFlag = await badgeGeometry("#flag-on");
-  expect(uncheckedFlag.beforeContent).toBe("none");
-  expect(uncheckedFlag.afterContent).toBe("none");
-
-  // Hidden position:absolute radio tile falls back inside its trailing top corner with
-  // ::before and ::after locked together, clear of words that nearly fill the tile.
-  await page.locator("#tile-a").click();
-  await rendered(page);
-  const tile = await badgeGeometry("#tile-b");
-  const wordsEnd = await page
-    .locator("#tile-b")
-    .evaluate(
-      (label) =>
-        label.querySelector("b")!.getBoundingClientRect().right -
-        label.getBoundingClientRect().left,
-    );
-  expectNear(tile.afterLeft, tile.beforeLeft, 1);
-  expectNear(tile.afterTop, tile.beforeTop, 1);
-  expect(tile.beforeLeft).toBeGreaterThanOrEqual(wordsEnd);
-  expect(tile.beforeLeft + tile.beforeSize).toBeLessThanOrEqual(tile.labelWidth);
-  expect(tile.beforeTop).toBeGreaterThanOrEqual(0);
 });
 
 test("a nested playground keeps its controls to itself", async ({ page, serve }) => {
@@ -3090,7 +2903,8 @@ test("a page's own form records what the form would send", async ({ page, serve 
       plan: "team",
     },
     changed: ["email", "seats"],
-    says: { plan: "Choose Team" },
+    // The page's script writes the seats in words.
+    says: { plan: "Choose Team", seats: "4 seats" },
   });
   await expect(team).toHaveAttribute("aria-pressed", "true");
   await expect(solo).toHaveAttribute("aria-pressed", "false");
@@ -3113,11 +2927,11 @@ test("a page's own form records what the form would send", async ({ page, serve 
   const where = await boxOf(solo);
   await email.fill("grace@example.com");
   await expect(team).toHaveAttribute("aria-pressed", "false");
-  await expect(team).toHaveAttribute("title", CHANGED);
+  await expect(playground.locator(RECORD)).toContainText(UNSENT);
   expect(await boxOf(solo)).toEqual(where);
   await expect(playground).not.toHaveAttribute(CHOSEN, /.*/);
   await sending(page, "the newer words", () => team.click());
-  await expect(team).toHaveAttribute("title", SENT);
+  await expect(playground.locator(RECORD)).not.toContainText(UNSENT);
   expect((await lastAction(served)).detail.values["email"]).toBe("grace@example.com");
 
   await sending(page, "the other plan", () => solo.click());
@@ -3265,7 +3079,10 @@ again</button></footer></form><form><label>Theme <input name="theme"></label></f
     const before = await inReach("before");
     await sending(page, "the answer", () => sends.first().dblclick());
     await expect(sends.first()).toHaveAttribute("aria-pressed", "true");
-    expect(await inReach("after")).toEqual(before);
+    // What was sent takes its room from the settings over the buttons.
+    for (const [at, box] of (await inReach("after")).entries())
+      for (const side of ["x", "y", "width", "height"] as const)
+        expectNear(box[side], before[at]![side], 1);
   });
 }
 
@@ -3360,7 +3177,8 @@ test(
       for (const [width, height] of [
         [320, 568],
         [390, 844],
-        [1440, 900],
+        [1440, 700],
+        [1440, 1100],
       ] as const) {
         await resized(page, width, height);
         for (const id of ids) {
@@ -3989,28 +3807,24 @@ test("a button stays pressed until something changes", async ({ page, serve }) =
 <lf-playground id="${id}" label="Which ${id} size?"><form>
 <label>Size <input name="size" value="3"></label>
 <div style="display: flex; flex-wrap: wrap"><button id="${id}-save">Save</button><button type="reset">Start again</button></div>
-${sentence}</form></lf-playground><p class="after">After</p>`,
+${sentence}</form></lf-playground>`,
       )
       .join("")}`,
   );
   const readBoxes = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[id$="-save"], .after')].map((at) => {
+      [...document.querySelectorAll<HTMLButtonElement>('[id$="-save"]')].map((at) => {
         const b = at.getBoundingClientRect();
-        return [b.x, b.y, b.height, b.width].map(Math.round);
+        // The record of one form moves the forms after it, and no button in its own.
+        const { y } = at.form!.getBoundingClientRect();
+        return [b.x, b.y - y, b.height, b.width].map(Math.round);
       }),
     );
   const before = await readBoxes();
   const save = page.locator("#plain-save");
   const size = page.locator("#plain").getByLabel("Size", { exact: true });
-  // Done's pressed face stands over the page's own.
   const wears = async (button: Locator, pressed: boolean) => {
     await expect(button).toHaveAttribute("aria-pressed", String(pressed));
-    await page.mouse.move(0, 0);
-    expect(
-      (await button.evaluate((n) => getComputedStyle(n).color)) ===
-        "rgb(255, 255, 255)",
-    ).toBe(!pressed);
     expect(await readBoxes()).toEqual(before);
   };
   const log: string[] = [];
@@ -4048,7 +3862,7 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
   await size.press("Enter");
   await reads(true);
   await size.fill("4");
-  await expect(save).toHaveAttribute("title", CHANGED);
+  await expect(page.locator(RECORD)).toContainText(UNSENT);
   await sending(page, "the new size", () => save.dblclick());
   await reads(true, "choose");
   // A change made between two quick presses is sent.
@@ -4187,45 +4001,119 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(marks.filter({ visible: true })).toHaveCount(0);
   await expect(radius).toHaveValue("13");
 
-  // The settings are marked once the user sends them.
-  const preset = pg.locator("#preset-dense");
-  const compact = pg.locator("#compact");
-  const bold = pg.locator("#tone-bold");
-  await sending(page, "the dense preset", () => preset.click());
+  // The record says so once the user sends them, and again once the agent has them.
   const send = btn(pg, "Use these settings");
+  const record = pg.locator(RECORD);
+  await expect(record).toHaveCount(0);
   await sending(page, "the settings", () => send.click());
-  await expect(marks.filter({ visible: true })).not.toHaveCount(0);
-  await expect(send).toHaveAttribute("title", /^Sent to /);
-  for (const marked of [preset, compact, bold]) {
-    await expect(marked).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(marked).not.toHaveAttribute("data-lf-playground-delivered");
-  }
-
-  // The button and sent controls show delivery once the agent has the answer, and keep
-  // their delivered marks across edits and Reset.
+  await expect(record).toContainText(/^Sent to /);
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
-  await expect(send).toHaveAttribute("title", /^Delivered to /);
-  // Its tick is part of the button, so pointing there says the same.
-  const sendBox = await boxOf(send);
-  await page.mouse.move(sendBox.x - 4, sendBox.y - 4);
-  await expect.poll(() => send.evaluate((node) => node.matches(":hover"))).toBe(true);
-  for (const marked of [send, preset, compact, bold])
-    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+  await expect(record).toContainText(/^Delivered to /);
 
   await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
-  await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
-  await expect(send).toHaveAttribute("title", /^Changed since /);
-  for (const marked of [send, preset, compact, bold])
-    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+  await expect(record).toContainText(/^Delivered to .*Not sent yet Corner radius/);
+});
 
-  await sending(page, "resetting after delivery", () => btn(pg, "Reset").click());
-  await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
-  for (const marked of [preset, compact, bold]) {
-    await expect(marked).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
-  }
-  await expect(send).toHaveAttribute("data-lf-playground-delivered", "");
+test("the record beside the button says what was sent and what has changed since", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shed",
+    `<lf-playground id="shed" label="Which shed?"><form>
+<fieldset><legend>Roof:</legend>
+  <label><input type="radio" name="roof" value="r1" checked> Felt <small>Lasts ten years</small></label>
+  <label><input type="radio" name="roof" value="r2"> Cedar</label></fieldset>
+<fieldset><legend>Extras</legend>
+  <label><input type="checkbox" name="lock" checked> Lock</label>
+  <label><input type="checkbox" name="shelf"> Shelf</label></fieldset>
+<label for="w">Width, <output for="w"></output> cm</label>
+<input id="w" type="range" name="wide" min="100" max="300" step="10" value="200">
+<label for="cost">Budget <output for="cost"></output><input id="cost" type="number" name="cost" value="90"></label>
+<label>Note <input name="note"></label>
+<input type="hidden" name="ref" value="a7">
+<button>Build it</button><button type="reset">Start again</button></form>
+<p>A shed</p></lf-playground>
+<script type="module">
+  const cost = document.querySelector("#cost");
+  const say = () => (document.querySelector("output[for=cost]").textContent = "£" + cost.value + ".00");
+  cost.addEventListener("input", say);
+  say();
+</script>`,
+  );
+  const shed = page.locator("#shed");
+  const record = shed.locator(RECORD);
+  const build = btn(shed, "Build it");
+  const has = record.locator("summary");
+  const unsent = record.locator("p");
+
+  // Nothing is said before the first send.
+  await page.getByRole("radio", { name: "Cedar" }).check();
+  await expect(record).toHaveCount(0);
+
+  // What the user changed comes first, in the page's words; one left empty isn't said.
+  await sending(page, "the shed", () => build.click());
+  await expect(has).toHaveText(
+    "Sent to Claude Roof: Cedar · Extras: Lock · Width, 200 cm · Budget £90.00",
+  );
+  await expect(unsent).toHaveCount(0);
+
+  await page.getByRole("radio", { name: "Felt" }).check();
+  await page.getByRole("checkbox", { name: "Lock" }).uncheck();
+  await expect(has).toContainText("Roof: Cedar · Extras: Lock");
+  await expect(unsent).toHaveText("Not sent yet Roof: Felt · Lock: off");
+
+  // The next send replaces it, and what the user has just changed comes first.
+  await sending(page, "the other shed", () => build.click());
+  const said = "Roof: Felt · Extras: none · Width, 200 cm · Budget £90.00";
+  await expect(has).toHaveText(`Sent to Claude ${said}`);
+  await expect(unsent).toHaveCount(0);
+  expect((await lastAction(served)) as unknown).toMatchObject({
+    summary: said,
+    detail: { says: { cost: "£90.00" } },
+  });
+
+  // It stands again after a reload, which keeps no earlier answer to order it by.
+  await reloadReady(page);
+  await expect(has).toHaveText(
+    "Sent to Claude Extras: none · Roof: Felt · Width, 200 cm · Budget £90.00",
+  );
+
+  await test.step("on a phone a finger opens what its lines cut short", async () => {
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: browser.browserType().name() !== "firefox",
+    });
+    try {
+      await openPage(phone, served.url);
+      const line = phone.locator(`#shed ${RECORD} summary`);
+      await line.scrollIntoViewIfNeeded();
+      const cut = () => line.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+      expect((await aimsInPage.call("aimRect", line)).height).toBeGreaterThanOrEqual(
+        43.5,
+      );
+      // Words long enough to be cut at any width.
+      await phone
+        .getByLabel("Note")
+        .fill("By the far hedge, past the pond. ".repeat(9));
+      await sending(phone, "the note", () =>
+        btn(phone.locator("#shed"), "Build it").tap(),
+      );
+      expect(await cut()).toBe(true);
+      await line.tap();
+      await expect.poll(cut).toBe(false);
+      expect(
+        await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      ).toBe(true);
+    } finally {
+      await phone.close();
+    }
+  });
 });
 
 test("settings that reach the server late leave the words typed on another device, after a reload", async ({
@@ -6196,9 +6084,9 @@ test("playground keeps a page script's edits until reset or a new choice", async
         button.click(),
       ),
     ]);
-    await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+    await expect(submit).toHaveAttribute("aria-pressed", "true");
     await field.fill("unsent-region");
-    await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+    await expect(submit).toHaveAttribute("aria-pressed", "false");
     await field.press("ArrowLeft");
     await chooseRoute.continue();
   } finally {
@@ -6214,7 +6102,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
     filters: '{"region":"chosen-region"}',
   });
   await expect(field).toHaveValue("unsent-region");
-  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await expect(submit).toHaveAttribute("aria-pressed", "false");
   await expect(field).toBeFocused();
   expect(await field.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(
     "unsent-region".length - 1,
@@ -6244,17 +6132,17 @@ test("playground keeps a page script's edits until reset or a new choice", async
     words: "unsent-region",
     place: ["input#region-filter"],
   });
-  await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await expect(submit).toHaveAttribute("aria-pressed", "true");
   await option.click();
-  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await expect(submit).toHaveAttribute("aria-pressed", "false");
   await roundTrip(page);
   await undo(page);
   await expect(billing).not.toBeChecked();
   await expect(field).toHaveValue("chosen-region");
-  await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await expect(submit).toHaveAttribute("aria-pressed", "true");
   await reloadReady(page);
   await expect(field).toHaveValue("chosen-region");
-  await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await expect(submit).toHaveAttribute("aria-pressed", "true");
 
   // A refused choice leaves the configuration the user sent in the controls.
   await page.route("**/api/event", async (route) => {
@@ -6271,7 +6159,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
   await field.fill("refused-region");
   await sending(page, "the refused query configuration", () => submit.click());
   await expect(field).toHaveValue("refused-region");
-  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await expect(submit).toHaveAttribute("aria-pressed", "false");
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 

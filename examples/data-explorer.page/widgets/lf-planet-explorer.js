@@ -811,7 +811,9 @@ function bars(h, range, model, filters, sort, counts) {
   // says.
   const said =
     bar?.range === range ? bar.bin : run && at >= run[0] && at <= run[1] ? null : at;
-  const option = (bin) => h.id(`${key}-${bin}`);
+  // For `aria-activedescendant` alone: with Leaf's prefix, a bar isn't named as a part of
+  // the page.
+  const option = (bin) => `lf-bin${h.id(`${key}-${bin}`)}`;
   const words = (bin) => runWords(field, [bin, bin]);
   const reading =
     said !== null

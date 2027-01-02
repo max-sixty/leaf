@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11717,
+    "delivery_clauses_distinct_total_chars": 11725,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 526,
-        "handling_bytes": 2937,
+        "handling_bytes": 2950,
         "threads_bytes": 454,
-        "total_bytes": 4334,
+        "total_bytes": 4347,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 495,
-        "handling_bytes": 3076,
+        "handling_bytes": 3089,
         "threads_bytes": 1033,
-        "total_bytes": 5100,
+        "total_bytes": 5113,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3031,
+      "action_in_thread": 3044,
       "action_page_question": 1403,
-      "comment_untitled": 2871,
-      "edit_rewrite": 3066,
-      "reaction_on_reply": 3414,
-      "reply_titled": 2999,
+      "comment_untitled": 2884,
+      "edit_rewrite": 3079,
+      "reaction_on_reply": 3427,
+      "reply_titled": 3012,
       "resolve": 246,
     },
     "wakes_chars": {
@@ -288,7 +288,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 218,
+      "chars": 213,
       "opening": "If any summary in \`threads[].summaries\` includes",
       "when": [
         {
@@ -626,7 +626,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1184,
+      "chars": 1197,
       "opening": "If an event asks for work, post a one-line progress note",
       "when": [
         "always",

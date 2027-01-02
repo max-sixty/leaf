@@ -36,6 +36,8 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           `${reply} --text "It is \\\`3\\\` | 5;\nok"`,
           `${reply} <<'EOF'\nRun \`rm -rf /\` > x; $(date)\nEOF\n`,
           "leaf page state /p | jq '.a | .b'",
+          "leaf page state /p | jq -c '{a: .b}' | head -c 300",
+          "leaf page state /p | jq .a.b | head",
           `leaf page state /p && ${reply} <<'EOF'\nDone && dusted\nEOF`,
         ])
           assert.isTrue(yield* allowed("Bash", { command }), command);
@@ -65,6 +67,17 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           "PATH=/tmp leaf page list",
           "./leaf page list",
           "leaf page try /p script.js",
+          "leaf page media /p ~/secret",
+          "leaf page init --package ~/secret /p",
+          "leaf page publish /p --replace ~/secret 0",
+          `${reply} < ~/secret`,
+          "leaf page list | jq -n --rawfile x /secret '$x'",
+          "leaf page list | jq . /secret",
+          "leaf page list | jq -nf /secret",
+          "leaf page list | jq -n env",
+          "leaf page list | jq -n '$ENV.KEY'",
+          `leaf page list | jq -n 'import "x" as $x {search: "/"}; $x'`,
+          "leaf page list | head -5 /secret",
           "leaf pages",
           "jq . /p",
         ])

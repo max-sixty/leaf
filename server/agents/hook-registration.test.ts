@@ -313,6 +313,29 @@ withHooks("agents/hook-registration", (it) => {
     }),
   );
 
+  it.effect("a permission dialog waits for Leaf's answer, and takes it", () =>
+    Effect.gen(function* () {
+      const { env } = yield* heldPage("s1");
+      const hook = registeredHook("claude-code", "PermissionRequest");
+      assert.isNotTrue(hook.async);
+      const ran = yield* runScrubbed("sh", ["-c", hook.command], {
+        env: { ...env, CLAUDE_PLUGIN_ROOT: yield* pluginRoot() },
+        stdin: JSON.stringify({
+          hook_event_name: "PermissionRequest",
+          session_id: "s1",
+          permission_mode: "default",
+          permission_suggestions: [{ type: "addRules" }],
+          tool_name: "Bash",
+          tool_input: { command: "leaf page list" },
+        }),
+      });
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      const { decision } = JSON.parse(ran.stdout).hookSpecificOutput;
+      assert.strictEqual(decision.behavior, "allow");
+      assert.include(JSON.stringify(decision.updatedPermissions), "leaf thread:*");
+    }),
+  );
+
   // Claude Code holds every fork's first reply until this hook returns, and its job's record
   // names the session a conversation was moved from only until then.
   it.effect(

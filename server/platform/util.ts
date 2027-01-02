@@ -165,4 +165,4 @@ export const parseJsonObject = (
 
 /** Guidance appended when a command requires a text or JSON body that was omitted. */
 export const NO_BODY =
-  "pass --text, --file PATH or a pipe on stdin; --file - reads any stdin";
+  "pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket";

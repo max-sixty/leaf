@@ -17,7 +17,7 @@ The pages are on the phone's machine, in `~/round/pages/`:
   been, since the page tells the person when nobody is there.
 - `leaf` there is the pages' own Leaf. An update's `handling` says how to answer it and
   with which commands. Before any work, post the `--progress` line.
-- To post words with quotes in them, copy a file there and give it with `--file`.
+- To post words with quotes in them, copy a file there and give it with `< PATH`.
 - Change a page by editing a copy of its `index.html` in your folder and copying it back.
   The person may be reading it at the time.
 

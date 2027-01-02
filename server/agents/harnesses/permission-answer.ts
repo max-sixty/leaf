@@ -4,11 +4,12 @@
  * The grant in the skill's `allowed-tools` lasts for the turn that loads the skill, so in
  * manual mode, or with edits accepted, the answer to a comment would wait in a terminal
  * the user may not be at. At the first call that is plainly Leaf's own, the hook allows it
- * and gives Claude Code's session rules for the rest: what the skill lists, and the
- * source files of the pages the session holds. From then on Claude Code decides by its
- * own rules. They last as long as the session's process, so a resumed conversation or a
- * page claimed later meets one more dialog, answered the same way. The maintainer chose
- * that a comment can have Claude write a script into its page unasked.
+ * and gives Claude Code's session rules for the rest: `commentTools`, and the source files
+ * of the pages the session holds. From then on Claude Code decides by its own rules, which
+ * ask before a command reads a file outside the project, `< PATH` included. The rules last
+ * as long as the session's process, so a resumed conversation or a page claimed later
+ * meets one more dialog, answered the same way. The maintainer chose that a comment can
+ * have Claude write a script into its page unasked.
  *
  * Claude Code suggests rules with each dialog that a rule could settle, and none where a
  * rule or a hook of the user's or their organization's asks (measured at 2.1.358), so
@@ -17,7 +18,7 @@
 import { Effect, Path } from "effect";
 import { authoredRoots } from "../../records/activation";
 import { canonicalPath, expandHome, REVISIONS_DIR } from "../../storage/files";
-import { skillTools } from "./skill-tools";
+import { commentTools } from "./skill-tools";
 import type { HookPayload } from "./types";
 
 // One command in which the shell expands nothing but a leading `~/`. An unquoted word can't
@@ -28,6 +29,11 @@ const PLAIN_COMMAND =
 // command is given in a quoted heredoc.
 const JOINED = /(?:\||&&) */y;
 const ENDED = /(?:<<'(\w+)' *\n(?:(?!\1(?:\n|$)).*\n)*\1\n*)?$/y;
+// A `jq` or `head` that can read only what is piped to it. Claude Code runs these unasked,
+// so they get no rule, which would also let `jq` print a file or the environment.
+const PIPE_READER =
+  /^(?:jq(?: +-[acCejMnrRsS]+)* +(?:'[^']*'|[.\w]+)|head(?: +-[cn]? *\d+)?) *$/;
+const JQ_READS_MORE = /\b(?:env|ENV|import|include|modulemeta)\b/;
 
 /** The commands `line` runs, or none where the shell would do anything besides. */
 const plainCommands = (line: string): ReadonlyArray<string> => {
@@ -60,7 +66,7 @@ export const permissionAnswer = Effect.fn("permissionAnswer")(function* (
     return undefined;
 
   const pathService = yield* Path.Path;
-  const rules = (yield* skillTools).map((tool) => {
+  const rules = (yield* commentTools).map((tool) => {
     const [, toolName, ruleContent] = /^(\w+)\((.*)\)$/.exec(tool)!;
     return { toolName: toolName!, ruleContent: ruleContent! };
   });
@@ -77,12 +83,14 @@ export const permissionAnswer = Effect.fn("permissionAnswer")(function* (
     own =
       !dangerouslyDisableSandbox &&
       commands[0]?.startsWith("leaf ") === true &&
-      commands.every((words) =>
-        rules.some(({ toolName, ruleContent: rule }) =>
-          toolName === "Bash" && rule.endsWith(":*")
-            ? `${words} `.startsWith(`${rule.slice(0, -2)} `)
-            : words.trimEnd() === rule,
-        ),
+      commands.every(
+        (words) =>
+          (PIPE_READER.test(words) && !JQ_READS_MORE.test(words)) ||
+          rules.some(({ toolName, ruleContent: rule }) =>
+            toolName === "Bash" && rule.endsWith(":*")
+              ? `${words} `.startsWith(`${rule.slice(0, -2)} `)
+              : words.trimEnd() === rule,
+          ),
       );
   } else if (
     ["Read", "Edit", "Write"].includes(payload.tool_name ?? "") &&

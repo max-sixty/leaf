@@ -195,8 +195,9 @@ lf-blocks {
     flex: 1 1 calc(100% - 20rem);
   }
 }
-/* On a phone only the slider stays at the top while the page scrolls. */
-@media (width <= 44rem) {
+/* Where the page scrolls (layouts.css holds it still in larger windows), only the slider
+   stays at the top. */
+@media (width < 44rem) or (height < 30rem) {
   .layout-workspace > header {
     display: contents;
   }

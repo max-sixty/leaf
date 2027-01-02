@@ -264,8 +264,13 @@ function editorViewOver({
       // rest goes into nodes that have left. Writing the caret where it stands moves
       // nothing and ends the run, and then the text comes in one piece.
       this.contentDOM.addEventListener("input", (event) => {
-        if (event instanceof InputEvent && !event.isComposing)
-          this.#selection()?.collapseToEnd();
+        const selection = this.#selection();
+        if (
+          event instanceof InputEvent &&
+          !event.isComposing &&
+          selection?.type === "Caret"
+        )
+          selection.collapseToEnd();
       });
     }
 

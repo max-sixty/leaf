@@ -1293,14 +1293,10 @@ lf-playground[controls] > .lf-playground-pictures {
   position: absolute;
   inset: 0;
 
-  & > i {
-    position: absolute;
-    border-radius: 3px;
-    outline: 2px solid var(--lf-accent);
-    outline-offset: 0;
+  & svg {
+    display: block;
   }
-  & > .words {
-    outline: 0;
-    background: color-mix(in srgb, var(--lf-warn) 45%, transparent);
+  & .veil {
+    fill: color-mix(in srgb, var(--lf-card) 72%, transparent);
   }
 }

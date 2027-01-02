@@ -214,7 +214,7 @@ export function lookAt(copy: HTMLElement): Look {
 }
 
 /** One thing an option changes: where it stands now, and where it would. */
-type Change = Readonly<{ now: Box; then: Box; words: boolean }>;
+type Change = Readonly<{ now: Box; then: Box }>;
 
 const said = ({ node, words, kids }: Look): string =>
   `${node.nodeName}\0${words}\0${kids.map(said).join("\0")}`;
@@ -290,8 +290,7 @@ export function changesBetween(now: Look, then: Look): Change[] {
   const changes: Change[] = [];
   const moved: Change[] = [];
   const add = (to: Change[], now: Box, then: Box, ...of: (Look | undefined)[]) => {
-    if (of.some((look) => look && hasArea(look.seen)))
-      to.push({ now, then, words: of.some((look) => look?.words) });
+    if (of.some((look) => look && hasArea(look.seen))) to.push({ now, then });
   };
   const visit = (a: Look, b: Look) => {
     const found = changes.length + moved.length;
@@ -326,18 +325,19 @@ const LEAST = 0.6;
 const TALL = 200;
 const LOW = 96;
 
-// Rings each thing that changed, and lights the words that did.
-function mark(frame: HTMLElement, boxes: readonly (Box & { words: boolean })[]) {
+// Dims all but the things that changed.
+function mark(frame: HTMLElement, boxes: readonly Box[]) {
   const over = document.createElement("div");
   over.className = "lf-playground-marks";
-  for (const box of boxes) {
-    const each = document.createElement("i");
-    each.className = box.words ? "words" : "";
-    each.style.cssText = `left: ${box.left}px; top: ${box.top}px; width: ${wideOf(box)}px; height: ${tallOf(box)}px`;
-    over.append(each);
-  }
+  const veil = `dim-${veils++}`;
+  const holes = boxes.map(
+    (box) =>
+      `<rect rx="4" x="${box.left - 3}" y="${box.top - 2}" width="${wideOf(box) + 6}" height="${tallOf(box) + 4}"/>`,
+  );
+  over.innerHTML = `<svg width="100%" height="100%"><mask id="${veil}"><rect width="100%" height="100%" fill="#fff"/>${holes.join("")}</mask><rect class="veil" width="100%" height="100%" mask="url(#${veil})"/></svg>`;
   frame.append(over);
 }
+let veils = 0;
 
 /** Show in `frames` the part of each copy that holds the largest of `changes` and as many of
  *  the rest as fit at a size that can be read, both at one scale and never larger than
@@ -352,7 +352,7 @@ export function show(
     Math.min(wide / (wideOf(box) + 2 * PAD), TALL / (tallOf(box) + 2 * PAD));
   const sizeOf = ({ now, then }: Change) => Math.max(areaOf(now), areaOf(then));
   const [largest, ...rest] = changes.toSorted((a, b) => sizeOf(b) - sizeOf(a));
-  let held: Omit<Change, "words"> = largest!;
+  let held = largest!;
   for (const each of rest) {
     const both = {
       now: union([held.now, each.now])!,
@@ -400,7 +400,6 @@ export function show(
               top: (box.top + dy) * scale,
               right: (box.right + dx) * scale,
               bottom: (box.bottom + dy) * scale,
-              words: change.words,
             },
           ]
         : [];

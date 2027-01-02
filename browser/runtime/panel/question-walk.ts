@@ -256,10 +256,10 @@ export const pageNavigationLayer = Layer.effect(
     );
     const arriving = (walk: ActiveWalk): Walk<PlacedStop> => ({
       ...walk,
-      // The stop's own line opens where Questions stands.
+      // The stop shows its question, so Questions, where it stands, keeps to its lines.
       arrive: (stop) =>
         Effect.promise(() => {
-          if (panel.peek().workListTab === "user") panel.setOpenItems(stop.holds);
+          if (panel.peek().workListTab === "user") panel.setOpenItems([]);
           return arriveAt(stop, openingPart());
         }),
     });

@@ -846,6 +846,68 @@ test("Questions gives way over an item it lists where it would hide it", async (
   await expectWhole(page.locator("#tail"));
 });
 
+for (const [others, stays] of [
+  [1, true],
+  [14, false],
+] as const)
+  test(
+    `q from Questions shows a thread's question once and whole (${others} beside it)`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const asks = Array.from(
+        { length: others },
+        (_, n) =>
+          `<lf-group id="ask-${n}" label="Question ${n}"><lf-options id="pick-${n}"><lf-option id="yes-${n}">Yes</lf-option></lf-options></lf-group>`,
+      ).join("");
+      const option = (id: string) =>
+        `<lf-option id="${id}"><strong>${id}</strong> ${"Reads the whole log before it starts. ".repeat(3)}</lf-option>`;
+      const served = await serve(
+        leafPage(
+          "Wide review",
+          `<h1>Wide review</h1><p id="wide">The cache grew past its budget.</p>${asks}`,
+          { head: "<style>main { max-width: none }</style>", layout: null },
+        ),
+        {
+          events: [
+            userComment("Which cache?", { element: "wide" }, { id: "d7000001" }),
+            {
+              kind: "thread_title",
+              author: "agent",
+              agent: "Claude",
+              session: "s",
+              thread: "d7000001",
+              title: "Cache to keep",
+            },
+            {
+              kind: "reply",
+              author: "agent",
+              agent: "Claude",
+              revision: 1,
+              parent: "d7000001",
+              responds: "d7000001",
+              text: `I measured both caches this morning. Which should stay?\n\n<lf-options id="cache">${option("disk")}${option("memory")}</lf-options>`,
+            },
+          ],
+        },
+      );
+      await openPage(page, served.url);
+      await resized(page, 1440, 700);
+      const view = await openQuestions(page);
+      const line = view.locator('.lf-fp-work-item[data-lf-key="widget:cache"]');
+      await expect(line.locator(".lf-fp-work-name")).toHaveText("Cache to keep");
+      await expect(line.locator("#cache")).toBeVisible();
+
+      await page.keyboard.press("q");
+      await expectWalkPosition(page, `Question 1 of ${others + 1}`);
+      await panelSettled(page, stays, stays ? "work-list" : undefined);
+      await scrollSettled(page);
+      const question = page.locator("#cache:visible");
+      await expect(question).toHaveCount(1);
+      await expect(question).toBeFocused();
+      await expect(question).toBeInViewport({ ratio: 1 });
+    },
+  );
+
 for (const [label, html, walked, phone] of [
   ["computer", UNDER_PANEL_PAGE, false, false],
   ["phone", NO_FOOT_PAGE, true, true],

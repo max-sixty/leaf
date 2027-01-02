@@ -115,12 +115,13 @@ const makePanelBox = Effect.gen(function* () {
   const longDraftAtom = longDraft.atom;
 
   // What the open list shows by the user's own choice, besides which view it is: the work
-  // list turned to, whether Threads' search stands, and the sections and lines unfolded. A
+  // list turned to, whether Threads' search stands, and the sections and lines unfolded,
+  // where none unfolded is a choice too, since a list can open with a line unfolded. A
   // thread's view shows its thread whatever the user chooses.
   const listShows = (get: AtomRead) => {
     const { workListTab, searching, unfolded, openItems } = get(panel.atom);
     if (panel.top(get)?.thread) return "";
-    return [workListTab, searching, ...[...unfolded].sort(), "", ...(openItems ?? [])]
+    return [workListTab, searching, ...[...unfolded].sort(), "", openItems?.join("\0")]
       .map(String)
       .join("\0");
   };

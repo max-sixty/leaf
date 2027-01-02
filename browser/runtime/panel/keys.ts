@@ -37,7 +37,9 @@ import {
 import { overlaps } from "../shared/rect.js";
 import { isWithin } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
+import { enclosingScroller } from "../readings/scroll-containers.js";
 import { focusInSight } from "../readings/user-place.js";
+import { threadIn } from "../records/thread/focus.js";
 import { placedThread } from "../records/thread/placement.js";
 import { runtimeAtoms } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
@@ -257,7 +259,9 @@ export const createPanelKeys = Effect.fnUntraced(function* (
   // open above the row gives way where it would stand over any of that place once
   // landed (`landed`, readings/landing-scroll.js `landedBox`), as it gives way to a press on the
   // page: a long thread's view covers most of the window, and a place at the page's
-  // foot can't be scrolled above even a short one. Back reopens a thread whose view the
+  // foot can't be scrolled above even a short one. It gives way as much to a thread's part
+  // the user lands on beside that place, and to a card it leaves too short to show that
+  // part whole (`crowds`). Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
   // Forward, to the entry naming none, puts it away again. A Tab onto a page stop the view
   // would stand over clears it the same way, since the ring the user follows would stand
@@ -281,6 +285,17 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       overlaps(landing, opened.getBoundingClientRect()),
     );
   };
+  // Whether a view stands while the card holding `node`, which keeps clear of it, is too
+  // short to show `node` whole.
+  const crowds = (node: Element) => {
+    const room = enclosingScroller(node);
+    return Boolean(
+      panel.top() &&
+      !underPanel(node) &&
+      isWithin(room, threadIn(node)) &&
+      room.clientHeight < node.getBoundingClientRect().height,
+    );
+  };
   // Whether `where` stands in the place of the thread the view shows.
   const ownPassage = (where: Element | Range) => {
     const thread = panel.thread();
@@ -295,7 +310,12 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     const where = landingNode(target);
     const focusNode = focus ? focusElement(focus) : null;
     if ((!focusNode || underPanel(focusNode)) && ownPassage(where)) return;
-    if (standsOver(where, landed)) nav.closePanel();
+    if (
+      standsOver(where, landed) ||
+      (focusNode &&
+        (crowds(focusNode) || standsOver(focusNode, landed && landedBox(focusNode))))
+    )
+      nav.closePanel();
   }
 
   // Focus that lands where the panel alone would hide it, once its landing has taken it

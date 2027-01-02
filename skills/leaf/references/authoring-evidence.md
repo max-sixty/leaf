@@ -64,3 +64,11 @@ leaf page reference <page> | jq -er '.["$data"].contracts["playwright-trace"].in
 Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings
 compared in sync share one transport per its package instructions. Leaf accepts MP4, WebM,
 MP3, M4A, Ogg, and WAV; trim recordings since exports embed them whole (~33% larger).
+
+## Linking to a saved file
+
+For a saved local file you cite, copy it with `leaf page media <page> <file>` and link
+the returned path with a percent-encoded `#:~:text=` fragment, or `#page=N:~:text=` for
+a PDF. The command copies the whole file, so whoever opens the page can read all of it.
+Note the page or section beside the link for browsers that download or open at the
+start, and for saved HTML pick fragment words without tags or entities.

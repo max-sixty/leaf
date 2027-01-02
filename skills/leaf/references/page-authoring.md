@@ -68,12 +68,9 @@ page reference for formatting and static-export fallback).
 
 Link every pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision, and reply that names it, since the reader may
-reach that one first and click through to verify. Links to page `#id`s preview on hover or
-focus. For a saved local file you cite, copy it with `leaf page media <page> <file>` and
-link the returned path with a percent-encoded `#:~:text=` fragment, or `#page=N:~:text=`
-for a PDF. The command copies the whole file, so whoever opens the page can read all of
-it. Note the page or section beside the link for browsers that download or open at the
-start, and for saved HTML pick fragment words without tags or entities.
+reach that one first and click through to verify. Links to page `#id`s preview on hover
+or focus. For a saved local file you cite, see `authoring-evidence.md`, "Linking to a
+saved file".
 
 ## Read the page reference
 

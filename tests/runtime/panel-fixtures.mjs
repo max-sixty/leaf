@@ -189,7 +189,6 @@ export const workLine = (
   message: null,
   carried: [],
   canShow: false,
-  commentTarget: null,
   answers: { kind: "none" },
   discussThread: null,
   ...facts,

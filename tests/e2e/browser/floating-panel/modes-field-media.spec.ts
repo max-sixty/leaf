@@ -1261,7 +1261,7 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
     field(page).evaluate((host) => {
       const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
       const box = root.querySelector(".cm-content")!.getBoundingClientRect();
-      const marks = ":is(.lf-md-marker, .lf-md-mark)";
+      const marks = ":is(.lf-md-marker, .lf-md-mark):not(.lf-md-indent-marker)";
       return [...root.querySelectorAll(`.cm-line:has(${marks})`)].map((line) => {
         const mark = line.querySelector(marks)!;
         const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);

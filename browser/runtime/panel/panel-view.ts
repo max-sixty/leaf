@@ -1441,13 +1441,11 @@ export function panelIconView<Msg>(
     icon,
     badges,
     seated = false,
-    unfocused = false,
     onPress,
   }: {
     icon: FloatingPanelProps["icon"];
     badges: FloatingPanelProps["badges"];
     seated?: boolean;
-    unfocused?: boolean;
     onPress: Msg;
   },
 ) {
@@ -1486,7 +1484,6 @@ export function panelIconView<Msg>(
               .attr("data-lf-tone", icon.tone || undefined)
               .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-anchored", seated ? "" : undefined)
-              .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
               .attr("aria-expanded", icon.expanded ? "true" : "false")
               .on("click", () => onPress)
@@ -1971,7 +1968,6 @@ export const FloatingPanelView = (
           "data-lf-asks": props.asks ? "" : undefined,
           "data-lf-cleared": badges.cleared ? "" : undefined,
           "data-lf-corner": props.corner ? "" : undefined,
-          "data-lf-unfocused": props.unfocused ? "" : undefined,
           "data-lf-yields": props.yields ? "" : undefined,
           [KEY_SCOPE]: "panel",
           "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),

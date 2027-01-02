@@ -48,7 +48,10 @@ async function seedLongThread(
     text: "What should we do about these, and why are they hard to follow?",
     anchor: { element: "open" },
   });
-  await runLeaf(["thread", "reply", pageDir, root.id, "--text", LONG_AGENT_REPLY], env);
+  await runLeaf(
+    ["thread", "reply", pageDir, root.id, "--done", "--text", LONG_AGENT_REPLY],
+    env,
+  );
   await postUserEvent(baseUrl, {
     kind: "reply",
     parent: root.id,

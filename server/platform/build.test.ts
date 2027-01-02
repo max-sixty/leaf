@@ -186,6 +186,53 @@ describe("an installed copy", () => {
   );
 
   it(
+    "deletes the copies Claude Code has replaced, but for any in use",
+    { tags: ["integration"] },
+    () => {
+      const { env, folder, root } = install("plugins/cache/leaf/leaf/latest");
+      const copies = path.dirname(root);
+      const ended = spawnSync("true").pid;
+      const copy = (name: string, { lease = ended, replaced = true } = {}) => {
+        fs.mkdirSync(path.join(copies, name, ".in_use"), { recursive: true });
+        fs.writeFileSync(path.join(copies, name, ".in_use", `${lease}`), "{}");
+        if (replaced) fs.writeFileSync(path.join(copies, name, ".orphaned_at"), "1");
+      };
+      copy("unused");
+      copy("held-by-a-session", { lease: process.pid });
+      copy("run-by-a-server");
+      copy("not-replaced", { replaced: false });
+      fs.mkdirSync(path.join(copies, "being-installed"));
+      fs.writeFileSync(path.join(copies, "being-installed/.orphaned_at"), "1");
+      const server = spawn("/bin/sh", [
+        "-c",
+        "read -r _",
+        path.join(copies, "run-by-a-server/server/platform/start.js"),
+      ]);
+      const build = () => {
+        fs.rmSync(folder(), { recursive: true, force: true });
+        fs.mkdirSync(folder(), { recursive: true });
+        const args = [path.join(root, "server/platform/build.ts"), "cached"];
+        const { status, stderr } = spawnSync(process.execPath, args, { env });
+        expect(status, stderr.toString()).toBe(0);
+        return fs.readdirSync(copies).sort();
+      };
+      const kept = [
+        "being-installed",
+        "held-by-a-session",
+        "latest",
+        "not-replaced",
+        "run-by-a-server",
+      ];
+
+      // With no lease on the copy that is running, leases can't be trusted.
+      expect(build()).toEqual([...kept, "unused"]);
+      copy("latest", { lease: process.pid, replaced: false });
+      expect(build()).toEqual(kept);
+      server.kill();
+    },
+  );
+
+  it(
     "compiles into one program that needs no Bun",
     { tags: ["integration"] },
     async () => {

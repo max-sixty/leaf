@@ -880,6 +880,64 @@ test(
   },
 );
 
+test(
+  "a mark inside a box's edge leaves no line between its brackets",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const body = `<h1>Inside</h1>
+<div style="--lf-radio-group: 1"><fieldset>
+  <label id="packed"><input type="radio" name="light"> Glow by day</label>
+  <label><input type="radio" name="light" checked> Halo</label>
+</fieldset></div>
+<div style="overflow: auto"><p id="clipped">Words that fill a box that scrolls.</p></div>
+<div style="overflow: auto"><div id="covered"><p>Words on a ground that covers their box.</p></div></div>`;
+    const head = `<style>
+  #packed, #clipped, #covered p { margin: 0; background: black; color: transparent; }
+  #clipped { border: 1px solid black; padding: 4px; }
+</style>`;
+    await openPage(page, (await serve(leafPage("Inside", body, { head }))).url);
+    const ground = parseRgb(await tokenColor(page, "--lf-surface"));
+    for (const ident of ["packed", "clipped", "covered"]) {
+      await test.step(`#${ident}`, async () => {
+        const box = page.locator(`#${ident}`);
+        await box.hover({ position: { x: 40, y: 8 } });
+        await page.keyboard.down("Alt");
+        await expect(box).toHaveAttribute("data-lf-aimed", "");
+        await rendered(page);
+        const mark = (await readMark(box))!;
+        expect(mark.offset).toBeLessThan(0);
+        // What the last holds would hide brackets on its edge, so its mark is closed.
+        const open = ident !== "covered";
+        expect(mark.brackets).toBe(open);
+        // Down the box between its ends, where the page would show through a cut, and a
+        // border would stop the aim's fill short.
+        const { x, y, width, height } = (await box.boundingBox())!;
+        const top = Math.ceil(y);
+        const shot = await page.screenshot({
+          clip: {
+            x: Math.round(x + width / 2),
+            y: top,
+            width: 1,
+            height: Math.floor(y + height) - top,
+          },
+        });
+        await page.keyboard.up("Alt");
+        const { pixels } = await sampleRect(page, shot, [
+          0,
+          0,
+          1,
+          Math.floor(y + height) - top,
+        ]);
+        const fill = pixels[Math.floor(pixels.length / 2)]!;
+        for (const pixel of pixels) {
+          expect(cielabApart(pixel, ground)).toBeGreaterThan(SEEN_APART);
+          if (open) expect(cielabApart(pixel, fill)).toBeLessThan(SEEN_APART);
+        }
+      });
+    }
+  },
+);
+
 test("Tier 2 target aim brackets stay distinct from closed Tier 1 keyboard focus rings", async ({
   page,
   serve,

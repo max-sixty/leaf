@@ -83,13 +83,17 @@ lf-inbox {
   .lf-inbox-icon-slot {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-start: var(--lf-sp-1);
+    inset-inline-start: 0;
     display: inline-flex;
   }
 
   .lf-inbox-icon-slot > lf-icon {
+    --lf-badge-corner: initial;
     inline-size: 2.75rem;
     block-size: 2.75rem;
+    border: 0 solid var(--lf-rule);
+    border-block-end-width: 1px;
+    border-inline-end-width: 1px;
   }
 
   .lf-inbox-shell[data-lf-has-icon-slot] .lf-inbox-bar {

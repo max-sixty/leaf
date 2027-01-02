@@ -915,9 +915,10 @@ export function placePins(
     // Declared sticky headers and footers over `target` (`--lf-top` / `--lf-bottom`)
     // reserve the top and foot of `within` (a pane's scrolled box, or the window when the
     // document does not scroll) so a pin seated above the first item or below the last
-    // stays clear of them.
-    const headCut = still ? 0 : headerInset(target, stop);
-    const footCut = still ? 0 : footerInset(target, stop);
+    // stays clear of them. What one covers keeps its pin under it, where paint cuts the
+    // pin away (`headerCuts`), rather than having it pushed out over something else.
+    const head = within.top + (still ? 0 : headerInset(target, stop));
+    const foot = (within.bottom ?? Infinity) - (still ? 0 : footerInset(target, stop));
     // A board or table can clip the target across without owning its reading region.
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
@@ -928,11 +929,15 @@ export function placePins(
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
       top: Math.max(
-        shownTop === null ? within.top + headCut : shownTop + gap,
+        shownTop !== null
+          ? shownTop + gap
+          : read.extent.bottom > head
+            ? head
+            : within.top,
         clipped?.top ?? -Infinity,
       ),
       bottom: Math.min(
-        (within.bottom ?? Infinity) - footCut,
+        read.extent.top < foot ? foot : (within.bottom ?? Infinity),
         clipped?.bottom ?? Infinity,
       ),
     };

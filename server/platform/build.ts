@@ -90,21 +90,28 @@ if (cached !== undefined) {
 /**
  * Delete each copy of Leaf that Claude Code has replaced and nothing uses. Claude Code
  * marks a replaced copy (`.orphaned_at`) and keeps it for 14 days, at about 70 MB a copy.
- * A running Claude Code process holds a lease (`.in_use/<pid>`) on the copy it loaded. A
- * page server or bridge can outlive that lease, and its arguments name its copy.
+ * It marks a copy it is still installing too, and that one has no `.in_use/` yet, where
+ * each Claude Code process that loads a copy holds a lease (`.in_use/<pid>`). A page
+ * server or bridge can outlive that lease, and its arguments name its copy.
  *
- * Claude Code documents neither file. The session that started this build should hold a
+ * Claude Code documents none of this. The session that started this build should hold a
  * lease on this copy, so where none does, leases can't be trusted and nothing is deleted.
  */
 function dropReplacedCopies() {
-  const ps = Bun.spawnSync(["ps", "-axww", "-o", "args="]);
-  if (!ps.success || !isLeased(root)) return;
-  const running = ps.stdout.toString();
+  if (!isLeased(root)) return;
   const copies = path.dirname(root);
-  for (const marker of fs.globSync("*/.orphaned_at", { cwd: copies })) {
-    const name = path.dirname(marker);
-    const copy = path.join(copies, name);
-    if (running.includes(`/${name}/`) || isLeased(copy)) continue;
+  const unleased = fs
+    .globSync("*/.in_use", { cwd: copies })
+    .map((leases) => path.join(copies, path.dirname(leases)))
+    .filter(
+      (copy) => fs.existsSync(path.join(copy, ".orphaned_at")) && !isLeased(copy),
+    );
+  // After the leases, so that a process whose session has just ended is seen here.
+  const ps = Bun.spawnSync(["ps", "-axww", "-o", "args="]);
+  if (!ps.success) return;
+  const running = ps.stdout.toString();
+  for (const copy of unleased) {
+    if (running.includes(`/${path.basename(copy)}/`)) continue;
     fs.rmSync(copy, { recursive: true, force: true });
   }
 }

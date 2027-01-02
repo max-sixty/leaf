@@ -82,7 +82,7 @@ const toneOf = (activity: Activity) =>
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
 // - `work` names the step, in Leaf's voice since the harness observed it
-//   (glossary.md, "Reader-facing words"), which for a dialog in the agent's own window
+//   (reader-facing-words.md), which for a dialog in the agent's own window
 //   says the user answers it there, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
 //   `""` when none.
@@ -121,8 +121,7 @@ const after = (head: string, words: string, step = false) =>
       : `${head}${head.endsWith(".") ? "" : "."} ${words}`;
 
 // The page's status for an unreachable server or a state the page cannot apply, in
-// Leaf's voice like every sentence the agent didn't write (glossary.md,
-// "Reader-facing words").
+// Leaf's voice like every sentence the agent didn't write (reader-facing-words.md).
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload. The link is the

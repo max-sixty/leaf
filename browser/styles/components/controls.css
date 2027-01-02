@@ -462,8 +462,8 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   color: var(--lf-muted);
   white-space: nowrap;
 }
-/* Each speaker has one face wherever a seat shows its words (base/voice.js, glossary.md
-   "Reader-facing words"): the agent's are regular and upright, as its messages are set,
+/* Each speaker has one face wherever a seat shows its words (base/voice.js,
+   reader-facing-words.md): the agent's are regular and upright, as its messages are set,
    and whatever Leaf says, such as Delivered, Not answered or a notice, stands apart from
    them in that face's italic, as a stage direction does from the lines. The seat keeps
    only its size and leading, which rank the words among its others. */

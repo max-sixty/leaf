@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Cottage map markers</title>
+<meta name="description" content="Try pins or prices, grouping, and chosen and booked markers on a coast of thirty invented cottages.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/map.js"></script>
+</head>
+<body>
+<main class="layout-column">
+<header id="intro">
+<h1>Markers for the holiday cottage map</h1>
+<p>Thirty cottages on an invented coast, nine of them booked. Press a cottage to choose it, or a group to go closer. I’d pick <strong>Prices first</strong>, which is on now. <strong>Build this map</strong> sends me whatever you settle on.</p>
+</header>
+<lf-playground id="cottage-map" label="How should cottages look on the map?" controls="rail" data-width="available">
+<form>
+<fieldset>
+<button id="preset-prices" type="button" commandfor="cottage-map" command="--set" value="marker=prices&amp;group=from&amp;gap=44&amp;chosen=colour&amp;booked=struck"><span class="lf-recommended">Prices first</span></button>
+<button id="preset-quiet" type="button" commandfor="cottage-map" command="--set" value="marker=pins&amp;group=count&amp;gap=44&amp;chosen=name&amp;booked=faded">Quiet pins</button>
+<button id="preset-every" type="button" commandfor="cottage-map" command="--set" value="marker=prices&amp;group=dots&amp;gap=44&amp;chosen=name&amp;booked=dot">Every cottage</button>
+</fieldset>
+<fieldset>
+<fieldset id="set-marker"><legend>Each cottage</legend>
+<label id="marker-pins"><input type="radio" name="marker" value="pins"> Pin <small>Marks the spot. The price waits until you press</small></label>
+<label id="marker-prices"><input type="radio" name="marker" value="prices" checked> Price <small>The price for a night, on the map</small></label>
+</fieldset>
+<fieldset id="set-group"><legend>Close together</legend>
+<label id="group-count"><input type="radio" name="group" value="count"> Number <small>One circle with how many are free</small></label>
+<label id="group-from"><input type="radio" name="group" value="from" checked> Number and lowest price <small>How many are free, and the cheapest</small></label>
+<label id="group-village"><input type="radio" name="group" value="village"> Village name <small>One tag a village, whatever the distance</small></label>
+<label id="group-dots"><input type="radio" name="group" value="dots"> Dots <small>The cheapest keep their marker; the rest shrink</small></label>
+<label id="group-none"><input type="radio" name="group" value="none"> Not grouped <small>Every marker, overlapping</small></label>
+</fieldset>
+<label id="set-gap" for="gap">Group when closer than <output for="gap">44</output> px
+<input type="range" id="gap" name="gap" min="20" max="76" step="4" value="44"></label>
+<fieldset id="set-chosen"><legend>The one you’ve chosen</legend>
+<label id="chosen-colour"><input type="radio" name="chosen" value="colour" checked> Turns orange <small>Same size, strong colour</small></label>
+<label id="chosen-ring"><input type="radio" name="chosen" value="ring"> Grows, with a ring <small>Same colour, larger</small></label>
+<label id="chosen-name"><input type="radio" name="chosen" value="name"> Shows its name <small>Opens into a tag with name and price</small></label>
+</fieldset>
+<fieldset id="set-booked"><legend>Booked</legend>
+<label id="booked-faded"><input type="radio" name="booked" value="faded"> Faded <small>Grey, still readable</small></label>
+<label id="booked-struck"><input type="radio" name="booked" value="struck" checked> Crossed out <small>A line through the marker</small></label>
+<label id="booked-dot"><input type="radio" name="booked" value="dot"> Small grey dot <small>There, but out of the way</small></label>
+<label id="booked-hidden"><input type="radio" name="booked" value="hidden"> Left off <small>Only cottages you can book are shown</small></label>
+</fieldset>
+</fieldset>
+<footer><button>Build this map</button><button type="reset">Reset</button></footer>
+</form>
+<form id="view">
+<fieldset>
+<label id="set-area" for="area">Area <select id="area" name="area">
+<option value="coast" selected>Whole coast</option><option value="saltby">Saltby</option><option value="gull">Gull Haven</option><option value="tern">Tern Head</option><option value="wrack">Wrackmouth</option><option value="cold">Cold Sands</option><option value="skerrow">Skerrow</option>
+</select></label>
+<input type="hidden" id="picked" name="picked" value="kittiwake">
+</fieldset>
+</form>
+<div id="maps">
+<figure id="proposed">
+<figcaption><strong>Proposed</strong> <span id="chosen-line"></span></figcaption>
+<div class="stage" id="proposed-map" role="group" aria-label="Proposed map"><svg class="coast" viewBox="0 0 640 600" aria-hidden="true">
+<rect class="sea" x="-400" y="-400" width="1440" height="1400"/>
+<path class="shoal far" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630"/><path class="shoal far" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/><path class="shoal near" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630"/><path class="shoal near" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/>
+<path class="land" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630L-20 630L-20 -20Z"/><path class="land" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/>
+<path class="hill" d="M40 60C55 45 95 28 120 30C145 32 182 53 190 70C198 87 187 117 170 130C153 143 113 152 90 150C67 148 38 135 30 120C22 105 25 75 40 60"/>
+<path class="hill" d="M70 420C85 408 120 392 140 395C160 398 185 421 190 440C195 459 187 497 170 510C153 523 110 527 90 520C70 513 53 487 50 470C47 453 55 432 70 420"/>
+<path class="wood" d="M60 225C70 216 96 203 110 205C124 207 142 222 145 235C148 248 141 276 130 285C119 294 93 294 80 290C67 286 53 271 50 260C47 249 50 234 60 225"/>
+<path class="wood" d="M375 40C374 36 348 32 340 35C332 38 324 50 325 55C326 60 337 64 345 62C353 60 376 44 375 40"/>
+<path class="wood" d="M160 560C164 551 191 542 200 545C209 548 219 571 215 580C211 589 184 603 175 600C166 597 156 569 160 560"/>
+<path class="river" d="M262 372C254 373 230 381 215 378C200 375 188 358 170 352C152 346 130 352 110 345C90 338 72 314 50 310C28 306 -8 318 -20 320"/>
+<path class="road" d="M330 -20C329 -7 330 37 325 60C320 83 312 102 300 120C288 138 264 148 255 170C246 192 252 227 245 250C238 273 222 290 215 310C208 330 203 350 205 370C207 390 217 408 225 430C233 452 255 478 255 500C255 522 232 538 225 560C218 582 217 618 215 630"/>
+<path class="road minor" d="M302 115C308 112 326 96 340 95C354 94 378 106 385 108"/><path class="road minor" d="M247 235C252 232 270 222 280 218C290 214 301 213 305 212"/>
+<path class="road minor" d="M228 290C240 289 275 280 300 285C325 290 355 312 380 318C405 324 438 318 450 318"/><path class="road minor" d="M230 440C238 442 261 451 275 452C289 453 308 446 315 445"/>
+<path class="road minor" d="M-20 180C-3 179 41 182 80 175C119 168 178 144 215 135C252 126 286 122 300 120"/>
+<path class="beach" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630"/><path class="beach" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/>
+</svg><div class="layer" id="proposed-layer"></div><button type="button" id="back" form="" hidden>← Whole coast</button></div>
+</figure>
+<figure id="existing">
+<figcaption><strong>Existing</strong> <span>Sketched from your words, “a mess of red pins”</span></figcaption>
+<div class="stage" id="existing-map" role="img" aria-label="The same thirty cottages, each an identical red pin"><svg class="coast" viewBox="0 0 640 600" aria-hidden="true">
+<rect class="sea" x="-400" y="-400" width="1440" height="1400"/>
+<path class="shoal far" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630"/><path class="shoal far" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/><path class="shoal near" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630"/><path class="shoal near" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/>
+<path class="land" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630L-20 630L-20 -20Z"/><path class="land" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/>
+<path class="hill" d="M40 60C55 45 95 28 120 30C145 32 182 53 190 70C198 87 187 117 170 130C153 143 113 152 90 150C67 148 38 135 30 120C22 105 25 75 40 60"/>
+<path class="hill" d="M70 420C85 408 120 392 140 395C160 398 185 421 190 440C195 459 187 497 170 510C153 523 110 527 90 520C70 513 53 487 50 470C47 453 55 432 70 420"/>
+<path class="wood" d="M60 225C70 216 96 203 110 205C124 207 142 222 145 235C148 248 141 276 130 285C119 294 93 294 80 290C67 286 53 271 50 260C47 249 50 234 60 225"/>
+<path class="wood" d="M375 40C374 36 348 32 340 35C332 38 324 50 325 55C326 60 337 64 345 62C353 60 376 44 375 40"/>
+<path class="wood" d="M160 560C164 551 191 542 200 545C209 548 219 571 215 580C211 589 184 603 175 600C166 597 156 569 160 560"/>
+<path class="river" d="M262 372C254 373 230 381 215 378C200 375 188 358 170 352C152 346 130 352 110 345C90 338 72 314 50 310C28 306 -8 318 -20 320"/>
+<path class="road" d="M330 -20C329 -7 330 37 325 60C320 83 312 102 300 120C288 138 264 148 255 170C246 192 252 227 245 250C238 273 222 290 215 310C208 330 203 350 205 370C207 390 217 408 225 430C233 452 255 478 255 500C255 522 232 538 225 560C218 582 217 618 215 630"/>
+<path class="road minor" d="M302 115C308 112 326 96 340 95C354 94 378 106 385 108"/><path class="road minor" d="M247 235C252 232 270 222 280 218C290 214 301 213 305 212"/>
+<path class="road minor" d="M228 290C240 289 275 280 300 285C325 290 355 312 380 318C405 324 438 318 450 318"/><path class="road minor" d="M230 440C238 442 261 451 275 452C289 453 308 446 315 445"/>
+<path class="road minor" d="M-20 180C-3 179 41 182 80 175C119 168 178 144 215 135C252 126 286 122 300 120"/>
+<path class="beach" d="M395 -20C393 -10 382 24 384 40C386 56 396 67 405 76C414 85 436 87 440 95C444 103 439 117 430 125C421 133 398 134 385 141C372 148 359 154 350 165C341 176 333 191 332 205C331 219 336 238 345 250C354 262 369 270 385 275C401 280 424 277 440 283C456 289 476 300 478 310C480 320 469 337 455 345C441 353 414 354 395 357C376 360 358 362 340 363C322 364 300 360 285 362C270 364 252 368 252 372C252 376 272 380 285 384C298 388 319 389 330 398C341 407 350 425 352 440C354 455 348 475 340 490C332 505 317 516 306 530C295 544 283 558 276 575C269 592 264 621 262 630"/><path class="beach" d="M520 418C527 416 541 419 548 425C555 431 557 444 562 455C567 466 578 479 580 490C582 501 578 516 572 522C566 528 552 532 545 528C538 524 536 506 530 495C524 484 512 472 508 462C504 452 504 442 506 435C508 428 513 420 520 418"/>
+</svg><div class="layer" id="existing-layer"></div></div>
+</figure>
+</div>
+</lf-playground>
+<p id="rules">Three things I settled. A group counts only the cottages that are free. The one you’ve chosen always stands outside its group. Groups open once you go closer, so to compare grouping, use the whole coast.</p>
+</main>
+</body>
+</html>

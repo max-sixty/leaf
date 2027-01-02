@@ -1,0 +1,125 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfcfb, #151b1d);
+  --lf-ink: light-dark(#1c2b30, #e6edec);
+  --lf-accent: light-dark(#12616b, #74c3cb);
+  --lf-sans: "Avenir Next", "Nunito Sans", "Segoe UI", system-ui, sans-serif;
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 var(--lf-sans); }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 0.35rem; letter-spacing: -0.01em; }
+main { padding-block-start: 1.25rem !important; }
+#intro { margin-block: 0 0.75rem; }
+#intro p { margin: 0; }
+#rules { color: var(--lf-muted); font-size: 0.9rem; }
+
+#maps { display: flex; flex-wrap: wrap; gap: 1rem; }
+#maps figure { margin: 0; flex: 1 1 340px; min-inline-size: 0; }
+#maps figcaption {
+  display: flex; gap: 0.6rem; align-items: baseline; font-size: 0.875rem;
+  block-size: 1.5rem; margin-block-end: 0.4rem; white-space: nowrap; overflow: hidden;
+}
+#maps figcaption span { color: var(--lf-muted); overflow: hidden; text-overflow: ellipsis; }
+
+/* The maps keep a light palette in either scheme, as the cottage site would. */
+.stage {
+  color-scheme: light;
+  --free: #12616b; --ink: #1c2b30; --pick: #c2410c; --grey: #6d777a; --card: #fff;
+  position: relative; overflow: hidden; aspect-ratio: 640 / 600; border-radius: 10px;
+  background: #c9e1e8; color: var(--ink); user-select: none;
+}
+.stage .coast { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.coast path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.coast .sea { fill: #c9e1e8; }
+.coast .shoal { stroke: #d6e9ed; stroke-width: 62; }
+.coast .shoal.near { stroke: #e2f0f1; stroke-width: 28; }
+.coast .land { fill: #f0efe3; }
+.coast .hill { fill: #e8e6d3; }
+.coast .wood { fill: #d7e2c6; }
+.coast .river { stroke: #c9e1e8; stroke-width: 7; }
+.coast .road { stroke: #fff; stroke-width: 5; }
+.coast .road.minor { stroke-width: 3; }
+.coast .beach { stroke: #ead9ae; stroke-width: 4; }
+
+.layer { position: absolute; inset: 0; }
+.layer > * { position: absolute; }
+.place {
+  transform: translate(-50%, -50%); font-size: 12px; font-style: italic; font-weight: 600;
+  color: #3e6470; white-space: nowrap; pointer-events: none;
+}
+
+.mk {
+  font: 700 13px/1 var(--lf-sans); font-variant-numeric: tabular-nums;
+  margin: 0; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer;
+  white-space: nowrap; transform: translate(-50%, -100%); z-index: 2; touch-action: manipulation;
+}
+.mk:hover { z-index: 6; }
+.mk:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; z-index: 8; }
+#existing .mk { cursor: default; }
+
+.pin { inline-size: 24px; block-size: 32px; color: var(--free); }
+.pin svg { display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
+.pin .body { fill: currentColor; stroke: #fff; stroke-width: 1.5; }
+.pin .eye { fill: #fff; }
+.pin .slash { display: none; stroke: #fff; stroke-width: 6; }
+.pin .slash + .slash { stroke: var(--ink); stroke-width: 2.5; }
+#existing .pin { color: #d92d20; }
+
+.price, .tag {
+  padding: 6px 8px; border-radius: 8px; background: var(--card); margin-block-start: -5px;
+  box-shadow: 0 0 0 1px #1c2b3040, 0 1px 3px #1c2b3040;
+}
+.price::after, .tag::after {
+  content: ""; position: absolute; inset-block-start: calc(100% - 4px); inset-inline-start: calc(50% - 4px);
+  inline-size: 8px; block-size: 8px; rotate: 45deg; background: inherit;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%); box-shadow: 0 0 0 1px #1c2b3040;
+}
+.dot {
+  inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--free);
+  border: 2px solid #fff; box-shadow: 0 1px 2px #1c2b3060; transform: translate(-50%, -50%); z-index: 1;
+}
+.dot::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+
+/* Booked */
+.booked.dot { background: #929b9d; }
+.booked.faded:not(.dot) { color: var(--grey); }
+.booked.faded:is(.price, .tag) { background: #e6e9e7; box-shadow: 0 0 0 1px #1c2b3026; }
+.booked.faded.pin { color: #a3acad; }
+.booked.struck:is(.price, .tag) { color: #566063; }
+.booked.struck:is(.price, .tag)::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px));
+}
+.booked.struck.pin { color: #a3acad; }
+.booked.struck .slash { display: initial; }
+
+/* Chosen */
+.chosen { z-index: 5; }
+.chosen.colour.pin { color: var(--pick); }
+.chosen.colour.price { background: var(--pick); color: #fff; }
+.chosen.ring.pin { inline-size: 33px; block-size: 44px; filter: drop-shadow(0 0 0 #fff); }
+.chosen.ring.pin::before {
+  content: ""; position: absolute; inset: -5px -5px auto; aspect-ratio: 1; border-radius: 50%;
+  border: 3px solid var(--pick);
+}
+.chosen.ring.price { font-size: 17px; padding: 8px 11px; outline: 3px solid var(--pick); outline-offset: 2px; margin-block-start: -9px; }
+.chosen.tag { border-radius: 9px; padding: 8px 10px; outline: 2px solid var(--pick); }
+.chosen.tag b { color: var(--pick); font-weight: 700; margin-inline-start: 5px; }
+.chosen.tag.booked b { color: inherit; }
+.chosen.tag::after { box-shadow: 2px 2px 0 0 var(--pick); clip-path: none; inset-block-start: calc(100% - 3px); z-index: -1; }
+
+/* Groups */
+.grp {
+  transform: translate(-50%, -50%); background: var(--free); color: #fff; z-index: 3;
+  box-shadow: 0 0 0 3px #ffffffb0, 0 1px 4px #1c2b3060; border-radius: 20px;
+}
+.grp.count { inline-size: 36px; block-size: 36px; font-size: 15px; }
+.grp.from, .grp.village { padding: 6px 11px; text-align: center; font-size: 14px; }
+.grp small { display: block; font-size: 11.5px; font-weight: 600; margin-block-start: 3px; }
+.grp.full { background: var(--grey); }
+
+#back {
+  position: absolute; inset: 10px auto auto 10px; z-index: 9; font: 600 13px/1 var(--lf-sans);
+  padding: 9px 12px; border: 0; border-radius: 8px; background: #fff; color: #1c2b30;
+  box-shadow: 0 0 0 1px #1c2b3040, 0 1px 3px #1c2b3040; cursor: pointer;
+}
+#back[hidden] { display: none; }

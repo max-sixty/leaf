@@ -360,6 +360,9 @@ async function noticeLeaf($: EngineInterface) {
 // (which launch, and why) until that launch works, and how many times the launches have
 // started over, which dates each one's result.
 let paused = false;
+// Whether that failure found this copy of Leaf deleted, as removing the plugin does, so
+// that no later message can work.
+let removed = false;
 // Why the module can't run in this session at all, in the band's words.
 let unable = "";
 let reported: { by: string; why: string } | undefined;
@@ -472,6 +475,12 @@ function pause($: EngineInterface, by: string, why: string, said = `${by} ${why}
   }
   if (paused) return;
   paused = true;
+  removed = false;
+  // The file the launcher looks for, since cleaning up a replaced copy can leave only it.
+  $.fs.stat(`${$.plugin.root}/server/platform/start.js`).catch(() => {
+    removed = true;
+    $.ui.invalidate("ui.render");
+  });
   void announce($);
   void stopFollower();
   show($, []);
@@ -599,7 +608,7 @@ async function deliver(
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
-  ending: { readonly turn_cut?: true } = {},
+  ending: { readonly turn_cut?: true; readonly ended_at?: number } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
@@ -1155,7 +1164,14 @@ export const register: Register = (on, options) => {
       undefined,
       [],
       during,
-      answered || e.reason === "aborted" ? {} : { turn_cut: true },
+      // A turn cut short says when, since a prompt queued behind it makes the session
+      // busy again at once.
+      answered
+        ? {}
+        : {
+            ended_at: Date.now() / 1000,
+            ...(e.reason === "aborted" ? {} : { turn_cut: true }),
+          },
     );
     const completed = await next(e);
     rename($);
@@ -1197,7 +1213,9 @@ export const register: Register = (on, options) => {
           { color: "warning" },
           unable
             ? `Leaf · ${unable}`
-            : "Leaf paused · Tries again at your next message or /reload-plugins.",
+            : removed
+              ? "Leaf was updated or removed · Run /reload-plugins."
+              : "Leaf paused · Tries again at your next message or /reload-plugins.",
         ),
         beneath,
       ) as RenderElement;

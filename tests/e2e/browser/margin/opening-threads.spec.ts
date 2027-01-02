@@ -220,13 +220,12 @@ async function answeredComment(
   return root;
 }
 
-async function leaveCard(page: Page): Promise<void> {
+/** Escape from the card, onto the control `back` the user commented from, else nothing. */
+async function leaveCard(page: Page, back = page.locator("body")): Promise<void> {
   const preview = page.locator(".lf-margin-preview");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expect(back).toBeFocused();
 }
 
 async function seededThread(
@@ -807,7 +806,10 @@ test("a card open across a revision opens where its passage stands", async ({
         expect(
           (await page.evaluate(() => performance.timeOrigin)) !== firstDocument,
         ).toBe(installation === "fresh");
-        if (passage === "drawn") {
+        // A revision installed in place opens the tab its card's passage moved into; one
+        // that reloads the page leaves the tab closed and the thread to the panel.
+        if (passage === "drawn" || installation === "in-place") {
+          await expect(page.locator("#moved-words")).toBeVisible();
           await expect(card).toBeVisible();
           await expect(page.locator(".lf-margin-preview-close")).toBeFocused();
           await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
@@ -1502,7 +1504,7 @@ test("a card is one press to leave however it came to its thread", async ({
 
   await test.step("a send from a control", async () => {
     await sendFromControl("job-mounts", "Worth checking before the frost.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#job-mounts .lf-pick"));
   });
 
   await test.step("a send from a control, then t", async () => {
@@ -1517,7 +1519,7 @@ test("a card is one press to leave however it came to its thread", async ({
     await putCardAway(page);
     await openThreads(page);
     await sendFromControl("tl-clamp", "A fourth thought.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#tl-clamp .lf-pick"));
   });
 });
 

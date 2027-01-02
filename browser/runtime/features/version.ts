@@ -38,9 +38,13 @@
  * or open comment whose complete authored anchor scope it changes
  * (annotations/composing/engagement.js, `midComposition`). What it would replace is
  * read from the plan its install draws (records/leaf-root.js, `planRevision`). A fresh
- * document also waits while the user types, or has only just stopped using the page
- * (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
- * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * document also waits while the user can be typing, with the caret in a text field and
+ * this window holding the keys (`dom/focus.js`, `documentHoldsKeysAtom`), and until they
+ * have rested from the page for a moment (dom/user-inputs.js, `handsBusy`). Someone who
+ * leaves the caret in a field and asks for a change from another window so returns to the
+ * new version, rather than pressing a control of the old one. Runtime chrome stands
+ * through a revision and follows its own editor continuation. Unresolved delivery holds
+ * either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
  * document failed to load waits for the clock's next tick (state/clock.js). Open latest,
@@ -81,7 +85,7 @@ import {
 } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focused, midUse } from "../dom/focus.js";
+import { documentHoldsKeysAtom, focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
@@ -1176,8 +1180,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             };
           if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
             return admitted(
-              (get) => host.midComposition(get) || typesText(focused(get)),
-              midUse,
+              (get) =>
+                host.midComposition(get) ||
+                (typesText(focused(get)) && get(documentHoldsKeysAtom)),
+              (get) => pressHeld(get) || handsBusy(get),
               reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;

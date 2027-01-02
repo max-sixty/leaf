@@ -68,6 +68,63 @@ const makeDiffPage = (sourceName: string) =>
 
 describe("packages/diff/scripts/patch_manifest.ts", () => {
   it.live(
+    "shows what changed since a snapshot, from a clean tree, a changed one and one with new files, and leaves the index alone",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const repo = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-diff-since-" });
+        const write = (name: string, text: string) =>
+          fs.writeFileString(`${repo}/${name}`, text);
+        const script = (...args: ReadonlyArray<string>) =>
+          runScript(args, { cwd: `${repo}/src` }).pipe(
+            Effect.map(({ exitCode, stdout, stderr }) => {
+              assert.strictEqual(exitCode, 0, stderr);
+              return stdout.trim();
+            }),
+          );
+        const since = (id: string) =>
+          script("--snapshot").pipe(
+            Effect.flatMap((now) => script(id, now)),
+            Effect.map((out) =>
+              (JSON.parse(out) as PatchManifest).files.map((file) => [
+                file.path,
+                file.patch.split("\n").filter((line) => /^[-+](?![-+])/.test(line)),
+              ]),
+            ),
+          );
+
+        yield* git(repo, "init", "-q");
+        yield* git(repo, "config", "user.email", "test@example.com");
+        yield* git(repo, "config", "user.name", "Test");
+        yield* fs.makeDirectory(`${repo}/src`);
+        yield* write(".gitignore", "*.log\n");
+        yield* write("src/app.py", "one\n");
+        yield* git(repo, "add", ".");
+        yield* git(repo, "commit", "-qm", "base");
+
+        const clean = yield* script("--snapshot");
+        assert.deepStrictEqual(yield* since(clean), []);
+        yield* write("src/app.py", "two\n");
+        yield* write("added.py", "new\n");
+        yield* write("run.log", "ignored\n");
+        const first = [
+          ["added.py", ["+new"]],
+          ["src/app.py", ["-one", "+two"]],
+        ];
+        assert.deepStrictEqual(yield* since(clean), first);
+
+        const changed = yield* script("--snapshot");
+        yield* write("added.py", "newer\n");
+        yield* git(repo, "add", "src/app.py");
+        const status = yield* git(repo, "status", "--porcelain");
+        assert.deepStrictEqual(yield* since(changed), [
+          ["added.py", ["-new", "+newer"]],
+        ]);
+        assert.strictEqual(yield* git(repo, "status", "--porcelain"), status);
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
     "parses multi-file patches (renames, C-quoted UTF-8, spaces) and stores via data set",
     () =>
       Effect.gen(function* () {

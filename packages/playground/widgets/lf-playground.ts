@@ -54,10 +54,10 @@ import {
   heldSecret,
   onPress,
   PresentCopy,
-  says as wordsOf,
+  passageText as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
-import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
+import { buttonView, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -2115,7 +2115,7 @@ export const Playground = Html.component({
         .key(node.key)
         .class("lf-playground-more")
         .children(
-          actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
+          buttonView(h, "symbol", undefined, name, { action: "more" }, (press) =>
             press.attrs({ popovertarget: id, "aria-expanded": "false" }),
           ),
           h.div
@@ -2131,7 +2131,7 @@ export const Playground = Html.component({
             .children(
               h.header.children(
                 h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   undefined,
@@ -2140,7 +2140,7 @@ export const Playground = Html.component({
                   (press) =>
                     press.onMount(PresentCopy({ value: saidBeside, noun: "text" })),
                 ),
-                actionPress(
+                buttonView(
                   h,
                   "symbol",
                   undefined,

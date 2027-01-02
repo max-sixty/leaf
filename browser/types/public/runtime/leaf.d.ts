@@ -16,7 +16,6 @@ import { ActionOf, StateOf } from "./_internal/browser/types/domain.js";
 export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Invoke, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
-export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
 export { PageSearch } from "./_internal/browser/runtime/annotations/composing/page-search.js";
 export { Clock } from "./_internal/browser/runtime/state/clock.js";
 export { Kept } from "./_internal/browser/runtime/state/storage.js";
@@ -52,7 +51,7 @@ export { WidgetField } from "./_internal/browser/runtime/records/comment-field.j
 export { rowWalk, WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export { scopedMediaUrl } from "./_internal/browser/runtime/records/media.js";
 export { asReadingRegion, ReadingRegions, scrollerFor, } from "./_internal/browser/runtime/readings/reading-regions.js";
-export { named, phrasing, saysWith as says, sourceInline, } from "./_internal/browser/runtime/readings/passages.js";
+export { contentLabel, phrasing, passageText, sourceInline, } from "./_internal/browser/runtime/readings/passages.js";
 export { drawnFrom } from "./_internal/browser/runtime/base/ui-marks.js";
 export { boundFile } from "./_internal/browser/runtime/host/file-api.js";
 export { backgroundFlash, motion } from "./_internal/browser/runtime/dom/motion.js";

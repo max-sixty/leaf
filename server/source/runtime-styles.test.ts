@@ -1355,6 +1355,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "prepaint.js": 1,
           "text-field.js": 1,
           "focus.js": 1,
+          "follow.js": 1,
           // `c` in a frame of the page's own (dom/keyboard/framed-comment.ts).
           "framed-comment.js": 2,
           "undo.js": 1,

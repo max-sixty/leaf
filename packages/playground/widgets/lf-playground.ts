@@ -84,6 +84,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
+import { followChanges } from "./follow.js";
 import {
   type Appearance,
   type Look,
@@ -938,6 +939,7 @@ const reading = (
             (args.sampleFocused || !at.matches("lf-sample iframe")),
           );
         };
+        if (host.hasAttribute("controls")) followChanges(host, signal);
         // While a phone's keyboard types in a setting, the settings stand on it
         // (`--lf-keyboard`, defaults.css). A press that took focus as it starts would drop
         // them from under the finger, so the setting keeps it until the press has landed.

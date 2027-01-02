@@ -495,6 +495,92 @@ test("on a phone the settings leave the preview most of the window, and Leaf's b
 });
 
 test(
+  "on a phone a setting brings what it changed into view, and leaves what is in view",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Poster",
+        `<h1>Poster</h1><lf-playground id="poster" label="Which poster?" controls="top">
+<form><fieldset>
+  <label id="ink"><input type="checkbox" name="ink"> Blue heading</label>
+  <label id="foot"><input type="checkbox" name="foot"> Blue foot</label>
+  <label id="tall"><input type="checkbox" name="tall"> Tall picture</label>
+</fieldset><footer><button>Print it</button></footer></form>
+<div><h2 id="heading">Spring fair</h2><div id="picture"></div><div class="room"></div><p id="by">By the river</p></div></lf-playground>`,
+        {
+          head:
+            "<style>.room { block-size: 1500px } #picture { block-size: 80px; background: gold }" +
+            " #poster:has([name=tall]:checked) #picture { block-size: 200px }" +
+            " #poster:has([name=ink]:checked) #heading," +
+            " #poster:has([name=foot]:checked) #by { color: rgb(0, 0, 255) }</style>",
+        },
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: browserName !== "firefox",
+    });
+    await openPage(page, served.url);
+    const press = async (id: string) => {
+      await page.locator(id).evaluate((label) => {
+        const form = label.closest("form")!;
+        form.scrollTop +=
+          label.getBoundingClientRect().top - form.getBoundingClientRect().top - 20;
+      });
+      await rendered(page);
+      const { x, y, height } = await boxOf(page.locator(id));
+      await page.touchscreen.tap(x + 30, y + height / 2);
+    };
+    await press("#ink");
+    await expect(page.locator("#heading")).toHaveCSS("color", "rgb(0, 0, 255)");
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await press("#foot");
+    await expect
+      .poll(async () => {
+        const { y, height } = await boxOf(page.locator("#by"));
+        return y >= 0 && y + height <= (await boxOf(page.locator("#poster > form"))).y;
+      })
+      .toBe(true);
+
+    // Of what it makes larger and what that pushes along, the page goes to the first.
+    await press("#tall");
+    await expect
+      .poll(async () => {
+        const { y, height } = await boxOf(page.locator("#picture"));
+        return y >= 0 && y + height <= (await boxOf(page.locator("#poster > form"))).y;
+      })
+      .toBe(true);
+
+    // A page the finger has just sent on goes where the finger sent it.
+    const went = await page.evaluate(() => {
+      const foot = document.querySelector<HTMLInputElement>("[name=foot]")!;
+      const wait = new Promise<number>((resolve) =>
+        addEventListener(
+          "scroll",
+          () =>
+            requestAnimationFrame(() => {
+              foot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+              foot.click();
+              const at = scrollY;
+              let frames = 0;
+              const settle = () =>
+                ++frames < 20 ? requestAnimationFrame(settle) : resolve(scrollY - at);
+              settle();
+            }),
+          { once: true },
+        ),
+      );
+      scrollBy({ top: 40, behavior: "instant" });
+      return wait;
+    });
+    expect(went).toBe(0);
+  },
+);
+
+test(
   "a phone's keyboard leaves the setting typed in and the preview in sight",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

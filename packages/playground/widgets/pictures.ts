@@ -145,6 +145,9 @@ const boxOf = (text: Text) => {
   return range.getBoundingClientRect();
 };
 
+// What a playground holds besides its preview.
+const NO_PREVIEW = "lf-playground > form, lf-playground > [data-lf-gen]";
+
 /** How the preview of `copy` stands. */
 export function lookAt(copy: HTMLElement): Look {
   const { x, y } = copy.getBoundingClientRect();
@@ -152,7 +155,7 @@ export function lookAt(copy: HTMLElement): Look {
     names.map((name) => style.getPropertyValue(name)).join("|");
   const look = (node: Element, within: Box): Look[] => {
     const style = getComputedStyle(node);
-    if (style.display === "none" || node.matches("lf-playground > form")) return [];
+    if (style.display === "none" || node.matches(NO_PREVIEW)) return [];
     const shows = style.visibility === "visible";
     const boxless = style.display === "contents";
     const box = shifted(node.getBoundingClientRect(), -x, -y);
@@ -202,8 +205,9 @@ export function lookAt(copy: HTMLElement): Look {
   return look(copy, EVERYWHERE)[0]!;
 }
 
-/** One thing an option changes: where it stands now, and where it would. */
-type Change = Readonly<{ now: Box; then: Box }>;
+/** One thing an option changes: where it stands now, and where it would, and its node then,
+ *  or what held it where it is gone. */
+type Change = Readonly<{ now: Box; then: Box; node: Node }>;
 
 const said = ({ node, words, kids }: Look): string =>
   `${node.nodeName}\0${words}\0${kids.map(said).join("\0")}`;
@@ -243,36 +247,40 @@ const areaOf = (box: Box) => wideOf(box) * tallOf(box);
 
 /** What differs between the preview `now` and `then`, in the order of the page: each thing
  *  painted or worded otherwise, new, or gone. What one of these pushes along or stretches
- *  doesn't count, so what moved or changed size counts only where nothing else differs. */
+ *  doesn't count, so what changed size counts only where nothing else differs, and what
+ *  moved only where nothing changed size either. */
 export function changesBetween(now: Look, then: Look): Change[] {
   const changes: Change[] = [];
+  const resized: Change[] = [];
   const moved: Change[] = [];
-  const add = (to: Change[], now: Box, then: Box, ...of: (Look | undefined)[]) => {
-    if (of.some((look) => look && hasArea(look.seen))) to.push({ now, then });
+  const add = (to: Change[], now: Box, then: Box, at: Look, ...of: Look[]) => {
+    if (of.some(({ seen }) => hasArea(seen))) to.push({ now, then, node: at.node });
   };
   const visit = (a: Look, b: Look) => {
-    const found = changes.length + moved.length;
+    const found = changes.length + resized.length + moved.length;
     if (a.words !== b.words || a.paint !== b.paint)
-      add(changes, standing(a), standing(b), a, b);
+      add(changes, standing(a), standing(b), b, a, b);
     // What isn't there is shown by its place.
     const [dx, dy] = [b.box.left - a.box.left, b.box.top - a.box.top];
     for (const [x, y] of paired(a.kids, b.kids)) {
       if (x && y) visit(x, y);
-      else if (x) add(changes, standing(x), shifted(standing(x), dx, dy), x);
-      else if (y) add(changes, shifted(standing(y), -dx, -dy), standing(y), y);
+      else if (x) add(changes, standing(x), shifted(standing(x), dx, dy), b, x);
+      else if (y) add(changes, shifted(standing(y), -dx, -dy), standing(y), y, y);
     }
     // What moved is shown by the place it left and the one it took.
     const both = union([standing(a), standing(b)])!;
-    if (
-      found === changes.length + moved.length &&
-      (["left", "top", "right", "bottom"] as const).some(
-        (edge) => Math.abs(a.box[edge] - b.box[edge]) >= 1,
-      )
-    )
-      add(moved, both, both, a, b);
+    const [wider, taller] = [
+      wideOf(b.box) - wideOf(a.box),
+      tallOf(b.box) - tallOf(a.box),
+    ];
+    const shifts = (...by: number[]) => by.some((each) => Math.abs(each) >= 1);
+    if (found === changes.length + resized.length + moved.length) {
+      if (shifts(wider, taller)) add(resized, both, both, b, a, b);
+      else if (shifts(dx, dy)) add(moved, both, both, b, a, b);
+    }
   };
   visit(now, then);
-  return changes.length ? changes : moved;
+  return [changes, resized].find((found) => found.length) ?? moved;
 }
 
 // Room kept round what the picture shows, and the smallest it is drawn, where its words
@@ -296,7 +304,7 @@ export function show(
     Math.min(wide / (wideOf(box) + 2 * PAD), TALL / (tallOf(box) + 2 * PAD));
   const sizeOf = ({ now, then }: Change) => Math.max(areaOf(now), areaOf(then));
   const [largest, ...rest] = changes.toSorted((a, b) => sizeOf(b) - sizeOf(a));
-  let held = largest!;
+  let held: Omit<Change, "node"> = largest!;
   for (const each of rest) {
     const both = {
       now: union([held.now, each.now])!,

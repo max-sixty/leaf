@@ -344,6 +344,7 @@ async function play(
       check(lineAt(was, at) === lineAt(was, end), "a held arrow stuck", `at ${at}`);
     } else if (gesture.startsWith("out-and-back:")) {
       const out = gesture.slice(13);
+      const down = out === "ArrowDown";
       const from = rng.pick([...characterStops(was)]);
       const presses = rng.int(1, 5);
       gestures.push(`${gesture} ${presses} from ${from}`);
@@ -363,16 +364,16 @@ async function play(
         far = next;
       }
       // Down on the last line goes to its end, from where Up keeps another column.
-      if (
-        stuck ||
-        (out === "ArrowDown" && lineAt(was, far) === lineAt(was, was.length))
-      )
-        continue;
-      const back = out === "ArrowDown" ? "ArrowUp" : "ArrowLeft";
-      for (let n = 0; n < presses; n += 1) await page.keyboard.press(`Shift+${back}`);
+      if (stuck || (down && lineAt(was, far) === lineAt(was, was.length))) continue;
+      // A line can take more rows while its Markdown shows, and then Up crosses it in fewer
+      // presses than Down took, so Up is pressed as far as the line it began on.
+      for (let n = 0; n < presses; n += 1) {
+        if (down && lineAt(was, await head()) <= lineAt(was, from)) break;
+        await page.keyboard.press(down ? "Shift+ArrowUp" : "Shift+ArrowLeft");
+      }
       const [start, end] = await readCaret(editor);
       check(
-        out === "ArrowDown"
+        down
           ? lineAt(was, start) === lineAt(was, from) &&
               lineAt(was, end) === lineAt(was, from)
           : start === from && end === from,

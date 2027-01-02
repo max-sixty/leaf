@@ -79,6 +79,7 @@ import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
+  activeIn,
   boxless,
   canPlaceFocus,
   claimReachStop,
@@ -394,7 +395,7 @@ export const keyControl = (get: AtomRead) => {
   get(focusMoved);
   const at = focused(get);
   const within = frameDocument(at);
-  return within ? deepFocus(within.activeElement) : at;
+  return within ? deepFocus(activeIn(within)) : at;
 };
 
 /** Whether focus has gone into a frame here. The window's `blur` tells it, as an iPhone's

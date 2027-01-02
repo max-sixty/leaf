@@ -70,7 +70,7 @@ module's side of the call. A module follows them, though the checks don't all ho
   `tests/e2e/browser/margin/status.spec.ts`, `render_aim` for
   `tests/e2e/browser/aim/`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
-  `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
+  `keyboard`), in a word a test's locals won't shadow (`tab_drafts`, not
   `drafts`), which a file's own module imports by relative path, as
   `navigation_threads` imports `beforeLandingFrame` from `landing`.
 - A runtime-reaching script being converted becomes the cheapest proof of the same

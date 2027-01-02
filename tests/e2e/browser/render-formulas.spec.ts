@@ -32,6 +32,19 @@ const FORMULAS = leafPage(
 );
 
 test(
+  "a long formula wraps among words",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(FORMULAS);
+    await openPage(page, served.url);
+    const beyond = await page
+      .locator("#series")
+      .evaluate((p) => p.scrollWidth - p.clientWidth);
+    expect(beyond).toBe(0);
+  },
+);
+
+test(
   "a formula is drawn as MathML and quoted by its LaTeX",
   { tag: "@firefox" },
   async ({ page, serve }) => {
@@ -92,7 +105,9 @@ test(
     await openPage(page, served.url);
     const field = (name: string) => page.getByLabel(`Comment on “${name}”`);
     const highlight = async (name: string) => {
-      const box = await wordBox(page.locator("#cost math"), name);
+      // WebKit gets one `<math>` for each row a long formula could break into.
+      const row = page.locator("#cost math").filter({ hasText: name }).first();
+      const box = await wordBox(row, name);
       const y = box.y + box.height / 2;
       await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
       await expect(field(name)).toBeVisible();
@@ -182,7 +197,7 @@ test(
       anchor: { element: "short", quote: "a = b \\tag{1}" },
     });
     await openPanelThread(page, id);
-    await expect(page.locator(".lf-thread-quote math")).toBeVisible();
+    await expect(page.locator(".lf-thread-quote math").first()).toBeVisible();
   },
 );
 

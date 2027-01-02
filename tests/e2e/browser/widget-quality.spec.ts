@@ -194,7 +194,7 @@ test("an export reveals its widgets and releases readable failure fallback", asy
   );
 
   const entryPattern =
-    /(<script type="module" src=)"[^"]*"( data-lf-runtime><\/script>)/g;
+    /(<script type="module" src=)"[^"]*"([^>]* data-lf-runtime><\/script>)/g;
   const source = fs.readFileSync(exportedPath, "utf8");
   const payload = exportBundle(source);
   const matches = [...payload.document.matchAll(entryPattern)];

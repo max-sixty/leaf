@@ -11,6 +11,7 @@
    first formula, so pages with no math pay zero bytes. */
 import { inBaseLayer } from "../lib/base-layer.js";
 import { setAttrIfChanged } from "./dom-diff.js";
+import { WEBKIT } from "./webkit.js";
 import type Temml from "/vendor/temml.esm.js";
 
 /** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
@@ -145,6 +146,15 @@ export function formulaElement(
     onError?.(err);
     return null;
   }
+  // WebKit never breaks a line inside a `<math>`, so there each row Temml ends where TeX
+  // would break stands in one of its own (browser-support.md, "A long formula in WebKit").
+  const [math] = into.children;
+  if (WEBKIT && math && !display)
+    for (const row of [...math.children].slice(1)) {
+      const next = math.cloneNode() as Element;
+      next.append(row);
+      into.append(next);
+    }
   const host = document.createElement("span");
   const stage = host.attachShadow({ mode: "open" });
   stage.adoptedStyleSheets = [sheet];

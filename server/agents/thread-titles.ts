@@ -56,7 +56,11 @@ export const TITLE_INSTRUCTIONS =
   "short or vague message still gets a title, drawn from the passage if it has " +
   "one.";
 
-const TITLE_ASK = "Write the title of this thread.";
+// The title is written once, from the first message, and stays while replies change what
+// the thread decides.
+const TITLE_ASK =
+  "Write the title of this thread: the thing being discussed, with no verb for what to " +
+  "do about it. It must still fit if a reply decides the opposite of the message.";
 
 export const TITLE_OUTPUT_SCHEMA = {
   type: "object",

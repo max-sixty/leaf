@@ -4,7 +4,8 @@
  *
  * `PageServices` owns:
  * - `SERVICE` (`service.json`): the page's desired serving host, bind, port,
- *   lifetime, runtime provenance, and incarnation `server_id`. It names the page's
+ *   lifetime, runtime provenance, incarnation `server_id`, and the session whose
+ *   process serves it, where one does (`pages/session-process.ts`). It names the page's
  *   directory, so the one in a copy of a page is not the copy's and reads as absent.
  * - `ACCESS` (`access.json`, mode `0o600`): the machine-wide access token
  *   minted once under `access.lock`.
@@ -62,6 +63,7 @@ const ServiceRecordSchema = Schema.Struct({
   lifetime: ServiceLifetimeSchema,
   runtime: Schema.Record(Schema.String, Schema.Unknown),
   serverId: Schema.String,
+  session: Schema.optionalKey(Schema.String),
 }).pipe(Schema.encodeKeys({ serverId: "server_id" }));
 export type ServiceRecord = Omit<typeof ServiceRecordSchema.Type, "page">;
 

@@ -1350,6 +1350,11 @@ const drawnHere = () => {
     return drawn;
   };
 };
+/** The segments the page draws now, as a drag across a filtered list paints them. */
+export const drawnSegments = <S extends RawSegment>(segments: readonly S[]): S[] => {
+  const draws = drawnHere();
+  return segments.filter(({ node }) => draws(node));
+};
 /** Whether the page draws what `element` holds now, by what the browser computes: the
  * nearest box at or over it (`display: contents` makes none) is drawn
  * (`checkVisibility`) and shows what it holds rather than skipping it

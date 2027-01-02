@@ -26,6 +26,9 @@ check before repeating an edit or external action on a redelivered event:
 - **`excerpts` and `names`**: words and titles of referenced elements on the revision the
   user saw. Board target columns are named only, and elements whose own words the event
   sets are omitted.
+- **`anchor.shown.excerpt`**: the words the user saw and selected, sent where `quote`
+  holds more, such as the rows a filter was hiding or a whole formula's LaTeX. The
+  comment is about the excerpt, not the rest of the quote.
 - **`elided`**: count of omitted messages in a long thread. Read full history with
   `leaf page state <page> <message>`, 50 at a time, continuing with
   `--after <history.next_after>`.

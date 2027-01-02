@@ -45,8 +45,8 @@ export const outletOf = ({
     ? null
     : (anchor.element ?? null);
 
-/** The words an anchor quotes, as the user saw them: the term they selected, where the
- *  quote is the whole formula's LaTeX (`shown`, server/records/events.md). */
+/** The words an anchor quotes, as the user saw them: their `excerpt`, where the
+ *  quote holds more than that (`shown`, server/records/events.md). */
 export const quotedWords = (
   anchor:
     | { readonly quote?: string; readonly shown?: { readonly excerpt?: string } }

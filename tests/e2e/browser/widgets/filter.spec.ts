@@ -10,9 +10,11 @@ import {
   rendered,
   resized,
   scrollSettled,
+  select,
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 
@@ -759,4 +761,39 @@ test("a filter reads a table and a list as the author wrote them", async ({
   await fruit.getByRole("searchbox").fill("sour");
   await expect(fruit.getByRole("status")).toHaveText("1 of 3");
   await expect(fruit.getByText("Yellow")).toBeVisible();
+});
+
+test("a comment across a filter's rows says which of them the user saw", async ({
+  page,
+  serve,
+}) => {
+  const rows = ["Oak desk", "Pine shelf", "Oak chair", "Pine door", "Oak stool"];
+  const served = await serve(
+    leafPage(
+      "Stock",
+      `<lf-filter id="stock"><ul>${rows.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await page.getByRole("searchbox").fill("oak");
+  await expect(page.getByText("Pine shelf")).toBeHidden();
+  const from = await wordBox(page.getByText("Oak desk"), "Oak");
+  const to = await wordBox(page.getByText("Oak stool"), "stool");
+  await select(
+    page,
+    [from.x + 1, from.y + from.height / 2],
+    [to.right + 1, to.y + to.height / 2],
+  );
+  await page.keyboard.press("c");
+  await page.keyboard.type("Sell these");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1))
+    .toMatchObject({
+      text: "Sell these",
+      anchor: {
+        quote: rows.join(" "),
+        shown: { excerpt: "Oak desk Oak chair Oak stool" },
+      },
+    });
 });

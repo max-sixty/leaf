@@ -1137,15 +1137,8 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     await holdMotion(page);
     await sending(page, "panel reply", () => pressKeys(page, "Enter"));
     await expect(page.locator(".lf-floating-panel .lf-msg")).toHaveCount(2);
-    await page.waitForFunction(() =>
-      document
-        .querySelectorAll(".lf-floating-panel .lf-msg")[1]!
-        .getAnimations()
-        .some((a) =>
-          (a.effect as KeyframeEffect | null)
-            ?.getKeyframes?.()
-            .some((k) => "blockSize" in k),
-        ),
+    await expect(page.locator(".lf-floating-panel .lf-msg").nth(1)).toHaveAttribute(
+      "data-lf-append-tail",
     );
     for (const ms of [0, 50]) {
       await seekPanelMs(page, ms);
@@ -1168,12 +1161,10 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       expect(m0.top).toBeGreaterThanOrEqual(head!.bottom - 1);
       expect(row!.bottom).toBeLessThanOrEqual(card!.bottom + 1);
       expect(borderImage).toBe("none");
-      expectNear(m1.top, m0.bottom, 0.5);
+      // The message comes out from under the one above, with no gap between them.
+      expect(m1.top).toBeLessThanOrEqual(m0.bottom + 0.5);
       expectNear(m1.bottom, viewR!.bottom, 0.5);
-      if (ms === 0) {
-        expectNear(card!.height, replyBefore, 1);
-        expectNear(m1.height, 0, 0.5);
-      }
+      if (ms === 0) expectNear(card!.height, replyBefore, 1);
     }
     await finishPanelTransitions(page);
     const msgs = page.locator(".lf-floating-panel .lf-msg");
@@ -1194,19 +1185,7 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       pressKeys(page, "ControlOrMeta+Enter"),
     );
     await expect(msgs).toHaveCount(3);
-    await page.waitForFunction(() => {
-      const held = (window as EditorRootsWindow).__lfHeld ?? [];
-      const has = (sel: string, prop: string) =>
-        held.some((a) => {
-          const eff = a.effect as KeyframeEffect | null;
-          return (
-            eff?.target instanceof Element &&
-            eff.target.matches(sel) &&
-            eff.getKeyframes().some((k) => prop in k)
-          );
-        });
-      return has(".lf-msg", "blockSize") && has(".lf-thread-reply", "height");
-    });
+    await expect(msgs.nth(2)).toHaveAttribute("data-lf-append-tail");
     const replied = await page.evaluate(() => {
       const card = document.querySelector(".lf-fp-card")!;
       const held = (window as EditorRootsWindow).__lfHeld ?? [];

@@ -12,7 +12,9 @@ guide holds what neither the starting widget nor a check tells you. The rest is 
   `browser/runtime/host/leaf-services.ts`, `browser/runtime/annotations/thread-widgets.ts`,
   and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for what a module may
   export beside its widget.
-- **Effect UI** (`/vendor/effect-ui.js`): `browser/types/public/deps/effect/dist/ui/`.
+- **Effect UI** (`/vendor/effect-ui.js`): the modules that
+  `browser/types/public/vendor/effect-ui.d.ts` names, each with its types under
+  `browser/types/public/node_modules/effect/dist/`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
   as `controls.ts` and `digest.ts`.
@@ -200,34 +202,74 @@ and no `name`. Neither outlasts a reload unless the widget has an `id`.
 
 For other words that time changes, read `Clock` under `reads`.
 
-### Coordination and server commands
+### Sharing data between widgets
 
-Widgets on one page pass values by `outputs` and `inputs`, bound by `id` (`$keys`). Report
-an output with `Tell` in `view` when its value depends on `h.reads`. Give an input both
-`"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one of the
-agent's data and another widget could supply it.
+Any widget can read a `data/` source for itself. So share what only the page knows: what
+the user picked, typed or set, or where they are. Share it as it stands, whether or not
+they have sent it.
 
-Where several widgets show one value and the user can change it in any of them, as a map
-and a height chart share a place on a walk, one widget owns it. The owner publishes the
-value and takes a command that changes it, which the contract's `producer` instructions
-name. Each of the others draws the value it reads through `for`, and on the user's press
-or drag asks the owner with `Invoke.make({ to, command: "--name", value })`, where `to` is
-the owner's id and an added `label` says what the user did. A button asks the same with
-`commandfor` and `command="--name"`. The owner hears either as
-`{ _tag: "Invoke", id, command, value, label }` in the `onChange` of its `Leaf`, read as in
-[`extending-verbs.md`](extending-verbs.md), "Places drawn on demand". Nothing checks that
-it handles the name. Undo names the change by the `summary` the owner gives its
-`RecordAction`, so pass it the `label`.
+**Widgets that show one thing together**, such as four drawings of one walk, share a
+`UiAtom`, which a module they all import exports:
 
-A widget and those inside it share state by Effect UI's `shares` and `reads`. What any
-widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work` is:
-`export const Builds = UiAtom.share(Atom.make(stream), { name: "live/Builds" });` runs its
-stream once in a tab, however many widgets read it. For either, the reader imports the key
-from the module that exports it, as `./<tag>.js` in the same package and
-`/widgets/<tag>.js` in another, and names it as a `provider` under `reads`. Another
-package's key comes untyped, which the check refuses, so give it its type first, as in
-`const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
-or `UiAtom.Shared<name, value>` for a `UiAtom`.
+```js
+export const Place = UiAtom.share(Atom.make(0).pipe(Atom.keepAlive), {
+  name: "hike/Place",
+});
+```
+
+Each reads it under `reads`, as `{ place: Place }`, and sets it with
+`$.run(Place.set(6.9))`. None of them owns it, so any can be taken off the page. There is
+one value for the whole page. `Atom.make(stream)` runs its stream once in a tab, however
+many widgets read it, as Leaf's `Work` does.
+
+**Where one widget holds the value**, share it through a data contract, bound by id. That is
+so where the widget records it, where a page could hold two of them, and where the widgets
+were written apart, as yours and Leaf's were. The holder declares an output, and the reader
+names the holder in `for`. Use the contract that says what the value means to the user, so
+that the page's author can put another holder in its place:
+
+| What the user does                     | Contract        | Its value                      |
+| -------------------------------------- | --------------- | ------------------------------ |
+| picks one of several, or stands at one | `choice`        | which one, and all of them     |
+| sets several things                    | `values`        | each one's value, by its name  |
+| narrows a list                         | `rows`          | the ids of the rows that match |
+| writes                                 | `text-document` | the words                      |
+
+Declare one of your own only for a value that none of these fits.
+
+Report an output as `$keys` says, with `Tell` in `view` when its value depends on `h.reads`.
+Give an input `"reference": "for"`, and `"source": "source"` too where the agent's data could supply
+the same value, as `lf-metric` does.
+
+Where the contract says how to set it, as `choice` and `values` do, a reader asks the holder
+on a press or a drag with
+`Invoke.make({ to, command: "--set", value, label })`, where `to` is the holder's id, and a
+button asks with `commandfor`, `command="--set"` and `value`. The contract says how `value`
+is written. The holder does what the user's own press there would do. Where that records, pass
+`label`, which for a button is its words, as the `summary` of the `RecordAction`, and Undo
+names the change by it:
+
+```js
+reads: {
+  leaf: {
+    provider: Leaf,
+    optional: true,
+    onChange: (ask) =>
+      ask?._tag === "Invoke" && ask.command === "--set"
+        ? Msg.Asked({ value: ask.value, label: ask.label })
+        : undefined,
+  },
+},
+```
+
+A command that sets no value, such as `--reset`, has a name of its own. Nothing checks that
+the holder handles it.
+
+**A widget and those inside it** share state by Effect UI's `shares` and `reads`.
+
+To read another package's `UiAtom` or share, import it from `/widgets/<tag>.js`. It comes
+untyped, which the check refuses, so give it its type first, as in `const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
+or `UiAtom.Shared<name, value>` for a `UiAtom`. Each widget records only its own verbs.
 
 ## Reading the page and content helpers
 

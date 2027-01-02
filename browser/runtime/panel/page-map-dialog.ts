@@ -29,7 +29,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { noop, objectRef, registered } from "../lib/effect-helpers.js";
 import { CaretSchema, type Caret } from "../base/saved-position.js";
 import { asReadingRegion } from "../readings/reading-regions.js";

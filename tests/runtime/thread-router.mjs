@@ -3,14 +3,7 @@
    for `steps`, each landing at once unless the test says otherwise, and one navigation
    supersedes the one before, as anchor travel's do (`navigations`). The opening is the
    document's, so what a test attached or opened goes with `end`. */
-import {
-  AtomRegistry,
-  Effect,
-  Exit,
-  Layer,
-  Scheduler,
-  Scope,
-} from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Exit, Layer, Scheduler, Scope } from "/vendor/effect.js";
 import { documentRuntime, syncScheduler } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { navigations } from "/runtime/features/anchor-travel.js";

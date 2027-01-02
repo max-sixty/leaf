@@ -74,7 +74,7 @@ import {
   Scheduler,
   Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { layerRoot } from "../shared/runtime-resource.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
@@ -103,6 +103,7 @@ import {
   authoredRootOf,
   pageSourceAtom,
   pageSourceDrawn,
+  pageSourceIndexAtom,
   sealed,
   sourceHolds,
   type SourceElement,
@@ -978,6 +979,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           const currentIntent = retainUserIntent();
           const captured = continuity.captureView();
           const view = { ...captured, pointed: pointedPassage(captured.page) };
+          const before = registry.get(pageSourceIndexAtom);
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1082,7 +1084,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  await continuity.restoreThroughRevision(view, currentIntent);
+                  await continuity.restoreThroughRevision(view, before, currentIntent);
                   reportRevision(null);
                   restoreCarryScroll();
                   const control = underPointer();

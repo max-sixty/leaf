@@ -101,6 +101,8 @@ const SessionLifecycleSchema = Schema.Struct({
   providerNamedTurns: Schema.Boolean,
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
+  /** The turns that were cut short, whose starts ended with them. */
+  cutTurns: Schema.optionalKey(Schema.Array(Schema.String)),
   transcriptPath: Schema.optionalKey(Schema.String),
   /** The folder Claude Code runs the conversation in, whatever folder a command ran in. */
   folder: Schema.optionalKey(Schema.String),

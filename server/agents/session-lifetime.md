@@ -74,9 +74,10 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   hears the turn end records that, as does whatever records that the process ended. T3
   Code, which has neither, says it of its latest run (`liveTurn`). Antigravity runs its
   Stop hook at every other end of a turn but not at the user's interrupt, so a turn still
-  open once its own record says the conversation is idle was cut. An open turn is believed for 15 minutes after its last prompt, handoff or start of
-  the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
-  not running but doesn't say it ended.
+  open once its own record says the conversation is idle was cut, and the next prompt's
+  hook records that (`silentInterrupt`). An open turn is believed for 15 minutes after its
+  last prompt, handoff or start of the session's own, and on Codex after each tool call.
+  Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
   from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
@@ -144,15 +145,18 @@ is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handoff` follows it, or a newer start on the item replaces it;
+- the turn that wrote it is cut short, by the user's interrupt or a request that failed.
+  The session remembers each such turn (`cutTurns`), so a later prompt doesn't revive the
+  start;
 - the generation of the session that wrote it ends, or the process that ran a Claude Code
-  conversation does, as when the user closes the terminal or a run that answered a
-  comment is over. Neither a later generation under the same session id nor a resume
-  that takes this one up again revives it;
+  or Antigravity conversation does, as when the user closes the terminal or a run that
+  answered a comment is over. Neither a later generation under the same session id nor a
+  resume that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.
 
-The end of a turn doesn't end a start, and neither does a harness's report that
+A turn that ends by itself doesn't end a start, and neither does a harness's report that
 background work finished: such a report doesn't say which item the work was for, and
 some never arrive. So that a forgotten start doesn't show as "On it" for ever, each
 prompt lists the items the agent has marked running, with their ages. A start that a

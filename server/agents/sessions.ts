@@ -617,6 +617,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ...closedTurnFor(record.turn, at),
                 ...(options.cut && { cut: true as const }),
               },
+              ...(options.cut &&
+                currentTurnId !== null && {
+                  cutTurns: [...(record.cutTurns ?? []), currentTurnId],
+                }),
             },
             nextRevision,
           );

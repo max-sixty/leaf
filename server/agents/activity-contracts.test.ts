@@ -1187,6 +1187,54 @@ describe("agents/activity-contracts", () => {
       ),
   );
 
+  it.effect.each(["claude-code", "codex", "antigravity"] as const)(
+    "a later prompt in %s goes on with what an earlier turn left running, and not with what an interruption ended",
+    (harness) =>
+      withAgentEnv(
+        { prefix: "leaf-act-cut-", sid: "s1", clock: "2026-12-01T10:00:00Z" },
+        ({ dir, path }) =>
+          Effect.gen(function* () {
+            const page = yield* initPage(path.join(dir, "page"));
+            yield* claimSession(page, { id: "s1", harness });
+            const on = (event: string, turn: string) =>
+              TestClock.adjust("1 second").pipe(
+                Effect.andThen(
+                  harness === "antigravity"
+                    ? hook(
+                        harness,
+                        event === "UserPromptSubmit" ? "PreInvocation" : event,
+                        "s1",
+                        { conversationId: "s1", invocationNum: 0 },
+                      )
+                    : hook(harness, event, "s1", { turn_id: turn }),
+                ),
+              );
+            const reasons = actOf(page).pipe(
+              Effect.map((a) => a.own_tasks.map((t) => [t.state, t.reason])),
+            );
+
+            yield* on("UserPromptSubmit", "t1");
+            yield* declareWork(page, "Watching the build");
+            // Claude Code and Codex may carry on past a Stop, which hands over what is due.
+            yield* on("Stop", "t1");
+            yield* on("UserPromptSubmit", "t2");
+            yield* declareWork(page, "Checking results");
+            assert.deepStrictEqual(yield* reasons, [
+              ["running", null],
+              ["running", null],
+            ]);
+
+            // Antigravity runs no hook for it.
+            if (harness !== "antigravity") yield* on("Interrupt", "t2");
+            yield* on("UserPromptSubmit", "t3");
+            assert.deepStrictEqual(yield* reasons, [
+              ["running", null],
+              ["stalled", "stopped"],
+            ]);
+          }),
+      ),
+  );
+
   it.effect(
     "direct delivery, takeover, silent Codex turn, overdue nudge, unclaimed drops, and missed wakes",
     () =>

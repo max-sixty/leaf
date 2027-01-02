@@ -71,7 +71,7 @@ import {
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
-import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
+import { Sessions, isTurnClosed, isTurnOpen, turnIdOf } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
 import { Thread } from "./thread";
 import {
@@ -313,6 +313,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           // A new process forgets the hooks recorded so far, so it takes over first. A
           // session that never held a page has no owner to take over from.
           if (last !== null && last.owner.kind !== "unowned") {
+            if (spec.silentInterrupt && isTurnOpen(last)) {
+              yield* sessions.closeTurn(sid, { expected: last, cut: true });
+            }
             // Missing owner env skips takeover rather than failing the hook.
             const owner = yield* harnesses
               .owner(hooked)

@@ -57,6 +57,7 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
   deliveryAck: "on_return",
   adapter: false,
   stopContinues: true,
+  silentInterrupt: true,
   hookContextBytes: 48_000,
   inference: "antigravity",
   sandboxBridge: false,

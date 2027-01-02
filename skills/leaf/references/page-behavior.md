@@ -107,8 +107,9 @@ Leaf asks this of page code:
   radio.
 - **Keep the control the user pressed**: a redraw that replaces, hides or disables it
   drops their keyboard focus, and their next Space scrolls the page. Change that element in
-  place, and where it can go no further, give it `aria-disabled`, leave it in view and
-  ignore the press.
+  place. A control with nothing to do takes `disabled`, which stops the press by itself.
+  Where it must keep the focus, or a press on it explains why it is gray, give it
+  `aria-disabled`, which only grays it, and ignore the press yourself, in a widget too.
 - **Place focus, reveal and ask for frames through Leaf**: in the page's own scripts, put
   focus with `Focus.to(node, "move")` and reveal with `scrollIntoView(node)`, both from
   `/runtime/leaf.js`, since a plain `focus()` reads as the user's own move. Ask for a frame

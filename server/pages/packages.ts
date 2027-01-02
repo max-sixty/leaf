@@ -306,7 +306,7 @@ const Choice = Html.component({
       return h.button
         .attrs(buttonAttributes("answer"))
         .attr("aria-pressed", pressed ? "true" : "false")
-        .attr("aria-disabled", choose?.available ? "false" : "true")
+        .attr("disabled", choose?.available ? undefined : "")
         .attr("title", pressed && delivered ? "Delivered" : undefined)
         .on("click", Message.Pressed({ value, summary: label }))
         .children(

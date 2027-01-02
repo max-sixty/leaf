@@ -20,7 +20,9 @@ import {
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
+import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
+import { appendEvent } from "../records/test-helpers";
 import { withActivatedPage } from "../records/activation";
 import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
@@ -28,8 +30,9 @@ import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { installProvenance } from "../source/layer";
-import { canonicalPath, pluginRoot } from "../storage/files";
-import { sessionKey, StateHome } from "../storage/state-home";
+import { VIEWER_LOCK, canonicalPath, pluginRoot } from "../storage/files";
+import { sessionKey } from "../platform/session-paths";
+import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   claimActive,
@@ -301,6 +304,119 @@ describe("agents/session-lifecycle contracts", () => {
         );
         assert.deepStrictEqual(yield* cmdSessionList, { sessions: [emptied] });
       });
+    },
+  );
+
+  liveTest(
+    "one process of a conversation owns its turn: a printed run, or the terminal the user types in",
+    "leaf-slc-run-",
+    function* ({ dir, st, fs, p }) {
+      const [sid, run, terminal] = ["s-run", 501, 502];
+      const page = yield* makePage(dir, "answered");
+      const saved = p.join(dir, `${sid}.jsonl`);
+      yield* fs.writeFileString(saved, "{}\n");
+      const proc = fakeProcLayer({
+        ancestry: [],
+        alivePids: new Set([run, terminal]),
+        argvByPid: {
+          [run]: ["claude", "-p", "--resume", sid, "--", "leaf wake"],
+          [terminal]: ["claude", "-c"],
+        },
+      });
+      const as = (pid: number) =>
+        claudeEnv(st, sid, { CLAUDE_PID: String(pid), LEAF_DELIVERS: String(pid) });
+      const told = (pid: number, event: string, turn?: string, source?: string) =>
+        inEnv(
+          as(pid),
+          function* () {
+            const out: Array<string> = [];
+            const payload = {
+              hook_event_name: event,
+              session_id: sid,
+              transcript_path: saved,
+              ...(turn && { prompt_id: turn }),
+              ...(source && { source }),
+            };
+            for (const watch of [false, true]) {
+              yield* Hooks.use((h) =>
+                h.dispatchHook("claude-code", payload, {
+                  watch,
+                  maxPasses: 1,
+                  emitStdout: (line) => Effect.sync(() => void out.push(line)),
+                }),
+              );
+            }
+            return out;
+          },
+          { proc },
+        );
+      const life = inEnv(claudeEnv(st, sid), function* () {
+        return yield* readLife(sid);
+      });
+      const ends = (pid: number) =>
+        inEnv(
+          as(pid),
+          function* () {
+            const owner = yield* Harnesses.use((h) =>
+              h.owner({ name: "claude-code", session: sid, agent: "Claude" }),
+            );
+            yield* Sessions.use((s) => s.endHarnessInstance(sid, { owner }));
+          },
+          { proc },
+        );
+
+      yield* inEnv(
+        as(terminal),
+        function* () {
+          yield* withActivatedPage(page, () => Effect.void);
+          yield* cmdClaim(page);
+          yield* addComment(page, "Shorten this.");
+        },
+        { proc },
+      );
+      yield* told(terminal, "Stop", "first");
+      yield* ends(terminal);
+
+      // The user opens the conversation, types and stops while the run answers.
+      yield* told(run, "SessionStart", undefined, "resume");
+      assert.include((yield* told(run, "UserPromptSubmit", "r1")).join(""), "Shorten");
+      const answering = yield* life;
+      assert.deepStrictEqual(answering?.owner, { kind: "conversation", pid: run });
+      assert.isTrue(isTurnOpen(answering, "r1"));
+      const opened = yield* told(terminal, "SessionStart", undefined, "resume");
+      assert.include(opened.join(""), "answered by another process");
+      assert.deepStrictEqual(yield* told(terminal, "UserPromptSubmit", "t1"), []);
+      assert.deepStrictEqual(yield* told(terminal, "PostToolUse", "t1"), []);
+      // Nor does its watch take what the user writes meanwhile.
+      yield* inEnv(as(terminal), function* () {
+        const later = DateTime.addDuration(yield* DateTime.now, Duration.minutes(1));
+        yield* appendEvent(
+          page,
+          { kind: "comment", author: "user", revision: 1, text: "Shorter still." },
+          DateTime.formatIso(later),
+        );
+      });
+      assert.deepStrictEqual(yield* told(terminal, "Stop", "t1"), []);
+      assert.deepStrictEqual(yield* life, answering);
+
+      // Once it has ended, the terminal's next turn is the conversation's.
+      yield* told(run, "Stop", "r1");
+      yield* ends(run);
+      yield* told(terminal, "UserPromptSubmit", "t2");
+      const typed = yield* life;
+      assert.isTrue(isTurnOpen(typed, "t2"));
+      yield* told(run, "UserPromptSubmit", "r2");
+      yield* told(run, "Stop", "r2");
+      assert.deepStrictEqual(yield* life, typed);
+
+      // A run that starts as the user ends the conversation takes nothing up.
+      yield* inEnv(
+        claudeEnv(st, sid),
+        () => Sessions.use((s) => s.endSession(sid))[Symbol.iterator]() as never,
+      );
+      yield* told(run, "SessionStart", undefined, "resume");
+      assert.deepStrictEqual(yield* told(run, "UserPromptSubmit", "r3"), []);
+      assert.isFalse(isSessionLive(yield* life));
     },
   );
 
@@ -706,6 +822,37 @@ describe("agents/session-lifecycle contracts", () => {
   );
 
   liveTest(
+    "the next prompt says that a page this session held was moved",
+    "leaf-slc-moved-folder-",
+    function* ({ dir, st }) {
+      const page = yield* makePage(dir, "moved");
+      const fs = yield* FileSystem.FileSystem;
+      const prompt = Effect.gen(function* () {
+        const lines: Array<string> = [];
+        yield* Hooks.use((h) =>
+          h.dispatchHook(
+            "claude-code",
+            { hook_event_name: "UserPromptSubmit", session_id: "s1" },
+            {
+              ifClaimed: true,
+              emitStdout: (line) => Effect.sync(() => void lines.push(line)),
+            },
+          ),
+        );
+        return lines.map(hookContext).join("\n");
+      });
+      yield* inClaude(st, "s1", function* () {
+        yield* cmdClaim(page);
+        yield* fs.rename(page, `${page}-elsewhere`);
+        // Another session's look at the machine's pages can drop the claim first.
+        yield* Claims.use((claims) => claims.list());
+        assert.include(yield* prompt, `${page} was moved or deleted`);
+        assert.strictEqual(yield* prompt, "");
+      });
+    },
+  );
+
+  liveTest(
     "a session resumed after a clear takes its pages back once whoever holds them has ended",
     "leaf-slc-clear-back-",
     function* ({ dir, st }) {
@@ -770,8 +917,9 @@ describe("agents/session-lifecycle contracts", () => {
           );
           assert.deepStrictEqual(
             untaken.map(({ code }) => code),
-            ["server-down"],
+            ["not-taken-up"],
           );
+          assert.include(untaken[0]!.text, "up again: Permission denied");
           assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
           yield* endInst("s1");
         },
@@ -964,7 +1112,7 @@ describe("agents/session-lifecycle contracts", () => {
   );
 
   liveTest(
-    "reclaims a post-session running server with prompt cwd and moves only other-installed-copy servers across 8 cases",
+    "reclaims a post-session running server with prompt cwd and moves only other-installed-copy servers",
     "leaf-slc-move-",
     function* ({ dir, fs, p }) {
       // 1. Prompt reclaims page whose server outlived its session, recording prompt cwd and keeping server.
@@ -1008,6 +1156,7 @@ describe("agents/session-lifecycle contracts", () => {
         ["another installed copy", true],
         ["another installed copy, before a resume", true],
         ["another installed copy, at a compaction first", true],
+        ["another installed copy, once the user looks away", true],
         ["in-place git update, after session shape change", true],
         ["this copy", false],
         ["a checkout", false],
@@ -1068,6 +1217,16 @@ describe("agents/session-lifecycle contracts", () => {
             } else if (name.endsWith("at an older protocol")) {
               const h = (yield* Harnesses.use((hs) => hs.fromEnv))!;
               yield* Reconnect.use((r) => r.serveAgain(h, 0, undefined));
+            } else if (name.endsWith("once the user looks away")) {
+              yield* Effect.scoped(
+                Effect.gen(function* () {
+                  const locks = yield* FileLock;
+                  yield* locks.takeLease(p.join(page, VIEWER_LOCK));
+                  yield* hook("claude-code", "UserPromptSubmit", "s1");
+                  assert.deepStrictEqual(moved, [], name);
+                }),
+              );
+              yield* hook("claude-code", "UserPromptSubmit", "s1");
             } else {
               yield* hook("claude-code", "UserPromptSubmit", "s1");
             }

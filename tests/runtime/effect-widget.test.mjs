@@ -29,7 +29,8 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
+import { openLayer } from "./open-layer.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -37,6 +38,7 @@ import {
   Focus,
   InputReading,
   Kept,
+  Invoke,
   Leaf,
   RecordAction,
   Tell,
@@ -50,19 +52,17 @@ import {
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
-import { leafServices } from "/runtime/host/leaf-services.js";
+import { leafServicesLayer } from "/runtime/host/leaf-services.js";
 import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { DocumentConfig } from "/runtime/state/context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { keepRefusedWords, settleSent } from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   applicationPresented,
@@ -94,16 +94,22 @@ import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { servedGestureCases, servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { dispatchWidget, readWidget } from "/runtime/check-api.js";
+import { readWidget } from "/runtime/check-api.js";
 import { commandDispatchLayer } from "/runtime/records/pending/dispatch.js";
 import { makeUndo } from "/runtime/records/undo.js";
 import { Sending, Undo } from "/runtime/records/app-services.js";
 import { readWork } from "/runtime/records/work/place.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
-import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import {
+  stageWidgetDescriptors,
+  widgetDescriptorFor,
+} from "/runtime/records/widget-descriptors.js";
 import { answering } from "./acts.mjs";
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import "./first-answer.mjs";
+
+const boot = useBoot();
+const { mountTree } = boot;
 
 let tags = 0;
 
@@ -2928,7 +2934,7 @@ const Listed = Html.component({
     ),
 });
 
-test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {
+test("an answer keeps its digit as others come and go, and one that arrives takes a digit no other has", async () => {
   const tag = registerWidget(`lf-listed-${++tags}`, Listed);
   const id = `listed-${tags}`;
   const digits = () =>
@@ -4054,7 +4060,8 @@ test("Tell busy holds presentation per key and releases when its key disappears 
 
 test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
   const Props = Schema.Struct({ ...widgetProps });
-  const isProps = Schema.is(Props);
+  const accepts = Schema.is(Props);
+  const isProps = (/** @type {object} */ props) => accepts({ attrs: {}, ...props });
   assert.equal(isProps({}), true);
   assert.equal(isProps({ state: undefined }), true);
   assert.equal(
@@ -4382,28 +4389,34 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   const savePlan = (/** @type {string | null} */ text) =>
     documentRuntime.registry.set(plan, text);
 
-  const runRecord = (args) =>
-    Effect.runPromise(
-      Effect.flatMap(RecordAction, (record) => record(args)).pipe(leafServices(el)),
-    );
-
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      CommandDispatch,
-      /** @type {any} */ ({
-        recordWidgetAction: (_target, detail) => {
-          actions.push(detail);
-          // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
-          return Promise.resolve().then(() => {
-            if (nextOutcome) settleSent(detail.attempt);
-            else keepRefusedWords([detail.attempt]);
-            return nextOutcome ? { id: "e1" } : null;
-          });
-        },
-      }),
+  const recordLayer = leafServicesLayer({
+    id: el.id,
+    tag: el.localName,
+    scope: PAGE_OUTPUT_SCOPE,
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(
+        CommandDispatch,
+        /** @type {any} */ ({
+          recordWidgetAction: (_target, detail) => {
+            actions.push(detail);
+            // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
+            return Promise.resolve().then(() => {
+              if (nextOutcome) settleSent(detail.attempt);
+              else keepRefusedWords([detail.attempt]);
+              return nextOutcome ? { id: "e1" } : null;
+            });
+          },
+        }),
+      ).pipe(Layer.provideMerge(Layer.succeedContext(boot.context))),
     ),
   );
+  const runRecord = (args) =>
+    Effect.runPromise(
+      Effect.flatMap(RecordAction, (record) => record(args)).pipe(
+        Effect.provide(recordLayer),
+      ),
+    );
   try {
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
@@ -4461,7 +4474,6 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   } finally {
     savePlan(null);
     el.remove();
-    restore();
   }
 });
 
@@ -4540,6 +4552,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
             },
           }),
         ),
+        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         Layer.succeed(ServerClient, /** @type {any} */ ({})),
         DocumentConfig.layer,
       ),
@@ -5619,7 +5632,7 @@ test("a press answers a single-choice question before the log admits it, while m
     return record;
   };
   const post = (event) => send(event).answer;
-  const undoService = answering(makeUndo, { send, post });
+  const undoService = answering(makeUndo, { send, post }, boot.context);
   const dispatchLayer = commandDispatchLayer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -5813,7 +5826,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     return record;
   };
   const post = (event) => send(event).answer;
-  const undoService = answering(makeUndo, { send, post });
+  const undoService = answering(makeUndo, { send, post }, boot.context);
   const dispatchLayer = commandDispatchLayer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -5822,7 +5835,14 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
       ),
     ),
   );
-  const restore = provideDocumentLayer(document, dispatchLayer);
+  const dispatchScope = openLayer(dispatchLayer, boot.context);
+  const dispatchWidget = (owner, command) => {
+    const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
+    const delivery = dispatchScope
+      .get(CommandDispatch)
+      .dispatchWidget(descriptor, command);
+    return delivery && { reading: readWidget(owner), delivery };
+  };
 
   const localId = `page-local-${tags}`;
   const otherId = `other-${tags}`;
@@ -5854,7 +5874,9 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
       doc,
     ),
   );
-  const mounted = mountMarkup(markup);
+  const mounted = mountMarkup(markup, {
+    layer: Layer.succeedContext(dispatchScope.context),
+  });
 
   const admit = (record) => {
     seq += 1;
@@ -5972,7 +5994,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
     mounted.close();
-    restore();
+    await dispatchScope.close();
     applicationState.adopt(
       servedState({
         taken: ++stateTaken,
@@ -6115,7 +6137,7 @@ test("a light widget owns its PendingTaskEvent region, gives up work on leave, a
   }
 });
 
-test("Leaf delivers commandfor Invoke events on repeated clicks without replaying across Show trips", async () => {
+test("Leaf delivers a button's command and a widget's Invoke, on repeated clicks and without replaying across Show trips", async () => {
   const CmdMsg = UiSchema.TaggedEnum({
     Invoked: {
       id: Schema.Number,
@@ -6188,8 +6210,26 @@ test("Leaf delivers commandfor Invoke events on repeated clicks without replayin
 
   const tag = registerWidget(`lf-effect-${++tags}`, Invoker);
   const id = `invoker-${tags}`;
+  const AskMsg = UiSchema.TaggedEnum({ Pressed: {} });
+  const Asker = Html.component({
+    name: "LeafAsker",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: AskMsg,
+  }).make({
+    init: () => null,
+    update: {
+      Pressed: ($) =>
+        $.run(Invoke.make({ to: id, command: "--pick", value: "cam", label: "Moved" })),
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(h.button.on("click", AskMsg.Pressed()).children("Ask")),
+      ),
+  });
+  const askerTag = registerWidget(`lf-effect-${tags}-asker`, Asker);
   const mounted = mountMarkup(
-    `<${tag} id="${id}"></${tag}>` +
+    `<${tag} id="${id}"></${tag}><${askerTag} id="asker-${tags}"></${askerTag}>` +
       `<button id="btn-${tags}" type="button" commandfor="${id}" command="--toggle" value="ada">  Ada Lovelace  </button>` +
       `<span id="src-${tags}" value="raw">  Raw label  </span>`,
   );
@@ -6237,6 +6277,17 @@ test("Leaf delivers commandfor Invoke events on repeated clicks without replayin
       },
       { command: "--pick", value: "raw", label: "Raw label" },
     );
+
+    // Another widget asks in code.
+    const ask = mounted.host.querySelector(`${askerTag} button`);
+    /** @type {HTMLButtonElement} */ (ask).click();
+    await settled();
+    const asked = received.pop();
+    assert.deepEqual(
+      { command: asked?.command, value: asked?.value, label: asked?.label },
+      { command: "--pick", value: "cam", label: "Moved" },
+    );
+    assert.equal(received.length, 3);
 
     // A command sent while a Show trip is open waits and delivers once the trip settles,
     // without replaying earlier invocations.

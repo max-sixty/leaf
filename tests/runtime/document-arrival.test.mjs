@@ -20,11 +20,13 @@ const baseInput = (overrides = {}) => ({
   ...overrides,
 });
 
-test("normalizeNavigationKind and isRestoredNavigation reconcile both browser APIs", () => {
-  assert.equal(normalizeNavigationKind("reload", "navigate"), "reload");
-  assert.equal(normalizeNavigationKind("traverse", "navigate"), "traverse");
-  assert.equal(normalizeNavigationKind("push", "reload"), "navigate");
-  assert.equal(normalizeNavigationKind("replace", "back_forward"), "navigate");
+test("an arrival reads the load's timing first, then the activation", () => {
+  assert.equal(normalizeNavigationKind("reload", undefined), "reload");
+  assert.equal(normalizeNavigationKind("traverse", undefined), "traverse");
+  assert.equal(normalizeNavigationKind("push", undefined), "navigate");
+  assert.equal(normalizeNavigationKind("replace", "back_forward"), "traverse");
+  assert.equal(normalizeNavigationKind("push", "reload"), "reload");
+  assert.equal(normalizeNavigationKind("traverse", "navigate"), "navigate");
   assert.equal(normalizeNavigationKind(undefined, "reload"), "reload");
   assert.equal(normalizeNavigationKind(undefined, "back_forward"), "traverse");
   assert.equal(normalizeNavigationKind(undefined, "navigate"), "navigate");

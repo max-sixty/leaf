@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story, TestHost } from "effect/ui/testing";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator } from "effect/ui/html/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Announce, ReadFile, SaveFile } from "/runtime/leaf.js";
 import {
@@ -668,17 +668,24 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
         yield* TestClock.adjust("1 second");
         yield* play.expect(status).toHaveText(/Saving changes…/);
         releaseSave();
-
-        // A read-only editor shows no auto-save cue.
-        const readOnlyPlay = yield* HtmlPlay.make(FileEditor, {
-          ...props,
-          writable: false,
-        });
-        yield* TestHost.settle;
-        yield* readOnlyPlay
-          .expect(Locator.text("Auto-saves", { exact: false }))
-          .toBeAbsent();
       }),
     { layer },
   );
 });
+
+test("a read-only editor shows no auto-save cue", () =>
+  playTest(
+    FileEditor,
+    { bindings: [binding], labels: { [binding]: base.label }, writable: false },
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        yield* play.expect(Locator.text("Auto-saves", { exact: false })).toBeAbsent();
+      }),
+    {
+      layer: Layer.mergeAll(
+        ReadFile.toLayer(() => Effect.succeed(base)),
+        Announce.toLayer(() => Effect.void),
+      ),
+    },
+  ));

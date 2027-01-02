@@ -131,6 +131,21 @@ test("a box keeps its typing's chords, except one a scope on the box itself take
   });
 });
 
+test("a box keeps what it types from the scope on the box itself", () => {
+  const box = around("box", [
+    row("too-long", ["1", "Alt+a"]),
+    row("ask", ["?"]),
+    row("save", ["Enter", "Mod+s"]),
+  ]);
+  const typing = read(at(["box"], TYPING), [box]);
+  assert.deepEqual(runs(typing), { Enter: "save", "Mod+s": "save" });
+  assert.deepEqual(
+    typing.commands.map(({ at }) => at.command),
+    ["save"],
+  );
+  assert.equal(runs(read(at(["box"]), [box]))["1"], "too-long");
+});
+
 test("past a modal only `?` answers, and past any layer Escape is the browser's", () => {
   const inside = around("menu", [row("pick", ["x"])]);
   assert.deepEqual(
@@ -402,12 +417,14 @@ test("the page's controls list the rows a finger reaches, the nearer first, once
       at: { scope: "near", command: "a.draw" },
       words: "Draw on the page",
       retains: false,
+      stays: false,
       runs: true,
     },
     {
       at: { scope: "near", command: "a.undo" },
       words: "Undo",
       retains: true,
+      stays: false,
       runs: false,
     },
   ]);

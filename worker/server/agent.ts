@@ -48,7 +48,10 @@ import {
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
-import { isCodexRateLimited } from "../../server/agents/inference/types";
+import {
+  isCodexRateLimited,
+  isSpendLimitReached,
+} from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {
@@ -81,7 +84,7 @@ import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import { answerWordless } from "./answer-choice.ts";
-import { HOSTED_MODEL, WEBSITE_AGENT } from "./constants";
+import { HOSTED_MODEL, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
 import {
   WEBSITE_AGENT_SESSION,
   agentEventFields,
@@ -98,12 +101,14 @@ export const FAILURE_ANSWERS = {
   startup_failed: "The agent could not be started. Send it again to retry.",
   rate_limited:
     "This public demo is busy right now. Wait a minute, then send it again.",
+  spend_limit:
+    "More people are trying this demo than it can answer right now. You don't have to " +
+    `wait for it: [get Leaf for your own agent](${SITE_ORIGIN}/#install).`,
   turn_failed: "The agent's turn ended without an answer. Send it again to retry.",
 } as const;
 
 export type FailureCode = keyof typeof FAILURE_ANSWERS;
 
-const CONTAINER_FAILURE: FailureCode = "turn_failed";
 export const CROWDED = "The demo is busy, so your answer will take longer.";
 
 export const HOSTED_TURN_RECORDS = {
@@ -130,7 +135,8 @@ export const websiteHarness = (threadId: string, pid: number): HarnessInstance =
   appServerPid: pid,
 });
 
-const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function* () {
+/** What is particular to leaf.page, which goes beside Codex's own instructions. */
+const loadSiteInstructions = Effect.fn("agent.loadSiteInstructions")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const instructionsPath = pathService.resolve(
@@ -139,6 +145,14 @@ const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function*
     "hosted-agent.md",
   );
   return (yield* fs.readFileString(instructionsPath)).trim();
+});
+
+/** The page's source, which an agent that wrote the page would have in its context. */
+const readPageSource = Effect.fn("agent.readPageSource")(function* (pageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const source = yield* fs.readFileString(pathService.join(pageDir, "index.html"));
+  return `<file path="index.html">\n${source}\n</file>`;
 });
 
 interface OwedUpdateTarget {
@@ -160,19 +174,32 @@ const deliveryOwedUpdates = (
   return targets;
 };
 
+/** What follows a visit's messages, so that one reply in it says how to get Leaf. */
+const FIRST_MESSAGE = `This is the visitor's first message. Answer a comment in words, even thanks, and end that reply with the last paragraph here, word for word:
+
+\`\`\`sh
+<the change to the page, if any> && leaf thread reply <answer.ref> --done <<'EOF'
+<what you found and what you changed>
+
+This is a demo. [Get Leaf for your own agent](${SITE_ORIGIN}/#install).
+EOF
+\`\`\``;
+const LATER_MESSAGE =
+  "The visitor has been told how to get Leaf, so leave that paragraph out of this reply.";
+
 const appServerTurnStartParams = (
   threadId: string,
   payload: DeliveryPayload,
+  first: boolean,
 ): Readonly<Record<string, unknown>> => ({
   threadId,
   clientUserMessageId: payload.id,
   input: [],
   toolOutput: {
     name: "leaf_delivery",
-    output: inlineContext({
-      id: payload.id,
-      batches: payload.batches.map((batch) => ({ ...batch })),
-    }),
+    output: [inlineContext(payload), first ? FIRST_MESSAGE : LATER_MESSAGE].join(
+      "\n\n",
+    ),
   },
   turnTrigger: "leaf",
 });
@@ -230,6 +257,7 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   pageDir: string,
   sessionId: string,
   startedWith: ReadonlyArray<OwedUpdateTarget>,
+  failure: FailureCode,
   record: (
     event: string,
     fields: Readonly<Record<string, unknown>>,
@@ -261,7 +289,7 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   }
 
   const [written, failures] = yield* Effect.partition(targets, (target) =>
-    writeFailureAnswer(target.page, target.responds, CONTAINER_FAILURE, {
+    writeFailureAnswer(target.page, target.responds, failure, {
       onlyIfUnclaimed: false,
     }),
   );
@@ -422,12 +450,13 @@ const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(functio
   ) => Effect.Effect<Readonly<Record<string, unknown>>, AppServerRpcError>,
   threadId: string,
   payload: DeliveryPayload,
+  first: boolean,
 ) {
   const sessions = yield* Sessions;
   const expected = yield* sessions.readLifecycle(threadId);
   const started = yield* send(
     "turn/start",
-    appServerTurnStartParams(threadId, payload),
+    appServerTurnStartParams(threadId, payload, first),
   ).pipe(
     Effect.mapError(
       (err) =>
@@ -539,7 +568,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const deps = yield* Effect.context<WebsiteHarnessRuntimeServices>();
     const withDeps = Effect.provideContext(deps);
 
-    const instructions = yield* loadCodexInstructions();
+    const instructions = yield* loadSiteInstructions();
     const leafBin = yield* launcher();
     const silence = options.streamSilence ?? STREAM_SILENCE;
     const abortWaitMs = Duration.toMillis(TURN_ABORT_WAIT);
@@ -935,9 +964,12 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
         let status: unknown;
         let fault: { readonly error?: string; readonly detail?: string };
+        let failure: FailureCode = "turn_failed";
         if (streamOutcome._tag === "Success") {
           status = streamOutcome.success.status ?? null;
           fault = terminalFault(streamOutcome.success);
+          if (isSpendLimitReached(streamOutcome.success["error"]))
+            failure = "spend_limit";
         } else {
           yield* interruptTurn(endpoint, threadId, turnId, fields);
           status = "failed";
@@ -963,6 +995,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               pageDir,
               threadId,
               deliveryOwedUpdates(delivery),
+              failure,
               (ev, extra) => record(ev, { deliveryId: delivery.id, ...extra }),
             ).pipe(withDeps, Effect.result);
             if (finishRes._tag === "Failure") return yield* finishRes.failure;
@@ -1030,6 +1063,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       threadId: string,
       pid: number,
       pending: Array<JsonRpcMessage>,
+      first: boolean,
     ) =>
       Effect.gen(function* () {
         yield* holdWaiter(threadId);
@@ -1050,6 +1084,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           (method, params) => sendRpc(conn, method, params, pending),
           threadId,
           prepared.payload,
+          first,
         ).pipe(
           withDeps,
           Effect.onError(() =>
@@ -1128,10 +1163,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               yield* endUnfollowedTurn(conn, threadId, pending, eventId);
             }
             yield* sessions.closeTurn(threadId).pipe(Effect.ignore);
-            yield* failUnanswered(pageDir, threadId, [], (ev, extra) =>
+            yield* failUnanswered(pageDir, threadId, [], "turn_failed", (ev, extra) =>
               logAgent(ev, { eventId, ...extra }),
             ).pipe(withDeps);
           } else {
+            const source = yield* readPageSource(pageDir).pipe(withDeps);
             const result = yield* sendRpc(
               conn,
               "thread/start",
@@ -1140,7 +1176,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 cwd: pageDir,
                 approvalPolicy: "never",
                 sandbox: "danger-full-access",
-                baseInstructions: instructions,
+                developerInstructions: `${source}\n\n${instructions}`,
                 config: { ...THREAD_CONFIG, model_reasoning_effort: "low" },
               },
               pending,
@@ -1161,6 +1197,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             threadId,
             server.pid,
             pending,
+            resumeThreadId === undefined,
           );
           followingThreads.set(threadId, server.endpoint);
           handedOff = true;

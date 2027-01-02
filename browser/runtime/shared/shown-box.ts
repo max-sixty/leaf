@@ -4,6 +4,7 @@
 import {
   eachRenderedChild,
   isElement,
+  isNativeLayer,
   isText,
   leavesUndrawn,
   skipped,
@@ -43,7 +44,9 @@ export const contentsRects = (node: Node) =>
 // one there, the browser lays the skipped content out to answer: beside fifty panels
 // skipped that way, that took a third of a second a press. A walk that starts
 // inside skipped content does read it, as a mark that must stand once the content is
-// drawn needs to. `leave` names a child the walk passes over with all it holds.
+// drawn needs to. `leave` names a child the walk passes over with all it holds. A child
+// in the top layer, such as a tooltip, stands over the page wherever it is placed, so it
+// is no part of what holds it.
 export function eachShownPart(
   el: Element,
   each: (part: Element | Text) => void,
@@ -58,7 +61,7 @@ export function eachShownPart(
     if (leavesUndrawn(el, child, style)) return;
     if (isText(child)) {
       if (child.data.trim()) each(child);
-    } else if (isElement(child) && !leave(child)) {
+    } else if (isElement(child) && !isNativeLayer(child) && !leave(child)) {
       eachShownPart(child, each, leave);
     }
   });

@@ -49,6 +49,10 @@
  *   sometimes speaks first, and the line is then dropped. Holding the message back
  *   would need a holder for each thread, a time limit and a wake, only to fix the order
  *   of the two.
+ * - The session still posts a progress message of its own, as its reply instructions
+ *   ask (`$events.answering.reply` in `kernel-registry.json`), though it replaces the
+ *   fork's line seconds later. It is the session's own plan, and sometimes says more
+ *   than the fork's line could.
  * - The prompt carries the whole thread, where a delivery to the session cuts a long
  *   one, because the fork can't read the rest and the conversation it inherits may
  *   have lost it to a compaction.
@@ -216,7 +220,7 @@ ${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the 
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;

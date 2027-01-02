@@ -4,6 +4,7 @@
  * `leaf-dev site`, `leaf-dev journey`, and `leaf-dev eval`.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
@@ -85,8 +86,20 @@ export const serveSite = (install: string = REPO_ROOT): Array<string> => [
   ...ISOLATED_BUN_FLAGS,
   `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
   path.join(install, "worker", "server", "main.ts"),
-  "serve",
 ];
+
+/** The installation of the Codex that the container runs (`worker/Dockerfile`): the release
+ *  `package.json` pins, as this machine has it. Its program is `bin/codex`. */
+export const hostedCodex = (): string => {
+  const codex = createRequire(
+    createRequire(import.meta.url).resolve("@openai/codex/package.json"),
+  );
+  const native = codex.resolve(
+    `@openai/codex-${process.platform}-${process.arch}/package.json`,
+  );
+  const vendor = path.join(path.dirname(native), "vendor");
+  return path.join(vendor, fs.readdirSync(vendor)[0]!);
+};
 
 const announcedOrigin = (logPath: string, event: string): string | null => {
   if (!fs.existsSync(logPath)) return null;
@@ -271,7 +284,8 @@ type OpenedSession =
       readonly failures: Array<RenderFinding>;
       readonly url: string;
       readonly stateUrl: string;
-      readonly state: PageStateSnapshot;
+      /** The release that answered, where a release did. */
+      readonly release: string | undefined;
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -294,10 +308,12 @@ export async function openUserSession(
       url,
       `${url} did not load for its agent`,
     );
-    const passiveRes = await readState(context.request, stateUrl);
-    let state = (await passiveRes.json()) as PageStateSnapshot;
+    let stateRes = await readState(context.request, stateUrl);
     if (!directAgent) {
-      const activation = activationUrl(url, state);
+      const activation = activationUrl(
+        url,
+        (await stateRes.json()) as PageStateSnapshot,
+      );
       let activationRes: Playwright.APIResponse;
       try {
         activationRes = await context.request.get(activation);
@@ -321,21 +337,19 @@ export async function openUserSession(
         );
       }
       const headers = release !== null ? { "Leaf-Release": release } : undefined;
-      const stateRes = await readState(context.request, stateUrl, headers);
+      stateRes = await readState(context.request, stateUrl, headers);
       if (stateRes.headers()["leaf-session"] !== "active") {
         throw userError(`${stateUrl} did not reach a private container for its agent`);
       }
-      state = (await stateRes.json()) as PageStateSnapshot;
     }
-    if (release !== null && state.release !== release) {
-      const served = state.release
-        ? `release ${state.release.slice(0, 8)}`
-        : "no release";
-      const reason = `served ${served}, not ${release.slice(0, 8)}`;
+    const served = stateRes.headers()["leaf-release"];
+    if (release !== null && served !== release) {
+      const named = served ? `release ${served.slice(0, 8)}` : "no release";
+      const reason = `served ${named}, not ${release.slice(0, 8)}`;
       return { ok: false, reason };
     }
     ready = true;
-    return { ok: true, context, page, failures, url, stateUrl, state };
+    return { ok: true, context, page, failures, url, stateUrl, release: served };
   } finally {
     if (!ready) await context.close().catch(() => undefined);
   }

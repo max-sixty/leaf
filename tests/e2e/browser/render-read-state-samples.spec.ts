@@ -77,6 +77,7 @@ async function selectNewRoute(page: Page): Promise<void> {
     "lf-diff [data-lf-item-label='app/routes.py · new line 201']",
   );
   await row.scrollIntoViewIfNeeded();
+  await rendered(page);
   const [start, end] = await row.evaluate((element) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];

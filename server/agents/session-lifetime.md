@@ -60,15 +60,17 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 - **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
-- **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
-  handoff or start of the session's own, and on Codex after each tool call, since
-  Claude Code runs no hook when the user interrupts.
-  Past that, Leaf reads the turn as not running but doesn't say it ended.
+- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt or
+  a request that failed. The hook or transcript that hears the turn end records that, and
+  T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
+  it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
+  the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
+  not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
-  from its `statev2.sqlite`), which adds what no hook sees: an interrupt on
-  Claude Code, a dialog open in the agent's terminal or T3 Code thread, and a session
-  still busy after its turn closed. No harness says which page or input a step was for, so
+  from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
+  terminal or T3 Code thread, and a session still busy after its turn
+  closed. No harness says which page or input a step was for, so
   its word that the session is busy stays the session's (`step`), and never puts a page or
   a message at work. An interrupt or a dialog does reach messages: an unanswered update
   that the interrupted turn took in and hadn't started reads `stopped`, and work the turn
@@ -86,18 +88,31 @@ The page reads one of four states, the first that holds:
 
 - `running`: a session holds the page, and has an item of it in hand or has taken an
   update into its running turn.
-- `stalled`: an update's turn has gone silent, or an update is stopped or undelivered
-  and nothing takes input, with the session taking no step.
+- `stalled`, with the session taking no step: an update's turn has gone silent; an update
+  is stopped or undelivered and nothing takes input; or the turn was cut short, by the
+  user's interrupt or a request that failed, with an update it took in unanswered or
+  something it started. Nothing goes on with that until the user says so, so the page and
+  each such item say it stopped. Where the harness shows the session still busy, as
+  Claude Code does for a fork or a subagent, what the turn started stands until that
+  ends. A command still running in the background doesn't count, since it may be a server
+  that never ends.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
 
 Those are the page's own. `step` says what its session is doing now, whichever page that
 is for: `working`, at work in the `background` after its turn closed, or at a dialog in
-its own window (`terminal`), which only the user can answer. Every page the session
+its own window (`awaiting_user`), which only the user can answer, and which names the
+`call` it asks about where Claude Code's permission hook said it. Every page the session
 holds serves the same one. So a view that lists pages by session, as Fleet does, says it
 once, on the session, and a finished page of a busy session reads `idle`. The panel on a
-page reads both, since its status is the agent's.
+page reads both, since its status is the agent's. While the session works, a `running`
+page also serves `doing`: the Bash call the session is making in its open turn, or made
+last while it makes no other, where that is newer than the agent's line, in the words
+the agent gave it. Only Claude Code records them. A call Claude Code refused opens no
+dialog the user can answer from the page. The page says it was refused (`refused`) from
+the end of that turn until the agent answers each update the turn took in or started, or
+another turn begins.
 
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else
@@ -119,8 +134,10 @@ is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handoff` follows it, or a newer start on the item replaces it;
-- the generation of the session that wrote it ends. Neither a later generation under the
-  same session id nor a resume that takes this one up again revives it;
+- the generation of the session that wrote it ends, or the process that ran a Claude Code
+  conversation does, as when the user closes the terminal or a run that answered a
+  comment is over. Neither a later generation under the same session id nor a resume
+  that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.
@@ -148,16 +165,18 @@ user.
 While a turn runs, the harness's hooks hand new input into it between its steps, on
 Claude Code and Codex at the next tool boundary (`hook-transport.ts`). Between turns,
 something has to notice the input and open a turn for it. A session has at most one
-watcher, which covers all its pages and runs apart from their servers. Whatever carries
-the input hands over the same delivery
+watcher, which covers all its pages. Whatever carries the input hands over the same
+delivery
 (`../../skills/leaf/references/conversation-loop.md`, "Delivered event batches"),
 holding what `deliverable` (`delivery.ts`) says the session may take. That includes
 updates that the session holding the page before took and left unanswered.
 
 - **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
-  prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
+  prompt and each Stop starts, which has the session's process watch and wakes the
+  session by exiting 2 ("One process for each session"). A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
-  watch wakes the session for the input the turn left. It is a hook because Claude Code
+  watch goes on and wakes the session for new input, and never for what the turn took and
+  left, which waits for the user ("Nudging a session with no watcher"). It is a hook because Claude Code
   stops a background command after two hours and a hook only at its own `timeout`. A
   plain `claude --print` run has no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
@@ -221,8 +240,9 @@ would carry (`watcherLive`), such as a Codex session's with no adapter, unless t
 is a developer preview (`isPreview`) with no input waiting. Where no watch follows the
 turn, it does so as well for new input that needs an answer, for each unanswered update
 that the agent doesn't have in hand, and for each of the agent's own tasks that is
-waiting or stalled. Once Stop has kept a turn going, it does so again in that turn only
-for new input that needs an answer. Where a watch does follow, the turn ends on the
+waiting or stalled. On leaf.page, where nothing the agent does outlasts its turn
+(`endsWithTurn`), it does so for an unanswered update in hand too. Once Stop has kept a
+turn going, it does so again in that turn only for new input that needs an answer. Where a watch does follow, the turn ends on the
 answer it wrote, and the watch opens another turn for what it left. That answer is then
 the turn's last message, which is all that Claude Code's focus view shows.
 
@@ -287,23 +307,48 @@ comes back when the agent runs `leaf server start`.
 ### Nudging a session with no watcher
 
 A nudge is a message to a session that nothing is watching (`wake.ts`). To a Claude Code
-background job whose process has exited, or a terminal's conversation that no process
-has open, it is a `claude --bg --resume`, which runs the conversation in the background,
-where `claude --resume` in a terminal joins it. Leaf sends one only once something saw
-the session's turn end, since a turn it merely stopped believing in may be in the middle
-of a long step. It sends one when input arrives that nothing else will carry, when an
-interrupt or the session's end leaves input behind, or, on a harness with no watch whose
-Stop hook closes the turn, when a turn ends with something still owed. What a Claude
-Code turn took and left unanswered as it was interrupted or its session ended waits for
-the user's next prompt, since they may have stopped it on purpose. A session that goes
-on with nobody at its prompt is woken for that too: a background job whose process
-ended, and the background session that an ended one's conversation moved to. A terminal
-the user closed is reopened only for something they did that its agent never had, so not
-for an error in the page. Leaf sends one nudge for each ending of a turn, across all the
-session's pages. A wake that opened no turn of Leaf's, as where its hooks fail, isn't
-used up: once the harness says the session has gone idle again, input that has had no
-wake of its own may wake it, on any of its pages. A nudge that fails after it was sent
-is retried with a growing delay and then given up.
+background job whose process has exited, it is a `claude --bg --resume`. To a terminal's
+conversation that no process has open, it is a `claude -p --resume`, which runs one turn
+and ends, and which `claude -c` and `claude --resume` in a terminal then show. The
+conversation keeps its model. Leaf starts it in the conversation's own folder (`folder`
+in the session's record), the only one Claude Code finds it from, and in the permission
+mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
+page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
+commands the Leaf skill's `allowed-tools` lists, and asks the agent to say on the page
+what was refused.
+
+One process owns a conversation's turn. While a printed run is at its turn, the hooks of
+a terminal that opens the conversation do nothing, so it takes none of the run's
+deliveries and the page's comments reach it once the run has ended. Its start hook only
+tells Claude that the comment is being answered. A run stands aside
+in the same way for a terminal at its turn, and takes up nothing once the user has ended
+the conversation (`standsAside` in `harnesses/claude-code.ts`).
+
+Once no process has the conversation open, the page's server settles what the last one
+left (`wakeInterrupted` in `wake.ts`). It wakes the session for what has come since.
+Where the turn ended on a request that failed, as when the user is signed out or at a
+usage limit, it answers each update that turn took with what Claude Code said
+(`failAnswer`), which hands the update back to the user. Once as many runs
+as `MAX_WAKE_ATTEMPTS` have ended without taking an update, it starts no more and the
+page reads the session as `away`.
+
+Leaf sends a nudge only once something saw the session's turn end, since a
+turn it merely stopped believing in may be in the middle of a long step. It sends one
+when input arrives that nothing else will carry, when an interrupt or the session's end
+leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
+when a turn ends with something still owed. What a Claude Code turn took and left
+unanswered as it was cut short or its session ended waits for the user's next prompt,
+since they may have stopped it on purpose. A session that goes on with nobody at its
+prompt is woken for that too: a background job whose process ended, and the background
+session that an ended one's conversation moved to. A terminal the user closed is
+reopened only for something they did that its agent never had, so not for an error in
+the page. Leaf sends one nudge for each ending of a turn, across all the session's
+pages. A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up:
+once the harness says the session has gone idle again, input that has had no wake of its
+own may wake it, on any of its pages. A nudge that fails after it was sent is retried
+with a growing delay and then given up, as is one whose command couldn't start. Until
+one opens a turn, the page reads the session as `away`, so it tells the user to ask in
+the agent.
 
 Antigravity and T3 Code depend on nudges. Claude Code needs one where its watch failed or
 timed out, after a resume or a clear until the first prompt starts a watch, and where the
@@ -313,11 +358,36 @@ themselves and take none.
 
 ## Lifetime
 
+### One process for each session
+
+The servers of a session's pages run in one process (`pages/session-process.ts`), since
+Leaf's own code is most of what a process holds. It also runs Claude Code's and Pi's
+pages follower and watch between turns. The harness starts a small program for each of
+those (`hooks/scripts/session-client.ts`), which holds a request open on the process and
+passes on what it prints. Ending that program ends the follower or watch, and leaves the
+pages served.
+
+There is one such process for each session and copy of Leaf, and it holds the session's
+`process.<copy>` lease, which gives its address. A page goes to the process of the
+session that holds it as its server starts. Where another session comes to hold it, as
+after a claim or `/clear`, that session's next prompt moves it ("Which Leaf runs a
+session"). A page that no session holds has a process of its own, as do `leaf server run`
+and a page served from a checkout with uncommitted changes, which then runs the code as it
+is when its server starts. Codex's adapter runs apart, since it starts the servers again
+when their process dies.
+
+The process ends once it serves no page and runs no follower or watch. Where it dies, the
+pages it served go down together. The program that stands for the follower or the watch
+starts it again, and it then revives each page. One page's server can stop, fail to start
+or move without the others.
+
+### A page's server
+
 `service.json` records whether a page should be served and for how long. `leaf server
 start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A `session` server
-retires a second or two after no live session holds its page, and a `persistent` one
-runs until `leaf server stop`. Where a live session holds the page and no process has it
+retires within about ten seconds of no live session holding its page, and a `persistent`
+one runs until `leaf server stop`. Where a live session holds the page and no process has it
 open (`sessionOpen`), as while Antigravity's app or a Claude Code terminal is closed,
 the server stays up while a tab has the page open, and for an hour after. A claim coming
 or going never changes the record, so a session that takes the page after its server
@@ -349,26 +419,49 @@ for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.
+The build that the new copy's first command starts in the background ends by deleting
+replaced copies, and keeps any that a Claude Code process holds or a process runs from
+(`../platform/build.ts`).
 Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
 
-A page server, the Codex adapter and Pi's watch outlive the hooks that start them. None
+The session's process and the Codex adapter outlive the hooks that start them. Neither
 checks for an update or starts its own successor: each loads its whole copy as it starts
-(`storage/loaded-copy.ts`) and goes on running it, as does Pi's pages follower until the
-page protocol moves. So between an update and the session's next prompt, the page still
-serves, still takes input and still wakes the session, all under the old copy. That
-prompt's hook runs the new one and has the session's servers and adapter replaced by the
-new copy's while the turn runs (`reconnect.ts`), as does the first hook of any kind to
-run a copy at another path. Where an update has Codex ask the user to trust the plugin's
-hooks again, no hook runs until they do, so the move waits for the prompt after that. A
-move leaves alone a server that some other git checkout started, and a developer
-preview's. The server keeps its address. A page the new copy can't serve stays with the
-server it has, and the prompt says why. A page no session holds stays on the Leaf that
-serves it until `leaf server start` or a session claims it.
+(`storage/loaded-copy.ts`) and goes on running it. The session's process takes no new page,
+follower or watch once its copy has changed on disk, so whoever asks starts the next one,
+and the old process ends with its last page. So between an update and the session's next
+prompt, the page still serves, still takes input and still wakes the session, all under
+the old copy. That prompt's hook runs the new one and has the session's servers and
+adapter replaced by the new copy's while the turn runs (`reconnect.ts`), as does the
+first hook of any kind to run a copy at another path. Where an update has Codex ask the
+user to trust the plugin's hooks again, no hook runs until they do, so the move waits for
+the prompt after that.
 
-**Whose page it is to change.** Only the session holding a page serves it or changes its
-layer record, whether its server is up or down (`refuseHeld`). Another session claims
-the page first. Whether the session that a claim names still holds the page is read from
-that session's own record, by the same rule for every harness.
+That prompt also moves a page that another session's process serves, under the same copy of
+Leaf, to the process of the session that holds it.
+
+A new server usually reloads the page's open tabs, and the prompt is often a message the
+user has just sent from one of them. So a move leaves the server of a page that a tab is
+showing (`viewer.lock`, [page-storage.md](../storage/page-storage.md)) until a prompt
+finds it out of sight. Copies at one protocol share the page meanwhile. A turn's end
+doesn't try again, since that is when the user comes back to read; it moves servers only
+as the first hook from a new path. A move also leaves alone a server that some other git
+checkout started, and a developer preview's. The server keeps its address. A page the
+new copy can't serve stays with the server it has, and the prompt says why. A page no
+session holds stays on the Leaf that serves it until `leaf server start` or a session
+claims it.
+
+Claude Code's sandbox bridge (`bridge.ts`) serves every session on the machine, and runs
+each command with the copy that sent it, so an update needn't move it. Where a hook's
+copy can't read the running bridge's address, the hook starts another, which takes over
+new commands while the last one finishes those it has.
+
+**Whose page it is to change.** While a session holding a page is open, only it serves
+the page or changes its layer record, whether the page's server is up or down
+(`refuseHeld`). Another session claims the page first. One whose terminal the user
+closed holds its page only for the user's input, so any session may run `leaf page init`
+on the page or serve it, and another session's `leaf server start` takes the page.
+Whether the session that a claim names still holds the page is read from that session's
+own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it (`../source/layer-registry.md`,
@@ -439,11 +532,11 @@ claim; reconnect lets the detached adapter check it). Because the claim is publi
 first, the adapter retires as soon as no live claims remain, rechecking once after
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
-Long-lived process leases (`server.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
-`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
-its own lease while running page transactions, and nothing acquires a process lease while
-holding a data lock. Short data locks are taken in this order, and nothing is taken under
-the leaves:
+Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
+`.process.<copy>`, `bridge/<key>.lease`) stay outside the short data locks below: a server
+or adapter holds its own lease while running page transactions, and nothing acquires a
+process lease while holding a data lock. Short data locks are taken in this order, and
+nothing is taken under the leaves:
 
 1. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
    re-init, claim publish/drop, file-binding grants, and connection grants hold;
@@ -452,10 +545,13 @@ the leaves:
    directory lock (`{ directory: true }`), taken for short `service.json`
    compare-and-write steps and for fresh initialization before `events.jsonl` exists.
 
-Page claims are written and removed atomically without a global claims lock.
+Page claims are written and removed atomically without a global claims lock. A start of a
+session's process takes `.process.<copy>.lock` while it reads who holds the lease and
+takes it, and no other lock under it.
 
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
-answer waits and sandbox bridge address discovery default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
+answer waits default to 30 s (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline). The
+program that stands for a follower or watch holds nobody up, so it waits until the
+session's process answers or ends.

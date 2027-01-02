@@ -7,6 +7,7 @@ import { DateTime, Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServingRuntime } from "../serving/runtime";
 import { compiledFolder } from "./compiled";
+import { copyInto } from "./launcher-test-helpers";
 
 const checkout = path.resolve(import.meta.dirname, "../..");
 const homes: Array<string> = [];
@@ -15,30 +16,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
-
-const copyInto = (root: string) => {
-  const parts = [
-    ".codex-plugin",
-    "bin",
-    "browser",
-    "hooks",
-    "packages",
-    "server",
-    "skills",
-  ];
-  for (const part of parts) {
-    fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
-  }
-  // A pull request's CI has bundled the checkout in place (`ci.yaml`), and a harness
-  // installs what is committed.
-  const platform = path.join(root, "server/platform");
-  if (fs.existsSync(path.join(platform, "start.js.jsc"))) {
-    fs.rmSync(path.join(platform, "start.js.jsc"));
-    const args = ["show", "HEAD:server/platform/start.js"];
-    const { stdout } = spawnSync("git", args, { cwd: checkout });
-    fs.writeFileSync(path.join(platform, "start.js"), stdout);
-  }
-};
 
 /** A copy of Leaf at `place`, by default where Codex installs it. */
 const install = (place = "plugins/cache/leaf/leaf/local") => {
@@ -141,6 +118,11 @@ describe("an installed copy", () => {
         path.join(root, "server/main.ts"),
         "throw new Error('from source');",
       );
+      // Leaf's own scripts were stripped of their types as it was compiled.
+      fs.writeFileSync(
+        path.join(root, "server/vendor/amaro.js"),
+        "throw new Error('loaded the stripper');",
+      );
       expect(await leaf("page", "list")).toEqual(listed);
       const page = path.join(home, "page");
       expect((await leaf("page", "init", page)).code).toBe(0);
@@ -177,6 +159,53 @@ describe("an installed copy", () => {
 
       expect((await leaf("--help")).out).toContain(words);
       expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
+    },
+  );
+
+  it(
+    "deletes the copies Claude Code has replaced, but for any in use",
+    { tags: ["integration"] },
+    () => {
+      const { env, folder, root } = install("plugins/cache/leaf/leaf/latest");
+      const copies = path.dirname(root);
+      const ended = spawnSync("true").pid;
+      const copy = (name: string, { lease = ended, replaced = true } = {}) => {
+        fs.mkdirSync(path.join(copies, name, ".in_use"), { recursive: true });
+        fs.writeFileSync(path.join(copies, name, ".in_use", `${lease}`), "{}");
+        if (replaced) fs.writeFileSync(path.join(copies, name, ".orphaned_at"), "1");
+      };
+      copy("unused");
+      copy("held-by-a-session", { lease: process.pid });
+      copy("run-by-a-server");
+      copy("not-replaced", { replaced: false });
+      fs.mkdirSync(path.join(copies, "being-installed"));
+      fs.writeFileSync(path.join(copies, "being-installed/.orphaned_at"), "1");
+      const server = spawn("/bin/sh", [
+        "-c",
+        "read -r _",
+        path.join(copies, "run-by-a-server/server/platform/start.js"),
+      ]);
+      const build = () => {
+        fs.rmSync(folder(), { recursive: true, force: true });
+        fs.mkdirSync(folder(), { recursive: true });
+        const args = [path.join(root, "server/platform/build.ts"), "cached"];
+        const { status, stderr } = spawnSync(process.execPath, args, { env });
+        expect(status, stderr.toString()).toBe(0);
+        return fs.readdirSync(copies).sort();
+      };
+      const kept = [
+        "being-installed",
+        "held-by-a-session",
+        "latest",
+        "not-replaced",
+        "run-by-a-server",
+      ];
+
+      // With no lease on the copy that is running, leases can't be trusted.
+      expect(build()).toEqual([...kept, "unused"]);
+      copy("latest", { lease: process.pid, replaced: false });
+      expect(build()).toEqual(kept);
+      server.kill();
     },
   );
 
@@ -266,7 +295,6 @@ describe("an installed copy", () => {
   it.each([
     [["hook", "--harness", "codex"]],
     [["hook", "--harness", "claude-code", "--if-claimed"]],
-    [["hook", "--harness", "claude-code", "--watch"]],
     [["session-end"]],
     [["page", "check", "page", "--render"]],
     [["thread", "reply", "page", "--for", "c1", "--text", "export"]],

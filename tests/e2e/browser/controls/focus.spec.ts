@@ -418,6 +418,7 @@ test("scroll boxes in live panel replies and late DOM additions get reach marks 
       "reply",
       served.pageDir,
       root.id,
+      "--done",
       "--text",
       `The one line that decides it:\n\n${PANEL_DIFF_MARKUP}`,
     ],

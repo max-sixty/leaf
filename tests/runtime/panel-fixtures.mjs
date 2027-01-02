@@ -1,6 +1,6 @@
 /* What the floating panel's lists read, as its view's tests hand it: Versions' reading
-   (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
-import { getService } from "/runtime/base/document-context.js";
+   (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js),
+   plus explicit fixture-bound helpers (`panelFixtures`) for PanelStore/PanelNav/PanelBox. */
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { PanelBox } from "/runtime/panel/box-motion.js";
 import { PanelNav } from "/runtime/panel/panel-nav.js";
@@ -18,79 +18,88 @@ let taken = 1000;
 // The thread `standingPanel` last opened, which the next lets go of.
 let opened = /** @type {string | null} */ (null);
 
-export const panelStore = () => getService(PanelStore);
-export const panelNav = () => getService(PanelNav);
-export const panelBox = () => getService(PanelBox);
+/** Bind floating-panel fixture helpers to an explicit test fixture carrying
+ *  `PanelStore`, `PanelNav`, and `PanelBox`.
+ * @param {{ get: (service: any) => any }} fixture */
+export function panelFixtures(fixture) {
+  const panelStore = () => fixture.get(PanelStore);
+  const panelNav = () => fixture.get(PanelNav);
+  const panelBox = () => fixture.get(PanelBox);
 
-/** The panel (panel-state.js) with nothing open and no box drawn, and the thread about
- *  the whole page named `thread` open in the primary, which the panel's box is once it
- *  stands (`standingBox`), or no thread open. */
-export async function standingPanel({ thread = null } = /** @type {any} */ ({})) {
-  const panel = panelStore();
-  if (opened) release(opened);
-  opened = thread;
-  if (thread) {
-    applicationState.identify(1);
-    applicationState.adopt(
-      servedState({
-        taken: ++taken,
-        browser: {
-          views: {
-            1: {
-              thread: {
-                threads: [servedThread([servedMessage(thread, { kind: "comment" })])],
+  /** The panel (panel-state.js) with nothing open and no box drawn, and the thread about
+   *  the whole page named `thread` open in the primary, which the panel's box is once it
+   *  stands (`standingBox`), or no thread open. */
+  async function standingPanel({ thread = null } = /** @type {any} */ ({})) {
+    const panel = panelStore();
+    if (opened) release(opened);
+    opened = thread;
+    if (thread) {
+      applicationState.identify(1);
+      applicationState.adopt(
+        servedState({
+          taken: ++taken,
+          browser: {
+            views: {
+              1: {
+                thread: {
+                  threads: [servedThread([servedMessage(thread, { kind: "comment" })])],
+                },
               },
             },
           },
-        },
-      }),
-    );
-    record(thread, "primary");
+        }),
+      );
+      record(thread, "primary");
+    }
+    panel.closeRoutes();
+    panel.selectWorkListTab("user");
+    panel.setQuery("");
   }
-  panel.closeRoutes();
-  panel.selectWorkListTab("user");
-  panel.setQuery("");
-}
 
-/** The panel's box standing around the view `view` (box-motion.js), until the test ends:
- *  its host, and the box's work around each draw of the root (`before`, `after`). */
-export async function standingBox(
-  /** @type {any} */ t,
-  /** @type {Element} */ view = document.createElement("div"),
-) {
-  const { standNodes } = await import("/runtime/panel/panel-nodes.js");
-  const part = () => document.createElement("div");
-  const [host, card, stage] = [part(), part(), part()];
-  const [field, editorSeat] = [part(), part()];
-  view.classList.add("lf-fp-view");
-  stage.append(view);
-  card.append(stage, field);
-  host.append(card);
-  document.body.append(host);
-  const nodes = {
-    host,
-    card,
-    stage,
-    field,
-    editorSeat,
-    restBox: host,
-    openThreadId: () => panelStore().thread()?.id ?? null,
-  };
-  const unstand = standNodes(nodes);
-  // The box's host is the page's primary thread view while it stands, as the panel's is.
-  const detach = attachChromePrimary({
-    owner: host,
-    open: () => {},
-    reader: { owner: host, destination: () => null, ownsDestination: () => false },
-  });
-  const box = panelBox().standBox(nodes, (atom) => documentRuntime.registry.get(atom));
-  t.after(() => {
-    box.release();
-    detach();
-    unstand();
-    host.remove();
-  });
-  return { host, box };
+  /** The panel's box standing around the view `view` (box-motion.js), until the test ends:
+   *  its host, and the box's work around each draw of the root (`before`, `after`). */
+  async function standingBox(
+    /** @type {any} */ t,
+    /** @type {Element} */ view = document.createElement("div"),
+  ) {
+    const { standNodes } = await import("/runtime/panel/panel-nodes.js");
+    const part = () => document.createElement("div");
+    const [host, card, stage] = [part(), part(), part()];
+    const [field, editorSeat] = [part(), part()];
+    view.classList.add("lf-fp-view");
+    stage.append(view);
+    card.append(stage, field);
+    host.append(card);
+    document.body.append(host);
+    const nodes = {
+      host,
+      card,
+      stage,
+      field,
+      editorSeat,
+      restBox: host,
+      openThreadId: () => panelStore().thread()?.id ?? null,
+    };
+    const unstand = standNodes(nodes);
+    // The box's host is the page's primary thread view while it stands, as the panel's is.
+    const detach = attachChromePrimary({
+      owner: host,
+      open: () => {},
+      reader: { owner: host, destination: () => null, ownsDestination: () => false },
+    });
+    const box = panelBox().standBox(nodes, (atom) =>
+      documentRuntime.registry.get(atom),
+    );
+    t.after(() => {
+      box.release();
+      detach();
+      unstand();
+      host.remove();
+    });
+    return { host, box };
+  }
+
+  return { panelStore, panelNav, panelBox, standingPanel, standingBox };
 }
 
 /** Versions over `rows`, each named by its version, offering `offered` to compare with. */
@@ -180,7 +189,6 @@ export const workLine = (
   message: null,
   carried: [],
   canShow: false,
-  commentTarget: null,
   answers: { kind: "none" },
   discussThread: null,
   ...facts,

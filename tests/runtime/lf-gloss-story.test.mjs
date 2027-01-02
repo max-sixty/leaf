@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { Gloss, ToggleCard } from "../../packages/default/widgets/lf-gloss.js";
+
+const { mountTree } = useBoot();
 
 const parse = (html) => {
   const tpl = document.createElement("template");
@@ -62,7 +63,7 @@ test("the Model follows native popover changes without requesting a toggle", () 
 test("replacing or removing a gloss popover updates what its button names", async () => {
   adoptRegistry({
     "lf-gloss": {},
-    $modules: { "lf-gloss": true },
+    $modules: { "lf-gloss": "widgets/lf-gloss.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -112,7 +113,7 @@ test("replacing or removing a gloss popover updates what its button names", asyn
 test("a gloss reports a label that names its button rather than the field", async () => {
   adoptRegistry({
     "lf-gloss": {},
-    $modules: { "lf-gloss": true },
+    $modules: { "lf-gloss": "widgets/lf-gloss.js" },
   });
   const errors = [];
   const onError = (event) => errors.push(String(event.error ?? event.message));

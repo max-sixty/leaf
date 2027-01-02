@@ -21,6 +21,7 @@ import {
   marginsLaidOut,
   openNewPage,
   openPage,
+  putPreviewAway,
   rendered,
   resized,
   roundTrip,
@@ -465,6 +466,7 @@ test("keyboard arrival at a cluster shows all its entries for the keys to walk",
   await expect(reject).toBeFocused();
   await expect(more).toBeHidden();
 
+  await putPreviewAway(page);
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   await page.keyboard.press("Shift+Tab");
@@ -606,8 +608,9 @@ test("one target has one primary margin entry and inline secondary margin entrie
   await expect(reject).toBeFocused();
 
   await test.step("Escape from reactions raised over open options returns to the option", async () => {
-    // A key shows the focus the click left unringed, which `e` follows.
-    await page.keyboard.press("Shift");
+    // By key, so focus on the option shows, which `e` follows. Firefox shows no focus
+    // that a click left, whatever key follows.
+    await tabOnto(reject);
     await page.keyboard.press("e");
     await expect(responseEntries.first()).toBeVisible();
     await expect(reject).toHaveCount(0);
@@ -686,7 +689,7 @@ test("one target has one primary margin entry and inline secondary margin entrie
     );
   expect(new Set(shapes).size).toBe(1);
 
-  await accept.focus();
+  await tabOnto(accept);
   await dispatchResizes(page);
   await expect(accept).toBeFocused();
   const column = await readMainColumn(page);
@@ -707,7 +710,7 @@ test("one target has one primary margin entry and inline secondary margin entrie
   await resized(page, 2400, 900);
   await page.mouse.move(0, 0);
   await blurActive(page);
-  await accept.focus();
+  await tabOnto(accept);
   await page.keyboard.press("e");
   await expect(visibleEntries).toHaveCount(6);
 
@@ -744,7 +747,7 @@ test("one target has one primary margin entry and inline secondary margin entrie
   await blurActive(page);
   await resized(page, 390, 900);
   await marginsLaidOut(page);
-  await accept.focus();
+  await tabOnto(accept);
   await expect(page.locator("#sug-refill")).toBeInViewport();
   await expect(item).toHaveAttribute("data-lf-place", "pin");
   const stands = await item.evaluate((el) => {

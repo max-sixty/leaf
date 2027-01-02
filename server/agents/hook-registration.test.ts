@@ -28,6 +28,7 @@ import { readEnv } from "../platform/util";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { launcher, pluginRoot } from "../storage/files";
+import { Leases } from "../platform/leases";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -231,6 +232,10 @@ withHooks("agents/hook-registration", (it) => {
       for (const file of [
         "server/vendor/tsconfig.json",
         "hooks/scripts/background-watch.ts",
+        "hooks/scripts/session-client.ts",
+        "server/platform/detached-start.ts",
+        "server/platform/env.ts",
+        "server/platform/session-paths.ts",
       ]) {
         yield* writeFile(
           pathService.join(broken, file),
@@ -239,7 +244,7 @@ withHooks("agents/hook-registration", (it) => {
       }
       const failed = yield* watch({ CLAUDE_PLUGIN_ROOT: broken });
       assert.deepStrictEqual([failed.exitCode, failed.stdout], [1, ""]);
-      assert.match(failed.stderr, /^Leaf watch failed[^]*broken leaf/);
+      assert.match(failed.stderr, /^Leaf watch failed.*did not start/);
 
       // An install Claude Code deleted under a running session wakes nothing.
       assert.deepStrictEqual(
@@ -364,38 +369,26 @@ withHooks("agents/hook-registration", (it) => {
 
   it.effect("cancelling the background registration never wakes the session", () =>
     Effect.gen(function* () {
-      const { at, fs, path: pathService } = yield* Workspace;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const watch = "hooks/scripts/background-watch.ts";
-      yield* writeFile(
-        at(watch),
-        yield* fs.readFileString(pathService.join(yield* pluginRoot(), watch)),
-      );
-      // The child catches SIGTERM, prints, and exits zero.
-      yield* writeStub(
-        at("bin/leaf"),
-        `trap 'echo "not a delivery"; echo cancelled >&2; exit 0' TERM\n` +
-          `touch "$1"\nwhile :; do sleep 0.05; done`,
-      );
+      const home = yield* StateHome;
+      const { env } = yield* heldPage("s1", { LEAF_DELIVERS: String(process.pid) });
       const watching = yield* spawner.spawn(
         ChildProcess.make(
-          process.execPath,
-          [
-            "--no-install",
-            "--no-env-file",
-            "--config=/dev/null",
-            at(watch),
-            at("ready"),
-          ],
+          yield* launcher(),
+          ["_watch-rewake", "hook", "--harness", "claude-code", "--watch"],
           {
-            env: { ...SCRUBBED_ENV, LEAF_DELIVERS: "1", CLAUDE_PID: "1" },
+            env: { ...SCRUBBED_ENV, ...env },
             extendEnv: true,
-            stdin: "ignore",
+            stdin: Stream.make('{"hook_event_name": "Stop", "session_id": "s1"}').pipe(
+              Stream.encodeText,
+            ),
           },
         ),
       );
-      yield* until("the child watch", fs.exists(at("ready")));
-      // `watching.kill` would signal the child too, which has to hear it from the watch.
+      const watched = (yield* Leases).leaseSpeaksHere(
+        home.sessionLeasePath("s1", "wait"),
+      );
+      yield* until("the watch", watched);
       process.kill(Number(watching.pid), "SIGTERM");
       assert.deepStrictEqual(
         [
@@ -404,6 +397,10 @@ withHooks("agents/hook-registration", (it) => {
           yield* collectStreamText(watching.stderr),
         ],
         [0, "", ""],
+      );
+      yield* until(
+        "the watch to end with its client",
+        Effect.map(watched, (held) => !held),
       );
     }),
   );
@@ -548,27 +545,30 @@ withHooks("agents/hook-registration", (it) => {
     }),
   );
 
-  it.effect("Codex's hooks keep the turn of a session that holds no page", () =>
-    Effect.gen(function* () {
-      const session = "holds-nothing";
-      const hooks = yield* Hooks;
-      const sessions = yield* Sessions;
-      for (const [event, turn, kind] of [
-        ["UserPromptSubmit", "turn-1", "open"],
-        ["PostToolUse", "turn-1", "open"],
-        ["Stop", "turn-1", "closed"],
-        ["UserPromptSubmit", "turn-2", "open"],
-        ["Interrupt", "turn-2", "closed"],
-      ] as const) {
-        yield* hooks.cmdHook("codex", {
-          hook_event_name: event,
-          session_id: session,
-          turn_id: turn,
-        });
-        const { turn: kept } = (yield* sessions.readLifecycle(session))!;
-        assert.deepInclude(kept, { kind, id: turn }, event);
-      }
-    }),
+  it.effect.each(["codex", "pi"] as const)(
+    "%s's hooks keep the turn of a session that holds no page, and whether it was cut short",
+    (harness) =>
+      Effect.gen(function* () {
+        const session = "holds-nothing";
+        const hooks = yield* Hooks;
+        const sessions = yield* Sessions;
+        for (const [event, turn, kind, cut] of [
+          ["UserPromptSubmit", "turn-1", "open"],
+          ["PostToolUse", "turn-1", "open"],
+          ["Stop", "turn-1", "closed"],
+          ["UserPromptSubmit", "turn-2", "open"],
+          ["Interrupt", "turn-2", "closed", true],
+        ] as const) {
+          yield* hooks.cmdHook(harness, {
+            hook_event_name: event,
+            session_id: session,
+            turn_id: turn,
+          });
+          const { turn: kept } = (yield* sessions.readLifecycle(session))!;
+          assert.deepInclude(kept, { kind, id: turn }, event);
+          assert.strictEqual("cut" in kept, cut === true, event);
+        }
+      }),
   );
 
   // A dispatched desktop chat begins with tool input, not a user prompt. Only a native
@@ -664,7 +664,7 @@ withHooks("agents/hook-registration", (it) => {
     }),
   );
 
-  it.effect("a terminated pages follower exits with 128 + SIGTERM while waiting", () =>
+  it.effect("a pages follower follows until its harness ends it", () =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { env } = yield* heldPage("s1");
@@ -691,7 +691,10 @@ withHooks("agents/hook-registration", (it) => {
       assert.deepStrictEqual(JSON.parse(Option.getOrThrow(listed)).pages, []);
       assert.isTrue(yield* follower.isRunning);
       process.kill(Number(follower.pid), "SIGTERM");
-      assert.strictEqual(Number(yield* follower.exitCode), 128 + 15);
+      assert.deepStrictEqual(yield* follower.exitStatus, {
+        _tag: "Signaled",
+        signal: "SIGTERM",
+      });
     }),
   );
 

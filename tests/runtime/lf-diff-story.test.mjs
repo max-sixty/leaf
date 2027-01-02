@@ -14,10 +14,10 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, Focus, Tell, ComposeThread } from "/runtime/leaf.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
@@ -41,6 +41,8 @@ import {
 } from "../../packages/diff/widgets/lf-diff.js";
 import { parseDiffFromFile } from "../../packages/diff/vendor/pierre-parser.esm.js";
 
+const { mountTree } = useBoot();
+
 /** @param {string} path @param {number} lines */
 const patch = (path, lines = 1) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n` +
@@ -48,6 +50,7 @@ const patch = (path, lines = 1) =>
   Array.from({ length: lines }, (_, line) => `-old ${line}\n+new ${line}\n`).join("");
 
 const props = {
+  attrs: {},
   refusal: null,
   singleFile: false,
   collapsed: false,
@@ -154,7 +157,6 @@ test("a file closed across a revision opens without the rows its earlier parse d
         digits: 1,
         columns: 2,
         rows: [],
-        colored: true,
       };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
@@ -164,120 +166,10 @@ test("a file closed across a revision opens without the rows its earlier parse d
     { collapsed: true },
   ));
 
-/** Draws `path` as the story's Subscription for its rows would. @param {any} s
- *  @param {string} path @param {{colored?: boolean, expandedKey?: string}} [given] */
-const draw = (s, path, { colored = false, expandedKey = "" } = {}) =>
-  s.send(
-    DiffMessage.RenderedFile({
-      path,
-      rendering: {
-        fileKey: parseOf(s, path),
-        expandedKey,
-        digits: 1,
-        columns: 2,
-        rows: [],
-        colored,
-      },
-    }),
-  );
-/** The parse, by `fileKey`, a story's Subscription for `path` names. @param {any} s
- *  @param {string} path */
-const parseOf = (s, path) =>
-  s.subscriptions
-    .find((/** @type {string} */ key) => key.includes(path))
-    .replaceAll("::", ":")
-    .replace(/^[a-z]+:(.*\.py)(:.*)?$/, "$1");
-/** The files a story has a Subscription of `kind` open for. @param {any} s
- *  @param {string} kind */
-const under = (s, kind) =>
-  s.subscriptions.flatMap((/** @type {string} */ key) =>
-    key.startsWith(`${kind}:`) ? (key.match(/[a-z]\.py/) ?? []) : [],
-  );
 /** The place a hunk step reads: `path` the file the user is in, or none.
  *  @param {{back?: boolean, path?: string | null}} given */
 const found = ({ back = false, path = null }) =>
   DiffMessage.FoundPlace({ unit: "hunk", back, path, on: null, next: null });
-/** @param {any} s @param {string} path */
-const highlight = (s, path) =>
-  s.send(DiffMessage.Highlighted({ fileKey: parseOf(s, path) }));
-/** @param {string[]} paths */
-const patches = (...paths) => ({
-  value: { value: paths.map((path) => patch(path)).join(""), origin: null },
-});
-
-test("open files are highlighted once their plain rows stand, and land in batches", () =>
-  story(
-    (s) => {
-      const paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py"];
-      assert.deepEqual(under(s, "highlight"), []);
-      for (const path of paths) draw(s, path);
-      assert.deepEqual(under(s, "highlight"), paths);
-      // A closed file is highlighted no more.
-      s.send(DiffMessage.ToggledFile({ path: "f.py", open: false }));
-      assert.deepEqual(under(s, "highlight"), paths.slice(0, 5));
-      highlight(s, "a.py");
-      assert.deepEqual(under(s, "color"), ["a.py"]);
-      highlight(s, "b.py");
-      assert.deepEqual(under(s, "color"), ["a.py", "b.py"]);
-      // A file the user holds back stays due as others become ready.
-      draw(s, "b.py", { colored: true });
-      highlight(s, "c.py");
-      assert.deepEqual(under(s, "color"), ["a.py"]);
-      assert.deepEqual(under(s, "highlight"), ["d.py", "e.py"]);
-      highlight(s, "e.py");
-      assert.deepEqual(under(s, "color"), ["a.py", "c.py", "e.py"]);
-    },
-    patches("a.py", "b.py", "c.py", "d.py", "e.py", "f.py"),
-  ));
-
-test("files opened after others are colored land from the first again", () => {
-  const paths = ["a.py", "b.py", "c.py", "d.py"];
-  story(
-    (s) => {
-      for (const path of paths) {
-        s.send(DiffMessage.ToggledFile({ path, open: true }));
-        draw(s, path);
-        highlight(s, path);
-        draw(s, path, { colored: true });
-        s.send(DiffMessage.ToggledFile({ path, open: false }));
-      }
-      for (const path of ["e.py", "f.py"]) {
-        s.send(DiffMessage.ToggledFile({ path, open: true }));
-        draw(s, path);
-      }
-      highlight(s, "e.py");
-      assert.deepEqual(under(s, "color"), ["e.py"]);
-    },
-    { ...patches(...paths, "e.py", "f.py"), collapsed: true },
-  );
-});
-
-test("the files that are ready land once the last one still waiting is closed or fails", () => {
-  const paths = ["a.py", "b.py", "c.py", "d.py"];
-  /** @param {(s: any) => void} end */
-  const last = (end) =>
-    story(
-      (s) => {
-        for (const path of paths) draw(s, path);
-        for (const path of paths.slice(0, 3)) highlight(s, path);
-        assert.deepEqual(under(s, "color"), ["a.py", "b.py"]);
-        end(s);
-        assert.deepEqual(under(s, "color"), ["a.py", "b.py", "c.py"]);
-      },
-      patches(...paths),
-    );
-  last((s) => s.send(DiffMessage.ToggledFile({ path: "d.py", open: false })));
-  last((s) =>
-    s.send(
-      DiffMessage.FailedRenderFile({
-        path: "d.py",
-        fileKey: parseOf(s, "d.py"),
-        message: "no rows",
-      }),
-    ),
-  );
-});
-
 test("file view renders the file it shows, and the one a reveal selects", () =>
   story(
     (s) => {
@@ -325,7 +217,6 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
               digits: 1,
               columns: 2,
               rows: [],
-              colored: true,
             },
           }),
         );
@@ -489,7 +380,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
 const mountDiff = (id, diffText) => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -622,7 +513,6 @@ const drawn = (lines, gap) => ({
   shown: { before: "v1", after: "v1" },
   expandedKey: "",
   digits: 2,
-  colored: true,
   columns: 2,
   rows: [
     ...lines.map((line) => ({
@@ -713,7 +603,11 @@ test("a draw of the diff that changes no file hands each file's component the pr
 
 test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
   const given = {
-    source: { path: "a.py", shown: { before: "v1", after: "v1" } },
+    source: {
+      path: "a.py",
+      fileKey: "v1",
+      file: { name: "a.py", record: { path: "a.py" } },
+    },
     rendering: drawn([1, 2, 3], null),
     error: null,
     open: true,
@@ -974,7 +868,7 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
 test("a diff rebound to the same text from another source names the new source", async () => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const text = patch("a.py");
   acceptData(
@@ -1028,7 +922,7 @@ test("a diff rebound to the same text from another source names the new source",
 test("a diff whose source holds no value says so, and draws the patch once it arrives", async () => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -1116,7 +1010,7 @@ let dataSequence = 100;
 const readDiffs = async (form, documents) => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const ids = Object.keys(documents);
   acceptData(

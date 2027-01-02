@@ -12,6 +12,8 @@
  * of files once drawn, whose drawing scrolls the evidence (styles/diff-drawn.css). */
 lf-diff,
 lf-call-diff {
+  /* The room under code for a sideways scrollbar. */
+  --lf-diff-scroll-room: 15px;
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
   direction: ltr;
 }
@@ -32,7 +34,7 @@ lf-diff {
     content: "";
     float: inline-start;
     inline-size: 100%;
-    block-size: 15px;
+    block-size: var(--lf-diff-scroll-room);
     grid-column: 1 / -1;
   }
 }
@@ -180,13 +182,15 @@ lf-call-diff {
   align-items: baseline;
   column-gap: var(--lf-sp-3);
   row-gap: 1px;
+  /* The rail's width is in `ch`, so it indents the call and its location here, in one
+   * font, and the smaller location starts under the call's name. */
+  padding-inline-start: var(--lf-call-rail);
 }
 
 .lf-call-content > .lf-call-body {
   flex: 1 1 11rem;
   min-width: 16ch;
   overflow-wrap: anywhere;
-  padding-inline-start: var(--lf-call-rail);
   text-indent: calc(var(--lf-call-rail) * -1);
   white-space: pre-wrap;
 }
@@ -298,6 +302,5 @@ lf-call-diff {
 @container (width <= 34rem) {
   .lf-call-content > .lf-call-location {
     margin-inline-start: 0;
-    padding-inline-start: min(var(--lf-call-rail), 9ch);
   }
 }

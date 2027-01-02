@@ -51,6 +51,7 @@ export {
   BrowserHost,
   Html,
   HtmlCommand,
+  HtmlFiles,
   HtmlHead,
   HtmlKeyboard,
   HtmlSubscription,
@@ -65,6 +66,7 @@ export {
   RadioGroup,
   Slider,
   Sortable,
+  Tabs,
   Tooltip,
 } from "../deps/effect/dist/ui/kit/index.js";
 

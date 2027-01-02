@@ -6,8 +6,6 @@
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
- * - The shell that starts the child exits at once, so the child is no descendant of its
- *   caller: a harness that stops its background watch may stop every descendant of it.
  * - `additionalFds.fd3 = { type: "output" }` gives the child FD 3 as a one-way
  *   JSON answer pipe readable via `handle.getOutputFd(3)`.
  * - `handle.unref` detaches the handle from the spawn scope immediately so
@@ -22,17 +20,19 @@ import {
   Option,
   type Path,
   type PlatformError,
-  Predicate,
   Schema,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import {
+  DETACHED_ANSWER_FD,
+  detachedShellArgs,
+  readDetachedAnswer,
+} from "./detached-start";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
 import { LIFECYCLE_WAIT_TIMEOUT } from "./leases";
 import { errorMessage } from "./refusals";
 import { sandboxRefusal } from "./sandbox";
-
-export const DETACHED_ANSWER_FD = 3;
 
 const textEncoder = new TextEncoder();
 
@@ -64,10 +64,6 @@ export interface StartDetachedOptions<A> {
   readonly deadline?: Duration.Input | undefined;
 }
 
-const decodeAnswerJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
-);
-
 /**
  * Spawn a detached child process that writes a single newline-delimited JSON
  * answer on FD 3.
@@ -86,7 +82,6 @@ export const startDetached = <A>(
 > =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const args = [...options.args, "--starter", String(DETACHED_ANSWER_FD)];
 
     const logFd =
       options.logPath !== undefined
@@ -94,7 +89,7 @@ export const startDetached = <A>(
         : undefined;
 
     const handle = yield* spawner.spawn(
-      ChildProcess.make("/bin/sh", ["-c", '"$@" &', "leaf", options.command, ...args], {
+      ChildProcess.make("/bin/sh", detachedShellArgs(options.command, options.args), {
         ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
         detached: true,
@@ -126,9 +121,9 @@ export const startDetached = <A>(
       });
     }
 
-    const line = timed.value;
-    if (Option.isNone(line) || line.value.trim().length === 0) {
-      const reason = `${options.what} did not start`;
+    const answer = readDetachedAnswer(options.what, Option.getOrUndefined(timed.value));
+    if ("error" in answer) {
+      const reason = String(answer["error"]);
       return yield* new DetachedStartError({
         what: options.what,
         reason,
@@ -136,31 +131,7 @@ export const startDetached = <A>(
       });
     }
 
-    const parsed = yield* decodeAnswerJson(line.value).pipe(
-      Effect.mapError((cause) => {
-        const reason = `${options.what} sent an unreadable startup answer: ${cause.message}`;
-        return new DetachedStartError({
-          what: options.what,
-          reason,
-          message: reason,
-        });
-      }),
-    );
-
-    if ("error" in parsed) {
-      const rawError = parsed["error"];
-      const reason =
-        Predicate.isString(rawError) && rawError.length > 0
-          ? rawError
-          : `${options.what} did not start`;
-      return yield* new DetachedStartError({
-        what: options.what,
-        reason,
-        message: reason,
-      });
-    }
-
-    return yield* Schema.decodeEffect(options.answerSchema)(parsed).pipe(
+    return yield* Schema.decodeEffect(options.answerSchema)(answer).pipe(
       Effect.mapError((cause) => {
         const reason = `${options.what} sent an invalid startup answer: ${cause.message}`;
         return new DetachedStartError({
@@ -171,6 +142,10 @@ export const startDetached = <A>(
       }),
     );
   }).pipe(Effect.scoped);
+
+/** What a process that could not start tells whoever started it. */
+export const startupError = (error: unknown) =>
+  Effect.map(sandboxRefusal(error), (sandboxed) => sandboxed ?? errorMessage(error));
 
 /**
  * Child-side counterpart of `startDetached`.
@@ -207,11 +182,8 @@ export const withAnswering = <A, E, R>(
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          const squashed = Cause.squash(cause);
-          return sandboxRefusal(squashed).pipe(
-            Effect.flatMap((sandboxed) =>
-              tell({ error: sandboxed ?? errorMessage(squashed) }),
-            ),
+          return Effect.flatMap(startupError(Cause.squash(cause)), (error) =>
+            tell({ error }),
           );
         }),
       ),
@@ -281,6 +253,30 @@ export const runCommandCapture = (
         exitCode: status._tag === "Exited" ? Number(status.code) : 1,
       };
     }),
+  );
+
+/**
+ * Read `root`'s repository with Git, which takes none of the locks that would fail a
+ * command the user or agent runs there at the same time.
+ */
+export const readGit = (
+  root: string,
+  args: ReadonlyArray<string>,
+): Effect.Effect<
+  { readonly ok: boolean; readonly stdout: string },
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  runCommandCapture("git", [
+    "--no-optional-locks",
+    "-c",
+    "core.fsmonitor=false",
+    "-C",
+    root,
+    ...args,
+  ]).pipe(
+    Effect.map(({ exitCode, stdout }) => ({ ok: exitCode === 0, stdout })),
+    Effect.orElseSucceed(() => ({ ok: false, stdout: "" })),
   );
 
 /** Spawn a detached fire-and-forget process with stdio ignored; returns whether spawn succeeded. */

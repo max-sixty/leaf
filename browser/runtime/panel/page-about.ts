@@ -1,11 +1,12 @@
-/* About this page: a dialog that says where the page is and whose it is, and the page
- * details a user pastes where they tell of a fault. The details (`pageDetails`) are
- * which Leaf, browser and page they have, the errors they were shown and how far the
- * page runs past the window. They stand folded unless the page has raised an error, and
- * the dialog's foot copies them, a line each (`detailsText`), or fills an issue with
- * them. They may be posted in public, so they never say what the page is or where: its
- * link and session are rows of their own, and `redacted` takes those, its title and any
- * path out of an error's words. */
+/* About this page: a dialog that says where the page is and whose it is, and the
+ * diagnostics a user pastes where they tell of a fault. The diagnostics
+ * (`pageDiagnostics`) say which Leaf, browser and page the user has, the errors they
+ * were shown and how far the page runs past the window. They stand folded unless the
+ * page has raised an error. The presses at the fold's end turn the inspector on and copy
+ * the diagnostics, a line each (`diagnosticsText`), and the one at the dialog's foot
+ * fills an issue with them. They may be posted in public, so they never say what the
+ * page is or where: its link and session are rows of their own, and `redacted` takes
+ * those, its title and any path out of an error's words. */
 import {
   Atom,
   Command,
@@ -14,8 +15,10 @@ import {
   Html,
   HtmlCommand,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { inspectorAtom } from "../host/inspector.js";
 import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { registerPageControl } from "../base/page-controls.js";
@@ -41,6 +44,7 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
+import { VIEWS, VIEWS_STAND, openPageView } from "./page-views/dialog.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -122,8 +126,8 @@ const tooWide = () => {
 const FactSchema = Schema.Struct({ label: Schema.String, value: Schema.String });
 type Fact = typeof FactSchema.Type;
 
-/** The page details, with `errors`, newest first. */
-export function pageDetails(get: AtomRead, errors: readonly RaisedError[]): Fact[] {
+/** The page's diagnostics, with `errors`, newest first. */
+export function pageDiagnostics(get: AtomRead, errors: readonly RaisedError[]): Fact[] {
   const state = get(runtimeAtoms.state);
   const { commit, committed, installed } = state?.layer.producer ?? {};
   const packages = (state?.layer.packages ?? []).map((name) => name.split("/").at(-1));
@@ -172,16 +176,16 @@ export function pageDetails(get: AtomRead, errors: readonly RaisedError[]): Fact
   return facts.filter(({ value }) => value);
 }
 
-/** `details` as they are copied, a line each. */
-export const detailsText = (details: readonly Fact[]) =>
-  details.map(({ label, value }) => `${label}: ${value}`).join("\n");
+/** `diagnostics` as they are copied, a line each. */
+export const diagnosticsText = (diagnostics: readonly Fact[]) =>
+  diagnostics.map(({ label, value }) => `${label}: ${value}`).join("\n");
 
-const issueAddress = (details: string) =>
+const issueAddress = (diagnostics: string) =>
   `${NEW_ISSUE}?${new URLSearchParams({
-    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${details}\n\`\`\``,
+    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${diagnostics}\n\`\`\``,
   })}`;
 
-// What names the page and its session, which stays out of the page details.
+// What names the page and its session, which stays out of the diagnostics.
 const aboutRows = (get: AtomRead) => {
   const state = get(runtimeAtoms.state);
   const rows: (typeof AboutRow.Type)[] = [];
@@ -225,8 +229,8 @@ const AboutRow = Schema.Struct({
 
 const AboutOpeningSchema = Schema.Struct({
   key: Schema.Number,
-  details: Schema.Array(FactSchema),
-  /** Whether the page has raised an error, which the details then open to show. */
+  diagnostics: Schema.Array(FactSchema),
+  /** Whether the page has raised an error, which the diagnostics then open to show. */
   failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
   place: EntryPlaceSchema,
@@ -244,7 +248,7 @@ const openingAbout = Atom.writable(
     context.set(aboutReturn, focused(get));
     context.set(aboutOpening, {
       key: (context.get(aboutOpening)?.key ?? 0) + 1,
-      details: pageDetails(get, errors),
+      diagnostics: pageDiagnostics(get, errors),
       failed: errors.length > 0,
       rows: aboutRows(get),
       place: placeHere(),
@@ -273,7 +277,13 @@ const ABOUT_SCOPE: KeyScope = {
   ],
 };
 
-const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
+const AboutMessage = UiSchema.TaggedEnum({
+  /** `view` is the page view to open in this dialog's place, or null for none. */
+  Dismissed: { view: Schema.NullOr(Schema.String) },
+  Closed: {},
+  PressedInspector: {},
+});
+const Dismissed = AboutMessage.Dismissed({ view: null });
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -281,14 +291,43 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
-    Effect.as(Component.noop),
-  ),
+export const Inspector = UiAtom.share(inspectorAtom, { name: "About.inspector" });
+/** Hands the user back to where they were, and on to `view`, one of the page's. */
+const DismissAbout = Command.make(
+  "About.dismiss",
+  { args: { view: Schema.NullOr(Schema.String) } },
+  ({ view }) =>
+    handOn(readAtom, DialogRef, () => {
+      const returnTo = readAtom(aboutReturn);
+      returnFocus(returnTo);
+      if (view !== null) openPageView(view, returnTo);
+    }).pipe(Effect.as(Component.noop)),
 );
 
-const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
-  h.dl.class("lf-facts").children(facts.map((fact) => rowView(h, fact)));
+const factsView = (
+  h: H,
+  facts: readonly (typeof AboutRow.Type)[],
+  more: ReturnType<typeof viewsRow> | null = null,
+) =>
+  h.dl.class("lf-facts").children(
+    facts.map((fact) => rowView(h, fact)),
+    more,
+  );
+
+/** The ways of looking at the page as a whole, each a press by its name. */
+const viewsRow = (h: H) =>
+  h.div.key("views").children(
+    h.dt.children("Views"),
+    h.dd.class("lf-about-views").children(
+      VIEWS.map(({ key, label }) =>
+        h.button
+          .key(key)
+          .attrs({ ...buttonAttributes("inline"), "data-lf-link": "" })
+          .on("click", AboutMessage.Dismissed({ view: key }))
+          .children(label),
+      ),
+    ),
+  );
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div.children(
@@ -322,50 +361,74 @@ export const AboutPage = Html.component({
   model: Schema.Struct({ closing: Schema.Boolean }),
   message: AboutMessage,
   events: DialogEvents,
+  reads: { inspector: Inspector },
 }).make({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
-    Dismissed: ($) =>
-      $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
+    Dismissed: ($, { view }) =>
+      $.model.closing
+        ? $.model
+        : $.set({ closing: true }).run(DismissAbout.make({ view })),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
+    // The dialog holds the inspector's frame inert until the user closes it.
+    PressedInspector: ($) => $.run(Inspector.set(!$.reads.inspector)),
   },
   view: (h, { closing }) => {
-    const { key, details, failed, rows } = h.props.opening;
-    const copied = detailsText(details);
+    const { key, diagnostics, failed, rows } = h.props.opening;
+    const { inspector } = h.reads;
+    const copied = diagnosticsText(diagnostics);
     return modalDialog(h, {
       ref: DialogRef,
       className: "lf-about-dialog",
       label: "About this page",
       scope: ABOUT_SCOPE.scope,
       open: !closing,
-      onCancel: AboutMessage.Dismissed(),
+      onCancel: Dismissed,
       onClose: AboutMessage.Closed(),
       place: KeepPlace({ key }),
     }).children(
       KeyScopeRows(h, {
         key: "keys",
         props: { scope: ABOUT_SCOPE },
-        onEmit: { Pressed: () => AboutMessage.Dismissed() },
+        onEmit: { Pressed: () => Dismissed },
       }),
       dialogHead(h, "About this page", (press) =>
-        press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
+        press.ref(CloseRef).on("click", Dismissed),
       ),
-      h.div
-        .class("lf-about-body")
-        .children(
-          rows.length ? factsView(h, rows) : null,
-          (failed ? h.details.attr("open", "") : h.details).children(
-            h.summary
-              .attrs(offerAttributes("summary", "lf-disclosure-marker"))
-              .children("Details"),
-            factsView(h, details),
+      h.div.class("lf-about-body").children(
+        rows.length || VIEWS_STAND
+          ? factsView(h, rows, VIEWS_STAND ? viewsRow(h) : null)
+          : null,
+        (failed ? h.details.attr("open", "") : h.details).children(
+          h.summary
+            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+            .children("Diagnostics"),
+          factsView(h, diagnostics),
+          h.div.class("lf-about-actions").children(
+            inspector === null
+              ? null
+              : actionPress(
+                  h,
+                  "word",
+                  "",
+                  undefined,
+                  {
+                    key: "inspector",
+                    detail: [inspector ? null : "Lists what the page does from now on"],
+                  },
+                  (press) =>
+                    press
+                      .on("click", AboutMessage.PressedInspector())
+                      .children(inspector ? "Turn off inspector" : "Turn on inspector"),
+                ),
+            h.button
+              .attrs(buttonAttributes("word"))
+              .onMount(PresentCopy({ value: copied, noun: "diagnostics" }))
+              .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy diagnostics"),
           ),
         ),
+      ),
       h.div.class("lf-dialog-foot").children(
-        h.button
-          .attrs(buttonAttributes("word"))
-          .onMount(PresentCopy({ value: copied, noun: "details" }))
-          .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy details"),
         h.a
           .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
           .attr("href", issueAddress(copied))

@@ -70,6 +70,11 @@ Leaf asks this of page code:
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can
   zoom to, see `picture-parts.md`.
+- **Hide a part so that Leaf can show it**: where your script shows one part at a time,
+  such as a slide, a step or a tab, give each hidden part `hidden="until-found"`, which
+  needs no CSS of yours. When one gets `beforematch`, which bubbles from it, show that
+  part and hide the rest. Then a thread, a question's **Show**, a link and the browser's
+  find all open the part they lead to, which they can't where CSS hides it.
 - **Persist user answers through widgets**: send every answer through a widget that
   declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
   calls `RecordAction` (`extending-verbs.md`).
@@ -112,6 +117,12 @@ through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `in
 
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
 document. The others are Leaf's own and change without notice.
+
+Leaf draws each `title` as its own tooltip. To keep the browser's from showing as well, it
+empties the attribute while the pointer is on the element, and puts it back as the pointer
+leaves or presses. So keep words or a state that a script or a selector like
+`[title="Delete"]:hover` reads in a `data-*` attribute of your own. A title you write
+meanwhile stays.
 
 Keep controls and content still and the same size while text or preview states change.
 

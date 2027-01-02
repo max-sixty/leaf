@@ -3,13 +3,13 @@
 // accidentally render against a second clock.
 import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { isCalendarDate } from "../shared/clock-time.js";
 import type { ServedState } from "../../types/contract.js";
 
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
 // reads it: set at each tick, and as the server's time first arrives or the skew moves a
 // whole second, since a reading made before the server's time arrived answers against
-// the wrong clock. Off
-// Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
+// the wrong clock. In a copy no server calibrates it, so it is the reader's own clock.
 const clock = createStateAtom(Date.now());
 const clockAtom = clock.atom;
 
@@ -85,32 +85,43 @@ export class ServerClock extends Context.Service<ServerClock, ServerClockService
 export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
   name: "Clock",
 });
-// How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
-// sentence (and for `lf-age`, age.js), switching to its calendar date (`dayWords`) once
-// it reaches 30 days so old timestamps stay readable instead of counting days
-// indefinitely. `shortAgo` keeps the compact elapsed figure (`45d`) where a seat has
-// room for the figure alone or reads as a duration ("the longest for 45d"), rounding the
-// same way under 30 days so two seats never give one moment two different ages. A
-// timestamp that names no moment has no age. A reader that follows the clock reads each
-// through `get`; one that reads an age once, as a tooltip does, says at which moment
-// (`agoAt`).
+// How long ago a server timestamp was, rounded to its nearest unit, or how long until a
+// moment ahead. `ago` formats for a sentence (and for `lf-age`, age.js), switching to
+// its calendar date (`dayWords`) at 30 days either way, so a distant one stays readable
+// instead of counting days indefinitely. `shortAgo` keeps the compact elapsed figure
+// (`45d`) where a seat has room for the figure alone or reads as a duration ("the
+// longest for 45d"), rounding the same way under 30 days so two seats never give one
+// moment two different ages. A timestamp that names no moment has no age. A reader that
+// follows the clock reads each through `get`; one that reads an age once, as a tooltip
+// does, says at which moment (`agoAt`).
 const DATE_AFTER_DAYS = 30;
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
   const then = Date.parse(ts ?? "");
   if (Number.isNaN(then)) return "";
-  const span = elapsed(then, now);
-  if (!compact && span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
+  if (compact) return ageWords(elapsed(then, now), compact);
+  const until = elapsed(now, then);
+  const span = until ?? elapsed(then, now);
+  if (span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
     return dayWords(new Date(then), dayOf(new Date(now)));
-  return ageWords(span, compact);
+  return until ? `in ${until[0]}${until[1]}` : ageWords(span, compact);
 };
 export const agoAt = (ts: string | null | undefined, now: number) =>
   formatAge(ts, now, false);
+// How far a calendar date, which only an `lf-age` names, is from the reader's today,
+// however many days, since its author asked for the count and not the date. A date alone
+// parses as its midnight in UTC, which `dayOf` counts from.
+const dayCount = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const daysAway = (date: string, today: number) => {
+  const day = Date.parse(date) / 86400000;
+  return Number.isNaN(day) ? "" : dayCount.format(day - today, "day");
+};
 // Each age a reader reads through `get`, one atom for each moment and wording, so it
 // follows the clock only as far as the words it shows: a tick that leaves them as they
 // were wakes none.
 const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
   const compact = key.startsWith("short");
   const ts = key.slice(key.indexOf(" ") + 1);
+  if (isCalendarDate(ts)) return Atom.make((get) => daysAway(ts, get(todayAtom)));
   return Atom.make((get) => formatAge(ts, get(clockAtom), compact));
 });
 /** The words of each moment's age as `ago` reads them, for a view that draws one, keyed
@@ -182,7 +193,7 @@ export const namesMoment = (ts: string | null | undefined): ts is string =>
 // (`recent`); past it, its time and day, which follow only the day, so a tick, or a
 // calibration that puts the moment back within the hour, formats a time of day only
 // where the words change. A drawn timestamp reads its own
-// (state/clock-tooltip.js, `SaidTime`), so a tick redraws only each moment
+// (state/said-time.js, `SaidTime`), so a tick redraws only each moment
 // whose words it changes, and nothing else.
 export const Said = UiAtom.family(
   Atom.family((ts: string) => {

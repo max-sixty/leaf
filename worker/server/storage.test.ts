@@ -23,14 +23,16 @@ import { DRAFTS_RECORD } from "../../server/records/drafts-record";
 import { readEvents } from "../../server/records/events";
 import { readDrafts, writeDraft } from "../../server/serving/drafts";
 import { storeUploadedMedia } from "../../server/serving/media";
+import type { ServedState } from "../../server/serving/served-state";
 import { bindFile, unbindFile } from "../../server/source/file-bindings";
 import {
   listRevisions,
   loadRevision,
   revisionEvents,
 } from "../../server/source/revisions";
-import { DRAFTS_FILE } from "../../server/storage/files";
-import { initialState } from "./live-shell";
+import { LAYER_FILE } from "../../server/source/layer";
+import { DRAFTS_FILE, walkDirectoryFiles } from "../../server/storage/files";
+import { sha256Hex } from "../../server/storage/state-home";
 import {
   CHUNK_BYTES,
   Publications,
@@ -42,14 +44,34 @@ import {
   BASIC_PAGE_HTML,
   FakePageStore,
   FakePageStoreHttpClientLayer,
+  type FakePageStoreState,
   WebsiteTestLayer,
   WebsiteTestLogs,
   appendUserComment,
   initPageFixture,
   makeGate,
   makeWebsiteWebHandler,
+  pageState,
   writeTestManifest,
 } from "./test-fixtures";
+
+/** Commit the files of `pageDir` to the store as another release's container would. */
+const saveRecord = Effect.fnUntraced(function* (
+  state: FakePageStoreState,
+  root: string,
+  pageDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const record: Record<string, { chunks: string[]; modified: number }> = {};
+  for (const file of yield* walkDirectoryFiles(pageDir, { regularFilesOnly: true })) {
+    const bytes = yield* fs.readFile(file.fullPath);
+    const digest = sha256Hex(bytes);
+    state.blobs.set(digest, bytes);
+    record[file.relPath] = { chunks: [digest], modified: 1_700_000_000 };
+  }
+  state.committed.set(root, { root, record, responses: {} });
+  return record;
+});
 
 const StorageLayer = Layer.merge(WebsiteTestLayer, FakePageStoreHttpClientLayer);
 const withStorage = it.layer(StorageLayer, {
@@ -147,7 +169,7 @@ withStorage("worker/server/storage", (it) => {
         yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
 
         const rev1Name = revisionEvents(yield* readEvents(pageDir)).get(1)!.activation!;
-        const init = yield* initialState(pageDir, "0".repeat(64));
+        const init = yield* pageState(pageDir);
         const manifest = yield* writeTestManifest(site, {
           "/example": {
             directory: "page",
@@ -194,6 +216,49 @@ withStorage("worker/server/storage", (it) => {
         expect(
           Object.keys(rev2Pub.responses).filter((p) => p.includes("revisions/")),
         ).toEqual([`revisions/${rev1Name}.html`, `revisions/${rev2Name}.html`]);
+      }),
+  );
+
+  it.effect(
+    "keeps the page a later release saved, whatever the visitor asks of it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { dir: root } = yield* Workspace;
+        const store = yield* FakePageStore;
+        const site = `${root}/site`;
+        const pageDir = `${site}/page`;
+        yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+        yield* writeTestManifest(site, {
+          "/example": { directory: "page", kind: "example" },
+        });
+        yield* appendUserComment(pageDir, "The visitor's own");
+        const layer = yield* fs.readFileString(`${pageDir}/${LAYER_FILE}`);
+        yield* fs.writeFileString(
+          `${pageDir}/${LAYER_FILE}`,
+          layer.replace(/leaf-layer\/[\d.]+/, "leaf-layer/999.0"),
+        );
+        yield* saveRecord(store.state, "/example", pageDir);
+        const saved = structuredClone(store.state.committed);
+
+        const scope = yield* Scope.make();
+        const pubs = (yield* restorePublications(site, { storeUrl: store.url }).pipe(
+          Effect.provideService(Scope.Scope, scope),
+        ))!;
+        const ask = yield* makeWebsiteWebHandler({ siteRoot: site }).pipe(
+          Effect.provideService(Publications, pubs),
+        );
+        expect((yield* ask("/example")).status).toBe(503);
+        const comment = { kind: "comment", revision: 1, text: "Another" };
+        const sent = yield* ask("/example/api/event", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(comment),
+        });
+        expect(sent.status).toBe(503);
+        yield* Scope.close(scope, Exit.void);
+        expect(store.state.committed).toEqual(saved);
+        expect(store.state.publications).toHaveLength(0);
       }),
   );
 
@@ -336,6 +401,13 @@ withStorage("worker/server/storage", (it) => {
         };
         expect(staleBody.current.text).toBe("Reader saved words.\n");
         expect(store.state.publications).toHaveLength(1);
+        // The saved state names the file as the running one does, for the page's editor.
+        const saved = store.state.publications[0]!.responses["api/state"]!.chunks.map(
+          (digest) => store.state.blobs.get(digest)!,
+        );
+        const { files } = JSON.parse(Buffer.concat(saved).toString()) as ServedState;
+        expect(files).toEqual((yield* pageState(pageDir)).files);
+        expect(files["notes"]).toBeDefined();
 
         // Read while an agent edit upload is paused answers immediately (`wait: false`).
         const agentGate = yield* makeGate;
@@ -486,6 +558,7 @@ withStorage("worker/server/storage", (it) => {
         const blockedDir = pathService.join(pageDir, "secret-notes");
         yield* fs.makeDirectory(blockedDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(blockedDir, "kept.txt"), "kept");
+        yield* fs.symlink("kept.txt", pathService.join(blockedDir, "link.txt"));
         yield* fs.chmod(blockedDir, 0o000);
         const permResult = yield* pubs
           .settle(pageDir)
@@ -496,12 +569,14 @@ withStorage("worker/server/storage", (it) => {
         expect(permResult._tag).toBe("Failure");
         expect(store.state.publications).toHaveLength(2);
 
-        // Once readable again, settle succeeds and includes the file.
+        // Once readable again, settle succeeds and includes the file, though no link to it.
         yield* pubs.settle(pageDir);
         expect(store.state.publications).toHaveLength(3);
         expect(
-          store.state.committed.get("/example")!.record["secret-notes/kept.txt"],
-        ).toBeDefined();
+          Object.keys(store.state.committed.get("/example")!.record).filter((name) =>
+            name.startsWith("secret-notes/"),
+          ),
+        ).toEqual(["secret-notes/kept.txt"]);
       }),
   );
 
@@ -521,7 +596,6 @@ withStorage("worker/server/storage", (it) => {
         const pathService = yield* Path.Path;
         const { dir: tmp } = yield* Workspace;
         const store = yield* FakePageStore;
-        const earlierRelease = "0".repeat(64);
         const laterRelease = "1".repeat(64);
 
         // 1. Unstamped revision mtime -> activated_at preserved across TAR restore,
@@ -541,7 +615,7 @@ withStorage("worker/server/storage", (it) => {
             directory: "page",
             kind: "example",
             revisions: [rev1Loaded.name],
-            layer: (yield* initialState(pageA, "0".repeat(64))).layer.identity,
+            layer: (yield* pageState(pageA)).layer.identity,
           },
         });
         const pubsA = (yield* restorePublications(siteA, { storeUrl: store.url }))!;
@@ -575,8 +649,7 @@ withStorage("worker/server/storage", (it) => {
           );
           yield* pubsA.settle(pageA);
         }
-        const expectedActivatedAt = (yield* initialState(pageA, earlierRelease)).active!
-          .activated_at;
+        const expectedActivatedAt = (yield* pageState(pageA)).active!.activated_at;
         const pubA = store.state.publications.at(-1)!;
         expect(pubA.responses[shotA.replace(/^\/+/, "")]).toBeDefined();
         expect(pubA.responses[shotB.replace(/^\/+/, "")]).toBeDefined();
@@ -604,7 +677,7 @@ withStorage("worker/server/storage", (it) => {
               directory: "page",
               kind: "example",
               revisions: [republished.name],
-              layer: (yield* initialState(pageB, laterRelease)).layer.identity,
+              layer: (yield* pageState(pageB)).layer.identity,
             },
           },
           laterRelease,
@@ -624,7 +697,7 @@ withStorage("worker/server/storage", (it) => {
               : 0) / 1000,
           ),
         ).toBe(1_700_000_000);
-        const recovered = yield* initialState(pageB, laterRelease);
+        const recovered = yield* pageState(pageB);
         expect(recovered.active!.activated_at).toBe(expectedActivatedAt);
         yield* pubsB.settle(pageB);
         const pubB = store.state.publications.at(-1)!;

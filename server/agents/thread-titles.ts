@@ -21,6 +21,7 @@ import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { providing } from "../platform/util";
 import { type EventRecord, readEvents, readPageLog } from "../records/events";
+import { threadElement } from "../records/facts";
 import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
 import {
@@ -54,7 +55,11 @@ export const TITLE_INSTRUCTIONS =
   "short or vague message still gets a title, drawn from the passage if it has " +
   "one.";
 
-const TITLE_ASK = "Write the title of this thread.";
+// The title is written once, from the first message, and stays while replies change what
+// the thread decides.
+const TITLE_ASK =
+  "Write the title of this thread: the thing being discussed, with no verb for what to " +
+  "do about it. It must still fit if a reply decides the opposite of the message.";
 
 export const TITLE_OUTPUT_SCHEMA = {
   type: "object",
@@ -87,15 +92,28 @@ const firstWords = (thread: FoldedThread): string | null =>
     .map((message) => message["text"])
     .find((text): text is string => typeof text === "string" && text !== "") ?? null;
 
+/**
+ * The narrowest words the log keeps of what a thread is about: those the user's drawing
+ * marks, those it quotes, what a widget's item shows, a picture's name, or those of the
+ * element it stands on, as a row. Null where it is about the whole page.
+ */
+const passageWords = (thread: FoldedThread): string | null => {
+  const { quote, shown, name } = thread.anchor ?? {};
+  const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
+  return (
+    thread.root.drawing?.excerpt ||
+    quote ||
+    item ||
+    name ||
+    threadElement(thread)?.excerpt ||
+    null
+  );
+};
+
 /** Deterministic fallback title from the first words said or the anchored quote. */
 export const fallbackTitle = (thread: FoldedThread): string | null => {
-  const anchorQuote =
-    thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-      ? thread.anchor["quote"]
-      : null;
-
-  for (const raw of [firstWords(thread), anchorQuote]) {
-    if (raw !== null) {
+  for (const raw of [firstWords(thread), thread.anchor?.quote]) {
+    if (raw) {
       const title = excerptWords(raw, FALLBACK_TITLE_CHARS);
       if (title.length > 0) return title;
     }
@@ -105,12 +123,11 @@ export const fallbackTitle = (thread: FoldedThread): string | null => {
 
 /**
  * What a harness is asked for a thread's title: the `passage` the thread is about, or
- * the `page`'s title where it quotes none, and its first spoken `message`, each between
+ * the `page`'s title where it has no words, and its first spoken `message`, each between
  * its own tags, then `TITLE_ASK`. Empty when the thread has neither passage nor message.
  *
- * A comment on a chart's bar, a picture or the whole page quotes no words, and its
- * message alone can mislead: one on a bar asking “Why is the 13th the worst day?” reads
- * as one about superstition.
+ * The message alone can mislead: “Why is the 13th the worst day?”, asked of a page of
+ * sales, reads as one about superstition.
  */
 export const titleText = (
   passage: string | null,
@@ -269,12 +286,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           if (threadId === undefined) return null;
           const thread = work.durable.threads.get(threadId);
           if (thread === undefined || thread.title !== null) return null;
-          const quote =
-            thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-              ? thread.anchor["quote"]
-              : null;
-          const page = quote ? "" : (active?.reading.document.title ?? "");
-          return [threadId, titleText(quote, firstWords(thread), page)] as const;
+          const passage = passageWords(thread);
+          const page = passage ? "" : (active?.reading.document.title ?? "");
+          return [threadId, titleText(passage, firstWords(thread), page)] as const;
         },
         Effect.orElseSucceed(() => null),
         withFsPathLock,

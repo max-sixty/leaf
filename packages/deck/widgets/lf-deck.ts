@@ -202,7 +202,7 @@ type DeckReadingKey = Readonly<{
 }>;
 
 const deckReadingKeyFor = (props: Props): DeckReadingKey => ({
-  id: props.id ?? props.attrs?.id ?? "",
+  id: props.id ?? props.attrs.id ?? "",
   scope: props.scope ?? "",
   children: props.children ?? EMPTY_CHILDREN,
 });
@@ -736,7 +736,7 @@ const WatchDeck = Mount.makeStream(
                     send(Msg.EndedMoving({ id: move.id }));
                   const selection = getSelection();
                   if (
-                    selection?.rangeCount &&
+                    selection &&
                     hidden.some((node) => under(selection.anchorNode, node))
                   )
                     selection.removeAllRanges();
@@ -949,7 +949,7 @@ export const Deck = Html.component({
       ? cards.findIndex((card) => sourceContainsId(card, named))
       : -1;
     const open = opening >= 0 ? opening : cards.length ? 0 : null;
-    const rtl = $.props.attrs?.dir === "rtl";
+    const rtl = $.props.attrs.dir === "rtl";
     return $.set({
       open: keyAt(cards, open),
       defaulted: opening < 0,

@@ -144,7 +144,7 @@ const dialKeyFor = (
   model: { readonly skimAwaiting: readonly string[] | null },
   props: typeof Props.Type,
 ): DialKey => ({
-  id: props.id ?? props.attrs?.id ?? "",
+  id: props.id ?? props.attrs.id ?? "",
   scope: props.scope ?? "",
   children: props.children ?? EMPTY_CHILDREN,
   skimAwaiting: model.skimAwaiting,
@@ -579,8 +579,16 @@ function positions(blocks: readonly Element[]) {
   return at;
 }
 
-function glide(blocks: readonly Element[], before: ReadonlyMap<Element, BlockSpan>) {
+function glide(
+  host: HTMLElement,
+  blocks: readonly Element[],
+  before: ReadonlyMap<Element, BlockSpan>,
+) {
   const duration = motionTime("--lf-motion-fold");
+  // No block here anchors the page's scroll while it glides. WebKit goes on following one
+  // it had anchored to if only the gliding block asks (browser-support.md, "Scroll
+  // anchoring to a moving block in WebKit").
+  motion(host, [{ overflowAnchor: "none" }, { overflowAnchor: "none" }], duration);
   const window = shownWindow();
   for (const [node, box] of positions(blocks)) {
     if (box.bottom < window.top || box.top > window.bottom) continue;
@@ -589,10 +597,7 @@ function glide(blocks: readonly Element[], before: ReadonlyMap<Element, BlockSpa
     else if (Math.abs(was - box.top) >= 1)
       motion(
         node,
-        [
-          { translate: `0 ${was - box.top}px`, overflowAnchor: "none" },
-          { translate: "0 0", overflowAnchor: "none" },
-        ],
+        [{ translate: `0 ${was - box.top}px` }, { translate: "0 0" }],
         duration,
       );
   }
@@ -630,7 +635,7 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
     const first = run && drawn.get(run.first);
     return () => {
       if (first instanceof HTMLElement) Focus.to(first, "return");
-      glide(blocks, before);
+      glide(host, blocks, before);
     };
   }
   const standIns = new Map<string, Element>();
@@ -648,7 +653,7 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
   });
   return () => {
     hold();
-    glide(blocks, before);
+    glide(host, blocks, before);
   };
 }
 

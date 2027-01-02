@@ -5,9 +5,10 @@
  * mutation of shared readings.
  */
 import type { Types } from "effect";
+import { followStarts, startEntry } from "../../browser/runtime/shared/task-starts";
 import { ended, on } from "../../browser/runtime/shared/work-status";
 import { quotePath } from "../source/urls";
-import { sessionKey } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
 import type { EventMap, EventRecord } from "./events";
 import type {
   ServedEventReference,
@@ -100,52 +101,27 @@ const ownTaskReading = (
   };
 };
 
-const startEntry = (event: EventRecord): readonly [string, string | null] | null => {
-  if (event.kind === "task_status" && event.state === "running") {
-    return [event.item, event.detail ?? null];
-  }
-  if (event.kind === "task" && event.state === "running") {
-    return [event.id, event.detail ?? null];
-  }
-  if (event.kind === "reply") {
-    if (event.task?.state === "running") return [event.id, event.task.detail ?? null];
-    if (event.start !== undefined) return [event.start.item, event.text ?? null];
-  }
-  return null;
-};
-
 /** The item whose work an event starts, if any. */
 export const startedItem = (event: EventRecord): string | undefined =>
   startEntry(event)?.[0];
 
-const startReading = (event: EventRecord): ServedStart | null => {
-  const entry = startEntry(event);
-  if (entry === null) return null;
-  const [item, text] = entry;
-  return {
-    id: event.id,
-    item,
-    text,
-    seq: event.seq,
-    ts: event.ts,
-    agent: event.agent ?? null,
-    session: event.session ?? null,
-    turn: event.turn ?? null,
-  };
-};
+const startReading = (
+  event: EventRecord,
+  [item, text]: readonly [string, string | null],
+): ServedStart => ({
+  id: event.id,
+  item,
+  text,
+  seq: event.seq,
+  ts: event.ts,
+  agent: event.agent ?? null,
+  session: event.session ?? null,
+  turn: event.turn ?? null,
+});
 
 const itemStarts = (events: ReadonlyArray<EventRecord>): Map<string, ServedStart> => {
   const starts = new Map<string, ServedStart>();
-  for (const event of events) {
-    const start = startReading(event);
-    if (start !== null) {
-      starts.set(start.item, start);
-    } else if (event.kind === "task_status") {
-      starts.delete(event.item);
-    } else if (event.kind === "handoff") {
-      starts.clear();
-    }
-  }
+  for (const event of events) followStarts(starts, event, startReading);
   return starts;
 };
 

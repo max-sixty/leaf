@@ -70,7 +70,7 @@ import {
 import type { View } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered, type VersionsReading } from "../features/version-picker.js";
-import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
+import { keepFoot, stepTo } from "../dom/scrolling.js";
 import { overlaps } from "../shared/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
@@ -443,6 +443,7 @@ const fieldBox = (
 };
 const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
   if (peek === null) return [];
+  if (peek.kind === "status") return statusNodes(h, peek.words);
   if (peek.kind === "notice")
     return peek.opens
       ? h.button
@@ -1275,14 +1276,16 @@ const ReturnTo = Command.make(
         stoodRow?.isConnected && rowTop !== null
           ? contentTop(stoodRow, view) - rowTop
           : 0;
-      if (scroll !== null) moveScrollerBy(view, scroll + moved - view.scrollTop);
+      // Both moves land the user, so a hold on their place around this draw, as a
+      // reading's (readings/user-place.js, `ReadingPlace`), leaves them standing.
+      if (scroll !== null) stepTo(view, scroll + moved);
       if (
         row &&
         row !== stoodRow &&
         row.isConnected &&
         !overlaps(row.getBoundingClientRect(), view.getBoundingClientRect())
       )
-        scrollIntoView(row, { block: "nearest", within: view, kept: true });
+        scrollIntoView(row, { block: "nearest", within: view });
       return Component.noop;
     }),
 );
@@ -1438,13 +1441,11 @@ export function panelIconView<Msg>(
     icon,
     badges,
     seated = false,
-    unfocused = false,
     onPress,
   }: {
     icon: FloatingPanelProps["icon"];
     badges: FloatingPanelProps["badges"];
     seated?: boolean;
-    unfocused?: boolean;
     onPress: Msg;
   },
 ) {
@@ -1483,7 +1484,6 @@ export function panelIconView<Msg>(
               .attr("data-lf-tone", icon.tone || undefined)
               .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-anchored", seated ? "" : undefined)
-              .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
               .attr("aria-expanded", icon.expanded ? "true" : "false")
               .on("click", () => onPress)
@@ -1968,7 +1968,6 @@ export const FloatingPanelView = (
           "data-lf-asks": props.asks ? "" : undefined,
           "data-lf-cleared": badges.cleared ? "" : undefined,
           "data-lf-corner": props.corner ? "" : undefined,
-          "data-lf-unfocused": props.unfocused ? "" : undefined,
           "data-lf-yields": props.yields ? "" : undefined,
           [KEY_SCOPE]: "panel",
           "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),

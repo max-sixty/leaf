@@ -23,9 +23,17 @@ export const chromeSharedClasses = Object.freeze(["lf-ui"]);
 export const marksSheet = new CSSStyleSheet();
 export const annotationSheet = new CSSStyleSheet();
 
+/** Fills the layer's sheets, once the theme the document links has loaded too, so that
+ *  no reading of computed style at the first draw goes without the theme. */
 export async function loadSheets(): Promise<void> {
   const reads = (window.lfPreloadReads ?? []).filter(([kind]) => kind !== "registry");
-  const texts = await Promise.all(reads.map(([, read]) => read));
+  const theme = document.querySelector<HTMLLinkElement>(
+    "link[rel=stylesheet][data-lf-runtime]",
+  );
+  const [texts] = await Promise.all([
+    Promise.all(reads.map(([, read]) => read)),
+    theme && !theme.sheet ? window.lfThemeSettled : undefined,
+  ]);
   const sheets = {
     chrome: chromeSheet,
     marks: marksSheet,

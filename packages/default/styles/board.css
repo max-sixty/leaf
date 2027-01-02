@@ -107,6 +107,12 @@ lf-column {
     }
   }
 }
+/* Paper can't scroll to a column past its edge, so the columns share the sheet. */
+@media print {
+  lf-column {
+    min-width: 0;
+  }
+}
 /* The heading is written by lf-board.js, because it is the list's accessible name as
    well as its visible words. The module writes it as real text, which a user can select
    and comment on, where a pseudo-element's glyphs live in no text node. Where the

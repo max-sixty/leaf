@@ -10,7 +10,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonical, FleetError, isFile, linesOf, message } from "./command.ts";
 
@@ -140,22 +140,28 @@ export function succeeded(step: string, ran: Ran): Ran {
   throw new FleetError(`${step} failed: ${detail}`);
 }
 
-/** What a command of the Leaf running this one prints, given `stdin`, which `args` name
- *  with `--file -`: Bun hands it over as a socket on macOS, and Leaf reads no socket that
- *  a command doesn't name. */
-export const leaf = (args: readonly string[], stdin?: string): string =>
+/** What a command of the Leaf running this one prints, run in `env` and `cwd` and given `stdin`,
+ *  which `args` name with `--file -`: Bun hands it over as a socket on macOS, and Leaf
+ *  reads no socket that a command doesn't name. */
+export const leaf = (
+  args: readonly string[],
+  {
+    env = process.env,
+    ...given
+  }: Readonly<{ env?: Environment; cwd?: string; stdin?: string }> = {},
+): string =>
   succeeded(
     `leaf ${args[0]} ${args[1]}`,
-    run(
-      [process.env["LEAF_BIN"]!, ...args],
-      process.env,
-      stdin === undefined ? {} : { stdin },
-    ),
+    run([process.env["LEAF_BIN"]!, ...args], env, given),
   ).stdout;
+
+/** The directory Claude Code keeps its records in. */
+export const claudeHome = (): string =>
+  process.env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude");
 
 /** Store `json` as the value of the page's data source. */
 export function setData(page: string, source: string, json: string): void {
-  leaf(["data", "set", page, source, "--file", "-"], json);
+  leaf(["data", "set", page, source, "--file", "-"], { stdin: json });
 }
 
 /** A page as `leaf page list` lists it, in the fields Fleet's commands read. */
@@ -310,27 +316,27 @@ export type Endpoint = Readonly<{ address: string; token: string }>;
 export const withoutToken = (text: string, { token }: Endpoint): string =>
   token ? text.replaceAll(token, "[token]") : text;
 
-/** A live Antigravity language server: the calling conversation's own, or else the
- *  first that answers of those the app lists in its daemon directory. */
-export async function antigravityEndpoint(): Promise<Endpoint> {
-  const address = process.env["ANTIGRAVITY_LS_ADDRESS"];
-  const token = process.env["ANTIGRAVITY_CSRF_TOKEN"];
-  const candidates: readonly Endpoint[] = [
-    ...(address && token ? [{ address, token }] : []),
-    ...readRecords(antigravity("antigravity", "daemon"), /^hub_.*\.json$/, (data) => ({
+/** The running Antigravity app's language server, by the record the app keeps of it. An
+ *  app that was killed leaves its record behind, and another program can come to have its
+ *  pid or its port, so the record counts only while its pid is a language server's. Leaf
+ *  reads it the same way (`server/agents/harnesses/antigravity.ts`). */
+export function antigravityEndpoint(): Endpoint {
+  const records = readRecords(
+    antigravity("antigravity", "daemon"),
+    /^hub_.*\.json$/,
+    (data) => ({
+      pid: String(data.pid),
       address: `127.0.0.1:${Number(data.httpPort)}`,
       token: String(data.csrfToken),
-    })),
-  ];
-  for (const endpoint of candidates) {
-    try {
-      await antigravityCall(endpoint, "ListConversations", { pageSize: 1 });
-      return endpoint;
-    } catch {
-      // An app that has quit leaves its file behind.
-    }
-  }
-  throw new FleetError("Antigravity sessions need the Antigravity app running");
+    }),
+  );
+  const running = records.find(({ pid }) => {
+    const { stdout } = run(["ps", "-o", "comm=", "-p", pid], process.env);
+    return basename(stdout.trim()) === "language_server";
+  });
+  if (!running)
+    throw new FleetError("Antigravity sessions need the Antigravity app running");
+  return running;
 }
 
 export async function antigravityCall(

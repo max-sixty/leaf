@@ -1354,6 +1354,59 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
   expect(boxTokens.cardRgb[0]!).toBeGreaterThan(boxTokens.cardRgb[1]!);
 });
 
+test("Leaf's boxes keep their own ground, ink and font on any page", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Looks", "<h1>Looks</h1><p>Words.</p>"));
+  await openPage(page, served.url);
+  await page.keyboard.press("?");
+  await expect(page.locator(".lf-chrome dialog")).toBeVisible();
+  const looks = () =>
+    page.evaluate(() => {
+      const face = (at: Element) => {
+        const { color, backgroundColor, fontFamily } = getComputedStyle(at);
+        return { color, backgroundColor, fontFamily };
+      };
+      return {
+        page: face(document.body),
+        panel: face(document.querySelector(".lf-fp-card")!),
+        boxes: [
+          '[part~="panel"]',
+          '[part~="card"]',
+          '[part~="comment-box"]',
+          "dialog",
+        ].map((name) => {
+          const box = document.querySelector(`.lf-chrome ${name}`)!;
+          const probe = box.appendChild(document.createElement("span"));
+          probe.style.background = "var(--lf-paper)";
+          const words = face(probe);
+          probe.style.fontFamily = "var(--lf-mono)";
+          const code = face(probe);
+          probe.remove();
+          return { name, words, code };
+        }),
+      };
+    });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const plain = await looks();
+    const style = await page.addStyleTag({
+      content:
+        ":root { --lf-paper: light-dark(#d5e8d8, #0c2415);" +
+        " --lf-ink: light-dark(#0b3d1c, #c9f2d4);" +
+        " --lf-sans: Georgia; --lf-mono: Courier; }" +
+        "body { font-family: var(--lf-sans); }",
+    });
+    const styled = await looks();
+    await style.evaluate((sheet) => (sheet as Element).remove());
+    expect(styled.page.color).not.toBe(plain.page.color);
+    expect(styled.page.backgroundColor).not.toBe(plain.page.backgroundColor);
+    expect(styled.page.fontFamily).toBe("Georgia");
+    expect({ ...styled, page: null }).toEqual({ ...plain, page: null });
+  }
+});
+
 test("a coined class cannot reach the chrome's rules", async ({ page, serve }) => {
   const served = await serve(
     leafPage("t", "<h1>t</h1><section id=s><p>words</p></section>"),

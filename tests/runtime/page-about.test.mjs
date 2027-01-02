@@ -5,10 +5,11 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
+  Inspector,
   KeepPlace,
   browserName,
-  detailsText,
-  pageDetails,
+  diagnosticsText,
+  pageDiagnostics,
   redacted,
 } from "/runtime/panel/page-about.js";
 import { runtimeAtoms, shareUrl } from "/runtime/state/context.js";
@@ -26,7 +27,7 @@ const raised = (count, message) =>
   }));
 /** @param {any[]} errors */
 const errorLines = (errors) =>
-  detailsText(pageDetails(get, errors))
+  diagnosticsText(pageDiagnostics(get, errors))
     .split("\n")
     .filter((line) => /error/i.test(line));
 
@@ -125,17 +126,18 @@ test("a long list of errors says its newest few, cut, and how many more there we
   assert.equal(errorLines(raised(5, "x")).length, 5);
 });
 
-test("the longest details still fit the address GitHub opens", () =>
+test("the longest diagnostics still fit the address GitHub opens", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AboutPage, {
       opening: {
         key: 1,
-        details: pageDetails(get, raised(8, "價".repeat(400))),
+        diagnostics: pageDiagnostics(get, raised(8, "價".repeat(400))),
         rows: [],
         failed: true,
         place: null,
       },
     });
+    s.shared(Inspector, null);
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, {
       found: true,
     });
@@ -147,7 +149,7 @@ test("the longest details still fit the address GitHub opens", () =>
     assert.ok(String(link.attrs.href).length < 7_600, String(link.attrs.href).length);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a clean page folds four details lines, wires Copy and issue link, and dismisses", () => {
+test("a clean page folds four diagnostics lines, wires Copy and issue link, and dismisses", () => {
   const cleanGet = /** @type {any} */ (
     (atom) => {
       if (atom === runtimeAtoms.state)
@@ -161,31 +163,40 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
       return null;
     }
   );
-  const details = pageDetails(cleanGet, []);
+  const diagnostics = pageDiagnostics(cleanGet, []);
   assert.deepEqual(
-    details.map(({ label }) => label),
+    diagnostics.map(({ label }) => label),
     ["Leaf", "Browser", "Page", "Packages"],
   );
-  assert.equal(details[2].value, "r1");
-  assert.equal(details[3].value, "reading, diff");
+  assert.equal(diagnostics[2].value, "r1");
+  assert.equal(diagnostics[3].value, "reading, diff");
 
-  const copied = detailsText(details);
+  const copied = diagnosticsText(diagnostics);
   sceneTest(
     AboutPage,
-    { opening: { key: 1, details, failed: false, rows: [], place: null } },
+    {
+      opening: {
+        key: 1,
+        diagnostics,
+        failed: false,
+        rows: [],
+        place: null,
+      },
+    },
     (s) => {
-      // Opens with Close focused and Details collapsed.
+      s.shared(Inspector, null);
+      // Opens with Close focused and Diagnostics collapsed.
       s.expectExact(HtmlCommand.Focus);
       assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
       s.resolve(HtmlCommand.Focus, { found: true });
       s.expectMount(KeepPlace({ key: 1 }));
-      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.expectMount(PresentCopy({ value: copied, noun: "diagnostics" }));
 
       // The four facts stand folded; opening the fold is the browser's.
       assert.equal(s.get(Locator.tag("details")).attrs.open, undefined);
       assert.equal(s.all(Locator.tag("dt")).length, 4);
 
-      // Open an issue link carries target, rel, and the exact fenced details body.
+      // Open an issue link carries target, rel, and the exact fenced diagnostics body.
       const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
       assert.equal(link.attrs.target, "_blank");
       assert.equal(link.attrs.rel, "noreferrer");
@@ -205,7 +216,7 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
       assert.equal(s.pending[0].command.name, "About.dismiss");
       s.resolve(s.pending[0].command, Component.noop);
       s.expectMount(KeepPlace({ key: 1 }));
-      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.expectMount(PresentCopy({ value: copied, noun: "diagnostics" }));
       s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
     },
   );
@@ -213,17 +224,26 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
   // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss.
   sceneTest(
     AboutPage,
-    { opening: { key: 2, details, failed: false, rows: [], place: null } },
+    {
+      opening: {
+        key: 2,
+        diagnostics,
+        failed: false,
+        rows: [],
+        place: null,
+      },
+    },
     (s) => {
+      s.shared(Inspector, null);
       s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
       s.expectMount(KeepPlace({ key: 2 }));
-      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.expectMount(PresentCopy({ value: copied, noun: "diagnostics" }));
       s.fire(Locator.tag("dialog"), "cancel");
       assert.equal(s.pending.length, 1);
       assert.equal(s.pending[0].command.name, "About.dismiss");
       s.resolve(s.pending[0].command, Component.noop);
       s.expectMount(KeepPlace({ key: 2 }));
-      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.expectMount(PresentCopy({ value: copied, noun: "diagnostics" }));
       s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
     },
   );

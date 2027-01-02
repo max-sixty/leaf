@@ -13,6 +13,8 @@
    ending an active text selection by comparing the selection's focus end with the
    release. It does not suppress a press merely because an older selection contains the
    control or because the pointer landed beside selected text.
+   `records/pending/first-click.js` stops a click that was for a control's words, and
+   takes back what a double-click's first click did before its second selected some.
 
    Paint that promises a gesture — the pointer hand above all — hangs on how a press is
    spelled, the value the constructors write into `data-lf-offer`, never on a control
@@ -29,7 +31,12 @@
    gloss's own mark — so the caller names that apparatus, which is the container's to
    press. The answer otherwise fails closed: declining one ambiguous container gesture
    is safer than recording a choice while the user operates nested evidence. */
-import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
+import {
+  holdsRange,
+  pageRange,
+  selectionBackward,
+  selectionEnds,
+} from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
@@ -37,8 +44,7 @@ import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { drawnFrom, isWidgetTag } from "../base/ui-marks.js";
-import { Views } from "../base/views.js";
-import { getService } from "../base/document-context.js";
+import { documentCapability } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressDragged, pressHolds, pressRecords } from "./press.js";
 import { actionClass } from "../shared/control-faces.js";
@@ -145,7 +151,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
       else {
         if (closing === "view" && a.parentElement) {
           const holder = viewHolder(a) ?? a.parentElement;
-          const drawn = getService(Views).reveal(holder, a);
+          const drawn = documentCapability("views").reveal(holder, a);
           if ("hidden" in a && a.hidden) {
             // A seated view: its holder draws the member after the reveal returns, or
             // as it first draws where its widget is still loading. A widget the member
@@ -262,7 +268,7 @@ export function worksInside(node: Element, container: Element) {
 // checks and their order. A click that ended a drag (`endedDrag`) is nothing's, and the
 // answer is null. A click that landed on something working inside or around the
 // container is that thing's (`worksInside`); where that is a control, the click guard
-// below has already asked whether the click ended a selection. A click elsewhere
+// (records/pending/first-click.js) has already asked whether the click ended a selection. A click elsewhere
 // in the container that ended a selection of its words is the selection's, and the
 // answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
 // Any other click is the container's, a double-click on its empty ground included: the
@@ -276,17 +282,14 @@ export function aimedAt(event: MouseEvent, container: Element): Element | null {
   if (pointed && endedDrag(event)) return null;
   const inner = worksInside(target, container);
   if (inner) return inner;
-  if (pointed && reachedForWords(container) && !besideWords(event)) return null;
+  // A later click of a double-click on no word it selected is the container's.
+  const beside = () => event.detail > 1 && onSelection(event) === false;
+  if (pointed && reachedForWords(container) && !beside()) return null;
   return container;
 }
 
-// The words a `title` gives `el`. A frame's title is its accessible name, not words a
-// tooltip shows.
-const titleOf = (el: Element) =>
-  el.localName === "iframe" ? null : el.getAttribute("title") || null;
-
 // What says more than it shows as the user points at it, though it is no control: a time,
-// whose tooltip is its clock time (state/clock-tooltip.js), and a thing that takes the
+// whose title is its clock time (state/said-time.js), and a thing that takes the
 // pointer by itself while a proxy press inside it gives the keyboard the same, as a
 // gloss does (shared/control-faces.js, `proxy`).
 const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
@@ -296,7 +299,7 @@ const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
  * through the slot that draws it), that takes the pointer itself, or null where nothing
  * does. One takes it where it is:
  * - a control, native or ARIA (`CONTROLS`), or an element that says more as the user
- *   points at it (`SAYS_MORE`), by a title the browser shows included;
+ *   points at it (`SAYS_MORE`), by a `title` included;
  * - a registered widget that draws its content itself (`content` `data`, `markdown`
  *   or `empty`), as code, a diff or a draft does, with all it draws.
  * A plain tab stop or scrolling box takes nothing, and neither does what a widget
@@ -315,7 +318,7 @@ export function aimableAt(node: Node | null): Element | null {
     if (
       at.matches(CONTROLS) ||
       at.matches(SAYS_MORE) ||
-      titleOf(at) !== null ||
+      at.matches("[title]:not(iframe)") ||
       drawsItsContent(registry[at.localName])
     )
       return at;
@@ -362,7 +365,7 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // then reaches for Accept would press a control that has gone dead — and stays dead,
 // because a press that refuses a drag (`user-select: none`) never collapses the
 // selection that deadened it either.
-// Which is a reading rather than this listener's own business, because a container that
+// Which is a reading rather than the guard's own business, because a container that
 // takes a click on its whole box asks it of its words too (`aimedAt`).
 // It asks only where the selection stopped, and not whether a press happened at all:
 // which presses can be a drag is each caller's own question, which both ask of the
@@ -419,17 +422,17 @@ addEventListener(
     release.focus =
       sel !== null &&
       release.found &&
-      !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
+      !overWords(pageRange(sel), event.clientX, event.clientY)
         ? null
         : focus;
   },
   { capture: true, passive: true },
 );
 
-// Whether a point lies over a character `range` holds. Only the range's own tree can hold
-// one, so that tree alone is handed to the platform, and a point over any other tree
-// comes back outside it.
-function onSelectedWords(range: Range, x: number, y: number) {
+/** Whether a point lies over a character `range` holds. Only the range's own tree can hold
+ *  one, so that tree alone is handed to the platform, and a point over any other tree
+ *  comes back outside it. */
+export function overWords(range: Range, x: number, y: number) {
   const tree = range.startContainer.getRootNode();
   const caret = document.caretPositionFromPoint?.(x, y, {
     shadowRoots: isShadowRoot(tree) ? [tree] : [],
@@ -446,14 +449,10 @@ function onSelectedWords(range: Range, x: number, y: number) {
   );
 }
 
-// Whether this is a later click of a double-click that fell on no word it selected.
-function besideWords(event: MouseEvent) {
+// Whether a click fell on a word now selected, or null where nothing is.
+function onSelection({ clientX, clientY }: MouseEvent) {
   const sel = getSelection();
-  return (
-    event.detail > 1 &&
-    !!sel?.rangeCount &&
-    !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
-  );
+  return holdsRange(sel) ? overWords(pageRange(sel), clientX, clientY) : null;
 }
 
 // The node the selection's focus end stands in, or null where no words are selected.
@@ -462,7 +461,7 @@ function besideWords(event: MouseEvent) {
 // (`userCaret`).
 function selectionFocus() {
   const sel = getSelection();
-  if (!sel?.rangeCount) return null;
+  if (!holdsRange(sel)) return null;
   const range = pageRange(sel);
   if (range.collapsed) return null;
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;
@@ -487,28 +486,34 @@ function reachedForWords(el: Element) {
   return focus !== null && renderedUnder(focus, el);
 }
 
-document.addEventListener(
-  "click",
-  (ev) => {
-    // A drag is a pointer's; the keyboard's own activation of the control is not one and
-    // is read the one way every press claim reads it (base/pointer.js).
-    if (pressIsKeyboardActivation(ev)) return;
-    // The question goes to the innermost control the press landed on. A native control
-    // inside chrome a widget made, such as a fold's toggle in a thread card that wears
-    // `data-lf-offer`, is its own press: asked of the card, a selection anywhere in the
-    // card's words deadened every button in it.
-    const control = ev
-      .composedPath()
-      .find(
-        (node): node is Element =>
-          node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
-      );
-    if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
-      return;
-    if (reachedForWords(control)) {
-      ev.stopPropagation();
-      ev.preventDefault();
-    }
-  },
-  true,
-);
+/** The innermost control a click landed on. A native control inside chrome a widget made,
+ *  such as a fold's toggle in a thread card that wears `data-lf-offer`, is its own press:
+ *  asked of the card, a selection anywhere in the card's words deadened every button in
+ *  it. */
+export const pressedControl = (click: MouseEvent) =>
+  click
+    .composedPath()
+    .find(
+      (node): node is Element =>
+        node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
+    ) ?? null;
+
+/** Whether a pointer's `click`, which landed on `control` or on none, ended a press for
+ *  words: in a control, for its own. Elsewhere, a double-click beside every word selects
+ *  the nearest, which the user didn't point at. */
+export function selectedWords(click: MouseEvent, control: Element | null) {
+  const release = releases.kept();
+  if (control)
+    return (
+      !(control.matches(STARTS_NO_SELECTION) && release?.found) &&
+      // A triple-click's third click selects its words' whole block, whose ends can stand
+      // outside the control.
+      (reachedForWords(control) || (click.detail > 2 && onSelection(click) === true))
+    );
+  const focus = release?.focus === undefined ? selectionFocus() : release.focus;
+  return (
+    focus !== null &&
+    !release?.found &&
+    (endedDrag(click) || onSelection(click) !== false)
+  );
+}

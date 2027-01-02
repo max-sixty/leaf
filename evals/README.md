@@ -17,7 +17,7 @@ cases.
 pnpm install --frozen-lockfile
 dev/leaf-dev eval run page-reads-at-every-width --harness claude-code
 dev/leaf-dev eval run reading usability/resume --harness codex
-dev/leaf-dev eval run 'website-replies*' --harness codex --base -j 1
+dev/leaf-dev eval run 'website-replies/visit-*' --harness codex --base -j 8
 dev/leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
 dev/leaf-dev eval run prompts/patch-review --harness antigravity --condition both
 pnpm run eval:view
@@ -128,11 +128,14 @@ An authoring case's `metadata` may also declare:
 
 - `files`: another task whose pinned files the case takes, instead of those the asset pin
   holds under `evals/<case>/` (`.config/leaf-assets.json`). Cite the staged files' paths
-  in the prompt; a file in this tree there is not copied. Give a text fixture, such as a
-  page's source, in the prompt itself.
+  in the prompt; a file in this tree there is not copied. Give a text fixture in the
+  prompt itself unless the case starts from a seeded page or workspace (`seed`).
 - `installed`: package directories, relative to the repository, that
   `leaf package install` adds before the agent starts, as packages the user installed on
   the machine.
+- `seed`: an initial `reading` page and optional workspace staged before the agent
+  starts (`html` names an HTML file under `evals/` published as revision 1; `workspace`
+  names a directory under `evals/` copied into the author's working directory).
 - `harnesses` and `conditions`: where it runs.
 
 A prompt may reuse a complete task's request by naming it, as
@@ -155,7 +158,8 @@ A complete task names `metadata.executor` (`arrangement`, `bun`, `delivery`, `fo
 `usability` or `website`; `dev/ts/commands/_eval/scenario-provider.ts` maps each to the
 module whose header says what it runs) and `metadata.scenario`, a case in
 `workflows/<executor>_eval.yaml`. That YAML owns the authored prompts, scenario inputs and
-native Promptfoo `assert` blocks.
+native Promptfoo `assert` blocks. A `case.yaml` that names no scenario takes every one in
+it, each under its own name, as `website-replies` does.
 
 Authoring cases and complete tasks run on the real clock. Once a calendar date that the task's work must meet or
 schedule around has passed, such as a booking or a deadline, the agent stops to ask

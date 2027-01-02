@@ -44,10 +44,10 @@
 import {
   Atom,
   AtomRegistry,
-  Cause,
   Component,
   Context,
   Effect,
+  Exit,
   Feature,
   FetchHttpClient,
   Head,
@@ -120,11 +120,15 @@ import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { DocumentLayout } from "./readings/content-layout.js";
+import { TitleTip } from "./readings/title-tips.js";
 import { PageWalk } from "./readings/passages.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { History } from "./records/history.js";
+import { CommandDispatch, PageNavigation } from "./records/app-services.js";
+import { ThreadActions } from "./records/thread/actions.js";
+import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { SourceDrawn } from "./records/leaf-root.js";
 import { KeepTypedInputs } from "./records/typed-inputs.js";
 import { ReadingPlace } from "./readings/user-place.js";
@@ -135,6 +139,10 @@ import {
   LeaveBox,
 } from "./annotations/composing/box-view.js";
 import { CommentBox, CommentOutlet } from "./annotations/composing/box.js";
+import { Margin } from "./annotations/overlay.js";
+import { Versions } from "./features/version.js";
+import { StateFeed } from "./host/state-feed.js";
+import { Views } from "./base/views.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -152,8 +160,10 @@ import { ReturnToThreadKeys } from "./features/anchor-travel.js";
 import { ResumeWritingKeys } from "./records/draft-resume.js";
 import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
+import { inspectorLayer } from "./host/inspector.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutDialog } from "./panel/page-about.js";
+import { PageViewsDialog, pageViewsLayer } from "./panel/page-views/dialog.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReferenceDialog,
@@ -164,12 +174,85 @@ import { PageMapDialog } from "./panel/page-map-dialog.js";
 import { MediaKeys, MediaViewerDialog } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { syncScheduler } from "./base/effect-runtime.js";
-import { openDocumentLayer } from "./base/document-context.js";
+import { type DocumentBoundary, openDocumentLayer } from "./base/document-context.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
 import { LiveRegion, Notifications } from "./transport/notifications.js";
 import { PageStatus, tellStatusLayer } from "./panel/page-status.js";
 import { Traffic } from "./transport/traffic.js";
+
+/** The services `/runtime/check-api.js` runs its operations on. */
+export type DiagnosticServices =
+  | AtomRegistry.AtomRegistry
+  | CommandDispatch
+  | DocumentConfig
+  | Errors
+  | History
+  | InteractionLog
+  | Notifications
+  | PageNavigation
+  | ServerClient
+  | StateFeed
+  | ThreadActions
+  | Versions
+  | AnchorPlacement;
+
+declare module "./base/document-context.js" {
+  interface DocumentBoundary {
+    readonly diagnostics: Context.Context<DiagnosticServices>;
+  }
+}
+
+type BoundaryServices =
+  | DiagnosticServices
+  | EditorSessions
+  | Context.Service.Identifier<typeof Margin>
+  | PageWalk
+  | Views;
+
+/** Bind `doc`'s write-once synchronous boundary from its newly built root `context` and
+ *  `scope`, with one lazy cached `SampleRuntime` acquisition bound to `scope`. */
+export const bindDocumentBoundary = (
+  context: Context.Context<BoundaryServices>,
+  scope: Scope.Scope,
+): Effect.Effect<DocumentBoundary> =>
+  // A load that failed is tried again by the next sample.
+  Effect.cachedWithTTL(
+    Effect.promise(() => import("./host/sample.js")).pipe(
+      Effect.flatMap(({ SampleRuntime }) =>
+        Layer.buildWithScope(SampleRuntime.layer, scope).pipe(
+          Effect.map((built) => Context.get(built, SampleRuntime)),
+        ),
+      ),
+      Effect.provideContext(context),
+    ),
+    (exit) => (Exit.isSuccess(exit) ? Infinity : 0),
+  ).pipe(
+    Effect.map((sampleRuntime) => ({
+      scope,
+      // Read as each is asked, so a test's root builds only the services it exercises.
+      get views() {
+        return Context.get(context, Views);
+      },
+      get editorSessions() {
+        return Context.get(context, EditorSessions);
+      },
+      get pageWalk() {
+        return Context.get(context, PageWalk);
+      },
+      get replaceEntry() {
+        return Context.get(context, History).replaceEntry;
+      },
+      get reportPageError() {
+        return Context.get(context, ServerClient).reportPageError;
+      },
+      get flushLayout() {
+        return Context.get(context, Margin).flushLayout;
+      },
+      sampleRuntime,
+      diagnostics: context,
+    })),
+  );
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
@@ -269,6 +352,7 @@ const ChromeRoot = Html.component({
           fallback: () => contents(h, []),
         }),
         AboutDialog(h, { key: "about" }),
+        PageViewsDialog(h, { key: "page-views" }),
         CommandReferenceDialog(h, { key: "reference" }),
         PageMapDialog(h, { key: "map" }),
         MediaViewerDialog(h, { key: "viewer" }),
@@ -281,6 +365,7 @@ const ChromeRoot = Html.component({
         DesignLegend(h, {}),
         QuestionKeys(h, {}),
         HintKeys(h, {}),
+        TitleTip(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
         PickerKeys(h, {}),
@@ -364,20 +449,28 @@ const scriptsTitle = (waiting: number, written: string) => {
   return written.startsWith(count) ? written.slice(count.length) : written;
 };
 
-/** A title other than `shown`, the one the root draws, as the page's own script sets it
- *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
- *  ends this watch rather than reaching it, and any other change in the head, as a
- *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
-const TitleWrites = (shown: string) =>
-  Subscription.make("leaf/TitleWrites", [shown], ([shown]) =>
+/** A title the page's own script sets by `document.title` over `shown`, the one the root
+ *  draws from the authored `title` and the `waiting` count. Keyed on both, so the head's
+ *  own write of a new title ends this watch rather than reaching it, and any other change
+ *  in the head, as a revision replacing its authored nodes, leaves the title as it was and
+ *  says nothing. A script writing the page's current title again gives the head nothing
+ *  new to draw, and Effect UI hands the document a head only when it changes
+ *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
+ *  back itself. */
+const TitleWrites = (waiting: number, title: string) =>
+  Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
+          const shown = tabTitle(waiting, title);
           const watch = new MutationObserver(() => {
-            if (document.title !== shown)
+            if (document.title === shown) return;
+            const written = scriptsTitle(waiting, labelWords(document.title));
+            if (written === title) document.title = shown;
+            else
               Queue.offerUnsafe(
                 queue,
-                DocumentMessage.TitleWritten({ title: labelWords(document.title) }),
+                DocumentMessage.TitleWritten({ title: written }),
               );
           });
           watch.observe(document.head, {
@@ -433,12 +526,8 @@ const LeafDocument = Html.component({
     Counted: ($, { waiting }) => $.evolve({ waiting }),
     // The page's own title from then on, with what waits on the user still counted in
     // front of it.
-    TitleWritten: ($, { title: written }) => {
-      const title = scriptsTitle($.model.waiting, written);
-      return title === $.model.authored.title
-        ? $.model
-        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
-    },
+    TitleWritten: ($, { title }) =>
+      $.run(AuthoredRootShare.set({ ...$.model.authored, title })),
     Dressed: ($, { appearance }) =>
       $.model.sample
         ? $.evolve({ sample: { ...$.model.sample, appearance } })
@@ -451,7 +540,7 @@ const LeafDocument = Html.component({
     Heard: ($, { message }) => $.run(HearHost.make({ message })),
   },
   subscriptions: ({ model: { authored, waiting, sample } }) => [
-    TitleWrites(tabTitle(waiting, authored.title)),
+    TitleWrites(waiting, authored.title),
     hearDocumentLayers,
     KeepTypedInputs,
     SourceDrawn,
@@ -568,29 +657,6 @@ export const coreServicesLayer = Layer.mergeAll(
   pendingTasksLayer,
 );
 
-/** Load and acquire an optional mounting environment inside the active Scope (shared
- *  across `leaf.ts` boot and runtime tests) so interrupting boot cancels pending
- *  imports and layer errors report via `onError` without tearing down core startup. */
-export const acquireEnvironment = <Env = never, E = never>(
-  loadLayer: Effect.Effect<Layer.Layer<Env, E, AtomRegistry.AtomRegistry>, unknown>,
-  onError: (error: unknown) => void,
-): Effect.Effect<
-  Context.Context<Env>,
-  never,
-  AtomRegistry.AtomRegistry | Scope.Scope
-> =>
-  loadLayer.pipe(
-    Effect.flatMap((layer) => Layer.build(layer)),
-    Effect.catchCause((cause) =>
-      Cause.hasInterruptsOnly(cause)
-        ? Effect.interrupt
-        : Effect.sync(() => {
-            onError(Cause.squash(cause));
-            return Context.empty() as Context.Context<Env>;
-          }),
-    ),
-  );
-
 /** The readers of the user's inputs that hear every input for the page's life, which the
  *  root provides as the page shows: the press under way, where the user is, what names the
  *  place they look at, the count, the scroll an input aims and the carets a key goes down
@@ -611,26 +677,30 @@ const chromeCommands = Layer.mergeAll(
   tellStatusLayer,
   commandReferenceLayer,
   captureAreaCommands,
+  pageViewsLayer,
   annotationLayerCommands,
 );
 
 /** The Layers the document's root provides itself as the page shows: the chrome's
- *  Commands, the readers of the user's inputs, the keys Leaf hears in capture and a
- *  live sample's port. Each is built in this order, so the captured keys listen on the
- *  window after the readers of the inputs, and a key one lets go of is counted, its
- *  caret read and its scroll aimed before it moves the user (dom/user-inputs.js). */
+ *  Commands, the readers of the user's inputs, the keys Leaf hears in capture, a live
+ *  sample's port and the log the inspector hears the root through. Each is built in this
+ *  order, so the captured keys listen on the window after the readers of the inputs, and
+ *  a key one lets go of is counted, its caret read and its scroll aimed before it moves
+ *  the user (dom/user-inputs.js). */
 const rootLayers = (port: MessagePort | undefined) =>
   Layer.mergeAll(
     chromeCommands,
     pageInputsLayer,
     capturedKeys,
     hostedSampleLayer(port),
+    inspectorLayer,
   );
 
 /** What the root's views and its own Layers ask of the page's application, beyond the
  *  document's registry: each requirement of every component the root draws, as its
  *  type carries it to the root, less what the root provides itself. */
 type RootRequirements = Exclude<
+  | BoundaryServices
   | Component.Requirements<typeof LeafRoot>
   | Component.Requirements<typeof ChromeRoot>
   | Layer.Services<ReturnType<typeof rootLayers>>,
@@ -712,12 +782,14 @@ export const mountDocument = <Provided = never>(
         Layer.provideMerge(rootLayers(connection?.port)),
         Layer.provideMerge(rootLayer),
       ),
+      bindDocumentBoundary,
     );
     yield* first.pipe(
       Effect.andThen(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
           const history = yield* History;
+          const serverClient = yield* ServerClient;
           return yield* mountRoot(
             LeafRoot,
             { ...props, waiting: registry.get(waitingAtom) },
@@ -729,7 +801,7 @@ export const mountDocument = <Provided = never>(
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
                 history.holdCheckpoint();
-                queueMicrotask(() => history.reloadAt(new URL(location.href)));
+                queueMicrotask(() => serverClient.reloadDocument());
                 return h.span;
               },
             },

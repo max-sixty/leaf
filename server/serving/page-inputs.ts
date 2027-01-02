@@ -7,8 +7,8 @@
  * (`joinFingerprint`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
  * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and re-reads
- * file stamps every 2 s to recover from dropped OS events, refused watches,
- * and replaced folders.
+ * file stamps periodically (every 2 s unless its opener says otherwise) to recover
+ * from dropped OS events, refused watches, and replaced folders.
  */
 import {
   Deferred,
@@ -25,7 +25,12 @@ import {
   Semaphore,
   Stream,
 } from "effect";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM } from "../agents/schemas";
+import {
+  LIFECYCLE_SUFFIX,
+  PAGE_CLAIM,
+  SESSION_STATE,
+  STATE_SUFFIX,
+} from "../agents/schemas";
 import {
   FileLock,
   type FileLockError,
@@ -43,6 +48,7 @@ import {
   READER_FILE,
   REVISIONS_DIR,
   STAGED_NAME_RE,
+  VIEWER_LOCK,
   WAITER_LOCK,
   canonicalPath,
   fileStamp,
@@ -59,6 +65,7 @@ const UNWATCHED: ReadonlySet<string> = new Set([
   READER_FILE,
   DRAFTS_FILE,
   DRAFTS_LOCK,
+  VIEWER_LOCK,
   REVISIONS_DIR,
 ]);
 
@@ -69,6 +76,13 @@ const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
 /** Periodic stamp re-read and failed-watch retry interval. */
 export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(2);
+
+/**
+ * How often a page's server looks for what no file event told it while nobody has the
+ * page open and its session is at rest. Dozens of idle servers run on one machine, so
+ * each look they make adds up.
+ */
+export const IDLE_LOOK_INTERVAL: Duration.Duration = Duration.seconds(10);
 
 /**
  * How long a native watch wake waits before notifying. On Linux, Bun drops an event
@@ -128,9 +142,11 @@ interface WatchFeedSpec {
 export interface WatchFeedOptions extends WatchFeedSpec {
   /**
    * Optional separate callback fired on `drafts.json` watch events and on
-   * each periodic 2 s look without waking the main page feed queue.
+   * each look without waking the main page feed queue.
    */
   readonly onDrafts?: Effect.Effect<void> | undefined;
+  /** How often to look for a missed event, `WATCH_FALLBACK_INTERVAL` by default. */
+  readonly lookEvery?: Duration.Duration | undefined;
 }
 
 export interface WatchFeed {
@@ -138,6 +154,8 @@ export interface WatchFeed {
   readonly sync: (spec: WatchFeedSpec) => Effect.Effect<void>;
   /** Drain any queued change notifications prior to a fresh read pass. */
   readonly reset: Effect.Effect<void>;
+  /** Re-read the stamps now, and wake `awaitChange` if an event was missed. */
+  readonly look: Effect.Effect<void>;
   /** Wait for the next relevant change (`true`) or timeout (`false`). */
   readonly awaitChange: (timeout?: Duration.Duration) => Effect.Effect<boolean>;
 }
@@ -214,9 +232,9 @@ const folderIdentity = (
  * Each wake re-checks watched directory identities (`folderIdentity`) so folders
  * replaced in place (rename-swap, rm+mkdir) re-arm onto the new inode immediately.
  * When native watching fails (missing directory, `EMFILE`, or unsupported FS),
- * that entry retries on `WATCH_FALLBACK_INTERVAL` (2 s). A periodic 2 s file-stamp
- * re-read recovers from dropped OS events, refused/silent watches, and replaced
- * page roots.
+ * that entry retries on `WATCH_FALLBACK_INTERVAL` (2 s). A periodic file-stamp
+ * re-read (`lookEvery`) recovers from dropped OS events, refused/silent watches, and
+ * replaced page roots.
  */
 export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   options: WatchFeedOptions = {},
@@ -409,14 +427,14 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
 
   const reset: WatchFeed["reset"] = Queue.clear(queue).pipe(Effect.asVoid);
 
-  const look = Effect.gen(function* () {
+  const look: WatchFeed["look"] = Effect.gen(function* () {
     if (onDrafts !== undefined) yield* onDrafts;
     const stamps = yield* feedStamps;
     if (stamps === lastStamps) return;
     lastStamps = stamps;
     yield* Queue.offer(queue, undefined);
   });
-  yield* Effect.sleep(WATCH_FALLBACK_INTERVAL).pipe(
+  yield* Effect.sleep(options.lookEvery ?? WATCH_FALLBACK_INTERVAL).pipe(
     Effect.andThen(look),
     Effect.forever,
     Effect.forkIn(parentScope),
@@ -440,6 +458,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   return {
     sync,
     reset,
+    look,
     awaitChange,
   };
 });
@@ -520,8 +539,20 @@ const outsideStamps = Effect.fnUntraced(function* (
   const claimId = (yield* PAGE_CLAIM.read(claimFilePath))?.id;
   if (claimId !== undefined) {
     const lifecycleFilePath = home.sessionFile(claimId, LIFECYCLE_SUFFIX);
-    files.push(lifecycleFilePath);
+    const stateFilePath = home.sessionFile(claimId, STATE_SUFFIX);
+    // The page's listing also follows the session's wakes and leases, which don't move the
+    // reading. A session at rest is looked at rarely, so each is heard.
+    files.push(
+      lifecycleFilePath,
+      stateFilePath,
+      home.sessionLeasePath(claimId, "wait"),
+      home.sessionLeasePath(claimId, "fork-lane"),
+    );
     stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
+    // The call a dialog asks about or was refused, so that the page drops the last one's at
+    // once. Nothing else there moves the reading.
+    const state = yield* SESSION_STATE.read(stateFilePath);
+    stamps.push(["$held", [state?.asks, state?.refused]]);
   }
 
   const bindings = yield* boundPaths(canonicalDir).pipe(

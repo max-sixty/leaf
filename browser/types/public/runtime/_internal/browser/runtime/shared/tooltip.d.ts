@@ -12,20 +12,14 @@ export declare const TitleWhereCut: Mount.Factory<{}, never, Element, never>;
  *  (dom/tooltip-keys.js). */
 export declare const OpenTooltips: Component.SharedKey<"OpenTooltips", number, never, number, Component.Shared<"OpenTooltips">>;
 export declare const nextTurn: () => number;
-type Aimed = {
-    things?: string | undefined;
-    shown?: (() => boolean) | undefined;
-    rest?: number | undefined;
-};
-/** The things under `node` the user aims at, each as they aim at it, and null as the aim
- *  leaves them: the pointer as `hearRest` hears it, and focus that shows its ring landing
- *  on one, as the kit's tooltip opens on its control. Each arrival is asked of the page
- *  as a control's is (`TooltipReading`): a Tab lands there, and so does a pointer the
+/** Whether the user aims at `node`, where the kit's trigger can't hear it, since it is no
+ *  button or link: the pointer as `hearRest` hears it, and focus that shows its ring
+ *  landing in it, as the kit's tooltip opens on its control. Each arrival is asked of the
+ *  page as a control's is (`TooltipReading`): a Tab lands there, and so does a pointer the
  *  user moved there, but focus a command placed doesn't, nor a pointer the user left
- *  still while a scroll or a change brought the thing under it. Focus that moved there
- *  from elsewhere under `node`, as an arrow along radios moves it, needs no asking.
- *  Focus leaving the things is the aim leaving. */
-export declare const aims: (node: Element, aimed?: Aimed) => Stream.Stream<Element | null>;
+ *  still while a scroll or a change brought `node` under it. Focus that moved there from
+ *  elsewhere under `node` needs no asking. Focus leaving `node` is the aim leaving. */
+export declare const aims: (node: Element) => Stream.Stream<boolean>;
 /** `link`, an `<a>` whose `href` is a fragment, opening the card that shows the place it
  *  names: that place's name and first lines. `key` tells the links one component's view
  *  draws apart. The kit's card finds a link by its `id`, so one without is given its own,
@@ -34,6 +28,11 @@ export declare const placeLink: <Msg, R = never>(h: Html.H<Msg>, link: PreviewCa
 type TooltipWords<Msg, R = never> = {
     name?: View.Input<Msg, R> | undefined;
     detail?: readonly View.Input<Msg, R>[] | undefined;
+};
+/** The attributes of what belongs to a standing tooltip, whose press doesn't put it away:
+ *  its box, and a control that a press keeps it open from. */
+export declare const ofTooltip: {
+    "data-lf-key-scope": string;
 };
 export type TooltipOptions<Msg, R = never> = TooltipWords<Msg, R> & {
     key?: string | undefined;

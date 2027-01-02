@@ -3,12 +3,14 @@
    field values it reflects on itself, where a page's styles and scripts read them. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { markPagePresented } from "/runtime/readings/presentation.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import "../../packages/playground/widgets/lf-playground.js";
+
+const { mountTree } = useBoot();
 
 markPagePresented();
 
@@ -45,7 +47,7 @@ async function playground(id, markup, attrs = "") {
   adoptRegistry({
     "lf-playground": {},
     "lf-sample": {},
-    $modules: { "lf-playground": true },
+    $modules: { "lf-playground": "widgets/lf-playground.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -396,6 +398,10 @@ test("a playground its author got wrong says what to change", async () => {
       "plan names both a field and a submit button",
     ],
     [
+      '<form><input name="plan"><button>A</button><button>B</button></form>',
+      "submit buttons A and B have no name, so the answer can't say which was pressed",
+    ],
+    [
       '<form><input type="file" name="plan"><button>A</button></form>',
       "field plan is a file, which a choice can't hold",
     ],
@@ -456,7 +462,7 @@ test("a quoted playground takes no input and sends nothing", async () => {
   adoptRegistry({
     "lf-playground": {},
     "lf-sample": {},
-    $modules: { "lf-playground": true },
+    $modules: { "lf-playground": "widgets/lf-playground.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);

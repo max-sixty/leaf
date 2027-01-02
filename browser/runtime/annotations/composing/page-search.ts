@@ -57,7 +57,12 @@ import {
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
+import {
+  holdsRange,
+  pageRange,
+  selectEnds,
+  selectionAtom,
+} from "../../dom/native-selection.js";
 import {
   pageModeHandBack,
   PageModes,
@@ -94,7 +99,11 @@ import {
 } from "../../readings/passages.js";
 import { leaveCommand, placeHere } from "../../records/dialog-opening.js";
 import { History } from "../../records/history.js";
-import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "../../records/walk-pips.js";
+import {
+  CLICKABLE_PIPS_AT_MOST,
+  PLAIN,
+  type StopMark,
+} from "../../records/walk-pips.js";
 import { beginWalk, walkPositionLabel } from "../../records/walk-position.js";
 import {
   EMPTY_PAGE_SEARCH,
@@ -195,8 +204,8 @@ function matchShows(segments: Match) {
 }
 function selectionIs(segments: Match) {
   const selection = getSelection();
-  if (selection?.rangeCount !== 1 || selection.isCollapsed) return false;
-  const selected = selection.getRangeAt(0);
+  if (!holdsRange(selection)) return false;
+  const selected = pageRange(selection);
   const match = rangeOf(segments);
   return (
     selected.startContainer === match.startContainer &&
@@ -556,9 +565,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
             found.length > CLICKABLE_PIPS_AT_MOST
               ? undefined
               : found.map((match): StopMark => ({
-                  mark: "plain",
-                  unread: false,
-                  working: false,
+                  ...PLAIN,
                   ...(matchIsRangeable(match) && { label: describe(match, reading!) }),
                 })),
         };

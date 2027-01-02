@@ -18,6 +18,7 @@ import {
   Path,
   PlatformError,
   Ref,
+  Schedule,
 } from "effect";
 import * as os from "node:os";
 import defaultPackageRegistry from "../../packages/default/registry.json";
@@ -30,7 +31,6 @@ import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
-import { KERNEL_PROTOCOL } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -46,7 +46,13 @@ import {
 } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
-import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import { FileLock } from "../platform/file-lock";
+import {
+  FILE_BINDINGS_FILE,
+  PACKAGES_DIR,
+  VIEWER_LOCK,
+  canonicalPath,
+} from "../storage/files";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { cmdMedia } from "./media";
@@ -299,18 +305,26 @@ it.layer(PageServerTestLayer, {
 
         const cookieHeader = `${server.cookieName}=${server.token}`;
 
-        // Framed loopback sets Partitioned cookie
+        // Framed loopback sets a Partitioned cookie, and the Lax one Safari keeps
         const framedRes = yield* server.fetch(server.url, {
           headers: {
             Accept: "text/html",
             "Sec-Fetch-Dest": "iframe",
           },
         });
-        expect(
-          framedRes.headers
-            .getSetCookie()
-            .some((c) => c.includes("Partitioned") && c.includes("SameSite=None")),
-        ).toBe(true);
+        const framedCookies = framedRes.headers.getSetCookie();
+        expect(framedCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
+        const partitioned = framedCookies.find(
+          (c) => c.includes("Partitioned") && c.includes("SameSite=None"),
+        );
+        expect(partitioned).toBeDefined();
+        const framedFetch = yield* server.fetch(
+          `${server.origin}${server.pageRoot}/api/state`,
+          {
+            headers: { Cookie: partitioned!.split(";", 1)[0]! },
+          },
+        );
+        expect(framedFetch.status).toBe(200);
 
         // Loopback X-Forwarded-Proto: https sets __Secure- cookies
         const proxiedRes = yield* server.fetch(server.url, {
@@ -378,14 +392,11 @@ it.layer(PageServerTestLayer, {
         expect(redirRes.status).toBe(307);
         expect(redirRes.headers.get("location")).toBe(`${server.pageRoot}/`);
 
-        // 3. The favicon has no content, and routes no contract names return 404
-        const faviconRes = yield* server.fetch(
-          `${server.origin}${server.pageRoot}/favicon.ico`,
-          {
-            headers: { Cookie: cookieHeader },
-          },
-        );
-        expect(faviconRes.status).toBe(204);
+        // 3. The favicon is an image that needs no key, and routes no contract names
+        // return 404
+        const faviconRes = yield* server.fetch(`${server.origin}/favicon.ico`);
+        expect(faviconRes.status).toBe(200);
+        expect(faviconRes.headers.get("content-type")).toMatch(/^image\//);
 
         for (const removed of ["/api/health", "/api/nudge", "/api/stop"]) {
           const res = yield* server.fetch(
@@ -1619,7 +1630,7 @@ it.layer(PageServerTestLayer, {
   );
 
   it.effect(
-    "tells an open tab of its claim and its session's turns, and not of the session's other records",
+    "tells an open tab of its claim, its session's turns and dialogs, and not of the session's other records",
     () =>
       Effect.gen(function* () {
         const home = yield* StateHome;
@@ -1664,8 +1675,48 @@ it.layer(PageServerTestLayer, {
         const before = yield* reading;
         yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
         expect(yield* reading).toBe(before);
+        // The call a dialog asks about is drawn on the page.
+        const ask = { at: yield* DateTime.now, call: { tool: "Bash" } };
+        yield* sessions.updateState(session, (state) =>
+          Effect.succeed([{ ...state, asks: [ask] }, undefined] as const),
+        );
+        yield* hears;
         yield* sessions.endSession(session);
       }),
+  );
+
+  it.effect("holds the viewer lease while a tab, not a script, follows the page", () =>
+    Effect.gen(function* () {
+      const { path: pathService } = yield* Workspace;
+      const { pageDir } = yield* setupLivePage;
+      const server = yield* startPageServer({ pageDir });
+      const follow = (headers: Readonly<Record<string, string>>) =>
+        openSseReader(`${server.origin}${server.pageRoot}/api/stream`, {
+          Cookie: `${server.cookieName}=${server.token}`,
+          ...headers,
+        }).pipe(Effect.tap((reader) => reader.nextEvent("freshness")));
+      const viewed = FileLock.use((locks) =>
+        locks.probeHeld(pathService.join(pageDir, VIEWER_LOCK)),
+      );
+
+      yield* follow({});
+      expect(yield* viewed).toBe(false);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* follow({ "Leaf-View-Revision": "1" });
+          yield* Effect.scoped(follow({ "Leaf-View-Revision": "1" }));
+          expect(yield* viewed).toBe(true);
+        }),
+      );
+      // The server hears that the tab has gone a moment after it goes.
+      yield* viewed.pipe(
+        Effect.repeat({
+          while: (held) => held,
+          schedule: Schedule.spaced("20 millis"),
+        }),
+        Effect.timeout("2 seconds"),
+      );
+    }),
   );
 
   it.effect("shows an open tab a data file somebody changes by hand", () =>
@@ -1933,7 +1984,7 @@ it.layer(PageServerTestLayer, {
         expect((yield* post(`${page}/api/event`, { kind: "comment" })).status).toBe(
           400,
         );
-        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(204);
+        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(200);
         const requests = (yield* readObservations(pageDir))
           .filter((entry) => entry["type"] === "request")
           .map(({ method, path, status }) => ({ method, path, status }));
@@ -2267,6 +2318,27 @@ it.layer(PageServerTestLayer, {
     ),
   );
 
+  it.effect("shows a tab a page with no valid save yet as one to wait for", () =>
+    Effect.gen(function* () {
+      const { at, fs, path: pathService } = yield* Workspace;
+      const pageDir = at("unsaved");
+      yield* cmdInit(pageDir, { selected: [] });
+      const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
+      const open = askOf(server, "/", { headers: { Accept: "text/html" } });
+      const waiting = yield* Effect.flatMap(open, (answer) =>
+        Effect.promise(() => answer.text()),
+      );
+      expect(waiting).toContain("Not ready yet");
+      expect(waiting).toContain("http-equiv=refresh");
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        SAMPLE_PAGE_HTML,
+      );
+      yield* activateSource(pageDir);
+      expect((yield* open).headers.get("leaf-document")).toBe("1");
+    }),
+  );
+
   it.effect("answers a browser without naming the machine's folders", () =>
     onLivePage(({ ask, pageDir, post, tempRoot }) =>
       Effect.gen(function* () {
@@ -2280,7 +2352,7 @@ it.layer(PageServerTestLayer, {
         const failing = yield* words(yield* ask("/api/state"));
         expect(failing).toContain("layer.json is not a JSON record");
         expect(failing).not.toContain(tempRoot);
-        const older = `leaf-layer/${KERNEL_PROTOCOL - 1}`;
+        const older = "leaf-layer/0.1";
         yield* fs.writeFileString(layer, authored.replace(/leaf-layer\/\d+/, older));
         const refused = yield* words(
           yield* post("/api/event", { kind: "comment", revision: 1, text: "Hi" }),
@@ -2445,7 +2517,7 @@ it.layer(PageServerTestLayer, {
           `<meta name="lf-reload-digest" content="${executing.reloadDigest}" data-lf-runtime>` +
           `<meta name="lf-version" content="1" data-lf-runtime>`;
         const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
-        const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;
+        const entry = `<script type="module" data-lf-runtime>import { boot } from "${assetRoot}/leaf.js";`;
         expect(body.split(marker).length - 1).toBe(1);
         expect(body).toContain(`<head><meta charset="utf-8" data-lf-runtime>${marker}`);
         expect(body.indexOf(marker)).toBeLessThan(body.indexOf(entry));

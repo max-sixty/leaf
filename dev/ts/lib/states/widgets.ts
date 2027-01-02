@@ -2,6 +2,8 @@
  * State drivers for gallery widgets, tabs, drawers, drawings, screenshots, images,
  * drafts, playgrounds, traces, motion, timelines, charts, options, board, and contents.
  */
+import fs from "node:fs";
+import path from "node:path";
 import type * as Playwright from "playwright-core";
 import {
   goToThreads,
@@ -12,6 +14,7 @@ import {
 } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import {
+  asAgent,
   assertPresent,
   dialDepth,
   keyboardModality,
@@ -201,6 +204,18 @@ export async function playgroundChoice(page: Playwright.Page): Promise<void> {
   await radio.focus();
 }
 
+export async function playgroundInfo(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const info = page.locator("#look-evenings .lf-playground-info").nth(1);
+  await info.scrollIntoViewIfNeeded();
+  await info.hover();
+  await ctx
+    .expect(page.locator(".lf-playground-pictures[data-lf-playground-drawn]"))
+    .toBeVisible();
+}
+
 export async function motionControls(page: Playwright.Page): Promise<void> {
   const select = page.locator(".lf-motion-speed select").first();
   await select.scrollIntoViewIfNeeded();
@@ -238,6 +253,22 @@ export async function optionPicked(
   await option.scrollIntoViewIfNeeded();
   await option.click();
   await ctx.expect(option).toHaveAttribute("selected", "");
+}
+
+/** A version takes out the option the user picked. */
+export async function optionRemoved(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await optionPicked(page, ctx);
+  const served = ctx.requireServed();
+  const source = path.join(served.directory, "index.html");
+  const html = fs.readFileSync(source, "utf8");
+  const option = /<lf-option id="plan-hand-over"[\s\S]*?<\/lf-option\s*>/;
+  fs.writeFileSync(source, html.replace(option, ""), "utf8");
+  await asAgent(ctx, "page", "publish", ["--text", "Withdrew an option"]);
+  await waitUntilReady(page, await served.client.state());
+  await ctx.expect(page.locator("#plan-hand-over")).toHaveCount(0);
 }
 
 export async function optionAnswered(
@@ -386,7 +417,7 @@ export async function dialPress(page: Playwright.Page): Promise<void> {
 export async function screenshotOptions(page: Playwright.Page): Promise<void> {
   await screenshotComparison(page);
   const shot = page.locator("#bg-shot");
-  await shot.locator(".lf-shot-scale").click();
+  await shot.getByRole("button", { name: "Image options" }).click();
   await shot.locator(".lf-shot-toolbar").evaluate((node) => {
     node.scrollIntoView({ block: "start" });
   });
@@ -699,6 +730,19 @@ export async function themeHierarchy(page: Playwright.Page): Promise<void> {
   });
 }
 
+export async function themeElements(page: Playwright.Page): Promise<void> {
+  await page
+    .locator('#bg-gallery-tabs [role="tab"]')
+    .getByText("Page & layout", { exact: true })
+    .click();
+  await page.locator("#bg-theme-elements").evaluate((el) => {
+    el.scrollIntoView({ block: "start" });
+  });
+  await page.locator('[popovertarget="bg-theme-popup"]').press("Enter");
+  await page.locator("#bg-theme-slider input").focus();
+  await settle(page);
+}
+
 export async function wideSchedule(page: Playwright.Page): Promise<void> {
   await page
     .locator('#bg-gallery-tabs [role="tab"]')
@@ -942,6 +986,19 @@ export async function playgroundSent(
   await ctx.expect(page.locator(".lf-fp-badge[data-lf-shown]")).toBeVisible();
 }
 
+/** A press that sends nothing, since one of the form's settings has no answer. */
+export async function playgroundHeldBack(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const quiz = page.locator("#quiz");
+  await quiz.getByLabel("False").first().check();
+  await quiz.locator("button").last().click();
+  await ctx.expect(page.locator(".lf-preview")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await settle(page);
+}
+
 /** A playground sent on one preset and then reset, showing the edited button's ringed
  *  corner mark and the sent marks on the previously sent preset and radio options. */
 export async function playgroundEdited(
@@ -983,6 +1040,13 @@ export async function traceControls(page: Playwright.Page): Promise<void> {
   await page.locator("#release-trace .lf-trace-bookmark-list").evaluate((moments) => {
     moments.scrollIntoView({ block: "start" });
   });
+}
+
+export async function traceOptions(page: Playwright.Page): Promise<void> {
+  await traceControls(page);
+  const trace = page.locator("#release-trace");
+  await trace.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await trace.getByRole("button", { name: "Recording options", exact: true }).click();
 }
 
 export async function traceComparison(page: Playwright.Page): Promise<void> {
@@ -1029,6 +1093,26 @@ export async function liveSampleEmbedded(
     .toBeVisible();
 }
 
+export async function liveSamplePointed(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await liveSampleEmbedded(page, ctx);
+  await page.locator("#bg-live-sample iframe").hover();
+}
+
+export async function liveSampleFailed(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await page.route("**/api/samples", (route) => route.abort());
+  await page.getByRole("tab", { name: "Page & layout", exact: true }).click();
+  const sample = page.locator("#bg-live-sample");
+  await sample.scrollIntoViewIfNeeded();
+  await ctx.expect(sample).toHaveAttribute("data-lf-load-state", "failed");
+  await page.mouse.move(0, 0);
+}
+
 export async function galleryComparison(page: Playwright.Page): Promise<void> {
   await page
     .locator("#bg-gallery-tabs")
@@ -1045,7 +1129,7 @@ export async function liveSampleFullView(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await liveSampleEmbedded(page, ctx);
+  await liveSamplePointed(page, ctx);
   const sample = page.locator("#bg-live-sample");
   await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await ctx

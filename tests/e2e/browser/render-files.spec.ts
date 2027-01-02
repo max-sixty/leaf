@@ -1216,8 +1216,8 @@ test("an exported file editor stays unavailable without starting a read", async 
 
 test("a file opened while its first read has waited a second says it is loading", async ({
   isolatedSession: ses,
-  page,
   serve,
+  watchedBrowser,
 }) => {
   const { served } = await setupBound(serve, ses, {
     body: '<p><a href="#notes-file:plan">Plan</a> <a href="#notes-file:todo">To do</a></p><lf-file-editor id="notes-file" source="notes plan todo"></lf-file-editor>',
@@ -1227,10 +1227,13 @@ test("a file opened while its first read has waited a second says it is loading"
       todo: ["work/todo.md", "Todo.\n"],
     },
   });
+  // The clock drives only the loading notice's timer. With the clock's frames, CodeMirror
+  // measured its lines outside the browser's frame, so a starved host painted the gutter
+  // at estimated heights and then moved it.
+  const page = await watchedBrowser.newPage({ nativeFrames: true });
   // The editor reads every file as it connects, To do's here held until released.
   const held = await holdMatching(page, () => true, "**/api/files/todo");
   try {
-    await page.clock.install();
     await openPage(page, served.baseUrl);
     const widget = page.locator("lf-file-editor");
     const editor = editorBox(widget);

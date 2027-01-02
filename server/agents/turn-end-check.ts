@@ -95,6 +95,7 @@ import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
+import { spokenMessages } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
@@ -136,18 +137,18 @@ export const PAGE_TEXT_CHARS = 300_000;
 const DETAILS_BUDGET_CHARS = 15_000;
 
 export const GUIDANCE = [
-  ["conversation-loop.md", "The user's **Questions** list holds"],
-  ["conversation-loop.md", "For an action you take once the user agrees"],
+  ["conversation-loop.md", "Questions holds everything waiting on the user:"],
+  ["conversation-loop.md", "Distinguish permission from user-only steps:"],
 ] as const;
 
 export const WRITING = [
-  ["threads.md", "Threads lists each thread by its title"],
-  ["conversation-loop.md", "For an action you take once the user agrees"],
-  ["authoring-questions.md", "Each option is a result the user can pick"],
-  ["threads.md", "A message is Markdown, and HTML in it draws"],
-  ["threads.md", "When a message asks the user to choose among answers"],
-  ["threads.md", "A thread shows in a narrow card"],
-  ["page-authoring.md", "Link each pull request"],
+  ["threads.md", "Give every thread you open a short"],
+  ["conversation-loop.md", "Distinguish permission from user-only steps:"],
+  ["authoring-questions.md", "Title each option by the result of choosing it"],
+  ["threads.md", "Messages are Markdown with inline HTML"],
+  ["threads.md", "When a message asks the user to choose among listable answers"],
+  ["threads.md", "Threads render in a narrow card or panel"],
+  ["page-authoring.md", "Link every pull request"],
 ] as const;
 
 const WRITER =
@@ -192,6 +193,7 @@ export interface PageFacts {
     readonly line: string | null;
   }>;
   readonly owed: ReadonlyArray<string>;
+  readonly openThreads: ReadonlyArray<string>;
   readonly text: string;
 }
 
@@ -387,6 +389,18 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     );
   }
 
+  const openThreads: Array<string> = [];
+  for (const thread of durable.threads.values()) {
+    if (thread.resolved !== null) continue;
+    const latest = spokenMessages(thread).findLast(
+      (m) => !m.progress && collapse(m.text ?? "").length > 0,
+    );
+    if (latest === undefined) continue;
+    openThreads.push(
+      `${thread.id} (${threadNamed(thread.id)}), latest ${latest.author} message ${latest.id}: "${collapse(latest.text ?? "")}"`,
+    );
+  }
+
   const page = durable.page;
   const rawText = page === null ? "" : budgetedPageText(page.passages());
   const title = reading.active?.reading.document.title ?? "";
@@ -398,6 +412,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     asked: [...askedMap.values()],
     started,
     owed,
+    openThreads,
     text: rawText.length > 0 ? pageText(rawText) : "",
   };
 });
@@ -448,6 +463,12 @@ export const formatPageBlock = (facts: PageFacts): string => {
     parts.push(
       "The agent's other open tasks, which the page lists in Tasks:\n" +
         bullets(facts.owed),
+    );
+  }
+  if (facts.openThreads.length > 0) {
+    parts.push(
+      "Open threads on the page, each with its latest message:\n" +
+        bullets(facts.openThreads),
     );
   }
   if (facts.text.length > 0) {
@@ -668,7 +689,7 @@ export const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
     item.kind === "overtaken"
       ? `\nYour guidance for it (threads.md):\n${yield* referenceParagraph(
           "threads.md",
-          "The user comes back to a thread",
+          "Keep every thread accurate from top to bottom",
         ).pipe(Effect.orDie)}`
       : "";
   const because = why ? `\n${why.trim()}` : "";

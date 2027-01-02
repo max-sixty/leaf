@@ -7,8 +7,8 @@
  * `--title` and `--text`, and `--question` where the user has to do something, and opens
  * the thread that holds it, as `leaf thread create` does. It also ends the task the action
  * opened, since that thread holds whatever is left. Later ones change the row's
- * words alone, as when a launch that failed has since started, and what the agent says of
- * it goes in that thread like any reply.
+ * words alone, as when the session the user asked to end has since ended, and what the
+ * agent says of it goes in that thread like any reply.
  *
  * It writes the page's `fleet-answers` data, which `<lf-fleet answers="fleet-answers">`
  * draws, and prints the thread's id.
@@ -16,6 +16,7 @@
 import { askedBy, openThread, putAnswer } from "./lib/answers.ts";
 import { commandLine, expandHome, misused, runCommand } from "./lib/command.ts";
 import { leaf } from "./lib/harnesses.ts";
+import { fleetServer } from "./lib/page.ts";
 
 const USAGE = `usage: leaf package run fleet answer.ts PAGE ACTION LINE [--failed] [--title TITLE --text TEXT [--question]]
 
@@ -46,23 +47,19 @@ await runCommand(async () => {
   const asked = askedBy(page, action);
   if (!asked) misused(USAGE, `the page holds no request ${action}`);
   const { title, text, question, failed } = values;
-  const { thread, before } = await putAnswer(
-    page,
-    asked,
-    { line, failed },
-    (before) => {
-      if (before !== undefined) {
-        if (title || text || question)
-          misused(USAGE, `thread ${before} holds this request's answer: reply there`);
-        return before;
-      }
-      if (!title || !text)
-        misused(USAGE, "a request's first answer needs --title and --text");
-      return openThread(page, { title, text, question });
-    },
-  );
+  const url = fleetServer(page);
+  const { before, answer } = await putAnswer({ page, url }, asked, (before) => {
+    if (before !== undefined) {
+      if (title || text || question)
+        misused(USAGE, `thread ${before} holds this request's answer: reply there`);
+      return { thread: before, line, failed };
+    }
+    if (!title || !text)
+      misused(USAGE, "a request's first answer needs --title and --text");
+    return { thread: openThread(page, { title, text, question }), line, failed };
+  });
   // A launch gives the agent no task: `new-session.ts` starts it.
   if (before === undefined && asked.verb !== "launch")
     leaf(["task", "status", page, action, "done"]);
-  console.log(thread);
+  console.log(answer.thread);
 });

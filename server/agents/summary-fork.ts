@@ -41,8 +41,14 @@ import { Thread } from "./thread";
 
 const SUMMARY_OPENING = "<leaf-summary-fork>";
 
-const SUMMARY_RANGE = ["threads.md", "Fold what compresses most"] as const;
-const SUMMARY_GUIDANCE = ["threads.md", "A summary is what the user reads"] as const;
+const SUMMARY_RANGE = [
+  "threads.md",
+  "Fold settled detail and finished exchanges",
+] as const;
+const SUMMARY_GUIDANCE = [
+  "threads.md",
+  "A summary replaces the folded messages",
+] as const;
 
 const SummaryAnswer = Schema.Union([
   Schema.Struct({

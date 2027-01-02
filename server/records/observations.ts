@@ -33,6 +33,7 @@ import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
+  atomicReplaceFiles,
   lstatIfExists,
   statIfExists,
   strayLink,
@@ -194,6 +195,18 @@ const archiveNames = Effect.fnUntraced(function* (
     .sort();
 });
 
+/** The rows of a trace file called `name`, which may be compressed. */
+const rowsOf = (
+  name: string,
+  raw: Uint8Array,
+  prefilter: RegExp | undefined,
+): Array<Row> => {
+  const data = name.endsWith(".gz") ? Option.getOrUndefined(gunzipOption(raw)) : raw;
+  return data === undefined
+    ? []
+    : [...parseJsonlObjects(data, { prefilter })].map(({ record }) => record);
+};
+
 const readTraceRows = Effect.fnUntraced(function* (
   pageDir: string,
   prefilter: RegExp | undefined,
@@ -215,14 +228,8 @@ const readTraceRows = Effect.fnUntraced(function* (
       const raw = yield* fs
         .readFile(pathService.join(archiveDir, name))
         .pipe(recoverNotFound(undefined));
-      if (raw === undefined) continue;
-      const data = name.endsWith(".jsonl.gz")
-        ? Option.getOrUndefined(gunzipOption(raw))
-        : raw;
-      if (data === undefined) continue;
-      for (const { record } of parseJsonlObjects(data, { prefilter })) {
-        rows.push(record);
-      }
+      if (raw !== undefined)
+        for (const row of rowsOf(name, raw, prefilter)) rows.push(row);
     }
 
     const liveData = yield* fs
@@ -230,9 +237,7 @@ const readTraceRows = Effect.fnUntraced(function* (
       .pipe(recoverNotFound(new Uint8Array(0)));
     if (!Equal.equals(yield* archiveNames(archiveDir), before)) continue;
 
-    for (const { record } of parseJsonlObjects(liveData, { prefilter })) {
-      rows.push(record);
-    }
+    for (const row of rowsOf(livePath, liveData, prefilter)) rows.push(row);
     return rows;
   }
 });
@@ -285,6 +290,11 @@ export const readObservations = Effect.fn("observations.readObservations")(funct
 const MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEPT_DAYS = 14;
+/**
+ * The types of row that outlast the trace file holding them (`expireObservations`): what
+ * happened around the page that nothing else records, each a few rows an hour.
+ */
+const KEPT_TYPES = ["on_screen", "activity", "code", "server_exit"];
 const ARCHIVE_NAME_RE =
   /^(?:[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.jsonl(?:\.gz)?|\.leaf-[0-9a-f]{8}\.tmp)$/;
 
@@ -480,16 +490,47 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
   }
 });
 
+/** Write the rows of `KEPT_TYPES` that the expiring `filePath` holds to an archive. */
+const keepRows = Effect.fnUntraced(function* (
+  filePath: string,
+  archiveDir: string,
+  writtenMs: number,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const raw = yield* fs.readFile(filePath);
+  const kept = rowsOf(filePath, raw, buildTypePattern(KEPT_TYPES)).filter(
+    ({ type }) => Predicate.isString(type) && KEPT_TYPES.includes(type),
+  );
+  if (kept.length === 0) return;
+  yield* fs.makeDirectory(archiveDir, { recursive: true, mode: 0o700 });
+  const base = pathService.basename(filePath);
+  const source =
+    base === OBSERVATIONS_FILE ? `${formatUtcArchivePrefix(writtenMs)}-${base}` : base;
+  const name = source.replace(/\.jsonl(?:\.gz)?$/, ".kept.jsonl.gz");
+  yield* atomicReplaceFiles([
+    {
+      path: pathService.join(archiveDir, name),
+      data: Bun.gzipSync(
+        textEncoder.encode(kept.map((row) => `${jsonlLine(row)}\n`).join("")),
+      ),
+      mode: 0o600,
+    },
+  ]);
+});
+
 /**
  * Expire observation trace files older than `KEPT_DAYS` across `knownPageDirs`
- * unless `full_trace = true` or settings are unreadable.
+ * unless `full_trace = true` or settings are unreadable. A file's rows of `KEPT_TYPES`
+ * stay, in an archive of their own beside it (`….kept.jsonl.gz`).
  */
 export const expireObservations = Effect.fn("observations.expireObservations")(
   function* (
     knownPageDirs: Iterable<string>,
-  ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
     const activeSettingsPath = yield* settingsPath();
     const accountSettingsPath = pathService.join(
       accountHomeDir(),
@@ -531,10 +572,22 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
           Effect.orElseSucceed(() => undefined),
         );
         if (info === undefined) continue;
-        const mtimeOpt = info.mtime;
-        if (Option.isSome(mtimeOpt) && mtimeOpt.value.getTime() < cutoffMs) {
-          yield* fs.remove(filePath, { force: true }).pipe(Effect.ignore);
-        }
+        if (!Option.exists(info.mtime, (at) => at.getTime() < cutoffMs)) continue;
+        // Under the lock rotation takes, so that neither a server that starts at the same
+        // time nor a first row written meanwhile has the file moved or replaced between
+        // its rows being kept and its removal. Where another server has removed it, the
+        // lock opens an empty one.
+        yield* fileLock
+          .withLock(
+            filePath,
+            Effect.fnUntraced(function* ({ fd }) {
+              const held = yield* fstatFd(fd);
+              if (held.size > 0n && held.mtimeMs >= cutoffMs) return;
+              yield* keepRows(filePath, archiveDir, held.mtimeMs);
+              yield* fs.remove(filePath, { force: true });
+            }),
+          )
+          .pipe(Effect.ignore);
       }
     }
   },

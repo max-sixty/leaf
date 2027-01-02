@@ -217,3 +217,93 @@ test(
     expect([await pageAt(other), await topOf(clip)]).toEqual([read, before]);
   },
 );
+
+test(
+  "Reset stays under the press as what it resets changes height",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "reset",
+        `<h1>Reset</h1>${paragraphs(4)}<form id="form">
+<p><label><input id="more" type="checkbox"> More</label></p><div id="body"></div>
+<button id="reset" type="reset">Reset</button></form>${paragraphs(40)}`,
+        {
+          head: "<style>#form:has(#more:checked) #body { block-size: 120px }</style>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await page.evaluate(() => {
+      scrollTo({ top: 150, behavior: "instant" });
+    });
+    await page.locator("#more").click();
+    const reset = page.locator("#reset");
+    await page.keyboard.press("Shift");
+    await scrollSettled(page);
+    const top = await topOf(reset);
+    await reset.click();
+    await expect(page.locator("#more")).not.toBeChecked();
+    await rendered(page);
+    await scrollSettled(page);
+    expect(await topOf(reset)).toBe(top);
+  },
+);
+
+test(
+  "a view's choice stays under the press as the preview takes another width",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPage(page, (await serve.authored("course-page")).url);
+    const phone = page.getByText("Phone", { exact: true });
+    await page.evaluate(() => {
+      scrollTo({ top: 65, behavior: "instant" });
+    });
+    await scrollSettled(page);
+    const top = await topOf(phone);
+    await phone.click();
+    await expect(page.getByRole("radio", { name: "Phone" })).toBeChecked();
+    await rendered(page);
+    await scrollSettled(page);
+    // WebKit scrolls by whole pixels.
+    expect(Math.abs((await topOf(phone)) - top)).toBeLessThanOrEqual(1);
+  },
+);
+
+test(
+  "a rail's settings stay under the press at the page's end as the preview grows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "rail",
+        `<h1>Rail</h1><lf-playground id="rail" label="How long?" controls="rail" data-width="available">
+<form><fieldset>${Array.from({ length: 14 }, (_, n) => `<label>Setting ${n} <input name="s${n}"></label>`).join("")}</fieldset>
+<footer><label id="long"><input type="checkbox" name="long"> Long</label><button>Use this</button></footer></form>
+<div id="preview">The preview.</div></lf-playground>`,
+        {
+          head:
+            "<style>#preview { block-size: 1200px }" +
+            " #rail:has([name=long]:checked) #preview { block-size: 1400px }</style>",
+        },
+      ),
+      { packages: ["playground"] },
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openPage(page, served.url);
+    await page.evaluate(() => {
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    });
+    await scrollSettled(page);
+    const long = page.locator("#long");
+    for (const turn of ["longer", "shorter"])
+      await test.step(turn, async () => {
+        const top = await topOf(long);
+        await long.click();
+        await rendered(page);
+        await scrollSettled(page);
+        expect(await topOf(long)).toBe(top);
+      });
+  },
+);

@@ -1,6 +1,7 @@
 Select this package for prose-led narratives, essays, and editorial reports. It gives the
 page warm paper, 17 px serif prose, generous reading rhythm, themed native controls,
-syntax-highlighted code blocks, scrolling tables, framed figures, and styled disclosures.
+dialogs and popovers, syntax-highlighted code blocks, scrolling tables, framed figures and
+iframes, tinted highlights, and styled disclosures.
 
 Operational surfaces (workspaces, dashboards, queues, and interactive tools) and
 technical reviews led by benchmarks, comparisons, or diagrams take the page's own look

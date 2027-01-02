@@ -690,7 +690,7 @@ test("a search into another tab keeps an unsent reply at hand", async ({
   drainBrowserErrors(page, { code: "words-left-screen", words: "On the hour" });
 });
 
-test("on a phone, hidden passages open in the panel and Show on page lands on the marker", async ({
+test("on a phone, hidden passages open in the panel and Show on page keeps the thread open while revealing its passage", async ({
   browser,
   serve,
 }) => {
@@ -719,7 +719,7 @@ test("on a phone, hidden passages open in the panel and Show on page lands on th
     }
   });
 
-  await test.step("Show on page lands on the thread's marker", async () => {
+  await test.step("Show on page keeps the thread open and reveals the passage", async () => {
     const page = await openNewPage(browser, served.url);
     await resized(page, 390, 844);
     const marker = markerFor(page, "open-words");
@@ -727,14 +727,8 @@ test("on a phone, hidden passages open in the panel and Show on page lands on th
     const view = page.locator(".lf-fp-view");
     await expect(view.locator(".lf-page-thread")).toBeVisible();
     await page.locator(".lf-fp-work-page").click();
-    await expect(view).toHaveCount(0);
-    await expect(marker).toBeFocused();
-    await expect(page.locator("#open-words")).toHaveAttribute(
-      "data-lf-mark",
-      /\bhover\b/,
-    );
-    await page.keyboard.press("Enter");
     await expect(view.locator(".lf-page-thread")).toBeVisible();
+    await expect(page.locator("#open-words")).toBeInViewport();
   });
 });
 
@@ -1011,6 +1005,7 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
           "essay",
           "--quote",
           "Labs made large investments to train models at longer context windows.",
+          "--done",
           "--text",
           "Updated the sentence.",
         ],

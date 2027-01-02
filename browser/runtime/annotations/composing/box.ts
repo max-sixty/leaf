@@ -16,6 +16,7 @@
    hands the user into its field, and any input of theirs meanwhile ends it. On a box
    already standing it lands in the press's own task, where a phone raises its keyboard
    most reliably. */
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import {
   Atom,
   AtomRegistry,
@@ -43,6 +44,7 @@ import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { clearSelection } from "../../dom/native-selection.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import {
@@ -109,6 +111,7 @@ import {
 import { readAttachedMedia } from "../../records/media.js";
 import type { ThreadActions } from "../../records/thread/actions.js";
 import type { SendFrame } from "../../records/thread/destination.js";
+import type { OpenMethod } from "../../records/field-options.js";
 import { landSent } from "../../records/thread/landing.js";
 import {
   anchoredCommentBoxOutlet,
@@ -425,7 +428,7 @@ function wordsOf(element: Element) {
  *  decides whether that choice wears its focus ring. */
 type OptionsOpen = {
   readonly focus: "first" | "reaction";
-  readonly method: "keyboard" | "mouse" | "touch" | "pen";
+  readonly method: OpenMethod;
 };
 const offerNow = (get: AtomRead) => {
   const draft = get(boxDraftAtom);
@@ -678,8 +681,7 @@ const make = Effect.gen(function* () {
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
-    const selection = getSelection();
-    if (selection?.rangeCount) selection.removeAllRanges();
+    clearSelection(getSelection());
     open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */
@@ -886,6 +888,7 @@ const make = Effect.gen(function* () {
         part: "thread",
         focus: true,
         travel: false,
+        scroll: windowHoldsCard(),
         intent: restrictUserIntent(intent, available),
         origin,
       });

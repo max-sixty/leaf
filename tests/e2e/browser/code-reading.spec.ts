@@ -140,6 +140,7 @@ for (const surface of ["panel", "margin"] as const) {
         "reply",
         served.pageDir,
         root.id,
+        "--done",
         "--text",
         "Run this:\n\n```sh\necho hello\n```\n\nThen continue.",
       ],

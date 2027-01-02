@@ -10,6 +10,7 @@
  */
 import {
   Context,
+  type DateTime,
   Effect,
   FileSystem,
   Layer,
@@ -25,6 +26,7 @@ import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
+import type { ServedDoing } from "../../records/served-readings";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, Sessions } from "../sessions";
 import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
@@ -42,6 +44,7 @@ import {
   type HarnessSpec,
   type HookHarnessName,
   type HookPayload,
+  type LastAnswer,
   type NudgeOptions,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
@@ -115,9 +118,6 @@ export const fitsHookContext = (harnessName: HarnessName, context: string): bool
   return limit === null || utf8Encoder.encode(context).byteLength <= limit;
 };
 
-export const updatesInPlace = (harnessName: HarnessName): boolean =>
-  SPECS_BY_NAME[harnessName].updatesInPlace;
-
 export interface HarnessesService {
   readonly spec: (name: string) => HarnessSpec | undefined;
   readonly specFor: (name: HarnessName) => HarnessSpec;
@@ -145,6 +145,15 @@ export interface HarnessesService {
   readonly liveTurn: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
+  readonly doing: (
+    harness: HarnessInstance,
+    opened: DateTime.DateTime,
+  ) => Effect.Effect<ServedDoing | null>;
+  readonly lastAnswer: (
+    harness: HarnessInstance,
+    opened: DateTime.Utc,
+    closed: DateTime.Utc,
+  ) => Effect.Effect<LastAnswer | null>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
@@ -189,12 +198,15 @@ export interface HarnessesService {
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly standsAside: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly watcherLive: (
     harness: HarnessInstance,
     listening: boolean,
   ) => Effect.Effect<boolean>;
   readonly inputReaches: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  /** The process that has the session open, where the environment names it. */
+  readonly processPid: (harness: HarnessInstance) => Effect.Effect<number | undefined>;
   readonly processRuns: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly runAck: (name: HarnessName | null, command: string) => string;
   readonly inputUnpicked: (
@@ -467,6 +479,11 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             : Effect.succeed(null),
         liveTurn: (harness) =>
           runtimes[harness.name].liveTurn?.(harness) ?? Effect.succeed(null),
+        doing: (harness, opened) =>
+          runtimes[harness.name].doing?.(harness, opened) ?? Effect.succeed(null),
+        lastAnswer: (harness, opened, closed) =>
+          runtimes[harness.name].lastAnswer?.(harness, opened, closed) ??
+          Effect.succeed(null),
         nudge: (harness, line, options) =>
           runtimes[harness.name].nudge?.(harness, line, options) ??
           Effect.succeed(false),
@@ -498,12 +515,16 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         transcriptPath: (harness) =>
           runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
         hooksCarry,
+        standsAside: (harness) =>
+          runtimes[harness.name].standsAside?.(harness) ?? Effect.succeed(false),
         hooksSilent: (harness) =>
           runtimes[harness.name].hooksSilent?.() ?? Effect.succeed(false),
         turnTakesInput: (harness) => hooksRanFor(harness.session),
         watcherLive,
         inputReaches: (harness) =>
           runtimes[harness.name].inputReaches?.(harness) ?? Effect.succeed(true),
+        processPid: (harness) =>
+          runtimes[harness.name].processPid?.() ?? Effect.undefined,
         processRuns: (harness) =>
           runtimes[harness.name].processRuns?.() ?? Effect.succeed(true),
         runAck: (name, command) =>

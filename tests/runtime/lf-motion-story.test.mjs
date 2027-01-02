@@ -6,10 +6,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -17,6 +16,8 @@ import {
   MotionKept,
   MotionMessage,
 } from "../../packages/motion/widgets/lf-motion.js";
+
+const { mountTree } = useBoot();
 
 const props = {
   id: "study",
@@ -180,7 +181,7 @@ test("under reduced motion Play shows the end, and asking for less motion ends p
 test("child video normalization enforces muted playsinline and strips conflicting native attributes", async () => {
   adoptRegistry({
     "lf-motion": {},
-    $modules: { "lf-motion": true },
+    $modules: { "lf-motion": "widgets/lf-motion.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -296,7 +297,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
   // Single-tree element check through DriveStudy with two <video> elements loading out of order.
   adoptRegistry({
     "lf-motion": {},
-    $modules: { "lf-motion": true },
+    $modules: { "lf-motion": "widgets/lf-motion.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);

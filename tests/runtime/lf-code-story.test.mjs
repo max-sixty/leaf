@@ -7,9 +7,9 @@ import { authoredHolder } from "/runtime/base/widget-roots.js";
 import { Tell } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Code,
@@ -19,6 +19,8 @@ import {
   RefreshCodeLayout,
   rowsOf,
 } from "../../packages/default/widgets/lf-code.js";
+
+const { mountTree } = useBoot();
 
 const INPUTS = {
   playhead: { contract: "source-lines", reference: "for", property: "playhead" },
@@ -149,7 +151,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
   );
   adoptRegistry({
     "lf-code-held": { content: "data", inputs: INPUTS },
-    $modules: { "lf-code-held": true },
+    $modules: { "lf-code-held": "widgets/lf-code-held.js" },
   });
   defineTestWidget("lf-code-held", Component.provide(Code, coloring));
   for (const outcome of ["colored", "failed"]) {
@@ -206,7 +208,7 @@ test("docked notes keep data-lf-authored on their wrapper span so authoredHolder
   adoptRegistry({
     "lf-code-notes-holder": { content: "data", inputs: INPUTS },
     "lf-note": { content: "markup" },
-    $modules: { "lf-code-notes-holder": true },
+    $modules: { "lf-code-notes-holder": "widgets/lf-code-notes-holder.js" },
   });
   defineTestWidget("lf-code-notes-holder", Code);
   const host = document.createElement("div");

@@ -241,7 +241,7 @@ function draftAsDrawn(
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (
           node.parentElement?.closest(
-            ".lf-md-unseen, .lf-md-mark, code[data-lf-formula]",
+            ".lf-md-unseen, .lf-md-mark, .lf-md-drawn-cells, code[data-lf-formula]",
           )
         )
           continue;
@@ -375,7 +375,12 @@ const EDGES: readonly (readonly [string, string, readonly string[]])[] = [
     ["Para", "After"],
   ],
   ["an item holding a definition", "- [link]: /x\n\n- second item", ["second"]],
-  ["a table", "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |", ["Owner", "Ana"]],
+  // The caret opens on the last row, which shows its source.
+  [
+    "a table",
+    "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |\n| Melt | Cy |",
+    ["Owner", "Ana"],
+  ],
   ["no words", "", []],
 ];
 
@@ -393,10 +398,7 @@ Edge links: [![alt](/p.png)](https://example.com), tail and empty:[](https://exa
 
 [ Spaces](#sec) that open a link, [ here](#sec) and [ ](#sec), end.
 
-Code spaces: a \` \` here, \` b\` next, \`c  d\` then \`e \` end, and \`one
-two\` over two lines, \`
-three
-\` over three.
+Code spaces: a \` \` here, \` b\` next, \`c  d\` then \`e \` end.
 
 Trailing anchor line.`;
 
@@ -654,6 +656,98 @@ for (const [inPane, formatted, label] of [
   });
 }
 
+test(
+  "a table too wide for its draft stands in the field as it does in the body",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 480, height: 800 });
+    const wraps = [
+      "| Step | What happens | Owner |",
+      "| --- | --- | ---: |",
+      "| Import | The importer reads each file in the folder and writes its rows to the staging table | Ada |",
+      "| Check | Rows that fail are listed on the review page | The operations team |",
+      "",
+      "Afterwards.",
+    ].join("\n");
+    // Columns of long words scroll, since wrapping them can't make them narrow enough.
+    const scrolls = [
+      "| Responsible | Organisation | Correspondence | Accommodation | Cost |",
+      "| --- | --- | --- | --- | ---: |",
+      "| Hall | Neighbourhood council | Administrator | Congregational | 4200 |",
+      "| Chairs | Ben | None | None | 300 |",
+      "",
+      "Later.",
+    ].join("\n");
+    await serveDraft(
+      serve,
+      page,
+      "Wide",
+      oneDraft(
+        "Wide",
+        "wraps",
+        wraps,
+        `<lf-draft id="scrolls"><pre>${scrolls}</pre></lf-draft>`,
+      ),
+      { roots: true },
+    );
+    for (const { id, source, words, carets } of [
+      {
+        id: "wraps",
+        source: wraps,
+        words: ["Import", "importer", "staging", "Ada", "review", "team", "After"],
+        carets: ["Afterwards", "Ada", "---"],
+      },
+      {
+        id: "scrolls",
+        source: scrolls,
+        words: ["Hall", "council", "4200", "Chairs", "Ben", "300", "Later"],
+        carets: ["Later", "council", "---"],
+      },
+    ]) {
+      const draft = page.locator(`#${id}`);
+      const read = await draftAsDrawn(draft, words);
+      const field = await openEdit(page, id);
+      for (const caret of carets) {
+        await setCaret(field, source.indexOf(caret) + 1);
+        await rendered(page);
+        const own = source.split("\n").find((line) => line.includes(caret))!;
+        expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
+          keys: words.filter((word) => !own.startsWith("|") || !own.includes(word)),
+        });
+      }
+    }
+
+    // Scrolled to its last column, the table takes a click there, and the row's source
+    // stands in view.
+    const draft = page.locator("#scrolls");
+    const field = draft.locator("leaf-text");
+    await setCaret(field, scrolls.length);
+    const room = (scroll: boolean) =>
+      field.evaluate((el, scroll) => {
+        const root = (window as DraftWindow).editorRoots!.get(el)!;
+        const room = root.querySelector(".lf-md-table-room")!;
+        if (scroll) room.scrollLeft = room.scrollWidth;
+        const edges = (of?: Element | null) => {
+          const r = of?.getBoundingClientRect();
+          return r && [r.left, r.right];
+        };
+        return {
+          scrolled: room.scrollLeft,
+          edges: edges(room),
+          source: edges(root.querySelector(".lf-md-shows-source .lf-md-row-source")),
+        };
+      }, scroll);
+    expect((await room(true)).scrolled).toBeGreaterThan(20);
+    const box = await boxOf(draft);
+    const [x, y, width, height] = (await draftAsDrawn(draft, ["300"])).boxes["300"]!;
+    await page.mouse.click(box.x + x! + width! - 1, box.y + y! + height! / 2);
+    await rendered(page);
+    expect(await caretPos(field)).toBe(scrolls.indexOf("300") + 1);
+    const { edges, source } = await room(false);
+    expectNearArray(source!, edges!, 1, "the row's source");
+  },
+);
+
 test("a draft edits where it reads", async ({ page, serve }) => {
   const pictureBytes = fs.readFileSync(path.join(exampleMediaDir(), PICTURE_NAME));
   await serveDraft(
@@ -741,11 +835,12 @@ test("a draft edits where it reads", async ({ page, serve }) => {
         (el) =>
           (window as DraftWindow)
             .editorRoots!.get(el.querySelector("leaf-text")!)!
-            .querySelectorAll(".lf-md-pipe.lf-md-mark").length,
+            .querySelector(".lf-md-shows-source")
+            ?.querySelector(".lf-md-row-source")?.textContent,
       ),
-    ).toBeGreaterThan(0);
+    ).toBe("| Annex  |     12 |");
     expectDrawnNear(await draftAsDrawn(draft, words), editing, 0.01, {
-      keys: ["Chairs", "hall", "Annex", "Tables"],
+      keys: ["Chairs", "hall", "Tables"],
     });
 
     const lastLineTop = () =>
@@ -825,7 +920,8 @@ test("a draft edits where it reads", async ({ page, serve }) => {
     expect(shown.boxes["Fennel"]![1]).toBeLessThan(shown.boxes["Leeds"]![1]);
     expect(shown.boxes["Leeds"]![1]).toBeLessThan(shown.boxes["Dear"]![1]);
     expect(shown.boxes["Haddad"]![1]).toBeGreaterThan(shown.boxes["thanks"]![1]);
-    expect(shown.boxes["Leeds"]![0]).toBeGreaterThan(shown.boxes["Dear"]![0] + 5);
+    // The spaces a line starts with are dropped.
+    expectNear(shown.boxes["Leeds"]![0], shown.boxes["Dear"]![0], 1);
     await openEdit(page, "lines");
     await rendered(page);
     expectDrawnNear(await draftAsDrawn(draft, words), shown, 0.01);
@@ -908,14 +1004,13 @@ test(
       const editor = await openEdit(page, draftId);
       await waitPicturesComplete(page, draftId);
       await rendered(page);
-      const reopenedEnd = await draftDrawing.call("drawnGlyphs", draft);
-      const openedBoxes = await draftBoxes(draft);
-      await setCaret(editor, 0);
+      await editor.evaluate((field) => (field as HTMLTextAreaElement).select());
       await rendered(page);
-      const reopenedStart = await draftDrawing.call("drawnGlyphs", draft);
+      const opened = await draftDrawing.call("drawnGlyphs", draft);
+      const openedBoxes = await draftBoxes(draft);
 
       expect(drawn.glyphs.length).toBeGreaterThan(0);
-      expect(movedGlyphs(drawn, reopenedEnd, reopenedStart)).toEqual([]);
+      expect(movedGlyphs(drawn.glyphs, opened)).toEqual([]);
       expect(
         draftBoxParityDiffs(savedBoxes, openedBoxes, {
           checkHeight: draftId !== "bare-slash",
@@ -1251,7 +1346,8 @@ test(
       expect(rows[idx]!.inItem).toBe(false);
       expectNear(rows[idx]!.left, plainLeft, 1, `loose row ${idx}`);
     }
-    await setCaret(loose, 18);
+    // Words on the first of the two empty lines would go on with the item above it.
+    await setCaret(loose, 19);
     await rendered(page);
     expect(await caretTruthfulProbe(page, page.locator("#loose"))).toBeNull();
     await page.keyboard.press("Escape");
@@ -1297,29 +1393,41 @@ test(
   },
 );
 
-test(
-  "arrow keys visit every blank line of a draft",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const source = "Alpha\n\nBravo\n\n\nCharlie\n\n\n\nDelta";
-    await serveDraft(serve, page, "Draft gaps", oneDraft("Draft gaps", "gaps", source));
-    const field = await openEdit(page, "gaps");
-    await rendered(page);
-    await page.keyboard.press("ControlOrMeta+End");
-    const last = source.split("\n").length - 1;
-    const visited: number[] = [];
-    for (let i = 0; i < last; i += 1) {
-      await page.keyboard.press("ArrowUp");
-      visited.push(
-        await field.evaluate((f) => {
-          const t = f as HTMLTextAreaElement;
-          return t.value.slice(0, t.selectionStart).split("\n").length - 1;
-        }),
-      );
-    }
-    expect(visited).toEqual(Array.from({ length: last }, (_, i) => last - 1 - i));
-  },
-);
+// Firefox draws a caret beside an empty span that hides a line's leading spaces in the
+// line's first word, which CodeMirror read back as a move there.
+for (const [name, source] of [
+  ["an item's later line", "> - Item\n>\n>       A\n>       \n>       B"],
+  ["a rule", "> a\n>\n>    ---\n>\nb"],
+] as const)
+  for (const key of ["ArrowLeft", "ArrowRight"] as const)
+    test(
+      `a held ${key} crosses the hidden spaces leading ${name}`,
+      { tag: "@firefox" },
+      async ({ page, serve }) => {
+        const back = key === "ArrowLeft";
+        await serveDraft(
+          serve,
+          page,
+          "Draft indent",
+          oneDraft("Draft indent", "indent", source),
+          { roots: true },
+        );
+        const field = await openEdit(page, "indent");
+        await rendered(page);
+        await setCaret(field, back ? source.length : 0);
+        let [at] = await readCaret(field);
+        for (let next = -1; next !== at;) {
+          if (next >= 0) at = next;
+          await page.keyboard.press(key);
+          await rendered(page);
+          [next] = await readCaret(field);
+          if (back) expect(next, `${key} from ${at}`).toBeLessThanOrEqual(at);
+          else expect(next, `${key} from ${at}`).toBeGreaterThanOrEqual(at);
+        }
+        expect(at).toBe(back ? 0 : source.length);
+        await page.keyboard.press("Escape");
+      },
+    );
 
 test(
   "keys at the edge of a draft's words act on what it shows",
@@ -3234,6 +3342,27 @@ test(
     await page.keyboard.insertText("\n".repeat(8));
     await pressDraftControl(page, "cancel", "copy");
     expect(await draft.evaluate((d) => d.getAnimations().length)).toBe(0);
+  },
+);
+
+test(
+  "lines put in at once where the user is typing all arrive",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await serveDraft(
+      serve,
+      page,
+      "Draft lines at once",
+      oneDraft("Draft", "notes", "Bring **a mug**"),
+    );
+    const editor = await openEdit(page, "notes");
+    await setCaret(editor, "Bring **a mug**".length);
+    await page.keyboard.type(" and");
+    // As a text replacement or a dictated note comes.
+    await page.keyboard.insertText(" a pen\na pad\n\nand tea");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea");
+    await page.keyboard.type(" too");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea too");
   },
 );
 

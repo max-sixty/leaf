@@ -48,6 +48,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordPoint,
 } from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
@@ -55,6 +56,7 @@ import {
   drainBrowserErrors,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 import { LINE_END } from "../aim/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
@@ -419,8 +421,8 @@ test("playground controls take focus from editors and keep candidate focus", asy
     }
   }
   await btn(page, "Checkout stream", true).click();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // Past the stream's radios and the ⓘ of each of its options.
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press("Tab");
   await expect(slider).toBeFocused();
   await page.keyboard.press("End");
   await expect(slider).toHaveValue("6");
@@ -534,6 +536,20 @@ test(
       });
 
     await test.step("a tap on another setting goes on typing there", async () => {
+      // The settings show one setting over the buttons, so the user scrolls the next into
+      // sight first, here by wheel. Until the user's next input, Leaf brings the field the
+      // keyboard rose for back after every scroll (off-flow.ts, `revealOnShrink`), so it
+      // undoes the scroll a tap would make to reach a field behind the buttons.
+      const next = await box("[name=s5]");
+      const buttons = await box("footer");
+      await page.mouse.move(next.x + next.width / 2, buttons.y - 1);
+      await page.mouse.wheel(0, next.y + next.height - buttons.y + 1);
+      await expect
+        .poll(async () => {
+          const shown = await box("[name=s5]");
+          return shown.y + shown.height <= (await box("footer")).y;
+        })
+        .toBe(true);
       await page.locator("#many [name=s5]").tap();
       await expect(page.locator("#many [name=s5]")).toBeFocused();
     });
@@ -762,14 +778,28 @@ test("a secret typed in a playground stays in its field", async ({
       ["key", "card", "csc", "otp"].map(secret).join("") +
       `<label>codes ${codes}</label>`,
   );
+  // A script's own fields: one its button shows, and one a frame made.
+  const made = '<span id="slot"></span><button id="show" type="button">Show</button>';
+  const makes = `<script>
+    const made = Object.assign(document.createElement("input"), { type: "password", name: "made" });
+    document.querySelector("#slot").append(made);
+    document.querySelector("#show").onclick = () => { made.type = "text"; };
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const framed = frame.contentDocument.createElement("input");
+    document.querySelector("#slot").append(Object.assign(framed, { type: "password", name: "framed" }));
+    frame.remove();
+  </script>`;
   const served = await openLiveDoc(
     serve,
     page,
     "Sign in",
-    `<h1>Sign in</h1>${account}${ask("token", "", secret("pin"))}`,
+    `<h1>Sign in</h1>${account}${ask("token", "", secret("pin") + made)}${makes}`,
   );
   const typed: Record<string, string> = Object.fromEntries(
-    [...Object.keys(kinds), "codes"].map((name) => [name, `hunter-${name}`]),
+    [...Object.keys(kinds), "codes", "made", "framed"].map((name) => [
+      name,
+      `hunter-${name}`,
+    ]),
   );
 
   const shown = () =>
@@ -796,6 +826,7 @@ test("a secret typed in a playground stays in its field", async ({
     expect(Object.values(typed).filter((words) => held.includes(words))).toEqual([]);
   };
 
+  await page.locator("#show").click();
   await sending(page, "the settings", async () => {
     for (const [name, words] of Object.entries(typed)) {
       await page.locator(`[name=${name}]`).fill(words);
@@ -890,91 +921,99 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
 };
 
 for (const arrives of ["live", "live after a reload", "while away"] as const) {
-  test(`only words the agent lacks outlive their form (${arrives})`, async ({
-    page,
-    serve,
-  }) => {
-    const served = await openLive(serve, page, dinnerAsks("first"));
-    const labels = page.locator("main label");
-    const box = panelField(page);
-    const shown = () =>
-      labels.evaluateAll((all) =>
+  test(
+    `only words the agent lacks outlive their form (${arrives})`,
+    // WebKit calls Back from `about:blank` a "replace" (records/document-arrival.js).
+    arrives === "while away" ? { tag: "@webkit" } : {},
+    async ({ page, serve }) => {
+      const served = await openLive(serve, page, dinnerAsks("first"));
+      const labels = page.locator("main label");
+      const box = panelField(page);
+      const shown = () =>
+        labels.evaluateAll((all) =>
+          Object.fromEntries(
+            all.map((l) => [
+              (l as HTMLLabelElement).innerText.trim().replace(/\s+/g, " "),
+              ((l as HTMLLabelElement).control as HTMLInputElement).value,
+            ]),
+          ),
+        );
+      const fill = async (ask: string, words: string) => {
+        for (const f of await labels
+          .filter({ hasText: new RegExp(`^\\s*${ask} by`) })
+          .all()) {
+          await f.locator("input").fill(words);
+        }
+      };
+      const send = (ask: string) =>
+        sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
+      for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
+        await fill(ask, `Curry for ${ask}`);
+        if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
+        if (ask === "edited") await fill(ask, "Pasta instead");
+      }
+      await page.getByRole("heading", { name: "Dinners" }).click();
+      await roundTrip(page);
+      const typed = await shown();
+      const of = (...asks: string[]): Record<string, string> =>
         Object.fromEntries(
-          all.map((l) => [
-            (l as HTMLLabelElement).innerText.trim().replace(/\s+/g, " "),
-            ((l as HTMLLabelElement).control as HTMLInputElement).value,
-          ]),
+          Object.entries(typed).filter(([k]) => asks.includes(k.split(" by ")[0]!)),
+        );
+      const boxLines = async () =>
+        (await box.evaluate((el) => (el as HTMLInputElement).value))
+          .split("\n\n")
+          .sort();
+      const asLines = (words: Record<string, string>) =>
+        Object.entries(words)
+          .map(([l, each]) => `${l}: ${each}`)
+          .sort();
+
+      if (arrives === "live after a reload") {
+        await reloadReady(page);
+        expect(await shown()).toEqual(typed);
+        await expect(box).toHaveJSProperty("value", "");
+      }
+      await send("withdrawn");
+      await undo(page);
+      if (arrives === "while away") {
+        await page.goto("about:blank");
+        await served.publish(2, dinnerAsks("second"), "the next questions");
+        await page.goBack();
+        await waitUntilReady(page);
+      } else {
+        await publish(served, page, 2, dinnerAsks("second"), "the next questions");
+      }
+      await roundTrip(page);
+
+      const stay = of("enlarged", "invalidated", "bob");
+      const ann = of("ann");
+      expect(await shown()).toEqual(
+        Object.fromEntries(
+          Object.keys(typed)
+            .filter((k) => !(k in ann))
+            .map((k) => [k, stay[k] ?? ""]),
         ),
       );
-    const fill = async (ask: string, words: string) => {
-      for (const f of await labels
-        .filter({ hasText: new RegExp(`^\\s*${ask} by`) })
-        .all()) {
-        await f.locator("input").fill(words);
-      }
-    };
-    const send = (ask: string) =>
-      sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
-    for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
-      await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
-      if (ask === "edited") await fill(ask, "Pasta instead");
-    }
-    await page.getByRole("heading", { name: "Dinners" }).click();
-    await roundTrip(page);
-    const typed = await shown();
-    const of = (...asks: string[]): Record<string, string> =>
-      Object.fromEntries(
-        Object.entries(typed).filter(([k]) => asks.includes(k.split(" by ")[0]!)),
+      const sent = of("sent", "invalidated-sent");
+      const unsent = Object.fromEntries(
+        Object.entries(typed).filter(([k]) => !(k in sent)),
       );
-    const boxLines = async () =>
-      (await box.evaluate((el) => (el as HTMLInputElement).value)).split("\n\n").sort();
-    const asLines = (words: Record<string, string>) =>
-      Object.entries(words)
-        .map(([l, each]) => `${l}: ${each}`)
-        .sort();
-
-    if (arrives === "live after a reload") {
-      await reloadReady(page);
-      expect(await shown()).toEqual(typed);
-      await expect(box).toHaveJSProperty("value", "");
-    }
-    await send("withdrawn");
-    await undo(page);
-    if (arrives === "while away") {
-      await page.goto("about:blank");
-      await served.publish(2, dinnerAsks("second"), "the next questions");
-      await page.goBack();
-      await waitUntilReady(page);
-    } else {
-      await publish(served, page, 2, dinnerAsks("second"), "the next questions");
-    }
-    await roundTrip(page);
-
-    const stay = of("enlarged", "invalidated", "bob");
-    const ann = of("ann");
-    expect(await shown()).toEqual(
-      Object.fromEntries(
-        Object.keys(typed)
-          .filter((k) => !(k in ann))
-          .map((k) => [k, stay[k] ?? ""]),
-      ),
-    );
-    const sent = of("sent", "invalidated-sent");
-    const unsent = Object.fromEntries(
-      Object.entries(typed).filter(([k]) => !(k in sent)),
-    );
-    expect(await boxLines()).toEqual(
-      asLines(Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay)))),
-    );
-    await fill("invalidated-sent", "Curry for invalidated-sent");
-    await page.getByRole("heading", { name: "Dinners" }).click();
-    await roundTrip(page);
-    await publish(served, page, 3, dinnerAsks(null), "no questions");
-    await roundTrip(page);
-    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("invalidated-sent") }));
-    await consumeBrowserErrors(page, { code: "words-left-screen" });
-  });
+      expect(await boxLines()).toEqual(
+        asLines(
+          Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay))),
+        ),
+      );
+      await fill("invalidated-sent", "Curry for invalidated-sent");
+      await page.getByRole("heading", { name: "Dinners" }).click();
+      await roundTrip(page);
+      await publish(served, page, 3, dinnerAsks(null), "no questions");
+      await roundTrip(page);
+      expect(await boxLines()).toEqual(
+        asLines({ ...unsent, ...of("invalidated-sent") }),
+      );
+      await consumeBrowserErrors(page, { code: "words-left-screen" });
+    },
+  );
 }
 
 test("a choice changed as a rewrite of its sent form waits outlives it", async ({
@@ -1023,6 +1062,41 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
     await expect(tap).toHaveValue("copper");
     await reloadReady(page);
   }
+});
+
+test("a slider set past a new version's end stands at that end, and one that takes a word's place at its start", async ({
+  page,
+  serve,
+}) => {
+  const look = (max: number, size: string) =>
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="How round?"><form><label>Radius <input type="range" name="radius" min="0" max="${max}" value="4"></label><label>Size ${size}</label><button>Send</button></form></lf-playground>`,
+    );
+  const words =
+    '<select name="size"><option value="small">Small</option><option value="large">Large</option></select>';
+  const served = await openLive(serve, page, look(20, words));
+  const radius = page.getByLabel("Radius");
+  const size = page.getByLabel("Size");
+  await sending(page, "the radius", () => radius.fill("14"));
+  await sending(page, "the size", () => size.selectOption("large"));
+  const { revision } = await served.publish(
+    2,
+    look(10, '<input type="range" name="size" min="0" max="20" value="6">'),
+    "10 at most, and sizes by number",
+  );
+  await waitForRevision(page, revision);
+  for (let pass = 0; pass < 2; pass += 1) {
+    await expect(radius).toHaveValue("10");
+    await expect(size).toHaveValue("6");
+    if (!pass) await reloadReady(page);
+  }
+  await sending(page, "the answer", () => btn(page.locator("#look"), "Send").click());
+  const sent = (await served.readEvents()).filter((e) => e["verb"] === "choose").at(-1);
+  expect(sent?.["detail"]).toEqual({
+    values: { radius: 10, size: 6 },
+    changed: ["radius"],
+  });
 });
 
 test("a sent form with one setting asked again keeps the rest", async ({
@@ -1631,8 +1705,12 @@ test("a change from another tab leaves the words being typed", async ({
   await other.getByLabel("Quantity").fill("3");
   const beforeSends = (await readTraffic(other)).sends;
   await other.keyboard.press("Tab");
+  // The quantity is recorded as the frames after its key pass.
   await expect
-    .poll(async () => (await readTraffic(other)).sends)
+    .poll(async () => {
+      await context.clock.runFor(20);
+      return (await readTraffic(other)).sends;
+    })
     .toBeGreaterThan(beforeSends);
   await expect.poll(async () => (await readTraffic(other)).answered).toBe(true);
   await expect
@@ -1828,6 +1906,213 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
   expect(await box()).toEqual(empty);
 });
 
+test("unthemed rail playgrounds style buttons and checkboxes with Leaf faces", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Unthemed rail",
+      `<main class="layout-workspace"><header><h1>Unthemed rail</h1></header>
+<lf-playground id="unthemed-rail" label="Unthemed choices" controls="rail">
+  <form>
+    <fieldset>
+      <label id="chk-wrap"><input id="chk-box" type="checkbox" name="grid"> Show grid</label>
+    </fieldset>
+    <footer>
+      <button>Use this</button>
+      <output name="summary">Grid: <output for="grid"></output>.</output>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <button type="button" id="rail-trigger">Replay</button>
+    </fieldset>
+  </form>
+  <div>Preview</div>
+</lf-playground></main>`,
+    ),
+    { reading: false, packages: ["default", "playground"] },
+  );
+  await openPage(page, served.url);
+
+  const [card, rule, ink, field, accent] = await Promise.all([
+    tokenColor(page, "--lf-card"),
+    tokenColor(page, "--lf-rule"),
+    tokenColor(page, "--lf-ink"),
+    tokenColor(page, "--lf-field"),
+    tokenColor(page, "--lf-accent"),
+  ]);
+
+  const trigger = page.locator("#rail-trigger");
+  await expect(trigger).toHaveCSS("border-radius", "6px");
+  await expect(trigger).toHaveCSS("border-top-color", rule);
+  await expect(trigger).toHaveCSS("background-color", card);
+  await expect(trigger).toHaveCSS("color", ink);
+
+  const checkbox = page.locator("#chk-box");
+  const wrap = page.locator("#chk-wrap");
+  await expect(checkbox).toHaveCSS("appearance", "none");
+  await expect(checkbox).toHaveCSS("background-color", field);
+  await wrap.click();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toHaveCSS("background-color", accent);
+
+  // Keyboard focus draws one ring on the label rather than doubling on the input.
+  await page.locator("#unthemed-rail button:has-text('Use this')").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(checkbox).toBeFocused();
+  await expect(checkbox).toHaveCSS("outline-style", "none");
+  await expect(wrap).toHaveCSS("outline-style", "solid");
+
+  // The summary popover opens cleanly with Leaf's popover face on unthemed pages.
+  await page
+    .locator("#unthemed-rail button[popovertarget]:not([popovertargetaction])")
+    .click();
+  const said = page.locator(".lf-playground-said");
+  await expect(said).toBeVisible();
+  await expect(said).toHaveCSS("background-color", card);
+});
+
+test("scene trigger buttons wear a framed face beside scene radios and stack on a phone", async ({
+  page,
+  serve,
+}) => {
+  const playgroundMarkup = (id: string, controls: "top" | "rail") => `
+<lf-playground id="${id}" label="Choose a surface (${controls})" controls="${controls}" data-width="available">
+  <form>
+    <fieldset>
+      <button id="${id}-preset" commandfor="${id}" command="--set" value="tone=bold">Bold preset</button>
+    </fieldset>
+    <fieldset>
+      <fieldset id="${id}-tone"><legend>Tone</legend>
+        <label><input type="radio" name="tone" value="calm" checked> Calm</label>
+        <label><input type="radio" name="tone" value="bold"> Bold</label>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Use this</button>
+      <button type="reset" id="${id}-reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <fieldset id="${id}-scenario"><legend>Scenario</legend>
+        <label><input type="radio" name="scenario" value="a" checked> Default</label>
+        <label><input type="radio" name="scenario" value="b"> Busy</label>
+      </fieldset>
+      <fieldset id="${id}-events"><legend>Events</legend>
+        <button type="button" id="${id}-trigger">Fire event</button>
+        <button type="button" id="${id}-disabled" disabled>Disabled</button>
+      </fieldset>
+    </fieldset>
+  </form>
+  <p>Preview</p>
+</lf-playground>`;
+
+  await openDoc(
+    serve,
+    page,
+    "View triggers",
+    `<div style="container-type: inline-size">${playgroundMarkup("pg-top", "top")}${playgroundMarkup("pg-rail", "rail")}</div>`,
+  );
+  await resized(page, 1280, 900);
+
+  const [card, rule, ink, field] = await Promise.all([
+    tokenColor(page, "--lf-card"),
+    tokenColor(page, "--lf-rule"),
+    tokenColor(page, "--lf-ink"),
+    tokenColor(page, "--lf-field"),
+  ]);
+
+  for (const id of ["pg-top", "pg-rail"] as const) {
+    await test.step(`desktop alignment and framed face (${id})`, async () => {
+      const scenarioLegend = page.locator(`#${id}-scenario > legend`);
+      const eventsLegend = page.locator(`#${id}-events > legend`);
+      const radioLabel = page.locator(`#${id}-scenario > label`).first();
+      const trigger = page.locator(`#${id}-trigger`);
+      const disabled = page.locator(`#${id}-disabled`);
+      const reset = page.locator(`#${id}-reset`);
+      const preset = page.locator(`#${id}-preset`);
+
+      await trigger.scrollIntoViewIfNeeded();
+      await rendered(page);
+
+      const [sLegBox, eLegBox, radioBox, trigBox] = await Promise.all([
+        boxOf(scenarioLegend),
+        boxOf(eventsLegend),
+        boxOf(radioLabel),
+        boxOf(trigger),
+      ]);
+      expectNear(eLegBox.y, sLegBox.y, 1);
+      expectNear(eLegBox.x, trigBox.x, 1);
+      expectNear(trigBox.height, radioBox.height + 6, 1);
+      expectNear(trigBox.y + trigBox.height, radioBox.y + radioBox.height + 3, 1);
+
+      // Resting framed neutral face.
+      await expect(trigger).toHaveCSS("border-radius", "6px");
+      await expect(trigger).toHaveCSS("border-top-color", rule);
+      await expect(trigger).toHaveCSS("background-color", card);
+      await expect(trigger).toHaveCSS("color", ink);
+
+      // Hover and active responses on the enabled trigger.
+      await page.mouse.move(
+        trigBox.x + trigBox.width / 2,
+        trigBox.y + trigBox.height / 2,
+      );
+      await expect(trigger).toHaveCSS("background-color", field);
+      const hoverBorder = await trigger.evaluate(
+        (el) => getComputedStyle(el).borderTopColor,
+      );
+      expect(hoverBorder).not.toBe(rule);
+
+      await page.mouse.down();
+      const active = await trigger.evaluate((el) => ({
+        matchesActive: el.matches(":active"),
+        bg: getComputedStyle(el).backgroundColor,
+        border: getComputedStyle(el).borderTopColor,
+      }));
+      await page.mouse.up();
+      expect(active.matchesActive).toBe(true);
+      expect(active.bg).not.toBe(card);
+      expect(active.bg).not.toBe(field);
+      expect(active.border).not.toBe(rule);
+      expect(active.border).not.toBe(hoverBorder);
+
+      // Disabled trigger stays dimmed and ignores hover.
+      await expect(disabled).toHaveCSS("opacity", "0.5");
+      const disBox = await boxOf(disabled);
+      await page.mouse.move(disBox.x + disBox.width / 2, disBox.y + disBox.height / 2);
+      await expect(disabled).toHaveCSS("background-color", card);
+
+      // Reset and presets stay quiet.
+      await page.mouse.move(2, 2);
+      await expect(reset).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(reset).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(preset).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(preset).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    });
+  }
+
+  await test.step("stacks cleanly at phone width", async () => {
+    await resized(page, 390, 844);
+    for (const id of ["pg-top", "pg-rail"] as const) {
+      const scenario = page.locator(`#${id}-scenario`);
+      const events = page.locator(`#${id}-events`);
+      await events.scrollIntoViewIfNeeded();
+      await rendered(page);
+      const [sBox, eBox] = await Promise.all([boxOf(scenario), boxOf(events)]);
+      expect(eBox.y).toBeGreaterThanOrEqual(sBox.y + sBox.height - 1);
+      expect(eBox.x + eBox.width).toBeLessThanOrEqual(390);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBe(0);
+  });
+});
+
 test("playgrounds keep their own radios from the first paint", async ({
   page,
   serve,
@@ -1855,15 +2140,16 @@ test("playgrounds keep their own radios from the first paint", async ({
     await expect(page.locator(`#${id}-task`)).toHaveText(`Use ${checked}.`);
     expect(await fieldValues(page.locator(`#${id}`))).toEqual({ mode: checked });
   }
-  // The user picks by the choice's words, which stand over the radio in Firefox.
-  await page.locator("#second-a").click();
+  // The user picks by the choice's words, which stand over the radio in Firefox, and
+  // before the option's ⓘ.
+  await page.locator("#second-a").click({ position: { x: 12, y: 8 } });
   await expect(page.locator("#second-a input")).toBeChecked();
   await expect(page.locator("#first-a input")).toBeChecked();
   expect(await fieldValues(page.locator("#first"))).toEqual({ mode: "a" });
   expect(await fieldValues(page.locator("#second"))).toEqual({ mode: "a" });
 });
 
-test("a preset under the pointer or the keys fades all it leaves out", async ({
+test("a preset under the pointer or the keys shows the settings and the preview as a press would leave them", async ({
   page,
   serve,
 }) => {
@@ -1877,81 +2163,141 @@ test("a preset under the pointer or the keys fades all it leaves out", async ({
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;caps=true">Loud</button>
-<fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small</label><label><input type="radio" name="size" value="large"> Large</label></fieldset>
+<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
-<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label>
-<div><label for="${controls}-gap">Gap</label><output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></div>
-<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=sans">Plain</button><button>Use these settings</button></form><p>Preview</p>
-<output name="summary">Use <output for="size"></output>.</output></lf-playground></lf-group>`,
+<label for="${controls}-gap">Gap <output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></label>
+<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=serif">Plain</button><button>Use these settings</button></form>
+<form><fieldset><legend>Width</legend><label><input type="radio" name="width" value="wide" checked> Wide</label><label><input type="radio" name="width" value="phone"> Phone</label></fieldset></form><p>Preview</p></lf-playground></lf-group>`,
       )
-      .join(""),
+      .join("") +
+      `<style>@container style(--lf-playground-field-size: large) { lf-playground > p { font-size: 30px; } }</style>`,
   );
   for (const controls of placed)
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      const readFaded = () =>
-        pg.evaluate((root) =>
-          [...root.querySelectorAll("form :is(legend, label, div > output)")]
-            .filter((each) => {
-              let at: Element | null = each;
-              while (at && getComputedStyle(at).opacity === "1") at = at.parentElement;
-              return at !== null;
-            })
-            .map((each) => each.textContent?.trim() ?? ""),
+      // The options drawn as selected, by the edge a selected one has, those faded, the
+      // words under Size, the slider's number, how large the preview is, and what the form
+      // holds.
+      const read = () =>
+        pg.evaluate((root) => {
+          const labels = [...root.querySelectorAll("form fieldset > label")].map(
+            (label) => ({
+              name: label.childNodes[1]?.textContent?.trim(),
+              style: getComputedStyle(label),
+            }),
+          );
+          return {
+            selected: labels
+              .filter(({ style }) => !style.borderTopColor.endsWith(", 0)"))
+              .map(({ name }) => name),
+            faded: labels
+              .filter(({ style }) => style.opacity !== "1")
+              .map(({ name }) => name),
+            words: root.querySelector("[data-lf-playground-shown]")?.textContent,
+            gap: root.querySelector("form output")?.textContent,
+            large:
+              getComputedStyle(root.querySelector(":scope > p")!).fontSize === "30px",
+            held: new URLSearchParams(
+              [...new FormData(root.querySelector("form")!)].map(
+                ([name, value]): [string, string] => [name, String(value)],
+              ),
+            ).toString(),
+          };
+        });
+      const atRest = {
+        selected: ["Small", "Light", "Sans", "Wide"],
+        faded: [],
+        words: "Fits a card",
+        gap: "4",
+        large: false,
+        held: "size=small&weight=light&face=sans&gap=4",
+      };
+      const aimed = {
+        ...atRest,
+        selected: ["Large", "Light", "Sans", "Wide"],
+        words: "Fills a page",
+        gap: "7",
+        large: true,
+      };
+      await expect.poll(read, { message: "on arrival" }).toEqual(atRest);
+      // Words the user has selected in an option stay so as its marks come and go.
+      const selected = () => page.evaluate(() => getSelection()?.toString());
+      await pg
+        .locator("label", { hasText: "Large" })
+        .evaluate((label) =>
+          getSelection()?.setBaseAndExtent(
+            label.childNodes[1]!,
+            1,
+            label.childNodes[1]!,
+            6,
+          ),
         );
-      const leftOut = [
-        "Small",
-        "Bold",
-        "Face",
-        "Sans",
-        "Serif",
-        "Page numbers",
-        "Gap",
-        "4",
-      ];
-      await expect.poll(readFaded, { message: "on arrival" }).toEqual([]);
-      await pg.evaluate((root) => {
-        const words = [...root.querySelectorAll("form label")].find(
-          (l) => l.textContent?.trim() === "Large",
-        )?.lastChild;
-        if (!words) throw new Error("missing Large text node");
-        getSelection()?.setBaseAndExtent(words, 1, words, 6);
-      });
       await preset.hover();
-      await expect.poll(readFaded, { message: "pointer on Loud" }).toEqual(leftOut);
-      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
+      await expect.poll(read, { message: "pointer on Loud" }).toEqual(aimed);
+      expect(await selected()).toBe("Large");
       await page.mouse.move(0, 0);
-      await expect.poll(readFaded, { message: "pointer left" }).toEqual([]);
-      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
+      await expect.poll(read, { message: "pointer left" }).toEqual(atRest);
+      expect(await selected()).toBe("Large");
       await tabOnto(preset);
-      await expect.poll(readFaded, { message: "Tab on Loud" }).toEqual(leftOut);
+      await expect.poll(read, { message: "Tab on Loud" }).toEqual(aimed);
       await page.keyboard.press("Tab");
-      await expect.poll(readFaded, { message: "Tab moved on" }).toEqual([]);
+      await expect.poll(read, { message: "Tab moved on" }).toEqual(atRest);
       await preset.click();
-      await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
-      await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
-      await expect.poll(readFaded, { message: "after Loud applied" }).toEqual(leftOut);
-      // Pressing the next preset takes focus from the last one, and leaves the fade.
+      const pressed = { ...aimed, held: "size=large&weight=light&face=sans&gap=7" };
+      await expect.poll(read, { message: "after Loud applied" }).toEqual(pressed);
+      // Pressing the next preset takes focus from the last one.
       await btn(pg, "Plain", true).click();
-      await expect
-        .poll(readFaded, { message: "after Plain applied" })
-        .toEqual([
-          "Size",
-          "Small",
-          "Large",
-          "Weight",
-          "Light",
-          "Bold",
-          "Serif",
-          "Capitals",
-          "Page numbers",
-          "Gap",
-          "4",
-        ]);
+      await expect.poll(read, { message: "after Plain applied" }).toEqual({
+        ...pressed,
+        selected: ["Large", "Light", "Serif", "Wide"],
+        held: "size=large&weight=light&face=serif&gap=7",
+      });
     });
+});
+
+test("a preset under the pointer is neither sent nor left over an undo", async ({
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Preset under the pointer",
+    `<lf-group id="gap-q" label="How wide a gap?"><lf-playground id="gaps" controls="top"><form>
+<button id="wide" commandfor="gaps" command="--set" value="gap=7">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form><p>Gap of <output for="gap"></output></p>
+<output name="summary">Use <output for="gap"></output>.</output>
+<output name="drawn"></output></lf-playground></lf-group>
+<script>
+  const host = document.getElementById("gaps");
+  const gap = "data-lf-playground-field-gap";
+  new MutationObserver(() => {
+    host.querySelector('[name="drawn"]').textContent = "Drawn at " + host.getAttribute(gap);
+  }).observe(host, { attributeFilter: [gap] });
+</script>`,
+  );
+  const preview = page.locator("#gaps > p");
+  const wide = btn(page, "Wide", true);
+  await page.getByRole("slider").focus();
+  await wide.hover();
+  await expect(preview).toHaveText("Gap of 7");
+  await expect(page.locator('[name="drawn"]')).toHaveText("Drawn at 7");
+  await sending(page, "the gap", () => page.keyboard.press("1"));
+  expect((await lastAction(served)).detail).toMatchObject({
+    values: { gap: 4 },
+    says: { summary: "Use 4.", drawn: "Drawn at 4" },
+  });
+  await expect(preview).toHaveText("Gap of 4");
+
+  await page.mouse.move(0, 0);
+  await sending(page, "Wide", () => wide.click());
+  await expect(preview).toHaveText("Gap of 7");
+  await undo(page);
+  await expect(preview).toHaveText("Gap of 4");
 });
 
 test("a playground field written in the preview stands beside its item", async ({
@@ -2435,7 +2781,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
         beforeTop: parseFloat(before.top),
         beforeLeft: parseFloat(before.left),
         beforeContent: before.content,
-        beforeMask: before.maskImage,
+        beforeImage: before.backgroundImage,
         beforeRadius: before.borderTopLeftRadius,
         afterContent: after.content,
         afterTop: parseFloat(after.top),
@@ -2451,7 +2797,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   ] as const) {
     const g = await badgeGeometry(sel);
     expect(g.beforeSize).toBeGreaterThanOrEqual(16);
-    expect(g.beforeMask).toBe("none");
+    expect(g.beforeImage).toBe("none");
     expect(g.afterContent).not.toBe("none");
     expectNear(g.beforeLeft + g.beforeSize / 2, g.inputCenterX, 2);
     expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);
@@ -2980,7 +3326,57 @@ test(
   },
 );
 
-test("a page's own check holds the form back as the browser does", async ({
+test("a form held back goes to the first setting without an answer and says so", async ({
+  page,
+  serve,
+}) => {
+  const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
+  <label>Yes <input type="radio" name="${id}" value="yes" required></label>
+  <label>No <input type="radio" name="${id}" value="no" required></label></fieldset>`;
+  const served = await openServed(
+    serve,
+    page,
+    leafPage(
+      "Two stalls",
+      `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
+  ${group("Prints")}${group("Maps")}<div style="height: 200vh"></div>
+  <button>Send it</button></form></lf-playground>
+<script>
+  // Asks whether the form is complete as the reader goes, which is no press.
+  const form = document.querySelector("form");
+  form.addEventListener("input", () => (form.dataset.complete = form.checkValidity()));
+</script>`,
+    ),
+  );
+  const send = btn(page, "Send it");
+  const tip = page.locator(".lf-preview");
+  for (const [id, reducedMotion] of [
+    ["Prints", "no-preference"],
+    ["Maps", "reduce"],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await send.click();
+    await expect(tip).toHaveText("Needs an answer");
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(`#${id} input`).first()).toBeFocused();
+    await scrollSettled(page);
+    await page.locator(`#${id}`).getByLabel("Yes").check();
+    await expect(page.locator("form")).toHaveAttribute(
+      "data-complete",
+      String(id === "Maps"),
+    );
+    await expect(tip).toHaveCount(0);
+  }
+  expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
+  await sending(page, "the form", () => send.click());
+  expect((await lastAction(served)).detail.values).toEqual({
+    Prints: "yes",
+    Maps: "yes",
+  });
+});
+
+test("a page's own check holds the form back in its own words", async ({
   page,
   serve,
 }) => {
@@ -2999,7 +3395,7 @@ test("a page's own check holds the form back as the browser does", async ({
   const note = page.getByLabel("Note");
   await send.click();
   await expect(note).toBeFocused();
-  await expect(note).toHaveJSProperty("validationMessage", "Say why");
+  await expect(page.locator(".lf-preview")).toHaveText("Say why");
   await roundTrip(page);
   expect(await actions(served)).toEqual([]);
   await note.fill("It rains");
@@ -3214,6 +3610,168 @@ test("one press a script answers is undone in one step", async ({ page, serve })
     await expect(page.getByLabel(name)).not.toBeChecked();
   }
 });
+
+test("one act of the user's is one step of Undo, however soon it is pressed", async ({
+  page,
+  serve,
+}) => {
+  await page.clock.install();
+  const served = await openDoc(
+    serve,
+    page,
+    "Floor plan",
+    `<h1>Floor plan</h1><lf-playground id="plan" label="Which plan?"><form>
+<label>Tables <input type="range" name="tables" min="0" max="20" value="4"></label>
+<label>Guests <input type="number" name="guests" value="1"></label>
+<label>Note <input name="note"></label>
+<input type="hidden" name="seats" value="16"><input type="hidden" name="desk" value="0">
+<button id="large" commandfor="plan" command="--set" value="tables=12">Large</button>
+<button type="button" id="walk">Walk it over</button>
+<button type="button" id="why">Move it and say why</button><button>Use it</button></form>
+<p id="desk" tabindex="0" style="inline-size: 200px; user-select: none">Desk at 0</p></lf-playground>
+<script>
+  const { tables, seats, note, desk: field } = document.querySelector("#plan form").elements;
+  const desk = document.getElementById("desk");
+  const put = (at) => {
+    field.value = String(at);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  field.addEventListener("input", () => { desk.textContent = "Desk at " + field.value; });
+  tables.addEventListener("input", () => { seats.value = String(tables.value * 4); });
+  desk.addEventListener("keydown", ({ key }) => {
+    if (key === "ArrowRight") put(Number(field.value) + 1);
+  });
+  desk.addEventListener("pointermove", (event) => {
+    if (event.buttons) put(Math.round(event.offsetX));
+  });
+  document.getElementById("walk").addEventListener("click", () => {
+    const to = Number(field.value) + 5;
+    const step = () => {
+      put(Number(field.value) + 1);
+      if (Number(field.value) < to) requestAnimationFrame(step);
+    };
+    step();
+  });
+  document.getElementById("why").addEventListener("click", () => {
+    put(Number(field.value) + 1);
+    note.focus();
+  });
+</script>`,
+  );
+  const desk = page.locator("#desk");
+  const plan = page.locator("#plan");
+  const slider = page.getByLabel("Tables");
+  const note = page.getByLabel("Note");
+  // As a key held down repeats, after a pause longer than an act takes to end.
+  const holdKey = async (control: Locator, key: string) => {
+    await control.focus();
+    await page.keyboard.down(key);
+    await page.clock.runFor(500);
+    for (let i = 0; i < 3; i += 1) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+  };
+  // With a rest longer than the pause that records typed words.
+  const drag = async (on: Locator) => {
+    const { x, y, height } = await boxOf(on);
+    await page.mouse.move(x + 20, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + height / 2);
+    await page.clock.runFor(1_200);
+    await page.mouse.move(x + 90, y + height / 2);
+    await page.mouse.up();
+  };
+  const acts: Readonly<Record<string, () => Promise<unknown>>> = {
+    "a key": () => desk.press("ArrowRight"),
+    "a held key": () => holdKey(desk, "ArrowRight"),
+    "a held key on a slider": () => holdKey(slider, "ArrowRight"),
+    "a held key on a number": () => holdKey(page.getByLabel("Guests"), "ArrowUp"),
+    "a drag that rests": () => drag(desk),
+    words: () => note.pressSequentially("By the door"),
+    "a slider's drag, as the words lose focus": () => drag(slider),
+    "a key whose button goes to a field": async () => {
+      const at = Number((await fieldValues(plan)).desk) + 1;
+      await page.locator("#why").press("Enter");
+      await expect(note).toBeFocused();
+      await expect
+        .poll(async () => (await lastAction(served)).detail.values.desk)
+        .toBe(String(at));
+    },
+    "a press a script animates": async () => {
+      const to = Number((await fieldValues(plan)).desk) + 5;
+      await btn(page, "Walk it over").click();
+      await expect(desk).toHaveText(`Desk at ${to}`);
+    },
+    "a preset a script answers": () => btn(page, "Large").click(),
+  };
+  const stood = [await fieldValues(plan)];
+  for (const [name, act] of Object.entries(acts))
+    await test.step(name, async () => {
+      await act();
+      stood.push(await fieldValues(plan));
+      expect(stood.at(-1)).not.toEqual(stood.at(-2));
+    });
+  // The last is taken back at once, and each press after it takes back one act.
+  for (const before of stood.slice(0, -1).reverse()) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => fieldValues(plan)).toEqual(before);
+  }
+});
+
+test(
+  "a double-click on a choice's word selects it and leaves the answer as it was",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openDoc(
+      serve,
+      page,
+      "Frost",
+      `<h1>Frost</h1><lf-playground id="frost" label="Which cover?"><form>
+<fieldset><legend>Cover</legend>
+<label id="fleece"><input type="radio" name="cover" value="fleece" checked> Fleece overnight</label>
+<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label></fieldset>
+<label id="water"><input type="checkbox" name="water"> Water first</label>
+<input type="radio" name="when" value="dusk" id="at-dusk"><label id="dusk" for="at-dusk">Before dusk</label>
+<input type="hidden" name="cost" value="4"><button>Use it</button></form></lf-playground>
+<script>
+  const form = document.querySelector("#frost form");
+  form.addEventListener("input", () => {
+    form.elements.cost.value = form.elements.cover.value === "glass" ? "9" : "4";
+  });
+</script>`,
+    );
+    const held = () => fieldValues(page.locator("#frost"));
+    const onWord = async (id: string, word: string, clickCount: number) => {
+      const { x, y } = await wordPoint(page.locator(`#${id}`), word);
+      await page.mouse.click(x, y, { clickCount });
+    };
+    const start = await held();
+    for (const [id, word] of [
+      ["glass", "Glass"],
+      ["fleece", "Fleece"],
+      ["water", "Water"],
+      ["dusk", "Before"],
+    ] as const)
+      for (const clicks of [2, 3])
+        await test.step(`${id}, ${clicks} clicks`, async () => {
+          await onWord(id, word, clicks);
+          // WebKit selects nothing on a third click in a label.
+          if (clicks === 2)
+            expect(await page.evaluate(() => getSelection()!.toString())).toContain(
+              word,
+            );
+          await expect.poll(held).toEqual(start);
+          await roundTrip(page);
+          expect(await held()).toEqual(start);
+        });
+    await test.step("one click, and a quick one on another choice, pick", async () => {
+      await onWord("glass", "Glass", 1);
+      await expect(page.getByLabel("Glass cloches")).toBeChecked();
+      await onWord("water", "Water", 1);
+      await expect(page.getByLabel("Water first")).toBeChecked();
+      await expect(page.getByLabel("Glass cloches")).toBeChecked();
+    });
+  },
+);
 
 test("the agent gets what the form holds at the press (when=submit)", async ({
   page,
@@ -3883,14 +4441,18 @@ test("a rail keeps its settings even and its scene above them", async ({
   });
   const option = page.locator("#design > label").nth(1);
   const tip = page.locator(PREVIEW);
+  const words = page.locator(
+    "#design .lf-playground-words > [data-lf-playground-shown]",
+  );
+  await expect(words).toHaveText("One question at a time");
   await option.hover();
   await dwelt(page);
-  await expect(tip).toHaveText("A list beside the question");
+  await expect(words).toHaveText("A list beside the question");
   await option.click();
   await expect(split).toBeChecked();
   await expect(tip).toHaveCount(0);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // Past the ⓘ of the chosen option and of the one after it.
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press("Tab");
   await expect(page.locator("#rail [type=reset]")).toBeFocused();
   await expect(tip).toContainText("Reset");
 });
@@ -3932,6 +4494,41 @@ data-width="available"><form>${fields}<footer><button>Use these</button>
       await expect(btn(column, "Use these")).toBeFocused();
     });
 });
+
+test(
+  "Tab brings each setting of the scene out from under the choices",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const scene = rep(
+      7,
+      (n) => `<label>Scene ${n} <input name="s${n}" value="${n}"></label>`,
+    );
+    await openDoc(
+      serve,
+      page,
+      "Scene",
+      `<h1>Scene</h1><lf-playground id="p" label="Which?" controls="top"><form>
+<label>Size <input name="size"></label><button>Use this</button></form>
+<form>${scene}</form><p>Preview</p></lf-playground>${rep(20, () => "<p>After</p>")}`,
+    );
+    // The bar stands over the scene, and on a phone under it, where Tab heads.
+    for (const [width, height, key, order] of [
+      [700, 500, "Shift+Tab", [6, 5, 4, 3, 2, 1, 0]],
+      [390, 520, "Tab", [0, 1, 2, 3, 4, 5, 6]],
+    ] as const)
+      await test.step(`${width}x${height}`, async () => {
+        await resized(page, width, height);
+        await page.getByLabel(`Scene ${order[0]}`, { exact: true }).focus();
+        for (const n of order.slice(1)) {
+          await page.keyboard.press(key);
+          await scrollSettled(page);
+          const field = page.getByLabel(`Scene ${n}`, { exact: true });
+          await expect(field).toBeFocused();
+          expect(await isUncovered(field), `Scene ${n}`).toBe(true);
+        }
+      });
+  },
+);
 
 for (const [source, control] of [
   ["p-values", "#heads"],
@@ -3997,72 +4594,191 @@ test("the words the agent gets open from the buttons, and move nothing", async (
 
 const GAP = `<label>Gap <input type="range" name="gap" value="4" max="9"></label>`;
 const TONE = `<fieldset><legend>Tone</legend><label><input type="radio" name="tone" value="loud"> Loud</label></fieldset>`;
-test("a bar's buttons stand at the end of its settings, in no row of their own", async ({
-  page,
-  serve,
-}) => {
-  const bars = {
-    "a section of sliders": `<fieldset>${GAP}</fieldset>`,
-    "a section of questions": `<fieldset>${TONE}</fieldset>`,
-    "a section with markup of its own": `<fieldset><div>${GAP}</div></fieldset>`,
-    "one question": TONE,
-  };
-  const bar = (at: number, form: string) =>
-    `<lf-playground id="bar-${at}" label="Which?" controls="top"><form>${form}</form><p>The preview.</p></lf-playground>`;
-  await openDoc(
-    serve,
-    page,
-    "Bars",
-    `<h1>Bars</h1>${Object.values(bars)
-      .map((markup, at) =>
-        bar(at, `${markup}\n<footer><button>Use it</button></footer>`),
-      )
-      .join("")}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
-<button>Approve the plan</button><button>Request changes</button><button>Hold for later</button>
+const PACE = `<fieldset><label><input type="radio" name="pace" value="slow"> Slow</label></fieldset>`;
+const GRID = `<label><input type="checkbox" name="grid"> Show the grid</label>`;
+const PLAY = `<button type="button">Play</button>`;
+const PRESET = `<button type="button" command="--set" value="tone=loud">Loud</button>`;
+const section = (settings: string, heading = "") =>
+  `<fieldset>${heading && `<legend>${heading}</legend>`}${settings}</fieldset>`;
+// Every kind of part a form can open or end its settings with, as the buttons stand beside
+// the first row of a form with sections, and the last row of one with none.
+const BARS = {
+  sliders: section(GAP),
+  questions: section(TONE),
+  boxes: section(GRID),
+  "a question with no name and a slider": section(PACE + GAP),
+  "two sections": section(TONE) + section(GAP),
+  "a section with a heading": section(TONE + GAP, "Type"),
+  "a section with a long heading": section(TONE, "Type and the space round it"),
+  "boxes with a heading": section(GRID, "Parts"),
+  "buttons with a heading": section(PLAY, "Events"),
+  "two sections with headings": section(TONE, "Type") + section(GAP, "Space"),
+  "presets and a section": section(PRESET) + section(TONE),
+  "presets with a heading": section(PRESET, "Starts") + section(TONE, "Type"),
+  "presets and a question": section(PRESET) + TONE,
+  "a slider, then a section": GAP + section(TONE),
+  "a question, then a section": TONE + section(GAP),
+  "a button, then a section": PLAY + section(GAP),
+  "boxes, then a question": section(GRID) + TONE,
+  "a hidden field, then a section": `<input type="hidden" name="at" value="1">${section(GAP)}`,
+  "one question": TONE,
+  "one question with no name": PACE,
+  "one box": GRID,
+  "a question and a button": TONE + PLAY,
+  "a question and a box": TONE + GRID,
+};
+test(
+  "a bar's buttons stand level with a row of its settings, in no row of their own",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const bar = (at: number, form: string) =>
+      `<lf-playground id="bar-${at}" label="Which?" controls="top"><form>${form.replaceAll('command="--set"', `id="preset-${at}" commandfor="bar-${at}" command="--set"`)}</form><p>The preview.</p></lf-playground>`;
+    await openDoc(
+      serve,
+      page,
+      "Bars",
+      `<h1>Bars</h1>${Object.values(BARS)
+        .map((markup, at) =>
+          bar(
+            at,
+            `${markup}\n<footer><button name="act" value="use">Use it</button><button name="act" value="change">Change it</button></footer>`,
+          ),
+        )
+        .join(
+          "",
+        )}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
+<button name="act" value="approve">Approve the plan</button><button name="act" value="change">Request changes</button><button name="act" value="hold">Hold for later</button>
 </footer></form><p>The preview.</p></lf-playground>`,
-  );
-  for (const [at, settings] of Object.keys(bars).entries())
-    await test.step(settings, async () => {
-      const form = page.locator(`#bar-${at} form`);
-      const field = await boxOf(form.locator("> fieldset"));
-      const send = await boxOf(form.getByRole("button", { name: "Use it" }));
-      expect(send.x).toBeGreaterThan(field.x + 100);
-      expect(send.y).toBeLessThan(field.y + field.height);
-    });
-  await test.step("buttons alone share one row", async () => {
-    const boxes = await Promise.all(
-      (await page.locator("#buttons footer > button").all()).map(boxOf),
     );
-    expect(new Set(boxes.map((each) => each.y)).size).toBe(1);
-  });
-});
+    const middle = async (each: Locator) => {
+      const { y, height } = await boxOf(each);
+      return y + height / 2;
+    };
+    for (const [at, settings] of Object.keys(BARS).entries())
+      await test.step(settings, async () => {
+        const form = page.locator(`#bar-${at} form`);
+        const controls = form.locator(
+          ":is(input[type=range], input[type=checkbox], label:has([type=radio]), button:not(footer *, .lf-playground-info))",
+        );
+        const rows = await Promise.all((await controls.all()).map(middle));
+        const send = await middle(form.getByRole("button", { name: "Use it" }));
+        expect(
+          Math.min(...rows.map((row) => Math.abs(row - send))),
+        ).toBeLessThanOrEqual(1);
+      });
+    await test.step("buttons alone share one row", async () => {
+      const boxes = await Promise.all(
+        (await page.locator("#buttons footer > button").all()).map(boxOf),
+      );
+      expect(new Set(boxes.map((each) => each.y)).size).toBe(1);
+    });
+  },
+);
 
-test("a button beside settings stands level with them, under their headings", async ({
-  page,
-  serve,
-}) => {
-  const button = `<button type="button">Start over</button>`;
-  await openDoc(
-    serve,
-    page,
-    "Scene",
-    `<h1>Scene</h1><lf-playground id="scene" settled controls="top"><form><fieldset>${TONE}${button}</fieldset><fieldset>${GAP}${button}</fieldset><fieldset>${button}${GAP.replace("gap", "first")}</fieldset></form><p>The preview.</p></lf-playground>`,
-  );
-  const level = async (row: Locator, setting: string) => {
-    const [beside, pressed] = await Promise.all([
-      boxOf(row.locator(setting)),
-      boxOf(row.locator("> button")),
-    ]);
-    expect(
-      pressed.x > beside.x + beside.width || beside.x > pressed.x + pressed.width,
-    ).toBe(true);
-    expectNear(pressed.y + pressed.height / 2, beside.y + beside.height / 2, 1);
-  };
-  const rows = page.locator("#scene > form > fieldset");
-  await level(rows.nth(0), "fieldset > label");
-  await level(rows.nth(1), "input");
-  await level(rows.nth(2), "input");
-});
+// Each kind of setting, by itself in a row with one whose options have words under them.
+const radios = (name: string, legend: string, one = "", two = "") =>
+  `<fieldset id="${name}">${legend}<label><input type="radio" name="${name}" value="1" checked> One${one}</label><label><input type="radio" name="${name}" value="2"> Two${two}</label></fieldset>`;
+const boxes = (name: string, legend: string) =>
+  `<fieldset id="${name}">${legend}<label><input type="checkbox" name="${name} head"> Head</label><label><input type="checkbox" name="${name} foot"> Foot</label></fieldset>`;
+const SWATCH = `<i style="display: block; inline-size: 40px; block-size: 40px"></i>`;
+const SETTINGS: Record<string, string> = {
+  plain: radios("plain", "<legend>Plain</legend>"),
+  worded: radios(
+    "worded",
+    "<legend>Worded</legend>",
+    "<small>One line</small>",
+    "<small>One line too</small>",
+  ),
+  drawn: radios("drawn", "<legend>Drawn</legend>", SWATCH, SWATCH),
+  unnamed: radios("unnamed", ""),
+  select: `<label id="select">Size <select name="select"><option>Small</option></select></label>`,
+  text: `<label id="text">Title <input name="text"></label>`,
+  area: `<label id="area">Notes <textarea name="area" rows="4"></textarea></label>`,
+  slider: `<label id="slider">Gap, <output for="gap">4</output> px <input type="range" name="gap" id="gap" value="4" max="9"></label>`,
+  color: `<label id="color">Ink <input type="color" name="color"></label>`,
+  box: `<label id="box"><input type="checkbox" name="box"> Show the grid</label>`,
+  boxes: boxes("boxes", "<legend>Parts</legend>"),
+  "unnamed boxes": boxes("unnamed boxes", ""),
+  button: `<button id="button" type="button">Play</button>`,
+  reset: `<button id="reset" type="reset">Start again</button>`,
+  buttons: `<fieldset id="buttons"><legend>Events</legend><button type="button">Play</button><button type="button">Stop</button></fieldset>`,
+};
+// The two with a control of more than one line.
+const TALL = ["drawn", "area"];
+test(
+  "in a bar, settings of every kind keep their names on one line and their controls on the next",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const beside = (kind: string) =>
+      radios(
+        `${kind} beside`,
+        "<legend>Beside</legend>",
+        "<small>Short</small>",
+        `<small>${"Words that run on under the options ".repeat(3)}</small>`,
+      );
+    await openDoc(
+      serve,
+      page,
+      "Settings",
+      `<h1>Settings</h1><lf-playground id="bar" settled controls="top" data-width="available"><form>${Object.entries(
+        SETTINGS,
+      )
+        .map(([kind, markup]) => `<fieldset>${markup}${beside(kind)}</fieldset>`)
+        .join("")}</form><p>The preview.</p></lf-playground>`,
+    );
+    /** Where a setting's name, its control, and the words under its options stand. The
+     *  control of a radio group is the track its options stand on. */
+    const read = (kind: string) =>
+      page.locator(`[id="${kind}"]`).evaluate((el) => {
+        const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
+        const whole = el.getBoundingClientRect();
+        const box = el.querySelector("[type=checkbox]")?.getBoundingClientRect();
+        const legend = el.querySelector("legend")?.getBoundingClientRect();
+        const field = el.querySelector(
+          ":scope > :is(select, textarea, input:not([type=checkbox]))",
+        );
+        const text = document.createRange();
+        if (field) text.selectNode(el.firstChild!);
+        const name = legend ?? (field ? text.getBoundingClientRect() : undefined);
+        const option = el
+          .querySelector(":scope > :is(label, button)")
+          ?.getBoundingClientRect();
+        const words = el.querySelector(".lf-playground-words")?.getBoundingClientRect();
+        const control = field?.getBoundingClientRect() ?? option ?? whole;
+        const { height, bottom } = getComputedStyle(el, "::before");
+        const end = whole.bottom - parseFloat(bottom);
+        const track = el.querySelector(":scope > label > [type=radio]") && {
+          top: end - parseFloat(height),
+          left: option!.left - 3,
+          above: option!.top - (end - parseFloat(height)),
+          below: end - option!.bottom,
+        };
+        return {
+          name: name && { middle: middle(name), left: name.left },
+          top: track?.top ?? control.top,
+          left: track?.left ?? (box ?? control).left,
+          middle: middle(control),
+          words: words && { top: words.top, left: words.left },
+          track,
+        };
+      });
+    for (const kind of Object.keys(SETTINGS))
+      await test.step(kind, async () => {
+        const [it, other] = await Promise.all([read(kind), read(`${kind} beside`)]);
+        expect(it.left, "they share a row").toBeLessThan(other.left);
+        const level = TALL.includes(kind) ? "top" : "middle";
+        expectNear(it[level], other[level], 1);
+        if (it.name) expectNear(it.name.middle, other.name!.middle, 1);
+        if (it.words) expectNear(it.words.top, other.words!.top, 1);
+        for (const { left, name, words, track } of [it, other]) {
+          if (name) expectNear(name.left, left, 1);
+          if (words) expectNear(words.left, left, 1);
+          if (track) expectNear(track.above, 3, 0.5);
+          if (track) expectNear(track.below, 3, 0.5);
+        }
+      });
+  },
+);
 
 test("a narrow pane of a workspace keeps the preview over its choices", async ({
   page,
@@ -4088,7 +4804,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-test("what an option or a preset holds is drawn with it picked, and the rest as it stands", async ({
+test("an option or a preset is drawn over what the page starts on, so picking another moves none", async ({
   page,
   serve,
 }) => {
@@ -4130,9 +4846,18 @@ test("what an option or a preset holds is drawn with it picked, and the rest as 
     bold: "red 700",
     proposed: "black 400",
   };
+  const boxes = () =>
+    page
+      .locator("#type :is(label, button)")
+      .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().toJSON()));
   expect(await drawn()).toEqual(start);
-  await page.getByRole("radio", { name: "Red" }).click();
-  await expect.poll(drawn).toEqual({ ...start, light: "red 400", proposed: "red 400" });
+  const stood = await boxes();
+  await page.locator("#loud").hover();
+  await expect.poll(drawn).toEqual({ ...start, proposed: "red 700" });
+  expect(await boxes()).toEqual(stood);
+  await page.getByRole("radio", { name: "Bold" }).click();
+  await expect.poll(drawn).toEqual({ ...start, proposed: "black 700" });
+  expect(await boxes()).toEqual(stood);
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is
@@ -4167,7 +4892,8 @@ test("on a phone, words after the button stay in view with it", async ({
 
 const PICTURES = ".lf-playground-picture";
 
-/** A setting whose options carry words, and the script and markup that draw it. */
+/** A setting whose options carry words, one of them recommended, and the script and markup
+ *  that draw it. */
 const lookPage = (preview: string, script = "", head = "") =>
   leafPage(
     "Look",
@@ -4176,7 +4902,7 @@ const lookPage = (preview: string, script = "", head = "") =>
 <fieldset><legend>Tone</legend>${["calm", "loud", "plain"]
       .map(
         (tone, at) =>
-          `<label id="${tone}"><input type="radio" name="tone" value="${tone}" ${at ? "" : "checked"}>${tone} <small>${tone} means this</small></label>`,
+          `<label id="${tone}"><input type="radio" name="tone" value="${tone}" ${at ? "" : "checked"}>${tone === "loud" ? '<span class="lf-recommended">loud</span>' : tone} <small>${tone} means this</small></label>`,
       )
       .join("")}</fieldset>
 <label>Size <input type="range" name="size" min="10" max="40" value="20"></label>
@@ -4204,7 +4930,15 @@ const DRAWS = `
   });
   draw();`;
 
-test("aiming at an option pictures it alone, aiming at the legend shows all, and both leave the page as it was", async ({
+// The ⓘ Leaf draws after an option's name, which opens that option's picture.
+const infoOf = (page: Page, option: string) =>
+  page.locator(`#${option} + .lf-playground-info`);
+// The one line of words under a setting, as it stands.
+const wordsOf = (at: Locator) =>
+  at.locator(".lf-playground-words > [data-lf-playground-shown]");
+const SHOWN = ".lf-playground-pictures[data-lf-playground-drawn]";
+
+test("an option's ⓘ pictures it alone, a press keeps it open, and neither changes the page", async ({
   page,
   serve,
 }) => {
@@ -4242,81 +4976,74 @@ test("aiming at an option pictures it alone, aiming at the legend shows all, and
   const recorded = await served.readEvents();
   expect(JSON.stringify(recorded)).toContain('"size":21');
 
-  const pictures = page.locator(PICTURES);
-  const visible = pictures.filter({ visible: true });
-  const pointed = page.locator(".lf-playground-outcome[data-lf-pointed]");
-  const loud = page.locator("#loud");
+  const shown = page.locator(SHOWN);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+  const words = wordsOf(page.locator("#look fieldset").first());
   const away = () => page.locator("h1").hover();
-  await loud.hover();
-  await dwelt(page);
+  await expect(words).toHaveText("calm means this");
+  // Pointing at the option says its words and opens nothing.
+  await page.locator("#loud").hover();
+  await rendered(page);
+  await expect(words).toHaveText("loud means this");
+  await expect(page.locator(PICTURES)).toHaveCount(0);
+  // Its ⓘ opens at once, with no wait.
+  await infoOf(page, "loud").hover();
   await expect(visible).toHaveCount(1);
-  await expect(pointed).toContainText("loud means this");
   const loudShot = (await visible.first().screenshot()).toString("base64");
-  await page.locator("#plain").hover();
+  await infoOf(page, "plain").hover();
   await expect(visible).toHaveCount(1);
-  await expect(pointed).toContainText("plain means this");
+  await expect(words).toHaveText("plain means this");
   expect((await visible.first().screenshot()).toString("base64")).not.toBe(loudShot);
-  // Hovering the setting's <legend> shows every option side by side.
-  await page.locator("#look fieldset legend").hover();
-  await expect(visible).toHaveCount(3);
-  await expect(pointed).toHaveCount(0);
-  const shots = [];
-  for (const picture of await visible.all())
-    shots.push((await picture.screenshot()).toString("base64"));
-  expect(new Set(shots).size).toBe(3);
+  await away();
+  await expect(page.locator(PICTURES)).toHaveCount(0);
+  await expect(words).toHaveText("calm means this");
   expect(await standing()).toEqual(before);
 
+  // A press keeps it open as the pointer leaves, and Escape puts it away.
+  await infoOf(page, "loud").click();
+  await away();
+  await rendered(page);
+  await expect(shown).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(pictures).toHaveCount(0);
+  await expect(shown).toHaveCount(0);
+  // So does a press elsewhere.
+  await infoOf(page, "loud").click();
   await away();
-  await dwelt(page);
-  await loud.hover();
-  await dwelt(page);
-  await expect(visible).toHaveCount(1);
-  await away();
-  await dwelt(page);
-  await expect(pictures).toHaveCount(0);
+  await page.locator("#beside").click();
+  await expect(shown).toHaveCount(0);
 
-  expect(await standing()).toEqual(before);
   await page.clock.runFor(5000);
   await roundTrip(page);
   expect(await served.readEvents()).toEqual(recorded);
 
-  // Tab reaches an option as the pointer does, and Escape leaves the reader on it.
-  const calm = page.getByRole("radio", { name: "calm" });
-  await tabOnto(calm);
+  // Tab reaches an ⓘ as the pointer does, and Escape leaves the reader on it.
+  await tabOnto(infoOf(page, "calm"));
   await expect(visible).toHaveCount(1);
-  await expect(pointed).toContainText("calm means this");
   // The keyboard hears that a tooltip stands as the page next draws.
   await rendered(page);
   await page.keyboard.press("Escape");
-  await expect(pictures).toHaveCount(0);
-  await expect(calm).toBeFocused();
-  // Put away, they stay away while the reader steps through the setting's options.
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("radio", { name: "loud" })).toBeFocused();
-  await dwelt(page);
-  await expect(pictures).toHaveCount(0);
+  await expect(shown).toHaveCount(0);
+  await expect(infoOf(page, "calm")).toBeFocused();
 });
 
-test("Escape puts the pictures away before it closes the panel", async ({
+test("Escape puts the picture away before it closes the panel", async ({
   page,
   serve,
 }) => {
   const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
   await openPage(page, served.url);
   const questions = await openQuestions(page);
-  await page.locator("#loud").hover();
+  await infoOf(page, "loud").hover();
   await expect(page.locator(PICTURES)).toHaveCount(3);
   await expect(page.locator(PICTURES).filter({ visible: true })).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(page.locator(PICTURES)).toHaveCount(0);
+  await expect(page.locator(SHOWN)).toHaveCount(0);
   await expect(questions).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(questions).toBeHidden();
 });
 
-test("pictures hang under the settings with a thread open on one of them", async ({
+test("the picture hangs under the settings with a thread open on one of them", async ({
   page,
   serve,
 }) => {
@@ -4326,8 +5053,8 @@ test("pictures hang under the settings with a thread open on one of them", async
   await openPage(page, served.url);
   await page.keyboard.press("t");
   await expect(page.locator(".lf-page-thread")).toBeVisible();
-  await page.locator("#loud").hover();
-  const shown = page.locator(".lf-playground-pictures");
+  await infoOf(page, "calm").hover();
+  const shown = page.locator(SHOWN);
   await expect(shown).toBeVisible();
   const [pictures, form, setting] = [
     await boxOf(shown),
@@ -4339,7 +5066,7 @@ test("pictures hang under the settings with a thread open on one of them", async
   expectNear(pictures.x, setting.x, 1);
 });
 
-test("pictures beside a rail stand level with their setting, inside the window", async ({
+test("the picture beside a rail stands level with its ⓘ, inside the window", async ({
   page,
   serve,
 }) => {
@@ -4351,8 +5078,8 @@ test("pictures beside a rail stand level with their setting, inside the window",
     ).replace('controls="top"', 'controls="rail"'),
   );
   await openPage(page, served.url);
-  const shown = page.locator(".lf-playground-pictures");
-  // Where they don't fit below the setting's top, they stand on its foot.
+  const shown = page.locator(SHOWN);
+  // Where it doesn't fit below the ⓘ's top, it stands on the ⓘ's foot.
   for (const [edge, height, top] of [
     ["top", 900, 0],
     ["top", 900, 150],
@@ -4361,11 +5088,11 @@ test("pictures beside a rail stand level with their setting, inside the window",
     await page.setViewportSize({ width: 1280, height });
     await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), top);
     await scrollSettled(page);
-    await page.locator("#loud").hover();
+    await infoOf(page, "loud").hover();
     await expect(shown).toBeVisible();
     const edgeOf = (at: Locator) =>
       at.evaluate((node, edge) => node.getBoundingClientRect()[edge], edge);
-    expectNear(await edgeOf(shown), await edgeOf(page.locator("#look fieldset")), 1);
+    expectNear(await edgeOf(shown), await edgeOf(infoOf(page, "loud")), 1);
     const { bottom, right } = await shown.evaluate((node) =>
       node.getBoundingClientRect(),
     );
@@ -4373,8 +5100,8 @@ test("pictures beside a rail stand level with their setting, inside the window",
     expect(right).toBeLessThanOrEqual(
       (await page.locator("#look form").boundingBox())!.x,
     );
-    await page.locator("#look button").first().hover();
-    await expect(shown).toHaveCount(0);
+    await page.getByRole("button", { name: "Use it" }).hover();
+    await expect(page.locator(PICTURES)).toHaveCount(0);
   }
 });
 
@@ -4412,7 +5139,7 @@ for (const [how, script] of Object.entries(WATCHES))
       ),
     );
     await openPage(page, served.url);
-    await page.locator("#loud").hover();
+    await infoOf(page, "loud").hover();
     for (const [at, words] of ["calm", "loud", "plain"].entries())
       await expect(
         page.locator(PICTURES).nth(at).frameLocator("iframe").locator("#said"),
@@ -4443,7 +5170,7 @@ test(
     const saved = () => page.evaluate(() => [localStorage.tone, sessionStorage.size]);
     await page.locator("#loud").click();
     expect(await saved()).toEqual(["loud", "30"]);
-    await page.locator("#calm").hover();
+    await infoOf(page, "calm").hover();
     await expect(page.locator(PICTURES).filter({ visible: true })).toHaveCount(1);
     for (const [at, words] of ["calm10", "loud30", "plain40"].entries())
       await expect(
@@ -4453,7 +5180,7 @@ test(
   },
 );
 
-test("a playground in a live sample shows an option's words on hover, without pictures", async ({
+test("a playground in a live sample says an option's words under its setting, with no ⓘ", async ({
   page,
   serve,
 }) => {
@@ -4469,46 +5196,32 @@ test("a playground in a live sample shows an option's words on hover, without pi
 </template></lf-sample>`,
   );
   const sample = page.frameLocator("#look-sample iframe");
+  const words = sample.locator(".lf-playground-words > [data-lf-playground-shown]");
+  await expect(words).toHaveText("Quiet words");
   await sample.locator("#loud").hover();
-  await expect(sample.locator(".lf-preview")).toContainText("Gold words");
-  await expect(sample.locator(PICTURES)).toHaveCount(0);
+  await expect(words).toHaveText("Gold words");
+  // A sample's page can't read the frames it would open, so its settings take no ⓘ.
+  await expect(sample.locator(".lf-playground-info")).toHaveCount(0);
 });
 
-test("an option shows alone and roomy by default, flips to the legend strip and back without reloading or drifting scrolled frames, and data-pictures=all shows all on option hover", async ({
+test("moving between a setting's ⓘ keeps its open frames, each scrolled to what changes", async ({
   page,
   serve,
 }) => {
   const tallStyle = `${GOLD} #said { margin-block-start: 110vh; block-size: 380px; inline-size: 320px; }`;
-  const pageHtml = lookPage('<p id="said"></p>', DRAWS, tallStyle).replace(
-    "</fieldset>",
-    `</fieldset><fieldset id="all-set" data-pictures="all"><legend>Shade</legend>
-      <label id="shade-a"><input type="radio" name="shade" value="a" checked> A <small>a</small></label>
-      <label id="shade-b"><input type="radio" name="shade" value="b"> B <small>b</small></label>
-      <label id="shade-c"><input type="radio" name="shade" value="c"> C <small>c</small></label>
-    </fieldset>`,
-  );
-  const withShade = pageHtml.replace(
-    GOLD,
-    `${GOLD} #look[data-lf-playground-field-shade="b"] #said { border: 6px solid navy } #look[data-lf-playground-field-shade="c"] #said { border: 6px solid teal }`,
-  );
-  const served = await serve(withShade);
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, tallStyle));
   await openPage(page, served.url);
   const visible = page.locator(PICTURES).filter({ visible: true });
-  const outcomes = page.locator(".lf-playground-outcome").filter({ visible: true });
 
-  await page.locator("#loud").hover();
+  await infoOf(page, "loud").hover();
   await expect(visible).toHaveCount(1);
-  await expect(outcomes).toContainText(["loud means this"]);
-  const oneBox = (await visible.first().boundingBox())!;
-  expect(oneBox.height).toBeGreaterThan(220);
-  // Narrow preview (320px) stays capped at 1x instead of blowing up to 42rem.
+  // A preview narrower than the picture stands at its own size.
   const oneScale = await visible
     .first()
     .locator("iframe")
     .evaluate((el) => (el as HTMLElement).style.transform);
   expect(oneScale).toContain("scale(1)");
 
-  // Mark open iframes and confirm both flip directions reuse them and keep #said framed.
   await page.evaluate(() => {
     document.querySelectorAll(".lf-playground-picture > iframe").forEach((el, i) => {
       el.setAttribute("data-mark", String(i));
@@ -4521,51 +5234,32 @@ test("an option shows alone and roomy by default, flips to the legend strip and 
       ),
     );
   const loudShot = () =>
-    visible
-      .filter({ has: page.locator("iframe[data-mark='1']") })
-      .first()
-      .evaluate((el) => {
-        const frame = el.querySelector("iframe")!;
-        const rect = frame
-          .contentDocument!.getElementById("said")!
-          .getBoundingClientRect();
-        const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
-        const topInFrame = m.a * rect.top + m.f;
-        return {
-          scrollY: frame.contentWindow!.scrollY,
-          // #said sits just inside the top ROOM margin, never drifted by scrollY.
-          topInFrame,
-          inView: topInFrame >= -2 && topInFrame <= 40,
-        };
-      });
+    page.locator(".lf-playground-picture:has(iframe[data-mark='1'])").evaluate((el) => {
+      const frame = el.querySelector("iframe")!;
+      const rect = frame
+        .contentDocument!.getElementById("said")!
+        .getBoundingClientRect();
+      const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+      const topInFrame = m.a * rect.top + m.f;
+      return {
+        scrollY: frame.contentWindow!.scrollY,
+        // #said sits just inside the top ROOM margin, never drifted by scrollY.
+        inView: topInFrame >= -2 && topInFrame <= 40,
+      };
+    });
   const first = await loudShot();
   expect(first.scrollY).toBeGreaterThan(200);
   expect(first.inView).toBe(true);
 
-  await page.locator("#look fieldset legend").first().hover();
-  await expect(visible).toHaveCount(3);
-  await expect(outcomes).toContainText([
-    "calm means this",
-    "loud means this",
-    "plain means this",
-  ]);
-  const stripBox = (await visible.first().boundingBox())!;
-  expect(stripBox.height).toBeLessThanOrEqual(224);
-  expect(stripBox.width).toBeLessThan(oneBox.width);
-  expect(await marks()).toEqual(["0", "1", "2"]);
-  expect((await loudShot()).inView).toBe(true);
-
-  await page.locator("#loud").hover();
+  await infoOf(page, "plain").hover();
   await expect(visible).toHaveCount(1);
   expect(await marks()).toEqual(["0", "1", "2"]);
+  await infoOf(page, "loud").hover();
+  expect(await marks()).toEqual(["0", "1", "2"]);
   expect((await loudShot()).inView).toBe(true);
-
-  await page.locator("#shade-b").hover();
-  await expect(visible).toHaveCount(3);
-  expect((await visible.first().boundingBox())!.height).toBeLessThanOrEqual(224);
 });
 
-test("a preset shows alone up to the preview's width, and a non-standing option with no visible change shows no picture", async ({
+test("a preset's picture stays small, and an option with no visible change shows none", async ({
   page,
   serve,
 }) => {
@@ -4604,24 +5298,20 @@ test("a preset shows alone up to the preview's width, and a non-standing option 
   await openPage(page, served.url);
   const visible = page.locator(PICTURES).filter({ visible: true });
 
-  await page.locator("#pb").hover();
+  await infoOf(page, "pb").hover();
   await expect(visible).toHaveCount(1);
-  const presetBox = (await visible.first().boundingBox())!;
-  expect(presetBox.width).toBeGreaterThan(800);
-  const presetScale = await visible
-    .first()
-    .locator("iframe")
-    .evaluate((el) => (el as HTMLElement).style.transform);
-  expect(presetScale).toMatch(/^scale\(1\)(?:\s|$)/);
+  const presetBox = (await boxOf(page.locator(SHOWN)))!;
+  expect(presetBox.width).toBeGreaterThan(300);
+  expect(presetBox.width).toBeLessThanOrEqual(24 * 16 + 1);
 
-  // Hovering a non-standing option whose change is invisible hides the picture and falls
-  // back to its <small> words; hovering a sibling with a visible change opens it again.
-  await page.locator("#note-yes").hover();
+  // An option whose change is invisible shows no picture, only its words under the
+  // setting; a sibling with a visible change opens one again.
+  await infoOf(page, "note-yes").hover();
   await expect(visible).toHaveCount(1);
-  await page.locator("#note-noop").hover();
+  await infoOf(page, "note-noop").hover();
   await expect(visible).toHaveCount(0);
-  await expect(page.locator(PREVIEW)).toHaveText("No visible change");
-  await page.locator("#note-yes").hover();
+  await expect(wordsOf(page.locator("#note-set"))).toHaveText("No visible change");
+  await infoOf(page, "note-yes").hover();
   await expect(visible).toHaveCount(1);
 });
 
@@ -4633,7 +5323,7 @@ test("when no preset stands, each preset frames against live settings, and a nar
     "Live compare",
     `<style>
   #p .stage { inline-size: 900px; display: grid; gap: 16px; }
-  #p[data-lf-playground-field-view="phone"] .stage { inline-size: 360px; }
+  #p[data-lf-playground-field-view="phone"] .stage { inline-size: 300px; }
   #p #first-row { block-size: 80px; background: #eee; }
   #p #spacer { block-size: 1700px; background: #f8f8f8; }
   #p #last-row { block-size: 80px; background: #eee; }
@@ -4646,10 +5336,6 @@ test("when no preset stands, each preset frames against live settings, and a nar
       <button id="p-top" commandfor="p" command="--set" value="top=gold">Gold top</button>
       <button id="p-tail" commandfor="p" command="--set" value="tail=navy">Navy last</button>
       <button id="p-noop" commandfor="p" command="--set" value="top=other">Same look</button>
-    </fieldset>
-    <fieldset id="all-presets" data-pictures="all">
-      <button id="p-all-top" commandfor="p" command="--set" value="top=gold">All gold</button>
-      <button id="p-all-tail" commandfor="p" command="--set" value="tail=navy">All navy</button>
     </fieldset>
     <fieldset>
       <fieldset><legend>Top</legend>
@@ -4675,72 +5361,58 @@ test("when no preset stands, each preset frames against live settings, and a nar
   const served = await serve(html);
   await openPage(page, served.url);
   const visible = page.locator(PICTURES).filter({ visible: true });
+  const tailInView = () =>
+    visible.first().evaluate((el) => {
+      const frame = el.querySelector("iframe")!;
+      const rect = frame
+        .contentDocument!.getElementById("last-row")!
+        .getBoundingClientRect();
+      const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+      const topInFrame = m.a * rect.top + m.f;
+      const botInFrame = m.a * rect.bottom + m.f;
+      return {
+        scrollY: frame.contentWindow!.scrollY,
+        inView: topInFrame >= 0 && botInFrame <= el.clientHeight + 2,
+      };
+    });
 
   // No preset stands initially; Navy last compares against live settings and scrolls to #last-row.
-  await page.locator("#p-tail").hover();
+  await infoOf(page, "p-tail").hover();
   await expect(visible).toHaveCount(1);
   await expect(page.locator(".lf-playground-live")).toHaveCount(1);
-  const tailView = await visible.first().evaluate((el) => {
-    const frame = el.querySelector("iframe")!;
-    const rect = frame
-      .contentDocument!.getElementById("last-row")!
-      .getBoundingClientRect();
-    const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
-    const topInFrame = m.a * rect.top + m.f;
-    const botInFrame = m.a * rect.bottom + m.f;
-    return {
-      scrollY: frame.contentWindow!.scrollY,
-      inView: topInFrame >= 0 && botInFrame <= el.clientHeight + 2,
-    };
-  });
+  const tailView = await tailInView();
   expect(tailView.scrollY).toBeGreaterThan(1000);
   expect(tailView.inView).toBe(true);
 
   // A preset that changes nothing visible against live settings shows no picture.
-  await page.locator("#p-noop").hover();
+  await infoOf(page, "p-noop").hover();
   await expect(visible).toHaveCount(0);
 
-  // A data-pictures="all" setting where no preset is currently selected skips the live copy.
-  await page.locator("#p-all-top").hover();
-  await expect(visible).toHaveCount(2);
-  await expect(page.locator(".lf-playground-live")).toHaveCount(0);
-
-  // View -> Phone sizes to Phone's 360 px width rather than Wide's 900 px width.
-  await page.locator("#v-phone").hover();
+  // View -> Phone sizes to Phone's 300 px width rather than Wide's 900 px width.
+  await infoOf(page, "v-phone").hover();
   await expect(visible).toHaveCount(1);
   const phoneBox = (await visible.first().boundingBox())!;
-  expect(phoneBox.width).toBeGreaterThan(340);
-  expect(phoneBox.width).toBeLessThan(460);
+  expect(phoneBox.width).toBeGreaterThan(290);
+  expect(phoneBox.width).toBeLessThan(360);
 
-  // Pressing a preset by keyboard (Enter) updates live settings so Tab to the next
-  // preset compares against the newly standing state rather than the stale live copy.
+  // Pressing a preset by keyboard (Enter) updates live settings, so the next preset's
+  // picture compares against the newly standing state rather than the stale live copy.
   await page.mouse.move(10, 10);
   await expect(visible).toHaveCount(0);
-  await tabOnto(page.locator("#p-top"));
-  await expect(visible).toHaveCount(1);
+  await page.locator("#p-top").focus();
   await page.keyboard.press("Enter");
-  await expect(visible).toHaveCount(0);
-  await page.keyboard.press("Tab");
-  await expect(page.locator("#p-tail")).toBeFocused();
+  await expect(page.locator("#p")).toHaveAttribute(
+    "data-lf-playground-field-top",
+    "gold",
+  );
+  await tabOnto(infoOf(page, "p-tail"));
   await expect(visible).toHaveCount(1);
-  const afterEnterTail = await visible.first().evaluate((el) => {
-    const frame = el.querySelector("iframe")!;
-    const rect = frame
-      .contentDocument!.getElementById("last-row")!
-      .getBoundingClientRect();
-    const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
-    const topInFrame = m.a * rect.top + m.f;
-    const botInFrame = m.a * rect.bottom + m.f;
-    return {
-      scrollY: frame.contentWindow!.scrollY,
-      inView: topInFrame >= 0 && botInFrame <= el.clientHeight + 2,
-    };
-  });
+  const afterEnterTail = await tailInView();
   expect(afterEnterTail.scrollY).toBeGreaterThan(1000);
   expect(afterEnterTail.inView).toBe(true);
 });
 
-test("flipping from a rail legend strip to a single option on a low setting takes the taller side above", async ({
+test("the picture of an option low in a rail takes the taller side above", async ({
   page,
   serve,
 }) => {
@@ -4767,17 +5439,11 @@ test("flipping from a rail legend strip to a single option on a low setting take
   await page.setViewportSize({ width: 1440, height: 900 });
   const served = await serve(html);
   await openPage(page, served.url);
-  const visible = page.locator(PICTURES).filter({ visible: true });
-
-  // Open the strip first via the legend (which hangs below at ~220 px), then move to the
-  // option: the single card must flip to the taller space above instead of staying cramped below.
-  await page.locator("#pad-fs > legend").hover();
-  await expect(visible).toHaveCount(2);
-  await page.locator("#low-b").hover();
-  await expect(visible).toHaveCount(1);
-  const oneBox = (await visible.first().boundingBox())!;
-  const fsBox = (await page.locator("#pad-fs").boundingBox())!;
-  expect(oneBox.height).toBeGreaterThan(400);
+  await infoOf(page, "low-b").hover();
+  const shown = page.locator(SHOWN);
+  await expect(shown).toBeVisible();
+  const oneBox = await boxOf(shown);
+  const fsBox = await boxOf(page.locator("#pad-fs"));
   expectNear(oneBox.y + oneBox.height, fsBox.y + fsBox.height, 45);
 });
 
@@ -4789,7 +5455,7 @@ test("the pictures follow the page as its agent revises it", async ({
   const served = await openLive(serve, page, look("Draft words"));
   await saveSource(served, page, look("Final words"));
   await expect(page.locator("#said")).toHaveText("Final words");
-  await page.locator("#loud").hover();
+  await infoOf(page, "loud").hover();
   await expect(
     page.locator(PICTURES).nth(1).frameLocator("iframe").locator("#said"),
   ).toHaveText("Final words");
@@ -4805,7 +5471,7 @@ test("an option's picture shows what a press on it would leave", async ({
   await page.locator("#loud").click();
   await page.getByLabel("Size").press("ArrowRight");
   await expect(said).toHaveText("loud at 31");
-  await page.locator("#calm").hover();
+  await infoOf(page, "calm").hover();
   await expect(page.locator(PICTURES)).toHaveCount(3);
   for (const [at, words] of ["calm at 10", "loud at 31", "plain at 40"].entries())
     await expect(
@@ -4815,10 +5481,7 @@ test("an option's picture shows what a press on it would leave", async ({
   await expect(said).toHaveText("calm at 10");
 });
 
-test("a scene form shows option words on hover, without pictures", async ({
-  page,
-  serve,
-}) => {
+test("a scene form says its options' words and takes no ⓘ", async ({ page, serve }) => {
   const sceneForm = `<form><fieldset><fieldset id="case"><legend>Case</legend>
 <label id="case-a"><input type="radio" name="case" value="a" checked> Case A</label>
 <label id="case-b"><input type="radio" name="case" value="b"> Case B <small>case b means this</small></label>
@@ -4832,24 +5495,17 @@ test("a scene form shows option words on hover, without pictures", async ({
       .replace('controls="top"', 'controls="rail"')
       .replace("</form>", `</form>${sceneForm}`),
   );
-  await page.clock.install();
   await openPage(page, served.url);
   const pictures = page.locator(PICTURES);
+  await expect(page.locator("#case .lf-playground-info")).toHaveCount(0);
   await page.locator("#case-b").hover();
-  await dwelt(page);
-  await expect(page.locator(".lf-preview")).toContainText("case b means this");
+  await expect(wordsOf(page.locator("#case"))).toHaveText("case b means this");
   await expect(pictures).toHaveCount(0);
 
-  await page.locator("#case-a").hover();
-  await dwelt(page);
-  await expect(pictures).toHaveCount(0);
-
-  await page.locator("#loud").hover();
-  await dwelt(page);
+  await infoOf(page, "loud").hover();
   await expect(pictures.filter({ visible: true })).toHaveCount(1);
 
   await page.locator("#case-b").hover();
-  await dwelt(page);
   await expect(pictures).toHaveCount(0);
   await page.locator("#case-b").click();
   await expect(page.locator("#look")).toHaveAttribute(
@@ -4859,7 +5515,7 @@ test("a scene form shows option words on hover, without pictures", async ({
 });
 
 // A script that draws its preview over as it hears a setting would lose all of this.
-test("aiming at the legend leaves alone what the reader has in the page", async ({
+test("opening an ⓘ leaves alone what the reader has in the page", async ({
   page,
   serve,
 }) => {
@@ -4887,7 +5543,6 @@ test("aiming at the legend leaves alone what the reader has in the page", async 
       <button>Use it</button>`,
     ),
   );
-  await page.clock.install();
   await openPage(page, served.url);
   await page.getByText("More").click();
   await page.locator("#note").fill("My note");
@@ -4902,21 +5557,15 @@ test("aiming at the legend leaves alone what the reader has in the page", async 
       subtree: true,
     });
   });
-  const pictures = page.locator(PICTURES);
+  const shown = page.locator(SHOWN);
   const pictured = async () => {
     await page.locator("h1").hover();
-    await dwelt(page);
-    await expect(pictures).toHaveCount(0);
-    await page.locator("#look fieldset legend").hover();
-    await dwelt(page);
-    await expect(pictures.first()).toBeVisible();
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+    await infoOf(page, "loud").hover();
+    await expect(shown).toBeVisible();
   };
 
   await pictured();
-  const shots = [];
-  for (const picture of await pictures.all())
-    shots.push((await picture.screenshot()).toString("base64"));
-  expect(new Set(shots).size).toBe(3);
   expect(
     await page.evaluate(() => {
       const { heard, moved } = globalThis as unknown as Record<string, number>;
@@ -4952,12 +5601,8 @@ test("aiming at the legend leaves alone what the reader has in the page", async 
   await expect(headline).toHaveValue("Review the cy!");
 });
 
-const WORDS_CASES = {
-  "that runs a whole Leaf page": lookPage(
-    '<lf-sample id="page" label="A page"><template data-sample id="inner"><h1>A page</h1></template></lf-sample>',
-    "",
-    '#look[data-lf-playground-field-tone="loud"] { background: gold }',
-  ),
+// Previews whose pictures open and show nothing.
+const UNSEEN_CASES = {
   "that looks the same with each option": lookPage("<p>The same</p>"),
   "that a script draws later": lookPage(
     '<p id="said">Not yet</p>',
@@ -4966,150 +5611,302 @@ const WORDS_CASES = {
       if (said.textContent !== next) said.textContent = next;
     }, 50));`,
   ),
+};
+for (const [name, source] of Object.entries(UNSEEN_CASES))
+  test(`an ⓘ shows no picture for a preview ${name}, and the words still show`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(source);
+    await openPage(page, served.url);
+    // The pictures open while the copies run, and go once they show nothing.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (globalThis as unknown as { seen: string[] }).seen = seen;
+      new MutationObserver((records) => {
+        for (const { addedNodes, removedNodes } of records) {
+          for (const node of addedNodes)
+            if ((node as Element).matches?.(".lf-playground-pictures"))
+              seen.push("open");
+          for (const node of removedNodes)
+            if ((node as Element).matches?.(".lf-playground-pictures"))
+              seen.push("gone");
+        }
+      }).observe(document.querySelector("#look")!, { childList: true, subtree: true });
+    });
+    await infoOf(page, "loud").hover();
+    await expect(wordsOf(page.locator("#look fieldset").first())).toHaveText(
+      "loud means this",
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (globalThis as unknown as { seen: string[] }).seen.join(" "),
+        ),
+      )
+      .toMatch(/^open.* gone$/);
+    await expect(page.locator(SHOWN)).toHaveCount(0);
+  });
+
+// Previews no picture can show, whose settings offer none.
+const UNPICTURED_CASES = {
+  "that runs a whole Leaf page": lookPage(
+    '<lf-sample id="page" label="A page"><template data-sample id="inner"><h1>A page</h1></template></lf-sample>',
+    "",
+    '#look[data-lf-playground-field-tone="loud"] { background: gold }',
+  ),
+  "in a frame": lookPage('<iframe srcdoc="<p>A frame</p>"></iframe>'),
   "too big to draw quickly": lookPage(
     `<div id="said">${"<i>word</i> ".repeat(2000)}</div>`,
     "",
     GOLD,
   ),
 };
-for (const [name, source] of Object.entries(WORDS_CASES))
-  test(`the option's words show for a preview ${name}`, async ({ page, serve }) => {
+for (const [name, source] of Object.entries(UNPICTURED_CASES))
+  test(`a setting takes no ⓘ for a preview ${name}, and the words still show`, async ({
+    page,
+    serve,
+  }) => {
     const served = await serve(source);
-    await page.clock.install();
     await openPage(page, served.url);
+    const words = wordsOf(page.locator("#look fieldset").first());
+    await expect(words).toHaveText("calm means this");
+    await expect(page.locator("#look .lf-playground-info")).toHaveCount(0);
     await page.locator("#loud").hover();
-    await dwelt(page);
-    await expect(page.locator(PREVIEW)).toHaveText("loud means this");
-    await expect(page.locator(PICTURES)).toHaveCount(0);
+    await expect(words).toHaveText("loud means this");
+    await expect(page.locator(SHOWN)).toHaveCount(0);
   });
 
-const distinctPictures = async (page: Page, pictures: Locator) => {
-  const shots = new Set<string>();
-  for (const picture of await pictures.all()) {
-    const box = (await picture.boundingBox())!;
-    // Inset past the picture frame's current/hovered border so only the preview pixels compare.
-    const shot = await page.screenshot({
-      clip: {
-        x: box.x + 4,
-        y: box.y + 4,
-        width: box.width - 8,
-        height: box.height - 8,
-      },
-    });
-    shots.add(shot.toString("base64"));
-  }
-  return shots.size;
-};
+test("a picture a press keeps stays as the pointer crosses another ⓘ, at most 15rem tall", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    lookPage(
+      '<p id="said" style="block-size: 150vh"></p>',
+      DRAWS,
+      `${GOLD} #said { background: #eee }`,
+    ),
+  );
+  await openPage(page, served.url);
+  const shown = page.locator(SHOWN);
+  await infoOf(page, "loud").click();
+  await expect(shown).toBeVisible();
+  // Which option's picture shows, by its place among the setting's.
+  const pointed = () =>
+    page
+      .locator(".lf-playground-outcome[data-lf-pointed]")
+      .evaluate((node) => [...node.parentElement!.children].indexOf(node));
+  const kept = await pointed();
+  expect((await boxOf(shown))!.height).toBeLessThanOrEqual(15 * 16 + 1);
+  await infoOf(page, "plain").hover();
+  await page.locator("#said").hover();
+  await expect(shown).toBeVisible();
+  expect(await pointed()).toBe(kept);
+  await page.keyboard.press("Escape");
+  await expect(shown).toHaveCount(0);
+});
 
-const PRESET_DISTINCTION_CASES = [
-  {
-    name: "pictures combine two changes across a wide row when neither separates every option alone",
-    style: ".row { display: flex; gap: 360px; }",
-    presets: [
-      "edge=firm&amp;fill=none",
-      "edge=firm&amp;fill=ink",
-      "edge=soft&amp;fill=none",
-      "edge=soft&amp;fill=ink",
-    ],
-    expected: 4,
-  },
-  {
-    name: "pictures frame what distinguishes every option instead of a partial change above it",
-    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
-    presets: [
-      "edge=firm&amp;fill=none",
-      "edge=soft&amp;fill=ink",
-      "edge=soft&amp;fill=blue",
-      "edge=soft&amp;fill=violet",
-    ],
-    expected: 4,
-  },
-  {
-    name: "a distant change above the anchor does not push the anchor out of the frame",
-    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
-    presets: [
-      "edge=firm&amp;fill=none",
-      "edge=soft&amp;fill=ink",
-      "edge=firm&amp;fill=blue",
-      "edge=soft&amp;fill=blue",
-    ],
-    expected: 3,
-  },
-  {
-    name: "a distinguishing change above an anchor taller than the frame still joins the frame",
-    style:
-      ".row { display: flex; flex-direction: column; gap: 100px; } #early { margin-top: 300px; } #main { height: 400px; }",
-    presets: [
-      "edge=firm&amp;fill=none",
-      "edge=soft&amp;fill=ink",
-      "edge=firm&amp;fill=blue",
-      "edge=soft&amp;fill=blue",
-    ],
-    expected: 4,
-  },
-  {
-    name: "a tinted tall wrapper does not hide a distinguishing child lower down",
-    style:
-      '.row { padding-top: 900px; } #early { display: none; } #pick[data-lf-playground-field-edge="soft"] .row { background: #fdf3dc; }',
-    presets: [
-      "edge=firm&amp;fill=none",
-      "edge=soft&amp;fill=none",
-      "edge=soft&amp;fill=ink",
-      "edge=soft&amp;fill=blue",
-    ],
-    expected: 4,
-  },
-] as const;
+test("a second press of the ⓘ that kept a picture closes it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+  await openPage(page, served.url);
+  const shown = page.locator(SHOWN);
+  const loud = infoOf(page, "loud");
+  await loud.click();
+  await expect(shown).toBeVisible();
+  await loud.click();
+  await expect(shown).toHaveCount(0);
+  await loud.click();
+  await expect(shown).toBeVisible();
+  await loud.press("Enter");
+  await expect(shown).toHaveCount(0);
+});
 
-for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
-  test(name, async ({ page, serve }) => {
+test("an option's long words wrap under a setting in a bar, rather than widen it", async ({
+  page,
+  serve,
+}) => {
+  const long = "words that run on ".repeat(12);
+  const served = await serve(
+    lookPage("<p>Preview</p>").replace("calm means this", long),
+  );
+  await openPage(page, served.url);
+  const setting = page.locator("#look fieldset").first();
+  await expect(wordsOf(setting)).toHaveText(long.trim());
+  const options = await setting
+    .locator("label")
+    .evaluateAll((labels) =>
+      Math.max(...labels.map((label) => label.getBoundingClientRect().right)),
+    );
+  const { x, width } = (await boxOf(setting))!;
+  expect(x + width).toBeLessThan(options + 40);
+});
+
+test(
+  "focus Leaf places says no option's words, and leaving a setting by Tab ends its picture alone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
     const served = await serve(
-      leafPage(
-        "Presets",
-        `<h1>Presets</h1>
-<style>
-  .row { padding: 16px; }
-  .swatch { width: 32px; height: 32px; border: 2px solid #ccc; background: #eee; }
-  ${style}
-  #pick[data-lf-playground-field-edge="firm"] #early { border-color: #666; }
-  #pick[data-lf-playground-field-fill="ink"] #main { background: #222; }
-  #pick[data-lf-playground-field-fill="blue"] #main { background: #2f5480; }
-  #pick[data-lf-playground-field-fill="violet"] #main { background: #6b46c1; }
-</style>
-<lf-playground id="pick" label="Which preset?" controls="rail"><form>
-<fieldset data-pictures="all">
-  ${presets
-    .map(
-      (value, i) =>
-        `<button id="p-${i}" commandfor="pick" command="--set" value="${value}">${String.fromCharCode(65 + i)}</button>`,
-    )
-    .join("\n  ")}
-</fieldset>
-<fieldset><legend>Edge</legend>
-  <label><input type="radio" name="edge" value="firm" checked> Firm</label>
-  <label><input type="radio" name="edge" value="soft"> Soft</label>
-</fieldset>
-<fieldset><legend>Fill</legend>
-  <label><input type="radio" name="fill" value="none" checked> None</label>
-  <label><input type="radio" name="fill" value="ink"> Ink</label>
-  <label><input type="radio" name="fill" value="blue"> Blue</label>
-  <label><input type="radio" name="fill" value="violet"> Violet</label>
-</fieldset>
-<footer><button>Use it</button></footer></form>
-<div class="row"><div class="swatch" id="early"></div><div class="swatch" id="main"></div></div>
-</lf-playground>`,
+      lookPage('<p id="said">Words</p>', "", GOLD).replace(
+        "<label>Size",
+        `<fieldset id="case"><legend>Case</legend>${["low", "high"]
+          .map(
+            (value) =>
+              `<label id="${value}"><input type="radio" name="case" value="${value}" required>${value} <small>${value} means that</small></label>`,
+          )
+          .join("")}</fieldset><label>Size`,
       ),
     );
-    await page.setViewportSize({ width: 960, height: 800 });
     await openPage(page, served.url);
-    await page.locator("#p-1").hover();
-    const pictures = page.locator(PICTURES);
-    await expect(pictures).toHaveCount(4);
-    await expect(pictures.first()).toBeVisible();
-    expect(await distinctPictures(page, pictures)).toBe(expected);
-  });
+    const tone = wordsOf(page.locator("#look fieldset").first());
+    const words = wordsOf(page.locator("#case"));
+    await btn(page, "Use it").click();
+    await expect(page.locator("#low input")).toBeFocused();
+    await expect(page.locator(PREVIEW)).toContainText("Needs an answer");
+    await rendered(page);
+    await expect(words).toHaveCount(0);
 
-test("a finger on an option sets it, under words that stand on the page", async ({
+    await tabOnto(infoOf(page, "plain"));
+    await expect(page.locator(SHOWN)).toBeVisible();
+    await expect(tone).toHaveText("plain means this");
+    await page.locator("#high").hover();
+    await expect(words).toHaveText("high means that");
+    await page.keyboard.press("Tab");
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+    await expect(tone).toHaveText("calm means this");
+
+    // A press takes focus from one setting as the pointer is on another.
+    await infoOf(page, "plain").click();
+    await expect(page.locator(SHOWN)).toBeVisible();
+    await page.locator("#high").hover();
+    await page.mouse.down();
+    await rendered(page);
+    await expect(words).toHaveText("high means that");
+    await expect(tone).toHaveText("calm means this");
+    await page.mouse.up();
+    await expect(page.locator("#high input")).toBeChecked();
+  },
+);
+
+// The engine says when a press takes focus from the option that had it.
+test(
+  "the words of an option stay as the mouse presses it, and follow the keys",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, browserName }) => {
+    const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+    await openPage(page, served.url);
+    const words = wordsOf(page.locator("#look fieldset").first());
+    const holds = async (option: string) => {
+      await rendered(page);
+      await expect(words).toHaveText(`${option} means this`);
+    };
+    const press = async (option: string) => {
+      await page.mouse.down();
+      await holds(option);
+      await page.mouse.up();
+      await expect(page.locator(`#${option} input`)).toBeChecked();
+      await holds(option);
+    };
+    // The second press takes focus from the option the first one set.
+    for (const option of ["loud", "plain"]) {
+      await page.locator(`#${option}`).hover();
+      await expect(words).toHaveText(`${option} means this`);
+      await press(option);
+    }
+    // The keys take the line from the pointer, and a press where it still is takes it back.
+    // WebKit on a Mac, as Safari does, leaves a radio the mouse presses without focus, so
+    // the keys reach it by Tab there.
+    if (browserName === "webkit" && process.platform === "darwin")
+      await tabOnto(page.locator("#plain input"));
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#loud input")).toBeChecked();
+    await expect(words).toHaveText("loud means this");
+    await press("plain");
+    await tabOnto(page.locator("#plain input"));
+    await page.keyboard.press("ArrowUp");
+    await expect(words).toHaveText("loud means this");
+    await press("plain");
+    // A press on an option closes the picture a press kept, and its words with it.
+    await infoOf(page, "calm").click();
+    await page.locator("#loud").hover();
+    await press("loud");
+    await page.locator("#plain").hover();
+    await press("plain");
+    // Let go elsewhere, a press sets nothing, and the line goes back.
+    await page.locator("#calm").hover();
+    await expect(words).toHaveText("calm means this");
+    await page.mouse.down();
+    await page.locator("h1").hover();
+    await expect(words).toHaveText("plain means this");
+    await page.mouse.up();
+  },
+);
+
+test(
+  "the words go from one option to the next with none between, and come as Tab lands on a setting with none picked",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(lookPage('<p id="said"></p>').replace("checked", ""));
+    await openPage(page, served.url);
+    const setting = page.locator("#look fieldset").first();
+    const words = wordsOf(setting);
+    await expect(words).toHaveCount(0);
+    await tabOnto(page.locator("#calm input"));
+    await expect(words).toHaveText("calm means this");
+    // Past the ⓘ of each option, whose words come with it.
+    await tabOnto(page.getByLabel("Size"));
+    await expect(words).toHaveCount(0);
+
+    await page.locator("#calm").click();
+    const from = await boxOf(page.locator("#loud"));
+    const to = await boxOf(page.locator("#plain"));
+    const y = from.y + from.height / 2;
+    await page.mouse.move(from.x + 4, y);
+    await expect(words).toHaveText("loud means this");
+    const said = await setting.evaluateHandle((el) => {
+      const seen = new Set<string | undefined>();
+      new MutationObserver(() =>
+        seen.add(el.querySelector("[data-lf-playground-shown]")?.textContent),
+      ).observe(el, { subtree: true, attributeFilter: ["data-lf-playground-shown"] });
+      return seen;
+    });
+    await page.mouse.move(to.x + to.width - 4, y, { steps: 40 });
+    await expect(words).toHaveText("plain means this");
+    expect(await said.evaluate((seen) => [...seen])).toEqual(["plain means this"]);
+    await page.locator("h1").hover();
+    await expect(words).toHaveText("calm means this");
+  },
+);
+
+test("an option pressed between two ⓘ is in the next one's picture", async ({
+  page,
+  serve,
+}) => {
+  // Loud sets the size, which the others leave as it is.
+  const served = await serve(
+    lookPage(
+      '<p id="said"></p>',
+      DRAWS.replace(
+        "{ calm: 10, loud: 30, plain: 40 }[tone.value]",
+        'tone.value === "loud" ? 33 : size.value',
+      ),
+    ),
+  );
+  await openPage(page, served.url);
+  const plain = page.locator(PICTURES).nth(2).frameLocator("iframe").locator("#said");
+  await infoOf(page, "plain").hover();
+  await expect(plain).toHaveText("plain at 20");
+  await page.locator("#loud").hover();
+  await page.locator("#loud").click();
+  await expect(page.locator("#said")).toHaveText("loud at 33");
+  await infoOf(page, "plain").hover();
+  await expect(plain).toHaveText("plain at 33");
+});
+
+test("a finger on an option sets it, under the words of the one that stands", async ({
   browser,
   serve,
 }) => {
@@ -5120,11 +5917,43 @@ test("a finger on an option sets it, under words that stand on the page", async 
   });
   await page.clock.install();
   await openPage(page, served.url);
-  await expect(page.getByText("loud means this")).toBeVisible();
+  const words = wordsOf(page.locator("#look fieldset").first());
+  await expect(words).toHaveText("calm means this");
+  await expect(words).toBeVisible();
   await page.locator("#loud").tap();
   await dwelt(page);
   await expect(page.locator("#said")).toHaveText("loud at 30");
+  await expect(words).toHaveText("loud means this");
   await expect(page.locator(PICTURES)).toHaveCount(0);
+  // A finger opens an ⓘ with a tap.
+  await infoOf(page, "plain").tap();
+  await expect(page.locator(SHOWN)).toBeVisible();
+});
+
+test("a finger on the middle of a short preset sets it", async ({ browser, serve }) => {
+  const preset = (id: string, tone: string) =>
+    `<button id="${id}" commandfor="look" command="--set" value="tone=${tone}">${id}</button>`;
+  const served = await serve(
+    lookPage('<p id="said"></p>', DRAWS, GOLD).replace(
+      "<fieldset>",
+      `<fieldset>${preset("Flat", "loud")}${preset("A", "plain")}${preset("B", "calm")}</fieldset><fieldset>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  await expect(infoOf(page, "Flat")).toBeVisible();
+  for (const [name, said] of [
+    ["Flat", "loud at 30"],
+    ["A", "plain at 40"],
+    ["B", "calm at 10"],
+  ] as const) {
+    await page.locator(`#${name}`).tap({ force: true });
+    await expect(page.locator("#said")).toHaveText(said);
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+  }
 });
 
 // Each save leaves the page to keep the words and what the log held as they were typed.
@@ -5205,7 +6034,7 @@ test("a playground records an edit made while loading or as the page leaves", as
     })
     .toEqual(["Loading note"]);
 
-  // Leaving records nothing else, even when a logged out-of-range value draws as default.
+  // Leaving records nothing else, even when a logged value is past the slider's end, where it stands.
   const values = {
     ...(await fieldValues(page.locator("#card-playground"))),
     radius: 40,
@@ -5220,10 +6049,10 @@ test("a playground records an edit made while loading or as the page leaves", as
   });
   const recorded = (await titles()).length;
   const radius = page.getByRole("slider", { name: "Corner radius" });
-  await expect(radius).toHaveValue("12");
+  await expect(radius).toHaveValue("28");
   for (let i = 0; i < 2; i += 1) {
     await reloadReady(page);
-    await expect(radius).toHaveValue("12");
+    await expect(radius).toHaveValue("28");
   }
   await title.fill("Last note");
   await reloadReady(page);
@@ -5319,8 +6148,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
   served.nudge();
   await told(page);
   await expect(field).toHaveValue("unsent-region");
-  await field.blur();
-  await roundTrip(page);
+  await sending(page, "the unsent region", () => field.blur());
 
   // Another tab's settings and choice replace the working values here.
   for (const [verb, detail] of [
@@ -5645,7 +6473,7 @@ test("a sample child wears the playground's values from its first paint", async 
       true,
     );
   });
-  await btn(sample, "Reset", true).click();
+  await pressSampleControl(sample, "Reset");
   await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
   await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   const frame = await contentFrameOf(sample.locator("iframe"));
@@ -5708,10 +6536,13 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await expect(page.getByRole("radio", { name: "Thin", exact: true })).toBeFocused();
 });
 
-test("annotated playground figures keep captions inline above examples and leave nested mockups alone", async ({
+test("annotated playground figures set each example apart from its caption and the page, and leave nested mockups alone", async ({
   page,
   serve,
 }) => {
+  // The page has no theme, and the picture is the page's own white.
+  const SHOT =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='100'%3E%3Crect width='400' height='100' fill='white'/%3E%3C/svg%3E";
   await page.setViewportSize({ width: 1280, height: 900 });
   await openDoc(
     serve,
@@ -5740,7 +6571,7 @@ test("annotated playground figures keep captions inline above examples and leave
     <div class="demo-box" id="box-wide">
       <figure id="nested-fig">
         <figcaption><strong>Inner mockup</strong><p id="nested-desc">Stays block inside the mocked preview.</p></figcaption>
-        <div>Mocked content</div>
+        <img id="nested-shot" alt="" width="40" height="40" src="${SHOT}">
       </figure>
     </div>
     <small id="trailing-note">Trailing note stays muted outside the card.</small>
@@ -5750,7 +6581,12 @@ test("annotated playground figures keep captions inline above examples and leave
     <h3>Heading in example</h3>
     <p id="example-para">A paragraph inside a prose comparison keeps body size.</p>
   </figure>
+  <figure id="fig-shot">
+    <figcaption id="cap-shot"><strong>Screenshot</strong></figcaption>
+    <img id="shot" alt="A panel" width="400" height="100" src="${SHOT}">
+  </figure>
 </lf-playground>`,
+    { reading: false, packages: ["default", "playground"] },
   );
 
   const readings = await page.evaluate(() => {
@@ -5762,6 +6598,8 @@ test("annotated playground figures keep captions inline above examples and leave
     const nestedDesc = document.getElementById("nested-desc")!;
     const trailing = document.getElementById("trailing-note")!;
     const examplePara = document.getElementById("example-para")!;
+    const shot = document.getElementById("shot")!;
+    const capShot = document.getElementById("cap-shot")!;
     return {
       capWidth: Math.round(cap.getBoundingClientRect().width),
       gapBelowForm: Math.round(
@@ -5778,12 +6616,20 @@ test("annotated playground figures keep captions inline above examples and leave
       trailingDisplay: getComputedStyle(trailing).display,
       trailingFontSize: parseFloat(getComputedStyle(trailing).fontSize),
       exampleParaFontSize: parseFloat(getComputedStyle(examplePara).fontSize),
+      gapAboveShot:
+        shot.getBoundingClientRect().top - capShot.getBoundingClientRect().bottom,
+      shotEdge: getComputedStyle(shot).outlineStyle,
+      nestedShotEdge: getComputedStyle(document.getElementById("nested-shot")!)
+        .outlineStyle,
     };
   });
 
   expect(readings.capWidth).toBeGreaterThan(800);
   expect(readings.gapBelowForm).toBeGreaterThan(0);
   expect(readings.gapAboveBox).toBeGreaterThan(0);
+  expect(readings.gapAboveShot).toBeGreaterThan(0);
+  expect(readings.shotEdge).toBe("solid");
+  expect(readings.nestedShotEdge).toBe("none");
   expect(readings.sameFirstLine).toBe(true);
   expect(readings.nestedDescDisplay).toBe("block");
   expect(readings.trailingDisplay).toBe("block");

@@ -6,6 +6,7 @@
 // (server/serving/delivery.ts, `composeDocument`).
 (() => {
   const root = document.documentElement;
+  const THEME_LINK = "[rel=stylesheet][data-lf-runtime]";
   // A document reports faults only until it departs. A navigation away aborts the
   // document's requests, and those failures are the navigation's, not the page's.
   // Navigation in Chrome fires `pageswap` and `pagehide` before it rejects the
@@ -185,6 +186,19 @@
           : null;
       window.dispatchEvent(new CustomEvent("lf-startup-fault", { detail: { page } }));
     });
+  // The theme's <link> follows this script, and the runtime's module can run before the
+  // sheet has loaded, as WebKit's does on a loaded machine. What the first draw reads of
+  // computed style, such as a mark's ground or a code block's face, it keeps, so boot
+  // waits on this while the link has no sheet (stylesheets.js, `loadSheets`). An
+  // element's `load` never reaches the window, so the document hears it.
+  window.lfThemeSettled = new Promise<void>((settle) => {
+    const ended = (event: Event) => {
+      if (event.target instanceof HTMLLinkElement && event.target.matches(THEME_LINK))
+        settle();
+    };
+    document.addEventListener("load", ended, true);
+    document.addEventListener("error", ended, true);
+  });
   window.addEventListener(
     "error",
     (event) => {
@@ -194,10 +208,7 @@
         target.matches("[type=module][data-lf-runtime]")
       )
         fault("entry module did not load", true);
-      else if (
-        target instanceof HTMLLinkElement &&
-        target.matches("[rel=stylesheet][data-lf-runtime]")
-      )
+      else if (target instanceof HTMLLinkElement && target.matches(THEME_LINK))
         fault("theme stylesheet did not load", true);
       else if (target === window && !document.body?.hasAttribute("data-lf-upgraded"))
         // A browser that treats the script as another origin gives "Script error." and
@@ -336,6 +347,22 @@
   if (document.visibilityState === "hidden") passOn();
   window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
 
+  // The arrival takes the user to what the address's fragment names
+  // (features/version-continuity.js, `landFragment`), which the root draws after the
+  // document has parsed. Firefox looks for it as the document parses and, where it found
+  // nothing, again after `load`, when it scrolls there and focuses it whatever the user
+  // has done on the page by then. So an empty element bears the name until the entry
+  // starts, which ends the search, or until the document has parsed, where it hasn't
+  // (browser/browser-support.md, "Firefox goes to a fragment's target again after
+  // `load`").
+  if (location.hash) {
+    const named = document.createElement("meta");
+    named.id = location.hash.slice(1);
+    document.head.append(named);
+    window.lfNameFragment = () => named.remove();
+    onceParsed(window.lfNameFragment);
+  }
+
   const preloadUrls = document.querySelector<HTMLScriptElement>(
     'script[type="application/json"][data-lf-runtime][data-lf-preload-urls]',
   );
@@ -343,8 +370,10 @@
     // Fetch immutable assets at parse time: WebKit never matches `rel="preload" as="fetch"`
     // with `fetch()`, and CSSOM round-tripping loses `var()` shorthands in Chromium.
     window.lfPreloadReads = (
-      JSON.parse(preloadUrls.textContent || "[]") as [string, string][]
-    ).map(([kind, url]) => {
+      JSON.parse(preloadUrls.textContent || "[]") as [string, string, string?][]
+    ).map(([kind, url, text]) => {
+      // A document Leaf reloads carries the text (server/serving/delivery.ts).
+      if (text !== undefined) return [kind, Promise.resolve(text)] as const;
       const read = window.fetch(url).then((response) => {
         if (!response.ok)
           throw new Error(`leaf: ${kind} failed to load (${response.status})`);

@@ -47,6 +47,7 @@ import {
   viewOf,
   waitTwoFrames,
 } from "./helpers.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 
 const readerFiles = (tag: string, fixture: string): Record<string, string> =>
   widgetFiles(
@@ -206,7 +207,7 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
   });
 });
 
-test("on a phone a row centers its words in its height, and a folded band ends at the panel's edge", async ({
+test("on a phone a row centers its words in its height, rows stand midway between their bands, and a folded band ends at the panel's edge", async ({
   browser,
   serve,
 }) => {
@@ -235,6 +236,11 @@ test("on a phone a row centers its words in its height, and a folded band ends a
     expect(off).toBeLessThan(1);
   const [view, band] = [await boxOf(threads), await boxOf(resolved)];
   expectNear(band.y + band.height, view.y + view.height, 0.5);
+  // The rows stand as far from the band over them as from the one under them.
+  const open = await boxOf(threads.locator(".lf-rows-head").first());
+  const first = await boxOf(threads.locator(".lf-fp-thread").first());
+  const last = await boxOf(threads.locator(".lf-fp-thread").last());
+  expectNear(first.y - (open.y + open.height), band.y - (last.y + last.height), 0.5);
 
   const about = (await phoneMenu(page)).locator('.lf-fp-item[data-lf-row="about"]');
   await expect(about).toBeVisible();
@@ -486,6 +492,10 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
     const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
     await expect(hidden).toHaveCount(1);
+    await expect(
+      page.locator(".lf-fp-item", { hasText: "Show annotations" }),
+    ).toBeVisible();
+    await leafBtn(page).tap();
     const endPress = inField(page, ".lf-compose-press");
     await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
       "Show annotations",
@@ -655,6 +665,11 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await expectRest(page, "mark");
     await leafBtn(page).tap();
     await field(page).tap();
+    // On an iPhone or iPad, which a touch page on a Mac reads as, a tap holds the field
+    // it focuses pressed flat near the window's top until the next frame
+    // (dom/on-screen-keyboard.ts, `holdPage`). A person's keyboard rises before they can
+    // type, so let that frame draw: a key before it finds the field where it never shows.
+    await rendered(page);
     await page.keyboard.type("Ask about the tide");
     await pressKeys(page, "Escape");
     await expectRest(page, "mark");
@@ -1024,7 +1039,7 @@ test("a sample shows the thread its host names, and a narrow Full view keeps its
   await expect(reader.locator(".lf-msg")).toContainText("Can we schedule lunch?");
 
   await resized(page, 390, 844);
-  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await pressSampleControl(page.locator("#sample"), "Expand");
   await child.getByRole("button", { name: "Back to Threads" }).click();
   await expect(threads).toBeVisible();
   const [bounds, button] = [

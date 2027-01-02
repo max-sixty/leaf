@@ -85,13 +85,13 @@ questions and tasks, and the lists that show them are the work lists.
 | **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”, “Stopped”, “Waiting on CI” |
-| **Reason** | What the state leaves out: `awaiting_user`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `refused`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Refused in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
-| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
+| **Working message** | The agent's current line in a thread, shown until an answer replaces it, and marked “Ended” while that answer waits behind a notice | `detail_seq`; “Ended” |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery
@@ -108,7 +108,8 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | |
 | **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` |
-| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Follower** | What follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Session's process** | The one process that serves a session's pages and runs its follower and watch (`server/pages/session-process.ts`) | `leaf server _session` |
 | **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` |
 | **Reminder** | A wake about what the ended turn left owed | |
 | **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` |
@@ -141,6 +142,8 @@ documents each thread command.
 | **Message** | One comment or reply in a thread | `msgs` |
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
+| **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
+| **Options menu** | A quiet ⋯ on a widget's own line and the box of seldom-needed controls it opens | `optionsMenu` (`shared/controls.ts`), named for what it sets; “Image options”, “Sidebar options” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
@@ -160,9 +163,10 @@ the events that activate and publish them.
 | **Saved source** | The author's working `index.html` and `page/` tree | `source` |
 | **Activation** | Making saved source live as the page's next revision | `activation`, `active.activated_at` |
 | **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
+| **Page history** | Every passage of every revision, where a passage is a whole block of the page, numbered for as long as it lasts (`server/source/page-history.ts`) | `GET /api/history`, `historyAtom` |
 | **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
-| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
+| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Current”, “Current · edited since v1” and, on an older one, “Edited since v1” or “Unnumbered” |
 | **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |
@@ -177,7 +181,7 @@ protocol.
 |---|---|---|
 | **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” |
 | **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” |
-| **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” |
+| **Page protocol** | The semantic version of what a page saves | `$events.protocol`; “Protocol” |
 | **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` |
 | **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` |
 | **Source revision** | A digest of one data source's value | `source_revision` |
@@ -269,6 +273,20 @@ page's own boxes.
 | **Symbol** | The drawing on a control | `lib/symbols.ts` |
 | **Leaf menu** | The tabbed view's first tab: the full status, the **tools** (the bar of presses that mark up the page), and the page's other controls | “Menu”; “Comment”, “Select”, “Draw”, “Design”, “Capture” (`TOOLS`, `panel/menu.ts`) |
 | **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
+| **Page views** | The window of ways to look at the page as a whole, a tab for each, opened from About this page; not a floating panel's **view** | `panel/page-views/dialog.ts` (`VIEWS`); “This page”, “Views” |
+| **Place** | The page view that shows the page in miniature, with the life of each part beside it | `panel/page-views/place.ts`; “Place” |
+| **Part** (of the page) | In Place, an element the author named with an id, a block in none, or a table's row, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
+| **Time** | The page view of its life as work between the user and the agent, along a line | “Time”; `PageTime`, `panel/page-views/time.ts` |
+| **Sitting** | A run of the user's acts, the agent's answers and time the page was on screen, with no pause of 30 minutes | “3 h in 7 sittings”; `time-history.ts` |
+| **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |
+| **Stretch on screen** | A time the page was in front of somebody, whoever it was | `on_screen`; `away` for the time between |
+| **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
+| **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with what the user said or chose in one place, its **remarks**, as one **mark** | `panel/page-views/life.ts`; “Life” |
+| **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
+| **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
+| **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
+| **Playback** | The page view that draws the last half minute again, over a **strip** of what the user and Leaf did, here and in the file it downloads | “Playback”; `PagePlayback`, `panel/page-views/playback.ts` |
+| **Recording** | What Playback plays: the last half minute of what the page drew, kept in its tab. In `packages/playwright`, a trace | `Recording`, `recorderAtom` in `host/recorder.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |
@@ -276,6 +294,7 @@ page's own boxes.
 | **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” |
 | **Writing beacon** | The pill at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
+| **Inspector** | Effect UI's list of what ran on the page and what caused it, in a frame at the window's upper right, from the press in About this page that turns it on | `host/inspector.ts`; “Turn on inspector”, “Turn off inspector” |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
 ## The margin and Page Map
@@ -325,6 +344,8 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` |
 | **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | `records/walks.ts` |
 | **Stop** | One destination of a walk | `Stop` |
+| **Unread dot** | Marks a thread that holds a reply the user hasn't read | `.lf-unread-dot`, `isNews` |
+| **Halo** | The pale light on a thread, task or session the agent is at work in, round a walk's pip and under the unread dot elsewhere | `.lf-halo`, `.lf-stop-halo`, the `activity` symbol |
 | **Pips** | The strip at the start of the panel's field that shows a walk's stops, one mark each | `records/walk-pips.ts` |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |

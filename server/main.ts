@@ -14,7 +14,7 @@ const rawArgs = process.argv.slice(2);
 const main = async () => {
   if (handleFastMainFlags(rawArgs)) return;
   // A command ends before the code that Bun would optimize pays for its compiling.
-  if (rawArgs[1] !== "_serve") Bun.unsafe.setJITPolicy(8);
+  if (rawArgs[1] !== "_serve" && rawArgs[1] !== "_session") Bun.unsafe.setJITPolicy(8);
 
   const first = rawArgs[0];
 
@@ -42,7 +42,7 @@ const main = async () => {
       { BunServices },
       { Cause, Effect, Layer, References },
       { runBridgeClient, runBridgeServe },
-      { LiveAgentsLayer, LiveBridgeClientLayer },
+      { LiveBridgeLayer },
       { runMain },
     ] = await Promise.all([
       import("@effect/platform-bun"),
@@ -52,41 +52,21 @@ const main = async () => {
       import("./platform/run-main"),
     ]);
 
-    if (first === "_bridge-run") {
-      const bridgeClientLayer = LiveBridgeClientLayer.pipe(
-        Layer.provideMerge(BunServices.layer),
-      );
-      runMain(
-        runBridgeClient(rawArgs.slice(1)).pipe(
-          Effect.tap((exitCode) =>
-            Effect.sync(() => {
-              if (exitCode !== 0) process.exitCode = exitCode;
-            }),
-          ),
-          Effect.asVoid,
-          Effect.tapCause((cause) =>
-            Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
-          ),
-          Effect.provideService(References.LogToStderr, true),
-          Effect.provide(bridgeClientLayer),
+    const args = rawArgs.slice(1);
+    runMain(
+      Effect.gen(function* () {
+        if (first === "_bridge-serve") return yield* runBridgeServe(args);
+        const exitCode = yield* runBridgeClient(args);
+        if (exitCode !== 0) process.exitCode = exitCode;
+      }).pipe(
+        Effect.tapCause((cause) =>
+          Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
         ),
-        { disableErrorReporting: true },
-      );
-    } else {
-      const bridgeServerLayer = LiveAgentsLayer.pipe(
-        Layer.provideMerge(BunServices.layer),
-      );
-      runMain(
-        runBridgeServe(rawArgs.slice(1)).pipe(
-          Effect.tapCause((cause) =>
-            Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
-          ),
-          Effect.provideService(References.LogToStderr, true),
-          Effect.provide(bridgeServerLayer),
-        ),
-        { disableErrorReporting: true },
-      );
-    }
+        Effect.provideService(References.LogToStderr, true),
+        Effect.provide(LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer))),
+      ),
+      { disableErrorReporting: true },
+    );
   } else {
     const [{ leafCli }, { runLeafCliMain }] = await Promise.all([
       import("./commands/leaf"),

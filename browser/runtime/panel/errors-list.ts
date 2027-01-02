@@ -9,9 +9,9 @@
    A stateless Effect UI view (`errorsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props are the rows the panel derives
    from the errors it opened with, each with whether it still stands and whether its
-   press can run now, and whether the browser can copy. A copy is the
-   page details with that error alone (`pageDetails`). Its events tell the panel of a press
-   and a dismissal. */
+   press can run now, and whether the browser can copy. A copy is the page's
+   diagnostics with that error alone (`pageDiagnostics`). Its events tell the panel of a
+   press and a dismissal. */
 import type { Html } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
@@ -20,7 +20,7 @@ import { PresentCopy } from "../transport/copy-control.js";
 import { actionName } from "../shared/symbols.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
-import { detailsText, pageDetails } from "./page-about.js";
+import { diagnosticsText, pageDiagnostics } from "./page-about.js";
 import { PanelEvents } from "./panel-events.js";
 
 type ErrorsListProps = ReturnType<ReturnType<typeof createMenu>["errors"]>;
@@ -64,12 +64,12 @@ const errorView = <Msg>(
             h,
             "symbol",
             "lf-fp-error-copy",
-            `Copy with page details: ${named}`,
-            { key: `copy:${row.id}`, name: "Copy with page details", action: "copy" },
+            `Copy with diagnostics: ${named}`,
+            { key: `copy:${row.id}`, name: "Copy with diagnostics", action: "copy" },
             (press) =>
               press.onMount(
                 PresentCopy({
-                  beforeCopy: () => detailsText(pageDetails(readAtom, [row])),
+                  beforeCopy: () => diagnosticsText(pageDiagnostics(readAtom, [row])),
                   noun: "error",
                 }),
               ),
@@ -80,7 +80,7 @@ const errorView = <Msg>(
         "symbol",
         "lf-fp-dismiss",
         `Dismiss: ${named}`,
-        { key: `dismiss:${row.id}`, name: "Dismiss", action: "close" },
+        { key: `dismiss:${row.id}`, name: "Dismiss", action: "dismiss" },
         (press) =>
           press.disabled(!live).on("click", PanelEvents.DismissedError({ id: row.id })),
       ),

@@ -44,13 +44,13 @@ test("unifies all categories, takes recommendations, acts without duplication, d
   });
 
   await test.step("filter bar narrows sections and survives reload", async () => {
-    await oi.getByRole("button", { name: /^Calls\s+2$/ }).click();
+    await oi.getByRole("radio", { name: /^Calls\s+2$/ }).click();
     await expect(oi.locator(".lf-oi-section")).toHaveCount(1);
     await expect(oi.locator('.lf-oi-section[data-lf-oi-kind="call"]')).toBeVisible();
     await page.reload();
     await expect(oi).toBeVisible();
     await expect(oi.locator(".lf-oi-section")).toHaveCount(1);
-    await oi.getByRole("button", { name: /^All\s+13$/ }).click();
+    await oi.getByRole("radio", { name: /^All\s+13$/ }).click();
     await expect(oi.locator(".lf-oi-section")).toHaveCount(6);
   });
 
@@ -158,9 +158,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       }),
     ).toHaveCount(0);
     // Focus must not land on a Dismiss button after Take up.
-    expect(
-      await page.evaluate(() => document.activeElement?.textContent?.trim()),
-    ).not.toBe("Dismiss");
+    await expect(oi.locator("button:focus")).not.toHaveAccessibleName(/^Dismiss/);
     await oi
       .locator("lf-open-item#oi-stop-btn")
       .getByRole("button", { name: "Undo" })
@@ -173,9 +171,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       proposal: 2,
       done: 4,
     });
-    expect(
-      await page.evaluate(() => document.activeElement?.textContent?.trim()),
-    ).not.toBe("Dismiss");
+    await expect(oi.locator("button:focus")).not.toHaveAccessibleName(/^Dismiss/);
   });
 
   await test.step("Reverse moves a call into In progress and completes into Done", async () => {
@@ -345,6 +341,32 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     // oi-two-pass returns to Calls while the other dismissed authored items stay dismissed.
     await expectCounts(oi, { call: 1, done: 0 });
   });
+});
+
+test("a page's rules for its own headings stop at a section's title", async ({
+  page,
+  serve,
+}) => {
+  const faces = async (rules: string) => {
+    const served = await serve(
+      leafPage(
+        "Items",
+        `<h1>Items</h1><h3 id="mine">Mine</h3><lf-open-items id="items"><lf-open-item id="kept" kind="call" label="Kept two passes"><p>Slower, and exact.</p></lf-open-item></lf-open-items>`,
+        { head: `<style>${rules}</style>` },
+      ),
+      { packages: ["work"] },
+    );
+    await openPage(page, served.url);
+    return page.locator(".lf-oi-section-title").evaluate((title) => {
+      const { margin, color, fontSize } = getComputedStyle(title);
+      return { margin, color, fontSize };
+    });
+  };
+  const plain = await faces("");
+  expect(
+    await faces("h3 { margin-block: 40px 4px; color: red; font-size: 30px; }"),
+  ).toEqual(plain);
+  await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
 });
 
 test("exhibit mode disables controls and phone width stays within viewport", async ({

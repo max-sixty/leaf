@@ -718,3 +718,191 @@ test(
     expect(answered.field).toEqual(typing.field);
   },
 );
+
+const FLEET_HEIGHT = 626;
+const FLEET_KEYBOARD_HEIGHT = 275;
+
+async function openFleetPhone(browser: Browser, url: string): Promise<Page> {
+  const page = await browser.newPage({
+    viewport: { width: 402, height: FLEET_HEIGHT },
+    hasTouch: true,
+    isMobile: true,
+  });
+  return openPage(page, url);
+}
+
+test(
+  "on a phone, Next question lands clear of a thread widget's passage, Show on page keeps it open, and Expand toggles full headroom",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const root = await appendComment(served, "About p45", {
+      anchor: { element: "p45", quote: "Paragraph 45." },
+    });
+    await appendAgentReply(
+      served,
+      root,
+      `${"The reports read it. ".repeat(30)}\n\n` +
+        `<lf-options id="pick-p45" label="Pick a route">` +
+        `<lf-option id="keep">Keep it</lf-option>` +
+        `<lf-option id="change">Change it</lf-option>` +
+        `</lf-options>`,
+    );
+    const page = await openFleetPhone(browser, served.url);
+    const about = page.locator("#p45");
+    const shown = { top: 0, bottom: FLEET_HEIGHT };
+
+    await test.step("Next question scrolls the passage to the top clear of the foot panel", async () => {
+      await page.locator(`${PANEL} .lf-compose-press`).tap();
+      await threadOpens(page, root);
+      const at = await standing(about);
+      expectStands(at, "foot", shown);
+      expect(at.words.top).toBeGreaterThanOrEqual(0);
+      expect(at.words.bottom).toBeLessThanOrEqual(at.card.top);
+      await expect(page.locator(`${PANEL} #pick-p45`)).toBeVisible();
+    });
+
+    await test.step("Show on page keeps the thread open, moves nothing when visible, and flashes", async () => {
+      const before = await page.evaluate(() => Math.round(scrollY));
+      await page.locator(`${PANEL} .lf-fp-work-page`).tap();
+      await expect(panelThread(page, root)).toBeVisible();
+      await expect
+        .poll(() => about.evaluate((el) => el.getAnimations({ subtree: true }).length))
+        .toBeGreaterThan(0);
+      await scrollSettled(page);
+      expect(await page.evaluate(() => Math.round(scrollY))).toBe(before);
+    });
+
+    await test.step("Show on page scrolls back clear of the panel after scrolling away", async () => {
+      await page.evaluate(() => scrollBy(0, -1400));
+      await rendered(page);
+      await expect(about).not.toBeInViewport();
+      await page.locator(`${PANEL} .lf-fp-work-page`).tap();
+      await threadOpens(page, root);
+      const at = await standing(about);
+      expectStands(at, "foot", shown);
+      expect(at.words.top).toBeGreaterThanOrEqual(0);
+      expect(at.words.bottom).toBeLessThanOrEqual(at.card.top);
+    });
+
+    await test.step("Expand grows the phone thread to full headroom and Show on page collapses it back", async () => {
+      const before = await standing(about);
+      const expand = page.locator(`${PANEL} .lf-fp-head-expand`);
+      await expect(expand).toBeVisible();
+      await expand.tap();
+      await panelSettled(page, true, "thread");
+      await expect(page.locator(`${PANEL}[data-lf-expanded]`)).toHaveCount(1);
+      const expanded = await standing(about);
+      expect(expanded.card.bottom - expanded.card.top).toBeGreaterThan(
+        before.card.bottom - before.card.top,
+      );
+
+      await page.locator(REPLY).tap();
+      await expect(page.locator(REPLY)).toBeFocused();
+      await page.locator(`${PANEL} .lf-fp-work-page`).tap();
+      await panelSettled(page, true, "thread");
+      await expect(page.locator(`${PANEL}[data-lf-expanded]`)).toHaveCount(0);
+      await expect(page.locator(REPLY)).not.toBeFocused();
+      await expect(panelThread(page, root)).toBeVisible();
+      const collapsed = await standing(about);
+      expectStands(collapsed, "foot", shown);
+    });
+  },
+);
+
+const quoteEdges = (about: Locator, quote: string) =>
+  about.evaluate((node, text) => {
+    const first = node.firstChild;
+    const start = first instanceof Text ? first.data.indexOf(text) : -1;
+    if (!(first instanceof Text) || start < 0)
+      throw new Error(`Quote not found in #${node.id}`);
+    const range = document.createRange();
+    range.setStart(first, start);
+    range.setEnd(first, start + text.length);
+    const { top, bottom } = range.getBoundingClientRect();
+    return { top, bottom };
+  }, quote);
+
+test(
+  "a short phone viewport shifts mid-window taps up and keeps the thread at the foot under a short keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const quote = `Paragraph 30. ${"Filler. ".repeat(14).trim()}`;
+    const root = await appendComment(served, "About p30", {
+      anchor: { element: "p30", quote },
+    });
+    await appendAgentReply(served, root, "The reports read it. ".repeat(80));
+    const page = await openFleetPhone(browser, served.url);
+    const about = page.locator("#p30");
+    const shown = { top: 0, bottom: FLEET_HEIGHT };
+
+    await test.step("tapping a mid-window passage shifts it up so the foot panel opens comfortably", async () => {
+      await about.evaluate((node) =>
+        scrollBy(0, node.getBoundingClientRect().top - 266),
+      );
+      await rendered(page);
+      const { x, y } = (await about.boundingBox())!;
+      await page.touchscreen.tap(x + 30, y + 12);
+      await threadOpens(page, root);
+      const at = await standing(about);
+      expectStands(at, "foot", shown);
+      expect(at.words.top).toBeLessThan(120);
+      expect(at.card.bottom - at.card.top).toBeGreaterThan(360);
+    });
+
+    await test.step("under a short keyboard frame the thread stays at the foot at full height, then clears the whole quote on dismiss", async () => {
+      await page.locator(REPLY).tap();
+      await page.setViewportSize({ width: 402, height: FLEET_KEYBOARD_HEIGHT });
+      await rendered(page);
+      const typing = await standing(about);
+      expect(FLEET_KEYBOARD_HEIGHT - typing.card.bottom).toBe(14);
+      expect(typing.card.bottom - typing.card.top).toBeGreaterThan(180);
+      await expect(page.locator(REPLY)).toBeInViewport();
+
+      await page.setViewportSize({ width: 402, height: FLEET_HEIGHT });
+      await rendered(page);
+      const after = await standing(about);
+      const quoted = await quoteEdges(about, quote);
+      expectStands(after, "foot", shown);
+      expect(quoted.bottom - quoted.top).toBeGreaterThan(40);
+      expect(quoted.bottom).toBeLessThanOrEqual(after.card.top);
+    });
+
+    await test.step("typing in a static short window without a keyboard does not resize the thread to full keyboard height", async () => {
+      await page.locator(CLOSE).tap();
+      await panelSettled(page, false);
+      await page.setViewportSize({ width: 402, height: FLEET_KEYBOARD_HEIGHT });
+      await rendered(page);
+      const { x, y } = (await about.boundingBox())!;
+      await page.touchscreen.tap(x + 30, y + 12);
+      await threadOpens(page, root);
+      const opened = await standing(about);
+      await page.locator(REPLY).tap();
+      await rendered(page);
+      const typing = await standing(about);
+      expect(typing.card).toEqual(opened.card);
+    });
+
+    await test.step("replying under an overlaid keyboard clears a quote near quarter-height instead of covering it", async () => {
+      await page.close();
+      const safari = await openPhone(browser, served.url);
+      const target = safari.locator("#p30");
+      await target.evaluate((node) =>
+        scrollBy(0, node.getBoundingClientRect().top - 260),
+      );
+      await rendered(safari);
+      const { x, y } = (await target.boundingBox())!;
+      await safari.touchscreen.tap(x + 30, y + 12);
+      await threadOpens(safari, root);
+      await safari.locator(REPLY).tap();
+      await cover(safari, KEYBOARD);
+      const typing = await standing(target);
+      const quoted = await quoteEdges(target, quote);
+      const left = { top: 0, bottom: HEIGHT - KEYBOARD };
+      expectStands(typing, "top", left);
+      expect(typing.card.bottom).toBeLessThanOrEqual(quoted.top);
+      await safari.close();
+    });
+  },
+);

@@ -30,16 +30,17 @@ something the user relies on, such as an admitted event or a stored decision.
 
 Leaf has no users, deployment, database or persisted state that constrains new code.
 Prefer the simpler interface even when it is incompatible, and spend no code or test
-complexity on compatibility with earlier runtimes. Moving `$events.protocol` or
-`worker/src/store-format.json`, or changing a stored record's shape, is routine, so it
-is no reason to leave work out, defer it, or batch it with other changes. Claims, logs
-and pages that earlier runtimes wrote are disposable, and so are old records in the
-state home, which every worktree and session on the machine shares: regenerate or delete
-them. Add no migration, compatibility shim, validator for old records, fallback read or
-promise to remove any of these later, and leave old state and recovery instructions out
-of the handoff. Renewal's refusal of a page whose log holds an unknown event kind, lacks
-a named revision's files, or holds an unreadable `drafts.json` is the one check of old
-records (`server/source/layer-registry.md`, "Page protocol").
+complexity on compatibility with earlier runtimes. Moving
+`worker/src/store-format.json`, changing an unversioned record's shape or, before 1.0,
+moving `$events.protocol` is routine, so it is no reason to leave work out, defer it, or
+batch it with other changes. Claims, logs and pages that earlier runtimes wrote are
+disposable, and so are old records in the state home, which every worktree and session
+on the machine shares: regenerate or delete them. Add no migration, compatibility shim,
+validator for old records, fallback read or promise to remove any of these later, and
+leave old state and recovery instructions out of the handoff. Renewal's refusal of a
+page whose log holds an unknown event kind, lacks a named revision's files, or holds an
+unreadable `drafts.json` is the one check of old records
+(`server/source/layer-registry.md`, "Page protocol").
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing
@@ -116,9 +117,10 @@ say what adopting it would change.
   parent/child or sibling relationship between pages. A fix within the code's existing
   design, or a change that leaves the core simpler, is yours to weigh.
 - **Adding a version number.** A new versioned record, schema version or version space
-  needs the maintainer. Leaf has two: `$events.protocol`, for events, `layer.json` and
-  `drafts.json`, and `worker/src/store-format.json`, for `leaf.page`'s SQLite tables and
-  drafts store. Moving one of them when its contract requires it needs no approval.
+  needs the maintainer. Leaf has two: `$events.protocol`, for what a page saves, and
+  `worker/src/store-format.json`, for `leaf.page`'s SQLite tables.
+  Moving one of them when its contract requires it needs no approval, except raising
+  `$events.protocol`'s major version, which needs the maintainer.
 
 ## Responsiveness
 
@@ -143,13 +145,13 @@ targets for one keystroke and one wheel step.
 
 ## Pages across Leaf updates
 
-A page records only its authored content, its log and its package selection; the
-serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-decides which Leaf can read a page: the build refuses any change to a logged event's,
-`layer.json`'s, or `drafts.json`'s schema until it moves, and bump it also when a logged
-value takes a new meaning (`server/source/layer-registry.md`, "Page protocol", which also
-covers how records outside the log evolve without version numbers). Changes to what the serving Leaf
-supplies—and, while Leaf is in alpha, public package APIs—keep the number.
+A page saves its authored content, its log, its unsent words and its package selection;
+the serving Leaf supplies the runtime, state, composed layer and rendering.
+`$events.protocol` is the semantic version of what a page saves. A Leaf promises to open
+every page of its own major version up to its own minor, or before 1.0 only its own
+number's. So from 1.0 a saved name, such as a widget's verb, stays, and a change adds
+beside it. The build refuses too low a move, but can't see a saved value take a new
+meaning, which is major (`server/source/layer-registry.md`, "Page protocol").
 
 ## Fix the underlying issue
 
@@ -202,6 +204,8 @@ for any work on Leaf itself). Read an area's `AGENTS.md` before changing or revi
 it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `dev/in_page/`
 (including `tests/in_page/`), `build/` (plus `worker/README.md` for `leaf.page`).
+
+`libraries/` holds the packages Leaf publishes to npm for apps that have no Leaf in them.
 
 The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
 is, something to look at, and how to install it. Leaving a fact out of them needs no
@@ -375,8 +379,9 @@ adds another branch or flag, ask first whether the approach is wrong.
   Never run the broad suite or whole browser tiers by hand on a shared host
   (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run check`).
 - Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
-  hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
-  seconds. `npx prettier` rewraps lines the hooks won't restore.
+  hook on the files the branch changes, and CI runs them on every file;
+  `uv run pre-commit run -a` runs only the formatters and quick checks, in seconds.
+  `npx prettier` rewraps lines the hooks won't restore.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has

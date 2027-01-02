@@ -10,13 +10,13 @@ import {
   Clock,
   Context,
   Deferred,
-  Duration,
   Effect,
   FileSystem,
   Layer,
   Option,
   Path,
   Predicate,
+  RcRef,
   Ref,
   Result,
   Scope,
@@ -34,7 +34,7 @@ import {
 } from "effect/http";
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
-import type { FileLock } from "../platform/file-lock";
+import { FileLock } from "../platform/file-lock";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
@@ -46,9 +46,8 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { safeUnquote } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { VIEWER_LOCK, canonicalPath } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
-import { resourceResponse } from "./assets";
 import type { ConnectionHttpClient } from "./connections";
 import {
   PageRequest,
@@ -56,6 +55,7 @@ import {
   browserFault,
   jsonError,
   notFound,
+  requestOpensTab,
   requestedViewRevision,
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
@@ -66,22 +66,20 @@ import {
   makeLivePageSource,
 } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime, type ServingResource } from "./runtime";
+import { ServingRuntime } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_HTML,
   ANOTHER_PAGE_MESSAGE,
-  KEY_COOKIE_MAX_AGE_SECONDS,
   MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
   keyCookieName,
-  keyCookieSpec,
+  keyCookies,
   presentedKey,
   noKeyHtml,
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
 } from "./security";
-import type { ServedReading } from "./served-state";
 import {
   PageServices,
   type PreviewRecord,
@@ -229,7 +227,6 @@ export const pageResponseMiddleware = (envelope: {
   readonly staticHeaders?: Readonly<Record<string, string>> | undefined;
   readonly path: string;
   readonly isSample: boolean;
-  readonly released?: boolean | undefined;
   readonly digestBody?: boolean | undefined;
   readonly transformResponse?:
     | ((
@@ -246,11 +243,7 @@ export const pageResponseMiddleware = (envelope: {
       const startedMs = yield* Clock.currentTimeMillis;
       let out = stampStandardHeaders(yield* app, envelope.staticHeaders);
 
-      if (
-        envelope.released ||
-        shouldCarryDeliveryHeaders(envelope.path) ||
-        out.status >= 500
-      ) {
+      if (shouldCarryDeliveryHeaders(envelope.path) || out.status >= 500) {
         out = HttpServerResponse.setHeaders(out, {
           "Leaf-Server": envelope.serverId,
           ...(envelope.runtimeIdentity !== undefined
@@ -293,9 +286,7 @@ export const pageResponseMiddleware = (envelope: {
       }
 
       const pageDir = envelope.observePageDir();
-      const housekeeping =
-        Boolean(envelope.released) ||
-        isHousekeepingRoute(request.method, envelope.path);
+      const housekeeping = isHousekeepingRoute(request.method, envelope.path);
       if (pageDir !== undefined && !(housekeeping && out.status < 400)) {
         const findingCodes = envelope.findingCodes();
         yield* appendObservations(pageDir, [
@@ -463,7 +454,6 @@ interface StartPageServerCommonOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
-  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
   readonly runScript?: PageRequestContext["runScript"] | undefined;
 }
 
@@ -473,7 +463,6 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
         readonly pageDir: string;
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
-        readonly publication?: ServedReading["publication"] | undefined;
       }
     | { readonly snapshot: PageSource }
   );
@@ -531,7 +520,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
-      publication: options.publication,
     });
   }
 
@@ -544,6 +532,12 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const noteRequest = Clock.currentTimeMillis.pipe(
     Effect.flatMap((now) => Ref.set(lastRequestAt, now)),
   );
+  // Shared by every tab that shows the page, so the last to go lets it go.
+  const fileLock = yield* FileLock;
+  const viewerLock = (yield* Path.Path).join(canonicalDir, VIEWER_LOCK);
+  const viewers = yield* RcRef.make({
+    acquire: fileLock.takeLease(viewerLock).pipe(Effect.ignore),
+  });
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -562,11 +556,11 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const namesNoPage = encodedPagePath === rawUrl.pathname;
     const decodedPagePath = safeUnquote(encodedPagePath);
     const method = request.method;
-    const opensTab =
-      (method === "GET" || method === "HEAD") &&
-      (request.headers["accept"] ?? "").includes("text/html");
+    const opensTab = requestOpensTab(request);
     const isSample = isSamplePath(encodedPagePath);
-    const requiresKey = !isSample;
+    // The icon holds nothing of the page's, and a sample's sandboxed tab asks for it
+    // without the cookie.
+    const requiresKey = !isSample && decodedPagePath !== "/favicon.ico";
 
     let authorized = true;
     let setCookie = false;
@@ -651,11 +645,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         return yield* jsonError(`unsupported method ${method}`, 501, true);
       }
 
-      const extra = options.extraResources?.get(decodedPagePath);
-      if ((method === "GET" || method === "HEAD") && extra !== undefined) {
-        return yield* resourceResponse(extra);
-      }
-
       const ctx: PageRequestContext = {
         source,
         ownerSource: source,
@@ -673,6 +662,12 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         shutdownSignal,
         runScript: options.runScript,
         noteRequest,
+        // A tab names the revision it shows. A script that follows the stream, as Fleet's
+        // `order.ts` does, names none.
+        holdViewer:
+          request.headers["leaf-view-revision"] === undefined
+            ? undefined
+            : RcRef.get(viewers),
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
@@ -694,15 +689,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       isSample,
       transformResponse: (res) => {
         if (!setCookie) return res;
-        const spec = keyCookieSpec(token, request.headers, effective.scheme);
-        return HttpServerResponse.setCookieUnsafe(res, spec.name, spec.value, {
-          path: "/",
-          maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-          httpOnly: true,
-          sameSite: spec.sameSite,
-          secure: spec.secure,
-          partitioned: spec.partitioned,
-        });
+        return HttpServerResponse.setCookiesUnsafe(
+          res,
+          keyCookies(token, request.headers, effective.scheme),
+        );
       },
       observePageDir: () => (source.writable ? source.pageDir : undefined),
       findingCodes: () => eventFindingCodes,

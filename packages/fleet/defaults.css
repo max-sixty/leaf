@@ -33,6 +33,7 @@
 
   .lf-fleet-list,
   .lf-fleet-goals,
+  .lf-fleet-threads,
   .lf-fleet-log {
     overscroll-behavior: none;
   }
@@ -95,7 +96,7 @@ lf-fleet {
     background: var(--lf-shade);
   }
 
-  /* Room for the head's three groupings, and for a row's title and its marks. */
+  /* Room for a row's title and its marks. */
   .lf-fleet-rail {
     position: relative;
     flex: none;
@@ -123,7 +124,7 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  /* One line, clipped. An empty item holds it, so what the grouping leaves no room for
+  /* One line, clipped. An empty item holds it, so what the controls leave no room for
    * wraps out of sight whole. */
   .lf-fleet-name {
     flex: 1 1 0;
@@ -157,32 +158,17 @@ lf-fleet {
     margin-inline-start: var(--lf-sp-2);
   }
 
-  /* Three groupings share the head with the seat, so they take the small type. */
-  .lf-fleet-group {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
-  .lf-fleet-group > .lf-fleet-group-btn {
-    padding-inline: 6px;
-    font: var(--lf-font-small);
-    font-weight: 500;
-  }
-
   .lf-fleet-rail-close {
     display: none;
   }
 
-  .lf-fleet-group-btn {
-    padding: 2px var(--lf-sp-2);
-    min-block-size: 1.625rem;
-  }
-
+  /* New session's dialog stands beside these, whether or not Find has taken its
+   * button's room. */
   .lf-fleet-tools {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: var(--lf-sp-1);
-    padding: var(--lf-sp-2);
+    anchor-name: --lf-fleet-tools;
   }
 
   .lf-fleet-search-wrap {
@@ -190,12 +176,14 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  .lf-fleet-new {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 2px;
-    anchor-name: --lf-fleet-new;
+  .lf-fleet-options:popover-open {
+    display: grid;
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-fleet-options > span {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
 
   .lf-fleet-search {
@@ -205,7 +193,8 @@ lf-fleet {
   .lf-fleet-list {
     flex: 1 1 0;
     min-block-size: 0;
-    padding-block-end: var(--lf-sp-2);
+    --lf-rows-foot: var(--lf-sp-2);
+    padding-block-end: var(--lf-rows-foot);
     display: flex;
     flex-direction: column;
   }
@@ -229,18 +218,6 @@ lf-fleet {
     flex-direction: column;
   }
 
-  /* On the head rather than the band, so a band arriving above doesn't change an
-   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
-  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
-    margin-block-start: 10px;
-  }
-
-  /* A folded band that ends the list takes up the list's foot padding, so it meets the
-   * rail's bottom edge once the list is scrolled to its end. */
-  .lf-fleet-band:last-child > .lf-rows-head:last-child {
-    margin-block-end: calc(-1 * var(--lf-sp-2));
-  }
-
   .lf-fleet-band > .lf-rows-head,
   .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
     padding-inline: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead))
@@ -249,13 +226,6 @@ lf-fleet {
 
   .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle::before {
     inset-inline-start: calc(2 * var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
-  }
-
-  .lf-fleet-band-label {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .lf-fleet-band-count,
@@ -320,9 +290,13 @@ lf-fleet {
 
   .lf-fleet-row-main {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--lf-sp-2);
     min-inline-size: 0;
+  }
+
+  .lf-fleet-row-main > :is(.lf-fleet-mark, .lf-fleet-unread, .lf-fleet-count) {
+    align-self: center;
   }
 
   .lf-fleet-mark {
@@ -331,22 +305,33 @@ lf-fleet {
     block-size: 7px;
     /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
     margin-inline: calc((var(--lf-fleet-lead) - 7px) / 2);
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 6);
     box-sizing: border-box;
     flex: none;
     background: var(--lf-muted);
   }
 
-  /* The ring turns in steps, since a dozen turning smoothly take Firefox more than twice
-   * the processor time on a page that is otherwise idle. */
+  /* The halo, as a page marks a thread or task its agent is at work in (Leaf's
+   * controls.css). */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
-    inline-size: 9px;
-    block-size: 9px;
-    margin-inline: calc((var(--lf-fleet-lead) - 9px) / 2);
+    position: relative;
+    display: inline-grid;
+    place-items: center;
     background: transparent;
-    border: 1.5px solid var(--lf-accent);
-    border-block-start-color: transparent;
-    animation: lf-fleet-turn calc(var(--lf-motion-fold) * 9) steps(24) infinite;
+    color: var(--lf-accent);
+
+    /* A list scrolled until only the halo's foot shows at its top would take the halo as
+     * its scroll anchor in Chromium, and lose its place as a band arrives above. */
+    overflow-anchor: none;
+
+    > .lf-fleet-halo {
+      position: absolute;
+      inset: calc(50% - 8px);
+    }
+
+    > .lf-fleet-unread {
+      position: relative;
+    }
   }
 
   .lf-fleet-mark[data-lf-mark-kind="waiting_me"] {
@@ -357,6 +342,7 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="asked"] {
     background: transparent;
     border: 1.5px solid var(--lf-accent);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
@@ -374,11 +360,13 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="idle"] {
     background: transparent;
     border: 1.5px solid var(--lf-ink);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
     background: transparent;
     border: 1.5px solid var(--lf-muted);
+    border-radius: 50%;
   }
 
   /* A row's title inherits the UI face, heavier where something on the page waits on
@@ -416,7 +404,7 @@ lf-fleet {
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 6);
     background: var(--lf-accent);
   }
 
@@ -426,12 +414,6 @@ lf-fleet {
 
   .lf-fleet-row-main > .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
-  }
-
-  .lf-fleet-shows .lf-fleet-unread {
-    display: inline-block;
-    margin-inline-start: var(--lf-sp-1);
-    vertical-align: middle;
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -496,6 +478,19 @@ lf-fleet {
     flex: none;
     margin-inline-end: var(--lf-sp-1);
     font: var(--lf-font-small);
+  }
+
+  /* A finished row's × stands level with its title, where other rows show their counts,
+   * and always shows, since ending sessions is what its band is for. */
+  .lf-fleet-end-btn {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 4px;
+    z-index: 1;
+  }
+
+  .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
+    padding-inline-end: var(--lf-target-min);
   }
 
   /* The pages of a session holding several stand under its own row, indented on a line
@@ -563,7 +558,8 @@ lf-fleet {
     inset-inline-end: var(--lf-sp-2);
   }
 
-  .lf-fleet-more-btn {
+  .lf-fleet-more-btn,
+  .lf-fleet-end-btn {
     inline-size: var(--lf-target-min);
     block-size: var(--lf-target-min);
     min-inline-size: var(--lf-target-min);
@@ -606,6 +602,21 @@ lf-fleet {
     /* So the words after a title keep no place clear of it. */
     .lf-fleet-row-main > .lf-fleet-sub-text:last-child {
       margin-inline-end: 0;
+    }
+
+    /* The × stands beside the ···, each as tall as the row. */
+    .lf-fleet-end-btn {
+      inset-block: 0;
+      inset-inline-end: var(--lf-target-min);
+      block-size: auto;
+    }
+
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row {
+      padding-inline-end: calc(2 * var(--lf-target-min) + var(--lf-sp-1));
+    }
+
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
+      padding-inline-end: 0;
     }
 
     /* Requests and Summary have no ··· to keep clear of. */
@@ -812,7 +823,7 @@ lf-fleet {
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in
-   * its own column. The switch in the head gives either the whole width. */
+   * its own column. The switch behind the head's ⋯ gives either the whole width. */
   .lf-fleet-summary {
     position: absolute;
     inset: 0;
@@ -836,15 +847,11 @@ lf-fleet {
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--lf-sp-3);
+    justify-content: flex-end;
+    gap: var(--lf-sp-1);
     block-size: 2.75rem;
-    padding-inline: 2rem 1rem;
+    padding-inline-end: var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
-  }
-
-  .lf-fleet-summary-head > p {
-    margin: 0;
   }
 
   .lf-fleet-goals {
@@ -862,6 +869,11 @@ lf-fleet {
 
   .lf-fleet-goal + .lf-fleet-goal {
     border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-goal-line + .lf-fleet-goal-line {
+    border-block-start: 0;
+    padding-block-start: 0;
   }
 
   .lf-fleet-goal-about > h2 {
@@ -882,12 +894,16 @@ lf-fleet {
     }
   }
 
-  .lf-fleet-goal-about > p,
-  .lf-fleet-goal-clear {
+  .lf-fleet-goal-about > p {
     margin: 0.25rem 0 0;
     color: var(--lf-muted);
     font: var(--lf-font-small);
     text-wrap: pretty;
+  }
+
+  .lf-fleet-goal-line > .lf-fleet-goal-about > p {
+    margin: 0;
+    font: var(--lf-font-ui);
   }
 
   .lf-fleet-goal > ul {
@@ -920,27 +936,24 @@ lf-fleet {
     display: flex;
     flex-wrap: wrap;
     /* Clear of the mark on a picked choice's corner. */
-    --lf-fleet-mark: round(1.25em, 1px);
     gap: var(--lf-sp-3);
-    margin-block: calc(var(--lf-fleet-mark) / 2) var(--lf-sp-2);
-  }
-
-  /* Before the choice's words the mark would widen it and move the choices after it, so
-     it stands on the corner, as a picked option's does on its page. */
-  .lf-fleet-choices .lf-picked {
-    position: absolute;
-    inset-block-start: calc(var(--lf-fleet-mark) / -2);
-    inset-inline-start: calc(var(--lf-fleet-mark) / -2);
-    margin: 0;
+    margin-block: round(0.625em, 1px) var(--lf-sp-2);
   }
 
   @container lf-fleet-goals (width >= 40rem) {
     .lf-fleet-goal {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
     }
+
+    .lf-fleet-goal-line > .lf-fleet-goal-about {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
   }
 
-  /* The chat: a bar over the thread shown, its messages, and the one box at its foot. */
+  /* The chat: the list of threads, or a bar over the one shown and its messages, and the
+   * one box at the foot of either. */
   .lf-fleet-chat {
     /* Where the thread's column starts, which the bar's title and controls keep to. */
     --lf-fleet-column: max(var(--lf-sp-2), (100% - 46rem) / 2);
@@ -949,7 +962,6 @@ lf-fleet {
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     min-block-size: 0;
     border-inline-start: 1px solid var(--lf-rule);
-    anchor-name: --lf-fleet-chat;
   }
 
   .lf-fleet-summary[data-lf-shows="chat"] > .lf-fleet-chat {
@@ -966,11 +978,11 @@ lf-fleet {
 
     > h2 {
       flex: 1;
-      display: flex;
       min-inline-size: 0;
       margin: 0;
-      /* Its words start where the messages' do. */
-      padding-inline-start: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font: inherit;
       font-weight: 600;
     }
@@ -980,65 +992,50 @@ lf-fleet {
     }
   }
 
-  .lf-fleet-title {
+  /* What waits in the others keeps its room, so the title stands still as it comes. */
+  .lf-fleet-back {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
-    min-inline-size: 0;
-    margin-inline-start: -11px;
-    padding-inline: 10px var(--lf-sp-1);
-    font: inherit;
-    anchor-name: --lf-fleet-title;
+    padding-inline: var(--lf-sp-1);
 
-    > span:first-child {
-      color: var(--lf-ink);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    > :not(:first-child) {
-      flex: none;
+    > span {
+      display: grid;
+      align-items: center;
+      min-inline-size: var(--lf-fleet-count-size);
     }
   }
 
-  /* It keeps its room, so a long title isn't cut shorter as the mark arrives. */
-  .lf-fleet-title-mark {
-    display: grid;
-    align-items: center;
-    min-inline-size: var(--lf-fleet-count-size);
-  }
-
-  /* The menu of threads stands over the messages, under the title, and scrolls inside
-   * itself above the box. Its height comes from the window, since as a finger lands Safari
-   * lays out one taken from `anchor-size()` at its full length, and it loses its scroll. */
   .lf-fleet-threads {
-    position: fixed;
-    inset: calc(anchor(--lf-fleet-title bottom) + var(--lf-sp-1)) auto auto
-      anchor(--lf-fleet-title left);
-    inline-size: calc(anchor-size(--lf-fleet-chat width) - 2 * var(--lf-sp-2));
-    max-inline-size: 28rem;
-    max-block-size: calc(100dvh - var(--lf-keyboard, 0px) - 12.5rem);
-    margin: 0;
-    padding: var(--lf-sp-1);
+    grid-row: 1 / 3;
     overflow-y: auto;
-    overscroll-behavior: contain;
-    font: var(--lf-font-ui);
+    padding-inline: max(0px, (100% - 46rem) / 2);
 
-    /* Its rows are drawn once it is open. */
-    &:empty {
-      visibility: hidden;
+    .lf-fleet-open + .lf-fleet-open {
+      border-block-start: 1px solid var(--lf-rule);
     }
 
-    > ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
+    .lf-fleet-open > .lf-fleet-thread {
+      padding-block: var(--lf-sp-2);
+    }
+
+    /* Its name stands over the rows' own, and its arrow over their marks. */
+    .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle {
+      padding-inline: calc(var(--lf-sp-2) + var(--lf-fleet-lead) + 8px) var(--lf-sp-3);
+
+      &::before {
+        inset-inline-start: calc(var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
+      }
     }
 
     .lf-row-lead {
-      inline-size: 6px;
+      inline-size: var(--lf-fleet-lead);
+      justify-items: center;
     }
+  }
+
+  .lf-fleet-thread {
+    padding-inline: var(--lf-sp-2) var(--lf-sp-3);
   }
 
   .lf-fleet-thread > .lf-row-main {
@@ -1051,11 +1048,6 @@ lf-fleet {
     font-weight: 600;
   }
 
-  /* It has no time at its end, so its name runs the row's width. */
-  .lf-fleet-thread:not(:has(> .lf-row-end)) > .lf-row-main {
-    grid-column: main / -1;
-  }
-
   .lf-fleet-thread[data-lf-settled] > .lf-row-main {
     color: var(--lf-muted);
   }
@@ -1064,8 +1056,10 @@ lf-fleet {
     color: var(--lf-ok-ink);
   }
 
+  /* Two lines whatever they hold, so news in a row moves none of the others. */
   .lf-fleet-thread-line {
     grid-column: main / -1;
+    block-size: 2lh;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1078,8 +1072,8 @@ lf-fleet {
   /* On a phone held sideways the keyboard leaves about 120px, which the box typed in
    * needs. */
   @media (height <= 30rem) and (pointer: coarse) {
-    .lf-fleet-summary-head:has(~ * leaf-text:focus),
-    .lf-fleet-chat-bar:has(~ * leaf-text:focus) {
+    .lf-fleet-summary-head:has(~ * leaf-text:state(words-focused)),
+    .lf-fleet-chat-bar:has(~ * leaf-text:state(words-focused)) {
       display: none;
     }
   }
@@ -1092,19 +1086,21 @@ lf-fleet {
     padding: var(--lf-sp-2) var(--lf-sp-2) 0;
   }
 
-  /* A pixel to scroll, without which a short thread would pass a finger on to the window,
-   * whatever its `overscroll-behavior`. */
+  /* A pixel to scroll, without which a short list or thread would pass a finger on to the
+   * window, whatever its `overscroll-behavior`. */
   @media (pointer: coarse) {
+    .lf-fleet-threads,
     .lf-fleet-log {
       position: relative;
+    }
 
-      &::after {
-        content: "";
-        position: absolute;
-        inset-block-start: 0;
-        inline-size: 1px;
-        block-size: calc(100% + 1px);
-      }
+    .lf-fleet-threads::after,
+    .lf-fleet-log::after {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inline-size: 1px;
+      block-size: calc(100% + 1px);
     }
   }
 
@@ -1141,20 +1137,17 @@ lf-fleet {
 
   .lf-fleet-about {
     display: block;
-    padding-inline-start: 12px;
+    padding-inline-start: 15px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
 
-  /* A new thread's box, and the words in it, stand where a thread's own do. */
+  /* The box under the list stands where a thread's own does. */
   .lf-fleet-foot {
     grid-row: 3;
     box-sizing: border-box;
-    padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
-
-    leaf-text {
-      padding-inline-start: 7px;
-    }
+    max-inline-size: calc(46rem + 2 * var(--lf-sp-2));
+    padding: var(--lf-sp-1) var(--lf-sp-2) var(--lf-sp-2);
   }
 
   .lf-fleet-popover {
@@ -1340,15 +1333,16 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: Leaf's standard widget comment box. It stands beside the New
-   * button, or across the window under the button where less than its least width is left
-   * beside it. The pictures pasted into it hang below, as a comment on a page hangs them.
+  /* The New session dialog: Leaf's standard widget comment box. It stands beside the
+   * sidebar on the New button's line, or across the window under the button where less than
+   * its least width is left there. The pictures pasted into it hang below, as a comment on
+   * a page hangs them.
    * The sidebar can be put away when Resume writing opens the box, which then stands under
    * the ribbon. The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
-    position-anchor: --lf-fleet-new;
-    top: calc(anchor(center, 5rem) - var(--lf-floating-row) / 2);
+    position-anchor: --lf-fleet-tools;
+    top: max(var(--lf-sp-1), calc(anchor(center, 5rem) - var(--lf-floating-row) / 2));
     left: anchor(right, 0px);
     right: 12px;
     bottom: auto;
@@ -1365,6 +1359,15 @@ lf-fleet {
 
   .lf-fleet-composer::backdrop {
     background: none;
+  }
+
+  .lf-fleet-launch-options {
+    display: contents;
+  }
+
+  /* At the row's end, by the ⋯ that opens it. */
+  .lf-fleet-launch-model {
+    margin-inline-start: auto;
   }
 }
 
@@ -1470,12 +1473,6 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
 [data-lf-readonly] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-end-opacity: 1;
   --lf-fleet-end-mask: none;
-}
-
-@keyframes lf-fleet-turn {
-  to {
-    rotate: 1turn;
-  }
 }
 
 @position-try --lf-fleet-popover-under {

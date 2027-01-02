@@ -28,23 +28,30 @@ import type {
 } from "../records/served-readings";
 import { isNews } from "../../browser/runtime/shared/thread-readings";
 import { askedAs, offerOf } from "../records/choices";
+import { viewedAt } from "../records/reader";
 import type { WorkReading } from "../records/workflows";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
+import { isTurnOpen } from "../agents/sessions";
 import { FileLock } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
 import { collapse } from "../source/passages";
 import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
-import { pageFingerprint, unleasedPageFingerprintMeta } from "./page-inputs";
+import {
+  IDLE_LOOK_INTERVAL,
+  pageFingerprint,
+  unleasedPageFingerprintMeta,
+} from "./page-inputs";
 import type { PageSourceError } from "./page-source";
 import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
 
 const textEncoder = new TextEncoder();
 const PRESENCE_CACHE_MS = Duration.toMillis(PRESENCE_CACHE_TTL);
+const IDLE_LOOK_MS = Duration.toMillis(IDLE_LOOK_INTERVAL);
 
 export type CompactActivity = ServedCompactActivity;
 
@@ -75,7 +82,9 @@ export interface PageListingPayload {
   readonly claim_session: string | null;
   readonly session_name: string | null;
   readonly session_cwd: string | null;
+  readonly turn: string | null;
   readonly agent: string;
+  readonly opened: boolean;
   readonly activity: CompactActivity;
   readonly questions: ReadonlyArray<PageListingQuestionRow>;
   readonly threads: { readonly open: number; readonly unread: number };
@@ -229,9 +238,14 @@ export const startListingPublisher = Effect.fn(
           ? (yield* unleasedPageFingerprintMeta(canonicalDir, { canonical: true }))
               .reading
           : lastReading;
+      // The record of the browser showing the page moves no reading of it, so that a
+      // look at the page doesn't have every tab read it again.
+      const justOpened =
+        lastListing?.opened === false && (yield* viewedAt(canonicalDir)) !== null;
       const foldNow =
         lastReading === null ||
         lastClaim === undefined ||
+        justOpened ||
         (needScan && quickReading !== lastReading);
 
       let folded: ReadListingResult | undefined;
@@ -268,7 +282,7 @@ export const startListingPublisher = Effect.fn(
       }
 
       if (folded === undefined) {
-        // A wake's failure is learned after the wake, and no watched file tells of it.
+        // A wake's failure is learned after the wake, and its retry falls due by the clock.
         // While a waiter listens there is no wake to send again.
         const retryMs = live.listening
           ? null
@@ -357,7 +371,15 @@ export const startListingPublisher = Effect.fn(
       failures = 0;
       lastError = null;
       const nowMs = yield* Clock.currentTimeMillis;
-      let delayMs = PRESENCE_CACHE_MS;
+      // No file says when an open turn is interrupted, a wake goes unanswered, or an app
+      // that was closed can take the input waiting for it. A session at rest with nothing
+      // waiting writes a watched file when its next turn, wake or wait begins.
+      const resting =
+        !isTurnOpen(lastClaim?.session) &&
+        (lastLive?.live_turn?.state ?? "idle") === "idle" &&
+        lastLive?.unanswered_wake === null &&
+        lastListing?.activity.counts.undelivered === 0;
+      let delayMs = resting ? IDLE_LOOK_MS : PRESENCE_CACHE_MS;
       if (transitionMs !== null) {
         delayMs = Math.min(delayMs, Math.max(0, transitionMs - nowMs));
       }

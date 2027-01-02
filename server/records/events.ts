@@ -319,6 +319,8 @@ export type TailAdvanceResult =
       readonly _tag: "ok";
       readonly state: TailState;
       readonly events: ReadonlyArray<EventRecord>;
+      /** The lines among those read that hold no event. */
+      readonly skipped: ReadonlyArray<number>;
     }
   | {
       readonly _tag: "gone";
@@ -352,6 +354,15 @@ export const advanceTail = (
   const skippedLines = countNewlines(complete, unread);
   const events = parseEvents(complete.subarray(unread), state.lines + skippedLines);
 
+  const lines = state.lines + countNewlines(complete);
+  const skipped: Array<number> = [];
+  let line = state.lines + skippedLines + 1;
+  for (const { seq } of events) {
+    for (; line < seq; line++) skipped.push(line);
+    line = seq + 1;
+  }
+  for (; line <= lines; line++) skipped.push(line);
+
   let nextLastLine = state.lastLine;
   if (complete.byteLength > 0) {
     const prevLf = complete.subarray(0, complete.byteLength - 1).lastIndexOf(0x0a);
@@ -363,10 +374,11 @@ export const advanceTail = (
     state: {
       inode: state.inode ?? chunk.inode,
       offset: state.offset + complete.byteLength,
-      lines: state.lines + countNewlines(complete),
+      lines,
       lastLine: nextLastLine,
     },
     events,
+    skipped,
   };
 };
 
@@ -398,7 +410,7 @@ export const readTail = Effect.fn("events.readTail")(function* (
   state: TailState,
   after = 0,
 ): Effect.fn.Return<
-  { readonly state: TailState; readonly events: ReadonlyArray<EventRecord> },
+  Omit<Extract<TailAdvanceResult, { readonly _tag: "ok" }>, "_tag">,
   LogGoneError | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
@@ -446,7 +458,56 @@ export const readTail = Effect.fn("events.readTail")(function* (
       message: `${logPath} is gone`,
     });
   }
-  return { state: advanced.state, events: advanced.events };
+  return advanced;
+});
+
+const BACK_BLOCK_BYTES = 256 * 1024;
+
+/**
+ * Read a growing JSONL file back from its end, a block at a time, until a block holds a
+ * record `reaches` accepts: the records read whose line matches `prefilter`, in order, and
+ * the state from which `readTail` goes on.
+ */
+export const readBack = Effect.fnUntraced(function* (
+  file: FileSystem.File,
+  prefilter: RegExp,
+  reaches: (record: unknown) => boolean,
+): Effect.fn.Return<
+  { readonly state: TailState; readonly records: ReadonlyArray<unknown> },
+  PlatformError.PlatformError
+> {
+  const { ino, size } = yield* file.stat;
+  let state: TailState = {
+    ...initialTailState(),
+    inode: Option.getOrElse(ino, () => 0n),
+  };
+  const records: Array<unknown> = [];
+  let position = Number(size);
+  let lineEnd: Uint8Array = new Uint8Array(0);
+  let reached = false;
+  while (position > 0 && !reached) {
+    const start = Math.max(0, position - BACK_BLOCK_BYTES);
+    let block = Buffer.concat([
+      yield* readRange(file, start, position - start),
+      lineEnd,
+    ]);
+    position = start;
+    if (state.offset === 0) {
+      block = block.subarray(0, block.lastIndexOf("\n") + 1);
+      if (block.length === 0) continue;
+      state = {
+        ...state,
+        offset: start + block.length,
+        lastLine: new Uint8Array(block.subarray(-1024)),
+      };
+    }
+    const whole = start === 0 ? 0 : block.indexOf("\n") + 1 || block.length;
+    lineEnd = block.subarray(0, whole);
+    const read = parseJsonlObjects(block.subarray(whole), { prefilter });
+    records.unshift(...read.map(({ record }) => record));
+    reached = read.some(({ record }) => reaches(record));
+  }
+  return { state, records };
 });
 
 interface EventLogSnapshot {

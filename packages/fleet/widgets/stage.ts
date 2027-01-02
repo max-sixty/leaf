@@ -19,7 +19,10 @@
  * first page names the entry the user arrived on (`replaceEntry`), and each page they
  * move to adds one, which Back and Forward return to (`onAddress`). The browser keeps
  * one history for Fleet and all its frames, so without an entry between two pages,
- * Back on the second would change the first, out of the user's sight. */
+ * Back on the second would change the first, out of the user's sight.
+ *
+ * The tab names that page too, before Fleet, so a narrow tab and each entry in the
+ * browser's history tell one page from another. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { Focus, onLocationChange, replaceEntry } from "/runtime/leaf.js";
 import { createEmbedStagePool } from "/runtime/lib/embed-stage.js";
@@ -71,6 +74,7 @@ export function makeStageMount<Msg>(callbacks: {
           let lastFocusSeq = initial.focusSeq;
           let shownKey: string | null = null;
           let steppedFromPage = false;
+          let titled = "Fleet";
 
           const send = (message: Msg) => {
             Queue.offerUnsafe(queue, message);
@@ -84,10 +88,14 @@ export function makeStageMount<Msg>(callbacks: {
             focusFrame: (iframe) => Focus.to(iframe, "move"),
           });
 
+          const nameTab = (title: string) => {
+            if (title !== titled) document.title = titled = title;
+          };
           const sync = (args: StageArgsValue) => {
             const key = args.pageKey;
             if (key === SUMMARY) {
               if (key !== shownKey) nameShownPage(key, shownKey === null);
+              nameTab("Fleet");
               shownKey = key;
               pool.activate(null);
               return;
@@ -101,6 +109,7 @@ export function makeStageMount<Msg>(callbacks: {
 
             if (key !== shownKey) nameShownPage(key, shownKey === null);
             shownKey = key;
+            if (args.title) nameTab(`${args.title} · Fleet`);
 
             const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
@@ -140,16 +149,17 @@ export function makeStageMount<Msg>(callbacks: {
           };
 
           // A user who lets go of what they were on stands at nothing, where Fleet's keys
-          // don't answer, so they return to Fleet as from a page.
+          // don't answer, so they return to Fleet as from a page. One whose place a change
+          // took is still there, until whatever made the change puts them back.
           const stopLocation = onLocationChange((node, cause) => {
+            if (cause === "drop") return;
             // The user has moved since the step, or Leaf's return put them on the page.
-            if (cause !== "drop" && (cause !== "return" || container.contains(node)))
-              steppedFromPage = false;
-            if (node === null && cause !== "drop") send(callbacks.onReturn());
+            if (cause !== "return" || container.contains(node)) steppedFromPage = false;
+            if (node === null) send(callbacks.onReturn());
             else
               send(
                 callbacks.onFocus(
-                  container.contains(node) || node?.closest(".lf-fleet-summary")
+                  container.contains(node) || node.closest(".lf-fleet-summary")
                     ? "page"
                     : "hub",
                 ),

@@ -378,6 +378,8 @@ export interface SessionsService {
   readonly noteTurnSaid: (
     sessionId: string,
     said: LiveTurn["state"] | null,
+    /** When the turn it was said of opened. */
+    opened: DateTime.Utc | null,
   ) => Effect.Effect<void, LockedRecordError>;
   readonly queueLines: (
     sessionId: string,
@@ -1046,9 +1048,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const noteTurnSaid = Effect.fn("Sessions.noteTurnSaid")(function* (
         sessionId: string,
         said: LiveTurn["state"] | null,
+        opened: DateTime.Utc | null,
       ): Effect.fn.Return<void, LockedRecordError> {
         const existing = yield* readState(sessionId);
-        if (said === (existing?.turnSaid?.state ?? null)) return;
+        const before = existing?.turnSaid;
+        if (said === (before?.state ?? null)) {
+          if (before === undefined || opened === null) return;
+          if (DateTime.isGreaterThanOrEqualTo(before.since, opened)) return;
+        }
         yield* updateState(sessionId, (cur) =>
           Effect.gen(function* () {
             return [
@@ -1207,7 +1214,13 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             const currentTurnId = turnIdOf(current);
             if (parsed.turn !== currentTurnId) {
-              if (current.providerNamedTurns && !ordered) {
+              // The file a rewind begins doesn't hold the turn before it.
+              const later =
+                parsed.openedAt !== null &&
+                current.turn.kind !== "unstarted" &&
+                current.turn.openedAt !== null &&
+                DateTime.isGreaterThan(parsed.openedAt, current.turn.openedAt);
+              if (current.providerNamedTurns && !ordered && !later) {
                 return current;
               }
               current = yield* advanceTurnLocked(sessionId, {

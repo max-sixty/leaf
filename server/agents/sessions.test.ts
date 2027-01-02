@@ -234,7 +234,7 @@ describe("agents/sessions", () => {
             branches: [{ repository: "/repo", branch: "feat-1" }],
             seen: null,
           }));
-          yield* sessions.noteTurnSaid("s1", "awaiting_user");
+          yield* sessions.noteTurnSaid("s1", "awaiting_user", null);
           yield* sessions.updateState("s1", (cur) =>
             Effect.succeed([
               {
@@ -390,9 +390,9 @@ describe("agents/sessions", () => {
           assert.isUndefined(tolerant?.lastWake);
           yield* sessions.recordHookSeen("s-job", "/kept/root");
 
-          yield* sessions.noteTurnSaid("s-job", "awaiting_user");
+          yield* sessions.noteTurnSaid("s-job", "awaiting_user", null);
           assert.isDefined((yield* sessions.readState("s-job"))?.turnSaid);
-          yield* sessions.noteTurnSaid("s-job", null);
+          yield* sessions.noteTurnSaid("s-job", null, null);
           assert.isUndefined((yield* sessions.readState("s-job"))?.turnSaid);
 
           // Setting optional fields to undefined omits them cleanly on disk.

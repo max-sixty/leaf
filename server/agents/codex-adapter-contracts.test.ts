@@ -67,7 +67,7 @@ import {
   withCollectedFindings,
 } from "./delivery-codex-test-helpers";
 import { CODEX_SPEC } from "./harnesses/codex";
-import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
+import { fitsHookContext, type HarnessInstance, Harnesses } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import {
@@ -438,6 +438,7 @@ const withCodexTask = <A, E, R>(
           | RevisionCache
           | Claims
           | Sessions
+          | Harnesses
           | Presence
           | Delivery
           | Wake
@@ -452,7 +453,8 @@ const withCodexTask = <A, E, R>(
         provide(
           Effect.gen(function* () {
             let waits = false;
-            for (const { claim } of yield* claims.held(SESSION_ID)) {
+            const held = yield* claims.held(SESSION_ID);
+            for (const { claim } of held) {
               const pageWaits = yield* withPageTransaction(claim.page, {}, (txn) =>
                 Effect.gen(function* () {
                   const reading = yield* presence.readWork(txn.pageDir, txn.events);
@@ -466,7 +468,10 @@ const withCodexTask = <A, E, R>(
               ).pipe(Effect.orElseSucceed(() => false));
               if (pageWaits) waits = true;
             }
-            return yield* offers.step(waits);
+            return yield* offers.step(
+              waits,
+              held.map(({ claim }) => claim.page),
+            );
           }),
         );
 
@@ -1319,6 +1324,41 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
       ),
   );
 
+  it.live("follows a task's turns, past a rewind, where Codex runs no hooks", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cx-hookless-" });
+      const day = pathService.join(home, "sessions/2027/01/02");
+      yield* fs.makeDirectory(day, { recursive: true });
+      const rollout = (at: string, rest = "") =>
+        makeRollout(pathService.join(day, `rollout-${at}-${SESSION_ID}${rest}.jsonl`));
+      yield* withCodexTask({ claim: false, env: { CODEX_HOME: home } }, (t) =>
+        Effect.gen(function* () {
+          const turn = (yield* Sessions).readLifecycle(SESSION_ID);
+          const first = rollout("2027-01-02T10-00-00");
+          yield* first.init;
+          yield* first.started("one");
+          yield* t.claimPage(t.pageDir, "acq-hookless");
+          yield* t.adapterStep();
+          assert.isTrue(isTurnOpen(yield* turn));
+          yield* first.aborted("one");
+          yield* t.adapterStep();
+          assert.isTrue(isTurnClosed(yield* turn, "one"));
+
+          const rewound = rollout("2027-01-02T10-05-00", "_rewound");
+          yield* rewound.init;
+          yield* rewound.started("two");
+          yield* rewound.completed("two");
+          yield* t.adapterStep();
+          assert.isTrue(isTurnClosed(yield* turn, "two"));
+          yield* t.comment();
+          assert.isTrue(yield* t.adapterStep());
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "leaves late input to the turn after Stop, delivers queued command notes once, and keeps oversized inputs whole via pointer",
     () =>
@@ -1784,7 +1824,7 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
           assert.isFalse(
             yield* t
               .offers()
-              .step(true)
+              .step(true, [])
               .pipe(
                 Effect.provideService(Delivery, wrappedDelivery),
                 newer === "step"
@@ -2113,7 +2153,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             String(
               yield* t
                 .offers()
-                .step(true)
+                .step(true, [])
                 .pipe(
                   Effect.provideService(
                     ChildProcessSpawner.ChildProcessSpawner,
@@ -2168,7 +2208,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           const offers1 = makeOffers("codex", CODEX_HARNESS);
           for (let i = 0; i < 3; i += 1) {
             yield* offers1
-              .step(true)
+              .step(true, [])
               .pipe(
                 Effect.provideService(
                   ChildProcessSpawner.ChildProcessSpawner,
@@ -2182,7 +2222,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           assert.strictEqual(queueCalls, 1);
           assert.isFalse(
             yield* offers1
-              .step(true)
+              .step(true, [])
               .pipe(
                 Effect.provideService(
                   ChildProcessSpawner.ChildProcessSpawner,
@@ -2203,7 +2243,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           const repIds: Array<string> = [];
           const repSpawner = captureQueueSpawner(repIds);
           yield* makeOffers("codex", CODEX_HARNESS)
-            .step(true)
+            .step(true, [])
             .pipe(
               Effect.provideService(
                 ChildProcessSpawner.ChildProcessSpawner,
@@ -2214,7 +2254,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             );
           assert.isTrue(
             yield* makeOffers("codex", CODEX_HARNESS)
-              .step(true)
+              .step(true, [])
               .pipe(
                 Effect.provideService(
                   ChildProcessSpawner.ChildProcessSpawner,
@@ -2247,7 +2287,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           const onceIds: Array<string> = [];
           const onceSpawner = captureQueueSpawner(onceIds);
           yield* makeOffers("codex", CODEX_HARNESS)
-            .step(true)
+            .step(true, [])
             .pipe(
               Effect.provideService(
                 ChildProcessSpawner.ChildProcessSpawner,
@@ -2261,7 +2301,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           yield* sessions.closeTurn(SESSION_ID, { turnId: "early-reader" });
           assert.isFalse(
             yield* makeOffers("codex", CODEX_HARNESS)
-              .step(true)
+              .step(true, [])
               .pipe(
                 Effect.provideService(
                   ChildProcessSpawner.ChildProcessSpawner,

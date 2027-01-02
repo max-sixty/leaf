@@ -26,8 +26,11 @@ const WAITS_ON_USER: ReadonlySet<string> = new Set([
 const REPLY_SILENCE: Duration.Duration = Duration.seconds(5);
 
 export interface CodexObserver {
-  /** Whether the thread is at work, waits on the user's approval or answer, or is idle.
-   *  Null where Codex doesn't say, as with no background process. */
+  /**
+   * Whether the thread is at work or waits on the user's approval or answer. `idle` is for
+   * a turn that a killed Codex never closed in its transcript, once the thread is resumed.
+   * Null where Codex doesn't say, as with no background process.
+   */
   readonly turnState: Effect.Effect<LiveTurn["state"] | null>;
   /**
    * Ends once Codex says it has unloaded the thread. Codex says nothing as its background
@@ -127,8 +130,7 @@ export const makeCodexObserver = Effect.fn("codexObserver.make")(function* (
     );
     if (waits) return "awaiting_user";
     if (status?.type === "active") return "busy";
-    // `systemError` stands after a turn that failed, until the next begins.
-    return status?.type === "idle" || status?.type === "systemError" ? "idle" : null;
+    return status?.type === "idle" ? "idle" : null;
   });
 
   const unloaded: Effect.Effect<void> = Effect.gen(function* () {

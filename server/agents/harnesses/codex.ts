@@ -1,6 +1,6 @@
 /**
- * Codex harness: ancestor process discovery, desktop chat transcript
- * ownership, 1s-TTL session index thread naming, and dialog live-turn reading.
+ * Codex harness: which process or thread owns a session, its transcript and how its last
+ * turn came out, its name from Codex's session index, and what Codex says of its turn.
  */
 import {
   Clock,
@@ -141,7 +141,10 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
       HARNESS_CACHE_TTL,
     );
 
-    /** The newest rollout Codex keeps for the session, under `sessions/<year>/<month>/<day>`. */
+    /**
+     * The newest rollout Codex keeps for the session, under `sessions/<year>/<month>/<day>`.
+     * One begun by a rewind has an id of its own after the session's.
+     */
     const findNativeTranscript = (
       sessionId: string,
     ): Effect.Effect<string | undefined> =>
@@ -152,7 +155,7 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
           Array.fromAsync(rollouts.scan({ cwd: root, followSymlinks: true })),
         );
         const newest = found
-          .filter((file) => file.endsWith(`-${sessionId}.jsonl`))
+          .filter((file) => file.includes(`-${sessionId}`))
           .sort()
           .at(-1);
         return newest === undefined ? undefined : pathService.join(root, newest);
@@ -276,14 +279,7 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
         ]);
         const said = state?.turnSaid;
         if (said === undefined || !isTurnOpen(record) || !hasAdapter) return null;
-        const { openedAt } = record.turn;
-        // An "idle" from before this turn opened says nothing of it, and keeps its date
-        // so that `claimantTurn` can tell.
-        const since =
-          said.state !== "idle" && DateTime.isGreaterThan(openedAt, said.since)
-            ? openedAt
-            : said.since;
-        return { state: said.state, since: DateTime.formatIso(since) };
+        return { state: said.state, since: DateTime.formatIso(said.since) };
       });
 
     const transcriptPath = (
@@ -291,16 +287,21 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
     ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
-        return (
-          (yield* savedTranscript(fs, record)) ??
-          (yield* findNativeTranscript(sessionId))
-        );
+        const saved = yield* savedTranscript(fs, record);
+        const { hooksRan } =
+          (yield* sessions
+            .readState(sessionId)
+            .pipe(Effect.orElseSucceed(() => null))) ?? {};
+        // Hooks name the transcript of each turn. Without them it is looked up each time,
+        // since Codex starts a new file where the user rewinds.
+        if (saved !== undefined && hooksRan === true) return saved;
+        return (yield* findNativeTranscript(sessionId)) ?? saved;
       });
 
     const readTurns = makeCodexTranscripts(fs);
     const lastAnswer = (
       harness: HarnessInstance,
-      _opened: DateTime.Utc,
+      opened: DateTime.Utc,
       closed: DateTime.Utc,
     ): Effect.Effect<LastAnswer | null> =>
       Effect.gen(function* () {
@@ -308,7 +309,7 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
         const turns =
           transcript === undefined ? undefined : yield* readTurns(transcript, null);
         if (turns?.failure == null || turns.closedAt === null) return null;
-        return DateTime.Equivalence(turns.closedAt, closed)
+        return DateTime.between(turns.closedAt, { minimum: opened, maximum: closed })
           ? { model: null, ...turns.failure }
           : null;
       }).pipe(Effect.orElseSucceed(() => null));

@@ -111,6 +111,8 @@ export interface OffersHandle {
   readonly sessionId: string;
   readonly step: (
     waits: boolean,
+    /** The pages the session holds. */
+    pages: ReadonlyArray<string>,
   ) => Effect.Effect<
     boolean,
     RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
@@ -118,6 +120,7 @@ export interface OffersHandle {
     | Path.Path
     | FileLock
     | Sessions
+    | Harnesses
     | Claims
     | Presence
     | Delivery
@@ -155,24 +158,26 @@ export const makeOffers = (
 
   const step: OffersHandle["step"] = Effect.fn("codexAdapter.Offers.step")(function* (
     waits: boolean,
+    pages: ReadonlyArray<string>,
   ) {
     const sessions = yield* Sessions;
+    const harnesses = yield* Harnesses;
     const presence = yield* Presence;
     const delivery = yield* Delivery;
 
-    const observed = yield* sessions.syncTranscriptTurn(sessionId);
+    const observed = yield* sessions.syncTranscriptTurn(
+      sessionId,
+      yield* harnesses.transcriptPath(harness),
+    );
     yield* settle;
     if (isTurnClosed(observed) && turnIdOf(observed) !== ended) {
-      const claims = yield* Claims;
       const wake = yield* Wake;
       let told = true;
-      for (const { claim } of yield* claims.held(sessionId)) {
-        yield* wake.failUnanswered(claim.page).pipe(
+      for (const page of pages) {
+        yield* wake.failUnanswered(page).pipe(
           Effect.catch((error) => {
             told = false;
-            return note(
-              `Codex's failure is not on ${claim.page}: ${errorMessage(error)}`,
-            );
+            return note(`Codex's failure is not on ${page}: ${errorMessage(error)}`);
           }),
         );
       }
@@ -372,6 +377,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | Leases
   | StateHome
   | Sessions
+  | Harnesses
   | Claims
   | Presence
   | Delivery
@@ -490,7 +496,10 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
             );
             if (pageWaits) waits = true;
           }
-          return (yield* offers.step(waits))
+          return (yield* offers.step(
+            waits,
+            held.map(({ claim }) => claim.page),
+          ))
             ? ("offered" as const)
             : ("quiet" as const);
         }).pipe(Effect.exit);
@@ -509,10 +518,12 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         failures = 0;
         if (pass.value === "resumed") continue;
 
-        const turnOpen = isTurnOpen(yield* sessions.readLifecycle(harness.session));
+        const latest = yield* sessions.readLifecycle(harness.session);
+        const turnOpen = isTurnOpen(latest);
         yield* sessions.noteTurnSaid(
           harness.session,
           turnOpen ? yield* observer.turnState : null,
+          turnOpen ? latest.turn.openedAt : null,
         );
 
         if (pass.value === "quiet") {

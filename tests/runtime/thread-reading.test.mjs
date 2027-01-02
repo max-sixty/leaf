@@ -1541,9 +1541,9 @@ test("a held working message says at once that its work ended", async () => {
   const { shownIn, reading, measured } = await placesOf();
   const step = (id, seq, text, changes = {}) =>
     agent(id, { seq, parent: "opening", text, progress: true, ...changes });
-  const running = (detail, detail_seq) => [
+  const running = (detail, detail_seq = null, input = "opening") => [
     servedWorkflow({
-      input: "opening",
+      input,
       thread: "opening",
       state: "running",
       reason: null,
@@ -1582,6 +1582,12 @@ test("a held working message says at once that its work ended", async () => {
   assert.equal(next?.held, true);
   assert.equal(next?.working?.live, true, "the agent is still at work here");
   assert.equal(next?.working?.condition, null);
+
+  const unsaid = holding(
+    reading("On to it.", [ended, done], {}, [], running(null, null, "second")),
+  );
+  assert.equal(unsaid?.working?.live, true, "it took the next message and said no line");
+  assert.equal(unsaid?.working?.condition, null);
 });
 
 // A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a

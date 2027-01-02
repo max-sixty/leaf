@@ -196,6 +196,7 @@ import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
 import { threadReading, type ThreadReading, type ThreadRecord } from "./thread-card.js";
 import type { messageReading } from "./messages.js";
 import { summaryRanges } from "./summary-ranges.js";
+import { inHand } from "./workflow.js";
 
 type MessageReading = ReturnType<typeof messageReading>;
 
@@ -720,18 +721,21 @@ export const plain = (
 // The working message as `drawn`, held while `now` would draw other words or none. Its
 // words and room wait, but whether work is under way is a claim about now, so its sheen
 // and the condition beside its time read as they stand, in the head row, which keeps its
-// size. Once the thread has no work in hand, the line says it ended.
+// size. Once the thread has no work in hand, the line says it ended: work the agent has
+// yet to say a line for draws no working message, and is in hand all the same.
 const ENDED = leafText("Ended");
 const heldWorking = (
   drawn: ThreadReading["working"],
-  now: ThreadReading["working"],
-): ThreadReading["working"] =>
-  drawn &&
-  Object.freeze({
+  { working, source }: ThreadReading,
+): ThreadReading["working"] => {
+  if (!drawn) return drawn;
+  const work = [...source.workflows, ...source.tasks].find(inHand);
+  return Object.freeze({
     ...drawn,
-    live: now?.live ?? false,
-    condition: now ? now.condition : ENDED,
+    live: working?.live ?? work?.reason === null,
+    condition: working ? working.condition : work ? null : ENDED,
   });
+};
 
 // The thread as `drawn` shows it, holding back the news `change` of `reading`, read as
 // the page that calls its agent `agent` reads it: what the news changes stands as drawn
@@ -747,7 +751,7 @@ function heldReading(
   return Object.freeze({
     ...held,
     working: change.news.working
-      ? heldWorking(drawn.working, reading.working)
+      ? heldWorking(drawn.working, reading)
       : reading.working,
     held: true,
     news: said(change.news),

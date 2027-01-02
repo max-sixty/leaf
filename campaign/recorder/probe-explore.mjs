@@ -18,10 +18,12 @@ const host = startLeafHost(session.env);
 const serve = createServeFixture(session.dir, session.env, createPageTemplateCache(host, session), host);
 const browser = await pw[ENGINE].launch({ env: { ...process.env, FONTCONFIG_FILE: LINUX_FONTCONFIG }, ...(ENGINE === "firefox" && { firefoxUserPrefs: FIREFOX_PREFS }) });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const open = async (name, size = { width: 1440, height: 900 }) => {
+const open = async (name, size = { width: 1440, height: 900 }, roots = false) => {
   const served = await serve.authored(name);
   const context = await browser.newContext({ viewport: size, timezoneId: "UTC", locale: "en-US", deviceScaleFactor: 2 });
   const page = await context.newPage();
+  // Words in a closed shadow root can only be read if it opens.
+  if (roots) await page.addInitScript(() => { const a = Element.prototype.attachShadow; Element.prototype.attachShadow = function (o) { return a.call(this, { ...o, mode: "open" }); }; });
   const load = async () => { await page.goto(served.baseUrl); await page.waitForFunction(() => document.querySelector("main")?.checkVisibility() && document.fonts.status === "loaded"); await wait(900); };
   await load();
   return { page, load, served, close: () => context.close() };
@@ -243,7 +245,7 @@ PROBES.place = async () => {
 PROBES.typing = async () => {
   const rows = [];
   for (const name of ["heat-loss", "orders-store", "incident-report"]) {
-    const { page, served, close } = await open(name);
+    const { page, served, close } = await open(name, undefined, true);
     const revise = lengthen(served), box = page.locator(".lf-options-write").filter({ visible: true }).first();
     const q = await served.postEvent({ kind: "comment", revision: 1, text: "Is this still right?" });
     const at = await mid(box); await page.mouse.click(at[0], at[1]); await wait(300);
@@ -252,6 +254,35 @@ PROBES.typing = async () => {
     await page.keyboard.type("six"); await wait(300);
     const words = await page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.textContent ?? ""; });
     rows.push({ name, shownWhileTyping: shown, words, fault: !words.includes("onetwosix") });
+    await shot(page, `typing-${name}`); await close();
+  }
+  return rows;
+};
+
+// A draft's Edit pressed twice, as a person does who double-clicks: does the second press land on Discard?
+PROBES.edit = async () => {
+  const rows = [];
+  for (const gap of [150, 300, 450]) for (const kept of [false, true]) {
+    const { page, close } = await open("prose-diff", undefined, true);
+    const draft = page.locator("lf-draft").first();
+    await draft.scrollIntoViewIfNeeded();
+    const edit = draft.locator(".lf-draft-tools button").filter({ visible: true }).first();
+    await draft.hover(); await wait(400);
+    const words = () => draft.evaluate((d) => (d.querySelector("leaf-text")?.shadowRoot?.querySelector(".cm-content") ?? d.querySelector(".lf-draft-body"))?.textContent);
+    const label = () => draft.locator(".lf-draft-tools button").evaluateAll((bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.getAttribute("aria-label") ?? b.textContent));
+    if (kept) { // words an undo took back wait for Resume writing
+      const at = await mid(edit); await page.mouse.click(at[0], at[1]); await wait(400);
+      await page.keyboard.press("End"); await page.keyboard.type(" KEPT"); await page.keyboard.press("Escape"); await wait(900);
+      await page.keyboard.press("Control+z"); await wait(900); await page.mouse.move(at[0] - 200, at[1] + 20); await wait(300); await draft.hover(); await wait(400);
+    }
+    const rest = await label(), at = await mid(edit);
+    await page.mouse.move(at[0], at[1]); await wait(300);
+    await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(100);
+    const opened = [await label(), (await words())?.includes("KEPT")];
+    await wait(gap - 100);
+    await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(600);
+    const end = [await label(), await draft.evaluate((d) => Boolean(d.querySelector("leaf-text"))), (await words())?.includes("KEPT")];
+    rows.push({ gap, kept, rest, opened, end, fault: !end[1] });
     await close();
   }
   return rows;

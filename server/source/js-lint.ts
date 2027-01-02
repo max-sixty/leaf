@@ -106,21 +106,30 @@ const isOptionsLike = (node: unknown): boolean => {
   return node.type === "Identifier" && OPTIONS_ID_RE.test(String(node["name"]));
 };
 
-const hasBehaviorOption = (objNode: AstNode): boolean => {
+/** Whether an object literal names `option`. */
+const hasOption = (objNode: AstNode, option: string): boolean => {
   const properties = objNode["properties"];
   if (!Array.isArray(properties)) return false;
   for (const prop of properties) {
-    if (!isAstNode(prop)) continue;
-    if (prop.type === "SpreadElement") return true;
-    if (prop.type !== "Property") continue;
+    if (!isAstNode(prop) || prop.type !== "Property") continue;
     const key = prop["key"];
     if (prop["computed"] === true) continue;
-    if (isAstNode(key) && key.type === "Identifier" && key["name"] === "behavior") {
+    if (isAstNode(key) && key.type === "Identifier" && key["name"] === option) {
       return true;
     }
-    if (stringValue(key) === "behavior") return true;
+    if (stringValue(key) === option) return true;
   }
   return false;
+};
+
+/** Whether an object literal names `behavior`, or may, through a spread. */
+const hasBehaviorOption = (objNode: AstNode): boolean => {
+  const properties = objNode["properties"];
+  return (
+    hasOption(objNode, "behavior") ||
+    (Array.isArray(properties) &&
+      properties.some((prop) => isAstNode(prop) && prop.type === "SpreadElement"))
+  );
 };
 
 const isCaptureOption = (node: unknown): boolean => {
@@ -371,6 +380,7 @@ type JsLintCode =
   | "js-random-uuid"
   | "js-top-level-await"
   | "js-children-spread"
+  | "js-checked-attribute"
   | "js-focus-listener"
   | "js-widget-component"
   | "js-widget-state"
@@ -428,6 +438,8 @@ const formatJsLintText = (
       return `${file}:${line}: avoid top-level \`await\` in browser modules; await inside a function or Effect instead`;
     case "js-children-spread":
       return `${file}:${line}: pass the list as one argument, as in \`.children(head, rows)\`, rather than spreading it, since a long list overruns the browser's limit on arguments; it must be flat, as a list inside it fails the widget`;
+    case "js-checked-attribute":
+      return `${file}:${line}: draw a tick with \`.checked(ticked)\`: once the user has pressed the box, the \`checked\` attribute no longer changes what it shows, so an undo would leave the tick`;
     case "js-focus-listener":
       return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onLocationChange\` (\`/runtime/leaf.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
     case "js-widget-component":
@@ -647,6 +659,18 @@ export const lintJs = (
             add("js-children-spread", lineOf(arg.start));
           }
         }
+      }
+
+      // --- js-checked-attribute ---
+      // HTML's `checked` attribute sets only how a box starts, so a view that draws it
+      // from state, or chooses between a box with it and one without, loses an undo.
+      const [first] = args;
+      if (
+        isAstNode(first) &&
+        ((propName === "attr" && stringValue(first) === "checked") ||
+          (propName === "attrs" && hasOption(first, "checked")))
+      ) {
+        add("js-checked-attribute", lineOf(first.start));
       }
 
       // --- js-placement ---

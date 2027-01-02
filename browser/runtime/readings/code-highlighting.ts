@@ -15,7 +15,7 @@ import {
   Layer,
   type Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { withRenderingHold } from "../base/rendering.js";
 import { attachApplicationPresentation } from "../state/semantic-state.js";
 import { ServerClient } from "../transport/server-client.js";

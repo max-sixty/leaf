@@ -688,7 +688,12 @@ const reading = (
             copy.inert = true;
             copy.step = "any";
             const anchor = `--lf-playground-slider-${++slides}`;
-            slider.style.setProperty("anchor-name", anchor);
+            // Beside the names the page and Leaf give it, which keep what stands by them.
+            const names = getComputedStyle(slider).getPropertyValue("anchor-name");
+            slider.style.setProperty(
+              "anchor-name",
+              names && names !== "none" ? `${names}, ${anchor}` : anchor,
+            );
             copy.style.setProperty("position-anchor", anchor);
             const draw = () => {
               if (Number(slider.value) !== to) played.cancel();
@@ -699,8 +704,11 @@ const reading = (
             };
             const end = () => {
               copy.remove();
-              if (slider.style.getPropertyValue("anchor-name") === anchor)
-                slider.style.removeProperty("anchor-name");
+              const left = slider.style.getPropertyValue("anchor-name").split(", ");
+              slider.style.setProperty(
+                "anchor-name",
+                left.filter((name) => name !== anchor).join(", "),
+              );
             };
             slider.after(copy);
             draw();

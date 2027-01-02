@@ -2373,9 +2373,12 @@ test(
 <fieldset><button id="dense" commandfor="card" command="--set" value="gap=80&amp;pad=70&amp;pad=10">Dense</button><button id="airy" commandfor="card" command="--set" value="gap=30">Airy</button></fieldset>
 ${slider("gap", "gap", 20)}${slider("first", "pad", 30)}${slider("second", "pad", 90)}${slider("twice", "twice", 40)}
 <input type="text" aria-label="Notes"><button type="reset">Reset</button><button>Use this</button></form><p>Preview</p></lf-playground></lf-group>
-<style>:root { --lf-motion-fold: 60s; } #card div input { width: 100%; max-width: 15rem; margin: 9px; }</style>
+<span data-by="gap">Gap</span><span data-by="first">First</span>
+<style>:root { --lf-motion-fold: 60s; } #card div input { width: 100%; max-width: 15rem; margin: 9px; } #gap { anchor-name: --gap; }
+[data-by] { position: absolute; position-anchor: --gap; inset: anchor(top) auto auto anchor(right); } [data-by="first"] { position-anchor: --first; }</style>
 <script>
 const { gap, twice } = document.querySelector("#card form").elements;
+document.querySelector("#first").style.setProperty("anchor-name", "--first");
 document.querySelector("#card form").addEventListener("input", ({ target }) => {
   if (target === gap) twice.value = gap.value * 2;
 });
@@ -2385,8 +2388,21 @@ document.querySelector("#card form").addEventListener("input", ({ target }) => {
     await consumeBrowserErrors(page, "which has no name");
     const thumb = (id: string, progress?: number) => thumbOf(page, id, progress);
     const button = (name: string) => btn(page, name, true);
+    // The page's own words, which stand at the end of the slider they name.
+    const beside = () =>
+      page.locator("[data-by]").evaluateAll((words) =>
+        words.every((each) => {
+          const at = each.getBoundingClientRect();
+          const by = document
+            .getElementById(each.getAttribute("data-by")!)!
+            .getBoundingClientRect();
+          return Math.hypot(at.left - by.right, at.top - by.top) < 1;
+        }),
+      );
+    expect(await beside()).toBe(true);
 
     await button("Dense").click();
+    expect(await beside()).toBe(true);
     // The last is set by the page's script as it hears the preset.
     for (const [id, drawn, value] of [
       ["gap", 20, 80],
@@ -2430,6 +2446,7 @@ document.querySelector("#card form").addEventListener("input", ({ target }) => {
     await expect
       .poll(() => thumb("gap"))
       .toEqual({ drawn: 20, value: 20, moving: false, whole: true });
+    expect(await beside()).toBe(true);
   },
 );
 

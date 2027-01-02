@@ -354,7 +354,9 @@ async function whileScriptLoads(
   await holdRoutes(page, "**/held.js", async (held) => {
     await page.goto(served.url, { waitUntil: "commit" });
     await held;
-    await expect(page.locator("h1, #opening").first()).toBeVisible();
+    await expect(
+      page.locator("main:not([inert])").locator("h1, #opening").first(),
+    ).toBeVisible();
     await body();
   });
   await waitUntilReady(page);

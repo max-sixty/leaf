@@ -1,7 +1,5 @@
 /** Shared thread fixtures, seeding helpers, route gates, and surface drivers for
  *  `tests/e2e/browser/threads/`. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import {
   appendAgentReply,
@@ -12,7 +10,6 @@ import {
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
-import { exampleMediaDir } from "../../harness/session.ts";
 import { evaluateProbe } from "../../harness/waits.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
 
@@ -215,11 +212,6 @@ export const seatPatch = (filePath = "app.py"): string =>
   `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n@@ -1 +1 @@\n-return "old"\n+return "new"\n`;
 
 export const SEAT_DIFF = seatPatch();
-
-/** Lazily read a cached example media file at test time (never at module load). */
-export function exampleMediaBytes(filename: string): Buffer {
-  return fs.readFileSync(path.join(exampleMediaDir(), filename));
-}
 
 /** Serve a diff long enough for its file header to stick, with a comment on its first added line. */
 export async function longDiffThread(

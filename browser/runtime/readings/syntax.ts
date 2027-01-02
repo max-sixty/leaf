@@ -7,8 +7,13 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../shared/declared-fact.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
-import { isElement, isText } from "../shared/shadow-tree.js";
-import { codeLanguage, syntax, tokenHighlight } from "../shared/syntax-tokens.js";
+import {
+  codeLanguage,
+  type PaintedRange,
+  paintTokens,
+  syntax,
+  textNodes,
+} from "../shared/syntax-tokens.js";
 
 // The page's own code blocks: <pre><code class="language-python">, in the language
 // syntax-tokens.js reads off the class (`codeLanguage`). A widget whose body is data,
@@ -16,7 +21,7 @@ import { codeLanguage, syntax, tokenHighlight } from "../shared/syntax-tokens.js
 // that body (`DATA_BODY`, read off the widget's painted declaration) is no block of
 // the page's, nor is a Markdown body, which Leaf draws (shared/declared-fact.js, `DATA_CONTENT`).
 //
-// Painting uses `StaticRange` entries in `CSS.highlights` (`tokenHighlight`), leaving
+// Painting uses `StaticRange` entries in `CSS.highlights` (`paintTokens`), leaving
 // authored text nodes and inline elements untouched so selections, anchor ranges, and
 // listeners survive coloring and re-coloring in place. Only connected blocks are
 // painted: detached fragments (such as Markdown previews prepared ahead of DOM
@@ -54,64 +59,12 @@ export const wearsCodeFace = (pre: Element | null) =>
 const coloredAs = (code: Element) =>
   wearsCodeFace(code.parentElement) ? colorableAs(code) : undefined;
 
-type SyntaxTokens = Awaited<ReturnType<typeof syntax>>["tokens"];
-type PaintedRange = readonly [Highlight, StaticRange];
 type PaintedBlock = {
   source: string;
   nodes: readonly Text[];
   lengths: readonly number[];
   ranges: readonly PaintedRange[];
 };
-
-// Non-empty text nodes under `parent` in tree order, matching `textContent`.
-function textNodes(parent: Node, out: Text[] = []): Text[] {
-  for (let node = parent.firstChild; node; node = node.nextSibling) {
-    if (isText(node)) {
-      if (node.data.length) out.push(node);
-    } else if (isElement(node)) {
-      textNodes(node, out);
-    }
-  }
-  return out;
-}
-
-export const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
-
-// Partition the whole-source token stream over `nodes`, registering one `StaticRange`
-// per text-node slice on its color's `lf-syntax-*` `Highlight`. Authored nodes stay
-// untouched.
-function paintRanges(nodes: readonly Text[], tokens: SyntaxTokens): PaintedRange[] {
-  const ranges: PaintedRange[] = [];
-  let index = 0;
-  let offset = 0;
-  for (const node of nodes) {
-    let pos = 0;
-    let remaining = node.data.length;
-    while (remaining > 0) {
-      const token = tokens[index]!;
-      const length = Math.min(remaining, token.text.length - offset);
-      const highlight = tokenHighlight(token.style, SYNTAX_HIGHLIGHT_PREFIX);
-      if (highlight) {
-        const range = new StaticRange({
-          startContainer: node,
-          startOffset: pos,
-          endContainer: node,
-          endOffset: pos + length,
-        });
-        highlight.add(range);
-        ranges.push([highlight, range]);
-      }
-      pos += length;
-      remaining -= length;
-      offset += length;
-      if (offset === token.text.length) {
-        index++;
-        offset = 0;
-      }
-    }
-  }
-  return ranges;
-}
 
 // Each painted block's source, text nodes (with lengths, so a line split or replacement
 // with identical text invalidates its static ranges), and highlight ranges. Tracked per
@@ -213,7 +166,7 @@ export async function highlightBlocks(
           const nodes = textNodes(code);
           if (alreadyColored(code, current, nodes, source)) break;
           unpaint(code);
-          const ranges = paintRanges(nodes, tokens);
+          const ranges = paintTokens(code, tokens);
           setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
           painted.set(code, {
             source,

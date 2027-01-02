@@ -24,6 +24,7 @@ import { registerPageControl } from "../base/page-controls.js";
 import { registered } from "../lib/effect-helpers.js";
 import { capitalized } from "../lib/text-format.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
+import { agentAtom } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import {
   Versions,
@@ -53,12 +54,18 @@ type VersionRow = {
 // and the page isn't behind.
 const latestVersionLabel = ({
   failed,
-  activeLabel,
+  behind,
+  version,
 }: {
   failed: boolean;
-  activeLabel: string | null;
+  behind: boolean;
+  version: number | null;
 }): string | null =>
-  failed ? LATEST_FAILED : activeLabel ? `Open latest · ${activeLabel}` : null;
+  failed
+    ? LATEST_FAILED
+    : behind
+      ? `Open latest${version === null ? "" : ` · v${version}`}`
+      : null;
 
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which rows the menu builds a press onto.
@@ -85,7 +92,7 @@ export const comparable = (get: AtomRead, revision: number) =>
 // the menu's to say, so every version older than this one offers itself as one.
 //
 // The closed control is a destination, not the menu's account of the working document.
-// Keep it to one stable version token (or Unpublished) through disclosure and comparison;
+// Keep it to one stable version token (or Current) through disclosure and comparison;
 // those states remain in the menu, class, title, and accessible name. A state arriving
 // with the news therefore cannot resize this control and displace controls to its left.
 // The visible label prefixes this token with Showing; comparisons keep the bare token
@@ -121,7 +128,7 @@ const shownBehind = (
   currentStamp: number | null,
 ) =>
   currentStamp === null
-    ? "An older unpublished revision"
+    ? "An earlier edit"
     : active.version === null
       ? `v${currentStamp}`
       : `v${currentStamp} of ${active.version}`;
@@ -130,7 +137,8 @@ const shownBehind = (
 // or null.
 const seenBaseFor = (seen: BaseRevision | null, currentRevision: number | null) =>
   seen && comparableAt(seen.revision, currentRevision) ? seen : null;
-// What a version's name says it is after its number, as in "v3 (latest, last seen)".
+// What a version's name says it is after its number, as in "v3 (latest, last seen)". It is
+// the latest only while it is the page Open latest opens, not once an edit follows it.
 const parenthesized = (roles: (string | false)[]) => {
   const said = roles.filter(Boolean);
   return said.length ? ` (${said.join(", ")})` : "";
@@ -161,6 +169,7 @@ function menuRows(
     revisionLabels,
     seen,
     drafts,
+    failed,
   }: {
     currentRevision: number | null;
     currentStamp: number | null;
@@ -168,6 +177,7 @@ function menuRows(
     revisionLabels: Readonly<Record<number, string>> | undefined;
     seen: BaseRevision | null;
     drafts: ReadonlySet<number>;
+    failed: boolean;
   },
 ) {
   const latest = state.versions.at(-1)?.version;
@@ -175,7 +185,7 @@ function menuRows(
     revision: entry.revision,
     version: entry.version,
     name: `v${entry.version}${parenthesized([
-      entry.version === latest && "latest",
+      entry.version === latest && entry.revision === active.revision && "latest",
       entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
@@ -197,16 +207,18 @@ function menuRows(
       active: false,
       comparable: true,
     });
+  // While the latest save can't be shown, Versions says so over the rows, and the live
+  // page is the one before that edit rather than the current one.
   for (const revision of drafts) {
     const isActive = revision === active.revision;
     entries.push({
       revision,
       version: null,
-      name: `${isActive ? "Current" : "This view"} · ${
-        revision === currentRevision
-          ? (currentLabel ?? revisionLabels?.[revision])
-          : active.label
-      }`,
+      name: isActive
+        ? failed
+          ? "Before that edit"
+          : `Current${latest === undefined ? "" : ` · edited since v${latest}`}`
+        : `This view · ${currentLabel ?? revisionLabels?.[revision]}`,
       note: null,
       ts: isActive ? active.activated_at : null,
       current: revision === currentRevision,
@@ -264,7 +276,10 @@ function pickerModel(inputs: PickerInputs) {
   const seen = seenBaseFor(inputs.lastSeen, revision);
   const offeredRev = offeredRevision(base, inputs.lastSeen, versions, revision);
   return Object.freeze({
-    picker: Object.freeze({ offered, token: versionToken(currentStamp) }),
+    picker: Object.freeze({
+      offered,
+      token: versionToken(currentStamp, shown !== null),
+    }),
     latest: Object.freeze({
       // The agent's latest save failed its check, so the page shows the last one that
       // passed; `error` is what the check said.
@@ -273,7 +288,8 @@ function pickerModel(inputs: PickerInputs) {
       disabled: sourceFailed,
       label: latestVersionLabel({
         failed: sourceFailed,
-        activeLabel: behind ? active.label : null,
+        behind,
+        version: behind ? active.version : null,
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
       // The panel says what is ready, by its number where it has one, and Open latest
@@ -281,7 +297,7 @@ function pickerModel(inputs: PickerInputs) {
       // stand beside it.
       ready:
         behind && LIVE_ROOT
-          ? `${active.version === null ? "A newer page" : versionToken(active.version)} is ready`
+          ? `${active.version === null ? "A newer page" : `v${active.version}`} is ready`
           : null,
       news: sourceFailed || behind,
     }),
@@ -295,6 +311,7 @@ function pickerModel(inputs: PickerInputs) {
             revisionLabels,
             seen,
             drafts,
+            failed: sourceFailed,
           }),
     selection: Object.freeze({
       // The base's revision, which each row of the menu names it by.
@@ -314,24 +331,19 @@ export const offeredVersion = (get: AtomRead) => get(versionsAtom).selection.off
 // read the immutable document revision and the accepted root.
 // The agent's latest save failing its check is an error the user should see wherever
 // they are (transport/errors.js), held while the page shows the last one that passed and
-// for as long as a live page's root stands; Versions says what the check found.
+// for as long as a live page's root stands. Only the agent can mend it, so the error says
+// to ask; Versions holds what the check found, which is worded for the agent.
 export const holdFailedSave = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const hold = (yield* Errors).holdingError();
+    const failure = Atom.make((get) =>
+      get(versionsAtom).latest.failed
+        ? `Latest edit not shown — ask ${get(agentAtom)} to fix it`
+        : null,
+    );
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        registry.subscribe(
-          versionsAtom,
-          (model) =>
-            hold(
-              model.latest.failed
-                ? "Latest edit not shown: it failed its check (see Versions)"
-                : null,
-            ),
-          { immediate: true },
-        ),
-      ),
+      Effect.sync(() => registry.subscribe(failure, hold, { immediate: true })),
       (stop) =>
         Effect.sync(() => {
           stop();

@@ -12,8 +12,7 @@ What is particular to this place:
   in `commentary`, which shows on their thread at once.
 - Seconds matter, so answer each message once. Say what you will do in that `commentary`
   line, in place of a `--progress` reply. Then make the change and send one `--done` reply,
-  in one command where you can, in place of an answer and a `--task`. The reply checks the
-  page's source before it posts, so don't run `leaf page check`, which needs a browser.
+  in one command where you can, in place of an answer and a `--task`.
 - Edit `index.html` with `apply_patch`, which fails where a passage isn't there. A script's
   `replace` then changes nothing and says nothing, and the reply after it claims a change
   that the visitor can't find.

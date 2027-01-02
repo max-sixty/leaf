@@ -56,8 +56,10 @@ import {
 import {
   confirmingResizeNotices,
   consumeBrowserErrors,
+  ignoringResizeNotices,
 } from "../../harness/watches.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { readSyntaxHighlights } from "../anchors/helpers.ts";
 import { lineKey, panelSays } from "../drafts/helpers.ts";
 import { displayed } from "./helpers.ts";
 
@@ -623,7 +625,13 @@ test("diff scrolls long lines unless told to wrap, and marks and colors them", a
     ),
   ).toEqual([line, line]);
   await expect(page.locator("#code [data-diff-span]")).toHaveText(["or", "and"]);
-  await expect(page.locator("#code [data-lf-syn]", { hasText: "ends" })).toHaveCount(2);
+  await expect
+    .poll(async () =>
+      (await readSyntaxHighlights(page.locator("#code")))
+        .map(({ text }) => text)
+        .filter((text) => text.includes("ends")),
+    )
+    .toHaveLength(2);
 
   const readScrollModes = () =>
     page.evaluate(() =>
@@ -1342,6 +1350,7 @@ test("a diff refresh keeps a selection in unchanged lines", async ({
         `${diff} [data-lf-item-label='app/handlers.py · new line 41']`,
       );
       await row.scrollIntoViewIfNeeded();
+      await rendered(page);
       const [start, end] = await row.evaluate(
         (el): readonly [readonly [number, number], readonly [number, number]] => {
           const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -1556,33 +1565,12 @@ test(
       await openUnupgraded(page, served.url);
       await expect(files).toHaveCount(2);
       const [r1, r2] = await Promise.all([r1P, r2P]);
-      await expect(files.locator("[data-lf-syn]")).toHaveCount(0);
+      expect(await readSyntaxHighlights(page.locator("lf-diff"))).toEqual([]);
 
       const word = await wordPoint(line, "violet");
       await page.mouse.dblclick(word.x, word.y);
       await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
       expect(await page.evaluate(() => getSelection()!.toString())).toBe("violet");
-
-      await page.evaluate(() => {
-        const win = window as DiffWindow;
-        win.lfFrames = [];
-        const frame = () => {
-          const now = JSON.stringify([
-            [
-              ...document.querySelectorAll(".lf-diff-file, .lf-diff-line, [data-line]"),
-            ].map((n) => {
-              const { top, height } = n.getBoundingClientRect();
-              return [top, height];
-            }),
-            [...document.querySelectorAll(".lf-diff-rows")].some(
-              (rows) => !rows.querySelector("[data-lf-syn]"),
-            ),
-          ]);
-          if (win.lfFrames!.at(-1) !== now) win.lfFrames!.push(now);
-          requestAnimationFrame(frame);
-        };
-        frame();
-      });
 
       await r1.continue();
       await r2.continue();
@@ -1590,54 +1578,98 @@ test(
       await held.release();
     }
 
-    await expect(files.nth(0).locator("[data-lf-syn]").first()).toBeVisible();
-    await waitUntilReady(page);
-    expect(await files.nth(1).locator("[data-lf-syn]").count()).toBe(0);
+    // The colors land over the words the user has selected.
+    await expect
+      .poll(async () =>
+        (await readSyntaxHighlights(line)).map(({ text }) => text).join(""),
+      )
+      .toContain("violet");
+    expect(await readSyntaxHighlights(files.nth(0))).not.toEqual([]);
     expect(await page.evaluate(() => getSelection()!.toString())).toBe("violet");
 
-    const readFrames = () => page.evaluate(() => (window as DiffWindow).lfFrames ?? []);
-    const boxes = new Set(
-      (await readFrames()).map((one) =>
-        JSON.stringify((JSON.parse(one) as [unknown, boolean])[0]),
-      ),
-    );
-    expect(boxes.size).toBe(1);
-
-    const shade = await wordPoint(
-      page.locator("lf-diff [data-line]").filter({ hasText: "shade()" }),
-      "shade",
-    );
-    await page.mouse.move(shade.x, shade.y);
-    await page.mouse.down();
-    await rendered(page);
-    expect(await files.nth(1).locator("[data-lf-syn]").count()).toBe(0);
-    await page.mouse.up();
-    await expect(files.nth(1).locator("[data-lf-syn]").first()).toBeVisible();
-    expect(
-      await page.evaluate(() => {
-        const sel = getSelection()!;
-        return (
-          sel.isCollapsed &&
-          document
-            .querySelectorAll("lf-diff .lf-diff-rows")[1]!
-            .contains(sel.anchorNode)
-        );
-      }),
-    ).toBe(true);
-    await rendered(page);
-
+    // A revision's rows never show without them.
     await page.evaluate(() => {
-      ((window as DiffWindow).lfFrames ?? []).length = 0;
+      const win = window as DiffWindow;
+      win.lfFrames = [];
+      const frame = () => {
+        const rows = document.querySelectorAll("lf-diff .lf-diff-rows")[1]!;
+        const colored = [...CSS.highlights].some(
+          ([name, highlight]) =>
+            name.startsWith("lf-syntax-") &&
+            [...highlight].some(
+              ({ startContainer: at }) =>
+                rows.contains(at) &&
+                /"(violet|green)"/.test(rows.textContent) &&
+                /violet|green/.test((at as Text).data),
+            ),
+        );
+        win.lfFrames!.push(String(colored));
+        requestAnimationFrame(frame);
+      };
+      frame();
     });
     await served.setData("review-patch", patch("green"));
     await told(page);
     await expect(line).toContainText("green");
     await rendered(page);
     expect(
-      (await readFrames()).some((one) => (JSON.parse(one) as [unknown, boolean])[1]),
-    ).toBe(false);
+      await page.evaluate(() => [...new Set((window as DiffWindow).lfFrames)]),
+    ).toEqual(["true"]);
   },
 );
+
+test("a patch's far files are colored as the reader nears them, and End reaches its foot", async ({
+  page,
+  serve,
+}) => {
+  const body = Array.from({ length: 40 }, (_, i) => `+value_${i} = ${i}\n`).join("");
+  const patch = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `diff --git a/m${i}.py b/m${i}.py\nnew file mode 100644\n--- /dev/null\n+++ b/m${i}.py\n@@ -0,0 +1,40 @@\n${body}`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Long",
+      '<lf-diff id="patch" source="review-patch"></lf-diff>' +
+        '<lf-diff id="wrapped" source="review-patch" overflow="wrap"></lf-diff><p id="foot">Foot</p>',
+    ),
+  );
+  await served.setData("review-patch", patch);
+  for (const at of [3, 9, 11])
+    await appendComment(
+      served,
+      "Why this many values, and who reads them? ".repeat(6),
+      {
+        anchor: { element: "patch", item: lineKey(`m${at}.py`, "new", "value_7 = 7") },
+      },
+    );
+  await openPage(page, served.url);
+
+  const files = page.locator("#patch .lf-diff-rows");
+  await expect.poll(() => readSyntaxHighlights(files.nth(0))).not.toHaveLength(0);
+  await expect(files.nth(10)).toContainText("value_39 = 39");
+  expect(
+    await files
+      .nth(10)
+      .evaluate((rows) => rows.checkVisibility({ contentVisibilityAuto: true })),
+  ).toBe(false);
+  expect(await readSyntaxHighlights(files.nth(10))).toEqual([]);
+
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  const before = await height();
+  // Firefox posts a notice as Leaf marks the scrollers in rows first drawn
+  // (dom/reach.js), and delivers their sizes on the next frame.
+  await ignoringResizeNotices(page, async () => {
+    await page.keyboard.press("End");
+    await scrollSettled(page);
+    await expect(page.locator("#foot")).toBeInViewport();
+    await files.nth(10).scrollIntoViewIfNeeded();
+    await rendered(page);
+  });
+  await expect.poll(() => readSyntaxHighlights(files.nth(10))).not.toHaveLength(0);
+  expect(await height()).toBe(before);
+});
 
 test("the author's patch stands until its lines are drawn", async ({ page, serve }) => {
   const served = await serve(
@@ -1691,9 +1723,7 @@ test("hidden lines open without dropping the words selected in a plain file", as
   await rows.getByRole("button", { name: "Show all" }).first().press("Enter");
   await expect(rows).toContainText("value_3 = 3");
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("value_20");
-  expect(await rows.locator("[data-lf-syn]").count()).toBe(0);
-  await page.evaluate(() => getSelection()!.removeAllRanges());
-  await expect(rows.locator("[data-lf-syn]").first()).toBeVisible();
+  await expect.poll(() => readSyntaxHighlights(rows)).not.toHaveLength(0);
 });
 
 test("a file whose colors never come stays readable", async ({ page, serve }) => {

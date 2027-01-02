@@ -6,6 +6,7 @@ import {
   type Edges,
   type EditorRootsWindow,
   readEdges,
+  openSent,
   selectionField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -352,6 +353,7 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
       await sending(page, "comment", () =>
         page.locator(BOX).getByRole("button", { name: "Comment", exact: true }).tap(),
       );
+      await openSent(page);
       await expect(page.locator(".lf-fp-messages .lf-msg")).toHaveCount(1);
       await panelSettled(page);
       const lines = await words.evaluate((node) => {

@@ -5,6 +5,7 @@ import {
   appendAgentReply,
   appendComment,
   appendUserReply,
+  openSent,
   selectionField,
   writeField,
 } from "../../harness/actions.ts";
@@ -462,8 +463,52 @@ test(
     );
     await rendered(page);
     await cover(page, 0);
+    await openSent(page);
     await panelSettled(page, true, "thread");
     expectStands(await standing(about), "foot");
+  },
+);
+
+test(
+  "a phone's comment leaves the page in view, and the field names it and then its answer",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const page = await openPhone(browser, served.url);
+    const says = page.locator('.lf-fp-field leaf-text[data-lf-says="notice"]');
+    await page.locator("#p10").evaluate((node) => {
+      const text = node.firstChild!;
+      getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 10.".length);
+    });
+    await selectionField(page).tap();
+    await page.keyboard.insertText("Is this one right?");
+    await sending(page, "the comment", () =>
+      page
+        .locator(".lf-anchored-comment-box")
+        .getByRole("button", { name: "Comment", exact: true })
+        .tap(),
+    );
+    await expect(says).toHaveAttribute(
+      "placeholder",
+      "Sent “Is this one right?” · Open",
+    );
+    await panelSettled(page, false);
+
+    const { id: root } = (await served.readEvents()).find(
+      ({ kind }) => kind === "comment",
+    )!;
+    await appendAgentReply(served, root as string, "It is.");
+    await told(page);
+    await expect(says).toHaveAttribute(
+      "placeholder",
+      "Answered “Is this one right?” · Open",
+    );
+    await panelSettled(page, false);
+    await page
+      .locator(".lf-fp-field")
+      .getByRole("button", { name: "Open", exact: true })
+      .tap();
+    await threadOpens(page, root as string);
   },
 );
 
@@ -500,6 +545,7 @@ test(
     const { id: root } = (await served.readEvents()).find(
       ({ kind }) => kind === "comment",
     )!;
+    await openSent(page);
     await threadOpens(page, root as string);
 
     // The answer grows the thread down as far as the part, and the reply stays under it.

@@ -101,7 +101,9 @@ they are in and the secondary controls named below.
 ### A gesture shows its result at once
 
 - The result is the confirmation: the new content and its Undo, with no message that it
-  was sent or saved beyond the announcement a screen reader hears. Use status words in
+  was sent or saved beyond the announcement a screen reader hears. On a phone, where a
+  sent comment's thread would cover the page, the panel's bar quotes the comment and
+  offers to open it. Use status words in
   two cases: for a state the user must come back to, such as a failure, and as a quiet
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor

@@ -21,6 +21,7 @@ import {
   type Point,
   storedDrafts,
   textField,
+  openSent,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -708,6 +709,7 @@ for (const [how, write] of [
     await page.locator(FIELD).tap();
     await page.keyboard.type("Too loud");
     await page.keyboard.press("ControlOrMeta+Enter");
+    await openSent(page);
     const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
     await expect(reply).toBeVisible();
     await expect(page.locator(".lf-fp-view[data-lf-thread-view]")).toBeFocused();

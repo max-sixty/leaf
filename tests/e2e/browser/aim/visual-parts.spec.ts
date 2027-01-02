@@ -457,6 +457,54 @@ test("a widget's Comment button opens the box on a part of its drawing", async (
   });
 });
 
+test("c on a part comments on it, past a thread on the question the picture asks", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "room",
+      `<lf-group id="ask"><h2>Which piece goes first?</h2>
+<lf-picked-part id="room"></lf-picked-part></lf-group>`,
+    ),
+    {
+      files: widgetFiles(
+        "lf-picked-part",
+        {
+          description: "A drawing that asks the user to pick one of its parts.",
+          attributes: { required: ["id"] },
+          content: "empty",
+          visual: { prefixes: ["thing:"] },
+          verbs: {
+            pick: { detail: { properties: { value: { type: "string" } } } },
+          },
+          question: "pick",
+          example: '<lf-picked-part id="room"></lf-picked-part>',
+        },
+        "picked-part",
+      ),
+      events: [partComment("room")],
+    },
+  );
+  await openPage(page, served.url);
+  const sofa = page.locator('[data-lf-part="thing:sofa"]');
+  await sofa.click({ position: { x: 20, y: 40 } });
+  await page.keyboard.press("c");
+  await openCompactComment(page, "This one blocks the door.");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  const { id, anchor } = await lastComment(served);
+  expect(anchor).toMatchObject({ element: "room", part: "thing:sofa" });
+
+  // The part's own thread is the one c continues there.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeHidden();
+  await sofa.click({ position: { x: 20, y: 40 } });
+  await page.keyboard.press("c");
+  await expect(
+    page.locator(`[data-lf-thread="${id}"]`).locator("leaf-text"),
+  ).toBeFocused();
+});
+
 test("a visual's HTML surface uses one box for aim and mark", async ({
   page,
   serve,

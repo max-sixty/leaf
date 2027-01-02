@@ -38,8 +38,7 @@ test.use({ watchShifts: false });
 const DRAWING_ORIGIN = "https://leaf.invalid";
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
 const COPY =
-  "This is a copy, so its controls and its links to files don’t work. " +
-  "To answer, or to ask for a file, reply to the message it came with.";
+  "This doesn’t work in a copy. To respond, or to ask for a file, reply to whoever sent it.";
 const OFFLINE_WIDGET = widgetFixture("offline-choice");
 const OFFLINE_REGISTRY = {
   "lf-offline-test": {

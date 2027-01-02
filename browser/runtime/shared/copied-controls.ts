@@ -1,11 +1,13 @@
-/* The controls of an export without scripts that nothing answers: each stands grayed, and
-   one tip, placed by CSS alone, says why at whichever the reader points at. */
+/* What an exported page can't do, shut where the reader meets it: in any export the links
+   to files that only the page's server hands over, and in one without scripts the controls
+   that nothing answers. Each stands grayed, and one tip, placed by CSS alone, says why at
+   whichever the reader points at. */
 import { actionClass } from "./control-faces.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { openRoot } from "./shadow-tree.js";
 
 const COPY =
-  "This is a copy, so its controls and its links to files don’t work. To answer, or to ask for a file, reply to the message it came with.";
+  "This doesn’t work in a copy. To respond, or to ask for a file, reply to whoever sent it.";
 
 // What closes the dialog it stands in, by the browser alone.
 const DISMISSES = "dialog form[method=dialog i] *, dialog form [formmethod=dialog i]";

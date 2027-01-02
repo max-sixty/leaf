@@ -429,7 +429,9 @@ function pressedAway([origin]: EventTarget[]) {
     !anchor?.quote &&
     anchor?.element === visual.id &&
     anchor.part === visual.part?.id;
-  return !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface");
+  // The ink of the draft's drawing is the box's, each stroke a press that takes it off.
+  const box = ".lf-anchored-comment-box, .lf-react-surface, .lf-drawing-pending";
+  return !onIt && !target?.closest(box);
 }
 
 /** The selection gesture and the press away from the box, for as long as a live page's

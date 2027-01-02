@@ -427,6 +427,20 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-drawing-mark.lf-drawing-parked path {
     stroke-opacity: 0.6;
   }
+  /* A stroke of the open box's drawing, which a press takes off (drawing-ink.js): a band
+     a finger can hit, showing the stroke going while the pointer is on it. */
+  .lf-drawing-mark polyline {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16px;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .lf-drawing-mark polyline:hover {
+      stroke: color-mix(in srgb, var(--lf-danger) 45%, transparent);
+    }
+  }
   /* Pinned to the window's corner and contained, so the words an announcement writes
      here lay out only this box. In Chromium, a change inside a fixed box lays out the
      whole document when the box stands at its static position, which only its parent's

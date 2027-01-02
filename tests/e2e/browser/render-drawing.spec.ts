@@ -2104,7 +2104,7 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
     expect(await trail.getAttribute("selected")).toBeNull();
   });
 
-  await test.step("strokes on one item join, and one begun on another starts its own", async () => {
+  await test.step("strokes join the open box wherever they start, and one drawn with it put away starts its own", async () => {
     const heading = page.locator("#map-ask-h");
     const strokes = async (on: Locator, from: Point) => {
       const [x, y] = pressed(await boxOf(on), from);
@@ -2117,9 +2117,10 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
       await expect(field).toBeFocused();
     };
     await strokes(heading, [0.1, 0.5]);
-    await strokes(heading, [0.3, 0.5]);
+    await strokes(page.locator("#map-trail"), [0.3, 0.5]);
     await expect(page.locator(".lf-live")).toHaveText(/Stroke added to the drawing/);
     await expect(page.locator(PANEL)).not.toContainText("Draft kept");
+    await page.keyboard.press("Escape");
     await strokes(page.locator("#map-street"), [0.3, 0.5]);
     await sendDrawing(page, "the drawing on the other item");
     const sent = await lastEvent(served);
@@ -2136,6 +2137,62 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
     ]);
   });
 });
+
+test(
+  "a ring belongs to what it goes round, and one that missed comes off at a press",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await openServed(
+      page,
+      serve,
+      leafPage(
+        "job card",
+        '<h1 id="title">Jobs</h1><div id="card"><i id="due">Due 5 January</i>' +
+          '<i id="timer">15 minutes</i></div>',
+        {
+          head:
+            "<style>#card { position: relative; height: 200px }" +
+            "#card i { position: absolute; left: 100px; width: 120px; height: 24px }" +
+            "#due { top: 60px } #timer { top: 90px }</style>",
+        },
+      ),
+    );
+    const field = page.locator(FIELD);
+    const ink = page.locator(`${PENDING} path`);
+    const ring = async (on: Locator, below = 0) => {
+      const [x, y] = await center(on);
+      const points = Array.from({ length: 17 }, (_, at): Point => {
+        const turn = (at / 16) * 2 * Math.PI;
+        return [x + 64 * Math.sin(turn), y + below - 22 * Math.cos(turn)];
+      });
+      await page.keyboard.down("Alt");
+      await trace(page, points, 2);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+      return points[8]!;
+    };
+
+    // The ring starts on the due date, above the time it goes round.
+    await ring(page.locator("#timer"));
+    await page.keyboard.type("Too close");
+    const [x, y] = await ring(page.locator("#timer"), 60);
+    await expect(ink).toHaveAttribute("d", /^M[^M]*M[^M]*$/);
+    // The ring just drawn offers nothing to the pointer that rests on it.
+    await expect(page.locator(`${PENDING} polyline`)).toHaveCount(0);
+    await page.mouse.move(x, y);
+    await expect(page.getByText("Remove this stroke")).toBeVisible();
+    await page.mouse.click(x, y);
+    await expect(ink).toHaveAttribute("d", /^M[^M]*$/);
+    await expect(field).toBeFocused();
+    await page.keyboard.type(" to the date");
+    await sendDrawing(page, "the ring");
+    const sent = await lastEvent(served);
+    expect(sent["anchor"]).toEqual({ element: "timer" });
+    expect(sent["text"]).toBe("Too close to the date");
+    expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+    expect(await storedDrafts(page)).toEqual({});
+  },
+);
 
 test("a draw press uses the exact target under its start", async ({ page, serve }) => {
   const served = await openServed(page, serve, MAP_CHOICE_PAGE);

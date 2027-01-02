@@ -2,10 +2,17 @@
  *
  * While the mode stands, a drag anywhere on the page draws, over a widget's controls too,
  * and so does one with ⌥ held outside it; the pointer claim takes the press from the page
- * and hands its events here (pointer-claim.js). A stroke belongs to the comment draft of
- * the target under its first point, or of the target nearest a point in empty space. Until
- * the user leaves the mode, later strokes join the same draft wherever they start, while it
- * still holds a drawing.
+ * and hands its events here (pointer-claim.js).
+ *
+ * A stroke joins the open comment box wherever it is drawn, while the box holds words, a
+ * picture or a drawing and its comment can take one (`joinedAnchor`). Leaf can't tell a
+ * stroke that corrects the last one from a second one to send with it, so the box shows
+ * both, and a press on either takes it off the drawing (drawing-ink.js). In Draw mode
+ * strokes go on joining the last one's draft with its box put away. Any other stroke
+ * starts a comment of its own. A ring is about what it goes round (`ringed`), and a line,
+ * such as an arrow, about what is under its first point, or the target nearest a point in
+ * empty space.
+ *
  * Lifting a stroke opens the draft's box. After a finger's stroke the box waits for a tap
  * to take the user, since the on-screen keyboard would come up over the page and take the
  * next stroke as typing.
@@ -22,9 +29,10 @@
 import { exactTarget } from "../../readings/resolved-target.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
-import { clippedContents, type ClipCache } from "../../dom/geometry.js";
-import { clamp } from "../../lib/rect.js";
-import { overlaps } from "../../shared/rect.js";
+import { clippedContents, type ClipCache, shownBox } from "../../dom/geometry.js";
+import type { Box } from "../../base/box.js";
+import { clamp, hasArea, union } from "../../lib/rect.js";
+import { intersect, overlaps } from "../../shared/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import { excerptWords } from "../../lib/text-format.js";
 import {
@@ -36,8 +44,9 @@ import {
   pageRuns,
   quoteFrom,
 } from "../../readings/passages.js";
-import { shownIn } from "../../readings/reading-place.js";
+import { pageElementsAt, shownIn } from "../../readings/reading-place.js";
 import {
+  type AimTarget,
   aimTargetAt,
   anchoringIsReady,
   captured as capturedTarget,
@@ -68,7 +77,13 @@ import {
 } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
 import type { Anchor as CommentAnchor, DraftDrawing } from "../../../types/domain.js";
-import { boxDraftAtom, CommentBox, draftDrawing } from "./box.js";
+import {
+  boxAnchor,
+  boxDraftAtom,
+  boxHoldsWork,
+  CommentBox,
+  draftDrawing,
+} from "./box.js";
 import { nearestTarget } from "./select-mode.js";
 import {
   Atom,
@@ -86,6 +101,8 @@ const MIN_GESTURE = 4;
 const UNDO_STROKE = ["z", "Mod+z"];
 
 const rounded = (value: number) => Number(value.toFixed(4));
+const within = (value: number) =>
+  rounded(clamp(value, -DRAWING_COORDINATE_LIMIT, DRAWING_COORDINATE_LIMIT));
 
 // Where each word of a text node starts and ends, split on the class the page's own
 // reading collapses, so a word here is a word in a quote.
@@ -176,6 +193,8 @@ type Point = readonly [number, number];
 type Stroke = Readonly<{
   // The draft it goes to, and the target it is drawn on now.
   anchor: Anchor;
+  // Whether that draft takes it whatever it goes round.
+  joins: boolean;
   target: Element;
   // The visual inside the target its points are in the frame of, where they are.
   reference: Drawing["frame"];
@@ -186,6 +205,12 @@ type Stroke = Readonly<{
   last: Point | null;
 }>;
 const live = createStateAtom<Stroke | null>(null);
+/** Whether ⌥ is held, so a press on the page aims or draws (aim.js). */
+export const aimHeld = createStateAtom(false);
+/** Where the pointer lifted the last stroke, until it goes elsewhere. */
+export const liftedAt = createStateAtom<Point | null>(null);
+// How far that is, in CSS pixels: clear of the stroke's end and of a hand at rest.
+const ELSEWHERE = 24;
 /** The stroke being drawn. */
 export const liveStroke: StateReading<Stroke | null> = live;
 /** Whether Draw mode stands, or the press under way is drawing without it. */
@@ -215,17 +240,17 @@ const frameOn = (target: Element | null, reference: Drawing["frame"]) => {
   return source ? elementFrame(source) : null;
 };
 
-// Where a stroke starting at `x`, `y` goes: with the last one while Draw mode stands and
-// its draft holds it, else to the target there.
-function drawnOn(get: AtomRead, { clientX: x, clientY: y }: PointerEvent) {
+// The draft a stroke joins wherever it starts, or null where it starts a comment, as it
+// does beside a comment on quoted words or a named mark, which takes no drawing.
+function joinedAnchor(get: AtomRead) {
+  const open = boxAnchor(get);
+  if (open && !open.quote && !open.name && boxHoldsWork(get)) return open;
   const last = latest.peek();
-  const held = last && !last.left ? draftDrawing(get, last.anchor) : null;
-  const joined = held && targetOf(last!.anchor);
-  if (joined) return { anchor: last!.anchor, element: joined, reference: held.frame };
-  const at = elementFromPointAcross(x, y);
-  if (!at || leafSurface(at)) return null;
-  const target = capturedTarget(aimTargetAt(at) ?? nearestTarget({ x, y }));
-  if (!target) return null;
+  return last && !last.left && draftDrawing(get, last.anchor) ? last.anchor : null;
+}
+
+// What a stroke on `target` is drawn on, `at` being the element under it there.
+function drawnOnTarget(get: AtomRead, target: AimTarget, at: Element) {
   const { element } = target;
   const { name: _, ...anchor } = target.anchor;
   const drawing = draftDrawing(get, anchor);
@@ -234,6 +259,49 @@ function drawnOn(get: AtomRead, { clientX: x, clientY: y }: PointerEvent) {
     element,
     reference: drawing ? drawing.frame : captureDrawingFrame(element, at),
   };
+}
+
+// Where a stroke starting at `x`, `y` goes: to the draft it joins, else to the target there.
+function drawnOn(get: AtomRead, { clientX: x, clientY: y }: PointerEvent) {
+  const at = elementFromPointAcross(x, y);
+  if (!at || leafSurface(at)) return null;
+  const joins = joinedAnchor(get);
+  const element = joins && targetOf(joins);
+  if (element) {
+    const held = draftDrawing(get, joins);
+    const reference = held ? held.frame : captureDrawingFrame(element, at);
+    return { anchor: joins, element, reference, joins: true };
+  }
+  const target = capturedTarget(aimTargetAt(at) ?? nearestTarget({ x, y }));
+  return target && { ...drawnOnTarget(get, target, at), joins: false };
+}
+
+const area = ({ left, right, top, bottom }: Box) => (right - left) * (bottom - top);
+
+// What a stroke goes round, or null where its ends stand further apart than half its
+// extent, as a line's do. Of everything at the ring's middle, whatever covers it there, it
+// is the target whose box the ring fits best: the largest share of the two together that
+// both cover.
+function ringed(get: AtomRead, { frame, points }: Stroke) {
+  const ink = points.map(([x, y]) => frame.matrix.transformPoint({ x, y }));
+  const [first, last] = [ink[0]!, ink.at(-1)!];
+  const ring = union(
+    ink.map(({ x, y }) => ({ left: x, right: x, top: y, bottom: y })),
+  )!;
+  const { width, height } = ring;
+  if (Math.hypot(last.x - first.x, last.y - first.y) > Math.hypot(width, height) / 2)
+    return null;
+  const fitOf = (box: Box) => {
+    const both = intersect(box, ring);
+    const shared = hasArea(both) ? area(both) : 0;
+    return shared / (area(box) + area(ring) - shared);
+  };
+  const at = pageElementsAt(ring.left + width / 2, ring.top + height / 2);
+  const [best] = at
+    .flatMap((element) => aimTargetAt(element) ?? [])
+    .map((target) => ({ target, fits: fitOf(shownBox(target.element)) }))
+    .sort((a, b) => b.fits - a.fits);
+  return best ? drawnOnTarget(get, capturedTarget(best.target), at[0]!) : null;
 }
 
 // The stroke with the pointer at `x`, `y`, or null where its element has gone. A widget
@@ -250,8 +318,6 @@ function extended(
   const step = last ? Math.hypot(x - last[0], y - last[1]) : 0;
   if (last && step < MIN_DISTANCE) return { ...stroke, target, frame };
   const local = frame.matrix.inverse().transformPoint({ x, y });
-  const within = (value: number) =>
-    rounded(clamp(value, -DRAWING_COORDINATE_LIMIT, DRAWING_COORDINATE_LIMIT));
   const points = [...stroke.points, [within(local.x), within(local.y)] as const];
   return {
     ...stroke,
@@ -374,6 +440,19 @@ const drawScopes = Atom.make((get): readonly KeyScope[] => {
 class PressDraw extends Command.Service<PressDraw>()("leaf/PressDraw", {
   args: { command: Schema.String },
 }) {}
+/** Takes the stroke at index `at` off the open box's drawing. */
+export class RemoveStroke extends Command.Service<RemoveStroke>()("leaf/RemoveStroke", {
+  args: { at: Schema.Number },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const draw = yield* Draw;
+      const get: AtomRead = (atom) => registry.get(atom);
+      return ({ at }) => Effect.sync(() => draw.undo(boxAnchor(get), at));
+    }),
+  );
+}
 /** Draw mode's keys, reported while the chrome draws them (document-root.js). */
 export const DrawKeys = reportedKeys("DrawKeys", drawScopes, ({ command }) =>
   PressDraw.make({ command }),
@@ -385,8 +464,8 @@ type DrawService = Readonly<{
   hear: (event: PointerEvent, write: (field: Element) => void) => void;
   /** Drops the stroke being drawn, where its press won't end one. */
   cancel: () => void;
-  /** Takes back the last stroke of the draft at `anchor`. */
-  undo: (anchor: Anchor) => void;
+  /** Takes the stroke at index `at` off the draft at `anchor`, its last unless named. */
+  undo: (anchor: Anchor, at?: number) => void;
   /** Takes the drawing off the draft at `anchor`. */
   remove: (anchor: Anchor) => void;
 }>;
@@ -436,7 +515,15 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             const stroke =
               on &&
               extended(
-                { ...on, target: on.element, points: [], distance: 0, last: null },
+                {
+                  anchor: on.anchor,
+                  reference: on.reference,
+                  joins: on.joins,
+                  target: on.element,
+                  points: [],
+                  distance: 0,
+                  last: null,
+                },
                 event,
               );
             if (!stroke) errors.raiseError("Draw on or beside something on the page.");
@@ -445,10 +532,12 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             else live.set(stroke);
           };
           const lift = (
-            { anchor, frame, points, reference, distance }: Stroke,
-            { clientX, clientY }: PointerEvent,
+            stroke: Stroke,
+            { clientX, clientY, pointerType }: PointerEvent,
             write: (field: Element) => void,
           ) => {
+            const { distance } = stroke;
+            let { anchor, frame, points, reference } = stroke;
             if (distance < MIN_GESTURE || points.length < 2) {
               // The field pressed, or the one whose control was, as a Send is.
               const at = elementFromPointAcross(clientX, clientY);
@@ -459,10 +548,22 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               live.set(null);
               return write(field);
             }
+            const round = stroke.joins ? null : ringed(get, stroke);
+            const on = round && frameOn(round.element, round.reference);
+            if (on) {
+              const moved = on.matrix.inverse().multiply(frame.matrix);
+              points = points.map(([x, y]) => {
+                const point = moved.transformPoint({ x, y });
+                return [within(point.x), within(point.y)] as const;
+              });
+              ({ anchor, reference } = round);
+              frame = on;
+            }
             // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
             const held = draftDrawing(get, anchor);
             const strokes = [...(held?.strokes ?? []), points];
             latest.set({ anchor, left: !isPageModeActive(get, "draw") });
+            if (pointerType !== "touch") liftedAt.set([clientX, clientY]);
             comment.open(anchor, {
               drawing: captured(strokes, frame, anchor, reference),
               focus: !coarsePointer.matches,
@@ -470,6 +571,16 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             live.set(null);
             announce(held ? "Stroke added to the drawing." : "Drawing captured.");
           };
+
+          document.addEventListener(
+            "pointermove",
+            ({ clientX, clientY }) => {
+              const at = get(liftedAt.atom);
+              if (at && Math.hypot(clientX - at[0], clientY - at[1]) > ELSEWHERE)
+                liftedAt.set(null);
+            },
+            { signal: yield* Effect.abortSignal },
+          );
 
           return Draw.of({
             hear: (event, write) => {
@@ -484,11 +595,11 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             cancel: () => {
               if (live.peek()) drop("Stroke canceled.");
             },
-            undo: (anchor) => {
+            undo: (anchor, at = -1) => {
               const held = draftDrawing(get, anchor);
               if (!held) return;
               const frame = frameOn(targetOf(anchor), held.frame);
-              const strokes = held.strokes.slice(0, -1);
+              const strokes = held.strokes.toSpliced(at, 1);
               // Where the element has gone, the words go too, since they spoke for strokes
               // that are no longer all there.
               const { excerpt: _excerpt, ...unread } = held;

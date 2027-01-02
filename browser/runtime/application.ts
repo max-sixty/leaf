@@ -90,7 +90,7 @@ import {
 import { selectionLayer } from "./annotations/composing/page-selection.js";
 import { pressedOffLayer } from "./annotations/composing/comment-target.js";
 import { heldLayer } from "./annotations/composing/long-press.js";
-import { Draw } from "./annotations/composing/drawing.js";
+import { Draw, RemoveStroke } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { Aim } from "./annotations/composing/aim.js";
@@ -353,6 +353,7 @@ export function applicationLayer({
         commentLayer(floatingPanel.writeOnPage),
         threadKeysLayer,
         BoxAct.layer,
+        RemoveStroke.layer,
         reactionsLayer,
         trafficWatchLayer,
         revealOnShrink,

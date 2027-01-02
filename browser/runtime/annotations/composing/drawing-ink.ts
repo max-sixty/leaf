@@ -17,8 +17,23 @@
  *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
- * representation of its ink, so assistive technology never meets the layer. */
-import { Atom, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+ * representation of its ink, so assistive technology never meets the layer.
+ *
+ * A press on a stroke of the open box's drawing takes that stroke off, unless the press
+ * would draw (`takesStrokes`). The user sees which strokes will go where they drew them,
+ * and a ring that missed is the thing to press. */
+import {
+  Atom,
+  Equal,
+  Html,
+  Mount,
+  Positioning,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { keepsFocus } from "../../lib/effect-helpers.js";
 import {
   drawStands,
   paintHomes,
@@ -39,9 +54,11 @@ import { annotationsHiddenAtom } from "../annotation-layer.js";
 import { pageMoved } from "../page-geometry.js";
 import { heldDrawings } from "./box.js";
 import { resolveDrawingFrame } from "./drawing-geometry.js";
+import { aims, placedTip } from "../../shared/tooltip.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { DrawingInk as Ink } from "./drawing-record.js";
-import { liveStroke } from "./drawing.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
+import { aimHeld, liftedAt, liveStroke, RemoveStroke } from "./drawing.js";
 
 const FRAME_MIN = 1;
 
@@ -58,6 +75,8 @@ type Mark = Readonly<{
   frame: Ink["frame"];
   at: DOMMatrixReadOnly | null;
   cut: boolean;
+  // Each stroke to press off, as an SVG element's points.
+  strokes: readonly string[];
 }>;
 
 // The strokes' extent in their frame, at least `FRAME_MIN` along each axis, centered on
@@ -111,6 +130,7 @@ const mark = (
         frame: at ? undefined : drawing.frame,
         at,
         cut: className !== "lf-drawing-active",
+        strokes: className === "lf-drawing-pending" ? drawing.strokes.map(String) : [],
       }
     : null;
 
@@ -211,16 +231,22 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
   return [...posted, ...drafts, ...(active ? [active] : [])];
 });
 
+// Not under the pointer that has just drawn one, where the press would seem to offer
+// what the user has that moment done to be undone.
+const takesStrokes = (get: AtomRead) =>
+  !isPageModeActive(get, "draw") && !get(aimHeld.atom) && !get(liftedAt.atom);
 const FacesShare = UiAtom.share(
-  Atom.make((get) =>
-    get(inkAtom).map(({ key, className, thread, box, d }) => ({
+  Atom.make((get) => {
+    const takes = takesStrokes(get);
+    return get(inkAtom).map(({ key, className, thread, box, d, strokes }) => ({
       key,
       className,
       thread,
       viewBox: box.join(" "),
       d,
-    })),
-  ).pipe(Atom.withEquality(Equal.equals)),
+      strokes: takes ? strokes : [],
+    }));
+  }).pipe(Atom.withEquality(Equal.equals)),
   { name: "DrawingInk.faces" },
 );
 
@@ -279,17 +305,38 @@ const inkPaint = Atom.make((get): SetPaint => {
   };
 });
 
+const Aimed = Schema.NullOr(
+  Schema.Struct({ points: Schema.String, rect: Positioning.Rect }),
+);
+const InkMessage = UiSchema.TaggedEnum({
+  PressedStroke: { at: Schema.Number },
+  AimedAt: { aimed: Aimed },
+});
+// The stroke the user points at, which a tooltip says a press takes off.
+const AimedStroke = Mount.makeStream(
+  "DrawingInk.stroke",
+  { args: { points: Schema.String } },
+  (node: Element, { points }) =>
+    Stream.map(aims(node), (on) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      const aimed = on ? { points, rect: { x, y, width, height } } : null;
+      return InkMessage.AimedAt({ aimed });
+    }),
+);
 /** The page's ink, which the chrome draws (document-root.js), each mark in the stand the
  *  last pass stood it in. */
 export const DrawingInk = Html.component({
   name: "leaf/DrawingInk",
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Aimed,
+  message: InkMessage,
   reads: { faces: FacesShare, homes: Homes },
 }).make({
   init: () => null,
-  update: {},
-  view: (h) => {
+  update: {
+    PressedStroke: ($, { at }) => $.run(RemoveStroke.make({ at })),
+    AimedAt: (_$, { aimed }) => aimed,
+  },
+  view: (h, aimed) => {
     const faces = new Map(h.reads.faces.map((face) => [face.key, face]));
     return h.div
       .attrs({ class: "lf-ui lf-drawings", "aria-hidden": "true" })
@@ -317,11 +364,26 @@ export const DrawingInk = Html.component({
                       fill: "none",
                       "vector-effect": "non-scaling-stroke",
                     }),
+                    face.strokes.map((points, at) =>
+                      h.polyline
+                        .key(String(at))
+                        .attrs({ points, "vector-effect": "non-scaling-stroke" })
+                        .onMount(AimedStroke({ points }))
+                        .on("mousedown", () => undefined, keepsFocus)
+                        .on("click", InkMessage.PressedStroke({ at })),
+                    ),
                   )
               : null;
           },
           ink.Stand,
         ),
+        aimed && h.reads.faces.some(({ strokes }) => strokes.includes(aimed.points))
+          ? placedTip(h, {
+              at: aimed.rect,
+              name: "Remove this stroke",
+              dismissed: InkMessage.AimedAt({ aimed: null }),
+            })
+          : null,
       );
   },
 });

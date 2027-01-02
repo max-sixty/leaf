@@ -246,14 +246,16 @@ const elementsAt = (x: number, y: number, root: Document | ShadowRoot): Element[
     .flatMap((hit) =>
       hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
     );
+/** The page's elements at a point of the viewport, topmost first. */
+export const pageElementsAt = (x: number, y: number) =>
+  elementsAt(x, y, document).filter((at) => !inChrome(at) && !inUi(at));
 // The page's elements a box of the window shows, asked down a few columns of it, so words
 // in a narrow box between two of them can go unfound.
 export function shownIn({ left, right, top, bottom }: Box): Set<Element> {
   const shown = new Set<Element>();
   for (const part of [1, 3, 5, 7])
     for (let y = top + 1; y < bottom; y += 2 * PROBE) {
-      const hits = elementsAt(left + ((right - left) * part) / 8, y, document);
-      const hit = hits.find((at) => !inChrome(at) && !inUi(at));
+      const [hit] = pageElementsAt(left + ((right - left) * part) / 8, y);
       if (hit) shown.add(hit);
     }
   return shown;

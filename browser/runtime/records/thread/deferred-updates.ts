@@ -46,10 +46,8 @@
    at the thread's end shows at once where that edge keeps still what the user is on,
    and waits otherwise (margin-card.js, `endNewsMoves`);
    everything else waits, but a resolution, which keeps the editor it interrupts
-   (`decide`). An answer ending the step before it is such an
-   appended message where that step's face stands at the thread's end, as the agent's
-   acknowledgement does. Ending a step above a user's later message changes earlier
-   content and uses the ordinary reading hold. A step itself is no reply: it is the
+   (`decide`). An answer is such an appended message, and takes the steps it ended with
+   it, which moves only what was said since they began. A step itself is no reply: it is the
    thread's working message while the work runs, not one of its replies
    (transcript.js). The working message's arrival, its departure, and a new step taller
    than those before it (transcript.js, `holdStepRoom`) change the thread's height, so a

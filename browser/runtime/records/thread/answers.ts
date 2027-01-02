@@ -268,11 +268,13 @@ export function threadAnswers({
   // WebKit can lay the thread out halfway through a draw, once the rows it takes away are
   // gone and before those it adds are in, which pulls back a box standing near its end.
   // The box goes back where it stood, less the height that left above the last message,
-  // which scroll anchoring has already taken off.
-  function restoreScrollTop(scroller: HTMLElement, { top, last, lastTop }: Measured) {
+  // which scroll anchoring has already taken off. The end it stood at moves with it, so a
+  // box that stood at its end is still read as at its end (`fit`).
+  function restoreScrollTop(scroller: HTMLElement, stood: Measured) {
     if (readerScrolls(scroller)) return;
-    const stood = top + Math.min(0, (last?.offsetTop ?? 0) - lastTop);
-    if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
+    const least = stood.top + Math.min(0, (stood.last?.offsetTop ?? 0) - stood.lastTop);
+    if (scroller.scrollTop < least) setScroll(scroller, { top: least });
+    stood.limit += Math.min(0, scroller.scrollTop - stood.top);
   }
 
   function trackUnfold(rows: readonly TranscriptRow[], unfolds: boolean) {

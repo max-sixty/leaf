@@ -337,9 +337,11 @@ function floatingMoves(
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
     [...changed].every((key) => key === last && follows) &&
-    // An answer ending the step at the thread's end changes only the thread's foot, as
-    // the answer's arrival does.
-    (footFold || (!folds.messages.length && !folds.summaries.length));
+    // A step ending at the thread's end changes only the thread's foot, and a reply takes
+    // the steps it ended with it wherever they stand.
+    (footFold ||
+      news.replies > 0 ||
+      (!folds.messages.length && !folds.summaries.length));
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 

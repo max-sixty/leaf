@@ -6,6 +6,8 @@ import type { WholePageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { answerRef } from "../records/tasks";
 import { starterWidgetModule } from "../pages/packages";
+import { activateCheckedEvent } from "../records/activation";
+import { checkSource } from "../records/source-checks";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { sourceReading } from "../source/data";
@@ -743,6 +745,85 @@ describe("agents/warnings", () => {
     ),
   );
 
+  it.live(
+    "keeps a changed page that declares a key Leaf doesn't know from going live, and opens one that stands",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run, user } = yield* makePage("<p>Soon.</p>");
+          const own = pathService.join(page, "page");
+          yield* fs.makeDirectory(pathService.join(own, "widgets"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(own, "widgets", "lf-parts.js"),
+            "export {};\n",
+          );
+          yield* fs.writeFileString(
+            pathService.join(own, "registry.json"),
+            JSON.stringify({
+              "lf-parts": {
+                description: "Counts parts.",
+                attributes: { properties: { count: { type: "string" } } },
+                verbs: { count: { record: { kind: "value", attr: "count" } } },
+                asks: "count",
+              },
+            }),
+          );
+          const thread = yield* user({
+            kind: "comment",
+            revision: 1,
+            text: "How many?",
+          });
+          for (const args of [
+            ["page", "check", page],
+            ["page", "publish", page, "--text", "Second"],
+            ["thread", "reply", page, thread, "--done", "--text", "<p>Three.</p>"],
+          ]) {
+            const { exitCode, stdout } = yield* runMainCli(args, {
+              env: {
+                XDG_STATE_HOME: pathService.join(page, "..", "state"),
+                CLAUDE_CODE_SESSION_ID: "advice-1",
+                CLAUDE_PID: String(process.pid),
+              },
+            });
+            assert.strictEqual(exitCode, 1, stdout);
+            assert.include(stdout, "take out `lf-parts.asks`");
+          }
+          const standing = Effect.map(
+            run("page", "state", page),
+            (told) =>
+              told as unknown as {
+                readonly source: { readonly error: string | null };
+                readonly active: { readonly revision: number };
+              },
+          );
+          const saved = yield* standing;
+          assert.include(saved.source.error ?? "", "take out `lf-parts.asks`");
+          assert.strictEqual(saved.active.revision, 1);
+
+          // As a Leaf that knew the name would have put it live.
+          yield* withPageTransaction(page, {}, (tx) =>
+            Effect.gen(function* () {
+              const checked = yield* checkSource(page, tx.events);
+              const event = { kind: "activation", author: "page" };
+              yield* activateCheckedEvent(tx, { ...checked, errors: [] }, event);
+            }),
+          ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
+          const opened = yield* standing;
+          assert.isNull(opened.source.error);
+          assert.strictEqual(opened.active.revision, 2);
+          const { findings } = yield* run("page", "check", page);
+          assert.deepStrictEqual(
+            findings?.map(({ code }) => code),
+            ["unknown-key"],
+          );
+        }),
+      ),
+  );
+
   it.live("names a link to a file that the page doesn't hold, until it does", () =>
     scoped(
       Effect.gen(function* () {
@@ -785,7 +866,7 @@ describe("agents/warnings", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
         const chip = pathService.join(pathService.dirname(page), "chip");
         yield* run("package", "init", chip, "--widget", "lf-chip");
         const file = pathService.join(chip, "registry.json");
@@ -793,20 +874,34 @@ describe("agents/warnings", () => {
         yield* fs.writeFileString(
           file,
           JSON.stringify({
-            ...declared,
+            "lf-chip": { ...declared["lf-chip"], asks: "choose" },
             $events: { handling: { whisper: [{ text: "Say what you did." }] } },
           }),
         );
-        const { findings } = yield* run(
-          "page",
-          "init",
-          "--package",
-          pathService.relative(process.cwd(), chip),
-          page,
+        const checked = yield* runMainCli(["package", "check", chip], {});
+        assert.strictEqual(checked.exitCode, 1, checked.stdout);
+        const said = (registry: string, { findings }: Told) =>
+          assert.deepStrictEqual(
+            findings?.map(({ code, values }) => [code, values["registry"]]),
+            [
+              ["unknown-key", registry],
+              ["undeclared-event-kind", registry],
+            ],
+          );
+        said(
+          file,
+          yield* run(
+            "page",
+            "init",
+            "--package",
+            pathService.relative(process.cwd(), chip),
+            page,
+          ),
         );
-        assert.deepStrictEqual(
-          findings?.map(({ code, values }) => [code, values["registry"]]),
-          [["undeclared-event-kind", file]],
+        yield* write(document("<p>Now.</p>"));
+        said(
+          pathService.join(page, "package-copies", "chip", "registry.json"),
+          yield* run("page", "publish", page, "--text", "Second"),
         );
       }),
     ),

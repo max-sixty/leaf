@@ -1502,7 +1502,8 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
           const runStart = (pid: number, harness: Harness | null, sidecar = true) => {
             const out: Array<string> = [];
             const layer = makeLayer({
-              env: { XDG_STATE_HOME: stateHome },
+              // VS Code opens a container's links itself, so no finding concerns one.
+              env: { XDG_STATE_HOME: stateHome, TERM_PROGRAM: "vscode" },
               proc: fixedProc(pid),
             });
             const cmd = resultCommand("start-probe", {}, StartOut, () =>

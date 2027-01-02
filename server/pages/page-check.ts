@@ -13,6 +13,7 @@ import {
   Schema,
 } from "effect";
 import { revisionWarnings, stoppedActions } from "../agents/warnings";
+import { collectFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
 import {
   RefusedError,
@@ -810,9 +811,12 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           const tmpPage = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-widgets-",
           });
-          yield* cmdInit(tmpPage, {
-            selected: [`./${pathService.relative(process.cwd(), root)}`],
-          });
+          // The static check has said what `cmdInit` notes of the package.
+          yield* collectFindings(
+            cmdInit(tmpPage, {
+              selected: [`./${pathService.relative(process.cwd(), root)}`],
+            }),
+          );
           const candidate = yield* readPageCandidate(tmpPage);
           if (candidate === null) {
             return yield* new RefusedError({

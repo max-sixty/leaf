@@ -743,9 +743,16 @@ const bundles = {
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
   //
-  // Works around rrweb 2.4.2: it reads `contentDocument` of every frame, and WebKit logs a
-  // console error for each read of a sandboxed frame without `allow-same-origin`, such as
-  // a live sample's. That read returns null anyway, so the edit takes the null unread.
+  // Works around rrweb 2.4.2: it reads the document of every frame as it loads. In Chromium
+  // that breaks a page of this origin, whose scripts then find that its root element is no
+  // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
+  // stops it, so the edits leave every frame's document unread. One of this origin records
+  // empty, without its `srcdoc`, which may hold a password.
+  //
+  // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
+  // question lays out all that `content-visibility` has left alone, so a long diff froze as
+  // it opened. The edit asks only what the browser has rendered, so a picture leaves out
+  // where a box it skips was scrolled to.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -766,27 +773,20 @@ const bundles = {
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
           [
-            '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
-            "!!frameDocument(iframe)",
+            "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
+            "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
           ],
-          [
-            'target.hasAttribute("src") && target.contentDocument)',
-            'target.hasAttribute("src") && frameDocument(target))',
-          ],
-          [
-            "if (!n.contentDocument) attributes.rr_src",
-            "if (!frameDocument(n)) attributes.rr_src",
-          ],
+          ["!!iframe.contentDocument && !iframe.matches(", "!iframe.matches("],
+          ['target.hasAttribute("src") && target.contentDocument)', "false)"],
+          ["if (!n.contentDocument) attributes.rr_src", "attributes.rr_src"],
           [
             'if (!target.contentDocument) attributeName = "rr_src"',
-            'if (!frameDocument(target)) attributeName = "rr_src"',
+            'if (true) attributeName = "rr_src"',
           ],
+          ["onceIframeLoaded(n, () => {", "if (false) onceIframeLoaded(n, () => {"],
           [
             "export { record };",
-            "function frameDocument(frame) {\n" +
-              "  return frame.matches('[sandbox]:not([sandbox~=\"allow-same-origin\" i])') ? null : frame.contentDocument;\n" +
-              "}\n" +
-              "let closedRootOf = () => null;\n" +
+            "let closedRootOf = () => null;\n" +
               "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
               "export { record, readClosedRoots };",
           ],

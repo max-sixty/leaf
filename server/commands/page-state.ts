@@ -159,8 +159,9 @@ const ServerSchema = Schema.Struct({
   port: Schema.Int,
   enabled: Schema.Boolean,
   server_id: Schema.String,
-  url: Schema.String.annotateKey({
-    description: "openable URL for the running page server",
+  user_url: Schema.String.annotateKey({ description: "the link to give the user" }),
+  local_url: Schema.String.annotateKey({
+    description: "its address for a program on this machine",
   }),
   bind: Schema.optionalKey(Schema.Unknown),
   lifetime: Schema.optionalKey(Schema.Unknown),
@@ -656,12 +657,14 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     const token = yield* pageServices.readHostKey;
     if (token === undefined) return null;
     const url = pageUrl(resolvedPageDir, running.host, running.port, token);
+    const { userUrl, localUrl } = yield* pageServices.pageLinks(url, running);
     return {
       host: running.host,
       port: running.port,
       enabled: running.enabled,
       server_id: running.serverId,
-      url,
+      user_url: userUrl,
+      local_url: localUrl,
       bind: running.bind,
       lifetime: running.lifetime,
       runtime: running.runtime,
@@ -1209,7 +1212,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
           }
           const projected = projectWidgetPage(ctx, subject.id, enclosing);
           if (projected.undrawn === "items")
-            yield* noteFindings(agentFindings.undrawnItems(subject.id));
+            yield* noteFindings(agentFindings.undrawnItems(ctx.pageDir, subject.id));
           return {
             state: projected.state,
             undrawnVisualRevision:

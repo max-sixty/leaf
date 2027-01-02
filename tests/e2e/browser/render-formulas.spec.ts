@@ -19,9 +19,13 @@ import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
 
-const LONG = Array.from({ length: 30 }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).join(
-  " + ",
-);
+const terms = (count: number) =>
+  Array.from({ length: count }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).join(" + ");
+const LONG = terms(30);
+const TWELVE = terms(12);
+
+const display = (id: string, latex: string) =>
+  `<pre id="${id}"><code class="language-math">${latex.replaceAll("&", "&amp;")}</code></pre>`;
 
 const FORMULAS = leafPage(
   "Formulas",
@@ -217,40 +221,177 @@ test(
 test(
   "a numbered formula has its number at the block's right edge",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const display = (id: string, latex: string) =>
-      `<pre id="${id}"><code class="language-math">${latex}</code></pre>`;
+  async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
         "Numbered formulas",
         "<h1>Cost</h1>" +
           display("short", "a = b \\tag{1}") +
           display("longer", "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K} \\tag{2}") +
-          display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}"),
+          display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}") +
+          display("wide", `${LONG} \\tag{3}`) +
+          display("last", "a = b") +
+          display("margin", `${TWELVE} \\tag{4}`) +
+          display("plain", TWELVE),
       ),
     );
-    await openPage(page, served.url);
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true }),
+      served.url,
+    );
     const gaps = await page.evaluate(() =>
       [...document.querySelectorAll("pre > code")].flatMap((block) => {
-        const edge = block.getBoundingClientRect().right;
+        const pre = block.parentElement!;
+        pre.scrollLeft = pre.scrollWidth;
+        const room = parseFloat(getComputedStyle(block).paddingRight);
+        const edge = pre.getBoundingClientRect().right - room;
         const root = block.querySelector("span")!.shadowRoot!;
         return [...root.querySelectorAll("mtr > :last-child > mtext")].map((number) =>
           Math.abs(edge - number.getBoundingClientRect().right),
         );
       }),
     );
-    expect(gaps).toHaveLength(4);
+    expect(gaps).toHaveLength(6);
     expect(Math.max(...gaps)).toBeLessThan(2);
 
-    // Echoed among words, where LaTeX allows no number, the formula is still drawn.
-    const { id } = await served.postEvent({
-      kind: "comment",
-      revision: 1,
-      text: "Why?",
-      anchor: { element: "short", quote: "a = b \\tag{1}" },
-    });
-    await openPanelThread(page, id);
-    await expect(page.locator(".lf-thread-quote math").first()).toBeVisible();
+    // One Tab stop takes the keyboard to a wide formula and scrolls it.
+    const wide = page.locator("#wide");
+    await wide.evaluate((el) => void (el.scrollLeft = 0));
+    await page.locator("#rows").focus();
+    await page.keyboard.press("Tab");
+    await expect(wide).toBeFocused();
+    for (let n = 0; n < 5; n++) await page.keyboard.press("ArrowRight");
+    await expect.poll(() => wide.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#last")).toBeFocused();
+
+    // A tap shows Copy over the end of a block's first line, clear of a number.
+    const copy = page.locator(".lf-chrome .lf-code-copy");
+    for (const id of ["wide", "short"]) {
+      const block = page.locator(`#${id}`);
+      await block.evaluate((el) => void (el.scrollLeft = el.scrollWidth));
+      await block.tap();
+      await expect(copy, id).toBeVisible();
+      const { x, width } = (await block.locator("mtext").last().boundingBox())!;
+      await expect
+        .poll(async () => (await copy.boundingBox())?.x, { message: id })
+        .toBeGreaterThan(x + width);
+    }
+
+    // Where the page has a margin, a numbered equation wider than the text takes the room
+    // it needs there and shows whole, as one without a number does.
+    await page.setViewportSize({ width: 1200, height: 844 });
+    const text = (await page.locator("#short").boundingBox())!.width;
+    for (const id of ["margin", "plain"]) {
+      const block = page.locator(`#${id}`);
+      await expect
+        .poll(async () => (await block.boundingBox())!.width, { message: id })
+        .toBeGreaterThan(text + 50);
+      expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth), id).toBe(0);
+    }
+  },
+);
+
+test(
+  "a thread on a display formula is headed by its first row, in the room of three lines",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const rows = Array.from({ length: 9 }, (_, n) => `a_${n} &= \\frac{b_${n}}{2}`);
+    // Each with the most lines of words its head may be as tall as: a first row, which a
+    // fraction makes two, or what three lines have room for.
+    const heads: [string, number][] = [
+      ["a = b \\tag{1}", 2],
+      ["\\begin {equation} a = b \\end {equation}", 2],
+      [`\\begin{align} ${rows.join(" \\\\ ")} \\tag{3} \\end{align}`, 2.5],
+      [`\\begin{gather} ${LONG} \\\\ = c \\end{gather}`, 2],
+      ["\\begin{CD} A @>a>> B \\end{CD}", 2],
+      [LONG, 2],
+      [`\\begin{pmatrix} ${rows.join(" \\\\ ")} \\end{pmatrix}`, 3.5],
+    ];
+    const formulas = heads.map(([latex]) => latex);
+    const served = await serve(
+      leafPage(
+        "Derivation",
+        "<h1>Cost</h1>" + formulas.map((f, n) => display(`f${n}`, f)).join(""),
+      ),
+    );
+    const on = (n: number, shown = {}) =>
+      served.postEvent({
+        kind: "comment",
+        revision: 1,
+        text: "Why?",
+        anchor: { element: `f${n}`, quote: formulas[n]!, ...shown },
+      });
+    const threads = [];
+    for (const n of formulas.keys()) threads.push(await on(n));
+    const term = await on(2, { shown: { excerpt: "a8" } });
+    await openPage(page, served.url);
+    for (const [n, { id }] of threads.entries()) {
+      const view = await openPanelThread(page, id);
+      const quote = view.locator(".lf-thread-quote");
+      await expect(quote.locator("math").first()).toBeVisible();
+      await expect
+        .poll(
+          () =>
+            quote.evaluate(
+              (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+            ),
+          { message: formulas[n]! },
+        )
+        .toBeLessThan(heads[n]![1]);
+      expect(await view.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      await openThreads(page);
+    }
+    const view = await openPanelThread(page, term.id);
+    await expect(view.locator(".lf-thread-quote")).toHaveText("a8");
+  },
+);
+
+test(
+  "a display formula takes its width in a table cell or flex row, and scrolls where it can't",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const cell = (formula: string) =>
+      `<table><tr><td>${formula}</td><td>Words</td></tr></table>`;
+    const row = (formula: string) =>
+      `<div style="display: flex; gap: 8px"><p>Words</p>${formula}</div>`;
+    const served = await serve(
+      leafPage(
+        "Formulas beside words",
+        "<h1>Cost</h1>" +
+          cell(display("cell", "a = b \\tag{7}")) +
+          row(display("flex", "a = b + c \\tag{8}")) +
+          cell(display("wide-cell", LONG)) +
+          row(display("wide-flex", LONG)) +
+          row(`<div>${display("wide-nested", LONG)}</div>`),
+      ),
+    );
+    await openPage(page, served.url);
+    const blocks = await page.evaluate(() =>
+      [...document.querySelectorAll("pre")].map((pre) => {
+        pre.scrollLeft = pre.scrollWidth;
+        const code = pre.querySelector("code")!;
+        const math = code.querySelector("span")!.shadowRoot!.querySelector("math")!;
+        const room = parseFloat(getComputedStyle(code).paddingRight);
+        const end = pre.getBoundingClientRect().right - room;
+        return {
+          id: pre.id,
+          scrolls: pre.scrollWidth > pre.clientWidth,
+          readable: pre.clientWidth > 60,
+          clearOfCopy: room > 0 && math.getBoundingClientRect().right < end + 2,
+        };
+      }),
+    );
+    expect(blocks).toEqual([
+      { id: "cell", scrolls: false, readable: true, clearOfCopy: true },
+      { id: "flex", scrolls: false, readable: true, clearOfCopy: true },
+      { id: "wide-cell", scrolls: true, readable: true, clearOfCopy: true },
+      { id: "wide-flex", scrolls: true, readable: true, clearOfCopy: true },
+      { id: "wide-nested", scrolls: true, readable: true, clearOfCopy: true },
+    ]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
   },
 );
 

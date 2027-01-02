@@ -768,7 +768,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 </p>
                 <pre
                   id="data-command"
-                ><code class="language-bash">leaf data set ./review queue-metrics --file ./metrics.json</code></pre>
+                ><code class="language-bash">leaf data set ./review queue-metrics &lt; ./metrics.json</code></pre>
                 <p id="change-commands-reading">
                   Here, the declared source <code>queue-metrics</code> receives the
                   complete value in <code>metrics.json</code>. Saving HTML changes the
@@ -2648,8 +2648,8 @@ flowchart TD
               <h2>Data lifetime</h2>
               <p id="data-survives-lede" class="gist">
                 Accepted events, external data, and unsent drafts survive closing a tab
-                or restarting the server. While the status says a connection is lost or
-                an update is not through yet, keep its tab open until it is accepted.
+                or restarting the server. While the page says that something is waiting
+                to send, keep its tab open until it is accepted.
               </p>
               <table id="data-survives-table" class="site-matrix gist">
                 <thead>
@@ -3813,8 +3813,9 @@ flowchart TD
                   <tr id="updates-reading-stopped">
                     <th scope="row">Stopped — ask Claude to go on</th>
                     <td>
-                      The user interrupted the turn, or a request of the agent’s failed,
-                      before it answered an update or finished what it had started.
+                      The user interrupted the turn, a request of the agent’s failed or
+                      its process ended, before it answered an update or finished what
+                      it had started.
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">
@@ -3853,14 +3854,18 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">
-                    <th scope="row">Page offline — ask Claude to bring it back</th>
+                    <th scope="row">
+                      Page offline — Claude or your connection stopped
+                    </th>
                     <td>
                       The tab can’t reach the page’s server, because the session ended
                       or the network dropped. The tab keeps its changes and sends them
-                      once the server answers. It reads <em>You’re offline</em> while
-                      the browser says it has no network and the page is on another
-                      machine, and on leaf.page
-                      <em>Lost the connection — reconnecting</em>.
+                      once the server answers. The menu says to run again the
+                      <code>ssh</code> command that opened the page, if one did. At
+                      another machine's address the tab reads
+                      <em>Page offline — check your connection</em>, or
+                      <em>You’re offline</em> while the browser says it has no network.
+                      On leaf.page it reads <em>Lost the connection — reconnecting</em>.
                     </td>
                   </tr>
                 </tbody>
@@ -6983,7 +6988,8 @@ flowchart LR
             <h2>Page addresses</h2>
             <p id="local-address">
               A page's server binds the address its session arrived through: the SSH
-              destination for an SSH session, otherwise loopback. Where the user sets
+              destination for a session over a private network, otherwise loopback.
+              Where the user sets
               <code>host</code> in Leaf's config file to a hostname, such as the
               machine's name on a tailnet, a new page binds every interface and carries
               that name in its URL instead. A loopback name there or in
@@ -6992,6 +6998,17 @@ flowchart LR
               <code>service.json</code>, so serving it again, changing its packages or
               reviving it keeps the same URL, and a watcher restarts a server whose
               process dies at that URL.
+            </p>
+            <p id="local-link">
+              The link the user gets can differ from that record, since their browser
+              may be on another computer, or on another network than when the page was
+              first served. <code>pageLinks</code> in
+              <code>server/serving/service-record.ts</code> reads the record with the
+              SSH connection of the session that asks, and gives the user's link, the
+              <code>ssh</code> command that opens it from there, and the address at
+              which a program on this machine reads the page.
+              <code>leaf page list</code> and <code>leaf page state</code> name the two
+              addresses <code>user_url</code> and <code>local_url</code>.
             </p>
             <p id="local-recovery">
               Each harness's contract says how its agent serves a page and hands over

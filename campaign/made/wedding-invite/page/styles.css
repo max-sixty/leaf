@@ -1,0 +1,100 @@
+@font-face { font-family: "Inv Cormorant"; font-weight: 500; src: url(/page/fonts/cormorant-garamond-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inv Cormorant"; font-weight: 500; font-style: italic; src: url(/page/fonts/cormorant-garamond-latin-500-italic.woff2) format("woff2"); }
+@font-face { font-family: "Inv Fell"; src: url(/page/fonts/im-fell-english-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inv Fell"; font-style: italic; src: url(/page/fonts/im-fell-english-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Inv Jost"; src: url(/page/fonts/jost-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inv Pinyon"; src: url(/page/fonts/pinyon-script-latin-400-normal.woff2) format("woff2"); }
+
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#e6e9e1, #1b201c);
+  --lf-ink: light-dark(#232a24, #e4e8e0);
+  --lf-accent: light-dark(#2f6140, #93c29f);
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 15px/1.45 system-ui, sans-serif; }
+h1 { font-size: 1.25rem; line-height: 1.25; margin: 0; }
+header p { margin: .2rem 0 0; max-width: none; color: var(--lf-muted); }
+
+/* Options */
+.chip { display: inline-block; width: .8em; height: .8em; margin-inline-end: .4em; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px light-dark(transparent, #fff8); vertical-align: -.06em; }
+.chip.none { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
+.mini { display: inline-block; margin-inline-end: .45em; border: 1.5px solid currentColor; border-radius: 1px; vertical-align: -.1em; }
+.mini.tall { width: 8px; height: 11px; }
+.mini.wide { width: 11px; height: 8px; }
+.face-cormorant { font: 500 1.15em/1 "Inv Cormorant", serif; }
+.face-fell { font: 1.1em/1 "Inv Fell", serif; }
+.face-jost { font: 1em/1 "Inv Jost", sans-serif; }
+.face-pinyon { font: 1.25em/1 "Inv Pinyon", cursive; }
+
+/* Both shapes keep one scale: the stage is a square the card's long side fits. */
+#preview { container-type: inline-size; margin: 0; }
+.stage {
+  --stage: min(100cqi, 100dvh - 6.5rem, 7in);
+  display: grid; place-items: center; min-height: var(--stage);
+}
+.card {
+  color-scheme: light; position: relative; overflow: hidden;
+  /* 1em is a tenth of an inch on the printed card */
+  font-size: calc(var(--stage) / 70);
+  width: 50em; height: 70em;
+  background: #fffdf8; color: var(--ink);
+  box-shadow: 0 1px 2px #0003, 0 .6em 2.4em #0002;
+}
+.card p { margin: 0; }
+.card .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.words { position: absolute; display: flex; flex-direction: column; justify-content: center; text-align: center; font-family: var(--body); }
+.words p { font-size: calc(1.75em * var(--size) * var(--roomy, 1)); line-height: 1.4; margin-top: .85em; text-wrap: balance; }
+.words p:first-child { margin-top: 0; }
+.words .names { font: var(--name); line-height: 1.12; margin-top: .22em; }
+.words.formal .names { font-size: var(--formal-name); }
+.words:not(.formal) { --roomy: 1.1; }
+.words .names > span { display: block; white-space: nowrap; }
+.words .join { color: var(--join); font-style: italic; }
+.words .formal-and, .formal .names > .join { font-size: .5em; line-height: 1.5; }
+.words .where { font-weight: inherit; }
+.words .after { font-size: calc(1.5em * var(--size) * var(--roomy, 1)); font-style: var(--aside); }
+.words .lead { font-style: var(--aside); }
+
+/* Settings, read from the playground */
+#invitation { --ink: #2f4a34; --fruit: #b23a2c; --join: var(--fruit); }
+#invitation[data-lf-playground-field-ink="plum"] { --ink: #5b2442; }
+#invitation[data-lf-playground-field-ink="blue"] { --ink: #23395d; }
+#invitation[data-lf-playground-field-fruit="gold"] { --fruit: #b47a1c; }
+#invitation[data-lf-playground-field-fruit="none"] { --fruit: #fffdf8; --join: var(--ink); }
+
+#invitation { --body: "Inv Cormorant", serif; --size: 1.06; --formal-name: 4.8em; --aside: italic; --name: 500 5.6em "Inv Cormorant", serif; }
+#invitation[data-lf-playground-field-typeface="fell"] { --body: "Inv Fell", serif; --size: 1; --formal-name: 4.5em; --name: 4.9em "Inv Fell", serif; }
+#invitation[data-lf-playground-field-typeface="jost"] { --body: "Inv Jost", sans-serif; --size: .92; --formal-name: 4.2em; --aside: normal; --name: 4.5em "Inv Jost", sans-serif; }
+#invitation[data-lf-playground-field-typeface="jost"] .join { font-style: normal; }
+#invitation[data-lf-playground-field-typeface="pinyon"] { --formal-name: 5em; --name: 5.9em "Inv Pinyon", cursive; }
+#invitation[data-lf-playground-field-typeface="pinyon"] .join { font-family: "Inv Cormorant", serif; font-size: .7em; }
+#invitation[data-lf-playground-field-typeface="pinyon"] .formal .join { font-size: .42em; }
+
+.words { inset: 21em 3em 4em; }
+.art.sideways { display: none; }
+#invitation[data-lf-playground-field-shape="sideways"] {
+  .card { width: 70em; height: 50em; }
+  .words { inset: 3em 3.5em 3em 23.5em; }
+  .art.upright { display: none; }
+  .art.sideways { display: block; }
+}
+.words { display: none; }
+#invitation[data-lf-playground-field-wording="formal"] .formal,
+#invitation[data-lf-playground-field-wording="warm"] .warm,
+#invitation[data-lf-playground-field-wording="casual"] .casual { display: flex; }
+
+/* Drawing */
+.wood, .leaf.solid path:first-child { fill: var(--ink); }
+.leaf.open path:first-child { fill: #fffdf8; stroke: var(--ink); stroke-width: 1.3; }
+.rib { fill: none; stroke: #fffdf8; stroke-width: .8; stroke-linecap: round; }
+.leaf.open .rib { stroke: var(--ink); }
+.stem { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; }
+.skin { fill: var(--fruit); stroke: var(--ink); stroke-width: 0; vector-effect: non-scaling-stroke; }
+.shine { fill: none; stroke: #fffdf8; stroke-width: .11; stroke-linecap: round; }
+#invitation[data-lf-playground-field-fruit="none"] { .skin { stroke-width: 1.3px; } .shine { stroke: var(--ink); stroke-width: .07; } }
+
+/* Below Leaf's workspace width the settings take the lower half of the window */
+@media (width < 45rem) {
+  main.layout-workspace > header { position: static; }
+  .stage { --stage: min(100cqi, 46dvh); }
+}

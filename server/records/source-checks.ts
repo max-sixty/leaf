@@ -15,7 +15,6 @@ import {
 import {
   RefusedError,
   type SourceFinding,
-  type StructuredFinding,
   localNowIso,
   toStructuredFinding,
 } from "../platform/refusals";
@@ -1027,7 +1026,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     // What an update of Leaf can break on a page nobody has changed refuses a change to
     // the page, and only warns on a revision that is already live: refusing that would
     // keep no better page, and would hold back the agent's replies.
-    const weigh = (found: SourceFinding | StructuredFinding): CheckFinding => {
+    const weigh = (found: SourceFinding | CheckFinding): CheckFinding => {
       const finding = toStructuredFinding(found);
       return rev.unchanged
         ? { ...finding, severity: "warning", refuses: false, text: finding.said }

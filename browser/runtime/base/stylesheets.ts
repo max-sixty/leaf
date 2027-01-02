@@ -11,10 +11,10 @@
    `loadSheets()` fills them from `window.lfPreloadReads` before boot adopts them. */
 export const chromeSheet = new CSSStyleSheet();
 
-// The chrome sheet's shared vocabulary: every class a rule outside its `:where(.lf-chrome)`
-// block names, and so every class with which that sheet reaches an element in the page,
-// apart from the guard's pattern for a control wearing any class of Leaf's
-// (chrome-guard.css).
+// The chrome sheet's shared vocabulary: every class with which a rule outside its
+// `:where(.lf-chrome)` block reaches an element in the page, apart from the guard's
+// pattern for a control wearing any class of Leaf's, and not the classes it exempts
+// with `:not()` (chrome-guard.css).
 // Every other class it names is private to the chrome (chrome.css's header), so a name a
 // widget or page coins cannot meet a private rule. Writing a rule outside the block
 // widens the widget contract; this list is where that is decided, and the render suite

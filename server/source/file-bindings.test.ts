@@ -1040,7 +1040,7 @@ it.layer(FileBindingsWorkspaceLayer, {
               yield* fs.readFileString(pathService.join(pageDir, "index.html")),
             ),
             rev,
-            { url: "/", process: false, readsFiles },
+            { process: false, readsFiles },
           );
           yield* withPageApp(openPageApp({ snapshot: snapshot.source }), ({ ask }) =>
             Effect.gen(function* () {

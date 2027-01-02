@@ -1135,8 +1135,10 @@ export const anchorPlaceWith = (
   joinInline(
     [
       about === "design" ? "design" : null,
-      // A picture's own name ends its label where its caption doesn't name it alone.
-      anchor?.name && !anchor.shown?.label?.includes(anchor.name) ? anchor.name : null,
+      // Outside Design, a place says what was pressed (`shown`), a picture's name too.
+      about !== "design" && anchor?.name && anchor.shown?.label?.includes(anchor.name)
+        ? null
+        : anchor?.name,
       coordinatePlace(get, anchor, about, gone),
     ],
     " · ",

@@ -199,7 +199,7 @@ Put follow-on questions (such as whether to commit) on the page. Include the exa
 under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
 Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
 Include a one-file exported copy with the first link when someone else or a phone will
-read it (`references/serving-pages.md`, "Copies"), and say it won't follow the page. End
+read it (`references/copies.md`), and say it won't follow the page. End
 Claude Code background sessions (`$CLAUDE_JOB_DIR`) with their status line
 (`references/harnesses.md`, "Background sessions").
 
@@ -291,8 +291,8 @@ while its full text is still in context—memories and compaction summaries drop
 ### Serve or extend a page
 
 - `references/codex-cloud.md`: before serving a page in Codex Cloud.
-- `references/serving-pages.md`: for exports/copies, phone or remote links, unreachable
-  URLs, persistent pages, URL stability, Leaf updates, or taking over another session's
+- `references/copies.md`: before exporting a page to one file.
+- `references/serving-pages.md`: for phone or remote links, unreachable URLs, persistent pages, URL stability, Leaf updates, or taking over another session's
   page.
 - `references/extending-leaf.md`: when building a custom widget, page script helper, or
   package.

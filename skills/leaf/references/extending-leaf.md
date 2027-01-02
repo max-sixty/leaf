@@ -15,11 +15,7 @@ guide holds what neither the starting widget nor a check tells you. The rest is 
   exports `says`, `itemLabel`, `standIn`, `select`).
 - **Effect UI** (`/vendor/effect-ui.js`): the modules that
   `browser/types/public/vendor/effect-ui.d.ts` names, each with its types under
-  `browser/types/public/node_modules/effect/dist/`. Effect's `Schedule` and its ready-made
-  popover aren't among them. To wait between tries, put
-  `Effect.tapError(() => Effect.sleep("2 seconds"))` before `Effect.retry({ times: 3 })`.
-  For a popover, draw an element with the `popover` attribute and place it with CSS
-  `position-area`.
+  `browser/types/public/node_modules/effect/dist/`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
   as `controls.ts` and `digest.ts`.

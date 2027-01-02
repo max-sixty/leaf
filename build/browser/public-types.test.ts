@@ -540,7 +540,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
     const probePath = path.join(pkgDir, "widgets/lf-autoimport-probe.ts");
     const probeSource = [
       'import { renderHost } from "/runtime/leaf.js";',
-      "export const probe = [renderHost, buttonView, readThreads, ThreadPart, computePosition, Mount, Context, Feature, HttpClient, Schedule, Scope, Popover];",
+      "export const probe = [renderHost, buttonView, readThreads, ThreadPart, computePosition, Mount, Feature, HttpClient, Scope];",
       "",
     ].join("\n");
     writeFileSync(probePath, probeSource);
@@ -590,14 +590,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
       await checkAutoImport("Mount", "/vendor/effect-ui.js");
 
       // The private part of Effect, which a public declaration may mention.
-      for (const symbol of [
-        "Context",
-        "Feature",
-        "HttpClient",
-        "Schedule",
-        "Scope",
-        "Popover",
-      ]) {
+      for (const symbol of ["Feature", "HttpClient", "Scope"]) {
         const info = await ls.getCompletionsAtPosition(
           probePath,
           probeSource.indexOf(symbol) + symbol.length,

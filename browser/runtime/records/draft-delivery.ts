@@ -413,11 +413,6 @@ export type DraftWrite =
   | Readonly<{ readonly discard: true }>
   | null;
 
-const NO_DRAFT: Atom.Writable<DraftReading | null, DraftWrite> = Atom.writable(
-  () => null,
-  () => {},
-);
-
 const draftByCtx = Atom.family((ctx: string) =>
   Atom.writable(
     (get): DraftReading | null => activeDraft(get, ctx),
@@ -435,7 +430,7 @@ const widgetDraftAtom = ({
   verb,
   unit,
 }: DraftKey): Atom.Writable<DraftReading | null, DraftWrite> =>
-  id ? draftByCtx(widgetDraft(id, verb, unit)) : NO_DRAFT;
+  draftByCtx(widgetDraft(id, verb, unit));
 
 const DraftFamily = UiAtom.family(widgetDraftAtom, { name: "leaf/Draft" });
 
@@ -461,9 +456,7 @@ export const Draft = Object.assign(DraftFamily, {
       readonly box?: () => Element | null;
     },
   ): Effect.Effect<void, never, Scope.Scope> =>
-    key.id
-      ? registered(() =>
-          registerDraftEditor(widgetDraft(key.id, key.verb, key.unit), options),
-        )
-      : Effect.void,
+    registered(() =>
+      registerDraftEditor(widgetDraft(key.id, key.verb, key.unit), options),
+    ),
 });

@@ -79,7 +79,7 @@ const view = (h) =>
 ```
 
 To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
-under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
+under `reads` with `select: (_model, props) => ({ id: props.id, verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
 clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. A
 field behind a button starts open when its draft holds words: read `Draft` in a wrapper

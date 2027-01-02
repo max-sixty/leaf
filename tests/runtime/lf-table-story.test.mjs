@@ -42,6 +42,12 @@ const tableChildren = (rows = FOUR, { detailsOnNav = false, grouped = false } = 
   );
 };
 
+// What a press records: the answer, and what FOUR recommends for the row.
+const markDetail = (row, answer) => {
+  const recommended = answer && Object.fromEntries(FOUR)[row];
+  return { row, answer, ...(recommended && { recommended }) };
+};
+
 const tableState = ({
   marks = {},
   done = null,
@@ -51,7 +57,10 @@ const tableState = ({
   mark: {
     available,
     units: Object.fromEntries(
-      Object.entries(marks).map(([row, answer]) => [row, { detail: { row, answer } }]),
+      Object.entries(marks).map(([row, answer]) => [
+        row,
+        { detail: markDetail(row, answer) },
+      ]),
     ),
   },
   done: done
@@ -83,7 +92,7 @@ const makeProps = ({
 });
 
 const markCmd = (row, answer, summary = `${answer ?? "Cleared"}: ${row}`) =>
-  RecordAction.make({ verb: "mark", detail: { row, answer }, summary });
+  RecordAction.make({ verb: "mark", detail: markDetail(row, answer), summary });
 
 const takeBackCmd = () =>
   RecordAction.make({
@@ -133,7 +142,7 @@ test("Enter agrees and walks, stays on unrecommended rows, and Done sends answer
           RecordAction.key,
           {
             verb: "mark",
-            detail: { row: "csv", answer: "Delete" },
+            detail: { row: "csv", answer: "Delete", recommended: "Delete" },
             summary: "Delete: csv",
           },
         ],
@@ -207,6 +216,30 @@ test("Enter agrees and walks, stays on unrecommended rows, and Done sends answer
       )
       .resolve(RecordAction, Component.noop);
   });
+});
+
+test("a row the user overruled stays changed once the agent recommends their answer", () => {
+  const revised = FOUR.map(([name, recommended]) => [
+    name,
+    name === "nav" ? "Keep" : name === "pdf" ? "Delete" : recommended,
+  ]);
+  storyTest(
+    Table,
+    makeProps({ rows: revised, marks: { csv: "Delete", nav: "Keep", pdf: "Keep" } }),
+    (s) => {
+      // #nav went against its recommendation, and #pdf agreed with one since changed.
+      s.send({ _tag: "PressedDone" })
+        .expectExact(
+          doneCmd(
+            { csv: "Delete", nav: "Keep", pdf: "Keep" },
+            ["nav"],
+            { tax: null },
+            "1 Delete, 2 Keep",
+          ),
+        )
+        .resolve(RecordAction, Component.noop);
+    },
+  );
 });
 
 test("a second press clears a row's answer by pointer or key, taking back Done when needed", () => {
@@ -511,7 +544,7 @@ test("HtmlPlay clicks on answer marks and Done button dispatch RecordAction in o
         assert.deepEqual(recorded, [
           {
             verb: "mark",
-            detail: { row: "nav", answer: "Keep" },
+            detail: { row: "nav", answer: "Keep", recommended: "Delete" },
             summary: "Keep: nav",
           },
           {

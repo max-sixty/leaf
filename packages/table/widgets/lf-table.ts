@@ -27,7 +27,9 @@
  * its number, as it does an option.
  *
  * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
- * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
+ * or reorders rows, or changes a recommendation, leaves the user's rulings alone. It also
+ * holds what was recommended as the user gave it, since a later revision may recommend
+ * what they answered, and the row is still one they changed. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {
   Command,
@@ -67,7 +69,15 @@ import { labelWords } from "/runtime/lib/text-format.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
-type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
+type Row = Readonly<{
+  id: string;
+  name: string;
+  /** What the agent recommends now. */
+  recommended: string;
+  ruling: string;
+  /** Whether the ruling went against what the agent recommended as the user gave it. */
+  changed: boolean;
+}>;
 
 const { props, RecordAction } = widgetContract<LfTable>();
 const TableProps = Schema.Struct(props);
@@ -114,12 +124,11 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     const recommended = offered(advised);
     if (advised && !recommended)
       problems.push(`#${id}'s data-recommended, “${advised}”, is none of \`answers\``);
-    rows.set(node, {
-      id,
-      name,
-      recommended,
-      ruling: offered(units[id]?.detail?.answer),
-    });
+    const given = units[id]?.detail;
+    const ruling = offered(given?.answer);
+    const changed =
+      Boolean(ruling && given?.recommended) && ruling !== given?.recommended;
+    rows.set(node, { id, name, recommended, ruling, changed });
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
@@ -131,9 +140,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     list,
     answered: list.filter(({ ruling }) => ruling),
     left: list.filter(({ ruling }) => !ruling),
-    changed: list.filter(
-      ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
-    ),
+    changed: list.filter(({ changed }) => changed),
     /** The user's answers counted in the author's words: "26 Delete, 6 Keep". */
     tally: answers
       .map((answer) => [list.filter(({ ruling }) => ruling === answer).length, answer])
@@ -259,7 +266,11 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
         ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
           verb: "mark",
-          detail: { row: row.id, answer },
+          detail: {
+            row: row.id,
+            answer,
+            ...(answer && row.recommended && { recommended: row.recommended }),
+          },
           summary: `${answer ?? "Cleared"}: ${row.name}`,
         }),
       ]

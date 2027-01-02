@@ -598,7 +598,7 @@
     display: grid;
     grid-template-rows: auto minmax(0, max-content);
     box-sizing: border-box;
-    min-height: var(--lf-comment-reply-row);
+    min-height: var(--lf-floating-row);
     align-items: stretch;
     margin: 0 calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-thread-pad));
   }

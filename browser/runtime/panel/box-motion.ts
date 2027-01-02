@@ -556,7 +556,7 @@ const makePanelBox = Effect.gen(function* () {
     // The box's cover changed (`declareCover` above), which no scroll or resize tells
     // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
     // one line moves only the box's left edge and width, since the icon is as tall as
-    // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
+    // that row (tokens.css, `--lf-floating-row`). The news names where the box comes
     // to rest as its motion starts, and comes again as the motion ends, since a reading
     // of where the box is drawn now, such as what a message under the closing panel
     // shows (host/read-tracking.js), changes then too.

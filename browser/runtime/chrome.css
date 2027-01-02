@@ -376,13 +376,12 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     --lf-comment-frame-top: calc(
       var(--lf-card-line) + var(--lf-msg-head-height) + var(--lf-msg-body-gap)
     );
-    /* The card's reply row at rest: its field plus the card's padding above and below it
-       (response.css). The editor's frame reserves the last message's half-gap and this
-       row beneath the words, so a box that fills the window becomes a card of the same
+    /* The editor's frame reserves the last message's half-gap and the card's reply row at
+       rest (`--lf-floating-row`: its field plus the card's padding above and below it)
+       beneath the words, so a box that fills the window becomes a card of the same
        height. */
-    --lf-comment-reply-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     --lf-comment-frame-bottom: calc(
-      var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
+      var(--lf-msg-gap) / 2 + var(--lf-floating-row) - var(--lf-thread-pad)
     );
   }
   /* No card opens from the box in a narrow window (`windowHoldsCard`), so its frame keeps

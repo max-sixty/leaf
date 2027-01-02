@@ -1589,7 +1589,7 @@ withAgentsCli(SUITE, (it) => {
   type HeldPage = Effect.Success<ReturnType<typeof heldPage>>;
 
   /** The turn-end check asks `message` on the page once the session's turn ends. */
-  const checkAsks = Effect.fnUntraced(function* (
+  const checkWrites = Effect.fnUntraced(function* (
     { fork, page }: HeldPage,
     message: string,
     ask: { readonly passage?: string; readonly again?: string },
@@ -1612,9 +1612,36 @@ withAgentsCli(SUITE, (it) => {
       answer: { asks, findings: [] },
       run: {},
     };
-    const { stdout } = yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
-    return JSON.parse(stdout).wrote[0].id as string;
+    return yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
   });
+  const checkAsks = (...args: Parameters<typeof checkWrites>) =>
+    checkWrites(...args).pipe(
+      Effect.map(({ stdout }) => JSON.parse(stdout).wrote[0].id as string),
+    );
+
+  it.effect("warns once of markup in a question the turn-end check asks again", () =>
+    Effect.gen(function* () {
+      const held = yield* heldPage("cli-again-warning");
+      yield* held.hook("UserPromptSubmit", { prompt: "go" });
+      const asked = yield* leafJson(
+        held.env,
+        "thread",
+        "create",
+        held.page,
+        "--title",
+        "Sign-off",
+        "--text",
+        "Who signs off?",
+        "--question",
+      );
+      yield* held.run("thread", "resolve", held.page, asked.id);
+      yield* held.hook("Stop");
+      const { stderr } = yield* checkWrites(held, "<p>**Who** signs off?</p>", {
+        again: `message:${asked.id}`,
+      });
+      assert.strictEqual(stderr.split('"literal-markdown"').length - 1, 1, stderr);
+    }),
+  );
 
   it.effect(
     "renews a page left at an earlier protocol before its session acts on it",

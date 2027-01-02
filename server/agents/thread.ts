@@ -356,6 +356,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
           readonly checked?: SourceCheck | null | undefined;
+          /** What `checkMessageMarkup` found in the text, where the caller has checked it. */
+          readonly markup?:
+            | Effect.Success<ReturnType<typeof checkMessageMarkup>>
+            | undefined;
         },
       ) {
         const work = reading.work;
@@ -383,16 +387,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   revision: options.checked.revision.candidate,
                 }
               : reading.active;
-          const checked = yield* checkMessageMarkup(
-            txn.pageDir,
-            "reply",
-            bodyText,
-            txn.events,
-            {
+          const checked =
+            options?.markup ??
+            (yield* checkMessageMarkup(txn.pageDir, "reply", bodyText, txn.events, {
               threadId,
               active: markupSource,
-            },
-          );
+            }));
           if (event["progress"] && checked.hasLfElement) {
             return yield* refusedFromFindings([agentFindings.progressContent()]);
           }
@@ -558,7 +558,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             });
           }
 
-          const checked = yield* checkMessageMarkup(
+          const markup = yield* checkMessageMarkup(
             txn.pageDir,
             "reply",
             body,
@@ -572,7 +572,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             txn,
             reading,
             { ...identity, parent: messageId, text: body },
-            { question: inWords && !checked.hasAskingWidget ? [name] : true },
+            { question: inWords && !markup.hasAskingWidget ? [name] : true, markup },
           );
         },
         provide,

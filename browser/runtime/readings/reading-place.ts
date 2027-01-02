@@ -936,13 +936,11 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
         named.previousElementSibling,
         named,
         named.nextElementSibling,
-      ].map(
-        (at) =>
-          at && {
-            node: new WeakRef(at),
-            through: 0,
-            below: boxTop - shownBox(at).top,
-          },
+      ].map((at) =>
+        // What a closed box holds stands nowhere, as the words after a closed summary.
+        at && !closedOver(at)
+          ? { node: new WeakRef(at), through: 0, below: boxTop - shownBox(at).top }
+          : null,
       );
     // What the edge cuts in the reader's column is what they see there, ahead of the line
     // below it, which stands for it where the node is gone.

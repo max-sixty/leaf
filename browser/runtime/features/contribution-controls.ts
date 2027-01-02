@@ -71,7 +71,7 @@ import {
   UiAtom,
   type Html,
   type Renderer,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { controlAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../shared/control-faces.js";
 import { objectSchema } from "../lib/effect-helpers.js";

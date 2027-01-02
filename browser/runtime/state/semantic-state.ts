@@ -7,7 +7,7 @@
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-host.js, `makeWidgetHostLayer`) and a package's reader until its view has
    laid out the threads it tells it of (annotations/thread-widgets.ts, `PrimaryThreadView`). */
-import { UiAtom } from "/vendor/effect-ui.js";
+import { UiAtom } from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";

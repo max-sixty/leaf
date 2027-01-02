@@ -72,7 +72,7 @@
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";

@@ -15,7 +15,7 @@ import {
   Layer,
   MessageLog,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { inSample } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { Errors } from "../transport/errors.js";

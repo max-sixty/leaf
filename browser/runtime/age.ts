@@ -54,7 +54,7 @@
      an inline block takes no underline or strike from a link or an `<s>` round it,
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
-import { BrowserHost, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { BrowserHost, Effect, Html, Mount, Schema, Stream } from "/vendor/effect.js";
 import { clockTime } from "./lib/clock-time.js";
 import { setAttrIfChanged } from "./lib/dom-diff.js";
 import { AgeWords } from "./state/clock.js";

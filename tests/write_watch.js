@@ -652,11 +652,11 @@
   // Scroll writes that move nothing on purpose, as `EXPECTED` lists DOM writes:
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
   // clamps at the editor's end; and Effect UI's own internal writes (`keepingScroll`,
-  // controlled input selection restore) run inside `vendor/effect-ui.js` (Leaf's
+  // controlled input selection restore) run inside `vendor/effect.js` (Leaf's
   // `HtmlCommand` scrolls go through `dom/scrolling.js`, whose frame sits on the stack).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
-    (by) => /vendor\/effect-ui\.js:/.test(by[0]),
+    (by) => /vendor\/effect\.js:/.test(by[0]),
   ];
   // A landing or a step stops a scroll the browser drives, which this watch can't see, by
   // a smooth write and an instant one to where the box stands (dom/arrivals.js,

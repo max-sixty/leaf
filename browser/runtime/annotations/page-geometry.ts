@@ -24,7 +24,7 @@
  * browser moves them with every scroll, so a scroll finds nothing to write unless it
  * changed what the paint stands over.
  */
-import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer } from "/vendor/effect.js";
 import { invalidate, invalidation } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { registered } from "../lib/effect-helpers.js";

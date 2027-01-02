@@ -24,7 +24,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { countedKind, KINDS } from "../base/contribution-model.js";
 import { widgetAt } from "../base/widget-roots.js";

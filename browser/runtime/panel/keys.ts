@@ -14,7 +14,7 @@
 import { PanelStore } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
 import { focusIcon, PanelNav } from "./panel-nav.js";
-import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";

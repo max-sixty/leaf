@@ -1,7 +1,7 @@
 /* The reactions `e` raises in the margin, as state the margin, the marks and the page's
    keys read. What raises and ends them, and the way back they owe the user, is
    reactions.js's. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { createStateAtom, type StateReading } from "../base/state-atom.js";
 import { followFiling } from "../readings/passages.js";
 import type { Anchor } from "../../types/domain.js";

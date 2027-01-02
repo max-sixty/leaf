@@ -23,7 +23,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { pageStatus, statusModel } from "../state/status-copy.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";

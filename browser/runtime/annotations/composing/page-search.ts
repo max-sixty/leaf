@@ -37,7 +37,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameSegments } from "../../readings/resolved-target.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";

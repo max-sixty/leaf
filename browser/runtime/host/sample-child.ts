@@ -14,7 +14,7 @@ import {
   Schema,
   Stream,
   Subscription,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { onLocationChange } from "../dom/focus.js";
 import { declaresCustomProperty } from "../lib/css-property.js";

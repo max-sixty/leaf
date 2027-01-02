@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story } from "effect/ui/testing";
-import { Atom, Component, Effect, HttpClient, Layer } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, HttpClient, Layer } from "/vendor/effect.js";
 import { openLayer } from "./open-layer.mjs";
 
 const canonical = document.createElement("link");

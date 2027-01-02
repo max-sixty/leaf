@@ -54,7 +54,7 @@ import {
   UiAtom,
   UiSchema,
   type Atom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   contributionEntry,
   countedKind,

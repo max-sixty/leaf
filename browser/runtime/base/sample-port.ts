@@ -11,7 +11,7 @@
    on the same port. The owners outside the root's tree that tell the host something,
    some of them before the host has offered the port, call `sendToHost`, which waits
    for the connection and keeps the order they sent in. */
-import { Context, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer, Stream } from "/vendor/effect.js";
 import type { ChildMessage, ParentMessage } from "./sample-protocol.js";
 
 const connection = window.lfSampleConnection;

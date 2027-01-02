@@ -20,7 +20,7 @@ import {
   Stream,
   Subscription,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
 import { isHTML } from "../../shared/shadow-tree.js";

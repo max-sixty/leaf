@@ -59,7 +59,7 @@ import {
   Layer,
   RcMap,
   Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
 import {

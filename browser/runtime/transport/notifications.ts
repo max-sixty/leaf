@@ -82,7 +82,7 @@ import {
   Layer,
   Schema,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../shared/widget-events.js";

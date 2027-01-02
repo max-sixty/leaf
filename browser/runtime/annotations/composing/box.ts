@@ -27,7 +27,7 @@ import {
   Option,
   Scheduler,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { syncScheduler, unhandledRunner } from "../../base/effect-runtime.js";
 import {

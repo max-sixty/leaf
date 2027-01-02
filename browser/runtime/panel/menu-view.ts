@@ -4,7 +4,7 @@
    leads to with its end's facts beside it, and carries what its press says. A row the menu
    holds after its item left offer stands disabled. While the menu's search holds the
    field, the rows are its options. */
-import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect.js";
 import {
   KeySequence,
   keySequenceModel,

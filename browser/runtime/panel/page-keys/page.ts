@@ -29,7 +29,7 @@ import {
   Effect,
   Equal,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { Margin } from "../../annotations/overlay.js";
 import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";

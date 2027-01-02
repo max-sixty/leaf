@@ -12,7 +12,9 @@ guide holds what neither the starting widget nor a check tells you. The rest is 
   `browser/runtime/host/leaf-services.ts`, `browser/runtime/annotations/thread-widgets.ts`,
   and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for what a module may
   export beside its widget.
-- **Effect UI** (`/vendor/effect-ui.js`): `browser/types/public/deps/effect/dist/ui/`.
+- **Effect UI** (`/vendor/effect-ui.js`): the modules that
+  `browser/types/public/vendor/effect-ui.d.ts` names, each with its types under
+  `browser/types/public/node_modules/effect/dist/`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
   as `controls.ts` and `digest.ts`.

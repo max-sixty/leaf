@@ -5,7 +5,7 @@
    so the view draws every row one way, and the view's update runs what the press does
    (presses.js). */
 import type { PanelStoreService } from "./panel-state.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import { type pageControls, readPageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";

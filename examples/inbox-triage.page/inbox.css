@@ -427,6 +427,7 @@ lf-triage [open] > summary:not(.sender)::after {
 }
 lf-triage summary {
   color: var(--soft);
+  font-weight: 400;
   cursor: pointer;
 }
 lf-triage summary:hover {
@@ -618,6 +619,7 @@ lf-triage .reply label {
   margin-inline: calc(var(--edge) - 8px);
   padding-inline: 8px;
   border-radius: 6px;
+  font-size: inherit;
   cursor: text;
 }
 lf-triage .reply label:not(.text):is(:hover, :focus-within) {

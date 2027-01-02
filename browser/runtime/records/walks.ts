@@ -293,12 +293,14 @@ export function stepFrom<T>(
 // ---------- a walk ----------
 
 /** A stop of a walk: the key that names it as the page changes, its place on the page if
- *  it has one, its mark, and what it is called. */
+ *  it has one, its mark, what it is called, and what a listener hears instead of that
+ *  (`heard`) where the page shows more than the name says. */
 export type Stop = Readonly<{
   key: string;
   place: Element | null;
   mark: StopMark;
   name: (get: AtomRead) => Inline;
+  heard?: (get: AtomRead) => string;
 }>;
 export type Walk<S extends Stop = Stop> = Readonly<{
   id: "thread" | "question" | "change";
@@ -475,7 +477,8 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
         const at =
           (after === "act" ? walkPosition(read)?.text : begin(walk)) ??
           walkPositionLabel(noun, index + 1, stops.length, qualifier);
-        const name = excerptWords(inlineText(stop.name(read)), LISTED_NAME);
+        const name =
+          stop.heard?.(read) ?? excerptWords(inlineText(stop.name(read)), LISTED_NAME);
         // A stop that left the walk as the user reached it has no place to say.
         if (index < 0) notifications.announce(name);
         else notifications.announce(name && name !== noun ? `${at}, ${name}` : at);

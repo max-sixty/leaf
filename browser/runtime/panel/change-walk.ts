@@ -12,10 +12,15 @@ import type { Arrival, Arrive } from "../dom/arrival-plan.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { removalProxy } from "../features/margin-bars.js";
 import {
+  changeAccount,
+  changeRedline,
+  comparingWith,
   comparisonBaseAtom,
   comparisonChangesAtom,
   type Change,
 } from "../features/version.js";
+import { inlineText } from "../lib/inline.js";
+import { excerptWords } from "../lib/text-format.js";
 import { renderedUnder } from "../shared/shadow-tree.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
@@ -27,16 +32,40 @@ type ChangeStop = Stop & Readonly<{ change: Change }>;
 // Each comparison makes its changes afresh, so two gaps at one block stay apart.
 const changeId = objectIds();
 
+// What a change did and the words it took out and put in, as "1 paragraph edited: deleted
+// “six”, inserted “five”", which the page shows only as a bar and on the change's card. A
+// block that is new whole, or that changed in its markup or state, is named instead.
+const EDIT_WORDS = 300;
+const heardOf = (change: Change, name: string, get: AtomRead) => {
+  const comparing = comparingWith(get);
+  const edits = (changeRedline(change, comparing)?.blocks ?? [])
+    .filter(
+      ({ kind, runs }) =>
+        kind !== "code" && (runs.length > 1 || runs[0]?.kind === "delete"),
+    )
+    .flatMap(({ runs }) => runs)
+    .filter(({ kind, text }) => kind !== "same" && text.trim())
+    .map(
+      ({ kind, text }) =>
+        `${kind === "delete" ? "deleted" : "inserted"} “${text.trim()}”`,
+    );
+  const words = excerptWords(edits.join(", "), EDIT_WORDS) || name;
+  return `${changeAccount(change, comparing)}: ${words}`;
+};
+
+const nameOf = (change: Change, get: AtomRead) =>
+  change.blocks.length
+    ? addressableLabelWith(get, change.blocks[0]) || "Changed block"
+    : "Removed block";
+
 const stopsAtom = Atom.make((get): readonly ChangeStop[] =>
   get(comparisonChangesAtom).map((change) => ({
     key: String(changeId(change)),
     change,
     place: change.at,
     mark: PLAIN,
-    name: (read: AtomRead) =>
-      change.blocks.length
-        ? addressableLabelWith(read, change.blocks[0]) || "Changed block"
-        : "Removed block",
+    name: (read: AtomRead) => nameOf(change, read),
+    heard: (read: AtomRead) => heardOf(change, inlineText(nameOf(change, read)), read),
   })),
 );
 

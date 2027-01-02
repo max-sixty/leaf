@@ -483,6 +483,9 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await expect(page.locator("#d")).toBeFocused();
   await page.keyboard.press("h");
   await expect(pips).toHaveAttribute("aria-label", "Change 1 of 2 since v1");
+  await expect(page.locator(".lf-live")).toContainText(
+    "Change 1 of 2 since v1, 1 paragraph edited: deleted “one”, inserted “another”",
+  );
   await expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).toHaveCount(2);
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",

@@ -12,6 +12,7 @@
    click its own way, by a timer the next press could outrun or a flag that a stopped
    release left standing. */
 import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect-ui.js";
+import { browserScrolls } from "./arrivals.js";
 import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -57,7 +58,8 @@ type PressReader = (start: PointerEvent, from: EventTarget[]) => PressEnd | null
 // widget's listener runs first.
 //
 // The user holds a press through a mouse release's click, and until a finger's release,
-// since a browser can owe a finger's press no click (`onPressAway`).
+// since a browser can owe a tap no click: Safari on an iPhone sends none for a tap on
+// plain words.
 type Presses = Readonly<{ press: Press | null; held: boolean; owed: boolean }>;
 const IDLE: Presses = { press: null, held: false, owed: false };
 const presses = createStateAtom<Presses>(IDLE);
@@ -161,29 +163,30 @@ export const claimReleaseClick = () => {
 // platform judges its own light dismissal (a popover's), so a drag that starts outside
 // and ends inside, or inside and ends outside, leaves the surface open, a touch scroll
 // the browser cancels puts nothing away, and a finger and a mouse are one route. A
-// secondary press, which opens a context menu on one platform before its release and
-// after it on another, puts nothing away. The surface goes as the press completes,
-// after the press's own handlers have read the scene it began in, and before its click,
-// which may open what replaces it; `dismiss(path, from)` hears both ends' paths. A
-// finger's tap is one once its click arrives, and the surface goes then. A browser can
-// end the press of a finger that stops a scroll as it ends a tap's, but sends no click
-// for it. Safari on an iPhone also sends a tap no click if a control comes into view
-// after the finger lifts, taking it for a menu that opened, as a draft's Edit does once
-// its editor closes, so the surface waits for the click before it goes. Every surface
-// that goes on a press elsewhere goes by this, rather than by a listener of its own on
-// `pointerdown`, `mousedown` or `click`, each of which judged a different press. Leaf's
-// modal dialogs are the exception (lib/press-outside.js): a press on a dialog's
-// backdrop lies inside the dialog's path, and a dialog put away before the click sends
-// that click to the page it uncovered. A surface decides for itself whether a press a
-// pointer mode claims, a stroke or a capture, is one away from it. A control standing
-// in for a place elsewhere (`standsFor`), as the beacon stands for the comment box it
-// points at (annotations/annotation-overlay/writing-beacon.js), is pressed at that
-// place: the place's path comes before its own, so pressing it puts away nothing that a
-// press in the place, or on the control itself, would keep. A press inside a child
-// frame goes to the frame's document, and `onPressAway` hears nothing of it, just as
-// such a press closes no popover in Chromium, Firefox or WebKit. Focus entering the
-// frame doesn't count as that press either. Tab and Shift+Tab also move focus into a
-// frame, and a box holding typed words closes only on a key or press meant to close it
+// finger that stops a flick's scroll puts nothing away either, though Chrome on Android
+// ends its press as it ends a tap's. A secondary press, which opens a context menu on
+// one platform before its release and after it on another, puts nothing away. The
+// surface goes as the press completes, after the press's own handlers have read the
+// scene it began in, and before its click, which may open what replaces it;
+// `dismiss(path, from)` hears both ends' paths. Safari
+// on an iPhone sends a tap no click if a control comes into view after the finger
+// lifts, taking it for a menu that opened, as a draft's Edit does once its editor
+// closes. So a tap on a control puts the surface away as the click arrives, or once the
+// press is over without one. Every surface that goes on a press elsewhere goes by this,
+// rather than by a listener of its own on `pointerdown`, `mousedown` or `click`, each
+// of which judged a different press. Leaf's modal dialogs are the exception
+// (lib/press-outside.js): a press on a dialog's backdrop lies inside the dialog's path,
+// and a dialog put away before the click sends that click to the page it uncovered. A
+// surface decides for itself whether a press a pointer mode claims, a stroke or a
+// capture, is one away from it. A control standing in for a place elsewhere
+// (`standsFor`), as the beacon stands for the comment box it points at
+// (annotations/annotation-overlay/writing-beacon.js), is pressed at that place: the
+// place's path comes before its own, so pressing it puts away nothing that a press in
+// the place, or on the control itself, would keep. A press inside a child frame goes to
+// the frame's document, and `onPressAway` hears nothing of it, just as such a press
+// closes no popover in Chromium, Firefox or WebKit. Focus entering the frame doesn't
+// count as that press either. Tab and Shift+Tab also move focus into a frame, and a box
+// holding typed words closes only on a key or press meant to close it
 // (browser/AGENTS.md, "Typed words survive").
 //
 // The maintainer asked that the mouse press bringing the user back to a page, as from
@@ -205,6 +208,10 @@ const pressedAt = (path: EventTarget[]): EventTarget[] => {
     at.push(node);
   return [...at, ...path];
 };
+const pressable = (path: EventTarget[]) =>
+  path.some((node) => node instanceof Element && node.matches(PRESSES));
+const stillRuns = (node: EventTarget) =>
+  node instanceof Element && browserScrolls(node);
 type Away = (path: EventTarget[]) => boolean;
 type Dismiss = (path: EventTarget[], from: EventTarget[]) => void;
 /** `onPressAway` for a surface that is a menu while `menu` says so. A touch that puts a
@@ -222,15 +229,22 @@ export const onMenuPressAway = (
     const isMenu = menu();
     // Read as the press begins, before it brings focus in (dom/user-inputs.js).
     if (!isMenu && start.pointerType === "mouse" && !document.hasFocus()) return null;
+    if (start.pointerType === "touch" && begun.some(stillRuns)) return null;
     const claims = start.pointerType === "touch" && isMenu;
     if (claims) claimReleaseClick();
     if (!dismiss) return null;
     return (end, completed) => {
-      const path = pressedAt(end.composedPath());
+      const at = end.composedPath();
+      const path = pressedAt(at);
       const released = end.type === "pointerup" || end.type === "click";
       if (!(claims ? released : completed) || !away(path)) return;
       const now = pressing();
-      if (now && end.type === "pointerup" && start.pointerType !== "mouse")
+      if (
+        now &&
+        end.type === "pointerup" &&
+        start.pointerType !== "mouse" &&
+        pressable(at)
+      )
         now.atClick.push(() => dismiss(path, from));
       else dismiss(path, from);
     };
@@ -244,8 +258,12 @@ export const pressLayer = Layer.effectDiscard(
     const signal = yield* Effect.abortSignal;
     const registry = yield* AtomRegistry.AtomRegistry;
     const underWay = () => registry.get(pressAtom);
+    const runAtClick = ({ atClick }: Press) => {
+      for (const run of atClick.splice(0)) run();
+    };
     const overPress = (ended: Press) => {
       if (underWay() !== ended) return;
+      runAtClick(ended);
       presses.set(IDLE);
       for (const over of ended.overs) over();
     };
@@ -275,7 +293,7 @@ export const pressLayer = Layer.effectDiscard(
           if (!now || !event.isTrusted || pressIsKeyboardActivation(event)) return;
           if (type === "click") endPress(event, true);
           presses.set({ ...registry.get(presses.atom), owed: false });
-          for (const run of now.atClick.splice(0)) run();
+          runAtClick(now);
           if (now.released) overSoon(now);
         },
         capture,

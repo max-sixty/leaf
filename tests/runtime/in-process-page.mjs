@@ -51,6 +51,7 @@ import { sendDraft, sendMessage } from "/runtime/records/draft-delivery.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
 import { History } from "/runtime/records/history.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
+import { resendLayer } from "/runtime/records/draft-delivery.js";
 import { undoLayer } from "/runtime/records/undo.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { makeThreadActs } from "/runtime/records/thread/actions.js";
@@ -1067,7 +1068,7 @@ export const openTab = (
       Delivery.layer({ accountRefused: () => {} }),
     ).pipe(Layer.provideMerge(appLayer));
     const sendLayer = sendingLayer.pipe(Layer.provideMerge(feedAndDeliveryLayer));
-    const fullLayer = undoLayer.pipe(
+    const fullLayer = Layer.mergeAll(undoLayer, resendLayer).pipe(
       Layer.provideMerge(anchorTravelLayer),
       Layer.provideMerge(writingResumeLayer),
       Layer.provideMerge(sendLayer),

@@ -16,9 +16,11 @@
    the user writes on from a message still unanswered, or the page goes or is hidden,
    this browser also keeps what the server may not hold: an entry for each generation, so
    two tabs never write over each other's (`keepUnsent`). The page's next opening takes
-   an entry in as an unsent copy (`takeLeft`), and the server's answer removes it. Where
-   the user had pressed Send on words the log doesn't hold, a notice says so
-   (`tellUnsent`).
+   an entry in as an unsent copy (`takeLeft`), and the server's answer removes it. An entry
+   for a message or a rewrite the user pressed Send on holds its event, which that page
+   sends under the same attempt (draft-delivery.ts, `resendLayer`), as its tab would have
+   had it stayed open. Words a widget sent stay unsent, as any lost answer does
+   (records/undo.js, `Unsent`), and an error says so (`tellUnsent`).
 
    A generation is an attempt, its text and any payload. An edit makes a new one, even
    where the text is the same, and every tab sends it under its attempt, except that an
@@ -69,10 +71,6 @@ import {
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { Errors } from "../transport/errors.js";
-import {
-  Notifications,
-  type NotificationsService,
-} from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
@@ -82,7 +80,7 @@ import { differing } from "../shared/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
-import { selectPart, sendingAtom } from "../state/semantic-state.js";
+import { applicationState, selectPart, sendingAtom } from "../state/semantic-state.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import type {
@@ -93,8 +91,8 @@ import type {
   ServedFreshnessEvent,
 } from "../../types/contract.js";
 import { CaretSchema, type Caret } from "../base/saved-position.js";
-import type { Anchor, DraftDrawing } from "../../types/domain.js";
-import type { NoticePress } from "../transport/notifications.js";
+import type { Anchor, DraftDrawing, PendingCommand } from "../../types/domain.js";
+import type { NoticePress, NotificationsService } from "../transport/notifications.js";
 
 export type DraftPayload = object;
 export type ActiveDraft = {
@@ -161,7 +159,9 @@ const UnsentEntrySchema = Schema.Struct({
   ),
   store: Schema.NullOr(Schema.String),
   version: Schema.Number,
-  sent: Schema.Boolean,
+  // The event the user pressed Send to send, empty once the log refused it, and null for
+  // words they hadn't sent.
+  sent: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
   ours: Schema.Array(Schema.String),
   at: Schema.Number,
 });
@@ -377,6 +377,9 @@ class DraftTransferError extends Schema.TaggedError<
 export type DraftsService = Readonly<{
   syncDrafts: (freshness: DraftsFreshness) => void;
   catchUp: () => void;
+  /** Hands `post` each message and rewrite the user pressed Send on in a page before
+   *  this one and no answer came for, in the order they sent them. */
+  resend: (post: (event: PendingCommand) => unknown) => void;
 }>;
 
 export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Drafts") {
@@ -386,7 +389,6 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const config = yield* DocumentConfig;
       const serverClient = yield* ServerClient;
       const errors = yield* Errors;
-      const notifications = yield* Notifications;
       const registry = yield* AtomRegistry.AtomRegistry;
       const browserStore = KeyValueStore.toSchemaStore(
         yield* KeyValueStore.KeyValueStore,
@@ -409,9 +411,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         version: 0,
       };
       // The generations the user pressed Send on here, and those they pressed it on in a
-      // page before this one that came back unsent, until the user is told (`tellUnsent`).
+      // page before this one, with their events, until this page sends them (`resend`) or
+      // tells the user it won't (`tellUnsent`).
       const pressed = new Set<string>();
-      const cameBack = new Set<string>();
+      const cameBack = new Map<string, NonNullable<UnsentEntry["sent"]>>();
 
       // Two copies of a draft meet: this document's and the server's `record`. Unsaved
       // work stays, joined with the other's, unless this document is sending it, when the
@@ -448,7 +451,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           ) {
             const joined = createDraftRecord(ctx, words, payload, held || null);
             if ([mine, record].some(({ attempt }) => cameBack.has(attempt)))
-              cameBack.add(joined.attempt);
+              cameBack.set(joined.attempt, {});
             setCopy(ctx, {
               ...copy,
               record: joined,
@@ -530,13 +533,15 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const tellUnsent = () => {
         for (const [ctx, { pending }] of registry.get(copies)) {
           const record = activeDraftRecord(ctx);
-          if (!record || pending || !cameBack.delete(record.attempt)) continue;
-          void afterPresentation(() =>
-            notifications.notice("Not sent. Kept as a draft", {
-              press: currentWritingPlace() && RESUME_WRITING,
-              stands: (get) => activeDraft(get, ctx) !== null,
-            }),
-          );
+          if (!record || pending || sendingOf(record.attempt)) continue;
+          if (!cameBack.delete(record.attempt)) continue;
+          void afterPresentation(() => {
+            if (activeDraft((atom) => registry.get(atom), ctx))
+              errors.raiseError("Not sent. Kept as a draft", {
+                draft: ctx,
+                away: { words: null, press: currentWritingPlace() && RESUME_WRITING },
+              });
+          });
         }
       };
 
@@ -712,7 +717,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 each === record && !apart.has(pending?.attempt ?? "")
                   ? pending
                   : replacing(null),
-              sent: pressed.has(each.attempt) || cameBack.has(each.attempt),
+              sent:
+                applicationState.entry(each.attempt)?.event ??
+                cameBack.get(each.attempt) ??
+                (pressed.has(each.attempt) ? {} : null),
               ours: [
                 ...copy.ours,
                 ...(pending?.attempt ? [pending.attempt] : []),
@@ -760,7 +768,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           Atom.batch(() => {
             const { store, version } = held;
             const record = activeDraftRecord(ctx);
-            const joins = record && !replaces(next, record.attempt) ? record : null;
+            const joins =
+              record && !replaces(next, record.attempt) && !sendingOf(record.attempt)
+                ? record
+                : null;
             const pending = replacing(joins ? null : held.record);
             setCopy(ctx, { ...next, pending, store, version });
             if (joins) adopt(ctx, joins, store ?? "", version);
@@ -907,7 +918,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             .sort((a, b) => a.at - b.at);
       for (const entry of entries) {
         left.set(entry.ctx, [...(left.get(entry.ctx) ?? []), entry]);
-        if (entry.sent) cameBack.add(entry.record.attempt);
+        const { ctx, record, sent } = entry;
+        if (!sent || "settled" in record) continue;
+        cameBack.set(record.attempt, sent);
+        // Sent again as soon as the page can (`resend`), so its box shows nothing meanwhile.
+        const kind = String(sent["kind"]);
+        if (["comment", "reply", "edit"].includes(kind))
+          startSending({ ctx, words: record, apart: kind !== "edit" });
       }
       for (const ctx of left.keys()) takeLeft(ctx);
       const served = document.getElementById("lf-drafts")?.textContent;
@@ -955,6 +972,14 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       return {
         syncDrafts: syncDraftsInLayer,
         catchUp,
+        resend: (post) => {
+          for (const [attempt, event] of cameBack)
+            if (sendingOf(attempt)) {
+              cameBack.delete(attempt);
+              pressed.add(attempt);
+              post(event as PendingCommand);
+            }
+        },
       };
     }),
   ).pipe(Layer.provide(unsentStore));

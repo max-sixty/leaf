@@ -841,8 +841,9 @@ export const UndoKeys = Html.component({
 // keeps from the act until its answer, since a tab can end without a word to its page.
 // The page next opened here names each one the log doesn't hold. An act being taken back
 // isn't kept, but its undo is, and the page next opened, which reads the log, names it
-// where the log holds the act (`undoes`) and no undo of it. Words come back as a draft
-// instead (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of
+// where the log holds the act (`undoes`) and no undo of it. A message is sent then
+// (draft-delivery.ts, `resendLayer`), and a widget's words come back as a draft
+// (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of
 // a widget whose state the act set, stands instead of it. One whose verb is quiet wakes
 // nobody, so that page sends it if its place and widget are as they were (`over`).
 const Unsent = Schema.Struct({

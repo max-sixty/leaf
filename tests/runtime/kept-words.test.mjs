@@ -13,6 +13,7 @@ import {
   anchoredCommentBoxPayload,
   clearDraft,
   replyContext,
+  rewriteContext,
   saveDraft,
   widgetDraft,
 } from "/runtime/records/drafts.js";
@@ -102,10 +103,7 @@ const formValuesOf = (server) =>
     .filter((e) => e.kind === "action" || e.kind === "undo")
     .map((e) => (e.kind === "undo" ? "undo" : e.detail.values));
 
-const noticeText = (tab) => {
-  const n = tab.notice();
-  return n ? n.message : "";
-};
+const saysNotSent = (tab) => tab.errors().some((e) => e.message === NOT_SENT);
 
 const stayingMessages = () => {
   const s = stayingError(readAtom);
@@ -115,34 +113,32 @@ const stayingMessages = () => {
 // ---------- lf-unsent:* (kept draft words) ----------
 
 for (const sent of [true, false]) {
-  effectTest(`server gone (${sent ? "sent" : "typed"}) returns words as draft`, () =>
-    Effect.gen(function* () {
-      clearBrowserStorage();
-      const server = createPageServer({ html: NOTED_HTML });
-      const tab = yield* openTab(server);
-      tab.setOffline(true);
-      const ctx = passageCtx();
-      saveDraft(ctx, FIRST, passagePayload());
-      if (sent) {
-        tab.sendComment(ctx, { anchor: passageAnchor() });
-        assert.equal(tab.unresolved().length, 1);
-      }
-      yield* tab.settle();
-      assert.ok(unsentKeys().length >= 1);
-      yield* tab.close({ pagehide: true });
+  effectTest(
+    `server gone: ${sent ? "a sent comment goes" : "typed words come back"}`,
+    () =>
+      Effect.gen(function* () {
+        clearBrowserStorage();
+        const server = createPageServer({ html: NOTED_HTML });
+        const tab = yield* openTab(server);
+        tab.setOffline(true);
+        const ctx = passageCtx();
+        saveDraft(ctx, FIRST, passagePayload());
+        if (sent) {
+          tab.sendComment(ctx, { anchor: passageAnchor() });
+          assert.equal(tab.unresolved().length, 1);
+        }
+        yield* tab.settle();
+        assert.ok(unsentKeys().length >= 1);
+        yield* tab.close({ pagehide: true });
 
-      const reopened = yield* openTab(server);
-      yield* reopened.settle();
-      assert.equal(reopened.draft(ctx)?.text, FIRST);
-      assert.equal(unsentKeys().length, 0);
-      assert.equal(noticeText(reopened).includes(NOT_SENT), sent);
-      assert.deepEqual(commentsOf(server), []);
-
-      reopened.sendComment(ctx, { anchor: passageAnchor() });
-      yield* reopened.settle();
-      assert.deepEqual(commentsOf(server), [FIRST]);
-      assert.equal(unsentKeys().length, 0);
-    }),
+        const reopened = yield* openTab(server);
+        yield* reopened.settle();
+        assert.equal(reopened.draft(ctx)?.text ?? null, sent ? null : FIRST);
+        assert.equal(unsentKeys().length, 0);
+        assert.equal(saysNotSent(reopened), false);
+        assert.deepEqual(commentsOf(server), sent ? [FIRST] : []);
+        if (sent) assert.deepEqual(server.events.at(-1).anchor, passageAnchor());
+      }),
   );
 }
 
@@ -184,9 +180,9 @@ effectTest("words written on a page that never read /api/state come back", () =>
     const reopened = yield* openTab(server);
     yield* reopened.settle();
     assert.equal(unsentKeys().length, 0);
-    assert.equal(reopened.draft(ctx)?.text, FIRST);
+    assert.equal(reopened.draft(ctx), null);
     assert.equal(reopened.draft(PAGE_DRAFT)?.text, SECOND);
-    assert.deepEqual(commentsOf(server), []);
+    assert.deepEqual(commentsOf(server), [FIRST]);
   }),
 );
 
@@ -222,7 +218,7 @@ for (const thenWords of [null, SECOND]) {
         yield* reopened.settle();
         assert.equal(unsentKeys().length, 0);
         assert.equal(reopened.draft(ctx)?.text ?? null, thenWords);
-        assert.equal(noticeText(reopened).includes(NOT_SENT), false);
+        assert.equal(saysNotSent(reopened), false);
         assert.deepEqual(commentsOf(server), [FIRST]);
       }),
   );
@@ -230,7 +226,7 @@ for (const thenWords of [null, SECOND]) {
 
 for (const answered of [false, true]) {
   effectTest(
-    `sent words the log never took come back beside those saved after them (saves ${answered ? "answered" : "unanswered"})`,
+    `sent words the log never took go, and those saved after them come back (saves ${answered ? "answered" : "unanswered"})`,
     () =>
       Effect.gen(function* () {
         clearBrowserStorage();
@@ -262,9 +258,8 @@ for (const answered of [false, true]) {
         const reopened = yield* openTab(server);
         yield* reopened.settle();
         assert.equal(unsentKeys().length, 0);
-        const kept = reopened.draft(PAGE_DRAFT)?.text ?? "";
-        assert.ok(kept.includes(FIRST), `expected ${FIRST} in ${kept}`);
-        assert.ok(kept.includes(SECOND), `expected ${SECOND} in ${kept}`);
+        assert.deepEqual(commentsOf(server), [FIRST]);
+        assert.equal(reopened.draft(PAGE_DRAFT)?.text, SECOND);
       }),
   );
 }
@@ -339,13 +334,14 @@ effectTest("refused comment says not sent once across reload", () =>
 
     const r1 = yield* openTab(server);
     yield* r1.settle();
-    assert.ok(noticeText(r1).includes(NOT_SENT));
+    assert.ok(saysNotSent(r1));
+    assert.deepEqual(commentsOf(server), []);
     yield* r1.close({ pagehide: true });
 
     const r2 = yield* openTab(server);
     yield* r2.settle();
     assert.equal(unsentKeys().length, 0);
-    assert.equal(noticeText(r2).includes(NOT_SENT), false);
+    assert.equal(saysNotSent(r2), false);
   }),
 );
 
@@ -472,7 +468,7 @@ effectTest("two tabs closed at once merge both drafts", () =>
       pending: { attempt: null },
       store: server.drafts.store,
       version: 0,
-      sent: false,
+      sent: null,
       ours: [],
       at: Date.now() + 10,
     };
@@ -493,7 +489,7 @@ effectTest("two tabs closed at once merge both drafts", () =>
 
 for (const saved of [false, true]) {
   effectTest(
-    `two comments sent on one passage merge (${saved ? "saved" : "unsaved"})`,
+    `two comments sent on one passage both go, in order (${saved ? "saved" : "unsaved"})`,
     () =>
       Effect.gen(function* () {
         clearBrowserStorage();
@@ -516,14 +512,103 @@ for (const saved of [false, true]) {
         const reopened = yield* openTab(server);
         yield* reopened.settle();
         assert.equal(unsentKeys().length, 0);
-        assert.equal(reopened.draft(ctx)?.text, `${FIRST}\n\n${SECOND}`);
-        assert.ok(noticeText(reopened).includes(NOT_SENT));
-        assert.deepEqual(commentsOf(server), []);
+        assert.equal(reopened.draft(ctx), null);
+        assert.deepEqual(commentsOf(server), [FIRST, SECOND]);
       }),
   );
 }
 
-effectTest("reply under an unsent comment comes back with it", () =>
+effectTest(
+  "a comment, its rewrite and a reply under it go in the order they were sent",
+  () =>
+    Effect.gen(function* () {
+      clearBrowserStorage();
+      const server = createPageServer({ html: NOTED_HTML });
+      const tab = yield* openTab(server);
+      tab.setOffline(true);
+      saveDraft(PAGE_DRAFT, FIRST);
+      const { id } = tab.sendComment(PAGE_DRAFT);
+      saveDraft(rewriteContext(id), SECOND);
+      tab.sendEdit(id, { base: id });
+      saveDraft(replyContext(id), "And this.");
+      tab.sendReply(id);
+      yield* tab.settle();
+      yield* tab.close({ pagehide: true });
+
+      const reopened = yield* openTab(server);
+      yield* reopened.settle();
+      assert.deepEqual(
+        server.events
+          .filter(({ author }) => author === "user")
+          .map(({ kind, text }) => [kind, text]),
+        [
+          ["comment", FIRST],
+          ["edit", SECOND],
+          ["reply", "And this."],
+        ],
+      );
+      assert.equal(unsentKeys().length, 0);
+      assert.deepEqual(server.readDrafts().drafts, {});
+      assert.deepEqual(reopened.errors(), []);
+    }),
+);
+
+effectTest(
+  "a comment refused as it goes again comes back once, and isn't sent after",
+  () =>
+    Effect.gen(function* () {
+      clearBrowserStorage();
+      const server = createPageServer({ html: NOTED_HTML });
+      const tab = yield* openTab(server);
+      tab.setOffline(true);
+      saveDraft(PAGE_DRAFT, FIRST);
+      tab.sendComment(PAGE_DRAFT);
+      yield* tab.settle();
+      yield* tab.close({ pagehide: true });
+
+      const refused = yield* openTab(server, {
+        beforeStart: (http) =>
+          http.refuse("/api/event", {
+            status: 400,
+            body: { ok: false, final: true, error: "refused" },
+          }),
+      });
+      yield* refused.settle();
+      assert.equal(refused.draft(PAGE_DRAFT)?.text, FIRST);
+      assert.match(refused.errors()[0].message, /Comment not saved — refused/);
+      yield* refused.close({ pagehide: true });
+
+      const reopened = yield* openTab(server);
+      yield* reopened.settle();
+      assert.deepEqual(commentsOf(server), []);
+      assert.equal(reopened.draft(PAGE_DRAFT)?.text, FIRST);
+    }),
+);
+
+effectTest("an answer in words is kept unsent, and an error at its box says so", () =>
+  Effect.gen(function* () {
+    clearBrowserStorage();
+    const server = createPageServer({ html: TRIP_HTML });
+    const tab = yield* openTab(server);
+    tab.setOffline(true);
+    const ctx = widgetDraft("where", "choose");
+    saveDraft(ctx, FIRST);
+    tab.sendOptionsWords("where");
+    yield* tab.settle();
+    yield* tab.close({ pagehide: true });
+
+    const reopened = yield* openTab(server);
+    yield* reopened.settle();
+    assert.deepEqual(actsOf(server), []);
+    assert.equal(reopened.draft(ctx)?.text, FIRST);
+    assert.deepEqual(
+      reopened.errors().map(({ message, draft }) => [message, draft]),
+      [[NOT_SENT, ctx]],
+    );
+  }),
+);
+
+effectTest("words begun under an unsent comment stay under it as it goes", () =>
   Effect.gen(function* () {
     clearBrowserStorage();
     const server = createPageServer({ html: NOTED_HTML });
@@ -542,11 +627,7 @@ effectTest("reply under an unsent comment comes back with it", () =>
     const reopened = yield* openTab(server);
     yield* reopened.settle();
     assert.equal(unsentKeys().length, 0);
-    assert.equal(reopened.draft(ctx)?.text, FIRST);
-    assert.equal(reopened.draft(rCtx)?.text, SECOND);
-    // Resending the comment keeps its same attempt, so replyContext(attempt) stays linked.
-    reopened.sendComment(ctx, { anchor: passageAnchor() });
-    yield* reopened.settle();
+    assert.equal(reopened.draft(ctx), null);
     assert.deepEqual(commentsOf(server), [FIRST]);
     assert.equal(reopened.draft(rCtx)?.text, SECOND);
   }),
@@ -759,7 +840,6 @@ effectTest("pick left with a page comment is named over its words", () =>
     tab.setOffline(true);
     pickOption(tab, "where", "north", "North");
     saveDraft(PAGE_DRAFT, FIRST);
-    tab.sendComment(PAGE_DRAFT);
     yield* tab.settle();
     yield* tab.close({ pagehide: true });
 

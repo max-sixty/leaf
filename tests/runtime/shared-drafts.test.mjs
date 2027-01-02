@@ -1077,7 +1077,7 @@ effectTest(
     }),
 );
 
-effectTest("words a replaced store never took return to their box unsent", () =>
+effectTest("a message a replaced store never took goes as the page opens again", () =>
   Effect.gen(function* () {
     clearBrowserStorage();
     const server = createPageServer({ html: LONG_HTML });
@@ -1096,11 +1096,11 @@ effectTest("words a replaced store never took return to their box unsent", () =>
 
     const reloaded = yield* openTab(server);
     yield* reloaded.settle();
-    assert.equal(reloaded.draft(PAGE_DRAFT)?.text, "Kept");
-    assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, "Kept");
+    assert.equal(reloaded.draft(PAGE_DRAFT), null);
+    assert.equal(server.readDrafts().drafts[PAGE_DRAFT], undefined);
     assert.deepEqual(
-      server.events.filter((e) => e.kind === "comment"),
-      [],
+      server.events.filter((e) => e.kind === "comment").map((e) => e.text),
+      ["Kept"],
     );
   }),
 );

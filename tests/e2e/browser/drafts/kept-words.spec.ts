@@ -10,7 +10,6 @@ import {
   openPanelThread,
   pageComment,
   PANEL_THREAD,
-  pressKeys,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -24,7 +23,6 @@ import {
   startServer,
 } from "../../harness/serve.ts";
 import {
-  expectPanelSays,
   loseSignal,
   openPage,
   panelControl,
@@ -38,7 +36,6 @@ import {
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
-  BOX,
   composeWith,
   draftTexts,
   lostError as lost,
@@ -62,7 +59,6 @@ interface OutageSession {
 }
 
 const FIRST = "About the first passage.";
-const NOT_SENT = "Not sent. Kept as a draft";
 const SEND = "ControlOrMeta+Enter";
 const ENDED =
   'for (const [t, k] of [[window, "pagehide"], [document, "visibilitychange"]]) t.addEventListener(k, (e) => e.stopImmediatePropagation(), true);';
@@ -192,7 +188,7 @@ const CLOSING_TAB = { tag: ["@firefox", "@webkit"] };
 
 test.describe("kept unsent words and acts across outages", () => {
   test(
-    "ENDED tab at unsent comment URL reports no missing thread across reload",
+    "a comment its tab ended on goes as the page opens at its address, and once",
     CLOSING_TAB,
     ({ browser, isolatedSession, serve }) =>
       withOutage(
@@ -212,21 +208,21 @@ test.describe("kept unsent words and acts across outages", () => {
             return page.url();
           });
           const reopened = await reopen(pendingUrl);
-          await expectPanelSays(reopened, NOT_SENT);
+          await expect.poll(() => commentsOf(served)).toEqual([FIRST]);
+          await expectOpenThreads(reopened, 1);
           await nothingKept(reopened);
-          await restarting(reopened, () => reopened.reload());
-          await pressKeys(reopened, "g", "i");
-          await expect(reopened.locator(BOX)).toHaveJSProperty("value", FIRST);
           await expect(reopened.locator(".lf-live")).not.toContainText(
             "no such thread",
           );
-          await expect(reopened.locator(".lf-live")).not.toContainText(NOT_SENT);
+          await restarting(reopened, () => reopened.reload());
+          await expectOpenThreads(reopened, 1);
+          expect(await commentsOf(served)).toEqual([FIRST]);
         },
       ),
   );
 
   test(
-    "comment saved before the server goes, sent after, says not sent when its tab ends unheard",
+    "comment saved before the server goes, sent after, goes when its tab ended unheard",
     CLOSING_TAB,
     ({ browser, isolatedSession, serve }) =>
       withOutage(
@@ -247,10 +243,9 @@ test.describe("kept unsent words and acts across outages", () => {
             return page.url();
           });
           const reopened = await reopen(pendingUrl);
-          await expectPanelSays(reopened, NOT_SENT);
-          await pressKeys(reopened, "g", "i");
-          await expect(reopened.locator(BOX)).toHaveJSProperty("value", FIRST);
-          expect(await commentsOf(served)).toEqual([]);
+          await expect.poll(() => commentsOf(served)).toEqual([FIRST]);
+          await expectOpenThreads(reopened, 1);
+          expect(await draftTexts(reopened)).toEqual([]);
         },
       ),
   );

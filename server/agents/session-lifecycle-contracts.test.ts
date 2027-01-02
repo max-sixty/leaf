@@ -803,6 +803,8 @@ describe("agents/session-lifecycle contracts", () => {
         const [told, held] = yield* clear(from, to);
         assert.strictEqual(held, to);
         assert.include(told, page);
+        // The new agent hasn't seen what the user said in the conversation it follows.
+        assert.include(told, `messages in that conversation (session ${from})`);
         yield* inClaude(st, to, function* () {
           yield* endInst(from);
           assert.isTrue(yield* claimActive(page));

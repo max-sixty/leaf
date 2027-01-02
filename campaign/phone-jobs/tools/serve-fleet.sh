@@ -45,7 +45,7 @@ EOF
 
 # Takes what Leaf writes to an idle session to wake it, as Claude Code would. Without it
 # Leaf says that nothing wakes the session. Whoever plays the session reads the update
-# with \`leaf wait\`.
+# with `leaf wait`.
 start() { # start COMMAND...: in the background, its pid kept for stop-run.sh
   setsid "$@" < /dev/null > /dev/null 2>> "$RUN/background.err" &
   started=$!
@@ -104,7 +104,7 @@ as "$session" "$pid" leaf thread create "$RUN/state/leaf/pages/website" --quote 
   --text "The contact form sends to studio@ and to your own address. Which should I keep?" \
   > /dev/null
 
-# What \`start.ts\` does, but for the real session it would start: the page is claimed first.
+# What `start.ts` does, but for the real session it would start: the page is claimed first.
 session fleet "Fleet" studio
 fleet="$RUN/state/leaf/pages/fleet"
 leaf page init --package ui --package fleet "$fleet" > /dev/null
@@ -114,7 +114,17 @@ bun -e '
 ' -- "$repo/packages/fleet/scripts/start.ts" "$fleet/index.html"
 hold fleet "$fleet"
 
-# The order, as Fleet's agent gives it: numbered by the listing \`rows\` prints.
+# Fleet dates a quiet session's row by when it last began a `leaf wait` with nothing to
+# take, so each begins one and is stopped. Whoever plays it starts its own.
+while read -r directory id own; do
+  setsid env CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$id" CLAUDE_PID="$own" "$repo/bin/leaf" wait \
+    < /dev/null > /dev/null 2>> "$RUN/background.err" &
+  waiting=$!
+  until grep -q '"kind":"handoff"' < <(leaf page events "$directory"); do sleep 0.3; done
+  kill -- "-$waiting"
+done < <(jq -r '"\(.page) \(.session) \(.pid)"' "$RUN/pages.jsonl")
+
+# The order, as Fleet's agent gives it: numbered by the listing `rows` prints.
 order() { as "$session" "$pid" leaf package run fleet order.ts "$1" "$fleet"; }
 until order rows > "$RUN/rows.txt" && [ "$(grep -c '^\[[0-9]' "$RUN/rows.txt")" = 4 ] \
   && grep -q "message: " "$RUN/rows.txt"; do sleep 0.5; done
@@ -130,9 +140,9 @@ jq -n --argjson venue "$(row "Studio party venue")" --argjson website "$(row "We
      says: "£15,365 of the £74,560 planned has gone, and no line is over."}
   ],
   order: [
-    {row: $venue, goal: "party", why: "booking waits on your pick"},
-    {row: $newsletter, goal: "party", why: "only the party date is missing"},
-    {row: $website, goal: "website", why: "your answer ends the double mail"},
+    {row: $venue, goal: "party", why: "booking waits on you"},
+    {row: $newsletter, goal: "party", why: "needs the party date"},
+    {row: $website, goal: "website", why: "double mail waits on you"},
     {row: $budget, goal: "money", why: "brought up to date on Mondays"}
   ]}' | order set > /dev/null
 

@@ -57,6 +57,18 @@ if (argv[0] !== "open") {
       if (at.isContentEditable || at.matches("textarea")) return true;
       return at.matches("input") && !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/.test(at.type);
     };
+    const caret = () => {
+      const at = window.__deep();
+      if (!at || !window.__types()) return null;
+      if (at.matches("input, textarea")) return { text: at.value, o: at.selectionStart, flat: at.selectionStart === at.selectionEnd, set: (a, b) => at.setSelectionRange(a, b) };
+      const s = at.getRootNode().getSelection?.() ?? getSelection();
+      const n = s?.anchorNode;
+      if (n?.nodeType !== 3) return null;
+      return { text: n.data, o: s.anchorOffset, flat: s.isCollapsed, set: (a, b) => s.setBaseAndExtent(n, a, n, b) };
+    };
+    const ends = (c) => { let a = c.o, b = c.o; while (a > 0 && /[\\p{L}\\p{N}’']/u.test(c.text[a - 1])) a--; while (b < c.text.length && /[\\p{L}\\p{N}’']/u.test(c.text[b])) b++; return [a, b]; };
+    window.__snap = () => { const c = caret(); if (!c?.flat) return; const [a, b] = ends(c); const to = c.o - a < b - c.o ? a : b; if (to !== c.o) c.set(to, to); };
+    window.__word = () => { const c = caret(); if (!c) return; const [a, b] = ends(c); c.set(a, b); };
     // As an iPhone does: the words being typed stand above the keyboard, if the page scrolls.
     window.__reveal = (room) => {
       const at = window.__deep();
@@ -95,15 +107,18 @@ if (argv[0] !== "open") {
     }
     return null;
   };
-  const keyboard = async () => {
+  const keyboard = async (typed) => {
     if (!phone) return;
     const at = await inFrames("window.__types?.()");
+    const rose = Boolean(at) && !up;
     if (Boolean(at) !== up) {
       up = Boolean(at);
       await page.evaluate((h) => window.__cover?.(h), up ? KEYBOARD : 0).catch(() => {});
       await sleep(350);
     }
-    if (up) await at.evaluate((room) => window.__reveal(room), 659 - KEYBOARD).catch(() => {});
+    // The phone brings the caret into sight as the keyboard rises and as words are typed,
+    // and lets a finger scroll it away.
+    if (rose || (up && typed)) await at.evaluate((room) => window.__reveal(room), 659 - KEYBOARD).catch(() => {});
   };
   let keys = null;
   const drawn = async () => {
@@ -118,11 +133,11 @@ if (argv[0] !== "open") {
     svg += `<rect x="200" y="414" width="${w - 400}" height="88" rx="10" fill="#fff"/><rect x="${w - 190}" y="414" width="180" height="88" rx="10" fill="#b3b7bf"/><text x="${w - 100}" y="470" font-size="32" text-anchor="middle" font-family="sans-serif">return</text></svg>`;
     return (keys = await sharp(Buffer.from(svg)).png().toBuffer());
   };
-  const look = async () => {
-    await keyboard();
+  const look = async (typed) => {
+    await keyboard(typed);
     shots += 1;
     const file = `${dir}/${String(shots).padStart(3, "0")}.jpg`;
-    let shot = await page.screenshot({ type: "png", scale: phone ? "device" : "css", timeout: 20000 });
+    let shot = await page.screenshot({ type: "png", scale: phone ? "device" : "css", caret: "initial", timeout: 20000 });
     let image = sharp(shot);
     if (up) image = image.composite([{ input: await drawn(), left: 0, top: (659 - KEYBOARD) * S }]);
     await image.jpeg({ quality: 72 }).toFile(file);
@@ -162,7 +177,20 @@ if (argv[0] !== "open") {
               if (at[1] < 659 - KEYBOARD + 40 && at[0] > 330) return acts.done();
               return "that is the keyboard: use type, return, backspace or done";
             }
+            const was = await inFrames("window.__types?.()");
             await page.touchscreen.tap(...at);
+            // An iPhone puts the caret at the nearer end of the word touched.
+            await sleep(60);
+            await (was ?? (await inFrames("window.__types?.()")))?.evaluate("window.__snap()").catch(() => {});
+          },
+          doubletap: async (x, y) => {
+            const at = P(x, y);
+            if (covered(at[1])) return "that is the keyboard";
+            const field = await inFrames("window.__types?.()");
+            await page.touchscreen.tap(...at);
+            await sleep(90);
+            if (field) await field.evaluate("window.__word()").catch(() => {});
+            else await page.touchscreen.tap(...at);
           },
           swipe: async (a, b, c, d) => {
             if (covered(P(a, b)[1])) return "your finger is on the keyboard";
@@ -186,6 +214,7 @@ if (argv[0] !== "open") {
               return 0;
             }, [a[0] - dx, a[1] - dy]).catch(() => 0);
             a = [a[0] + nudge, a[1]];
+            const field = await inFrames("window.__types?.()");
             const cdp = await cdpOf();
             await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
             const send = (type, [x, y]) => cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 }).catch(() => {});
@@ -194,6 +223,7 @@ if (argv[0] !== "open") {
             void send("mouseReleased", a);
             await sleep(300);
             await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+            if (field && (await inFrames("window.__types?.()"))) await field.evaluate("window.__word()").catch(() => {});
             if (x2 !== undefined) return acts.handle("end", x2, y2);
           },
           handle: async (end, x, y) => {
@@ -233,7 +263,7 @@ if (argv[0] !== "open") {
         }),
   };
   const HELP = phone
-    ? "look | tap X Y | flick up|down (moves the page about a screen) | swipe X1 Y1 X2 Y2 (slow drag) | hold X Y [X2 Y2] (long press, then drag on) | handle start|end X Y (drag an end of the selection) | type WORDS | return | backspace [N] | done (puts the keyboard away) | back | reload | wait SECONDS"
+    ? "look | tap X Y | doubletap X Y (in a text being edited, selects the word) | flick up|down (moves the page about a screen) | swipe X1 Y1 X2 Y2 (slow drag) | hold X Y [X2 Y2] (long press selects a word, then drag on to select more; also in a text being edited) | handle start|end X Y (drag an end of the selection) | type WORDS | return | backspace [N] | done (puts the keyboard away) | back | reload | wait SECONDS"
     : "look | click X Y | dblclick X Y | move X Y | drag X1 Y1 X2 Y2 | altdrag X1 Y1 [X2 Y2] | wheel DY | press KEY [N] (Enter, Escape, Control+z, PageDown, c, q …) | type WORDS | back | reload | wait SECONDS";
   const run = async ([act, ...args]) => {
     const t = Date.now();
@@ -242,7 +272,7 @@ if (argv[0] !== "open") {
     try { said = await acts[act](...args); } catch (e) { said = `it didn't work: ${String(e.message).split("\n")[0]}`; }
     if (act !== "look" && act !== "wait") await sleep(600);
     let file;
-    try { file = await look(); } catch (e) { file = `no picture: ${e.message.split("\n")[0]}`; }
+    try { file = await look(["type", "return", "backspace"].includes(act)); } catch (e) { file = `no picture: ${e.message.split("\n")[0]}`; }
     const state = await page.evaluate(() => ({ y: Math.round(scrollY), h: document.documentElement.scrollHeight })).catch(() => ({}));
     log({ n: shots, at: Math.round((t - began) / 1000), act, args, said, keyboard: up, ...state, problems: problems.splice(0) });
     return `${said && typeof said === "string" ? said + "\n" : ""}${file}   (${new Date().toTimeString().slice(0, 8)})`;

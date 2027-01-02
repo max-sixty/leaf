@@ -1670,24 +1670,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           txn,
           { events: batchRefs },
           sessionId,
-          confirm && !reads,
+          confirm,
           (matchedEvents) =>
             Effect.gen(function* () {
-              let outBatch: DeliveryBatch | DeliveryBatchRecord = batch;
-              let eventsToPickup: ReadonlyArray<EventRecord> = matchedEvents;
-              if (reads) {
-                const liveBatch = yield* readBatch(txn, matchedEvents, {
-                  ownerSession: sessionId,
-                });
-                outBatch = liveBatch;
-                const readIds = new Set(
-                  liveBatch.events
-                    .map((e) => e["id"])
-                    .filter((id): id is string => typeof id === "string"),
-                );
-                const extra = txn.events.filter((e) => readIds.has(e.id));
-                eventsToPickup = [...matchedEvents, ...extra];
-              }
+              const outBatch = reads
+                ? yield* readBatch(txn, matchedEvents, { ownerSession: sessionId })
+                : batch;
 
               let turn: string | null = null;
               if (sessionId !== null) {
@@ -1713,15 +1701,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 }
                 turn = turnIdOf(observed);
               }
-              yield* recordPickup(txn, eventsToPickup, {
+              // A read also shows what has come since. An agent that reads an old delivery
+              // again may not look for that, so it is still handed over by itself.
+              yield* recordPickup(txn, matchedEvents, {
                 session: sessionId,
                 turn,
               });
-              if (reads) {
-                // One ack for the delivery and for what the read found beyond it.
-                const passed = new Set(eventsToPickup.map((e) => e.id));
-                yield* receivePassed(txn, passed);
-              }
               return outBatch;
             }),
         );

@@ -758,7 +758,7 @@ export type VersionsService = Readonly<{
   rereads: Stream.Stream<void>;
   installArrival: VersionContinuity["installArrival"];
   /** Where the user stands, as a departure records it (records/history.js). */
-  captureView: VersionContinuity["captureView"];
+  captureView: VersionContinuity["departingView"];
   /** What a departure carries of the page's controls (records/history.js). */
   captureControls: () => ReturnType<VersionContinuity["departing"]>;
   /** Start comparing the live page with `base`, and take the user to it. */
@@ -1249,7 +1249,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           prepareActivation,
           rereads,
           installArrival: continuity.installArrival,
-          captureView: continuity.captureView,
+          captureView: continuity.departingView,
           captureControls: () =>
             continuity.departing(pageState(pageDocument(), shown().source, inputs)),
           showComparison,

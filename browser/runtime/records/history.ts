@@ -74,8 +74,7 @@
  * restoration under one intent, which every route it starts runs under
  * (`beginRestoration`): a newer one or a navigation away ends it, one taken while the
  * page still starts returns once the page has presented, and until it settles a
- * departure writes what it owes, as does a departure from a document the user has done
- * nothing in since they arrived (`readRecord`). Rejected: a map of live nodes and pixel offsets by
+ * departure writes what it owes. Rejected: a map of live nodes and pixel offsets by
  * entry key, which a reload emptied, so Back after it had nothing to return to, and whose offsets
  * named content a revision had moved.
  *
@@ -213,7 +212,6 @@ import { registered } from "../lib/effect-helpers.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-readiness.js";
 import { aborted } from "../base/abort.js";
-import { runtimeAtoms } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
 import type { OpenThread } from "./thread/address.js";
@@ -445,11 +443,6 @@ export class History extends Context.Service<History, HistoryService>()(
       let writing = false;
       let leaving: EntryRecord | null = null;
       let restoring: Restoration | null = null;
-      // The document's arrival and the revision it showed, until a step within the document.
-      let arrival: {
-        restoration: Restoration;
-        revision: number | null;
-      } | null = null;
       let heldCheckpoint: Checkpoint | null = null;
       let host: HistoryHost | null = null;
 
@@ -493,17 +486,6 @@ export class History extends Context.Service<History, HistoryService>()(
         readView: () => CapturedView = () => ({ page: capturePlace(null) }),
       ): EntryRecord {
         if (restoring?.owes()) return restoring.record as EntryRecord;
-        // A user who has done nothing since the document arrived is still where its record
-        // says, even where the page doesn't draw it, as while a widget they were reading
-        // fails. Their controls are read live.
-        if (
-          arrival?.restoration.owes() &&
-          arrival.revision === read(runtimeAtoms.revision)
-        )
-          return {
-            ...(arrival.restoration.record as EntryRecord),
-            controls: null,
-          };
         const view = readView();
         const open = host?.thread.open() ?? null;
         const drawing = open && host?.thread.focusTarget(open.id, "thread");
@@ -815,7 +797,7 @@ export class History extends Context.Service<History, HistoryService>()(
               if (!held) settle();
             }
           },
-          owes: () => Boolean(record) && stands(),
+          owes: () => restoring === restoration && Boolean(record) && !moved(),
           countFromNow: () => {
             idle = entryInputCount() - since;
           },
@@ -853,7 +835,6 @@ export class History extends Context.Service<History, HistoryService>()(
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
         const restoration = beginRestoration(record, 0);
-        arrival = { restoration, revision: read(runtimeAtoms.revision) };
         // Just after `load`, Chromium puts the page back at the offset the entry saved,
         // whatever has changed above it, and the record may have placed the page by then.
         // So every arrival with a record, by a reload or a step from another document, turns
@@ -986,10 +967,7 @@ export class History extends Context.Service<History, HistoryService>()(
                 });
               // Any navigation but this document's own rename ends the restoration under way.
               const renames = writing || serverClient.leafReloads();
-              if (!renames || event.navigationType !== "replace") {
-                restoring?.abort();
-                arrival = null;
-              }
+              if (!renames || event.navigationType !== "replace") restoring?.abort();
               if (event.navigationType === "traverse") {
                 const stepSignal = AbortSignal.any([event.signal, scopeSignal]);
                 // What holds focus as the browser applies the step is its move and not the

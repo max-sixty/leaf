@@ -319,7 +319,7 @@ function floatingMoves(
   drawn: ShownThread,
   floating: Floating,
 ) {
-  const { news, changed, folds, appendedAtEnd, footFold } = change;
+  const { news, changed, folds, appendedAtEnd } = change;
   const last = drawn.messages.at(-1)?.id;
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
@@ -329,9 +329,8 @@ function floatingMoves(
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
     [...changed].every((key) => key === last && follows) &&
-    // An answer ending the step at the thread's end changes only the thread's foot, as
-    // the answer's arrival does.
-    (footFold || (!folds.messages.length && !folds.summaries.length));
+    !folds.messages.length &&
+    !folds.summaries.length;
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 
@@ -546,6 +545,7 @@ const CardWork = Mount.makeStream(
                       ? floatingMoves(node, change, drawn, floating)
                       : transcriptMoves(node, replyRow(), change)),
                   ),
+                  steps: Boolean(change?.steps.length && growthIsSeen(node)),
                   resolution: Boolean(
                     change?.news.settled && resolution && growthIsSeen(resolution),
                   ),

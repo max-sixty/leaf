@@ -3493,6 +3493,34 @@ test("a card keeps the message above each later reply", async ({ browser, serve 
   }
 });
 
+test("an answer shows while a step above the user's later message stays", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+  const { preview } = await openCardOnOpen(page, served, { reducedMotion: "reduce" });
+  await agentSays(page, served, "Counting by day", { progress: true });
+  await expect(preview).toContainText("Counting by day");
+  await sendTurn(page, preview, "No, by week.");
+  await agentSays(page, served, "Counting by week", { progress: true });
+  await expect(preview).toContainText("Counting by week");
+  const second = preview.locator(".lf-msg", { hasText: "No, by week." });
+  const stood = (await second.boundingBox())!;
+
+  await agentSays(page, served, "Counted by week.");
+  await rendered(page);
+  await expect(preview).toContainText("Counted by week.");
+  await expect(preview.locator(".lf-thread-news")).toHaveCount(0);
+  await expect(preview).toContainText("Counting by day");
+  await expect(preview).not.toContainText("Counting by week");
+  expectNear((await second.boundingBox())!.y, stood.y, 0.5);
+
+  // The step goes as the user next acts in the thread.
+  await sendTurn(page, preview, "Thanks.");
+  await expect(preview).not.toContainText("Counting by day");
+  await expect(preview).toContainText("Counted by week.");
+});
+
 test("New reply names the reply out of sight of two that arrive together", async ({
   page,
   serve,

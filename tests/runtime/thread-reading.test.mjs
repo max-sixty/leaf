@@ -1321,6 +1321,7 @@ const placesOf = async () => {
   });
   const MOVES = {
     moves: true,
+    steps: false,
     resolution: false,
     inside: false,
     seen: false,
@@ -1723,8 +1724,7 @@ test("a step its turn ended above the user's message is news a seat can hold", a
     source: { msgs: [root, { ...step, completed_by: null }, turn, later] },
   };
   const change = threadChange(was, now);
-  assert.deepEqual(change?.folds.messages, ["step"]);
-  assert.equal(change?.footFold, false);
+  assert.deepEqual(change?.steps, ["step"]);
 });
 
 test("Copy gives an authored message's Markdown, its HTML included, after the public thread reading", async () => {

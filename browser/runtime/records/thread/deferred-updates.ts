@@ -48,8 +48,10 @@
    everything else waits, but a resolution, which keeps the editor it interrupts
    (`decide`). An answer ending the step before it is such an
    appended message where that step's face stands at the thread's end, as the agent's
-   acknowledgement does. Ending a step above a user's later message changes earlier
-   content and uses the ordinary reading hold. A step itself is no reply: it is the
+   acknowledgement does. Taking a step away from above a user's later message would move
+   that message, so such a step stays as drawn while it is in sight, and the answer shows
+   below it (`keepSteps`): it is already said, where the answer is what they wait for. It
+   goes by any route below. A step itself is no reply: it is the
    thread's working message while the work runs, not one of its replies
    (transcript.js). The working message's arrival, its departure, and a new step taller
    than those before it (transcript.js, `holdStepRoom`) change the thread's height, so a
@@ -118,8 +120,8 @@
    Decisions. An idle open panel card shows appended messages (the user's decision,
    over a blanket hold), and an answer ending the step at the thread's end (the
    agent's first move is a progress acknowledgement, so holding that end holds nearly
-   every answer). Everything above that step, the message the user
-   is on and an active editor remain protected. Rejected: filling the list, which makes the
+   every answer). Everything above that step, an earlier step included, the message the
+   user is on and an active editor remain protected. Rejected: filling the list, which makes the
    open card as tall as the panel and leaves later cards below the fold; and letting a
    list that cannot scroll push its contents down, which needs the shift watch to stop
    checking such lists. Arrival is read from where the user is (the user's decision).
@@ -248,10 +250,12 @@ export type ChangeReading = Pick<
 // resolution changes, which moves the thread's controls into or out of its head row;
 // `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
-// change redraws from their tops. A step a new message ends, as the agent's answer
-// ends the step before it, is that message's news, so the notice does not count it;
+// change redraws from their tops; `steps` the ids of the ended steps that stand above a
+// message still drawn, whose going moves that message. A step a new message ends, as the
+// agent's answer ends the step before it, is that message's news, so the notice does not
+// count it;
 // one its turn ended is a change the notice says nothing of, as the working message's
-// is. Where the step stood at the thread's foot (`footFold`) its end changes only that
+// is. A step at the thread's foot is not among `steps`, since its end changes only that
 // foot, as the answer's arrival does. `answers` is true where the agent owed the
 // thread an answer as drawn, to the user's words or their pick, or for work a reply
 // promised (its task has the reply's id, server/records/tasks.ts), where
@@ -279,11 +283,9 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     appended: false,
   };
   const changed = new Set<string>();
-  const arrived = new Set<string>();
   for (const message of now.messages) {
     const prior = drawn.get(message.id);
     const change = messageChange(prior, message);
-    if (!prior) arrived.add(message.id);
     // A step joins the thread as its working message, not as a reply, so it is the
     // working message's news (`news.working`), which the notice doesn't say.
     if (change === "joined" && message.progress) continue;
@@ -324,19 +326,11 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
       .map(({ id }) => id),
   );
   const removed = was.messages.filter(({ id }) => retired.has(id));
-  // Ending only the step at the foot changes the same foot as an arriving answer. A
-  // step before a user's interjection also goes, so its old position participates in
-  // the ordinary reading hold.
-  const tail = was.messages.map(({ id }) => id).filter((id) => !arrived.has(id));
-  const footFold =
-    removed.length > 0 &&
-    !news.summaries &&
-    tail.slice(-removed.length).every((id) => retired.has(id));
+  const steps = was.messages
+    .slice(0, was.messages.findLastIndex(({ id }) => !retired.has(id)) + 1)
+    .flatMap(({ id }) => (retired.has(id) ? [id] : []));
   const folds = {
-    messages: [
-      ...removed.map(({ id }) => id),
-      ...[...added, ...gone].flatMap(({ covers }) => covers),
-    ],
+    messages: [...added, ...gone].flatMap(({ covers }) => covers),
     summaries: gone.map(({ id }) => id),
   };
   const counts: (keyof typeof news)[] = [
@@ -377,7 +371,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     !folds.summaries.length &&
     (!news.appended || appendedAtEnd) &&
     said.isDisjointFrom(new Set([...changed, ...folds.messages]));
-  return { news, changed, folds, appendedAtEnd, footFold, answers };
+  return { news, changed, folds, steps, appendedAtEnd, answers };
 }
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
@@ -627,8 +621,7 @@ export function transcriptChangeMoves(
     news,
     changed,
     folds,
-    footFold,
-  }: Pick<ThreadChange, "news" | "changed" | "folds" | "footFold">,
+  }: Pick<ThreadChange, "news" | "changed" | "folds">,
   { followed = null }: { followed?: Element | null } = {},
 ) {
   const clips: ClipCache = new Map();
@@ -648,9 +641,7 @@ export function transcriptChangeMoves(
       (news.appended || news.settled || news.working) && transcriptFoot(transcript),
     ].some((node) => node && node !== followed && afterIsSeen(node)) ||
     [
-      ...(footFold ? [] : folds.messages).map(
-        (key) => transcriptStep(transcript, key) ?? transcriptMessage(transcript, key),
-      ),
+      ...folds.messages.map((key) => transcriptMessage(transcript, key)),
       ...folds.summaries.map((id) => transcriptSummary(transcript, id)),
     ].some((node) => node && growthIsSeen(node, clips))
   );
@@ -759,8 +750,31 @@ function heldReading(
   });
 }
 
+// The thread as `reading` has it, with the ended steps `steps` still drawn, whose going
+// waits though nothing else does, so no notice says it.
+function keepSteps(
+  reading: ThreadReading,
+  steps: readonly string[],
+  keptOpen: readonly string[],
+  agent: string,
+): ShownThread {
+  const msgs = reading.source.msgs.map((message) =>
+    steps.includes(message.id)
+      ? Object.freeze({ ...message, completed_by: undefined })
+      : message,
+  );
+  const source = { ...reading.source, msgs, turns: turns({ msgs }) };
+  return Object.freeze({
+    ...plain(threadReading(source, agent), keptOpen),
+    // A step that has ended is no work in hand.
+    working: reading.working,
+    held: true,
+  });
+}
+
 /** What a place measured of a reading against what it draws: whether growth where the
- *  news lands would move what its reader sees (`moves`), and growth at the resolution it
+ *  news lands would move what its reader sees (`moves`), the going of the ended steps
+ *  above a message (`steps`), and growth at the resolution it
  *  draws in its body (`resolution`); whether the user stands in it (`inside`), and there
  *  where they see it (`seen`), and whether it stands folded in a closed disclosure
  *  (`folded`); and the summaries it keeps open once it shows the reading as it stands
@@ -768,6 +782,7 @@ function heldReading(
  *  reading (`keptOpenSummaries`). */
 type Measure = Readonly<{
   moves: boolean;
+  steps: boolean;
   resolution: boolean;
   inside: boolean;
   seen: boolean;
@@ -796,13 +811,17 @@ export type PlaceEvent =
   | Readonly<{ _tag: "Released"; places?: readonly string[] }>
   | Readonly<{ _tag: "Left"; place: string; by: string }>;
 
-/** One place's state: what it draws (`shown`), the reading it last measured
- *  (`standing`), the summaries it keeps open once it shows that reading (`kept`), so a
+/** What of a thread's news a place holds: all of it, only the going of ended steps
+ *  (`keepSteps`), or none. */
+type Hold = "news" | "steps" | null;
+/** One place's state: what it draws (`shown`) and holds (`hold`), the reading it last
+ *  measured (`standing`), the summaries it keeps open once it shows that reading (`kept`), so a
  *  release shows it at once, whether the user saw it from inside it as it last measured
  *  (`seen`), which a surface moving the thread away reads (card.ts, `Shown`), and the
  *  drawing that last measured there (`by`). */
 type Place = Readonly<{
   shown: ShownThread;
+  hold: Hold;
   standing: ThreadReading;
   kept: readonly string[];
   seen: boolean;
@@ -848,15 +867,23 @@ type Facts = Readonly<{
 // floating card shows a resolution at once, keeping the editor it interrupts; and a seat
 // in the page's flow, whose control the page holds still for a reader in it
 // (readings/user-place.js), shows that reader all but a resolution, which moves the
-// thread between its open threads and its Resolved disclosure.
-function holds(place: string, change: ThreadChange, measure: Measure, facts: Facts) {
+// thread between its open threads and its Resolved disclosure. Returns what waits: all the
+// news, only the going of the steps the reader still sees above a message (`keepSteps`),
+// or nothing.
+function holds(
+  place: string,
+  change: ThreadChange,
+  measure: Measure,
+  facts: Facts,
+): Hold {
   const { ready, continuous, gestured } = facts;
-  if (!ready || !continuous || gestured || measure.folded) return false;
+  if (!ready || !continuous || gestured || measure.folded) return null;
   const { settled } = change.news;
-  if (place === PANEL && change.answers) return false;
-  if (place === FLOATING && settled) return false;
-  if (place === SEAT && !settled && measure.inside) return false;
-  return measure.moves || Boolean(settled && measure.resolution);
+  if (place === PANEL && change.answers) return null;
+  if (place === FLOATING && settled) return null;
+  if (place === SEAT && !settled && measure.inside) return null;
+  if (measure.moves || (settled && measure.resolution)) return "news";
+  return measure.steps ? "steps" : null;
 }
 
 /** What the places drawing a thread show once `event` arrives, as they stood as `state`,
@@ -883,6 +910,7 @@ export function decide(state: Places, event: PlaceEvent, facts: Facts): Places {
       return Object.freeze({
         ...place,
         shown: plain(now, keeps),
+        hold: null,
         standing: now,
         kept: keeps,
       });
@@ -916,17 +944,20 @@ export function decide(state: Places, event: PlaceEvent, facts: Facts): Places {
   const { place, by, reading, against, change, measure } = event;
   const drawn = shownIn(state, place);
   if (against !== drawn) return state;
-  const held =
-    drawn !== null && change !== null && holds(place, change, measure, facts)
-      ? heldReading(drawn, reading, change, facts.agent)
-      : null;
-  const entry = state.places[place];
   const { kept, seen } = measure;
+  const hold = drawn && change && holds(place, change, measure, facts);
+  const held =
+    hold === "news"
+      ? heldReading(drawn!, reading, change!, facts.agent)
+      : hold === "steps"
+        ? keepSteps(reading, change!.steps, kept, facts.agent)
+        : null;
+  const entry = state.places[place];
   // The same reading decided again, held again or shown again.
   const again =
     entry !== undefined &&
     entry.standing === reading &&
-    entry.shown.held === Boolean(held);
+    entry.hold === hold;
   const keepsOpen = entry !== undefined && Equal.equals(entry.kept, kept);
   if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
@@ -938,9 +969,10 @@ export function decide(state: Places, event: PlaceEvent, facts: Facts): Places {
         // a hold decided again for the same reading, or the reading shown again with
         // the same summaries kept open.
         shown:
-          again && (held !== null || keepsOpen)
+          again && (hold === "news" || keepsOpen)
             ? entry.shown
             : (held ?? plain(reading, kept)),
+        hold,
         standing: reading,
         kept: Object.freeze([...kept]),
         seen,

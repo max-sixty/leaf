@@ -577,7 +577,6 @@ lf-fleet {
      * two-line row is as tall as the two, so finishing moves nothing. */
     .lf-fleet-row:has(> .lf-fleet-row-sub) {
       min-block-size: calc(2 * var(--lf-target-min) + 4px);
-      align-content: center;
     }
 
     .lf-fleet-row-shell:has(> .lf-fleet-end-btn)

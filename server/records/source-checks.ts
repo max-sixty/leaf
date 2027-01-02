@@ -717,8 +717,8 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
             errors.push(withCheckSamples(note, samples));
           }
         } else if (res.failure._tag === "RefusedError") {
-          for (const f of res.failure.findings ?? []) {
-            errors.push(withCheckSamples(toStructuredFinding(f), samples));
+          for (const finding of refusedErrorToFindings(res.failure, "fixture-event")) {
+            errors.push(withCheckSamples(finding, samples));
           }
         } else {
           return yield* res.failure;

@@ -1039,6 +1039,7 @@ test("a thread on words a decision retired stands on them again once undone", as
 
   for (const [decided, undone] of [
     ["pressed", "pressed"],
+    ["told", "pressed"],
     ["told", "told"],
     ["logged", "told"],
   ] as const) {

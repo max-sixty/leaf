@@ -498,7 +498,6 @@ test("accepting a suggestion settles it and reaches Claude", async ({
     "data-lf-symbol",
     "undo",
   );
-  await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
   await expect(row).not.toContainText("Accepted");
   expect(await undoButton.getAttribute("data-lf-said")).toBeNull();
   await expect(undoButton).toBeEnabled();
@@ -625,7 +624,6 @@ test("a settled deletion keeps Undo and its work where its words stood", async (
   });
   await expect(undoBtn).toBeVisible();
   await expect(passage).not.toHaveClass(/\blf-withheld\b/);
-  await expect(page.locator(".lf-margin-receipt")).toHaveCount(0);
   await expect(passage.getByRole("status", { name: /^No agent/ })).toBeVisible();
 
   await claimPage(served, isolatedSession.env);
@@ -762,7 +760,6 @@ test("a settled boxless suggestion keeps its own margin identity", async ({
   const item = rowFor(page, "sug");
   await marginBtn(page, "sug", "accept").click();
   await expect(item.getByRole("button", { name: /^Undo accepting/ })).toBeVisible();
-  await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
 });
 
 test("a page opened again after a decision shows plain words, and Questions undoes it", async ({

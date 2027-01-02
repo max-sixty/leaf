@@ -6,8 +6,8 @@
  * stands, the surviving slot remains and the retired slot folds away as trackable
  * motion. The suggestion stays in the page's markup after that, since Questions' Done
  * reads the words before and after from it to list the decision with its Undo. The words
- * then read as finished text: Undo stands beside them only in the document where the
- * decision was made, and elsewhere while the user is at them. The optimistic content
+ * then read as finished text: Undo stands beside them only in a document open when
+ * the decision came, and elsewhere while the user is at them. The optimistic content
  * and Undo carry visual feedback; a live announcement says the same decision without
  * restating it on screen. Both are drawn from the reading, the press's pending decision
  * included, so Undo is live from the press on and a refusal, which restores the
@@ -331,6 +331,10 @@ const SuggestionMountArgs = Schema.Struct({
 });
 type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 
+// The ids of the suggestions this document has shown undecided, whose decision therefore
+// came while it was open. It outlives the element, which a fault in drawing replaces.
+const seenOpen = new Set<string>();
+
 const SuggestionMount = Mount.makeStream(
   "SuggestionMount",
   { args: SuggestionMountArgs.fields },
@@ -344,10 +348,9 @@ const SuggestionMount = Mount.makeStream(
         let folding: Animation | null = null;
         let margin: ReturnType<typeof registerContribution> | null = null;
         let pendingFocus = false;
-        // Whether the decision in force was made in this document.
-        let decidedHere = false;
         let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
+        if (!initial.outcome) seenOpen.add(initial.id);
         const oldSlot = () => host.querySelector(":scope > lf-old");
         const newSlot = () => host.querySelector(":scope > lf-new");
 
@@ -358,7 +361,7 @@ const SuggestionMount = Mount.makeStream(
           changeSubject(current.children, current.id, readAtom, cap);
 
         const offered = () =>
-          current.outcome && !decidedHere && !current.keys.undo?.length
+          current.outcome && !seenOpen.has(current.id) && !current.keys.undo?.length
             ? []
             : offeredFor(current.outcome, current.undoable);
 
@@ -369,7 +372,6 @@ const SuggestionMount = Mount.makeStream(
           // Clear any page selection inside the suggestion before moving or retiring its
           // words; otherwise reconciliation can reconstruct the range and reopen Comment.
           getSelection()?.removeAllRanges();
-          decidedHere = true;
           send(SuggestionMessage.Decided({ outcome, label: label(), wording }));
           return true;
         };
@@ -545,6 +547,7 @@ const SuggestionMount = Mount.makeStream(
                 ? next.asked.answer
                 : null;
             current = next;
+            if (!next.outcome) seenOpen.add(next.id);
             ensureOffer();
             const outcome = next.outcome;
             const changing = outcome !== presentedOutcome;

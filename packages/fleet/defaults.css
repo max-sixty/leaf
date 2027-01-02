@@ -366,6 +366,7 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="asked"] {
     background: transparent;
     border: 1.5px solid var(--lf-accent);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
@@ -383,11 +384,13 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="idle"] {
     background: transparent;
     border: 1.5px solid var(--lf-ink);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
     background: transparent;
     border: 1.5px solid var(--lf-muted);
+    border-radius: 50%;
   }
 
   /* A row's title inherits the UI face, heavier where something on the page waits on

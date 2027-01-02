@@ -247,18 +247,19 @@
   --lf-warn-ink: light-dark(#8a5a12, #e2bb75);
   --lf-danger: light-dark(#b4402f, #d98b7a);
   --lf-danger-ink: light-dark(#9c3526, #e0a091);
-  /* Corners come in four sizes, set by what wears them: the scale GitHub's Primer and
-     Web Awesome's defaults share, and a smaller one for dots, which --lf-r-s would draw
-     as circles. A dot takes --lf-r-xs. A mark no taller than a line of text (a chip, a
-     key, a count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
-     A control or a box in the page's flow (a button, a field, a margin entry, a menu
-     row, a code block, an option list) takes --lf-r. A surface floating over the page
-     that holds controls (the floating panel and its menu, a thread card, a dialog) takes
-     --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a handle on a line, and a mark whose shape alone tells it from a
-     square one, such as a radio button in a page's own form or a comment in the Time
-     view. A theme sets --lf-r, and the others are stepped from it (below), so one length
-     squares or rounds every corner. */
+  /* Corners come in four sizes, set by what wears them: the scale GitHub's Primer and Web
+     Awesome's defaults share, and a smaller one for dots, which --lf-r-s would draw as
+     circles. A filled dot takes --lf-r-xs. A mark no taller than a line of text (a chip,
+     a key, a count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
+     A control or a box in the page's flow (a button, a field, a margin entry, a menu row,
+     a code block, an option list) takes --lf-r. A surface floating over the page that
+     holds controls (the floating panel and its menu, a thread card, a dialog) takes --lf-
+     r-l, so the controls inside it stay clear of its corners. Only what is round by
+     meaning is round: a point on a line, such as a slider's handle or a stop on the
+     contents map; an outlined dot, since an outlined square is a choice to make; and a
+     mark whose shape alone tells it from a square one, such as a radio button in a page's
+     own form or a comment in the Time view. A theme sets --lf-r, and the others are
+     stepped from it (below), so one length squares or rounds every corner. */
   --lf-r: 6px;
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame

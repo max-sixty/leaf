@@ -10,7 +10,7 @@
  * Mac) is held over a hovered editable draft, its frame and Edit mark arm as a visual
  * cue. Links and selections keep their native gestures. Quoted drafts are read-only
  * exhibits. A draft with no words in it has none to select, so it reads as the field it
- * is, and a plain press or Enter on it opens the editor.
+ * is: it shows its `placeholder`, and a plain press or Enter on it opens the editor.
  *
  * Editing controls belong to the box, as marks on a small toolbar in its corner —
  * inside the top-right corner and sticking while tall blocks scroll for a pointer, and
@@ -1235,6 +1235,10 @@ export const Draft = Html.component({
     const id = h.props.id ?? "";
     // A closed draft with no words, which a plain press or Enter opens.
     const writes = isBlank(saved) && available && !editing;
+    // The author's words, or Leaf's in Leaf's voice.
+    const asked = h.props.attrs.placeholder;
+    const placeholder = asked ?? PROMPT;
+    const voice = asked === undefined ? "leaf" : undefined;
     return withKeys(h, draftKeys(model, available, writes), (keys) =>
       withKeys(h, copyKeys(!editing && !writes), (copying) =>
         renderHost(h, (root) =>
@@ -1263,9 +1267,9 @@ export const Draft = Html.component({
               writes
                 ? h.span
                     .class("lf-draft-prompt")
-                    .attr("data-lf-voice", "leaf")
+                    .attr("data-lf-voice", voice)
                     .attr("data-lf-runtime", "")
-                    .children(PROMPT)
+                    .children(placeholder)
                 : null,
               // The editor stands where the body did, and wears its faces (`body`). The
               // draft's keys work in it, ahead of the keys its text claims
@@ -1278,8 +1282,8 @@ export const Draft = Html.component({
                     .attr("data-lf-runtime", "")
                     .attr("body", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
-                    .attr("placeholder", PROMPT)
-                    .attr("data-lf-voice", "leaf")
+                    .attr("placeholder", placeholder)
+                    .attr("data-lf-voice", voice)
                     .attrs(keys.field)
                     // The words it opened on, which the field takes before it
                     // connects, so it draws them from its first frame.

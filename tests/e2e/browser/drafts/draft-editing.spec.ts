@@ -3605,7 +3605,7 @@ test("an empty draft takes what the user types from a press or the keyboard", as
     serve,
     page,
     "Remarks",
-    `<h1 id="title">Remarks</h1>${box("blank", "")}${box("spaces", "\n  \n")}${box("emptied", "Old.")}${box("last", "")}`,
+    `<h1 id="title">Remarks</h1>${box("blank", "")}${box("spaces", "\n  \n")}${box("emptied", "Old.")}${box("last", "")}<lf-draft id="asked" placeholder="Your remarks"><pre></pre></lf-draft>`,
   );
   const words = "Grove is short because the van is off the road.";
   const saved = (id: string) => page.locator(`#${id} .lf-draft-body`);
@@ -3614,6 +3614,10 @@ test("an empty draft takes what the user types from a press or the keyboard", as
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");
   await sending(page, "the emptying", () => page.keyboard.press("Escape"));
+
+  // An author's prompt shows as the field's own, and is none of the draft's words.
+  await expect(page.locator("#asked")).toContainText("Your remarks");
+  await expect(saved("asked")).toHaveText("");
 
   for (const id of ["blank", "spaces", "emptied"])
     await test.step(id, async () => {

@@ -258,9 +258,11 @@ function snapshot(): string | undefined {
       stderr: "inherit",
     });
     if (index.exitCode !== 0) return undefined;
-    // The copy keeps Git from reading every unchanged file again.
+    // The copy keeps Git from reading every unchanged file again. It keeps the index's
+    // time too, by which Git knows to reread a file changed just after the index was.
     const path = index.stdout.toString().trim();
-    if (existsSync(path)) cpSync(path, env.GIT_INDEX_FILE);
+    if (existsSync(path))
+      cpSync(path, env.GIT_INDEX_FILE, { preserveTimestamps: true });
     return git("add", "--all") === undefined ? undefined : git("write-tree");
   } finally {
     rmSync(scratch, { recursive: true });

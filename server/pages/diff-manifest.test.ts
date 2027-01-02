@@ -116,7 +116,9 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
         yield* write("added.py", "newer\n");
         yield* git(repo, "add", "src/app.py");
         const status = yield* git(repo, "status", "--porcelain");
-        assert.deepStrictEqual(yield* since(changed), [["added.py", ["-new", "+newer"]]]);
+        assert.deepStrictEqual(yield* since(changed), [
+          ["added.py", ["-new", "+newer"]],
+        ]);
         assert.strictEqual(yield* git(repo, "status", "--porcelain"), status);
 
         const empty = yield* runScript(["--since", ""], { cwd: repo });

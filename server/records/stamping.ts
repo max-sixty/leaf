@@ -8,6 +8,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { noteFindings } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { type RevisionCache, stampedVersion } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -128,7 +129,16 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
     revision,
     text: body,
   };
-  return yield* activateCheckedEvent(tx, checked, event, [], undefined, voice);
+  const published = yield* activateCheckedEvent(
+    tx,
+    checked,
+    event,
+    [],
+    undefined,
+    voice,
+  );
+  yield* noteFindings(...checked.notes);
+  return published;
 });
 
 interface StampOptions {

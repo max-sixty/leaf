@@ -9,7 +9,6 @@
  * the pinned headless shell, in one fixed window, unless the caller says otherwise.
  */
 import * as fs from "node:fs";
-import { createRequire } from "node:module";
 import * as path from "node:path";
 import {
   BROWSER_EXECUTABLE_VAR,
@@ -17,6 +16,7 @@ import {
 } from "../../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { isWithinDir } from "../../../../server/storage/files.ts";
+import { headlessShellExecutable } from "../../../../tests/e2e/harness/session.ts";
 import { REPO_ROOT } from "../repo.ts";
 
 /** Provider keys that would bill a child's work to an API account instead of the
@@ -46,32 +46,6 @@ const IDENTITY_SET = new Set<string>([
   "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
   HOST_CLAUDE_CONFIG_VARIABLE,
 ]);
-
-const requireFromHere = createRequire(import.meta.url);
-let cachedHeadlessShell: string | null | undefined;
-
-const headlessShellExecutable = (): string | undefined => {
-  if (cachedHeadlessShell !== undefined) return cachedHeadlessShell ?? undefined;
-  try {
-    const coreDir = path.dirname(
-      requireFromHere.resolve("playwright-core/package.json"),
-    );
-    const { registry } = requireFromHere(path.join(coreDir, "lib/coreBundle.js")) as {
-      readonly registry: {
-        readonly registry: {
-          findExecutable(name: string): { executablePath(): string } | undefined;
-        };
-      };
-    };
-    const exe = registry.registry
-      .findExecutable("chromium-headless-shell")
-      ?.executablePath();
-    cachedHeadlessShell = exe && fs.existsSync(exe) ? exe : null;
-  } catch {
-    cachedHeadlessShell = null;
-  }
-  return cachedHeadlessShell ?? undefined;
-};
 
 const isLeafBinDir = (entry: string): boolean => {
   if (!entry) return false;

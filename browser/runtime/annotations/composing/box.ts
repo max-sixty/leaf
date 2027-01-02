@@ -42,7 +42,7 @@ import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js"
 import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
-import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
+import { advertisesKeys } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { clearSelection } from "../../dom/native-selection.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
@@ -473,12 +473,12 @@ export const responseOffer = (get: AtomRead) => ({
   ...offerNow(get),
   open: get(options.atom),
 });
-/** The keys that make `c`'s press now, each spelled as a chip spells it, read through
+/** The keys that make `c`'s press now, each as its binding, read through
  *  `get`: none where the page shows no keys, as on a touchscreen. */
 export const commentKeys = (get: AtomRead) => {
   if (!advertisesKeys(get)) return [];
   return keyReading(get).reading.bindings.flatMap(({ binding, to }) =>
-    to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
+    to.scope === "page" && to.command === "comment.create" ? [binding] : [],
   );
 };
 

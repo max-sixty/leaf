@@ -31,7 +31,6 @@ import {
   readAtom,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { spell } from "../../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
@@ -271,7 +270,7 @@ export const AimKeys = reportedKeys(
       command,
       title,
       keys: [],
-      label: `${spell(AIM_MODIFIER)} ${how}`,
+      label: `${AIM_MODIFIER}+${how}`,
       does: aims(get) ? "browser" : "unavailable",
     });
     const rows = [

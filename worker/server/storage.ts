@@ -97,7 +97,7 @@ import {
   type StoreRecords,
   StoreRecordsSchema,
 } from "./protocol";
-import { revisionDocument, revisionPath } from "../../server/source/page-paths";
+import { revisionPath } from "../../server/source/page-paths";
 
 export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;
@@ -459,7 +459,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     loaded.reading.document,
     revision,
     {
-      url: `/${revisionDocument(loaded.name)}`,
       tx,
       process: false,
       publication: PUBLICATION,

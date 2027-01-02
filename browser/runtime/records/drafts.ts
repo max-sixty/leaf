@@ -68,7 +68,13 @@ import {
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { Errors } from "../transport/errors.js";
-import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
+import {
+  newAttempt,
+  ownAttempt,
+  pageEntry,
+  unsentActStore,
+  unsentStore,
+} from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
 import { deriveEventId } from "../shared/event-id.js";
@@ -382,6 +388,9 @@ export type DraftsService = Readonly<{
   /** Whether `words`, sent from `ctx`, still stand, asking the server: not where the log
    *  holds them, or another document discarded or rewrote them since. */
   stands: (ctx: string, words: ActiveDraft) => Effect.Effect<boolean>;
+  /** The sends a page before this one kept until the log answers (records/undo.js,
+   *  `Unsent`), by attempt, each until the server says whether its words stand. */
+  sentBefore: ReadonlySet<string>;
 }>;
 
 export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Drafts") {
@@ -599,12 +608,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // then on: this document's unanswered writes, and the one this goes over, so a Send of
       // that one in another tab doesn't follow its correction. Not one whose words still
       // stand here as a part, one this document is sending, nor one a page before it kept
-      // and it has yet to take in.
+      // or sent and it has yet to take in.
       const writtenOver = (ctx: string, { ours, record, pending }: DraftCopy) => {
         const over = pending?.attempt;
         const standing = new Set([
           record.attempt,
           ...registry.get(sending).keys(),
+          ...sentBefore,
           ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
         ]);
         const joined =
@@ -668,6 +678,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // found there on opening and has yet to take in, by draft.
       const kept = new Map<string, Pick<UnsentEntry, "ctx" | "at">>();
       const left = new Map<string, UnsentEntry[]>();
+      // Words written after one of these reach the server before that page's send does.
+      const sentBefore = new Set(
+        yield* KeyValueStore.KeyValueStore.use(({ keys }) => keys).pipe(
+          Effect.provide(unsentActStore),
+          Effect.orElseSucceed(() => []),
+        ),
+      );
 
       // Keeps an entry for the generation of `ctx` the server may not hold, and removes
       // this document's others. A page `going` or hidden also keeps saved words, in case a
@@ -954,9 +971,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       return {
         syncDrafts: syncDraftsInLayer,
         catchUp,
+        sentBefore,
         stands: (ctx, words) =>
           postDraft(ctx, [], [], words).pipe(
             Effect.map(({ written, settled, store, version, record }) => {
+              sentBefore.delete(words.attempt);
               if (!copyOf(ctx)) adopt(ctx, recordOf(record), store, version);
               return written || !settled;
             }),
@@ -976,8 +995,8 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
-// draft is about. Threads lists the drafts under Drafts (`draftsAtom`;
-// panel/threads.ts, `draftsListing`), and a press on a row or Resume writing brings the
+// draft is about. Threads lists the drafts under Drafts (draft-editors.js,
+// `listedDraftsAtom`; panel/threads.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`makeWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
 // another target, or `c` into a thread, moving the unsent words there. Words move when
@@ -990,7 +1009,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 // - `reply`: a thread's reply box, under the thread's id;
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
-//   a message, listed only while the page shown lacks the widget whose box holds them.
+//   a message, listed only while no box shows them (draft-editors.js, `listedDraftsAtom`).
 const PREFIX: Record<DraftPart, string> = {
   page: "page:",
   comment: "comment:",
@@ -1016,6 +1035,8 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // several answers does.
 const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
 export const widgetDraft = (widget: string, verb: string, unit?: string) => {
+  if (!widget)
+    throw new Error(`Draft needs the id of the widget whose "${verb}" it keeps`);
   const { question = verb, verbs } = descriptorOf(widget)?.declaration ?? {};
   const kept = (each: string) => (verbs?.[each]?.words && verbs[each].record) || null;
   const shared = kept(verb) && sameFields(kept(verb), kept(question));
@@ -1177,7 +1198,11 @@ export const saveDraft = (
     held = activeDraftRecord(ctx)?.held,
     ahead,
     from,
-  }: { held?: string | null; ahead?: string | undefined; from?: ActiveDraft } = {},
+  }: {
+    held?: string | null;
+    ahead?: string | undefined;
+    from?: ActiveDraft | undefined;
+  } = {},
 ) => {
   const previous = activeDraftRecord(ctx);
   const parts = [
@@ -1245,7 +1270,8 @@ export function moveDraft(from: string, to: string, text: string): string | null
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
 export type ListedDraft = { name: string; context: string; held?: string } & (
   | { part: "comment"; payload: Partial<AnchoredCommentBoxDraft> | undefined }
-  | { part: "page" | "reply" | "rewrite" | "widget" }
+  | { part: "page" | "reply" | "rewrite" }
+  | { part: "widget"; widget: string }
 );
 
 // ---------- the drafts list ----------
@@ -1262,6 +1288,7 @@ const listedAtom = Atom.family((ctx: string) =>
     if (get(sending).has(record.attempt) || !holdsWork(record)) return null;
     const { part, name } = subject;
     const listed = { name, context: ctx, ...(record.held && { held: record.held }) };
+    if (part === "widget") return { part, ...listed, widget: widgetIn(name) };
     if (part !== "comment") return { part, ...listed };
     const about = Object.entries(record.payload ?? {}).filter(([key]) =>
       LISTED.has(key),
@@ -1269,19 +1296,17 @@ const listedAtom = Atom.family((ctx: string) =>
     return { part, ...listed, payload: Object.fromEntries(about) };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
-const listed = Atom.make((get) =>
+export const draftsAtom = Atom.make((get) =>
   get(contexts).flatMap((ctx) => get(listedAtom(ctx)) ?? []),
 ).pipe(Atom.withEquality(sameFields));
 const widgets = selectPart((root) => root.authoritative && root.document.authored);
-export const draftsAtom = Atom.make((get) => {
-  const drafts = get(listed);
-  if (!drafts.some(({ part }) => part === "widget")) return drafts;
+/** What holds widget `id`, the page shown or a thread's message, null where nothing does,
+ *  and undefined before the page's state is known. */
+export const widgetHome = (get: AtomRead, id: string) => {
   const standing = get(widgets.atom);
-  return drafts.filter(
-    ({ part, name }) =>
-      part !== "widget" || (standing && !standing.has(widgetIn(name))),
-  );
-}).pipe(Atom.withEquality(sameFields));
+  if (!standing) return undefined;
+  return standing.has(id) ? descriptorOf(id)?.document.kind : null;
+};
 /** Whether the document shown has the widget the draft `ctx` is written in, with its verb. */
 export const standsInWidget = (ctx: string) => {
   const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
@@ -1294,8 +1319,8 @@ export const standsInWidget = (ctx: string) => {
 };
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>
-  get(listed)
-    .filter(({ part, name }) => part === "widget" && widgetIn(name) === id)
+  get(draftsAtom)
+    .filter((draft) => draft.part === "widget" && draft.widget === id)
     .map(({ context }) => context);
 /** Whether a draft is only the passage's own words, as Suggest starts it, with nothing
  *  of the user's in it. */

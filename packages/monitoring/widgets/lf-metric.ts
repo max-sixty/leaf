@@ -204,7 +204,7 @@ export const Metric = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const attrs = h.props.attrs ?? {};
+    const attrs = h.props.attrs;
     const shown = h.props.reading?.value ?? null;
     const body = () => {
       if (typeof shown === "string")

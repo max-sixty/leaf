@@ -545,6 +545,13 @@ export async function resizeFindings(
 
   await leftAlone(page);
   await startNearWork(page);
+  // A box the browser skips out of the window is as wide as its rows once drawn, and
+  // which ones a width left drawn depends on the widths before it. So all are drawn.
+  await page.evaluate(() => {
+    for (const box of document.querySelectorAll<HTMLElement>("main *"))
+      if (getComputedStyle(box).contentVisibility === "auto")
+        box.style.contentVisibility = "visible";
+  });
   // A sample can hold its child's growth while visible; this warmup trip releases any
   // held height so the baseline and return trip compare settled layouts at each width.
   await resized(page, widths.at(-1)!, 900);

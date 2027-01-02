@@ -885,8 +885,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
     if (activation.error !== null) {
       return yield* new RefusedError({ reason: activation.error });
     }
-    // Such as a widget of the page's that an update of Leaf broke.
-    yield* noteFindings(...(checked?.notes ?? []));
+    yield* noteFindings(...(checked?.broken ?? []));
     active = activation.revision;
   }
   const rawEvents: ReadonlyArray<EventRecord> = yield* withPageTransaction(

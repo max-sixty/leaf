@@ -151,10 +151,6 @@ In the state home:
   (`serving/handoff.ts`), and `leaf page state` and `--part` take from it the parts
   and data items that each widget drew.
 
-- `<state-home>/answering-leaf/<page-key>.json` — which Leaf last answered on the page, so
-  that the first answer from another hears the page's faults again
-  (`agents/warnings.ts`).
-
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts and data items a widget drew
   when `leaf page state <page> <id>` asked, which `--part` reads too. It is kept apart
   from the reading above so that drawing one never marks a revision as checked.

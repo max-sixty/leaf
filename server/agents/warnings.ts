@@ -11,7 +11,6 @@ import {
   type PlatformError,
   Predicate,
   Result,
-  Schema,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
@@ -32,7 +31,7 @@ import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
 import { linkedFile, namedBindings } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import { installProvenance, isRunningLeaf } from "../source/layer";
+import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
 import {
   type RevisionArtifact,
@@ -42,9 +41,7 @@ import {
   sheetDrops,
 } from "../source/revisions";
 import { resourceReference } from "../source/urls";
-import { canonicalPath, pluginRoot, walkDirectoryFiles } from "../storage/files";
-import { defineRecord } from "../storage/records";
-import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
+import { walkDirectoryFiles } from "../storage/files";
 
 /**
  * Open threads that revisions after `after`, or activating `checked`, moved and
@@ -351,46 +348,11 @@ const sourceWarnings = Effect.fnUntraced(function* (
   ];
 });
 
-const ANSWERING_LEAF = defineRecord({
-  kind: "answering-leaf",
-  schema: Schema.Struct({
-    path: Schema.String,
-    commit: Schema.optionalKey(Schema.String),
-    installed: Schema.optionalKey(Schema.String),
-  }),
-});
-
-/**
- * Whether the last answer on the page came from a Leaf other than this one, which then
- * becomes the one that answered last. It is kept for the page rather than the session,
- * since a later session may answer next, and an update may replace Leaf in place.
- */
-export const takeLeafChange = Effect.fn("warnings.takeLeafChange")(function* (
-  pageDir: string,
-) {
-  const key = pageKeyOfCanonical(yield* canonicalPath(pageDir));
-  const target = (yield* Path.Path).join(
-    yield* stateHomeRoot(),
-    "answering-leaf",
-    `${key}.json`,
-  );
-  const last = yield* ANSWERING_LEAF.read(target);
-  if (last !== undefined && (yield* isRunningLeaf(last))) return false;
-  const { commit, installed } = yield* installProvenance({ identityOnly: true });
-  yield* ANSWERING_LEAF.write(target, {
-    path: yield* pluginRoot(),
-    ...(commit === undefined ? {} : { commit }),
-    ...(installed === undefined ? {} : { installed }),
-  });
-  return true;
-});
-
 /**
  * Everything the revision `checked` makes gives its author to hear, beside what
  * refuses it. `events` is the log before `activation`, the event that puts it
- * live; `after` is the last revision the author has heard about, and `leafChanged`
- * says that they heard it from another Leaf, which may have found other faults in the
- * same source; `settled` is a thread they are placing or closing in this same write.
+ * live; `after` is the last revision the author has heard about; `settled` is a
+ * thread they are placing or closing in this same write.
  */
 export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function* (
   pageDir: string,
@@ -399,13 +361,11 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
     events,
     activation,
     after,
-    leafChanged = false,
     settled,
   }: {
     readonly events: ReadonlyArray<EventRecord>;
     readonly activation: EventRecord | null;
     readonly after: number;
-    readonly leafChanged?: boolean;
     readonly settled?: string | undefined;
   },
 ): Effect.fn.Return<
@@ -426,10 +386,7 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
       : []),
     ...(yield* droppedQuotes(pageDir, events, checked)),
   ].filter((finding) => finding.values["thread"] !== settled);
-  if (!fresh)
-    return leafChanged
-      ? [...threads, ...(yield* sourceWarnings(pageDir, checked))]
-      : threads;
+  if (!fresh) return threads;
   const log = activation === null ? events : [...events, activation];
   const page = pageReading(checked.reading, log, checked.revision.candidate);
   return [

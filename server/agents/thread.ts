@@ -56,7 +56,7 @@ import {
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
-import { movedThreadEntries, revisionWarnings, takeLeafChange } from "./warnings";
+import { movedThreadEntries, revisionWarnings } from "./warnings";
 import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -919,13 +919,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               const { record, threadId, beforeEvents, canonicalDir } = outcome;
               const placed = Object.hasOwn(record, "anchor") || options?.resolve;
               notes.push(
+                ...outcome.checked.broken,
                 ...(yield* revisionWarnings(canonicalDir, outcome.checked, {
                   events: beforeEvents,
                   activation: record,
                   after: last,
-                  leafChanged: yield* takeLeafChange(canonicalDir).pipe(
-                    Effect.orElseSucceed(() => false),
-                  ),
                   settled: placed ? threadId : undefined,
                 }).pipe(Effect.orElseSucceed(() => []))),
               );
@@ -1047,10 +1045,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         const text = replacement ?? (title === undefined ? "" : undefined);
         const identity = yield* harnesses.messageIdentity;
 
-        const [records, advice] = yield* withPageTransaction(pageDir, {}, (txn) =>
+        const [records, advice] = yield* withCheckedSource(pageDir, (source) =>
           Effect.gen(function* () {
+            const txn = source.tx;
             const batch: Array<Readonly<Record<string, unknown>>> = [];
-            const notes: Array<StructuredFinding> = [];
+            const notes: Array<StructuredFinding> = [...source.checked.broken];
             const { work, active } = yield* presence.readWork(txn.pageDir, txn.events);
             if (text !== undefined) {
               const { structure, threadByName } = work.durable.thread;

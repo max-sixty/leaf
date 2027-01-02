@@ -824,20 +824,27 @@ describe("agents/warnings", () => {
           assert.isNull(opened.source.error);
           assert.strictEqual(opened.active.revision, 2);
           const { findings } = yield* run("page", "check", page);
-          const faults = ["unknown-key", "import-name"];
           assert.deepStrictEqual(
             findings?.map(({ code }) => code),
-            faults,
+            ["unknown-key", "import-name"],
           );
-          for (const heard of [faults, []]) {
-            const next = yield* user({
-              kind: "comment",
-              revision: 2,
-              text: "And now?",
-            });
-            const answer = ["--done", "--text", "<p>Still three.</p>"];
-            const told = yield* run("thread", "reply", page, next, ...answer);
-            assert.deepStrictEqual(told.findings?.map(({ code }) => code) ?? [], heard);
+          // The widget is broken for the user until it is mended, so every command says so.
+          const next = yield* user({ kind: "comment", revision: 2, text: "And now?" });
+          const { id: task } = yield* run(
+            ...["task", "create", page, "page", "--title", "Count"],
+          );
+          for (const args of [
+            ["thread", "reply", page, next, "--done", "--text", "<p>Still three.</p>"],
+            ["thread", "reply", page, next, "--text", "<p>Or four.</p>"],
+            ["thread", "edit", page, thread, "--title", "Parts"],
+            ["task", "status", page, task, "done"],
+          ]) {
+            const told = yield* run(...args);
+            assert.deepStrictEqual(
+              told.findings?.map(({ code }) => code),
+              ["import-name"],
+              args.join(" "),
+            );
           }
         }),
       ),

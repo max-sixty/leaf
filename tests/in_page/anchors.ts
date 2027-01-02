@@ -4,6 +4,7 @@
    or handed to another call here; what it names, `reading` says. */
 import {
   anchorForRange,
+  holdsRange,
   pageRange,
   resolveAnchor,
   selectionAnchor,
@@ -72,8 +73,7 @@ export function contentsReading(target: Element): AnchorReading & { exact: boole
  *  lies in nothing a comment can be about. */
 export function selectedPassage(): (AnchorReading & { anchor: Anchor }) | null {
   const selection = getSelection();
-  if (!selection || selection.type === "None" || pageRange(selection).collapsed)
-    return null;
+  if (!holdsRange(selection) || pageRange(selection).collapsed) return null;
   const anchor = selectionAnchor(selection);
   return anchor && { ...reading(anchor), anchor };
 }

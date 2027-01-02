@@ -13,10 +13,14 @@ In `leaf page state <page>`, `viewed` is when a browser tab last showed the page
 
 A delivery holds a batch for each page, and a batch its `events` in order. An event's
 `handling` lists clause ids, and the delivery's `handling` gives each clause's text, with
-the commands to run. The ids hold only within their delivery, so to a worker that hasn't
-read it, give a clause's text. Work through the events in order, and read current state
-again where a later one could change the work. An event delivered a second time may be
-work you have already done, so check before you repeat an edit or an outside action.
+the commands to run. An id such as `h1` belongs to the JSON it's read in: rereading a
+delivery after one of its pages is gone can change what `h1` means. When passing an event
+to a worker that hasn't read this delivery, include the text of every clause the event
+names, in order, and no others.
+
+Work through the events in order, and read current state again where a later one could
+change the work. An event delivered a second time may be work you have already done, so
+check before you repeat an edit or an outside action.
 
 - An event without `answer` needs no reply from you. It may be something the user
   changed before they wrote to you, such as a draft they saved, whose `detail` holds its

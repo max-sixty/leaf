@@ -1070,12 +1070,7 @@ describe("agents/stop-guard", () => {
             } else {
               const envObj = inlineDelivery(reason)![0];
               const reread = yield* delivery.readDelivery(String(envObj["id"]));
-              assert.deepStrictEqual(envObj, {
-                ...presented({
-                  id: reread.id,
-                  batches: reread.batches.map((b) => ({ ...b })),
-                }),
-              });
+              assert.deepStrictEqual(envObj, presented(reread));
               assert.notStrictEqual(envObj["id"], originalId);
               const ev0 = (
                 envObj["batches"] as ReadonlyArray<{

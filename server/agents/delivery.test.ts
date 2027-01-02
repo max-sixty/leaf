@@ -210,10 +210,7 @@ describe("agents/delivery", () => {
 
           // Write inline delivery into a Claude Code JSONL transcript & confirmEntered!
           const transcriptPath = pathService.join(dir, "transcript.jsonl");
-          const contextText = inlineContext({
-            id: payload.id,
-            batches: payload.batches.map((b) => ({ ...b })),
-          });
+          const contextText = inlineContext(payload);
           // A hole stands for a session longer than one string can hold.
           yield* fs.writeFileString(transcriptPath, "{}\n");
           yield* fs.truncate(transcriptPath, 2 ** 31);

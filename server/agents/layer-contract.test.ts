@@ -631,17 +631,13 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             expect(pointedDeliveryId(pointer)).toBe(queued.id);
 
             const shown = presented(queued);
-            expect([
-              shown.ack,
-              shown.acknowledge,
-              shown.handling,
-              shown.batches,
-            ]).toEqual([
-              "confirmed",
-              null,
-              waitedDelivery.handling,
-              waitedDelivery.batches,
-            ]);
+            expect(shown).toEqual({
+              id: queued.id,
+              ack: "confirmed",
+              acknowledge: null,
+              handling: waitedDelivery.handling,
+              batches: waitedDelivery.batches,
+            });
 
             const readNoAck = yield* delivery.cmdDeliveryRead(queued.id, {
               noAck: true,

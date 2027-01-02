@@ -100,6 +100,7 @@ import { Presence } from "./presence";
 import {
   DELIVERY,
   type DeliveryBatchRecord,
+  type DeliveryReadResultSchema,
   type DeliveryRecord,
   type SessionLifecycle,
   sameSessionStamp,
@@ -192,21 +193,13 @@ export interface DeliveryPayload {
   readonly batches: ReadonlyArray<DeliveryBatch>;
 }
 
-/** What `presented` reads of a delivery: its id and some or all of its batches. */
+/** A delivery to show an agent: its id and some or all of its batches. */
 interface DeliveredBatches {
   readonly id: string;
   readonly batches: ReadonlyArray<Pick<DeliveryBatch, "page" | "events">>;
 }
 
-export interface PresentedDelivery {
-  readonly id: string;
-  readonly ack: "confirmed" | "required";
-  readonly acknowledge: string | null;
-  readonly cut_short?: string | undefined;
-  /** The text of each clause that an event in `batches` names by id. */
-  readonly handling: Readonly<Record<string, string>>;
-  readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
-}
+export type PresentedDelivery = typeof DeliveryReadResultSchema.Type;
 
 /** Fenced `<leaf-delivery>` pointer block. */
 export const deliveryPointerXml = (deliveryId: string): string =>
@@ -219,13 +212,7 @@ export const pointedDeliveryId = (text: string): string | undefined => {
 };
 
 /** Build pointer-mode hook context. */
-export const pointerContext = (delivery: {
-  readonly id: string;
-  readonly batches: ReadonlyArray<{
-    readonly page: string;
-    readonly events: ReadonlyArray<unknown>;
-  }>;
-}): string => {
+export const pointerContext = (delivery: DeliveredBatches): string => {
   const count = delivery.batches.reduce((sum, b) => sum + b.events.length, 0);
   const pages = delivery.batches.map((b) => b.page).join(", ");
   const updates = count === 1 ? "1 update" : `${count} updates`;

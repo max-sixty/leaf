@@ -281,7 +281,7 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
         },
         "invalidated": {
-          "type": "boolean"
+          "type": "string"
         }
       },
       "required": ["id"]
@@ -439,7 +439,7 @@
           "minLength": 1
         },
         "invalidated": {
-          "type": "boolean"
+          "type": "string"
         }
       },
       "required": ["id"]

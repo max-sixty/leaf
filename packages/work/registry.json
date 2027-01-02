@@ -68,7 +68,7 @@
         "kind": { "enum": ["call", "proposal", "done"] },
         "label": { "type": "string", "minLength": 1 },
         "for": { "type": "string" },
-        "invalidated": { "type": "boolean" }
+        "invalidated": { "type": "string" }
       },
       "required": ["id", "kind", "label"]
     },

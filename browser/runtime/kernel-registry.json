@@ -624,7 +624,7 @@
               ]
             }
           },
-          "text": "Ask in a thread on the element if you need clarification. To retract a choice in a later revision, mark it `invalidated` and say why."
+          "text": "Ask in a thread on the element if you need clarification. To retract a choice in a later revision, mark it `invalidated`, with this action's `id` as the value, and say why."
         },
         {
           "when": {
@@ -643,7 +643,7 @@
               }
             }
           },
-          "text": "Ask in a thread on the element if you need clarification. An answer stays in the user's words even when the plan moves on. For a setting or typo they ask you to change, mark the form `invalidated` and `settled` and write `detail.values` with it into markup."
+          "text": "Ask in a thread on the element if you need clarification. An answer stays in the user's words even when the plan moves on. For a setting or typo they ask you to change, mark the form `settled` and `invalidated`, with this action's `id` as the value, and write `detail.values` with it into markup."
         },
         {
           "when": {
@@ -741,7 +741,7 @@
             "required": ["detail"],
             "not": { "required": ["command"] }
           },
-          "text": "If their words leave this question open, answer any query below it and mark the widget `invalidated` to put it back in Questions without asking elsewhere. Where it still has that mark from an earlier answer, renew it as the registry's `$invalidated.once` says."
+          "text": "If their words leave this question open, answer any query below it and mark the widget `invalidated`, with this action's `id` as the value, to put it back in Questions without asking elsewhere."
         }
       ]
     },

@@ -185,7 +185,10 @@ const replacementFields = Effect.fnUntraced(function* (
   const previous = pageReading(prevLoaded.reading, events, active);
   const waits = events.findLast((event) => event.activation !== undefined)?.kept ?? {};
   const invalidated = [...checked.reading.document.invalidated]
-    .filter((id) => !previous.document.invalidated.has(id) || id in waits)
+    .filter(
+      ([id, value]) => previous.document.invalidated.get(id) !== value || id in waits,
+    )
+    .map(([id]) => id)
     .sort();
   // The words the user saved in a draft stand over a rewrite of it by an agent that
   // hasn't been told of them.

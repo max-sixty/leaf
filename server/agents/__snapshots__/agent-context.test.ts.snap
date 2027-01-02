@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 39,
-    "delivery_clauses_distinct_total_chars": 12951,
+    "delivery_clauses_distinct_total_chars": 12962,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -53,9 +53,9 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
         "events_bytes": 779,
-        "handling_bytes": 1615,
+        "handling_bytes": 1654,
         "threads_bytes": 2,
-        "total_bytes": 2806,
+        "total_bytes": 2845,
       },
       "comment_single": {
         "events_bytes": 526,
@@ -78,7 +78,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     },
     "typical_event_clause_chars": {
       "action_in_thread": 3694,
-      "action_page_question": 1554,
+      "action_page_question": 1593,
       "comment_untitled": 3534,
       "edit_rewrite": 3729,
       "reaction_on_reply": 4077,
@@ -532,7 +532,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 133,
+      "chars": 172,
       "opening": "Ask in a thread on the element if you need",
       "when": [
         {
@@ -577,7 +577,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 257,
+      "chars": 296,
       "opening": "Ask in a thread on the element if you need",
       "when": [
         {
@@ -811,7 +811,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 260,
+      "chars": 193,
       "opening": "If their words leave this question open, answer any",
       "when": [
         {

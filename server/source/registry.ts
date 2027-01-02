@@ -1377,7 +1377,7 @@ const stampDerivedStates = (
       }
       states[tag] = byVerb;
       if (specs.some(([, spec]) => spec.unit === "widget")) {
-        properties[INVALIDATED_ATTRIBUTE] = { type: "boolean" };
+        properties[INVALIDATED_ATTRIBUTE] = { type: "string" };
       }
     }
     if (decl.question !== undefined) {

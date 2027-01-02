@@ -194,8 +194,7 @@ const coveredRewrites = Effect.fnUntraced(function* (
       found.push(
         makeCheckFinding("covered-rewrite", "", {
           element,
-          marked: document.invalidated.has(element),
-          page: pageDir,
+          edit: standing.at(-1)!.id,
         }),
       );
     }

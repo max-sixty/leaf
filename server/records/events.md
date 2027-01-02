@@ -188,9 +188,9 @@ it:
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision.
-- **`invalidated`**, the ids the new revision marks `invalidated` and the old one didn't, or
-  whose edit the old one `kept`, which take back the user's decisions resting on them
-  ("Widget answers").
+- **`invalidated`**, the ids whose `invalidated` mark the old revision lacked or gave
+  another value, or whose edit the old one `kept`, which take back the user's decisions
+  resting on them ("Widget answers").
 - **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
   of as this revision rewrote the draft or marked it `invalidated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
@@ -366,27 +366,29 @@ the user's decisions:
    it brings the last of them back. The server reads this from the log (`meaning.answer`
    on the act in force, `reduceQuestions`), and the browser from the same rule on its own
    fold, so a press answers its question before the log has it.
-2. **A rewrite retracts only what it restates.** A revision that adds `invalidated` to an
-   element removes it from the decisions resting on it that were made on earlier
-   revisions (`invalidatedReading`). A pick, which records a set, loses that member and
-   keeps the rest, the user's own words beside it (`$verbs.words`) included. A pick that
-   loses every member and holds no such words stops applying, so what the revision marks
+2. **A rewrite retracts only what it restates.** A revision that adds `invalidated` to
+   an element, or gives its mark a new value, removes it from the decisions resting on
+   it that were made on earlier revisions (`invalidatedReading`). The value is the id of
+   the answer set aside, which the log doesn't check, so that each time the agent asks
+   again it writes another. A pick, which records a set, loses that member and keeps the
+   rest, the user's own words beside it (`$verbs.words`) included. A pick that loses
+   every member and holds no such words stops applying, so what the revision marks
    `selected` shows. One the user emptied themselves still stands. Restating the whole
    widget leaves the pick whole, along with whatever they have changed on it since they
-   last sent it, which the revision's author was never told of. Any other
-   decision resting on it stops applying. No decision the user had already replaced
-   comes back. A pick also leaves out each member the page's markup no longer holds in
-   the widget, `invalidated` or not, and sets it apart with the name it had
-   (`detail.removed`, by id), so what they decided stays on the page and the agent still
-   reads it, and neither takes it for the user's own words. Their next
-   act on the verb leaves it out, as an act names only what the page holds. Losing it asks
-   again only where it leaves no member and the user wrote no words. A member that `invalidated` took
-   out before it went keeps no name. Leaf tells the agent, as it does
-   of a move whose place has gone (`unplacedDecisions`). A member a later revision
-   brings back is picked again unless the user has picked since. An action from a tab still showing the old revision is read
-   the same way when it arrives. One that `invalidated` would stop applying at once is
-   refused (`staleDecisionError`), so the tab gives the user back what they did, and so
-   is an edit of a widget's words that the live revision no longer holds.
+   last sent it, which the revision's author was never told of. Any other decision
+   resting on it stops applying. No decision the user had already replaced comes back. A
+   pick also leaves out each member the page's markup no longer holds in the widget,
+   `invalidated` or not, and sets it apart with the name it had (`detail.removed`, by
+   id), so what they decided stays on the page and the agent still reads it, and neither
+   takes it for the user's own words. Their next act on the verb leaves it out, as an
+   act names only what the page holds. Losing it asks again only where it leaves no
+   member and the user wrote no words. A member that `invalidated` took out before it
+   went keeps no name. Leaf tells the agent, as it does of a move whose place has gone
+   (`unplacedDecisions`). A member a later revision brings back is picked again unless
+   the user has picked since. An action from a tab still showing the old revision is
+   read the same way when it arrives. One that `invalidated` would stop applying at once
+   is refused (`staleDecisionError`), so the tab gives the user back what they did, and
+   so is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is invalidated, or
    that holds an invalidated element, is open until an answer made on that revision or a
    later one. A thread that the answer had closed opens with it. An action made on an earlier revision that arrives

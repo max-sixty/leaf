@@ -239,6 +239,52 @@ describe("records/activation", () => {
     );
   });
 
+  it("asks again in one save where the mark names a later answer, and never for a mark left on", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const html = (note: string, mark: string) =>
+          `<!doctype html><html><head><title>Plan</title></head><body><p>${note}</p><lf-group id="qsec"><h2>When?</h2><lf-options id="when"${mark}><lf-option id="may" label="May">May</lf-option></lf-options></lf-group></body></html>`;
+        const pageDir = yield* makeTempPage(html("Draft", ""));
+        const save = (note: string, mark: string) =>
+          Effect.gen(function* () {
+            const source = pathService.join(pageDir, "index.html");
+            yield* fs.writeFileString(source, html(note, mark));
+            return yield* withActivatedPage(pageDir, ({ tx, activation }) =>
+              Effect.succeed([activation.error, tx.events.at(-1)!.invalidated ?? []]),
+            );
+          });
+        const answer = withActivatedPage(pageDir, ({ tx, activation }) =>
+          tx
+            .appendAdmitted({
+              kind: "action",
+              author: "user",
+              widget: "when",
+              verb: "choose",
+              revision: activation.revision,
+              detail: { value: [], words: ["Not sure yet"] },
+            })
+            .pipe(Effect.map(({ record }) => record.id)),
+        );
+        const asked = [null, ["when"]];
+        const quiet = [null, []];
+
+        for (const round of ["first", "second", "third"]) {
+          const mark = ` invalidated="${yield* answer}"`;
+          expect(yield* save(`${round} ask`, mark)).toEqual(asked);
+          expect(yield* save(`${round} edit`, mark)).toEqual(quiet);
+        }
+
+        // A mark without a value, as pages already carry, counts as it's added.
+        yield* answer;
+        expect(yield* save("bare ask", " invalidated")).toEqual(asked);
+        yield* answer;
+        expect(yield* save("bare edit", " invalidated")).toEqual(quiet);
+      }),
+    );
+  });
+
   // An open page takes a picture in place, but a script reads a data file only once, so
   // new bytes in one need a new document.
   it.each([

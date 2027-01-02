@@ -866,10 +866,10 @@ export default Checklist satisfies WidgetComponent;</code></pre>
             </p>
             <p id="record-invalidated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>invalidated</code>. A widget’s tag takes that
-              attribute without declaring it. The elements inside a widget, and a list
-              the user puts in order, need it in <code>attributes</code>, as
-              <code>{"type": "boolean"}</code>.
+              adds the attribute <code>invalidated</code>, with the answer’s id as its
+              value. A widget’s tag takes that attribute without declaring it. The
+              elements inside a widget, and a list the user puts in order, need it in
+              <code>attributes</code>, as <code>{"type": "string"}</code>.
             </p>
           </section>
           <section id="theme">

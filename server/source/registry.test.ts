@@ -323,7 +323,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       });
       assert.strictEqual(stampedProps["about"]?.["pattern"], undefined);
       assert.strictEqual(stampedProps["source"]?.["pattern"], `^${DATA_SOURCE_NAME}$`);
-      assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
+      assert.deepStrictEqual(stampedProps["invalidated"], { type: "string" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });
       assert.deepStrictEqual(stampedProps["settled"], { type: "boolean" });
 
@@ -1228,7 +1228,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         const stampedProps = (
           (composed.registry["lf-x"] as RegistryObject)["attributes"] as RegistryObject
         )["properties"] as RegistryObject;
-        assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
+        assert.deepStrictEqual(stampedProps["invalidated"], { type: "string" });
       }
     });
 

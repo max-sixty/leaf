@@ -605,7 +605,8 @@ export interface SourceDocument {
   readonly ids: ReadonlySet<string>;
   readonly duplicateIds: ReadonlyArray<string>;
   readonly reservedIds: ReadonlyArray<string>;
-  readonly invalidated: ReadonlySet<string>;
+  /** Each marked element's id, with the value its `invalidated` attribute holds. */
+  readonly invalidated: ReadonlyMap<string, string>;
   readonly lfElements: ReadonlyArray<LfElementRecord>;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
@@ -882,7 +883,7 @@ export const parseSourceDocument = (
       });
 
   const allIds: Array<string> = [];
-  const invalidated = new Set<string>();
+  const invalidated = new Map<string, string>();
   const lfElements: Array<MutableLfElementRecord> = [];
   const byId = new Map<string, LfElementRecord>();
   const holders = new Map<string, LfElementRecord | null>();
@@ -970,8 +971,8 @@ export const parseSourceDocument = (
           allIds.push(identity);
           holders.set(identity, holder);
           if (!elements.has(identity)) elements.set(identity, element);
-          if ("invalidated" in attrs) {
-            invalidated.add(identity);
+          if (attrs.invalidated !== undefined) {
+            invalidated.set(identity, attrs.invalidated);
           }
         }
         if (tag.startsWith("lf-")) {

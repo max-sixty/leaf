@@ -1006,7 +1006,7 @@ describe("agents/warnings", () => {
   );
 
   it.live(
-    "reports covered-rewrite (with stale-invalidated marked flag) on reply and check until fresh invalidated or matching text",
+    "reports covered-rewrite on reply and check until the draft is marked with the edit it names, or matches it",
     () =>
       scoped(
         Effect.gen(function* () {
@@ -1028,7 +1028,7 @@ describe("agents/warnings", () => {
             });
           const writeDraft = (words: string, attrs = "") =>
             write(document(`<lf-draft id="d1"${attrs}><pre>${words}</pre></lf-draft>`));
-          const heardMarked = Effect.gen(function* () {
+          const heardEdits = Effect.gen(function* () {
             const state = (yield* run("page", "state", page)) as unknown as {
               active: { revision: number };
             };
@@ -1049,7 +1049,7 @@ describe("agents/warnings", () => {
             const extract = (told: Told) =>
               (told.findings ?? [])
                 .filter((f) => f.code === "covered-rewrite")
-                .map((f) => f.values["marked"]);
+                .map((f) => f.values["edit"]);
             const fromReply = extract(noted);
             const fromCheck = extract(checked);
             assert.deepStrictEqual(fromReply, fromCheck);
@@ -1058,30 +1058,32 @@ describe("agents/warnings", () => {
 
           const cut = yield* edit("Cut the flag; backfill first.");
           yield* writeDraft("Ship it to everyone.");
-          assert.deepStrictEqual(yield* heardMarked, [false]);
+          assert.deepStrictEqual(yield* heardEdits, [cut]);
           yield* writeDraft("Ship it to **everyone**.");
-          assert.deepStrictEqual(yield* heardMarked, [false]);
-          yield* user({
-            kind: "delivery",
-            author: "page",
-            events: [cut],
-            phase: "opened",
-            session: null,
-            turn: null,
-          });
-          yield* writeDraft("Ship it to a tenth.", " invalidated");
-          assert.deepStrictEqual(yield* heardMarked, []);
+          assert.deepStrictEqual(yield* heardEdits, [cut]);
+          const told = (id: string) =>
+            user({
+              kind: "delivery",
+              author: "page",
+              events: [id],
+              phase: "opened",
+              session: null,
+              turn: null,
+            });
+          yield* told(cut);
+          yield* writeDraft("Ship it to a tenth.", ` invalidated="${cut}"`);
+          assert.deepStrictEqual(yield* heardEdits, []);
 
-          yield* edit("Ship it on Monday.");
-          yield* writeDraft("Ship it to a half.", " invalidated");
+          const monday = yield* edit("Ship it on Monday.");
+          yield* told(monday);
+          yield* writeDraft("Ship it to a half.", ` invalidated="${cut}"`);
+          assert.deepStrictEqual(yield* heardEdits, [monday]);
+          yield* writeDraft("Ship it to a half.", ` invalidated="${monday}"`);
+          assert.deepStrictEqual(yield* heardEdits, []);
+
           yield* edit("Ship it on Tuesday.");
-          assert.deepStrictEqual(yield* heardMarked, [true]);
           yield* writeDraft("Ship it on Tuesday.");
-          assert.deepStrictEqual(yield* heardMarked, []);
-
-          yield* writeDraft("Ship it next year.", " invalidated");
-          yield* edit("Ship it next May.");
-          assert.deepStrictEqual(yield* heardMarked, [true]);
+          assert.deepStrictEqual(yield* heardEdits, []);
         }),
       ),
     { tags: ["integration"] },

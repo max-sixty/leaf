@@ -918,14 +918,10 @@ const CHECK_TEMPLATES = {
       _at,
       v: {
         readonly element: string;
-        readonly marked: boolean;
-        readonly page: string;
+        readonly edit: string;
       },
     ) =>
-      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
-      (v.marked
-        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`${shellJoin("leaf", "page", "state", v.page)}\`, then add it back`
-        : "mark it `invalidated`"),
+      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and mark it \`invalidated="${v.edit}"\``,
   ),
   "stopped-actions": defineTemplate(
     (

@@ -46,7 +46,7 @@ export type PageMode = Readonly<{
   id: PageModeId;
   /** The modes that stand on underneath this one. */
   nestsIn?: readonly PageModeId[];
-  /** Whether open views stay, as they do under page search. */
+  /** Whether open views stay, as they do under page search and over Compare in Versions. */
   keepsView?: boolean;
   /** Clears what the mode leaves behind, in the task that ends it. */
   ended?: () => void;

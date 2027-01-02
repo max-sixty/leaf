@@ -10,7 +10,7 @@ import { Predicate, Result } from "effect";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
-import { documentEntries } from "../platform/document-entries";
+import { documentEntries, FIRST_PAINT } from "../platform/document-entries";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -678,7 +678,7 @@ const deliveryPreloadUrls = (
   if (mode === "overlay") {
     add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
-  if (registry || reloads) add("registry", "/registry.json");
+  if (registry) add("registry", "/registry.json");
   return runtimeElement(
     "script",
     { type: "application/json", "data-lf-preload-urls": true },
@@ -713,17 +713,22 @@ const deliveryModulePreloads = (
   mode: string,
 ): string => {
   const logical = new Set<string>();
-  const queue = documentEntries(mode).map((path) => `/${path}`);
-  while (queue.length > 0) {
-    const path = queue.shift()!;
-    if (logical.has(path) || path.startsWith("/widgets/")) continue;
-    const resource = resources.get(path);
-    if (resource?.mime !== "application/javascript") continue;
-    logical.add(path);
-    for (const next of staticModuleImports(resource, path)) {
-      if (!logical.has(next)) queue.push(next);
+  const follow = (queue: Array<string>) => {
+    while (queue.length > 0) {
+      const path = queue.shift()!;
+      if (logical.has(path) || path.startsWith("/widgets/")) continue;
+      const resource = resources.get(path);
+      if (resource?.mime !== "application/javascript") continue;
+      logical.add(path);
+      for (const next of staticModuleImports(resource, path)) {
+        if (!logical.has(next)) queue.push(next);
+      }
     }
-  }
+  };
+  // What shows the page's words comes ahead of what draws the page.
+  follow([`/${FIRST_PAINT}`]);
+  const first = new Set(logical);
+  follow(documentEntries(mode).map((path) => `/${path}`));
   const modules = registry[MODULES] as Readonly<Record<string, string>>;
   for (const tag of bodyTags) {
     if (upgraded(registry, tag)) logical.add(`/${modules[tag]}`);
@@ -732,7 +737,11 @@ const deliveryModulePreloads = (
   for (const path of logical) {
     const href = address(path);
     if (href !== undefined) {
-      out += runtimeElement("link", { rel: "modulepreload", href });
+      out += runtimeElement("link", {
+        rel: "modulepreload",
+        href,
+        fetchpriority: first.has(path) ? "high" : "low",
+      });
     }
   }
   return out;
@@ -839,6 +848,7 @@ export const composeDocument = (options: {
     delivery,
   } = options;
   const hasRuntime = delivery.runtime !== undefined;
+  const served = hasRuntime && delivery.pageRoot !== undefined;
   const scan = scanDocument(
     doc,
     delivery.address,
@@ -884,6 +894,7 @@ export const composeDocument = (options: {
           rel: "stylesheet",
           href: delivery.address("/theme.css"),
           crossorigin: "anonymous",
+          fetchpriority: hasRuntime ? "high" : undefined,
         });
   if (hasRuntime && mode === "overlay") {
     const annResource = resources.get(
@@ -956,7 +967,7 @@ export const composeDocument = (options: {
           resources,
           delivery.address,
           mode,
-          delivery.preloadModules === true,
+          served,
           delivery.reloads === true,
         )
       : "") +
@@ -966,6 +977,14 @@ export const composeDocument = (options: {
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
+      : "") +
+    (served
+      ? runtimeElement("script", {
+          type: "module",
+          src: delivery.address(`/${FIRST_PAINT}`),
+          "data-lf-first-paint": true,
+          fetchpriority: "high",
+        })
       : "") +
     (hasRuntime ? entryModule(delivery.address, mode, delivery.reloads === true) : "");
 

@@ -172,6 +172,7 @@ import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { differing } from "../../shared/text-alignment.js";
+import { keepStage } from "../../base/closed-stages.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { setAttrIfChanged } from "../../lib/dom-diff.js";
@@ -568,6 +569,7 @@ class LeafText extends HTMLElement {
   constructor() {
     super();
     this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    keepStage(this, { root: this.#root, states: this.#states });
     this.#frame.className = "lf-field";
     this.#placeholderLayer.className = "lf-field-placeholder";
     const words = document.createElement("span");

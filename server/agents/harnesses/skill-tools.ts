@@ -1,4 +1,4 @@
-/** The commands the Leaf skill approves ahead of time, for a run nobody can approve in. */
+/** The commands the Leaf skill approves ahead of time. */
 import { Effect, FileSystem, Path } from "effect";
 import { FAILSAFE_SCHEMA, load } from "js-yaml";
 import { pluginRoot } from "../../storage/files";
@@ -16,3 +16,12 @@ export const skillTools = Effect.gen(function* () {
     tool.replace("${CLAUDE_SKILL_DIR}", skill),
   );
 });
+
+/**
+ * Of those, what a comment on a page may have Claude run with nobody asked: all but
+ * `leaf page init`, whose `--package` copies folders in by a path. The maintainer didn't
+ * accept that a comment can have Claude send a file from anywhere on the machine.
+ */
+export const commentTools = skillTools.pipe(
+  Effect.map((tools) => tools.filter((tool) => tool !== "Bash(leaf page init:*)")),
+);

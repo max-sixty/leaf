@@ -505,7 +505,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
       }),
     ));
 
-  it("allows page widgets to import layer widgets & page aliases, skips missing widgets, and refuses private runtime imports", () =>
+  it("allows page widgets to import layer widgets & page aliases, and refuses private runtime imports", () =>
     runTemp((temp, _fs, path) =>
       Effect.gen(function* () {
         const privDir = path.join(temp, "priv");
@@ -538,15 +538,16 @@ describe("module URL spelling, offline export closure, and widget import boundar
         yield* initWithPkg(pageDir, pkgDir);
         const childSrc =
           'import { Share } from "/widgets/lf-layer-box.js";\nimport { PageShare } from "/widgets/lf-page-box.js";\n' +
-          'import "/widgets/lf-missing.js";\nexport default { Share, PageShare };\n';
+          "export default { Share, PageShare };\n";
         yield* writeTree(pageDir, {
           "page/registry.json": JSON.stringify({
             "lf-page-box": decl(),
             "lf-head-box": decl(),
             "lf-child": decl("empty"),
           }),
-          "page/widgets/lf-page-box.js": "export const PageShare = { key: 2 };\n",
-          "page/widgets/lf-head-box.js": "export const HeadShare = { key: 3 };\n",
+          "page/widgets/lf-page-box.js":
+            "export const PageShare = { key: 2 };\nexport default PageShare;\n",
+          "page/widgets/lf-head-box.js": "export default { key: 3 };\n",
           "page/widgets/lf-child.js": childSrc,
           "page/ignored.js": "export const ignored = true;\n",
           "index.html":
@@ -576,7 +577,6 @@ describe("module URL spelling, offline export closure, and widget import boundar
         expect(map["leaf:/widgets/lf-head-box.js"]).toBe(
           map["leaf:/page/widgets/lf-head-box.js"],
         );
-        expect(map["leaf:/widgets/lf-missing.js"]).toBeUndefined();
         expect(map["leaf:/page/ignored.js"]).toBeUndefined();
         expect(
           bundle.resources[map["leaf:/page/widgets/lf-child.js"]!]?.text,

@@ -2,12 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { withActivatedPage } from "../records/activation";
-import {
-  acknowledged,
-  type EventRecord,
-  readEvents,
-  readPageLog,
-} from "../records/events";
+import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
@@ -485,7 +480,7 @@ describe("agents/delivery", () => {
               }),
             ],
             ["page/registry.json", JSON.stringify({ "lf-ledger": ledger })],
-            ["page/widgets/lf-ledger.js", "export function upgrade() {}\n"],
+            ["page/widgets/lf-ledger.js", "export default null;\n"],
             [
               "index.html",
               '<!doctype html><html lang="en"><head><title>Rows</title></head><body>' +
@@ -672,7 +667,7 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
       },
     }),
   );
-  yield* put("page/widgets/lf-ledger.js", "export function upgrade() {}\n");
+  yield* put("page/widgets/lf-ledger.js", "export default null;\n");
   const harness = (yield* (yield* Harnesses).fromEnv)!;
   yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, dir));
   yield* sessions.promptTurn(harness.session, "turn-1");
@@ -787,18 +782,20 @@ describe("what the user changed beside an open question", () => {
       ),
     );
 
-  it.live("brings a late reading the Done that sent a tick, once", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        const { cmdDeliveryRead } = yield* Delivery;
-        const asked = yield* p.comment;
-        const { id } = yield* p.frozen;
-        yield* p.tick;
-        const done = yield* p.done;
-        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [asked, done]);
-        assert.deepStrictEqual(yield* p.deliverable, []);
-      }),
-    ),
+  it.live(
+    "shows a late reading the Done that sent a tick, and still hands it over",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          const asked = yield* p.comment;
+          const { id } = yield* p.frozen;
+          yield* p.tick;
+          const done = yield* p.done;
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [asked, done]);
+          assert.deepStrictEqual(yield* p.heard, [done]);
+        }),
+      ),
   );
 
   it.live("brings a tick, as not sent, whose Done was taken back unread", () =>
@@ -855,24 +852,24 @@ describe("what the user changed beside an open question", () => {
         const { id } = yield* p.frozen;
         const deleted = yield* p.undo(asked);
         assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [deleted]);
-        const events = yield* readEvents(p.pageDir);
-        const last = events.find((event) => event.id === deleted)!;
-        assert.strictEqual(acknowledged(events), last.seq);
+        assert.deepStrictEqual(yield* p.heard, [deleted]);
       }),
     ),
   );
 
-  it.live("brings a late reading the pick that replaced the one it names", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        const { cmdDeliveryRead } = yield* Delivery;
-        yield* p.ledger("pick", "a");
-        const { id } = yield* p.frozen;
-        const second = yield* p.ledger("pick", "b");
-        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
-        assert.deepStrictEqual(yield* p.deliverable, []);
-      }),
-    ),
+  it.live(
+    "shows a late reading the pick that replaced the one it names, and still hands it over",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          yield* p.ledger("pick", "a");
+          const { id } = yield* p.frozen;
+          const second = yield* p.ledger("pick", "b");
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
+          assert.deepStrictEqual(yield* p.heard, [second]);
+        }),
+      ),
   );
 
   it.live(

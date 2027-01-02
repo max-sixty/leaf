@@ -182,15 +182,13 @@ newer one: make the user's change again in its `text` and save that. Otherwise `
 is `null`, so show `refused` and keep the draft.
 
 Until a save succeeds, keep the user's change in
-`Draft.family({ id, verb: "file", unit: binding })`, as `lf-file-editor.ts` does. Write
-it as `{ text: "", payload }`. Leaf joins two tabs' drafts field by field, so give each
-tab a field of `payload` named by a random id it makes as the module loads, and keep its
-words and the `revision` they stand over together there. Copy the other fields as they
-are, and once the file holds a tab's words, take out its own field alone. On opening,
-take up the words that any field holds. `Kept` would lose the change as the tab closes.
-Leaf neither records a save nor tells you of it, so give the widget its own Undo. Keep
-that Undo's `Mod+z` row when it has nothing to take back, or the press takes back the
-user's last comment or answer.
+`Draft.family({ id, verb: "file", unit: binding })`: `Kept` would lose it as the tab
+closes. Leaf joins two tabs' drafts field by field, so a draft that holds one change is
+overwritten, or comes back after it was saved. Copy how `lf-file-editor.ts` does it:
+each tab writes a field of its own (`KeepWords`), takes up what other tabs left
+(`keptWords`), and clears those along with its own. Leaf neither records a save nor
+tells you of it, so give the widget its own Undo. Keep that Undo's `Mod+z` row when it
+has nothing to take back, or the press takes back the user's last comment or answer.
 
 Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
 that drives `view` directly, list the atom under `reads` with

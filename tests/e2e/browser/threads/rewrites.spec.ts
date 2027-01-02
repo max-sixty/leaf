@@ -54,10 +54,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import {
-  consumeBrowserErrors,
-  withLaunchedWatchedBrowser,
-} from "../../harness/watches.ts";
+import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { readCaret } from "../drafts/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
@@ -340,7 +337,8 @@ function readWordBoxes(message: Locator) {
 }
 
 async function messageAsDrawn(thread: Locator, message: Locator) {
-  const picture = message.locator("img");
+  // The message's own words stay hidden under its editor.
+  const picture = message.locator("img").filter({ visible: true });
   await picture.evaluate((img) => (img as HTMLImageElement).decode());
   return {
     head: (await message.locator(".lf-msg-head").boundingBox())!,
@@ -1996,11 +1994,6 @@ test.describe("resolved thread rewrites without layout shifts", () => {
       const box = message.locator(".lf-msg-editor");
       await expect(box.locator("leaf-text")).toBeFocused();
       await expect(box).toContainText("Edit not saved — Please retry.");
-      // An open rewrite takes the resolution from the view's head, and Expand its place
-      // (response.css), as the user's own opening does.
-      await consumeBrowserErrors(page, (problem) =>
-        JSON.stringify(problem).includes("lf-fp-head-expand"),
-      );
       await page.keyboard.press("Escape");
       await expect(message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
       await expect(settle).toHaveAccessibleName("Reopen");

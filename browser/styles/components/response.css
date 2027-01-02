@@ -656,10 +656,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   /* The message's face, whose line its frame's room is reckoned in. */
   font: var(--lf-font-message);
 }
-/* The body holds the field's reach past it, so the message's box is the room it takes. */
 .lf-msg-body > .lf-msg-editor ~ :not(.lf-drawing-reference) {
   display: none;
 }
+/* The body holds the field's reach past it, so the message's box is the room it takes. */
 .lf-msg-body:has(> .lf-msg-editor) {
   display: flow-root;
 }

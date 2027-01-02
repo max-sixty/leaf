@@ -288,7 +288,9 @@ test(
       prefix: "",
       suffix: "",
     });
-    await expect.poll(marked).toEqual(["First opaque words.", "Pay", "Second opaque words."]);
+    await expect
+      .poll(marked)
+      .toEqual(["First opaque words.", "Pay", "Second opaque words."]);
 
     await test.step("the parts change places", async () => {
       await served.publish(2, source.replace(one + two, two + one), "Swap the parts");

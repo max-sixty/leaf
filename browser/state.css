@@ -144,14 +144,16 @@
     }
     @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
       /* A browser shrinks the page for what overflows as it first lays out the sheet, so
-         a box holds its width in until it is measured. */
+         a box holds its width in until it is measured, and gives way to what stands
+         beside it as it does while it scrolls. */
       [data-lf-opens-on-paper="held"]:not([data-lf-scale-on-paper]) {
+        min-inline-size: 0 !important;
         overflow-x: clip !important;
       }
       [data-lf-scale-on-paper]:not([data-lf-scale-on-paper=""]) {
         inline-size: auto !important;
         min-inline-size: 0 !important;
-        max-inline-size: none !important;
+        max-inline-size: 100% !important;
         zoom: attr(data-lf-scale-on-paper type(<number>)) !important;
       }
     }

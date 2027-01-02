@@ -726,7 +726,8 @@ test(
       leafPage(
         "Paper",
         `<table id="table"><thead><tr>${cells("th")}</tr></thead><tbody><tr>${cells("td")}</tr></tbody></table>
-      <div style="display:grid;grid-template-columns:200px 200px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:900px;text-align:end"><span>The far end</span></p></div><p>Beside</p></div>
+      <div style="display:grid;grid-template-columns:1fr 100px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:2000px;text-align:end"><span>The far end</span></p></div><p id="beside">Beside</p></div>
+      <div id="floated" style="overflow-x:auto;float:left;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>
       <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>
       <div id="narrow" style="overflow-x:auto;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>`,
       ),
@@ -788,6 +789,8 @@ test(
                     right("#table td:last-child") -
                       document.documentElement.clientWidth,
                     right("#across span") - right("#across"),
+                    right("#beside") - document.documentElement.clientWidth,
+                    right("#floated span") - document.documentElement.clientWidth,
                     right("#narrow span") - right("#narrow"),
                   ],
                   down: document.querySelector("#down")!.clientHeight,

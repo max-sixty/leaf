@@ -772,77 +772,48 @@ test("an anchored comment box on one passage is one box in every tab", async ({
   expect(said).toEqual([sent]);
 });
 
-test(
-  "words typed on a reload stand over the send it cut short",
-  { tag: "@firefox" },
-  async ({ browserName, page, serve }) => {
-    test.skip(
-      browserName !== "firefox",
-      "Firefox's routes hold the pagehide keepalive resend, which Chromium's don't see",
-    );
-    const served = await serve(LONG_PAGE);
-    await page.addInitScript(MARK_LEAVING);
-    await openPage(page, served.url);
-    let cutSend: Route | null = null;
-    const hold = await reloadWhileWriting(page, async () => {
-      cutSend = await sendCutShort(page);
-    });
-    await waitForWrite(hold, "resent Kept");
-    await refuse(cutSend!);
-    await waitForWrite(hold, "Kept");
-    await restarting(page, () => page.reload());
-    const reloadWrite = await waitForWrite(hold, "Kept", 2);
-    await page.keyboard.press("c");
-    const field = await typeOnArrival(page, " words");
-    await refuse(reloadWrite);
-    const secondWrite = await waitForWrite(hold, "Kept words");
+for (const replaced of [false, true])
+  test(
+    `a send a reload cut short goes, and the words typed on arrival stay a draft of their own${
+      replaced ? ", in a new store" : ""
+    }`,
+    { tag: "@firefox" },
+    async ({ browserName, page, serve }) => {
+      test.skip(
+        browserName !== "firefox",
+        "Firefox's routes hold the pagehide keepalive resend, which Chromium's don't see",
+      );
+      const served = await serve(LONG_PAGE);
+      await page.addInitScript(MARK_LEAVING);
+      await openPage(page, served.url);
+      let cutSend: Route | null = null;
+      const hold = await reloadWhileWriting(page, async () => {
+        cutSend = await sendCutShort(page);
+      });
+      await waitForWrite(hold, "resent Kept");
+      await refuse(cutSend!);
+      if (replaced) unlinkDrafts(served.pageDir);
+      const said = async () =>
+        (await served.readEvents())
+          .filter((event) => event.kind === "comment")
+          .map((event) => event["text"]);
+      await expect.poll(said).toEqual(["Kept"]);
+      await page.keyboard.press("c");
+      const field = await typeOnArrival(page, "More words");
 
-    await refuse(writesOf(hold, "Ke")[0]!);
-    for (const resend of writesOf(hold, "resent Kept")) await land(resend);
-    expect((await draftsOnServer(page))["general"]?.text).toBe("Kept");
-    await hold.dispose();
-    await land(secondWrite);
-    for (const route of hold.reads.splice(0)) await route.continue();
-    expect(await storedDraftText(page, "general")).toBe("Kept words");
-    await expect(field).toHaveJSProperty("value", "Kept words");
-  },
-);
-
-test(
-  "words typed on a reload stand over a resend landing after a rewrite",
-  { tag: "@firefox" },
-  async ({ browserName, page, serve }) => {
-    test.skip(
-      browserName !== "firefox",
-      "Firefox's routes hold the pagehide keepalive resend, which Chromium's don't see",
-    );
-    const served = await serve(LONG_PAGE);
-    await page.addInitScript(MARK_LEAVING);
-    await openPage(page, served.url);
-    let cutSend: Route | null = null;
-    const hold = await reloadWhileWriting(page, async () => {
-      cutSend = await sendCutShort(page);
-    });
-    await waitForWrite(hold, "resent Kept");
-    await refuse(cutSend!);
-    unlinkDrafts(served.pageDir);
-    await page.unroute("**/api/drafts");
-    for (const route of hold.reads.splice(0)) await route.continue();
-    const restoredWrite = await waitForWrite(hold, "Kept");
-    await land(restoredWrite);
-    await page.keyboard.press("c");
-    const field = await typeOnArrival(page, " words");
-    const typedWrite = await waitForWrite(hold, "Kept words");
-
-    await refuse(writesOf(hold, "Ke")[0]!);
-    for (const resend of writesOf(hold, "resent Kept")) await land(resend);
-    expect((await draftsOnServer(page))["general"]?.text).toBe("Kept");
-    await hold.dispose();
-    await land(typedWrite);
-    expect(await storedDraftText(page, "general")).toBe("Kept words");
-    await expect(field).toHaveJSProperty("value", "Kept words");
-  },
-);
+      await refuse(writesOf(hold, "Ke")[0]!);
+      for (const late of ["resent Kept", "Kept"])
+        for (const write of writesOf(hold, late)) await land(write);
+      expect((await draftsOnServer(page))["general"]?.text).not.toBe("Kept");
+      const typedWrite = await waitForWrite(hold, "More words");
+      await hold.dispose();
+      await land(typedWrite);
+      for (const route of hold.reads.splice(0)) await route.continue();
+      expect(await storedDraftText(page, "general")).toBe("More words");
+      await expect(field).toHaveJSProperty("value", "More words");
+      expect(await said()).toEqual(["Kept"]);
+    },
+  );
 
 test(
   "words typed on a reload stand however late the page it left writes",

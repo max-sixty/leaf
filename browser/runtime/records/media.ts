@@ -63,6 +63,10 @@
    never stands empty between two images, and a later press drops a step whose image
    hasn't shown.
 
+   A revision can change the image on screen. The viewer shows the new file once it has
+   decoded, in place where its size in pixels is the same and otherwise at its fit, and
+   keeps the old one, saying so in the head, where it won't load.
+
    Each image the viewer shows takes a PhotoSwipe of its own, rather than a slide in
    one PhotoSwipe that holds the whole walk. A slide needs its image's size before it
    shows, which the viewer learns only by decoding the image, since an SVG may state
@@ -106,6 +110,7 @@ import {
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
+  eventInvalidation,
   followKeys,
   invalidateKeys,
   readAtom,
@@ -128,6 +133,7 @@ import {
   Command as UiCommand,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   ListNavigation,
@@ -402,6 +408,23 @@ const galleryOf = weakFamily((from: Element) =>
   }),
 );
 
+// `from` as the page has it: itself, or the image drawn anew in its place among those of
+// the nearest `id` at or over it, or null from when a revision leaves neither.
+const standingOf = weakFamily((from: Element) => {
+  const idOf = (el: Element) => closestAcross(el, "[id]")?.getAttribute("id");
+  const id = idOf(from);
+  const named = (images: readonly Element[]) =>
+    images.filter((el) => id && idOf(el) === id);
+  const held = named(stepsFrom(from));
+  return Atom.make((get): Element | null => {
+    const images = get(galleryOf(from));
+    if (from.isConnected) return from;
+    const gone = Option.contains(get.self<Element | null>(), null);
+    const next = gone ? null : named(images)[held.indexOf(from)];
+    return next && !held.includes(next) ? next : null;
+  });
+});
+
 // ---------------------------------------------------------------------------
 // An opening
 // ---------------------------------------------------------------------------
@@ -453,6 +476,26 @@ const galleryPlaceOf = Atom.family((step: number) =>
   }).pipe(Atom.withEquality<Place>((a, b) => a.at === b.at && a.of === b.of)),
 );
 const GalleryPlace = UiAtom.family(galleryPlaceOf, { name: "MediaViewer.place" });
+
+// What a step's image shows on the page, or showed there last. An image says which file it
+// shows as the file loads or fails.
+const standingImageOf = Atom.family((step: number) =>
+  Atom.make((get): Image | null => {
+    const from = get(viewerNodes).items[step]?.from;
+    const now = from && get(standingOf(from));
+    if (!now) return Option.getOrNull(get.self<Image | null>());
+    for (const type of ["load", "error"]) get(eventInvalidation(pictureOf(now), type));
+    return imageOf(now)?.image ?? null;
+  }).pipe(Atom.withEquality<Image | null>(Equal.equals)),
+);
+const StandingImage = UiAtom.family(standingImageOf, { name: "MediaViewer.standing" });
+// Has the step's image open from where the page shows it now.
+const follow = (step: number) =>
+  documentRuntime.registry.update(viewerNodes, (nodes) => {
+    const item = nodes.items[step]!;
+    const from = documentRuntime.registry.get(standingOf(item.from)) ?? item.from;
+    return { ...nodes, items: nodes.items.with(step, { ...item, from }) };
+  });
 
 // Open the viewer on `opened`, the user standing on `stood`, each opening a viewer of its
 // own.
@@ -551,6 +594,7 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
 });
 type Msg = (typeof MediaViewerMessage)["Type"];
 
+const OUTDATED = "A newer version of this image can’t be shown.";
 const DETAILS_POPOVER_ID = "lf-media-viewer-details";
 
 const DialogRef = Html.ref("MediaViewer.dialog", "dialog");
@@ -569,15 +613,14 @@ const StepImage = UiCommand.make(
   },
   ({ fromStep, by }) =>
     Effect.sync(() => {
-      const { items } = readAtom(viewerNodes);
-      const from = items[fromStep]!.from;
+      const { from } = itemAt(fromStep)!;
       const gallery = stepsFrom(from);
       const at = gallery.indexOf(from);
       const to = gallery[ListNavigation.step(at, gallery.length - 1, by)];
       if (!to || to === from) return Component.noop;
       const opened = imageOf(to);
       if (!opened) return Component.noop;
-      let step = items.length;
+      let step = 0;
       documentRuntime.registry.update(viewerNodes, (nodes) => {
         step = nodes.items.length;
         return { ...nodes, items: [...nodes.items, opened.item] };
@@ -741,12 +784,13 @@ const Prepare = Mount.makeStream(
           Stream.fromEffect(
             prepared(column, request, drawings, opening).pipe(
               withRenderingHold,
-              Effect.map((shown) =>
-                MediaViewerMessage.Prepared({
+              Effect.map((shown) => {
+                if (shown.size) follow(shown.step);
+                return MediaViewerMessage.Prepared({
                   shown,
                   place: readAtom(galleryPlaceOf(request.step)),
-                }),
-              ),
+                });
+              }),
             ),
           ),
         );
@@ -806,12 +850,18 @@ const Inspect = Mount.makeStream(
       alt: Schema.String,
       size: SizeSchema,
       zoom: Schema.Number,
+      grows: Schema.Boolean,
     },
   },
   (
     node: HTMLElement,
-    { url, alt, size }: { url: string; alt: string; size: typeof SizeSchema.Type },
-    changes: Stream.Stream<{ zoom: number }>,
+    {
+      url,
+      alt,
+      size,
+      grows,
+    }: { url: string; alt: string; size: typeof SizeSchema.Type; grows: boolean },
+    changes: Stream.Stream<{ url: string; alt: string; zoom: number }>,
   ) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
@@ -916,17 +966,21 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
-        // A step shows its image at once.
-        if (!itemAt(1))
+        // A step or a revision shows its image at once.
+        if (grows)
           yield* Effect.acquireRelease(
             Effect.sync(() => grow(pswp, pictureOf(itemAt(0)!.from))),
             (played) => Effect.sync(() => played.forEach((one) => one?.cancel())),
           );
+        let presses = 0;
         yield* changes.pipe(
-          Stream.drop(1),
-          Stream.runForEach(() =>
+          Stream.runForEach((next) =>
             Effect.sync(() => {
-              if (zoomable(pswp.currSlide)) pswp.toggleZoom();
+              const image = pswp.currSlide!.content.element!;
+              setAttrIfChanged(image, "src", next.url);
+              setAttrIfChanged(image, "alt", next.alt);
+              if (next.zoom !== presses && zoomable(pswp.currSlide)) pswp.toggleZoom();
+              presses = next.zoom;
             }),
           ),
         );
@@ -1053,6 +1107,10 @@ const MediaViewer = Html.component({
       provider: GalleryPlace,
       select: (model: Model) => model.shown.step,
     },
+    standing: {
+      provider: StandingImage,
+      select: (model: Model) => model.asked.step,
+    },
   },
 }).make({
   // An opening shows its image's head at once, the user on Close.
@@ -1083,12 +1141,20 @@ const MediaViewer = Html.component({
         }),
       ),
     Asked: ($, { step, image }) => $.evolve({ asked: { step, image } }),
-    Prepared: ($, { shown, place }) =>
-      $.evolve({
+    Prepared: ($, { shown, place }) => {
+      const on = $.model.shown;
+      const revised = shown.step === on.step && on.size !== null;
+      if (revised && !shown.size) {
+        const image = { ...on.image, title: "", detail: OUTDATED };
+        return $.evolve({ shown: { ...on, image }, said: OUTDATED });
+      }
+      const said = shown.step ? stepSaid(place, shown.image) : $.model.said;
+      return $.evolve({
         shown,
-        zoom: UNZOOMED,
-        said: shown.step ? stepSaid(place, shown.image) : $.model.said,
-      }),
+        zoom: revised && Equal.equals(shown.size, on.size) ? $.model.zoom : UNZOOMED,
+        said: revised ? "Image updated" : said,
+      });
+    },
     Zoomed: ($, { enlarged, zoomable, pannable, scale }) =>
       $.evolve({
         zoom: { enlarged, zoomable, pannable, scale, asked: $.model.zoom.asked },
@@ -1110,7 +1176,9 @@ const MediaViewer = Html.component({
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
-  view: (h, model) => {
+  view: (h, held) => {
+    const image = h.reads.standing ?? held.asked.image;
+    const model = { ...held, asked: { ...held.asked, image } };
     const { at, of } = h.reads.place;
     const steps = of > 1;
     // Its controls name the keys that press them where the keyboard runs them.
@@ -1363,7 +1431,7 @@ const viewerView = (
       model.closing || shown.url === null || !shown.size
         ? null
         : h.div
-            .key(`image ${shown.step}`)
+            .key(`image ${shown.step} ${shown.size.width} ${shown.size.height}`)
             .class("lf-media-viewer-inspect")
             .onMount(
               Inspect({
@@ -1371,6 +1439,8 @@ const viewerView = (
                 alt: shown.image.alt,
                 size: shown.size,
                 zoom: zoom.asked,
+                // The viewer says nothing of the image it opens on.
+                grows: !model.said,
               }),
             ),
     );

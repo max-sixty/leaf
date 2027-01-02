@@ -9,6 +9,7 @@ import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
   appendComment,
+  boxOf,
   dispatchTouch,
   drawOver,
   modeExit,
@@ -20,11 +21,13 @@ import {
   panelField,
   pasteImage,
   pastePngFromClipboard,
+  saveSource,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import {
   leafPage,
@@ -752,6 +755,54 @@ test("a step from an enlarged image to one that cannot show still steps", async 
   await expect(place).toHaveText("1/2");
   await expect(viewer.locator("img.pswp__img")).toHaveAttribute("alt", "Drawn");
 });
+
+test(
+  "an enlarged image follows the page's revision, and keeps the old one where the new can't show",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const old = solidSvg(3000, 2000, "#c90");
+    const next = solidSvg(3000, 2000, "#088");
+    const tall = solidSvg(400, 800, "#808");
+    const broken = "<svg";
+    const files = Object.fromEntries(
+      [old, next, tall, broken].map((data) => [mediaPath(data).slice(1), data]),
+    );
+    // The page draws a changed link anew, so only the figure's `id` names its image.
+    const source = (data: string) =>
+      leafPage(
+        "Notice",
+        `<h1>Notice</h1><figure id="notice"><a href="${mediaPath(data)}"><img src="${mediaPath(data)}" alt="The notice"></a></figure>`,
+      );
+    const served = await serve(source(old), { files });
+    await openPage(page, served.baseUrl);
+    await page.getByAltText("The notice").click();
+    const viewer = viewerOf(page);
+    const shown = viewer.locator(".pswp__img");
+    const shows = (data: string) =>
+      expect(shown).toHaveAttribute("src", new RegExp(mediaPath(data)));
+    await shows(old);
+    await page.keyboard.press("z");
+    await expect.poll(async () => (await boxOf(shown)).width).toBe(3000);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => (await boxOf(shown)).x).toBe(-980);
+    const at = await boxOf(shown);
+    await saveSource(served, page, source(next));
+    await shows(next);
+    expect(await boxOf(shown)).toEqual(at);
+
+    await saveSource(served, page, source(broken));
+    await expect(viewer.locator(".lf-media-viewer-caption")).toHaveText(
+      "A newer version of this image can’t be shown.",
+    );
+    await shows(next);
+    expect(await boxOf(shown)).toEqual(at);
+
+    await saveSource(served, page, source(tall));
+    await shows(tall);
+    await expect(viewer.locator(".lf-media-viewer-caption")).toBeHidden();
+    await expect(viewer.locator(".lf-media-viewer-zoom")).toHaveText("100%");
+  },
+);
 
 test("replacing a preview retires its pending decode", async ({ page, serve }) => {
   const links = Object.entries(SHOT_SRC)

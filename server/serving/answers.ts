@@ -1,5 +1,5 @@
 /**
- * An answer given from another page, such as a press in Fleet's Summary.
+ * An answer given from another page, such as one that lists others.
  *
  * Two servers carry it. The user's tab posts it to its own page's server
  * (`/api/pages/<page_key>/answer`), which validates its shape and hands it on to the

@@ -19,7 +19,7 @@ import {
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
-import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
+import { leafPage, type ServedPage } from "../harness/serve.ts";
 import {
   contentFrameOf,
   openPage,
@@ -233,15 +233,11 @@ test.describe("the sidebar's line of controls", () => {
     await openPage(page, served.url);
     const head = page.locator("lf-fleet .lf-fleet-rail-head");
     return {
-      served,
       head,
       count: head.locator(".lf-fleet-total"),
       rows: page.locator("lf-fleet .lf-fleet-band .lf-fleet-row"),
       find: head.getByRole("button", { name: "Find a page" }),
       field: head.getByRole("searchbox", { name: "Find a page" }),
-      options: head.getByRole("button", { name: "Sidebar options" }),
-      choices: head.getByRole("radio"),
-      choice: (name: string) => head.getByRole("radio", { name }),
     };
   };
 
@@ -249,7 +245,7 @@ test.describe("the sidebar's line of controls", () => {
     page,
     serve,
   }) => {
-    const { head, count, rows, find, field, options } = await openSidebar(page, serve);
+    const { head, count, rows, find, field } = await openSidebar(page, serve);
     await expect(count).toHaveText("12");
     await expect(count).toBeInViewport({ ratio: 1 });
     await expect(field).toHaveCount(0);
@@ -271,7 +267,6 @@ test.describe("the sidebar's line of controls", () => {
     await expect(field).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(field).toHaveCount(0);
-    await expect(options).toBeVisible();
     await page.keyboard.press("/");
     await expect(field).toBeFocused();
 
@@ -282,37 +277,6 @@ test.describe("the sidebar's line of controls", () => {
     await expect(rows).toHaveCount(12);
   });
 
-  test(
-    "the ⋯ holds the groupings, and its box stays as the list regroups under it",
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const { served, options, choices, choice } = await openSidebar(page, serve);
-      await expect(choices).toHaveCount(0);
-      await options.click();
-      await expect(choices).toHaveText(["Attention", "Repo"]);
-      const stood = await boxes(options.or(choices));
-      await choice("Repo").click();
-      await expect(page.locator("lf-fleet .lf-fleet-band-label")).toHaveText([
-        "aviary",
-      ]);
-      await expect(choice("Repo")).toBeChecked();
-      await expect(choice("Repo")).toBeFocused();
-      expect(await boxes(options.or(choices))).toEqual(stood);
-      await page.keyboard.press("Escape");
-      await expect(choices).toHaveCount(0);
-
-      // Goal comes with goals to group by, and the last choice stands across a reload.
-      const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
-      const order = JSON.stringify({ goals, order: [] });
-      await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
-      await page.reload();
-      await waitUntilReady(page);
-      await options.click();
-      await expect(choices).toHaveText(["Attention", "Goal", "Repo"]);
-      await expect(choice("Repo")).toBeChecked();
-    },
-  );
-
   test.describe("under a finger", () => {
     test.use({ viewport: { width: 320, height: 659 }, hasTouch: true });
 
@@ -320,21 +284,17 @@ test.describe("the sidebar's line of controls", () => {
       "every control stands in the drawer's line and answers a tap",
       { tag: "@webkit" },
       async ({ page, serve }) => {
-        const { head, count, rows, find, field, options, choices, choice } =
-          await openSidebar(page, serve);
+        const { head, count, rows, find, field } = await openSidebar(page, serve);
         await page.locator("lf-fleet .lf-fleet-ribbon-trigger").tap();
         await expect(count).toBeInViewport({ ratio: 1 });
         await expectOneLine(head);
 
-        await options.tap();
-        for (const box of await boxes(choices)) {
-          expect(box.left).toBeGreaterThanOrEqual(0);
-          expect(box.right).toBeLessThanOrEqual(320);
-        }
-        await choice("Repo").tap();
-        await expect(choice("Repo")).toBeChecked();
-        await options.tap();
-        await expect(choices).toHaveCount(0);
+        // A tap just after another beside it would reach the browser as one double tap.
+        await head.getByRole("button", { name: "New session" }).tap();
+        const dialog = page.getByRole("dialog", { name: "New session" });
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
 
         await find.tap();
         await expect(field).toBeFocused();
@@ -343,8 +303,6 @@ test.describe("the sidebar's line of controls", () => {
         await expect(rows).toHaveCount(1);
         await find.tap();
         await expect(rows).toHaveCount(12);
-        await head.getByRole("button", { name: "New session" }).tap();
-        await expect(page.getByRole("dialog", { name: "New session" })).toBeVisible();
       },
     );
   });
@@ -1642,49 +1600,6 @@ test.describe("the summary", () => {
       });
   };
 
-  test("a choice answers its question on its own page, and a second press takes it back", async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
-    const asking = await serve(
-      leafPage(
-        "Sunday’s boat",
-        '<lf-group id="boat"><h2>Which boat home on Sunday?</h2><lf-options id="sail">' +
-          '<lf-option id="two" label="The 2 pm"><strong>The 2 pm</strong></lf-option>' +
-          '<lf-option id="late" label="The 5:30"><strong class="lf-recommended">The 5:30</strong></lf-option>' +
-          "</lf-options></lf-group>",
-      ),
-    );
-    const live = await startServer(asking.pageDir, isolatedSession.env, "persistent");
-    try {
-      await asking.claimForCodex();
-      const served = await serve(ORDERED, ON_FLEET);
-      await openPage(page, withPage(served.baseUrl, "summary"));
-      const { view } = summaryOf(page);
-      const choice = view
-        .getByRole("group", { name: "Which boat home on Sunday?" })
-        .getByRole("button", { name: "The 5:30" });
-      const answers = async () =>
-        (await asking.readEvents()).flatMap((event) =>
-          event.kind === "action" ? [[event.widget, event.detail, event.summary]] : [],
-        );
-
-      await choice.click();
-      await expect(choice).toHaveAttribute("aria-pressed", "true");
-      await expect.poll(answers).toEqual([["sail", { value: ["late"] }, "The 5:30"]]);
-
-      await choice.click();
-      await expect(choice).toHaveAttribute("aria-pressed", "false");
-      await expect.poll(answers).toEqual([
-        ["sail", { value: ["late"] }, "The 5:30"],
-        ["sail", { value: null }, "Took back the answer"],
-      ]);
-    } finally {
-      await live.stop();
-    }
-  });
-
   test("a thread opens in place of the list, and the way back returns the user to its row", async ({
     page,
     serve,
@@ -1887,7 +1802,7 @@ test.describe("the summary", () => {
     await report(3);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, said, row, goal, box } = summaryOf(page);
+    const { view, said, row, box } = summaryOf(page);
     const log = view.locator(".lf-fleet-log");
     const under = async (words: string) =>
       (await said(words).boundingBox())!.y - (await log.boundingBox())!.y;
@@ -1899,7 +1814,10 @@ test.describe("the summary", () => {
     await expect(box).toBeFocused();
 
     // So does one the user comes back to from a page, with no step taken to the thread.
-    await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+    await page
+      .locator("lf-fleet .lf-fleet-row")
+      .filter({ hasText: "Winter visitors" })
+      .click();
     await expect(view).toHaveCount(0);
     await report(4);
     await report(5);
@@ -1995,7 +1913,7 @@ test.describe("the summary", () => {
     // shift watch hears.
     test.use({ watchShifts: false });
 
-    test("a goal with its last question answered holds its place until the user leaves", async ({
+    test("a goal keeps its place as its questions come and go", async ({
       page,
       serve,
     }) => {
@@ -2005,22 +1923,13 @@ test.describe("the summary", () => {
       await openPage(page, withPage(served.url, "summary"));
       const { view, goal } = summaryOf(page);
       const goals = view.locator(".lf-fleet-goal");
-      await expect(goals).toContainText([SURVEY.title, SQUIRRELS.title, SEED.title]);
-
-      await goal(SURVEY.title).hover();
+      await expect(goals).toContainText([SEED.title, SQUIRRELS.title, SURVEY.title]);
+      const count = goal(SURVEY.title).getByText("1", { exact: true });
+      await expect(count).toBeVisible();
       const stood = await boxes(goals);
       pages[1] = listed(CENSUS, "Winter visitors");
-      await expect(
-        view.getByRole("button", {
-          name: "Which feeder?",
-          description: "Off your list",
-        }),
-      ).toBeVisible();
+      await expect(count).toBeHidden();
       expect(await boxes(goals)).toEqual(stood);
-
-      await lookAway(page);
-      await expect(goals).toContainText([SQUIRRELS.title, SEED.title, SURVEY.title]);
-      await expect(goal(SURVEY.title).getByRole("button")).toHaveCount(0);
     });
 
     test("a message arriving shows at the thread's end, and moves nothing further up", async ({
@@ -2084,7 +1993,7 @@ test.describe("the summary", () => {
       await askEarlier(served, ["is the sweep on?"]);
       await listPages(page, PAGES);
       await openPage(page, withPage(served.url, "summary"));
-      const { view, box, goal, options, show } = summaryOf(page);
+      const { view, box, options, show } = summaryOf(page);
       const pageAlone = async (key: string) => {
         await expect(view).toHaveCount(0);
         await expect(page).toHaveURL(new RegExp(`page=${key.slice(0, 12)}$`));
@@ -2096,7 +2005,10 @@ test.describe("the summary", () => {
       await writeField(box, "why is it so narrow?");
       await sending(page, "the message", () => page.keyboard.press("Enter"));
       await expect(page).toHaveURL(/thread=/);
-      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await page
+        .locator("lf-fleet .lf-fleet-row")
+        .filter({ hasText: "Winter visitors" })
+        .click();
       await pageAlone(CENSUS);
 
       // So does one a key takes the user to.
@@ -2127,7 +2039,10 @@ test.describe("the summary", () => {
       await page.keyboard.press("Escape");
       await expect(options).toBeFocused();
       await expect(page).toHaveURL(/page=summary$/);
-      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await page
+        .locator("lf-fleet .lf-fleet-row")
+        .filter({ hasText: "Winter visitors" })
+        .click();
       await pageAlone(CENSUS);
       await page.goBack();
       await expect(view).toHaveAttribute("data-lf-shows", "goals");
@@ -2185,11 +2100,14 @@ test.describe("the summary", () => {
     await askEarlier(served, ["is the sweep on?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, said, goal, row, title } = summaryOf(page);
+    const { view, said, row, title } = summaryOf(page);
     await row("is the sweep on?").click();
     await expect(said("is the sweep on?")).toBeVisible();
 
-    await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+    await page
+      .locator("lf-fleet .lf-fleet-row")
+      .filter({ hasText: "Winter visitors" })
+      .click();
     await expect(view).toHaveCount(0);
     await page.locator(".lf-fleet-row", { hasText: "Winter visitors" }).focus();
     await page.keyboard.press("t");

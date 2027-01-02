@@ -865,94 +865,46 @@ lf-fleet {
   }
 
   .lf-fleet-goal {
-    display: grid;
-    gap: 0.5rem 1.75rem;
-    max-inline-size: 72rem;
     padding-block: 1.125rem;
-  }
-
-  .lf-fleet-goal + .lf-fleet-goal {
     border-block-start: 1px solid var(--lf-rule);
-  }
 
-  .lf-fleet-goal-line + .lf-fleet-goal-line {
-    border-block-start: 0;
-    padding-block-start: 0;
-  }
-
-  .lf-fleet-goal-about > h2 {
-    margin: 0;
-    font: var(--lf-font-ui);
-    font-weight: 600;
-    text-wrap: balance;
-  }
-
-  .lf-fleet-goal-about .lf-badge-count {
-    display: inline-flex;
-    margin-inline-start: var(--lf-sp-2);
-    vertical-align: 1px;
-
-    /* It keeps its room, so the title doesn't rewrap under the reader. */
-    &[data-lf-none] {
-      visibility: hidden;
+    &:first-child {
+      border-block-start: 0;
     }
   }
 
-  .lf-fleet-goal-about > p {
-    margin: 0.25rem 0 0;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-    text-wrap: pretty;
-  }
-
-  .lf-fleet-goal-line > .lf-fleet-goal-about > p {
-    margin: 0;
-    font: var(--lf-font-ui);
-  }
-
-  .lf-fleet-goal > ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .lf-fleet-asks {
+  .lf-fleet-goal-about {
     display: grid;
-    justify-items: start;
-    padding-block: 0.25rem;
-  }
+    gap: 0.25rem 1.75rem;
+    max-inline-size: 72rem;
 
-  .lf-fleet-asks-open,
-  .lf-fleet-asks-page {
-    text-align: start;
-  }
+    > h2 {
+      margin: 0;
+      font: var(--lf-font-ui);
+      font-weight: 600;
+      text-wrap: balance;
+    }
 
-  .lf-fleet-asks-page {
-    font: var(--lf-font-small);
-  }
+    > p {
+      margin: 0;
+      color: var(--lf-muted);
+      text-wrap: pretty;
+    }
 
-  .lf-fleet-asks s,
-  .lf-fleet-asks-answered {
-    color: var(--lf-muted);
-  }
+    .lf-badge-count {
+      display: inline-flex;
+      margin-inline-start: var(--lf-sp-2);
+      vertical-align: 1px;
 
-  .lf-fleet-choices {
-    display: flex;
-    flex-wrap: wrap;
-    /* Clear of the mark on a picked choice's corner. */
-    gap: var(--lf-sp-3);
-    margin-block: round(0.625em, 1px) var(--lf-sp-2);
+      &[data-lf-none] {
+        visibility: hidden;
+      }
+    }
   }
 
   @container lf-fleet-goals (width >= 40rem) {
-    .lf-fleet-goal {
+    .lf-fleet-goal-about {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-    }
-
-    .lf-fleet-goal-line > .lf-fleet-goal-about {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
     }
   }
 

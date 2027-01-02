@@ -21,7 +21,7 @@
  * beside the mark of an idle session, or of one with a command still running, which may be
  * what it waits for.
  *
- * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
+ * Rail order (maintainer choice, Fleet agent-order page, 18 Dec
  * 2026): the listing settles an entry's band. Needs attention holds the entries that need
  * an answer or have gone quiet, and Unread, below it, those that only have messages to
  * read. So answering a session's last question moves it down at once, without waiting for
@@ -42,17 +42,14 @@
  * shows once they leave. A filter shows the entries it
  * matches in that same order.
  *
- * New leads the list, whatever it is grouped by: the sessions the user started from New
+ * New leads the list: the sessions the user started from New
  * session, latest first, from the press until they have opened a page of each (the
  * maintainer's pick, 1 Jan 2027, over Requests and over Running, where a new row stood
  * below everything that needed attention). Opening one moves it by the rule above.
  *
  * The agent also names the goals the user is working towards and files each session under
- * one (the maintainer's pick, 29 Dec 2026, on the drawings of Fleet's Summary). Once it
- * has, the user can group the rail by goal. The goals stand in
- * one order here and in Summary, held with the rows: those whose sessions ask the user
- * something first (`goalsByNeed`). Each goal's sessions stand as they would in Attention,
- * and the folded bands stay as they are, below every goal.
+ * one, which Summary shows (`summaryGoals`). The rail has the one order, by need, and the
+ * strip's line goes by the same ranks.
  *
  * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
  * in its order, each with its reason, which says what came of the session, and an ×
@@ -67,9 +64,8 @@
  * left (`leftAs`).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
- * second line
- * while something waits on the user there and nothing changed since the agent read it
- * (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * second line while something waits on the user there and nothing changed since the agent
+ * read it (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -88,7 +84,7 @@
  *
  * What waits on the user stands in one line (`waitingLine`), which the strip over a page
  * walks (`lf-fleet.ts`): each question and each stop in an agent's window, by the agent's
- * rank of the sessions, as the rail shows them in Attention. Not now puts one off: it goes
+ * rank of the sessions. Not now puts one off: it goes
  * to the end, after those put off before it, so each comes back once nothing else waits.
  * It takes its own place again as soon as its words or choices change or its session
  * says something the user hasn't read (`stillOff`). No clock brings one back, since no
@@ -148,8 +144,6 @@ import {
 type ServedLivePage = NonNullable<Atom.Type<typeof LivePages.atom>>[number];
 
 export { buildPageTargetUrl, type HostBase };
-
-export type RailGroup = "attention" | "goal" | "repo";
 
 type RailBand =
   | "new"
@@ -312,12 +306,10 @@ export type RowSubtitle = Readonly<{
 export type Waits = Readonly<{
   key: string;
   pageKey: string;
-  pageTitle: string;
   item: string | null;
   label: string;
   target: string | null;
   thread: string | null;
-  offer: ServedLivePage["questions"][number]["offer"];
   /** What the user puts off: its words and choices as they stand, and what they haven't
    *  read in its session (`stillOff`). */
   says: string;
@@ -855,46 +847,13 @@ const byRank = (order: AgentOrder) => {
  *  it stands, and that row leaving the list is what the user asked for. */
 export const requestJoins = ({ about, leads }: FleetRequest) => about === null || leads;
 
-// The groups that are no goal of the agent's: entries that serve none, which are a session
-// the agent hasn't placed or a page no session holds, and what the summary's questions
-// gained since the reader came among them. No goal's id starts so.
+// What the entries serve that serve no goal of the agent's: a session it hasn't placed or a
+// page no session holds. No goal's id starts so.
 const NO_GOAL: Goal = { id: "_", title: "Everything else", says: null };
-const SINCE = "_since";
 
 /** The goal an entry serves. */
 const goalOf = ({ key }: RailEntry, goals: readonly Goal[], order: AgentOrder) =>
   goals.find(({ id }) => id === order[key]?.goal) ?? NO_GOAL;
-
-/** The agent's goals, and one for the entries that serve none, as the rail and the summary
- *  draw them: those whose sessions ask the user something, by the agent's rank of the
- *  sessions asking, and then the rest as the agent gave them. */
-export const goalsByNeed = (
-  entries: readonly RailEntry[],
-  off: PutOff,
-  goals: readonly Goal[],
-  order: AgentOrder,
-): readonly Goal[] => {
-  const asking = entries
-    .filter((entry) => asksNow(entry, off).length > 0)
-    .toSorted(byRank(order));
-  return [
-    ...new Set([
-      ...asking.map((entry) => goalOf(entry, goals, order)),
-      ...goals,
-      NO_GOAL,
-    ]),
-  ];
-};
-
-/** `entries` under each of `goals` (`goalsByNeed`). */
-const inGoals = (
-  entries: readonly RailEntry[],
-  goals: readonly Goal[],
-  order: AgentOrder,
-) => {
-  const served = Map.groupBy(entries, (entry) => goalOf(entry, goals, order).id);
-  return goals.map((goal) => ({ ...goal, entries: served.get(goal.id) ?? [] }));
-};
 
 // How many of the sessions Fleet ended it goes on offering to reopen.
 const ENDED_SHOWN = 20;
@@ -902,13 +861,11 @@ const ENDED_SHOWN = 20;
 export function buildRailSections(
   entries: readonly RailEntry[],
   options: {
-    readonly group: RailGroup;
     readonly search: string;
     /** The keys of the entries that stand in Not now. */
     readonly putOff: ReadonlySet<string>;
     readonly railOrder: RailOrder;
     readonly agentOrder: AgentOrder;
-    readonly goals: readonly Goal[];
     readonly requests: readonly FleetRequest[];
     readonly finishedOpen: boolean;
     readonly quietOpen: boolean;
@@ -924,10 +881,6 @@ export function buildRailSections(
   const searching = options.search.trim().length > 0;
   const putOff = filtered.filter((entry) => options.putOff.has(entry.key));
   const standing = filtered.filter((entry) => !options.putOff.has(entry.key));
-  const leads = (request: FleetRequest) =>
-    options.group === "attention" && request.leads;
-  const urgent = requests.filter(leads);
-  const starting = (request: FleetRequest) => request.about === null && !request.leads;
   const slot = (entry: RailEntry): RailSlot =>
     options.railOrder[entry.key] ?? {
       band: entry.band,
@@ -973,72 +926,38 @@ export function buildRailSections(
   };
 
   add("new", "New", {
-    requests: requests.filter(starting),
+    requests: requests.filter(({ leads }) => !leads),
     entries: buckets.new,
   });
-  add("requests", "Requests", {
-    requests: requests.filter((request) => !starting(request) && !leads(request)),
-  });
-  if (options.group === "repo") {
-    const byRepo = new Map<string, RailEntry[]>();
-    for (const entry of standing) {
-      if (["new", "sessions", "since"].includes(slot(entry).band)) continue;
-      const repo =
-        entry.pages[0]?.repo || parseRepoWorktree(entry.unpaged?.cwd ?? null).repo;
-      const list = byRepo.get(repo);
-      if (list) list.push(entry);
-      else byRepo.set(repo, [entry]);
-    }
-    const repoNames = [...byRepo.keys()].sort((a, b) => {
-      if (a === UNATTACHED_REPO) return 1;
-      if (b === UNATTACHED_REPO) return -1;
-      return a.localeCompare(b);
-    });
-    for (const repo of repoNames) {
-      const list = (byRepo.get(repo) ?? []).sort(compareEntries);
-      add(`repo:${repo}`, repo, { entries: list });
-    }
-  } else {
-    const ranked = byRank(options.agentOrder);
-    const byPlace = (a: RailEntry, b: RailEntry) =>
-      ranked(a, b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
-    for (const [band, list] of Object.entries(buckets))
-      if (band !== "new" && band !== "since") list.sort(byPlace);
+  const ranked = byRank(options.agentOrder);
+  const byPlace = (a: RailEntry, b: RailEntry) =>
+    ranked(a, b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
+  for (const [band, list] of Object.entries(buckets))
+    if (band !== "new" && band !== "since") list.sort(byPlace);
 
-    if (options.group === "goal") {
-      const active = [
-        ...buckets.needs_attention,
-        ...buckets.unread,
-        ...buckets.working,
-      ];
-      for (const goal of inGoals(active, options.goals, options.agentOrder))
-        add(`goal:${goal.id}`, goal.title, { entries: goal.entries });
-    } else {
-      add("needs_attention", "Needs attention", {
-        entries: buckets.needs_attention,
-        requests: urgent,
-      });
-      add("unread", "Unread", { entries: buckets.unread });
-      add("working", "Running", { entries: buckets.working });
-    }
-    add("finished", "Finished", folding("finished", searching || options.finishedOpen));
-    add(
-      "stranded",
-      "Open · no agent",
-      folding("stranded", searching || options.strandedOpen),
-    );
-    add(
+  add("needs_attention", "Needs attention", {
+    entries: buckets.needs_attention,
+    requests: requests.filter(({ leads }) => leads),
+  });
+  add("unread", "Unread", { entries: buckets.unread });
+  add("working", "Running", { entries: buckets.working });
+  add("finished", "Finished", folding("finished", searching || options.finishedOpen));
+  add(
+    "stranded",
+    "Open · no agent",
+    folding("stranded", searching || options.strandedOpen),
+  );
+  add(
+    "quiet",
+    "Quiet",
+    folding(
       "quiet",
-      "Quiet",
-      folding(
-        "quiet",
-        searching ||
-          options.quietOpen ||
-          buckets.quiet.length + buckets.sessions.length + buckets.since.length ===
-            standing.length,
-      ),
-    );
-  }
+      searching ||
+        options.quietOpen ||
+        buckets.quiet.length + buckets.sessions.length + buckets.since.length ===
+          standing.length,
+    ),
+  );
 
   add("put_off", "Not now", {
     entries: putOff.sort(byRank(options.agentOrder)),
@@ -1269,84 +1188,29 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
-/** A question as the summary shows it (`summary.ts`), with whether it has left the list
- *  since the reader came among the questions. */
-export type SummaryQuestion = Omit<Waits, "says" | "unread"> &
-  Readonly<{ left: boolean }>;
+/** A goal as the summary shows it, with how much waits on the user under it that they
+ *  haven't put off. */
+export type SummaryGoal = Goal & Readonly<{ count: number }>;
 
-export type SummaryGoal = Readonly<{
-  id: string;
-  title: string;
-  says: string | null;
-  questions: readonly SummaryQuestion[];
-}>;
-
-/** What waits on the user under each of `goals` (`goalsByNeed`), by the agent's rank of the
- *  sessions. */
-export const summaryGoals = (
+/** The agent's goals as it gave them, so none moves while the user reads, and one for the
+ *  entries that serve none where they ask something. */
+export function summaryGoals(
   entries: readonly RailEntry[],
   off: PutOff,
   goals: readonly Goal[],
   order: AgentOrder,
-): readonly SummaryGoal[] =>
-  inGoals(entries.toSorted(byRank(order)), goals, order)
-    .map(({ entries, ...goal }) => ({
-      ...goal,
-      questions: entries.flatMap((entry) =>
-        asksNow(entry, off).map(({ says: _says, unread: _unread, ...one }) => ({
-          ...one,
-          left: false,
-        })),
-      ),
-    }))
-    .filter(({ id, questions }) => id !== NO_GOAL.id || questions.length > 0);
-
-/** The goals as the reader has seen them since coming among the questions (`seen`), so
- *  nothing moves under them: a question that has left the list stands marked in its
- *  place, one reworded since keeps the words they saw, which its page then refuses an
- *  answer to, and those asked since come below every goal, in the order they came. */
-export function heldGoals(
-  seen: readonly SummaryGoal[],
-  now: readonly SummaryGoal[],
 ): readonly SummaryGoal[] {
-  const asked = (goals: readonly SummaryGoal[]) =>
-    goals.flatMap(({ questions }) => questions);
-  const standing = new Set(asked(now).map(({ key }) => key));
-  const known = new Set(asked(seen).map(({ key }) => key));
-  const since = [
-    ...asked(seen.filter(({ id }) => id === SINCE)),
-    ...asked(now).filter(({ key }) => !known.has(key)),
-  ];
-  return [
-    ...seen.filter(({ id }) => id !== SINCE),
-    ...(since.length
-      ? [{ id: SINCE, title: "Just asked", says: null, questions: since }]
-      : []),
-  ].map((goal) => ({
+  const asking = Map.groupBy(
+    entries.flatMap((entry) =>
+      asksNow(entry, off).map(() => goalOf(entry, goals, order)),
+    ),
+    (goal) => goal,
+  );
+  return [...goals, ...(asking.has(NO_GOAL) ? [NO_GOAL] : [])].map((goal) => ({
     ...goal,
-    questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
+    count: asking.get(goal)?.length ?? 0,
   }));
 }
-
-/** What the reader answered in the summary, by question: the choice they pressed, or null
- *  where they took it back, and whether the listing has since dropped the question. */
-export type Given = Readonly<
-  Record<string, Readonly<{ choice: string | null; heard: boolean }>>
->;
-
-/** What still stands of `given` once the list reads `goals`. The list catches up with a
- *  press a moment later, so until then the press stands over it. A question that is back
- *  on the list after leaving it is asked again, with nothing picked. */
-export const stillGiven = (given: Given, goals: readonly SummaryGoal[]): Given =>
-  Object.fromEntries(
-    goals.flatMap(({ questions }) =>
-      questions.flatMap(({ key, left }) => {
-        const one = given[key];
-        const over = !left && (one?.choice === null || one?.heard);
-        return !one || over ? [] : [[key, { ...one, heard: one.heard || left }]];
-      }),
-    ),
-  );
 
 /** An entry's second line. `reason` says why the row needs the user, where it does
  *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
@@ -1354,7 +1218,6 @@ export const stillGiven = (given: Given, goals: readonly SummaryGoal[]): Given =
  *  row's mark already says it runs. */
 export function rowSubtitle(
   { standing, pages: [page] }: Pick<RailEntry, "standing" | "pages">,
-  group: RailGroup,
   reason: string | null = null,
   stake: string | null = null,
 ): RowSubtitle {
@@ -1368,9 +1231,7 @@ export function rowSubtitle(
   if (mark === "running" || mark === "command" || voice === "agent")
     return { text, voice, tone: "default", dated };
   const label =
-    group === "repo"
-      ? page?.worktree || page?.agent || standing.text
-      : (repoLocation(page?.session_cwd ?? null) ?? (page?.agent || standing.text));
+    repoLocation(page?.session_cwd ?? null) ?? (page?.agent || standing.text);
   const standingWords = label === standing.text;
   return {
     stake,
@@ -1421,7 +1282,7 @@ export function rowTooltipDetail(page: FleetPage, entry: RailEntry | null): stri
 /** What waits on the user in an entry: the question in its agent's window, at its first
  *  page, then its pages' open questions. */
 function waitsIn(entry: RailEntry): readonly Waits[] {
-  const { standing, pages, title, waiting } = entry;
+  const { standing, pages, waiting } = entry;
   const { unread } = waiting;
   return [
     ...(pages[0] && standing.mark === "awaiting_user"
@@ -1429,12 +1290,10 @@ function waitsIn(entry: RailEntry): readonly Waits[] {
           {
             key: `${entry.key}:awaiting_user`,
             pageKey: pages[0].page_key,
-            pageTitle: title,
             item: null,
             label: standing.text,
             target: null,
             thread: null,
-            offer: null,
             says: standing.ts ?? "",
             unread,
           },
@@ -1444,12 +1303,10 @@ function waitsIn(entry: RailEntry): readonly Waits[] {
       page.questions.map(({ id, title, target, thread, offer }) => ({
         key: `${page.page_key}:${id}`,
         pageKey: page.page_key,
-        pageTitle: page.title,
         item: id,
         label: title || "Untitled question",
         target,
         thread,
-        offer,
         says: `${title ?? ""}|${offer?.reading ?? ""}`,
         unread,
       })),

@@ -15,9 +15,9 @@
  * resolved stands among the unread ones until the user has read the answer to what they
  * wrote there. What waits in the others shows beside Back while the user is in one.
  *
- * The rows hold their places and heights while the user is among Fleet's entries (`held`,
- * lf-fleet.ts, `inEntries`), and a thread that starts then joins under the open ones. They
- * come into order once the user leaves or looks away. A resolved thread the user has opened
+ * The rows hold their places and heights while the summary is on show (`held`), and a
+ * thread that starts then joins under the open ones. They come into order, gliding
+ * (`GlideRows`), once the user leaves or looks away. A resolved thread the user has opened
  * again stands among the open ones when they come back to the list.
  *
  * The threads are the Fleet page's own, and Leaf draws each as it draws any thread
@@ -188,7 +188,7 @@ const standing = (rows: Rows, reading: Reading, sight: boolean): Rows => {
 const Message = UiSchema.TaggedEnum({
   LaidOut: { token: Schema.Number },
   Reached: { token: Schema.Number, thread: Schema.String },
-  Arrived: {},
+  Arrived: { released: Schema.Boolean },
   Sent: { text: Schema.String, attempt: Schema.String },
   Resolved: { thread: Schema.String, resolved: Schema.Boolean },
   Folded: {},
@@ -324,6 +324,8 @@ const Model = Schema.Struct({
   sent: Schema.Boolean,
   ready: Schema.Number,
   release: Schema.Number,
+  // Counts each time the rows settle as the user leaves them (`GlideRows`).
+  glide: Schema.Number,
 });
 /** Gives the list its place back, with the user on the row of the thread they were in, or
  *  in the box where there is none. */
@@ -344,23 +346,27 @@ export const Messages = Html.component({
     widget: Schema.String,
     // The thread the chat last showed, by its key, or null for the list. It opens there.
     shown: Schema.NullOr(Schema.String),
-    // The goals and questions drawn beside the chat, which a thread about one links to.
+    // The goals drawn beside the chat, which a thread about one links to.
     linked: Schema.Array(Schema.String),
     // Whether the goals have the chat's place too.
     hidden: Schema.Boolean,
-    // Whether the rows hold their places, and a count of the times they settled (`GlideRows`).
+    // Whether the rows hold their places.
     held: Schema.Boolean,
-    glide: Schema.Number,
   }),
   model: Model,
   message: Message,
   events: Events,
   reads: {
-    threads: { provider: ChatThreads, onChange: () => Message.Arrived() },
+    threads: {
+      provider: ChatThreads,
+      onChange: () => Message.Arrived({ released: false }),
+    },
   },
 }).make({
   onPropsChange: (props, previous) =>
-    props.held === previous.held ? undefined : Message.Arrived(),
+    props.held === previous.held
+      ? undefined
+      : Message.Arrived({ released: !props.held }),
   init: () => ({
     shown: null,
     rows: null,
@@ -369,6 +375,7 @@ export const Messages = Html.component({
     sent: false,
     ready: 0,
     release: 0,
+    glide: 0,
   }),
   update: {
     LaidOut: ($, { token }) => {
@@ -392,13 +399,14 @@ export const Messages = Html.component({
         .emit(Events.Reached());
       return $.model.sent ? step.run(FocusBox.make({ lost: true })) : step;
     },
-    Arrived: ($) => {
+    Arrived: ($, { released }) => {
       const reading = $.reads.threads;
       const { opened } = reading;
       const { model, props } = $;
       const { shown } = model;
       const step = $.evolve({
         opened,
+        glide: model.glide + (released ? 1 : 0),
         rows: (rows) =>
           rows &&
           (props.held ? standing(rows, reading, shown === null) : inOrder(reading)),
@@ -435,7 +443,7 @@ export const Messages = Html.component({
     },
   },
   view: (h, model) => {
-    const { widget, linked, hidden, glide } = h.props;
+    const { widget, linked, hidden } = h.props;
     const reading = h.reads.threads;
     const { shown, rows, unfolded } = model;
     const open = threadAt(reading, shown);
@@ -520,7 +528,7 @@ export const Messages = Html.component({
               .onMount(
                 GlideRows({
                   order: [shown, ...drawn.map(({ thread }) => thread.key)].join(" "),
-                  glide,
+                  glide: model.glide,
                 }),
               )
               .children(

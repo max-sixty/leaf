@@ -1,5 +1,5 @@
 /**
- * Answering a question from outside its page, as Fleet's Summary does.
+ * Answering a question from outside its page, as a page that lists others may offer.
  *
  * A page lists each open question with its `offer`: the answers one press gives whole,
  * each by its id, its name and whether the author recommends it, and `reading`, the token

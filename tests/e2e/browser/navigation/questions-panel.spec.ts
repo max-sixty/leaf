@@ -1306,6 +1306,8 @@ test(
   },
 );
 
+// Only WebKit on a Mac goes to the first question again where the tally steps the keyed walk
+// (panel/question-walk.ts, `pressed`), so only the daily `test-macos` job would show it.
 test(
   "a second press of a page tally while the first still travels is a second question",
   { tag: "@webkit" },

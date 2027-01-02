@@ -75,6 +75,7 @@ import {
   hostedSampleLayer,
 } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
@@ -690,6 +691,7 @@ const pageInputsLayer = Layer.mergeAll(
   scrollAimLayer,
   fieldCaretsLayer,
   searchFieldsLayer,
+  chosenMarkLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root

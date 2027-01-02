@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cottage booking calendar</title>
+<meta name="description" content="Try the holiday cottage's booking calendar with different settings and choose the one to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/calendar.js"></script>
+</head>
+<body>
+<main>
+<lf-group id="calendar-question">
+  <h1>Which calendar should guests book the cottage with?</h1>
+  <p id="intro">Guests are picking the wrong nights. Change the settings, book a stay in each version, then press <strong>Build this calendar</strong> and I’ll build the one you’re looking at. This booking page is a stand-in with made-up prices and bookings, as I haven’t seen yours. I’ll ask for its files once you’ve picked.</p>
+
+  <lf-playground id="calendar" controls="rail">
+    <form id="choices">
+      <fieldset>
+        <fieldset id="set-mark">
+          <legend>Chosen nights</legend>
+          <label id="mark-days"><input type="radio" name="mark" value="days" checked> Whole days <small>Fills the leaving day too, so 3 nights fill 4 squares</small></label>
+          <label id="mark-nights"><input type="radio" name="mark" value="nights"> Nights only <small>3 nights fill 3 squares; the leaving day stays plain</small></label>
+          <label id="mark-halves"><input type="radio" name="mark" value="halves"> <span class="lf-recommended">Afternoon to morning</span> <small>Starts and ends mid-square, as a stay does</small></label>
+        </fieldset>
+        <fieldset id="set-months">
+          <legend>Months</legend>
+          <label id="months-1"><input type="radio" name="months" value="1" checked> One <small>A stay into the next month is cut off</small></label>
+          <label id="months-2"><input type="radio" name="months" value="2"> Two <small>Side by side; stacked on a phone</small></label>
+        </fieldset>
+        <fieldset id="set-week">
+          <legend>Week starts on</legend>
+          <label id="week-mon"><input type="radio" name="week" value="1" checked> Monday <small>Friday to Sunday sit together</small></label>
+          <label id="week-sun"><input type="radio" name="week" value="0"> Sunday <small>Weekends split across two rows</small></label>
+          <label id="week-sat"><input type="radio" name="week" value="6"> Saturday <small>Saturday-to-Friday nights fill one row</small></label>
+        </fieldset>
+        <fieldset id="set-prices">
+          <legend>Price on each night</legend>
+          <label id="prices-off"><input type="radio" name="prices" value="off" checked> Hidden <small>Only the total shows</small></label>
+          <label id="prices-on"><input type="radio" name="prices" value="on"> Shown <small>Dearer nights show before choosing</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this calendar</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form id="view">
+      <fieldset>
+        <fieldset id="view-screen">
+          <legend>Screen</legend>
+          <label id="screen-computer"><input type="radio" name="screen" value="computer" checked> Computer</label>
+          <label id="screen-phone"><input type="radio" name="screen" value="phone"> Phone</label>
+        </fieldset>
+        <fieldset id="view-stay">
+          <legend>Example stay</legend>
+          <button id="stay-weekend" commandfor="calendar" command="--set" value="arrive=2027-05-14&amp;leave=2027-05-17&amp;month=2027-05">A weekend</button>
+          <button id="stay-june" commandfor="calendar" command="--set" value="arrive=2027-05-28&amp;leave=2027-06-01&amp;month=2027-05">Into the next month</button>
+          <button id="stay-booked" commandfor="calendar" command="--set" value="arrive=2027-05-18&amp;leave=2027-05-21&amp;month=2027-05">Up to a booked night</button>
+          <button id="stay-none" commandfor="calendar" command="--set" value="arrive=&amp;leave=&amp;month=2027-05">No dates yet</button>
+        </fieldset>
+        <input type="hidden" id="arrive" name="arrive" value="2027-05-14">
+        <input type="hidden" id="leave" name="leave" value="2027-05-17">
+        <input type="hidden" id="month" name="month" value="2027-05">
+      </fieldset>
+    </form>
+    <figure id="preview">
+      <figcaption>Try it as a guest: click the day you arrive, then the day you leave.</figcaption>
+      <div id="site">
+        <div id="site-grid">
+          <section id="site-calendar" aria-label="Choose your dates">
+            <div id="cal-head">
+              <h2>Choose your dates</h2>
+              <span>
+                <button type="button" class="nav" id="prev" aria-label="Earlier month">‹</button>
+                <button type="button" class="nav" id="next" aria-label="Later month">›</button>
+              </span>
+            </div>
+            <div id="months"></div>
+            <p id="key"><s>7</s> Night already booked</p>
+          </section>
+          <section id="site-stay" aria-label="Your stay">
+            <h2>Your stay</h2>
+            <dl>
+              <div id="row-arrive"><dt>Arrive, from 4 pm</dt><dd id="say-arrive"></dd></div>
+              <div id="row-leave"><dt>Leave, by 10 am</dt><dd id="say-leave"></dd></div>
+              <div id="row-nights"><dt>Nights</dt><dd id="say-nights"></dd></div>
+              <div id="row-total"><dt>Total</dt><dd id="say-total"></dd></div>
+            </dl>
+            <p id="prompt" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </figure>
+  </lf-playground>
+</lf-group>
+</main>
+</body>
+</html>

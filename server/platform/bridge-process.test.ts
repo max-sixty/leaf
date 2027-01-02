@@ -1,13 +1,13 @@
 /**
  * End-to-end process tests for Claude Code's sandbox bridge through `bin/leaf`:
  * macOS `sandbox-exec` Seatbelt isolation, stdin/stdout/stderr separation,
- * dropped proxy connections executing at most once, and stdin that never ends.
+ * dropped proxy connections executing at most once, stdin that never ends, and another
+ * version's bridge already running.
  */
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, type Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
-import { BRIDGE_ADDRESS } from "../agents/schemas";
 import { collectStreamText } from "../commands/cli-test-helpers";
 import { readEvents } from "../records/events";
 import {
@@ -16,7 +16,9 @@ import {
   inDirectory,
 } from "../serving/serving-test-helpers";
 import { launcher } from "../storage/files";
+import { FileLock } from "./file-lock";
 import { runScrubbed, SCRUBBED_ENV } from "./launcher-test-helpers";
+import { readLeaseRecord } from "./leases";
 
 /**
  * A sandboxed Claude Code session whose hook before a `leaf` command left a bridge
@@ -47,11 +49,10 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     }),
   });
   assert.strictEqual(started.exitCode, 0, started.stderr);
-  const bridge = yield* BRIDGE_ADDRESS.read(`${leafHome}/bridge/claude-code.json`);
-  assert.isDefined(bridge, "bridge never published its address");
+  const bridge = yield* readLeaseRecord(`${leafHome}/bridge/claude-code.lease`);
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      if (bridge != null) process.kill(bridge.pid, "SIGTERM");
+      if (typeof bridge?.["pid"] === "number") process.kill(bridge["pid"], "SIGTERM");
     }),
   );
 
@@ -105,6 +106,24 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
           JSON.parse(refused.stderr).error,
           "hook expects the harness's JSON payload on stdin",
         );
+      }),
+    ),
+  );
+
+  it.live("a bridge whose address this Leaf can't read gives way to a new one", () =>
+    inDirectory(agentsLayer, (_dir, state) =>
+      Effect.gen(function* () {
+        const bridgeDir = `${state.XDG_STATE_HOME}/leaf/bridge`;
+        yield* FileSystem.FileSystem.use((fs) =>
+          fs.makeDirectory(bridgeDir, { recursive: true }),
+        );
+        const older = yield* FileLock.use((locks) =>
+          locks.supersede(`${bridgeDir}/claude-code.lease`, '{"socket": "elsewhere"}'),
+        );
+        const { env, leaf } = yield* bridged(state);
+        assert.isFalse(yield* older.stillNamed);
+        const version = yield* runScrubbed(leaf, ["--version"], { env });
+        assert.strictEqual(version.exitCode, 0, version.stderr);
       }),
     ),
   );

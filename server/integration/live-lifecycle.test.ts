@@ -442,10 +442,10 @@ describe("integration/live-lifecycle", () => {
             >;
             assert.strictEqual(batches.length, 1);
             const readBatch = batches[0]!;
-            const handling = readBatch["handling"];
+            const handling = deliveredPayload["handling"];
             assert.isTrue(
               Predicate.isObject(handling) && Object.keys(handling).length > 0,
-              "hook delivery batch must carry real registry handling clauses",
+              "hook delivery must carry real registry handling clauses",
             );
             const batchEvents = readBatch["events"] as ReadonlyArray<
               Readonly<Record<string, unknown>>

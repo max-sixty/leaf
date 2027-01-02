@@ -170,7 +170,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           {
             page: "/tmp/p",
             threads: [],
-            handling: {},
             events: [{ id: "e1", answer: { kind: "reply" } }],
           },
         ],

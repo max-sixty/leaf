@@ -8,8 +8,8 @@ import { focused } from "../../browser/runtime/dom/focus.js";
 import { startScroll } from "../../browser/runtime/dom/scrolling.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn } from "./keyboard-host.mjs";
-import { openLayer } from "./open-layer.mjs";
 import { settled } from "./timing.mjs";
+import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
 
 const boot = useBoot();
 
@@ -17,7 +17,7 @@ const boot = useBoot();
 document.elementsFromPoint = () => [];
 
 // The keys Leaf hears in capture, for the file's length, as a page's root holds them.
-void openLayer(capturedKeys, boot.context);
+Effect.runSync(Layer.buildWithScope(capturedKeys, Scope.makeUnsafe()));
 // Whether the key's default survived, as `dispatchEvent` reports it, once what the
 // press asked for has run.
 /** @param {Element} target @param {string} key */

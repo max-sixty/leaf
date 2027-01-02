@@ -305,8 +305,7 @@ scope on the field.
 
 Those keys work while the user's last focus or click was in that part. Where the widget
 is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
-so that they work as the page opens, after a press on the widget's own words, and after
-Escape.
+so that they work as the page opens and after a press on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`. Its digit works anywhere in
 the question. An answer whose title is a digit has that one, and one in words the next,

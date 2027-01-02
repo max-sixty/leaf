@@ -37,20 +37,15 @@
    A control pressed there stays theirs (dom/focus.js, `pressedAt`), so a widget's
    keys go on working after a click on its button, as they do where the browser gave the
    button no focus outside a panel, until a key finds it scrolled out of sight. */
-import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { handKey } from "../../base/field-keys.js";
-import { type AtomRead, readAtom } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
-import {
-  focusLost,
-  keysFrom,
-  leavePressed,
-  pressedUnfocused,
-} from "../../dom/focus.js";
+import { leavePressed, pressedUnfocused } from "../../dom/focus.js";
 import { landAtReading, blurToReading } from "../../readings/focus-return.js";
 import { landArrival } from "../../readings/landing-scroll.js";
 import { composingKey } from "../../lib/keys.js";
@@ -66,8 +61,6 @@ const claimedOver = () =>
 export const capturedKeys = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const read: AtomRead = (atom) => registry.get(atom);
     // Whether `ev` lets go of focus the user can't see (see the header). The key's own
     // target is where focus stands.
     const stays = (ev: KeyboardEvent) =>
@@ -97,13 +90,7 @@ export const capturedKeys = Layer.effectDiscard(
         const pressed = pressedUnfocused();
         wentFrom = !pressed && letsGo(ev) ? ev : null;
         if (wentFrom) blurToReading();
-        if (!pressed) {
-          // At nothing, the element the page opens on gives the keys only while seen.
-          const from = focusLost(read) ? read(keysFrom) : null;
-          if (from && !stays(ev) && !focusInSight(from)) leavePressed();
-          return;
-        }
-        if (composingKey(ev)) return;
+        if (!pressed || composingKey(ev)) return;
         const seen = stays(ev) || Boolean(focusInSight(pressed) ?? pageSelection());
         const onPanel = ev.composedPath()[0] !== document.body;
         if (ev.key === "Tab" ? onPanel || !seen : onPanel && !pageSelection())

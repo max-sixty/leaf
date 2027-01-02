@@ -60,9 +60,7 @@ one-word names, nearest first (`key-location.ts`). So a thread rendered in the m
 the panel or a widget inherits whatever scopes surround it. When one scope appears in
 several places, such as a question whose digits work from its thread, the authored group
 around the widget and a Questions row that draws its options, each of those elements
-names it. A user at nothing, as the last Escape leaves them, is where the page opened: in
-the widget it marks `autofocus`, if that takes focus itself, until they press or go to
-something else. So a letter typed after Escape does what it did before. One exception reaches outside the climb, from a selected tab to its panel's
+names it. One exception reaches outside the climb, from a selected tab to its panel's
 question (`key-location.ts` header).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a

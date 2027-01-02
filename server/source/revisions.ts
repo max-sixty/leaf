@@ -405,12 +405,16 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   return [...otherFiles, ...[...widgets.keys()].map((rel) => `/page/${rel}`)];
 });
 
-/** Whether `pathname` names one of the page's own files, which it serves with or without
- *  their `page/`. */
+/** The page's own file that `pathname` names, which it serves with or without `page/`. */
+export const pageFilePath = (pathname: string): string =>
+  pathname.startsWith("/page/") ? pathname : `/page${pathname}`;
+
 const isPageFile = Effect.fnUntraced(function* (pageDir: string, pathname: string) {
   const pathService = yield* Path.Path;
-  const own = pathname.startsWith("/page/") ? pathname : `/page${pathname}`;
-  return (yield* statIfExists(pathService.join(pageDir, own)))?.type === "File";
+  return (
+    (yield* statIfExists(pathService.join(pageDir, pageFilePath(pathname))))?.type ===
+    "File"
+  );
 });
 
 const mediaFileError = Effect.fnUntraced(function* (

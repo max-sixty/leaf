@@ -4,7 +4,14 @@
  * since the agent's last reply, so a revision that answers a message needs no
  * check before its reply.
  */
-import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Result,
+} from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { type RefusedError, type StructuredFinding } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
@@ -24,7 +31,14 @@ import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
-import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
+import {
+  type RevisionArtifact,
+  type RevisionCache,
+  loadRevision,
+  pageFilePath,
+  sheetDrops,
+} from "../source/revisions";
+import { resourceReference } from "../source/urls";
 import { walkDirectoryFiles } from "../storage/files";
 
 /**
@@ -267,6 +281,26 @@ const droppedCss = Effect.fnUntraced(function* (
   return sheetDrops(sheets);
 });
 
+/**
+ * Links to a file that the revision doesn't hold, so a press opens an error, and to a
+ * `file:` address, which no browser opens from a served page. A path from the root, as
+ * `/using/`, may name a page of the site this one is published to.
+ */
+const deadLinks = (document: SourceDocument, { resources }: RevisionArtifact) => {
+  const links = document.authoring.linked.filter(({ href }) => {
+    if (/^\s*file:/i.test(href)) return true;
+    const reference = resourceReference(href, "/");
+    if (href.trim().startsWith("/") || Result.isFailure(reference)) return false;
+    const path = reference.success;
+    return (
+      path !== null &&
+      !/^\/(?:$|media\/|versions\/)/.test(path) &&
+      !resources.has(pageFilePath(path))
+    );
+  });
+  return links.length > 0 ? [makeCheckFinding("dead-link", "", { links })] : [];
+};
+
 const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
   const services = yield* PageServices;
   const server = yield* services.runningServer(pageDir);
@@ -283,7 +317,7 @@ const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
 
 const sourceWarnings = Effect.fnUntraced(function* (
   pageDir: string,
-  { reading: { document }, registry, notes }: SourceCheck,
+  { reading: { document }, registry, notes, artifact }: SourceCheck,
 ) {
   const { sources } = yield* readData(pageDir, registry);
   return [
@@ -295,6 +329,7 @@ const sourceWarnings = Effect.fnUntraced(function* (
         : [makeCheckFinding("unreadable-data", "", { source, error })],
     ),
     ...unpointableBlocks(document),
+    ...(artifact === null ? [] : deadLinks(document, artifact)),
     ...(yield* otherServingLeaf(pageDir)),
   ];
 });

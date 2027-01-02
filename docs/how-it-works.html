@@ -469,9 +469,10 @@
           <li id="keeps-drafts">
             <strong>Half-written comments</strong> are saved as you type, and are still
             there after you reload the page or close its tab. If the page can’t be
-            reached, your browser keeps them, and any comment you sent meanwhile, until
-            you next open the page there. While you are commenting on a passage, your
-            tab holds back any new version of it.
+            reached, your browser keeps them until you next open the page there. A
+            comment you sent meanwhile goes once the page is back. If you closed the tab
+            first, it returns as a draft for you to send again. While you are commenting
+            on a passage, your tab holds back any new version of it.
           </li>
           <li id="keeps-place">
             <strong>Your reading position</strong> stays on the passage you are reading,
@@ -661,8 +662,9 @@
           </p>
           <p id="access-bridge">
             The sandbox bridge and Antigravity’s side panel also listen, on
-            <code>127.0.0.1</code>. The bridge runs a <code>leaf</code> command for a
-            request that carries the bridge’s own token.
+            <code>127.0.0.1</code>, and so does each page check while it runs. The
+            bridge runs a <code>leaf</code> command for a request that carries the
+            bridge’s own token.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
@@ -699,10 +701,9 @@
                   >
                 </th>
                 <td>
-                  Session start and end, each prompt and turn’s end, and around a
-                  <code>leaf</code>
-                  command. After another tool call, only when a page has something new
-                  from you
+                  Session start and end, each prompt and turn’s end, when it asks for or
+                  refuses a permission, and around a <code>leaf</code> command. After
+                  another tool call, only when a page has something new from you
                 </td>
               </tr>
               <tr id="hooks-codex">
@@ -788,8 +789,15 @@
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Compaction or <code>/clear</code>, in Claude Code</th>
+                  <th scope="row">
+                    Compaction, in Claude Code and Codex, or <code>/clear</code>, in
+                    Claude Code
+                  </th>
                   <td>Tells the agent to read Leaf’s instructions again.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Permission asked for or refused, in Claude Code</th>
+                  <td>Notes which call it was, for a session with a page.</td>
                 </tr>
                 <tr>
                   <th scope="row">Interrupt, in Codex</th>
@@ -797,7 +805,10 @@
                 </tr>
                 <tr>
                   <th scope="row">Session end</th>
-                  <td>Notes it, and the session’s page servers then stop.</td>
+                  <td>
+                    Notes it. The session’s page servers stop
+                    <a href="#machine-lifetime">when nothing keeps them up</a>.
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -1002,11 +1013,9 @@
         <ul id="instructions-list">
           <li id="instructions-skill">
             <strong>Leaf’s instructions</strong> are a skill. A Claude Code session
-            without a page carries about 200 tokens of it, which say
-            <a href="/using/#opening">when to open or offer a page</a>. In a session
-            that uses Leaf, the agent reads 5,000 to 7,000 words before its first page,
-            and opens more later when the work needs it. An answer to a comment needs
-            none of them.
+            without a page carries a few lines of them, which say
+            <a href="/using/#opening">when to open or offer a page</a>. Before it writes
+            a page, the agent reads the skill and the references it needs.
           </li>
           <li id="instructions-calls">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.

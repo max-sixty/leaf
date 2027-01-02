@@ -15,13 +15,8 @@ export type Entry = NonNullable<Reading["entries"]>[number];
  *  entries or asks for the user to be put on one (features/contributions.ts). */
 export type Registration = ReturnType<typeof registerContribution>;
 
-/** Where a contribution stands: its element, or a function naming the element it
- *  stands for now, which the margin calls on each read; and, where given, the widget
- *  whose question its entries answer, as one in a thread message is. */
-type Place = { target: Element | (() => Element | null); source?: Element };
-
 type Standing = {
-  place: Place;
+  target: Element;
   reading: Reading;
   pressed: (activation: string) => void;
   presses: string[];
@@ -59,7 +54,7 @@ export function details(count: number): Entry[] {
  *  first. The reading is a value rather than a callback, so `tsc` checks each literal
  *  where the caller writes it. */
 export function stand(key: string, target: Element | string, reading: Reading): void {
-  standAt(key, { target: typeof target === "string" ? byId(target) : target }, reading);
+  standAt(key, typeof target === "string" ? byId(target) : target, reading);
 }
 
 /** What else a contributor does with its contribution: `pressed` runs on each press
@@ -68,22 +63,17 @@ export function stand(key: string, target: Element | string, reading: Reading): 
  *  reading puts the user on, as a contributor hands the user on with it. */
 type Acts = { pressed?: (activation: string) => void; focus?: string | null };
 
-/** Stand `reading` as `stand` does, at `place`, for a contribution whose element moves
- *  or that answers a widget's question, or that acts as `acts` says. Returns its
+/** Stand `reading` as `stand` does, for a contribution that acts as `acts` says. Returns its
  *  registration, for a module that reads its controls or entries or asks for the user
  *  to be put on one. */
 export function standAt(
   key: string,
-  place: Place,
+  target: Element,
   reading: Reading,
   { pressed = () => {}, focus = null }: Acts = {},
 ): Registration {
   const held = standing.get(key);
-  if (
-    held?.registration &&
-    held.place.target === place.target &&
-    held.place.source === place.source
-  ) {
+  if (held?.registration && held.target === target) {
     held.reading = reading;
     held.pressed = pressed;
     held.registration.update({ focus });
@@ -93,12 +83,11 @@ export function standAt(
   if (held) withdraw(key);
   // A registration reads its contribution as it registers, so the standing is whole
   // before it.
-  const fresh: Standing = { place, reading, pressed, presses: [], registration: null };
+  const fresh: Standing = { target, reading, pressed, presses: [], registration: null };
   standing.set(key, fresh);
   const registration = registerContribution({
     key,
-    target: place.target,
-    source: place.source ?? place.target,
+    target,
     read: () => fresh.reading,
     activate: (activation) => {
       fresh.presses.push(activation);

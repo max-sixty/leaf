@@ -1146,16 +1146,19 @@ export const register: Register = (on, options) => {
     // Where the user stops the turn at a call, Claude Code gives the reason as an answer
     // with no words (measured at 2.1.358), as it does where the model's last message has
     // none. A call can also be cancelled in a turn that goes on to an answer.
-    const answered = e.reason === "answer" && !(calling?.aborted && e.answer === "");
+    const interrupted =
+      e.reason === "aborted" ||
+      (e.reason === "answer" && calling?.aborted === true && e.answer === "");
+    const answered = e.reason === "answer" && !interrupted;
     // The hook takes its place before anything is awaited, since Claude Code goes on at
     // once to a prompt queued behind the turn.
     const stopped = deliver(
       $,
-      e.reason === "aborted" ? "Interrupt" : "Stop",
+      interrupted ? "Interrupt" : "Stop",
       undefined,
       [],
       during,
-      answered || e.reason === "aborted" ? {} : { turn_cut: true },
+      answered || interrupted ? {} : { turn_cut: true },
     );
     const completed = await next(e);
     rename($);

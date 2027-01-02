@@ -874,7 +874,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
   );
 
   it.effect(
-    "a turn the user stops at a call is cut short, and one that ends wordless is not",
+    "a turn the user stops at a call is interrupted, and one that ends wordless is not",
     () =>
       Effect.gen(function* () {
         const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher, {}, true);
@@ -888,7 +888,10 @@ withClaudeCode("agents/claude-code-module", (it) => {
         yield* cc.emit("turn.complete", wordless);
         // The check that follows an answered turn launches too, beside this.
         const stops = (yield* readLaunches(dir)).filter(([argv]) => argv === HOOK);
-        expect(stops.map(([, p]) => p["turn_cut"])).toEqual([true, undefined]);
+        expect(stops.map(([, p]) => p["hook_event_name"])).toEqual([
+          "Interrupt",
+          "Stop",
+        ]);
       }),
   );
 

@@ -503,7 +503,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         if (holder === null) return null;
         const open = yield* claims.sessionOpen(holder);
         if (open || isTurnClosed(holder.session)) return { ...holder, open };
-        yield* sessions.endHarnessInstance(holder.claim.id);
+        yield* sessions.endHarnessInstance(holder.claim.id, { died: true });
         const ended = yield* claims.holder(pageDir);
         return ended === null ? null : { ...ended, open };
       });

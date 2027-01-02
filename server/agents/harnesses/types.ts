@@ -84,8 +84,7 @@ export const HookPayloadSchema = Schema.StructWithRest(
     source: Schema.optional(Schema.NullOr(Schema.String)),
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
-    // On a Stop: the turn was cut short, as by a request that failed, before the agent
-    // was done
+    // On a Stop: a request that failed or was refused ended the turn, not the agent
     turn_cut: Schema.optional(Schema.Boolean),
     // Claude Code's permission hooks
     tool_name: Schema.optional(Schema.NullOr(Schema.String)),

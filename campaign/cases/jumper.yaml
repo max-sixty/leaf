@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: jumper
+metadata:
+  purpose: "Playground campaign, round 2: jumper."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I'm knitting a striped jumper from five leftover yarns and I have different amounts
+    of each. Let me choose the order of the colors, how wide the stripes are, whether
+    the sleeves match the body, and see the jumper drawn and whether any yarn runs out.
+    I'll send you the version to turn into a pattern.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

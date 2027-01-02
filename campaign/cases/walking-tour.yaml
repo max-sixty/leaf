@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: walking-tour
+metadata:
+  purpose: "Playground campaign, round 2: walking-tour."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I lead walking tours in an old port town. Invent the town and a dozen places worth
+    stopping at. On my phone, let me pick the stops, how long I talk at each and where
+    we have coffee, and see the walk on a map with the time we'd finish. I'll send you
+    the tour and you'll write my notes.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

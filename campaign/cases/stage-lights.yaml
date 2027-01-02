@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: stage-lights
+metadata:
+  purpose: "Playground campaign, round 2: stage-lights."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I light amateur theatre. For one scene, a kitchen at dusk that turns into a memory,
+    let me set the color and level of four lamps before and after, how long the change
+    takes and whether the lamps go together or one by one, and watch it happen on a
+    drawn stage. I'll send you the cue to write up for the operator.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

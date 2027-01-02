@@ -126,7 +126,13 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { createEditor, followKept, isProse, mergeFileText, type KeptFile } from "./editor.js";
+import {
+  createEditor,
+  followKept,
+  isProse,
+  mergeFileText,
+  type KeptFile,
+} from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;

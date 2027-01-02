@@ -30,7 +30,7 @@ leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page
   requested. Write straight in only words they gave you. Re-read any backing file before
   editing in case they edited it directly.
 - **Drafts they are writing**: use an editable draft widget such as `lf-draft`, unless a
-  file holds the words (`page-authoring.md`). Their saved edits survive revisions.
+  file holds the words (`authoring-files.md`). Their saved edits survive revisions.
 - **Everything else**, new content and corrections included: edit directly, and name a
   rewrite in the version note (`page-checkpoints.md`, "Publish checkpoints").
 

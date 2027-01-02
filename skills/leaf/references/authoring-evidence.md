@@ -31,7 +31,8 @@ file on disk that updates the open page on every write and stays directly readab
 your file tools; for a standalone draft outside a repository, keep the file under
 `<page>/files/` so its grant moves with the page. A log shows without its terminal
 colors. Each write sends the whole file to the page again, so for a log that grows past
-a few megabytes, bind a short file that a loop keeps with `tail -n`.
+a few megabytes, bind a short file that a loop keeps with `tail -n`. Any other file, such
+as a Word document, the page can only link for download (`authoring-files.md`).
 
 Where the user may change a file's words, select a file-editor package
 (`leaf package list`) and pair its editor with a text document bound to it by `for`, which

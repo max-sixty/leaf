@@ -1115,9 +1115,9 @@ test("file editor long filename keeps the phone editable", async ({
   await expect(editor).toHaveAttribute("aria-readonly", "false");
   await expect(widget.locator(".lf-file-editor-name")).toHaveText(filename);
   const scroller = widget.locator(".cm-scroller");
-  expect(
-    await scroller.evaluate((port) => port.scrollHeight - port.clientHeight),
-  ).toBe(0);
+  expect(await scroller.evaluate((port) => port.scrollHeight - port.clientHeight)).toBe(
+    0,
+  );
   expect(
     (await widget.locator(".lf-file-editor-head").boundingBox())!.width,
   ).toBeLessThan(320);
@@ -1852,3 +1852,40 @@ test("an editor resized in a sample with classic scrollbars leaves the page arou
     },
   );
 });
+
+test(
+  "a link to a bound document downloads it as the user last saved it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const { paths, served } = await setupBound(serve, isolatedSession, {
+      body:
+        '<h1>Your letter</h1><p><a href="/files/letter">Word file</a></p>' +
+        '<lf-draft id="note"><pre>\nSend the [letter](/files/letter).</pre></lf-draft>',
+      files: { letter: ["Job application/Covering letter.docx", "first\0"] },
+    });
+    await openPage(page, served.baseUrl);
+    // The link names this page, so a copy of it opens no other page's file.
+    const links = [
+      page.getByRole("link", { name: "Word file" }),
+      page.locator("#note").getByRole("link", { name: "letter" }),
+    ];
+    for (const link of links)
+      await expect(link).toHaveAttribute(
+        "href",
+        `${new URL(page.url()).pathname}files/letter`,
+      );
+    for (const [link, words] of [
+      [links[0]!, "first\0"],
+      [links[0]!, "as the user left it\0"],
+      [links[1]!, "and as they left it again\0"],
+    ] as const) {
+      writeText(paths["letter"]!, words);
+      const downloading = page.waitForEvent("download");
+      await link.click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toBe("Covering letter.docx");
+      expect(readText(await download.path())).toBe(words);
+    }
+    await expect(page.getByRole("heading", { name: "Your letter" })).toBeVisible();
+  },
+);

@@ -228,11 +228,11 @@ lf-file-editor {
   /* A file of prose is typed as a message is. */
   :scope .lf-file-editor-prose {
     & .cm-editor {
-      font-size: var(--lf-msg-size);
+      font: var(--lf-font-message);
     }
     & .cm-scroller {
-      font-family: var(--lf-sans);
-      line-height: 1.5;
+      font-family: inherit;
+      line-height: inherit;
     }
   }
   @container (width <= 36rem) {

@@ -286,7 +286,9 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/authoring-revisions.md`: before revising a handed-over page, proposing a
   rewrite, or using a user-owned draft.
 - `references/authoring-evidence.md`: when embedding pictures, recordings, SVG figures,
-  or live files on disk (not needed for review patches or quoted lines).
+  or the live text of a file on disk (not needed for review patches or quoted lines).
+- `references/authoring-files.md`: when words end in a file, such as a report in Word, a
+  reply or a pull request's text to post, or the user will download one from the page.
 - `references/picture-parts.md`: for canvases, photos, or moving drawings whose parts the
   user may point at.
 - `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a

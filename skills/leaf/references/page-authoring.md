@@ -148,10 +148,10 @@ and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focuse
   text contains `</script>`.
 - Put whatever the user will print, send or hand over on the page itself, even when they
   ask for a file or ask in a thread. Keep one copy of its words, where they are used from:
-  - **In a file**, for words that are posted, committed or published, such as a reply to
-    post, a pull request's text, a commit message or a page of docs. Write the file first,
-    and have the page show it with its editor (`authoring-evidence.md`, "Source files and
-    media"). An edit on the page is then an edit to the file.
+  - **In a file**, for words that the user keeps or sends as a file, and for those that are
+    posted, committed or published, such as a reply to post, a pull request's text, a
+    commit message or a page of docs. Write the file first, and make the page about it
+    (`authoring-files.md`).
   - **In an editable draft**, for words the user copies out of the page, such as an email.
   - **In the page's HTML**, for a laid-out piece, as it will print, rather than in a
     picture, so that they can comment on its words. Make any file of it from that copy,

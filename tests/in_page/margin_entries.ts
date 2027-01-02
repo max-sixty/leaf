@@ -6,10 +6,8 @@ import {
   byId,
   type Entry,
   type Registration,
-  presses,
   stand,
   standAt,
-  update,
   withdraw,
 } from "../../dev/in_page/contributions.js";
 import { LAYOUT, whenApplicationRegionsPresented } from "/runtime/check-api.js";
@@ -103,27 +101,23 @@ let retainedChanged = false;
 let retained: Registration | null = null;
 
 const standRetained = () => {
-  retained = standAt(
-    "retained",
-    { target: byId("target") },
-    {
-      entries: [
-        {
-          key: "a",
-          glyph: "A",
-          label: retainedChanged ? "Action A now" : "Action A",
-          rank: retainedSwapped ? "secondary" : "primary",
-        },
-        {
-          key: "b",
-          glyph: "B",
-          label: "Action B",
-          rank: retainedSwapped ? "primary" : "secondary",
-        },
-        { key: "c", glyph: "C", label: "Action C", rank: "secondary" },
-      ],
-    },
-  );
+  retained = standAt("retained", byId("target"), {
+    entries: [
+      {
+        key: "a",
+        glyph: "A",
+        label: retainedChanged ? "Action A now" : "Action A",
+        rank: retainedSwapped ? "secondary" : "primary",
+      },
+      {
+        key: "b",
+        glyph: "B",
+        label: "Action B",
+        rank: retainedSwapped ? "primary" : "secondary",
+      },
+      { key: "c", glyph: "C", label: "Action C", rank: "secondary" },
+    ],
+  });
 };
 
 /** On `#target`, the primary action A beside secondary actions B and C, standing under
@@ -165,32 +159,25 @@ export function changeRetained(): void {
 
 let inlineSwapped = false;
 let inlineChanged = false;
-let inlineTarget: Element | null = null;
 let inlineWidget: Element | null = null;
 let inline: Registration | null = null;
-const inlineAt = () => inlineTarget;
 
 const standInline = () => {
   if (!inlineWidget) throw new Error("no inline contribution stands");
-  inline = standAt(
-    "inline-kept",
-    { target: inlineAt, source: inlineWidget },
-    {
-      entries: (inlineSwapped ? ["b", "a"] : ["a", "b"]).map((key): Entry => ({
-        key,
-        glyph: key.toUpperCase(),
-        label:
-          key === "a" && inlineChanged ? "Inline A now" : `Inline ${key.toUpperCase()}`,
-      })),
-    },
-  );
+  inline = standAt("inline-kept", inlineWidget, {
+    entries: (inlineSwapped ? ["b", "a"] : ["a", "b"]).map((key): Entry => ({
+      key,
+      glyph: key.toUpperCase(),
+      label:
+        key === "a" && inlineChanged ? "Inline A now" : `Inline ${key.toUpperCase()}`,
+    })),
+  });
 };
 
-/** Beside the suggestion `#sug-m` in the panel's thread, with it as their source,
+/** Beside the suggestion `#sug-m` in the panel's thread,
  *  actions A and B, standing under "inline-kept". */
 export function offerInline(): void {
   inlineWidget = byQuery(".lf-fp-view lf-suggestion#sug-m");
-  inlineTarget = inlineWidget;
   inlineSwapped = false;
   inlineChanged = false;
   standInline();
@@ -227,103 +214,6 @@ export function changeInline(): void {
   standInline();
 }
 
-/** Move the inline actions' target to the element holding the suggestion. */
-export function retargetInline(): void {
-  inlineTarget = inlineWidget?.parentElement ?? null;
-  standInline();
-}
-
-type MoverPlace = "page" | "thread" | "elsewhere" | "carried";
-let moverPlaces: Record<MoverPlace, Element> | null = null;
-let moverAt: MoverPlace = "page";
-let moverNext = false;
-let stayKeys: readonly string[] = ["stay"];
-const moverTarget = () => moverPlaces?.[moverAt] ?? null;
-
-const standMover = () => {
-  if (!moverPlaces) throw new Error("no mover stands");
-  standAt(
-    "mover",
-    { target: moverTarget, source: moverPlaces.thread },
-    {
-      entries: [
-        { key: "go", glyph: "G", label: "Go there" },
-        ...(moverNext ? ["next"] : []).map((key): Entry => ({
-          key,
-          glyph: "N",
-          label: "Next there",
-        })),
-      ],
-    },
-  );
-};
-
-const standStayer = () =>
-  stand("stayer", "h", {
-    entries: stayKeys.map((key): Entry => ({
-      key,
-      glyph: key[0]?.toUpperCase() ?? "",
-      label: `Act ${key}`,
-    })),
-  });
-
-/** "Go there", standing under "mover", with the suggestion `#sug-m` in the panel's
- *  thread as its source, whose target `moveMover` moves between the page's `#h`, the
- *  suggestion, `#insert` and a `#carried` paragraph after `#h`, which `carry` carries
- *  into the thread and back; and beside `#h` another contribution's "Act stay", under
- *  "stayer", which the row the mover leaves would otherwise put its user on. */
-export function offerMovers(): void {
-  const thread = byQuery(".lf-fp-view lf-suggestion#sug-m");
-  let carried = document.getElementById("carried");
-  if (!carried) {
-    carried = document.createElement("p");
-    carried.id = "carried";
-    carried.textContent = "A carried target";
-  }
-  const home = byId("h");
-  if (carried.previousElementSibling !== home) home.after(carried);
-  moverPlaces = { page: home, thread, elsewhere: byId("insert"), carried };
-  moverAt = "page";
-  moverNext = false;
-  stayKeys = ["stay"];
-  standMover();
-  standStayer();
-}
-
-/** Move the mover's target to `to`, putting the user on its entry `focus` names where
- *  given, as its contributor hands the user on with the update. */
-export function moveMover(to: MoverPlace, focus: string | null = null): void {
-  moverAt = to;
-  update("mover", focus);
-}
-
-/** Carry `#carried` into the thread, after the suggestion's holder, or with `into`
- *  false back after `#h`. */
-export function carry(into: boolean): void {
-  if (!moverPlaces) throw new Error("no mover stands");
-  const { page, thread, carried } = moverPlaces;
-  if (into) thread.parentElement?.after(carried);
-  else page.after(carried);
-  update("mover");
-}
-
-/** Add "Next there" to the mover's entries. */
-export function offerNext(): void {
-  moverNext = true;
-  standMover();
-}
-
-/** Whether the mover has been pressed `count` times. */
-export function moverPressed(count: number): boolean {
-  return presses("mover").length === count;
-}
-
-/** The stayer's entries, one for each of `keys`. */
-export function keepStaying(keys: readonly string[]): void {
-  stayKeys = keys;
-  standStayer();
-}
-
 let asker: Registration | null = null;
 
 /** On `#target`, one action for each of `keys`, named "Act <key>", standing under
@@ -333,7 +223,7 @@ let asker: Registration | null = null;
 export function ask(keys: readonly string[], focus: string | null = null): void {
   asker = standAt(
     "asker",
-    { target: byId("target") },
+    byId("target"),
     {
       entries: keys.map((key): Entry => ({
         key,
@@ -361,11 +251,9 @@ export async function offerUnplaced(): Promise<{
   height: number;
 }> {
   await new Promise(requestAnimationFrame);
-  const registration = standAt(
-    "first-placement",
-    { target: byId("how-cap") },
-    { entries: [{ key: "act", symbol: "dot", label: "New margin action" }] },
-  );
+  const registration = standAt("first-placement", byId("how-cap"), {
+    entries: [{ key: "act", symbol: "dot", label: "New margin action" }],
+  });
   // The annotations presenter draws the row; placement comes in a later task.
   await whenApplicationRegionsPresented(["annotations"]);
   const row = registration
@@ -404,11 +292,9 @@ export function offerLifetime(kind: "box" | "shadow" | "contents"): void {
   if (kind === "shadow") holder.attachShadow({ mode: "open" }).append(target);
   const anchor = kind === "contents" ? target.firstElementChild : target;
   if (!anchor?.parentNode) throw new Error(`#target-${kind} has no anchor`);
-  const registration = standAt(
-    `target-lifetime-${kind}`,
-    { target },
-    { entries: [{ key: "action", symbol: "dot", label: `Target action ${kind}` }] },
-  );
+  const registration = standAt(`target-lifetime-${kind}`, target, {
+    entries: [{ key: "action", symbol: "dot", label: `Target action ${kind}` }],
+  });
   lifetime = {
     holder,
     target,
@@ -519,11 +405,9 @@ export async function readShadowTargets(): Promise<{
   const margins = new Map(
     records.map(({ label, target }) => [
       label,
-      standAt(
-        label,
-        { target },
-        { entries: [{ key: label, glyph: "!", label: `${label} controls` }] },
-      ),
+      standAt(label, target, {
+        entries: [{ key: label, glyph: "!", label: `${label} controls` }],
+      }),
     ]),
   );
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));

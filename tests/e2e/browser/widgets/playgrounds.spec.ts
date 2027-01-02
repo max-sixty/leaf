@@ -1970,7 +1970,7 @@ test("scene trigger buttons wear a framed face beside scene radios and stack on 
   await openDoc(
     serve,
     page,
-    "Scene triggers",
+    "View triggers",
     `<div style="container-type: inline-size">${playgroundMarkup("pg-top", "top")}${playgroundMarkup("pg-rail", "rail")}</div>`,
   );
   await resized(page, 1280, 900);

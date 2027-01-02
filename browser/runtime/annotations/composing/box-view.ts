@@ -108,7 +108,8 @@ const COMMENT_FIELD = "lf-comment-field";
 const aboutWith = (get: AtomRead, anchor: Anchor, label: string) =>
   anchor.quote || anchor.part || !anchor.element
     ? label
-    : inlineText(addressableLabelWith(get, sourceNodeById(get, anchor.element))) || label;
+    : inlineText(addressableLabelWith(get, sourceNodeById(get, anchor.element))) ||
+      label;
 const offeredQuote = (get: AtomRead) => {
   const words = get(offeredWords);
   return words && `“${quotedWords(words)}”`;

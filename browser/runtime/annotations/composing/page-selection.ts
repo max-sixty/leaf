@@ -224,7 +224,8 @@ export function raiseSelection(comment: Comment) {
   const beside = words !== null && sameWords(words, at);
   // A finger's words are offered, and its box goes by a press away. A scroll ends a press
   // with no words too, and once the keyboard has gone the user is still on their comment.
-  if (beside || coarsePointer.matches || (words && homeWith(readAtom) === "panel")) return;
+  if (beside || coarsePointer.matches || (words && homeWith(readAtom) === "panel"))
+    return;
   if (words) comment.open(words, { focus: false });
   else if (!anchoringIsReady() || barePassage(readAtom)) comment.putAway();
 }

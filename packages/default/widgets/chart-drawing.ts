@@ -543,7 +543,7 @@ export class ChartDrawing {
       const bar = shapeOf(this.reading, point);
       const old = bar && before.datum(this.idOf(point));
       const was = old && shapeOf(before.reading, old);
-      if (!(bar instanceof SVGRectElement && was instanceof SVGRectElement)) continue;
+      if (bar?.localName !== "rect" || was?.localName !== "rect") continue;
       const from = ["x", "y", "width", "height"].map((side) => [
         side,
         `${was.getAttribute(side)}px`,

@@ -11,13 +11,17 @@ export type StandIn = (key: string, data: Readonly<Record<string, unknown>>) => 
  *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
  *  calls the item (`itemLabel`), or null, and what its data holds for it
  *  (`standIn`); and, for an item that only keeps the words of a place not yet drawn, such
- *  as a closed file of a diff, the key of what the widget will draw for the line at an
- *  offset in those words (`addressAt`), which a search of the page goes to. */
+ *  as a closed file of a diff, the line at an offset in those words (`addressAt`): the
+ *  key the widget will draw it under, which a search of the page goes to, and the offset
+ *  the line starts at. */
 export type WidgetMeta = Readonly<{
     says?: (source: SourceElement, get: AtomRead) => string;
     itemLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
     standIn?: StandIn;
-    addressAt?: (key: string, offset: number, data: Readonly<Record<string, unknown>>) => string | null;
+    addressAt?: (key: string, offset: number, data: Readonly<Record<string, unknown>>) => {
+        key: string;
+        start: number;
+    } | null;
     select?: Readonly<Record<string, (attrs: Readonly<Record<string, string>>) => readonly string[]>>;
 }>;
 /** Read a canonical `SourceElement` by id through `get`, message-local first when

@@ -76,6 +76,7 @@ import { contents, registered } from "../../lib/effect-helpers.js";
 import { syncAttrMap } from "../../shared/dom-diff.js";
 import { holds } from "../../shared/rect.js";
 import {
+  closedIn,
   closestAcross,
   drawn,
   holdingElement,
@@ -534,25 +535,16 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           if (isNativeLayer(at)) layers.push(at);
         return layers;
       };
-      // Shows a match, and then does what is `next`. One in the words a widget keeps for
-      // a place it hasn't drawn has the widget draw that place first, and is found again
-      // on the line the widget drew for it.
-      const show = (shown: Match, next: (match: Match) => void = () => {}) => {
-        const inputs = inputCount(read);
-        const stands = () => inputCount(read) === inputs;
+      // Shows a match, and says whether it stands drawn. One in the words a widget keeps for
+      // a place it hasn't drawn has the widget draw that place first, is found again on the
+      // line the widget drew for it, and is handed to `arrive` there.
+      const show = (shown: Match, arrive: (match: Match) => void = () => {}) => {
         const kept = keptLine(shown);
-        const along = kept ? alongLine(shown, kept.address) : 0;
         runShowing(
           Effect.gen(function* () {
-            const segments = kept
-              ? yield* Effect.promise(() => drawnMatch(kept, along, stands))
-              : shown;
-            if (!segments) return;
-            const arrived = () => kept && next(segments);
-            const start = segments[0]!.node;
-            closePopover(start);
-            if (matchShows(passageStart(segments))) return arrived();
-            const before = new Set(layersOver(start));
+            closePopover(shown[0]!.node);
+            if (!kept && matchShows(passageStart(shown))) return;
+            const before = new Set(layersOver(shown[0]!.node));
             const from = placeHere();
             const { hash } = location;
             const leaving =
@@ -561,25 +553,32 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
                 : departure?.at === from
                   ? departure.step
                   : history.prepareNavigationStep();
+            const inputs = inputCount(read);
+            const stands = () => inputCount(read) === inputs;
+            const segments = kept
+              ? yield* Effect.promise(() => drawnMatch(kept, stands))
+              : shown;
             // Read again once shown, since opening one box can make another a closed
             // popover, as a tab does the drawer in it.
             const record = () => {
               openedPopover =
-                layersOver(start).findLast((layer) => !before.has(layer)) ??
-                openedPopover;
+                layersOver((segments ?? shown)[0]!.node).findLast(
+                  (layer) => !before.has(layer),
+                ) ?? openedPopover;
               if (!leaving || location.hash === hash || placeHere() !== from) return;
               leaving.plan(null);
               leaving.commit();
               added = placeHere();
             };
+            if (!segments) return;
             const traveled = travel.showMatch(segments);
             record();
-            arrived();
+            if (kept) arrive(segments);
             yield* Effect.ignore(Effect.tryPromise(() => traveled));
             record();
           }),
         );
-        if (!kept) next(shown);
+        return !kept;
       };
 
       const look = (query: string): Search => {
@@ -588,39 +587,25 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
-      // Where a match stands, asking a box that leaves its words undrawn for theirs, since
-      // asking the words lays the box out: whether that box is closed, and how far down the
-      // window the match, or that box, ends.
-      const placing = () => {
-        const boxes = new Map<Element, { closed: boolean; bottom: number }>();
-        return (match: Match) => {
-          const box = skipper(match[0]!.node.parentElement!);
-          if (!box) return { closed: false, bottom: segmentsBox(match).bottom };
-          let placed = boxes.get(box);
-          if (!placed) {
-            let at: Element | null = box;
-            while (at && !drawn(at)) at = renderedParent(at);
-            placed = {
-              closed: getComputedStyle(box).contentVisibility !== "auto",
-              bottom: (at ?? box).getBoundingClientRect().bottom,
-            };
-            boxes.set(box, placed);
-          }
-          return placed;
-        };
+      const holderOf = (match: Match) => match[0]!.node.parentElement!;
+      // How far down the window a match ends, or where its words aren't drawn, the box
+      // around them that is, since asking theirs lays them out.
+      const bottomOf = (match: Match) => {
+        let box = skipper(holderOf(match));
+        if (!box) return segmentsBox(match).bottom;
+        while (!drawn(box)) box = renderedParent(box) ?? document.body;
+        return box.getBoundingClientRect().bottom;
       };
       // Typing opens nothing, so words land on the first match from the top of the window
       // down that no closed box holds, else the first such on the page, else on none.
       const firstOf = (found: readonly Match[]) => {
-        const placeOf = placing();
-        const open = found.map(placeOf);
-        const below = open.findIndex(({ closed, bottom }) => !closed && bottom > 0);
-        return below < 0 ? open.findIndex(({ closed }) => !closed) : below;
+        const open = (match: Match) => !closedIn(holderOf(match));
+        const below = found.findIndex((match) => open(match) && bottomOf(match) > 0);
+        return below < 0 ? found.findIndex(open) : below;
       };
       // The match a step goes to from none: on from the top of the window, or back from it.
       const fromHere = (found: readonly Match[], direction: Step) => {
-        const placeOf = placing();
-        const below = found.findIndex((match) => placeOf(match).bottom > 0);
+        const below = found.findIndex((match) => bottomOf(match) > 0);
         if (direction > 0) return Math.max(below, 0);
         return (below > 0 ? below : found.length) - 1;
       };
@@ -647,43 +632,37 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           : Effect.void,
       ).pipe(Effect.forkScoped({ startImmediately: true }));
 
-      // The line of a widget's place not yet drawn that a match stands on, by the address
-      // the widget gives it (`WidgetMeta["addressAt"]`).
+      // The line of a widget's place not yet drawn that a match stands on: the key the widget
+      // will draw it under (`WidgetMeta["addressAt"]`), and how many matches it holds
+      // before this one.
       const keptLine = (match: Match) => {
         const { node, start } = match[0]!;
         const item = closestAcross(node, DATUM);
         const widget = item && drawingWidget(item);
-        const address =
+        const line =
           widget &&
           read(widgetMetaAtom(widget.localName))?.addressAt?.(
             item.getAttribute("data-lf-item")!,
             start,
             widgetDataOf(widget),
           );
-        return address ? { widget, address } : null;
-      };
-      // How many matches stand along that line before this one.
-      const alongLine = (match: Match, address: string) => {
-        const { found } = read(search.atom);
-        const before = found.slice(0, found.indexOf(match)).toReversed();
-        const other = before.findIndex((each) => keptLine(each)?.address !== address);
-        return other < 0 ? before.length : other;
+        if (!line) return null;
+        const along = read(search.atom).found.filter(
+          ([first]) =>
+            first!.node === node && first!.start >= line.start && first!.start < start,
+        ).length;
+        return { widget, key: line.key, along };
       };
       // Has the widget draw that line, and finds the match there again. None where the user
       // has acted since.
       const drawnMatch = async (
-        { widget, address }: NonNullable<ReturnType<typeof keptLine>>,
-        along: number,
+        { widget, key, along }: NonNullable<ReturnType<typeof keptLine>>,
         stands: () => boolean,
       ) => {
         const { query } = read(search.atom);
-        await revealAddressed(
-          widget,
-          { id: widget.id, scope: PAGE_OUTPUT_SCOPE },
-          address,
-          stands,
-        );
-        const line = stands() && addressedElement(widget, address);
+        const named = { id: widget.id, scope: PAGE_OUTPUT_SCOPE };
+        await revealAddressed(widget, named, key, stands);
+        const line = stands() && addressedElement(widget, key);
         if (!line) return null;
         const now = look(query);
         const on = now.found.flatMap(([first], index) =>
@@ -746,12 +725,13 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const goTo = (index: number, lands: boolean) => {
         const segments = read(search.atom).found[index]!;
         search.set({ ...read(search.atom), active: index });
-        show(segments, (match) => {
+        const arrive = (match: Match) => {
           const said = lands ? land(match) : beginMatchWalk();
           say.announce(
             `${said}: ${sentence(describe(match, read(search.atom).reading!))}`,
           );
-        });
+        };
+        if (show(segments, arrive)) arrive(segments);
       };
       const jump = (query: string, index: number) => {
         const now = read(search.atom);
@@ -792,20 +772,23 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
 
       const accept = (now: Search) => {
         const { query, active, found } = now;
-        accepted = { query, index: active };
-        search.set(now);
-        // A match the page drew since the words were typed hasn't been shown.
-        show(found[active]!, (match) => {
-          keeps = true;
-          Atom.batch(() => {
-            modes.leave("page-search");
-            modes.leave("select-mode");
-          });
-          keeps = false;
+        const standing = found[active]!;
+        const arrive = (match: Match) => {
           const described = sentence(describe(match, read(search.atom).reading!));
           const said = `${land(match)}: ${described} Selected.`;
           say.announce((get) => `${said} ${sayKeys(get, SELECTED_SAID)}`);
+        };
+        accepted = { query, index: active };
+        search.set(now);
+        // A match the page drew since the words were typed hasn't been shown.
+        const here = show(standing, arrive);
+        keeps = true;
+        Atom.batch(() => {
+          modes.leave("page-search");
+          modes.leave("select-mode");
         });
+        keeps = false;
+        if (here) arrive(standing);
       };
 
       return PageFinder.of({

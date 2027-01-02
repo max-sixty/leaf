@@ -384,6 +384,31 @@ for (const width of [1200, 390])
     },
   );
 
+test("Back returns from a closed file of a diff in another tab", async ({
+  page,
+  serve,
+}) => {
+  const patch =
+    "diff --git a/one.py b/one.py\nnew file mode 100644\n--- /dev/null\n+++ b/one.py\n@@ -0,0 +1 @@\n+lantern = 1\n";
+  const served = await serve(
+    leafPage(
+      "Tabs",
+      '<h1>Tabs</h1><lf-tabs id="views"><lf-tab id="a" label="A"><p>The first view.</p></lf-tab>' +
+        `<lf-tab id="b" label="B"><lf-diff id="patch" collapsed><pre>${patch}</pre></lf-diff></lf-tab></lf-tabs>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("/");
+  await page.keyboard.type("lantern");
+  await expect(page.locator(".lf-page-search-status")).toHaveText("1 match");
+  await shownTab(page, "A");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => selection(page)).toBe("lantern");
+  await shownTab(page, "B");
+  await page.goBack();
+  await shownTab(page, "A");
+});
+
 /** `source` with a last script, held while `body` has the page Leaf drew before it. */
 async function whileScriptLoads(
   page: Page,

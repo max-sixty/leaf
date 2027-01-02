@@ -732,9 +732,10 @@ export const addressAt: WidgetMeta["addressAt"] = (key, offset, data: SourceProp
   const source = held.find(({ path }) => undrawnKey(path) === key);
   if (!source || !("file" in source)) return null;
   const { file } = source;
-  const before = wordsOf(file).slice(0, offset).split(PARTS_LINES).length - 1;
-  const line = sourceLines(file)[before];
-  return (line && lineKey(file, line)) ?? null;
+  const before = wordsOf(file).slice(0, offset).split(PARTS_LINES);
+  const line = sourceLines(file)[before.length - 1];
+  const named = line && lineKey(file, line);
+  return named ? { key: named, start: offset - before.at(-1)!.length } : null;
 };
 
 // Where a key the diff hasn't drawn stands (`standIn`): on its file's head, as a folded

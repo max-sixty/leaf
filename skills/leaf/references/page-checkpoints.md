@@ -59,10 +59,8 @@ stays on that version.
 
 ## Ending
 
-Finishing the work doesn't end its page: the user may come back to read it or write on
-it, and "that's all" or "merge it, thanks" speaks of the work. Close a page only when they
-ask you to, or say that they are done with the page itself. Answer every update and finish your tasks first, and publish a version of a record that
-still shows any question left open. Then close it:
+Before you close a page, answer every update and finish your tasks, and publish a version
+of a record that still shows any question left open. Then close it:
 
 ```bash
 leaf page close <page>

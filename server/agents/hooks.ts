@@ -258,9 +258,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       /** A limit the user set in the conversation they cleared, such as to change nothing
        *  yet, was said only there, and an answer on a page reads as leave to go on. */
       const clearedNotice = Effect.fn("Hooks.clearedNotice")(function* (
+        hooked: HarnessInstance,
         cleared: string,
       ) {
-        const transcript = (yield* sessions.readLifecycle(cleared))?.transcriptPath;
+        const transcript = yield* harnesses.transcriptPath({
+          ...hooked,
+          session: cleared,
+        });
         return (
           "The user cleared the conversation this came from, so you haven't seen what " +
           "they said there. A limit they set in it still holds, such as to change nothing " +
@@ -384,7 +388,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const reload = yield* reloadSkill(sid);
             if (reload !== null) {
               context.push(reload);
-              if (cleared) context.push(yield* clearedNotice(cleared));
+              if (cleared) context.push(yield* clearedNotice(hooked, cleared));
             }
           }
           if (context.length > 0) {

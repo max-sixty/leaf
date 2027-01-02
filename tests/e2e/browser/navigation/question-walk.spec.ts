@@ -948,18 +948,20 @@ test("questions sharing context keep their source identity", async ({
   }
 });
 
-test("a digit whose option is out of sight shows it first, and the next press picks it", async ({
-  page,
-  serve,
-}) => {
+// A question whose second option stands below the window, as the user reads its evidence.
+const readingEvidence = async (
+  page: Page,
+  serve: (html: string) => Promise<ServedPage>,
+) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const served = await serve(
     leafPage(
       "which fix",
       '<h1 id="h">Base image</h1><lf-group id="ask"><h2 id="ask-h">Which fix?</h2>' +
-        "<p>The build log says the base image is old.</p>".repeat(40) +
-        '<lf-options id="fix"><lf-option id="hold">Hold</lf-option>' +
-        '<lf-option id="Upgrade_All">Upgrade everything</lf-option></lf-options></lf-group>',
+        '<div style="height:1600px"><a id="log" href="#h">The build log</a></div>' +
+        '<lf-options id="fix"><lf-option id="hold" label="Hold">Hold</lf-option>' +
+        '<lf-option id="Upgrade_All" label="Upgrade everything"><strong>Upgrade</strong>' +
+        '<div style="height:200px">Every package</div></lf-option></lf-options></lf-group>',
     ),
   );
   await openPage(page, served.url);
@@ -967,14 +969,67 @@ test("a digit whose option is out of sight shows it first, and the next press pi
   await expect(page.locator("#ask")).toBeFocused();
   const option = page.locator("#Upgrade_All");
   await expect(option).not.toBeInViewport();
+  return option;
+};
+
+for (const from of ["the question", "a link it then scrolls away"])
+  test(`a digit shows an option out of sight, and the next press picks it, from ${from}`, async ({
+    page,
+    serve,
+  }) => {
+    const option = await readingEvidence(page, serve);
+    if (from !== "the question") {
+      await page.keyboard.press("Tab");
+      await expect(page.locator("#log")).toBeFocused();
+    }
+
+    await page.keyboard.press("2");
+    await expect(option).toBeInViewport({ ratio: 1 });
+    await expectPanelSays(page, "Not chosen yet: Upgrade everything");
+    await roundTrip(page);
+    await expect(page.locator("#fix [selected]")).toHaveCount(0);
+
+    await page.keyboard.press("2");
+    await expect(option).toHaveAttribute("selected", "");
+    await expectPanelSays(page, "Not chosen yet: Upgrade everything", false);
+  });
+
+test("a digit shows whole an option that is mostly below the window", async ({
+  page,
+  serve,
+}) => {
+  const option = await readingEvidence(page, serve);
+  const top = await option.evaluate((node) => node.getBoundingClientRect().top);
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, top - 740);
+  await scrollSettled(page);
+  await expect(option.locator(".lf-key-badge")).toBeInViewport({ ratio: 1 });
 
   await page.keyboard.press("2");
   await expect(option).toBeInViewport({ ratio: 1 });
-  await expect(page.locator("#ask")).toBeFocused();
   await roundTrip(page);
   await expect(page.locator("#fix [selected]")).toHaveCount(0);
 
   await page.keyboard.press("2");
+  await expect(option).toHaveAttribute("selected", "");
+});
+
+test("a digit for a chosen option out of sight says it is chosen", async ({
+  page,
+  serve,
+}) => {
+  const option = await readingEvidence(page, serve);
+  await page.keyboard.press("2");
+  await page.keyboard.press("2");
+  await expect(option).toHaveAttribute("selected", "");
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, -900);
+  await scrollSettled(page);
+  await expect(option).not.toBeInViewport();
+
+  await page.keyboard.press("2");
+  await expectPanelSays(page, "Chosen: Upgrade everything");
+  await roundTrip(page);
   await expect(option).toHaveAttribute("selected", "");
 });
 

@@ -54,7 +54,7 @@ import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { revealThen } from "./dom/widget-elements.js";
-import { AnswerDigits } from "./host/answer-digits.js";
+import { AnswerDigits, type WatchAnswers } from "./host/answer-digits.js";
 import type { InputReading as Reading } from "./host/data.js";
 import {
   RecordAction,
@@ -545,17 +545,10 @@ export function withKeys<
           onEmit: pressed,
         }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
-        asking &&
-          question &&
+        question &&
           AnswerDigits(h, {
             key: "digits",
-            props: {
-              id: asking,
-              question,
-              of: name,
-              title,
-              answers: answers.map(keyRow),
-            },
+            props: { question, of: name, title, answers: answers.map(keyRow) },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
@@ -748,10 +741,11 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
 // ---------- `WidgetComponent` ----------
 
 /** All requirements a widget component may declare: Leaf's provided services,
- *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
- *  `AtomRegistry`, any ancestor widget's `Component.SharedKey`, and what the parts Leaf
- *  offers a widget to draw ask: its field (`WidgetField`), its threads' cards
- *  (`ThreadCards`) and the authored nodes it draws, the seats of the widgets among them
+ *  the press of the `ThreadMark` it may draw (`PressMark`), the sight of its answers
+ *  (`WatchAnswers`), the shared document `AtomRegistry`, any ancestor widget's
+ *  `Component.SharedKey`, and what the parts Leaf offers a widget to draw ask: its
+ *  field (`WidgetField`), its threads' cards (`ThreadCards`) and the authored nodes it
+ *  draws, the seats of the widgets among them
  *  included (`AuthoredRequirements`). The document's root provides those parts' services
  *  and the seats' and Leaf's icon's Features, and a widget sees them as a component sees
  *  whatever its ancestors provide: Effect UI makes what a component provides "available
@@ -762,6 +756,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
 type WidgetRequirements =
   | LeafServices
   | PressMark
+  | WatchAnswers
   | AtomRegistry.AtomRegistry
   | Component.Shared.Any
   | Component.Requirements<typeof WidgetField>

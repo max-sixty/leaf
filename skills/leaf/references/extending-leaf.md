@@ -299,10 +299,12 @@ is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex=
 so that they work as the page opens and after a press on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`. Its digit works anywhere
-in the question, and where the answer is out of sight the first press only shows it.
-Mark one that opens a field `travels: true`, so that its digit goes straight there. An
-answer whose title is a digit has that one, and one in words the next, unless its `keys`
-hold a digit, as `["3"]` for "3 out of 10". Draw it with `keys.badge`.
+in the question, and where the answer isn't all in sight the first press only shows it.
+Put `data-lf-command` with the row's `id` on the element that shows the whole answer, as
+`keys.control` does on a button. Mark one that opens a field `travels: true`, so that
+its digit goes straight there. An answer whose title is a digit has that one, and one in
+words the next, unless its `keys` hold a digit, as `["3"]` for "3 out of 10". Draw it
+with `keys.badge`.
 Class a recommended answer's name `lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the

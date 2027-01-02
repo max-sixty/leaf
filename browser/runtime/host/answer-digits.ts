@@ -6,9 +6,11 @@
    (state/work/source.ts, `questionScope`), as the group round it does while they read its
    evidence. An answer keeps its digit as a revision adds or drops others.
 
-   A digit whose answer is out of the user's sight brings it into view and gives nothing.
-   The next press, made with the answer in front of them, gives it. An answer that takes
-   the user somewhere (`travels`), as to a field, shows itself. */
+   A digit whose answer the user can't see whole, or as much of as the window has room
+   for, brings it into view and gives nothing. The next press, made with the answer in
+   front of them, gives it. What shows the answer is the element that names its command
+   (`data-lf-command`), or the widget where none does. An answer that takes the user
+   somewhere (`travels`), as to a field, shows itself. */
 import {
   Command,
   Component,
@@ -17,13 +19,24 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { placeBox, seenRect } from "../dom/geometry.js";
+import { focusDestination } from "../dom/focus.js";
+import { placeBox } from "../dom/geometry.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { queryAllUnder } from "../dom/shadow.js";
+import { inputCount } from "../dom/user-inputs.js";
+import { objectRef } from "../lib/effect-helpers.js";
 import { answerDigits } from "../lib/keys.js";
-import { fitsWhole, scrollIntoView } from "../readings/landing-scroll.js";
-import { pageQueryAll } from "../readings/passages.js";
-import { Announce } from "./leaf-services.js";
+import { hasArea } from "../lib/rect.js";
+import {
+  alreadyShown,
+  landsStill,
+  scrollIntoView,
+} from "../readings/landing-scroll.js";
+import { drawnWidget } from "../readings/references.js";
+import { focusInSight } from "../readings/user-place.js";
+import type { WidgetIdentity } from "../state/widget-output.js";
+import { Notifications } from "../transport/notifications.js";
 
 const Answers = Schema.Array(KeyRow);
 
@@ -45,85 +58,116 @@ const numbered = (answers: typeof Answers.Type, held: typeof Digits.Type) => {
   );
 };
 
-const Pressed = { command: Schema.String, binding: Schema.NullOr(Schema.String) };
-const DigitsMessage = UiSchema.TaggedEnum({
-  Changed: {},
-  // Whether the answer was out of the user's sight as they pressed.
-  Keyed: { ...Pressed, unseen: Schema.Boolean },
-});
-const DigitsEvents = UiSchema.TaggedEnum({ Pressed });
+/** How the user sees the answers of one widget. */
+type AnswerSight = Readonly<{
+  /** Whether the page could show more of the answer `command` gives. */
+  hides: (command: string) => boolean;
+  /** Brings that answer into view, and says that it isn't given yet. */
+  show: (command: string, title: string) => void;
+}>;
+const AnswerSightRef = objectRef<AnswerSight>();
 
-const hasBox = (element: Element) => {
-  const { width, height } = placeBox(element);
-  return width > 0 && height > 0;
-};
-// The widgets that show the answer, each with what shows it there: the face of its digit or
-// the control that gives it, else the widget. One drawn nowhere isn't among them.
-const showing = (id: string, command: string) => {
-  const named = CSS.escape(command);
-  return pageQueryAll(`#${CSS.escape(id)}`).flatMap((widget) => {
-    const answer = [
-      ...widget.querySelectorAll(
-        `[data-lf-key-for="${named}"], [data-lf-command="${named}"]`,
-      ),
-      widget,
-    ].find(hasBox);
-    return answer ? [{ widget, answer }] : [];
-  });
-};
-const outOfSight = (id: string, command: string) => {
-  const shown = showing(id, command);
-  return (
-    shown.length > 0 &&
-    !shown.some(({ answer }) => seenRect(answer, new Map()) !== null)
+/** The sight of the answers of the widget that asks, in its own drawing. */
+export class WatchAnswers extends Command.Service<WatchAnswers>()("leaf/WatchAnswers", {
+  success: AnswerSightRef,
+}) {}
+
+/** `WatchAnswers` for the widget `identity` names. */
+export const watchAnswersLayer = (identity: WidgetIdentity) =>
+  WatchAnswers.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      const shownBy = (command: string) => {
+        const widget = drawnWidget(identity);
+        if (!widget) return null;
+        const named = `[data-lf-command="${CSS.escape(command)}"]`;
+        const answer = [...queryAllUnder(widget, named), widget].find((element) =>
+          hasArea(placeBox(element)),
+        );
+        return answer ? { widget, answer } : null;
+      };
+      const sight: AnswerSight = {
+        hides: (command) => {
+          const at = shownBy(command);
+          return (
+            at !== null && !alreadyShown(at.answer) && !landsStill(at.answer, "nearest")
+          );
+        },
+        show: (command, title) => {
+          const at = shownBy(command);
+          if (!at) return;
+          const { widget, answer } = at;
+          scrollIntoView(answer, { block: "nearest", including: widget });
+          // The keys follow the user to what they can see.
+          if (!focusInSight()) focusDestination(widget, "move");
+          // The control that gives an answer leads what shows it.
+          const [control] = queryAllUnder(answer, "[aria-checked], [aria-pressed]");
+          const chosen = control?.matches("[aria-checked=true], [aria-pressed=true]");
+          const inputs = inputCount();
+          notifications.notice(`${chosen ? "Chosen" : "Not chosen yet"}: ${title}`, {
+            stands: (get) => inputCount(get) === inputs,
+          });
+        },
+      };
+      return () => Effect.succeed(sight);
+    }),
   );
-};
-// Brings the answer's widget into view, or as much of it round the answer as the window
-// holds.
+
 const Show = Command.make(
   "AnswerDigits.show",
-  { args: { id: Schema.String, command: Schema.String } },
-  ({ id, command }) =>
+  { args: { sight: AnswerSightRef, command: Schema.String, title: Schema.String } },
+  ({ sight, command, title }) =>
     Effect.sync(() => {
-      const [first] = showing(id, command);
-      if (first && fitsWhole(first.widget))
-        scrollIntoView(first.widget, { block: "nearest" });
-      else if (first) scrollIntoView(first.answer, { block: "center" });
+      sight.show(command, title);
       return Component.noop;
     }),
 );
 
-/** Gives the answers of `question`, which the widget `id` asks, as the drawing named `of`
- *  draws them, their digits for as long as the view draws it, and tells the view each
- *  press that gives one. It draws nothing. */
+const Pressed = { command: Schema.String, binding: Schema.NullOr(Schema.String) };
+const DigitsMessage = UiSchema.TaggedEnum({
+  Watched: { sight: AnswerSightRef },
+  Changed: {},
+  // Whether the page hid some of the answer as the user pressed. It is read then, so the
+  // widget hears an answer in the task of its press.
+  Keyed: { ...Pressed, hidden: Schema.Boolean },
+});
+const DigitsEvents = UiSchema.TaggedEnum({ Pressed });
+
+/** Gives the answers of `question`, as the drawing named `of` draws them, their digits for
+ *  as long as the view draws it, and tells the view each press that gives one. It draws
+ *  nothing. */
 export const AnswerDigits = Html.component({
   name: "AnswerDigits",
   props: Schema.Struct({
-    id: Schema.String,
     question: Schema.String,
     of: Schema.String,
     title: Schema.NullOr(Schema.String),
     answers: Answers,
   }),
-  model: Digits,
+  model: Schema.Struct({ digits: Digits, sight: Schema.NullOr(AnswerSightRef) }),
   message: DigitsMessage,
   events: DigitsEvents,
 }).make({
-  init: ($) => numbered($.props.answers, {}),
+  init: ($) =>
+    $.set({ digits: numbered($.props.answers, {}), sight: null }).run(
+      WatchAnswers.make().pipe(
+        Command.map((sight) => DigitsMessage.Watched({ sight })),
+      ),
+    ),
   onPropsChange: () => DigitsMessage.Changed(),
   update: {
-    Changed: ($) => $.set(numbered($.props.answers, $.model)),
-    Keyed: ($, { command, binding, unseen }) => {
+    Watched: ($, { sight }) => $.evolve({ sight }),
+    Changed: ($) => $.evolve({ digits: numbered($.props.answers, $.model.digits) }),
+    Keyed: ($, { command, binding, hidden }) => {
+      const { sight } = $.model;
       const answer = $.props.answers.find((each) => each.command === command);
-      return answer && unseen && !answer.travels
-        ? $.run(Show.make({ id: $.props.id, command })).run(
-            Announce.make({ words: `Not chosen yet: ${answer.title}` }),
-          )
+      return hidden && sight && answer && !answer.travels
+        ? $.run(Show.make({ sight, command, title: answer.title }))
         : $.emit(DigitsEvents.Pressed({ command, binding }));
     },
   },
-  view: (h, digits) => {
-    const { id, question, of, title, answers } = h.props;
+  view: (h, { digits, sight }) => {
+    const { question, of, title, answers } = h.props;
     const rows = answers.map((answer) => {
       const digit = digits[answer.command];
       return { ...answer, keys: digit === undefined ? [] : [digit] };
@@ -138,7 +182,7 @@ export const AnswerDigits = Html.component({
           DigitsMessage.Keyed({
             command,
             binding,
-            unseen: binding !== null && outOfSight(id, command),
+            hidden: binding !== null && (sight?.hides(command) ?? false),
           }),
       },
     });

@@ -163,6 +163,7 @@ import {
 } from "../state/page-source.js";
 import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
+import { watchAnswersLayer, type WatchAnswers } from "./answer-digits.js";
 import { NO_READING, seatInput, type InputReading } from "./data.js";
 import {
   leafServicesLayer,
@@ -532,6 +533,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
 
   return Layer.mergeAll(
     leafServicesLayer(identity),
+    watchAnswersLayer(identity),
     PublishOutputs.toLayer(
       Effect.gen(function* () {
         const publish =
@@ -1114,9 +1116,14 @@ const Rooted = Html.component({
 
 // A widget's component as the seat draws it: it may ask what `WidgetComponent` admits
 // (`/runtime/leaf.js`, `WidgetRequirements`), and of that the seat's own Layer provides
-// Leaf's services and the mark's press, which this names, so a seat that leaves one out
-// fails to type-check. The rest the widget takes from the tree it draws in.
-type LazyWidgetComponent = Component.Lazy<any, any, LeafServices | PressMark>;
+// Leaf's services, the mark's press and the sight of its answers, which this names, so a
+// seat that leaves one out fails to type-check. The rest the widget takes from the tree
+// it draws in.
+type LazyWidgetComponent = Component.Lazy<
+  any,
+  any,
+  LeafServices | PressMark | WatchAnswers
+>;
 
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each

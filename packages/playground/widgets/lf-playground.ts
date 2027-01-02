@@ -330,62 +330,53 @@ const authored = (controls: readonly Control[]): Json => {
 
 // ---------- what the user reads of it ----------
 
-// What a `<label>` or a `<legend>` calls its part of the form, less the `<small>` that
-// describes it, a control's own words and a drawing hidden from its name.
-const UNNAMING = "small, select, [aria-hidden=true]";
-function calledBy(get: typeof readAtom, node: Node): string {
-  if (node instanceof Text) return node.data;
-  if (!(node instanceof Element) || node.matches(UNNAMING)) return "";
-  const said = inlineText(contentLabel(get, node));
-  return said && node.querySelector(UNNAMING)
-    ? [...node.childNodes].map((child) => calledBy(get, child)).join("")
-    : said;
-}
-
-/** The name the author gives a control or a group, as HTML and ARIA have it, or "", and
- *  the elements whose words it is. A playground with `controls` gives some groups an
- *  `aria-label` of Leaf's, which the Source doesn't hold. */
-function namingOf(get: typeof readAtom, element: Element, caption?: Element | null) {
-  const label = (drawnFrom(element)?.attrs ?? { "aria-label": element.ariaLabel })[
-    "aria-label"
-  ]?.trim();
-  // Not `ariaLabelledByElements`, which crashes Firefox's content process where an isolated
-  // world reads it too (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055).
-  const labels = (element.getAttribute("aria-labelledby") ?? "")
-    .split(/\s+/)
-    .flatMap((id) => (id && document.getElementById(id)) || []);
-  const by = labels.length ? labels : !label && caption ? [caption] : [];
-  const called = by.map((each) => calledBy(get, each)).join(" ");
-  return { by, name: called.replace(/\s+/g, " ").trim() || label || "" };
-}
-// The `<label>` of a control: of one that also holds an `<output>` and names neither, HTML
-// makes the `<output>` what it labels.
-const controlNaming = (get: typeof readAtom, control: Control) =>
-  namingOf(get, control, control.labels?.[0] ?? control.closest("label"));
-
-const holdsOnly = (group: Element, field: Control) =>
-  [...group.querySelectorAll<Control>("input, select, textarea")].every(
-    ({ name }) => name === field.name,
+/** Whether a label or a group speaks for one field: it holds no other, but that a box for
+ *  words may stand beside options, as “Why?” does beside Pass and Fail. */
+const isAlone = (field: Control, holder: Element) =>
+  [
+    ...holder.querySelectorAll<Control>("input:not([type=hidden]), select, textarea"),
+  ].every(
+    (other) =>
+      other.name === field.name || (isOption(field) && kindOf([other]) === "text"),
   );
-/** The naming of the group that holds a field's controls and no other field's. */
-const groupNaming = (get: typeof readAtom, field: Control) => {
-  const group = field.closest("form :is(fieldset, [role=group], [role=radiogroup])");
-  if (!group || !holdsOnly(group, field)) return null;
-  const naming = namingOf(get, group, group.querySelector(":scope > legend"));
-  return naming.name ? naming : null;
-};
+const isOption = ({ type }: Control) => type === "radio" || type === "checkbox";
+
+/** The name the page plainly gives a control or a group: the author's `aria-label`, which
+ *  the Source tells from Leaf's own, or the words of `caption`, its `<label>` or
+ *  `<legend>`, less what shows or explains a value there. Otherwise "", since a wrong name
+ *  is worse than the field's own. */
+function nameOn(
+  get: typeof readAtom,
+  field: Control,
+  named: Element,
+  caption: Element | null | undefined,
+) {
+  const label = drawnFrom(named)?.attrs["aria-label"]?.trim();
+  if (label || !caption || !isAlone(field, caption)) return label ?? "";
+  const words = caption.cloneNode(true) as Element;
+  for (const aside of words.querySelectorAll(
+    "small, select, datalist, output, [aria-hidden=true]",
+  ))
+    aside.remove();
+  return inlineText(contentLabel(get, words)).replace(/\s+/g, " ").trim();
+}
 
 /** A field's answer as the page words it, such as “Surface: Plain”, or "" where it has
  *  none. A field the page gives no name goes by its `name`, unless it is the `sole` one,
  *  which the playground's question names. */
 function wordedIn(get: typeof readAtom, controls: readonly Control[], sole: boolean) {
   const first = controls[0]!;
-  const kind = kindOf(controls);
-  const options = first.type === "radio" || first.type === "checkbox";
-  const group = options || kind === "texts" ? groupNaming(get, first) : null;
+  const ownName = (control: Control) =>
+    nameOn(get, control, control, control.labels?.[0]);
+  const group = first.closest("form :is(fieldset, [role=group], [role=radiogroup])");
+  const groupName =
+    group && isAlone(first, group)
+      ? nameOn(get, first, group, group.querySelector(":scope > legend"))
+      : "";
   // A box by itself, such as “Ask again”, is its own question, whatever its `value`.
   const box =
-    kind === "box" || (first.type === "checkbox" && controls.length === 1 && !group);
+    kindOf(controls) === "box" ||
+    (first.type === "checkbox" && controls.length === 1 && !groupName);
   const picked = controls
     .filter(enabled)
     .flatMap((control) =>
@@ -394,25 +385,18 @@ function wordedIn(get: typeof readAtom, controls: readonly Control[], sole: bool
             .filter((option) => option.value && offered(option))
             .map(({ label }) => label)
         : "checked" in control && control.checked
-          ? [controlNaming(get, control).name || control.value]
+          ? [ownName(control) || control.value]
           : [],
     );
   const value = box
     ? picked.length
       ? "on"
       : "off"
-    : words(options || isSelect(first) ? picked : read(controls), ", ");
+    : words(isOption(first) || isSelect(first) ? picked : read(controls), ", ");
   if (!value.trim()) return "";
-  const naming =
-    box || (!options && kind !== "texts") ? controlNaming(get, first) : group;
-  const name = naming?.name || (sole ? "" : first.name);
-  // A label whose `<output>` shows the value has said it, as “Corners, 12 px” does.
-  const shown = naming?.by.some((each) =>
-    [...each.querySelectorAll("output")].some((output) =>
-      [first.id, first.name].includes(output.htmlFor.value.trim()),
-    ),
-  );
-  if (shown) return name;
+  const shared = !box && (isOption(first) || controls.length > 1);
+  const name =
+    (shared ? groupName : ownName(first)) || (sole && !box ? "" : first.name);
   return name ? `${name}${/[?:]$/.test(name) ? "" : ":"} ${value}` : value;
 }
 
@@ -1585,7 +1569,7 @@ const HeldBack = Schema.Struct({ says: Schema.String, at: Schema.String });
 const fieldWords = (field: Control) => {
   const group = field.type === "radio" && field.closest("fieldset");
   const named =
-    group && group.querySelector(":scope > legend") && holdsOnly(group, field);
+    group && group.querySelector(":scope > legend") && isAlone(field, group);
   if (named) return "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
   const label = field.labels?.[0];
   if (!label) return ":focus";

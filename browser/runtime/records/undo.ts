@@ -24,8 +24,8 @@
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action goes by the words it
    was logged with (`summary`), which its widget gave it or, for a form's, name the
-   settings it changed (recorded-settings.ts), else by its verb's own name. The age is the gesture's own
-   `ts`, worded by the page's one clock (`ago`).
+   settings it changed (recorded-settings.ts), else by its verb's own name. The age is
+   the gesture's own `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
    widget's data or markup was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
@@ -401,18 +401,19 @@ function gestureWords(get: AtomRead, event: UndoEvent): Inline {
 // stood before it, whether or not `event` still stands.
 function settingsOf(get: AtomRead, event: UndoEvent): readonly string[] {
   const { id, widget, verb } = event;
-  const undone = get(undoneAtom);
-  const acts = [
-    ...(get(runtimeAtoms.state)?.events ?? []),
-    ...get(runtimeAtoms.unresolved).map(drawnAs),
-  ].filter(
-    (one) =>
-      one.widget === widget &&
-      one.verb === verb &&
-      (one.id === id || !undone.has(one.id)),
-  );
-  const before = acts[acts.findIndex((one) => one.id === id) - 1];
-  return changedSettings(originOf(event), event, before?.detail);
+  return changedSettings(originOf(event), event, () => {
+    const undone = get(undoneAtom);
+    const acts = [
+      ...(get(runtimeAtoms.state)?.events ?? []),
+      ...get(runtimeAtoms.unresolved).map(drawnAs),
+    ].filter(
+      (one) =>
+        one.widget === widget &&
+        one.verb === verb &&
+        (one.id === id || !undone.has(one.id)),
+    );
+    return acts[acts.findIndex((one) => one.id === id) - 1]?.detail;
+  });
 }
 
 // Where taking `event` back shows on the page: the thread it resolved, reopened or reacted in, the
@@ -1282,8 +1283,8 @@ export const makeUndo = Effect.gen(function* () {
   }
 
   // Take back `event`, with the rest of its act, then leave the user at its place once
-  // the page has drawn the withdrawal: for a resolution this page made, its thread, else the place where it stood
-  // out of view when they pressed. Both are read before the withdrawal, which takes the
+  // the page has drawn the withdrawal: for a resolution this page made, its thread, else
+  // the place where it stood out of view when they pressed. Both are read before the withdrawal, which takes the
   // resolution's mark with it. What it changed is tinted once the user is there. Only a
   // place out of view is traveled to; a thread in view opens where the user stands.
   const walkTo = Effect.fnUntraced(function* (event: UndoEvent) {

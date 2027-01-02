@@ -22,18 +22,18 @@ const mapIn = (detail: unknown, field: string) =>
     Record<string, unknown>
   >;
 
-/** The names of the settings that `act`, on a widget of `tag`, changed from `before`, the
- *  detail of the act it followed. Empty for an act that records no form, and for a sent
+/** The names of the settings that `act`, on a widget of `tag`, changed from the detail of
+ *  the act `before` it, which only an act on a form reads. Empty for an act that records no form, and for a sent
  *  answer, which changes no setting. */
 export function changedSettings(
   tag: string | undefined,
   { verb = "", detail }: Act,
-  before: unknown,
+  before: () => unknown,
 ): readonly string[] {
   const declared = registry[tag ?? ""];
   const field = fieldValues(declared?.verbs?.[verb]?.detail);
   if (!declared || !field || !isQuiet(declared, verb)) return [];
-  const [was, now] = [mapIn(before, field), mapIn(detail, field)];
+  const [was, now] = [mapIn(before(), field), mapIn(detail, field)];
   return Object.keys({ ...now, ...was }).filter(
     (name) => !Equal.equals(was[name], now[name]),
   );

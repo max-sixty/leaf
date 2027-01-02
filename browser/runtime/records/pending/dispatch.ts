@@ -131,9 +131,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
     const before = reading.state[command.verb];
     const changed = command.summary
       ? []
-      : changedSettings(
-          descriptor.tag,
-          command,
+      : changedSettings(descriptor.tag, command, () =>
           before && "detail" in before ? before.detail : undefined,
         );
     const drawn = changed.length ? elementById(descriptor.id) : null;

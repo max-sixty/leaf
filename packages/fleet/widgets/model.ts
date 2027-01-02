@@ -357,7 +357,7 @@ const leafSaid = (
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
 export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus | null {
-  const { state, reason, intervention, detail, ts } = activity;
+  const { state, reason, intervention, detail, doing, ts } = activity;
   if (state === "stalled") {
     return intervention === "nudge"
       ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
@@ -368,8 +368,9 @@ export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus 
           : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
-  return detail
-    ? { mark: "running", text: detail, voice: "agent", dated: false, ts }
+  const { text, since } = doing ?? { text: detail, since: ts };
+  return text
+    ? { mark: "running", text, voice: "agent", dated: false, ts: since }
     : leafSaid("running", "Working", ts);
 }
 
@@ -377,9 +378,8 @@ const lastMoved = ({ ts }: Pick<WorkStatus, "ts">) => (ts ? Date.parse(ts) : 0);
 
 /** Where the session holding `pages` stands, `step` being what its harness shows it doing:
  *  at a question in its agent's window, else its newest stall on any page, else its
- *  newest work, where what the agent says of an item or of its running call comes before
- *  Leaf's word that it works, and else whether it awaits the user. A page no session
- *  holds says so. */
+ *  newest work, where what the agent says of an item comes before Leaf's word that it
+ *  works, and else whether it awaits the user. A page no session holds says so. */
 function sessionWorkStatus(
   pages: readonly [FleetPage, ...FleetPage[]],
   step: ReturnType<typeof sessionStep>,
@@ -402,19 +402,7 @@ function sessionWorkStatus(
   const [stalled] = at("stalled");
   if (stalled) return stalled;
   const working = at("running");
-  if (step) {
-    working.push(
-      step.doing
-        ? {
-            mark: "running",
-            text: step.doing.text,
-            voice: "agent",
-            dated: false,
-            ts: step.doing.since,
-          }
-        : leafSaid("running", "Working", step.since),
-    );
-  }
+  if (step) working.push(leafSaid("running", "Working", step.since));
   const [work] = working;
   if (work) return working.find(({ voice }) => voice === "agent") ?? work;
   if (pages.some((page) => page.questions.length > 0)) {

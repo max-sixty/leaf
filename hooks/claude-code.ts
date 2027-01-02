@@ -23,7 +23,8 @@
  * submitted, and after a tool call where the follower says something waits
  * (`Listing.waiting`), and gives the model what Leaf prints as that event's `context`.
  * It runs `leaf hook` too before each `leaf` command, which opens the turn the
- * command's claim joins, and as a turn ends, which closes it, and `leaf session-end` as
+ * command's claim joins, and as a turn ends, which closes it unless the user interrupted
+ * it ("turn.complete"), and `leaf session-end` as
  * the session ends. Nothing it returns continues a turn, so what arrives as one ends
  * waits for the background watch to open the next. Claude Code records the context as
  * it does a command hook's (`hook_additional_context`), and names a turn by the same
@@ -285,12 +286,14 @@ function toneOf({ presence, state, intervention }: Leaf["activity"]) {
 }
 
 /** What a line says of the agent's work, in the band's own few words: its sentence while
- * it works, Quiet or Away when it has gone silent, and nothing while it is ready, the
- * usual case, which the tone already says. */
-function statusOf({ presence, state, detail }: Leaf["activity"]) {
-  // The agent's own sentence, or none: the tone of the word Leaf says it works.
-  if (state === "running") return detail;
+ * it works, Stopped where its turn was cut short, Quiet or Away when it has gone silent,
+ * and nothing while it is ready, the usual case, which the tone already says. */
+function statusOf({ presence, state, reason, detail, doing }: Leaf["activity"]) {
+  // The agent's own sentence, or none: the tone of the word Leaf says it works, and the
+  // window already shows a newer call.
+  if (state === "running") return doing ? "" : detail;
   if (presence === "here") {
+    if (reason === "stopped") return "Stopped";
     return state === "stalled" ? (detail ? `Quiet — ${detail}` : "Quiet") : "";
   }
   return presence === "away" ? "Away" : "";
@@ -592,14 +595,20 @@ let handing: Promise<unknown> = Promise.resolve();
  * nothing. */
 async function deliver(
   $: EngineInterface,
-  event: "UserPromptSubmit" | "PostToolBatch" | "Stop",
+  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "TurnCut",
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
+  ending: { readonly turn_cut?: true } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
-    hook($, ["hook", "--harness", "claude-code", "--if-claimed"], payload, signal),
+    hook(
+      $,
+      ["hook", "--harness", "claude-code", "--if-claimed"],
+      { ...payload, ...ending },
+      signal,
+    ),
   );
   handing = run.catch(() => {});
   const handed = await run;
@@ -1123,12 +1132,18 @@ export const register: Register = (on, options) => {
     }
     const during = turning;
     turning = undefined;
-    // The Stop hook takes its place before anything is awaited, since Claude Code goes
-    // on at once to a prompt queued behind the turn. What a turn the user interrupted
-    // left waits for their next prompt, so Leaf takes that ending from Claude Code's
-    // session record (`Harnesses.liveTurn`) instead.
-    const stopped =
-      e.reason === "aborted" ? undefined : deliver($, "Stop", undefined, [], during);
+    // The hook takes its place before anything is awaited, since Claude Code goes on at
+    // once to a prompt queued behind the turn. A turn the user interrupted is recorded as
+    // cut short and left open: closing it would have the watch remind the session of what
+    // the turn left, which waits for the user's next prompt (`Wake.leftOwed`).
+    const stopped = deliver(
+      $,
+      e.reason === "aborted" ? "TurnCut" : "Stop",
+      undefined,
+      [],
+      during,
+      e.reason === "error" || e.reason === "refusal" ? { turn_cut: true } : {},
+    );
     const completed = await next(e);
     rename($);
     const session = await sessionOf($);

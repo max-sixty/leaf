@@ -277,19 +277,61 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     reason: "awaiting_user",
   });
   yield* setReg("s1", "idle");
+  // A session at rest in an open turn says nothing of an interrupt by itself.
+  assert.strictEqual((yield* actOf(p1)).state, "running");
+  yield* hook("claude-code", "TurnCut", "s1");
+  assert.strictEqual((yield* sessions.readLifecycle("s1"))?.turn.kind, "open");
+  // What the interrupted turn started goes on while a subagent or a command of the
+  // session's runs in the background, and stops with the session's last.
+  for (const going of ["busy", "shell"] as const) {
+    yield* setReg("s1", going);
+    const on = yield* actOf(p1);
+    expectFields(on, { state: "running", reason: null });
+    assert.strictEqual(on.step?.kind, going === "busy" ? "background" : undefined);
+    expectFields(on.answers[0]!, { state: "running", reason: null });
+  }
+  yield* setReg("s1", "idle");
   const e1 = yield* actOf(p1);
   expectFields(e1, {
     presence: "away",
-    state: "running",
-    reason: null,
-    intervention: null,
+    state: "stalled",
+    reason: "stopped",
+    intervention: "nudge",
   });
-  expectFields(e1.answers[0]!, { state: "running", reason: null });
+  expectFields(e1.answers[0]!, { state: "stalled", reason: "stopped" });
+  // Closing the terminal afterwards changes none of that.
+  yield* sessions.closeTurn("s1");
+  expectFields((yield* actOf(p1)).answers[0]!, { state: "stalled", reason: "stopped" });
 
   yield* setReg("s1", "compacting");
   assert.isNull(
     yield* harnesses.liveTurn({ name: "claude-code", session: "s1", agent: "Claude" }),
   );
+
+  // A session still listening after a failed request goes on with nothing until the user
+  // says so, whether or not the agent had started what it took in. One whose turn the agent
+  // ended is reminded of what it left.
+  for (const starts of [false, true]) {
+    const sid = `s-failed-${starts}`;
+    const page = yield* initPage(path.join(dir, sid));
+    yield* claimSession(page, { id: sid });
+    const asked = yield* appendComment(page, "Tighten the lede.");
+    const lease = yield* holdLease(home.sessionLeasePath(sid, "wait"));
+    for (const [payload, state] of [
+      [{ turn_cut: true }, "stalled"],
+      [{}, starts ? "running" : "waiting"],
+    ] as const) {
+      yield* hook("claude-code", "UserPromptSubmit", sid);
+      if (starts) yield* startItem(page, asked.id, "Cutting the lede", sid, "Claude");
+      yield* hook("claude-code", "Stop", sid, payload);
+      expectFields(yield* actOf(page), {
+        presence: "here",
+        state,
+        reason: state === "stalled" ? "stopped" : null,
+      });
+    }
+    yield* lease.release;
+  }
 
   // 2. Coordinator background subagents keep the session working, then shell/idle/prompt.
   const p2 = yield* initPage(path.join(dir, "coord"));

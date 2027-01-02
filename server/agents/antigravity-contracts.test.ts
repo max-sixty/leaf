@@ -551,7 +551,9 @@ describe("agents/antigravity contracts", () => {
             assert.strictEqual(cont["decision"], "continue");
             assert.isFalse(isTurnClosed(yield* sessions.readLifecycle(sid)));
             assert.deepStrictEqual(yield* stop(sid, "USER_CANCELED"), {});
-            assert.isTrue(isTurnClosed(yield* sessions.readLifecycle(sid)));
+            const cancelled = yield* sessions.readLifecycle(sid);
+            assert.isTrue(isTurnClosed(cancelled));
+            assert.propertyVal(cancelled?.turn, "cut", true);
 
             // It holds a turn only once.
             const held = (executionNum: number) =>

@@ -248,7 +248,7 @@ const threadReplyCommand = resultCommand(
       Flag.optional,
       Flag.withMetavar("WHAT"),
       Flag.withDescription(
-        "with --task: it waits on something you don't control, with no reminders; optional WHAT names it (write after arguments, or attach with =, or it takes the next one as WHAT)",
+        "with --task: it waits on something you don't control, with no reminders; optional WHAT names it, as the page shows it after “Waiting on” (write after arguments, or attach with =, or it takes the next one as WHAT)",
       ),
     ),
     blocks: Flag.String("blocks").pipe(

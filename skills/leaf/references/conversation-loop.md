@@ -35,19 +35,11 @@ press to settle.
 
 ## When to write
 
-The user sees nothing of your work until you say something, so post a line on what you
-are doing before you start it. For something the user sent, its `handling` gives the
-command that posts the line. For a task, yours or one the user opened by pressing a page
-widget, the line is the task's status, set in the same command as the work:
-
-```bash
-leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
-```
-
-Write it in words the user uses ("checking the fix in Firefox"). If an update interrupted
-other work, start that work's line again afterwards.
-
-`SKILL.md`, "Author the page", opens and ends a task. Work that finishes inside the turn
+The user sees nothing of your work until you say something. For something the user sent,
+its `handling` gives the command that posts the first line. For a task, yours or one the
+user opened by pressing a page widget, `SKILL.md`, "Author the page", says how to open it,
+say what you are doing and end it. Outside Claude Code, start a task's line again once you
+are back on it from an update that interrupted it. Work that finishes inside the turn
 needs none unless an answer already promised it, and nor does housekeeping such as
 packages, restarts or merges.
 
@@ -92,8 +84,8 @@ A status line stays on the page across turns, with its age beside it, until you 
 the update, end its task or run `leaf wait`. So before you end a turn, mark as `running`
 each item that you or your workers are still carrying.
 
-Where the work an update asks for outlasts the turn, leave the update unanswered and keep
-its status line current until you have something to tell the user. Where you can answer
+Where the work an update asks for outlasts the turn, leave the update unanswered and its
+work `running` until you have something to tell the user. Where you can answer
 now and owe more, reply with `--task` rather than `--done`. The reply opens the task. Add one of two flags.
 `--running` says that you are on it now, or that something of yours carries the work,
 such as a worker, a build or a watch on CI. `--on-hold` says that it waits on anything

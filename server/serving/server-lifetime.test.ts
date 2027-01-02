@@ -1333,6 +1333,7 @@ it.layer(LifetimeWorkspaceLayer, {
               reason: null,
               intervention: null,
               detail: "",
+              doing: null,
               step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,

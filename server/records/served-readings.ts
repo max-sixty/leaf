@@ -244,16 +244,19 @@ export const ServedStep = named(
   Schema.Struct({
     kind: Schema.Literals(["working", "background", "awaiting_user"]),
     since: NullableString,
-    doing: doc(
-      Schema.NullOr(Schema.Struct({ text: Schema.String, since: Schema.String })),
-      "While `working`, what the agent said of the tool call it is running and when it made the call, or null where it said nothing or its harness keeps no record of it.",
-    ),
   }),
   "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
 );
 export type ServedStep = typeof ServedStep.Type;
 
 // --- Activity & workflows ---
+
+export const ServedDoing = named(
+  "Doing",
+  Schema.Struct({ text: Schema.String, since: Schema.String }),
+  "What the agent said of a tool call, in its own words, and when it made the call.",
+);
+export type ServedDoing = typeof ServedDoing.Type;
 
 export const ActivityCounts = Schema.Struct({
   running: Schema.Int,
@@ -267,9 +270,10 @@ export const ActivityDetailSource = Schema.NullOr(
 );
 
 const CompactActivityBase = {
-  detail: doc(
-    Schema.String,
-    "The newest line the agent wrote of an item it has in hand, or empty where it wrote none or has made a described call since (`step.doing`).",
+  detail: Schema.String,
+  doing: doc(
+    Schema.NullOr(ServedDoing),
+    "While `running`, the call the session is making in its open turn, or made last, where it is newer than `detail`; then it says what the agent is doing in place of `detail`. Null otherwise, and where the harness keeps no record of its calls.",
   ),
   counts: doc(
     ActivityCounts,

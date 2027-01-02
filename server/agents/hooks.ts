@@ -355,7 +355,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             turnId,
             expected,
             endedAt,
+            cut: true,
           });
+          return;
+        }
+
+        if (event === "TurnCut") {
+          yield* sessions.cutTurn(sid, turnId);
           return;
         }
 
@@ -380,6 +386,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
+              cut: payload.turn_cut,
             });
           }
           return;

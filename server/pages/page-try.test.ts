@@ -10,6 +10,7 @@ import { runMainProcess } from "../commands/cli-test-helpers";
 import { writeFiles } from "../platform/fs-test-helpers";
 import { makePageRunner } from "../records/contract-test-helpers";
 import { DRAFTS_RECORD } from "../records/drafts-record";
+import { GIVER_REGISTRY, readWidgetFixture } from "../source/journey-test-helpers";
 import { DRAFTS_FILE } from "../storage/files";
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Try</title></head><body><main class="layout-column"><h1 id="title">Try</h1>
@@ -41,6 +42,10 @@ const CRASHES = `export default async (page) => {
   await page.locator("#never").waitFor();
 };`;
 
+const GIVES = `export default async (page) => {
+  await page.getByRole("button", { name: "Give" }).click();
+};`;
+
 describe("`leaf page try`", () => {
   it.live("presses a copy of the page, and says where a script or a press failed", () =>
     makePageRunner({ html: PAGE })("leaf-page-try-", (pageDir, dir) =>
@@ -51,6 +56,7 @@ describe("`leaf page try`", () => {
           "picks.mjs": PICKS,
           "fails.mjs": FAILS,
           "crashes.mjs": CRASHES,
+          "gives.mjs": GIVES,
         });
         yield* DRAFTS_RECORD.write(pathService.join(pageDir, DRAFTS_FILE), {
           store: "s",
@@ -101,6 +107,28 @@ describe("`leaf page try`", () => {
         assert.strictEqual(crashed.findings[0].code, "script-failed");
         assert.include(crashed.printed, "a callback failed");
         assert.include(crashed.printed, "crashes.mjs:2:");
+
+        // What a press has a widget publish is held to the widget's declaration.
+        yield* writeFiles(pageDir, {
+          "page/registry.json": JSON.stringify(GIVER_REGISTRY),
+          "page/widgets/lf-giver.js": yield* readWidgetFixture("output-on-press"),
+          "index.html": PAGE.replace(
+            "</main>",
+            '<lf-giver id="giver"></lf-giver></main>',
+          ),
+        });
+        const gave = yield* tryScript("gives.mjs");
+        assert.strictEqual(gave.exitCode, 1);
+        assert.deepStrictEqual(
+          gave.findings.map((f: { code: string; values: { output: string } }) => [
+            f.code,
+            f.values.output,
+          ]),
+          [
+            ["invalid-output", "pick"],
+            ["invalid-output", "picked"],
+          ],
+        );
       }),
     ),
   );

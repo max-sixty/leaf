@@ -238,13 +238,11 @@ test("what a session is doing shows on its own row, once, and on none of its pag
     ],
   );
   assert.equal(rowTooltipDetail(busy.pages[1], null), "");
-  // Where it said nothing of an item since, what it says of its running call leads.
+  // A call newer than the line takes its place.
   const doing = { text: "Run the tests", since: AT_WORK.since };
-  const [calling] = entriesOf([holding({ ...AT_WORK, doing })[0]]);
-  assert.deepEqual(
-    [calling.standing.text, calling.standing.voice, calling.pages[0].standing],
-    ["Run the tests", "agent", null],
-  );
+  const calling = { ...holding(AT_WORK)[1] };
+  calling.activity = { ...calling.activity, doing };
+  assert.equal(entriesOf([calling])[0].standing.text, "Run the tests");
   // With nothing in hand on any page, the session's row alone says it works.
   const [undeclared] = entriesOf([holding(AT_WORK)[0], livePage({ page_key: "x" })]);
   assert.deepEqual(

@@ -144,7 +144,7 @@ const dialKeyFor = (
   model: { readonly skimAwaiting: readonly string[] | null },
   props: typeof Props.Type,
 ): DialKey => ({
-  id: props.id ?? props.attrs?.id ?? "",
+  id: props.id ?? props.attrs.id ?? "",
   scope: props.scope ?? "",
   children: props.children ?? EMPTY_CHILDREN,
   skimAwaiting: model.skimAwaiting,

@@ -34,8 +34,10 @@ A turn is opened by a prompt, a claim that starts a generation, a host that driv
 Server, or a hook or Codex transcript that names a new turn, and takes the harness's own
 id, if any. The agent's acknowledgement of a delivery opens one too, since it proves the
 agent is running even if its prompt hook failed, but not where the harness names its own
-turns. A Stop or Interrupt hook, transcript or host closes a turn. A turn id that has
-closed never reopens. A command acts in its session's turn, even one a subagent ran.
+turns. A Stop or Interrupt hook, transcript or host closes a turn. On Claude Code the
+user's interrupt leaves it open, so that no watch reminds the session of what they may
+have stopped on purpose (`hooks/claude-code.ts`). A turn id that has closed never
+reopens. A command acts in its session's turn, even one a subagent ran.
 Whether a turn is running now is `claimantTurn`'s to say (`records/activity.ts`), since
 an interrupted turn can still read open.
 
@@ -60,15 +62,17 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 - **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
-- **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
-  handoff or start of the session's own, and on Codex after each tool call, since
-  Claude Code runs no hook when the user interrupts.
-  Past that, Leaf reads the turn as not running but doesn't say it ended.
+- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt or
+  a request that failed. The hook or transcript that hears the turn end records that, and
+  T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
+  it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
+  the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
+  not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
-  from its `statev2.sqlite`), which adds what no hook sees: an interrupt on
-  Claude Code, a dialog open in the agent's terminal or T3 Code thread, and a session
-  still busy after its turn closed. No harness says which page or input a step was for, so
+  from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
+  terminal or T3 Code thread, and a session still busy, or running a command in the
+  background, after its turn ended. No harness says which page or input a step was for, so
   its word that the session is busy stays the session's (`step`), and never puts a page or
   a message at work. An interrupt or a dialog does reach messages: an unanswered update
   that the interrupted turn took in and hadn't started reads `stopped`, and work the turn
@@ -86,20 +90,25 @@ The page reads one of four states, the first that holds:
 
 - `running`: a session holds the page, and has an item of it in hand or has taken an
   update into its running turn.
-- `stalled`: an update's turn has gone silent, or an update is stopped or undelivered
-  and nothing takes input, with the session taking no step.
+- `stalled`, with the session taking no step: an update's turn has gone silent; an update
+  is stopped or undelivered and nothing takes input; or the turn was cut short, by the
+  user's interrupt or a request that failed, with an update it took in unanswered or
+  something it started. Nothing goes on with that until the user says so, so the page and
+  each such item say it stopped. Where the harness shows the session still busy or
+  running a command in the background, as Claude Code does for a fork, a subagent or a
+  background command, what the turn started stands until that ends.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
 
 Those are the page's own. `step` says what its session is doing now, whichever page that
 is for: `working`, at work in the `background` after its turn closed, or at a dialog in
-its own window (`terminal`), which only the user can answer. While `working` on Claude
-Code, `doing` holds what the agent said of the call it is running, read from the
-session's transcript. Every page the session holds serves the same step. So a view that
-lists pages by session, as Fleet does, says it once, on the session, and a finished page
-of a busy session reads `idle`. The panel on a page reads both, since its status is the
-agent's.
+its own window (`terminal`), which only the user can answer. Every page the session
+holds serves the same one. So a view that lists pages by session, as Fleet does, says it
+once, on the session, and a finished page of a busy session reads `idle`. The panel on a
+page reads both, since its status is the agent's. A `running` page also serves `doing`:
+the Bash call the session is making in its open turn, or made last, where that is newer
+than the agent's line, in the words the agent gave it. Only Claude Code records them.
 
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else

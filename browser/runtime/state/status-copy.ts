@@ -158,6 +158,7 @@ function statusWords({
   detail,
   detailSource,
   invite,
+  left,
   presence,
   blocked,
   nudge,
@@ -171,6 +172,7 @@ function statusWords({
   detail: string;
   detailSource: Activity["detail_source"];
   invite: string;
+  left: boolean;
   presence: Activity["presence"];
   blocked: boolean;
   nudge: boolean;
@@ -189,11 +191,11 @@ function statusWords({
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
-  // the sentence comes with the agent's running call or is one it wrote since, and a
-  // sentence the server stops believing becomes a stall, which dates itself. The Tasks
-  // list and the folded icon's tooltip say how long ago it was written. Rejected: a row
-  // dated by the sentence's age, which can read "3m ago" for most of a turn while the
-  // session is visibly moving.
+  // the sentence comes with the agent's call or is one it wrote since, and a sentence the
+  // server stops believing becomes a stall, which dates itself. The Tasks list and the
+  // folded icon's tooltip say how long ago it was written. Rejected: a row dated by the
+  // sentence's age, which can read "3m ago" for most of a turn while the session is
+  // visibly moving.
   //
   // Until the agent writes that sentence the row says Working, Leaf's reading of the
   // harness, in Leaf's voice, and the agent's sentence takes its place: the words in
@@ -216,7 +218,19 @@ function statusWords({
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
-  // What the agent had in hand stopped or went quiet while something still takes input.
+  // What the agent had in hand ended with its turn, by an interrupt or a failed request,
+  // and nothing goes on with it until the user says so. Only the agent's window says which.
+  if (presence === "here" && left) {
+    const act = `ask ${agent} to go on`;
+    const why = `${saved} ${capitalized(agent)}’s own window may say why.`;
+    return [
+      `Stopped — ${act}`,
+      `${dated}. ${why} ${capitalized(act)}.`,
+      `${dated}. ${why}`,
+      true,
+    ];
+  }
+  // What the agent had in hand went quiet while something still takes input.
   if (presence === "here")
     return [
       dated,
@@ -308,19 +322,18 @@ export function pageStatus(
       adds: `${said}. Trying again.`,
     };
   }
-  // An unreachable server is reported, not asked about: the page retries on its own, the
-  // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting. Unless the browser says it has no network (`cutOff`), a tab
-  // can't tell a session that ended while the tab was hidden from a dropped network, so a
-  // local page's words are true of both. No session of the user's can bring back a hosted
-  // copy (`publication`). The icon turns red and the words stay a report
-  // (floating-panel.css), except where the last reading had already said that no session
-  // holds the page.
+  // An unreachable server is reported, and the user asked to act only where they can: the
+  // page retries on its own, the words being written are kept as drafts, and a change the
+  // user sends meanwhile says itself that it is waiting. Unless the browser says it has no
+  // network (`cutOff`), a tab can't tell a session that ended while the tab was hidden from
+  // a dropped network, so a local page's words are true of both. No session of the user's
+  // can bring back a hosted copy (`publication`). The icon turns red, except where the
+  // last reading had already said that no session holds the page.
   if (reach !== "reached") {
     const agent = state?.agent ?? "the agent";
     // A tab that has read no state draws the page as its author wrote it, as one the
     // browser restored from its own copy does, without anything the user did there.
-    const [summary, adds] = !state
+    const [summary, adds, asks = false] = !state
       ? [
           "Not up to date — reconnecting",
           "What Leaf saved is kept, and shows once the page is back.",
@@ -332,6 +345,7 @@ export function pageStatus(
           : [
               `Page offline — ask ${agent} to bring it back`,
               `If ${agent} has quit, start it first.`,
+              true,
             ];
     return {
       kind: "unreachable",
@@ -339,6 +353,7 @@ export function pageStatus(
       summary,
       explanation: adds ? after(summary, adds) : summary,
       adds,
+      asks,
     };
   }
   if (!state) throw new Error("A reached page status needs its accepted reading");
@@ -353,9 +368,9 @@ export function pageStatus(
   const stalled = !onCall && activity.state === "stalled";
   const unclaimedWaiting = presence === "gone" && activity.intervention === "reclaim";
   const kind = statusKind(presence, facts.working, stalled);
-  const doing = activity.step?.doing;
   // The line of work a quiet copy's last session left no longer stands.
-  const detail = onCall ? "" : activity.detail || (doing?.text ?? "");
+  const doing = onCall ? null : activity.doing;
+  const detail = onCall ? "" : (doing?.text ?? activity.detail);
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
   const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
@@ -365,18 +380,20 @@ export function pageStatus(
     : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const since =
-    activity.detail || !activity.step ? activity.ts : (doing ?? activity.step).since;
+    doing?.since ??
+    (activity.detail || !activity.step ? activity.ts : activity.step.since);
   const age = facts.working && since ? ago(get, since) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,
     dated: facts.left ? ended : quiet,
     detail,
-    detailSource: activity.detail_source,
+    detailSource: doing ? null : activity.detail_source,
     // While nobody works, the line says the agent awaits the user, as it did until 26
     // October 2026: the user chose it on 16 November 2026 over "Ready" alone and over
     // "Ready — select text to comment", which named one route to a comment of several,
     // on every page. How to comment is the field's end's to say (Comment and c).
     invite: `${capitalized(agent)} awaits`,
+    left: facts.left,
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",
@@ -504,7 +521,8 @@ const statusKind = (
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
-// summary, and whether the status `asks` the user to act. The explanation names each open
+// summary, and whether the status `asks` the user to act, which the panel then shows
+// wherever they are (panel/field.ts, `unsaidStatus`). The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of
 // a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {

@@ -446,7 +446,7 @@ test("rest watches a frame created by contained arrival", async ({
 });
 
 test("closing a surface leaks nothing", async ({ browser, serve }) => {
-  const served = await serve.authored("log-retention");
+  const served = await serve.authored("review-a-plan");
   const page = await stillPage(browser, served.url, RESIZE_PATH[0]);
   expect(
     await hasOpenThread(page),

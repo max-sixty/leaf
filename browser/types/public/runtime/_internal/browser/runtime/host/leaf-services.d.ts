@@ -69,7 +69,7 @@ declare const Navigate_base: Command.Service<Navigate, "leaf/Navigate", {
     readonly to: {
         readonly work: string;
     } | {
-        readonly nextQuestionIn: string;
+        readonly nextQuestionIn: string | null;
     } | {
         readonly item: string;
         readonly reference: string;

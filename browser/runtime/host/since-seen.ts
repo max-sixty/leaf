@@ -8,8 +8,9 @@
    event naming the newest revision it showed them, with `keepalive` so a closing
    document's send arrives, and hands the same revision to the document a reload brings
    (tab storage, read once), so a reload does not count as unseen what the user watched
-   land. Where Leaf reloads the page while they are there, the tab hands over the
-   revision the reload brings, as one they saw. Whether the user saw a revision is a
+   land. Where Leaf reloads the page while they are there, whatever revision the reload
+   brings is one they saw. Only the next document can name it, since the one leaving may
+   have reloaded before it took the state that does. Whether the user saw a revision is a
    logged fact, not browser storage, for the reason a message's read is: the page has one
    user, who reads it in more than one browser and tab (`events.md`, "Read state").
 
@@ -100,10 +101,12 @@ import { counted } from "../lib/text-format.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page
-// that loads next in it, or the one Leaf's own reload brings a user who is there.
+// that loads next in it, or that Leaf's own reload brings that page to a user who is
+// there.
 const handedOn = tabValue("lf-seen-handoff");
 
 type Seen = ServedRevision;
+type HandedOn = Seen | "reload";
 
 const hasStateAtom = Atom.make((get) => get(runtimeAtoms.state) !== null);
 const seenContextAtom = Atom.make((get) => ({
@@ -146,8 +149,12 @@ export const sinceSeenLayer = ({
       // Whether the draft left on the page is still to be said, as it is where a later
       // arrival stops the count before it.
       let opening = true;
+      const handed = (read(handedOn) ?? null) as HandedOn | null;
+      // Whether the revision this document opens on is still to be taken as one the user
+      // saw, as they were there when Leaf reloaded onto it.
+      let brought = handed === "reload";
       // The newest live revision this tab showed the user, or the one a reload handed over.
-      let shown = (read(handedOn) ?? null) as Seen | null;
+      let shown: Seen | null = handed === "reload" ? null : handed;
       registry.set(handedOn, undefined);
       // The newest revision this tab has posted, so a blur and the hide after it send once.
       let posted = 0;
@@ -219,8 +226,12 @@ export const sinceSeenLayer = ({
           versions: versionEntries,
         } = registry.get(seenContextAtom);
         const showsActive = active !== null && current === active.revision;
-        if (!takesPart(hasState) || current === null || !showsActive || !attended())
-          return;
+        if (!takesPart(hasState) || current === null || !showsActive) return;
+        if (brought) {
+          brought = false;
+          shown = active;
+        }
+        if (!attended()) return;
         if (arriving) {
           arriving = false;
           const mine = arrival.peek() + 1;
@@ -258,13 +269,14 @@ export const sinceSeenLayer = ({
       function leave() {
         const watched = !arriving;
         arriving = true;
-        const { hasState, active, seen } = registry.get(seenContextAtom);
+        const { hasState, seen } = registry.get(seenContextAtom);
         if (!shown || !takesPart(hasState)) return;
-        const next = (watched && serverClient.leafReloads() && active) || shown;
         // Unloading hides the page after `pagehide`, so this runs again as `arriving`
-        // and must keep the newer revision.
-        const held = read(handedOn) as Seen | undefined;
-        if (!held || held.revision <= next.revision) registry.set(handedOn, next);
+        // and must keep what it handed over.
+        const held = read(handedOn) as HandedOn | undefined;
+        if (watched && serverClient.leafReloads()) registry.set(handedOn, "reload");
+        else if (held !== "reload" && (!held || held.revision <= shown.revision))
+          registry.set(handedOn, shown);
         if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
           posted = shown.revision;
           markSeen(shown.revision);

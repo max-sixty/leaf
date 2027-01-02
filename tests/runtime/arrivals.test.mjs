@@ -947,8 +947,9 @@ test("the runtime's own write is heard as it is made, and another script's by it
   /** @type {Element[]} */
   const ended = [];
   const stops = [
-    watchScrolls((at) => told.push(at)),
-    watchScrollEnds((at) => ended.push(at)),
+    // An earlier test's box may still be ending its scroll.
+    watchScrolls((at) => at === box && told.push(at)),
+    watchScrollEnds((at) => at === box && ended.push(at)),
   ];
   const scroll = () => send(box, "scroll");
   const end = () => send(box, "scrollend");

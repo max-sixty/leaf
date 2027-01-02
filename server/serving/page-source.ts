@@ -71,10 +71,14 @@ import {
 } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
-import type { ServedReading, ServedState, ServedViewResponse } from "./served-state";
+import type {
+  ServedPageListing,
+  ServedReading,
+  ServedState,
+  ServedViewResponse,
+} from "./served-state";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
-  type PageListingPayload,
   compactActivity,
   pagesFingerprint,
   questionRows,
@@ -176,7 +180,7 @@ export interface PageSource {
   ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
     {
-      readonly listing: PageListingPayload;
+      readonly listing: ServedPageListing;
       readonly active: LoadedRevision | null;
       readonly reading?: string | undefined;
       readonly claim?: ResolvedClaim | null | undefined;
@@ -711,7 +715,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const threads = view?.thread.threads ?? [];
       const title =
         base.activeLoaded?.reading.document.title || pathService.basename(canonicalDir);
-      const listing: PageListingPayload = {
+      const listing: ServedPageListing = {
         title,
         claim_session: base.present.claim_session,
         session_name: base.present.session_name,

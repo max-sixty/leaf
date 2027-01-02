@@ -874,7 +874,6 @@ describe("server/pages/hosting", () => {
           previewPage,
           parseSourceDocument(BASIC_HTML),
           1,
-          { url: "/" },
         );
         yield* Effect.scoped(
           Effect.gen(function* () {

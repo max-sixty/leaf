@@ -675,6 +675,34 @@ test("search counts the words an off-screen content-visibility box skips", async
   await expect(status).toHaveText("1 of 1");
 });
 
+test("search counts the words a shut disclosure or fold holds, without its CSS", async ({
+  page,
+  serve,
+}) => {
+  const held = (name: string) =>
+    `<p>needle ${name}</p><p hidden>needle hidden ${name}</p>` +
+    `<div hidden="until-found"><p>needle inner ${name}</p></div>` +
+    `<p style="display: none">needle styled ${name}</p>`;
+  const served = await serve(
+    leafPage(
+      "Shut boxes",
+      `<h1>Search</h1><details id="shut"><summary>Shut</summary>${held("details")}</details>` +
+        `<div id="fold" hidden="until-found">${held("fold")}</div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("/");
+  const status = searchStatus(page);
+  await searchBox(page).fill("needle");
+  // A word its CSS hides counts until its box opens, and travel opens the first's.
+  await expect(status).toHaveText("1 of 6");
+  await searchBox(page).fill("needle hidden");
+  await expect(status).toHaveText("0 of 0");
+  await searchBox(page).fill("needle inner fold");
+  await expect(status).toHaveText("1 of 1");
+  await expect(page.locator("#fold")).toBeVisible();
+});
+
 test(
   "search marks every match and sets the active one apart",
   { tag: ["@firefox", "@webkit"] },

@@ -398,6 +398,10 @@ test("a playground its author got wrong says what to change", async () => {
       "plan names both a field and a submit button",
     ],
     [
+      '<form><input name="plan"><button>A</button><button>B</button></form>',
+      "submit buttons A and B have no name, so the answer can't say which was pressed",
+    ],
+    [
       '<form><input type="file" name="plan"><button>A</button></form>',
       "field plan is a file, which a choice can't hold",
     ],

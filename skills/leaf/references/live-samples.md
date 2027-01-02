@@ -57,7 +57,8 @@ answers inside.
 - **Keep the sample in view with what you tell the user to do in it.** With `window`
   it is three quarters of the window tall, up to 48rem. Put the steps beside it, and
   make the sample sticky where they are taller than it is. Its own Reset is a small
-  icon, so give the user a button too.
+  icon that a mouse shows only while it points at the sample, so give the user a
+  button too.
 - **A sample without `window` grows to fit its contents**, so a `100vh` part inside it
   makes the frame grow without end. Give such a page `window`.
 - **A script in the template** can't use `localStorage` or cookies, which throw there.

@@ -16,6 +16,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Predicate,
   Path,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -49,6 +50,7 @@ import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
+import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
 import {
   type HarnessInstance,
@@ -57,6 +59,7 @@ import {
 } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
+import type { SessionState } from "./schemas";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
@@ -74,6 +77,17 @@ import {
 } from "./turn-end-check";
 import { Wake } from "./wake";
 import { watchBetweenTurns } from "./watch";
+
+/** A call as the page names it: its tool, and for Bash the agent's own few words for what
+ * the command is for. Never the command, nor another tool's `description`, which can be
+ * what it sends, such as an issue's body. */
+const callOf = ({ tool_name, tool_input }: HookPayload) => ({
+  tool: tool_name ?? "a tool",
+  ...(tool_name === "Bash" &&
+    Predicate.isString(tool_input?.["description"]) && {
+      purpose: tool_input["description"],
+    }),
+});
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -122,6 +136,14 @@ export interface HooksService {
     options?: DispatchHookOptions,
   ) => Effect.Effect<void, ExitStatusError | DeliveryWriteError>;
 }
+
+// The terminal's copy of the conversation ends with the run's wake and never gets its
+// answer, so without this Claude often answers it again.
+const ANSWERED_ELSEWHERE =
+  "the Leaf wake this conversation ended with when it was opened here is being " +
+  "answered by another process: its answer goes on the page and isn't in this " +
+  "conversation, so leave that one wake alone. Everything since, starting with " +
+  "the message this note comes with, is yours to answer";
 
 export class Hooks extends Context.Service<Hooks, HooksService>()(
   "leaf/server/agents/Hooks",
@@ -289,6 +311,31 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
+        // A subagent's call can come after its turn has closed, and opens none.
+        if (event === "PermissionRequest" || event === "PermissionDenied") {
+          const call = callOf(payload);
+          let held: (state: SessionState) => SessionState;
+          if (event === "PermissionRequest") {
+            const at = yield* DateTime.now;
+            held = ({ asks = [], ...state }) => ({
+              ...state,
+              asks: [...asks.slice(-1), { at, call }],
+            });
+          } else {
+            // A subagent's call keeps the prompt of the turn that started it.
+            const turn = turnIdOf(yield* sessions.readLifecycle(sid));
+            const own = turn !== null && claudeCodePrompt(turn) === payload.prompt_id;
+            held = (state) => ({
+              ...state,
+              refused: { call, refused_turn: own ? turn : null },
+            });
+          }
+          yield* sessions.updateState(sid, (state) =>
+            Effect.succeed([held(state), undefined] as const),
+          );
+          return;
+        }
+
         let unserved: ReadonlyArray<SourceFinding> = [];
         let expected = yield* sessions.readLifecycle(sid);
 
@@ -355,6 +402,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             turnId,
             expected,
             endedAt,
+            cut: true,
           });
           return;
         }
@@ -380,6 +428,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
+              cut: payload.turn_cut,
             });
           }
           return;
@@ -782,6 +831,23 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (answered !== null) {
             const emit = options.emitStdout ?? defaultEmitStdout;
             yield* emit(JSON.stringify(answered));
+          }
+          return;
+        }
+
+        const hooked = yield* harnesses.fromHook(harnessName, sid);
+        if (yield* harnesses.standsAside(hooked)) {
+          const resumed = normalized.source === "resume";
+          if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
+            yield* (options?.emitStdout ?? defaultEmitStdout)(
+              JSON.stringify(
+                harnesses.formatHookContext(
+                  hooked.name,
+                  "SessionStart",
+                  ANSWERED_ELSEWHERE,
+                ),
+              ),
+            );
           }
           return;
         }

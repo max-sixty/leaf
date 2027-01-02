@@ -86,8 +86,8 @@ Exceptions, where the Markdown takes more lines than what it replaces, or fewer:
   below it down.
 - **A picture** stays visible below its Markdown.
 - **A formula on lines of its own** is replaced by the lines of its Markdown.
-- **A line you have only begun**, such as a `-` under a line of words, can restyle that line
-  as the caret comes or goes (principle 2).
+- **A line you have only begun**, such as a `-` under a line of words, can restyle the words
+  above it as the caret comes or goes (principle 2).
 
 Test: "the caret moves no line but its own" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.

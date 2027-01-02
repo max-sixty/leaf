@@ -2689,6 +2689,8 @@ img[data-lf-media-zoom] {
 .lf-row,
 .lf-row-plain {
   align-content: center;
+  /* Safari gives a list item's contents `left`, so right-to-left words need it restated. */
+  text-align: start;
 }
 .lf-row {
   position: relative;
@@ -2697,7 +2699,6 @@ img[data-lf-media-zoom] {
   background-color: transparent;
   color: var(--lf-ink);
   font: inherit;
-  text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
   /* The stronger fill, of the open tab and of an accent pill. */

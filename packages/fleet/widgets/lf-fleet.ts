@@ -2411,16 +2411,14 @@ export const Fleet = Html.component({
             .children(
               h.span.class("lf-fleet-row-title").children("Summary"),
               threadsForYou(h, h.reads.chatNews),
-            ),
-          // Its room stays without a count, so the dot before it stands still.
-          h.span
-            .class("lf-row-end lf-fleet-summary-count")
-            .attrs(
               questions > 0
-                ? { role: "img", "aria-label": counted(questions, "question") }
-                : {},
-            )
-            .children(questions > 0 ? String(questions) : null),
+                ? h.span
+                    .class("lf-fleet-summary-count")
+                    .attr("role", "img")
+                    .attr("aria-label", counted(questions, "question"))
+                    .children(String(questions))
+                : null,
+            ),
         );
       return h.div
         .key(SUMMARY)

@@ -417,16 +417,12 @@ lf-fleet {
     background: var(--lf-ok);
   }
 
-  /* Summary's dot follows its name. */
-  .lf-fleet-row-main > .lf-fleet-unread {
+  :is(.lf-fleet-row-main, .lf-fleet-row-end) > .lf-fleet-unread {
     align-self: center;
-  }
-
-  .lf-fleet-row-end > .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
   }
 
-  .lf-fleet-row-end > .lf-fleet-unread:last-child,
+  :is(.lf-fleet-row-main, .lf-fleet-row-end) > .lf-fleet-unread:last-child,
   .lf-fleet-row-main:last-child > .lf-fleet-sub-text {
     margin-inline-end: calc(
       var(--lf-sp-1) + var(--lf-sp-2) + var(--lf-fleet-count-size)
@@ -810,6 +806,13 @@ lf-fleet {
 
   .lf-fleet-summary-row {
     margin-block-end: var(--lf-sp-1);
+  }
+
+  /* Its count is a number rather than a badge, so it stands on the name's own line. */
+  .lf-fleet-summary-count {
+    flex: none;
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
 
   .lf-fleet-summary-icon {

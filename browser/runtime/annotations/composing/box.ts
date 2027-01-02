@@ -44,6 +44,7 @@ import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { clearSelection } from "../../dom/native-selection.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import {
@@ -680,8 +681,7 @@ const make = Effect.gen(function* () {
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
-    const selection = getSelection();
-    if (selection?.rangeCount) selection.removeAllRanges();
+    clearSelection(getSelection());
     open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */

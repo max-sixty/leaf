@@ -201,9 +201,9 @@ walkTest("a walk whose stops have a standing says each stop's mark", (t) =>
     yield* row(t);
     t.after(retireWalk);
     const marks = [
-      { mark: "user", unread: true, step: null },
-      { mark: "thread", unread: false, step: 7 },
-      { mark: "draft", unread: false, step: null },
+      { mark: "user", unread: true, working: false },
+      { mark: "thread", unread: false, working: true },
+      { mark: "draft", unread: false, working: false },
     ];
     const read = () => ({
       target: "b",
@@ -229,8 +229,8 @@ walkTest("a walk whose stops have a standing says each stop's mark", (t) =>
 
 test("every walk's stops draw as pips, marked where they have a standing", () => {
   const marks = [
-    { mark: "user", unread: true, step: null },
-    { mark: "thread", unread: false, step: null },
+    { mark: "user", unread: true, working: false },
+    { mark: "thread", unread: false, working: false },
   ];
   assert.deepEqual(
     walkStops({ kind: "thread", marks, position: 2, total: 2, text: "Thread 2 of 2" }),
@@ -243,7 +243,7 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
   );
   // A walk whose stops have no standing, as a comparison's changes, draws a plain pip
   // per stop, named by its words.
-  const plain = { mark: "plain", unread: false, step: null };
+  const plain = { mark: "plain", unread: false, working: false };
   assert.deepEqual(
     walkStops({
       kind: "change",

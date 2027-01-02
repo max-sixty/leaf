@@ -93,6 +93,7 @@ where a package answers with the browser's own call instead.
 | What stands at the reading line, and holding a node across a change anchoring can't keep still             | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                       |
 | Holding what the reader reads across a module's own change that hides it                                   | `readings/user-place.js` `holdPlace`                                                      |
 | Whether a click came from the keyboard                                                                     | `base/pointer.js` `pressIsKeyboardActivation`                                             |
+| Whether a click ended a press that selected words                                                          | `dom/widget-elements.js` `selectedWords`                                                  |
 | Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                                  |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                    |
 | Which arrow means back along a row, in the text direction of the node it lays out in                       | `shared/keys.js` `rowArrows`                                                              |
@@ -234,3 +235,4 @@ where a package answers with the browser's own call instead.
 | The page's whole log and the server's reading of its turns, for a page view                                | `panel/page-views/page-history.js` `pageLogAtom`                                          |
 | Which of the page's passages have been on the user's screen, and in which wording                          | `panel/page-views/unseen-history.js` `unseenAtom`                                         |
 | What each revision of the page said, and which passages it kept, rewrote, moved, added or cut              | `panel/page-views/page-history.js` `historyAtom`                                          |
+| The last half minute of what the page drew                                                                 | `host/recorder.js` `recorderAtom`                                                         |

@@ -17,6 +17,8 @@ import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 import { CommandDispatch, Sending, Undo } from "../app-services.js";
 import { Notifications } from "../../transport/notifications.js";
+import { deriveEventId } from "../../shared/event-id.js";
+import { makeFirstClick } from "./first-click.js";
 
 /** The log's event for a gesture: null once refused, undefined if unsent or taken back. */
 export type Answer = Event | null | undefined;
@@ -83,7 +85,11 @@ export const makeCommandDispatch = Effect.gen(function* () {
   const { send } = yield* Sending;
   const { retainGesture, withdraw } = yield* Undo;
   const notifications = yield* Notifications;
-  const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
+  const firstClick = yield* makeFirstClick;
+  const dispatchWidget = (
+    descriptor: WidgetDescriptor,
+    command: WidgetCommand,
+  ): Sent["answer"] | null => {
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
@@ -121,6 +127,10 @@ export const makeCommandDispatch = Effect.gen(function* () {
         : [];
     const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
+    const target = deriveEventId(entry.event.attempt);
+    firstClick.recorded(descriptor.id, () =>
+      dispatchWidget(descriptor, { kind: "undo", target }),
+    );
     const shown = standingActs(readAtom, descriptor.id, unit).flatMap(wordsIn);
     const returned = said.filter((words) => !shown.includes(words));
     if (returned.length) {

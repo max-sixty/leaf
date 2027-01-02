@@ -896,6 +896,54 @@ test("a card quotes the words a revision rewrote under its head line", async ({
   }
 });
 
+test("a thread stays by its sentence as a revision rewrites a paragraph with no id", async ({
+  browser,
+  serve,
+}) => {
+  const lead = "<p>Boats follow the tide, and the crew keep their usual hours.</p>";
+  const said = "The ferry leaves at nine on weekdays.";
+  const now = "Boats run hourly from eight until dusk.";
+  const sailings = (words: string) =>
+    leafPage("sailings", `<h1>Sailings</h1>${lead}<p>${words}</p>${lead}`);
+  for (const [width, view] of [
+    [1440, ".lf-margin-preview"],
+    [390, ".lf-fp-view"],
+  ] as const) {
+    await test.step(`${width}px`, async () => {
+      const served = await serve(sailings(said), {
+        events: [userComment("Is that right?", { element: null, quote: said })],
+      });
+      const page = await openNewPage(browser, served.baseUrl);
+      await resized(page, width, 844);
+      await page.keyboard.press("t");
+      const thread = page.locator(view).locator(".lf-page-thread");
+      await expect(thread).toBeVisible();
+
+      await served.publish(2, sailings(now), "Reword it");
+      await waitForRevision(page, 2);
+      const standsByIt = async () => {
+        await expect(thread).toBeVisible();
+        await expect(page.locator(".lf-page-thread")).toHaveCount(1);
+        await expect(page.locator(view).locator(".lf-quote-label")).toContainText(
+          "Changed",
+        );
+        await rendered(page);
+        const box = (await page.locator(view).boundingBox())!;
+        const words = (await page.getByText(now).boundingBox())!;
+        expect(
+          box.x >= words.x + words.width ||
+            box.y >= words.y + words.height ||
+            box.y + box.height <= words.y,
+        ).toBe(true);
+      };
+      await standsByIt();
+      await page.reload();
+      await waitForRevision(page, 2);
+      await standsByIt();
+    });
+  }
+});
+
 test("a card in use survives a bound file edit detaching its anchor", async ({
   browser,
   isolatedSession,

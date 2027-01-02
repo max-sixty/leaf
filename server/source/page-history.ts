@@ -185,6 +185,37 @@ const follow = (
   return { list, splices };
 };
 
+/** Finds the block of `is` that stands where the block at an index of `was` stood: the
+ *  one it continues as, or else, where an edit took it out, the first new block the edit
+ *  put there, as where a list replaces a paragraph. Null where the edit put none. */
+export const placesTaken = (
+  was: ReadonlyArray<PassageBlock>,
+  is: ReadonlyArray<PassageBlock>,
+) => {
+  const fresh = -1;
+  const { list, splices } = follow(
+    was.map((block, passage) => ({ ...block, passage })),
+    is,
+    () => fresh,
+  );
+  return (index: number): PassageBlock | null => {
+    const at = list.findIndex(({ passage }) => passage === index);
+    if (at !== -1) return is[at]!;
+    let grown = 0;
+    for (const { at, drop, add } of splices) {
+      const from = at - grown;
+      if (from <= index && index < from + drop)
+        return (
+          is
+            .slice(at, at + add.length)
+            .find((_, i) => list[at + i]!.passage === fresh) ?? null
+        );
+      grown += add.length - drop;
+    }
+    return null;
+  };
+};
+
 interface Held {
   readonly document: string;
   readonly packages: string;

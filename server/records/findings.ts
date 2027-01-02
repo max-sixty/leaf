@@ -80,6 +80,22 @@ export const PLACEMENTS =
   "thread's words or, after a cut, carry their point, --element with the element that " +
   "shows it, or --detach where nothing on the page does";
 
+/** An open thread a revision moved, and where it left it: on `element`, or on the words
+ *  `quote` within it, or off the page where both are missing. */
+export interface MovedThread {
+  readonly thread: string;
+  readonly element: string | null;
+  readonly quote?: string;
+}
+
+/** What a revision left a moved thread standing on, or null where it left it nowhere. */
+export const movedOnto = (moved: Omit<MovedThread, "thread">): string | null =>
+  moved.quote !== undefined
+    ? `the words ${formatQuoted(moved.quote)}`
+    : moved.element !== null
+      ? `element ${formatQuoted(moved.element)}`
+      : null;
+
 interface AuthoredBlock {
   readonly tag: string;
   readonly line: number;
@@ -899,10 +915,10 @@ const CHECK_TEMPLATES = {
       `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,
   ),
   "relocated-anchor": defineTemplate(
-    (_at, v: { readonly thread: string; readonly element: string | null }) =>
+    (_at, v: MovedThread) =>
       `the words open thread ${v.thread} quotes are gone, so it ` +
-      (v.element !== null
-        ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+      (movedOnto(v) !== null
+        ? `stands on ${movedOnto(v)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
         : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
   ),
   "dropped-quote": defineTemplate(

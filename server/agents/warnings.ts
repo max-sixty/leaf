@@ -16,7 +16,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import { type RefusedError, type StructuredFinding } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
-import { makeCheckFinding } from "../records/findings";
+import { type MovedThread, makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
 import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
@@ -51,7 +51,7 @@ export const movedThreadEntries = Effect.fn("warnings.movedThreadEntries")(funct
   after: number,
   checked: SourceCheck,
 ): Effect.fn.Return<
-  ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
+  ReadonlyArray<MovedThread>,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
@@ -102,6 +102,7 @@ export const movedThreadEntries = Effect.fn("warnings.movedThreadEntries")(funct
     thread,
     element:
       anchor !== null && Predicate.isString(anchor.element) ? anchor.element : null,
+    ...(anchor?.quote !== undefined ? { quote: anchor.quote } : {}),
   }));
 });
 
@@ -367,7 +368,7 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
   const threads = [
     ...(fresh
       ? (yield* movedThreadEntries(pageDir, events, after, checked)).map((values) =>
-          makeCheckFinding("relocated-anchor", "", values),
+          makeCheckFinding("relocated-anchor", "", { ...values }),
         )
       : []),
     ...(yield* droppedQuotes(pageDir, events, checked)),

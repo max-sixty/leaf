@@ -8,6 +8,8 @@ import { Result, Schema } from "effect";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { formatQuoted } from "../platform/refusals";
 import type { SourceDocument } from "./html";
+import type { ServedAnchor } from "../records/events";
+import { placesTaken } from "./page-history";
 import { type Passages, collapse, pagePassages } from "./passages";
 import { type ComposedRegistry, admittedParts, visualParts } from "./registry";
 
@@ -122,6 +124,44 @@ const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext 
     suffix: [...after.slice(0, 2 * ANCHOR_CONTEXT_CHARS)]
       .slice(0, ANCHOR_CONTEXT_CHARS)
       .join(""),
+  };
+};
+
+/** Says where a thread stands once the element its anchor names, or its quote where it
+ *  names none, has left the page that said `was` and now says `is`: on the block that took
+ *  the place of the one it was about (`placesTaken`), by that block's id or else its
+ *  words. Null where nothing did. */
+export const successorAnchors = (was: Passages, is: Passages) => {
+  const blocks = was.blocks;
+  const taken = placesTaken(blocks, is.blocks);
+  return (anchor: NonNullable<ServedAnchor>): ServedAnchor => {
+    // Words Leaf couldn't tell from another copy claim no place to succeed to.
+    if (anchor.detached) return null;
+    const element = anchor.element || null;
+    const [prefix, suffix] = [anchor.prefix ?? "", anchor.suffix ?? ""];
+    const hits = copies(was, anchor.quote ?? "", element);
+    const [hit, other] =
+      hits.length > 1
+        ? hits.filter(
+            ({ start, end }) =>
+              was.text.slice(0, start).trimEnd().endsWith(prefix.trim()) &&
+              was.text.slice(end).trimStart().startsWith(suffix.trim()),
+          )
+        : hits;
+    if (other !== undefined) return null;
+    const index = blocks.findLastIndex(({ id, named, span: [start, end] }) =>
+      hit ? start <= hit.start && hit.start < end : named && id === element,
+    );
+    const block = index < 0 ? null : taken(index);
+    if (!block) return null;
+    if (block.named) return { element: block.id! };
+    const quote = (block.words || block.says).split("\n", 1)[0]!;
+    const start = is.text.indexOf(quote, block.span[0]);
+    return {
+      element: block.id,
+      quote,
+      ...quoteContext(is, start, start + quote.length),
+    };
   };
 };
 

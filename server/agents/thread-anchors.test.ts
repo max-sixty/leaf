@@ -1390,7 +1390,12 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
         SUGGESTED.replace("<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha</p>'),
         { element: "wording" },
       );
-      yield* restateReopened(SUGGESTED.replace("</main>", "<p>Alpha</p></main>"), null);
+      yield* restateReopened(SUGGESTED.replace("</main>", "<p>Alpha</p></main>"), {
+        element: null,
+        quote: "Beta",
+        prefix: "",
+        suffix: "",
+      });
 
       const p3 = yield* makeTestPage({ html: DRAFTED });
       yield* p3.tellAgent(yield* p3.editDraft("Alpha"));

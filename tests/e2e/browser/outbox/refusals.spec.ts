@@ -232,9 +232,9 @@ test("a refusal does not overlay an accepted attempt already in the log", async 
   });
   const failAnswer = async (route: Route) => {
     if (sentBy(route).kind !== "action") return route.continue();
-    const { response, body } = await fetchWholeState<{
-      state: { reading: string };
-    }>(route);
+    const { response, body } = await fetchWholeState<{ state: { reading: string } }>(
+      route,
+    );
     await failReadingCommit(page, body.state.reading, "injected event commit fault");
     await route.fulfill({ status: response.status(), json: body });
   };

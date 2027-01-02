@@ -117,7 +117,7 @@ export const pressesOn = ({
           const press = () => entry.press?.(placeBefore(), binding);
           // The menu's search finds a row by the words its press changes, so a pick from
           // it puts the panel away whatever it does.
-          if (entry.stays && !panel.peek().query.trim()) press();
+          if (entry.stays && !get(panel.atom).query.trim()) press();
           else nav.putAwayThen(press);
         },
         // The browser refused to copy the page's link, which About this page then offers to

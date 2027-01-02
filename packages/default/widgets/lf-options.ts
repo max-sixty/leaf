@@ -499,17 +499,22 @@ const record = (
   verb: "choose" | "mark",
   { value, words }: Picks,
   summary: string,
-  attempt?: string,
+  attempt?: string | null,
 ) =>
   RecordAction.make({
     verb,
     detail: words.length ? { value, words } : { value },
     summary,
-    ...(attempt && { attempt }),
+    ...(attempt !== undefined && { attempt }),
   });
 
 const clearAnswer = (summary: string) =>
-  RecordAction.make({ verb: "choose", detail: { value: null }, summary });
+  RecordAction.make({
+    verb: "choose",
+    detail: { value: null },
+    summary,
+    attempt: null,
+  });
 
 /** The picks as an answer reads: the options' names in the group's order, then the user's
  *  own words. */
@@ -553,7 +558,7 @@ const takeBack = (
   const picks = pickedWith(props, facts);
   const unmarked = picks.words.length > 0 && !picksAt(props.state, "mark");
   return [
-    ...(unmarked ? [record("mark", picks, namesOf(options, picks))] : []),
+    ...(unmarked ? [record("mark", picks, namesOf(options, picks), null)] : []),
     clearAnswer("Took back the answer"),
   ];
 };

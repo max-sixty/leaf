@@ -254,7 +254,7 @@ export type ActionOf<Verbs> = {
         verb: Verb;
         detail: D;
         summary?: string | undefined;
-        attempt?: string | undefined;
+        attempt?: string | null | undefined;
       }>
     : never;
 }[keyof Verbs];

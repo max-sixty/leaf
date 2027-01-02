@@ -106,7 +106,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
-import { Draft } from "./draft-delivery.js";
+import { AskToSend, Draft } from "./draft-delivery.js";
 import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
@@ -1691,12 +1691,14 @@ export const WidgetField = Html.component({
           ),
     RequestedSend: ($, { text }) => {
       const attempt = $.reads.draft?.attempt;
-      return $.evolve({ opened: null }).emit(
-        WidgetFieldEvents.RequestedSend({
-          text,
-          ...(attempt !== undefined && { attempt }),
-        }),
-      );
+      return $.evolve({ opened: null })
+        .run(...(attempt === undefined ? [] : [AskToSend.set($.props.widget, attempt)]))
+        .emit(
+          WidgetFieldEvents.RequestedSend({
+            text,
+            ...(attempt !== undefined && { attempt }),
+          }),
+        );
     },
     PressedOptions: ($, { method }) =>
       $.evolve({ opened: $.model.opened === null ? method : null }),

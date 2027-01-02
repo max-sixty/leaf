@@ -37,9 +37,8 @@ import { invokeWidget } from "../readings/widget-reveals.js";
 import { readAtom } from "../base/state-atom.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
-import { sendDraft } from "../records/draft-delivery.js";
-import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
-import { unitOf } from "../state/registry-contract.js";
+import { asked, sendDraft } from "../records/draft-delivery.js";
+import { actionAttempt, loadDraft, widgetDraftHolding } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
@@ -77,21 +76,24 @@ const silentByDefault = <Self, S, Args extends ReadonlyArray<any>, A, R>(
   });
 };
 
-/** Record an action of the widget's `verb`. `attempt` names the generation of the verb's
- *  draft (`Draft` in `/runtime/leaf.js`, or `WidgetField`'s `RequestedSend`) whose words
- *  the action records: Leaf sends it as that generation while the draft still holds it,
- *  and otherwise sends nothing, so words written since stay unsent. The box reads empty
+/** Record an action of the widget's `verb`. Recorded in answer to a `WidgetField`'s
+ *  `RequestedSend`, it sends the words of that field's draft. `attempt`, needed only for a
+ *  widget's own field or an action recorded later than that, names the generation of one
+ *  of the widget's drafts (`Draft` in `/runtime/leaf.js`) whose words the action records:
+ *  Leaf sends it as that generation while the draft still holds it, and otherwise sends
+ *  nothing, so words written since stay unsent. `null` says that it records none of the
+ *  field's words, as one recorded ahead of the answer does. The box reads empty
  *  while it is on its way, a refusal gives the words back, the log taking it settles the
  *  draft in every tab, and taking the action back gives back the words its verb
  *  declares, or where it declares none, the draft's, in the tab that sent them. An
- *  action without an attempt gives back those it leaves out of the user's answer. */
+ *  action that sends no draft gives back those it leaves out of the user's answer. */
 export class RecordAction extends silentByDefault(
   Command.Service<RecordAction>()("leaf/RecordAction", {
     args: {
       verb: Schema.String,
       detail: Schema.Record(Schema.String, Schema.Unknown),
       summary: Schema.optional(Schema.String),
-      attempt: Schema.optional(Schema.String),
+      attempt: Schema.optional(Schema.NullOr(Schema.String)),
     },
     success: Delivery,
   }),
@@ -534,11 +536,13 @@ export const leafServicesLayer = (
       Effect.gen(function* () {
         const config = yield* DocumentConfig;
         const threads = yield* ThreadActions;
+        const registry = yield* AtomRegistry.AtomRegistry;
         return ({ action }) =>
           delivered(() => {
             if (config.offlineInteractive) return null;
             switch (action.kind) {
               case "start": {
+                const attempt = action.attempt ?? registry.get(asked(identity.id));
                 let anchor = action.anchor as Anchor | undefined;
                 if (!anchor && action.item !== undefined) {
                   const resolved = datumAnchorFor(identity, action.item);
@@ -548,7 +552,7 @@ export const leafServicesLayer = (
                 return threads.startThread(identity, {
                   text: action.text,
                   ...(anchor && { anchor }),
-                  ...(action.attempt && { attempt: action.attempt }),
+                  ...(attempt && { attempt }),
                 });
               }
               case "reply":
@@ -586,30 +590,25 @@ export const leafServicesLayer = (
     RecordAction.toLayer(
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
-        return (action) => {
-          const dispatch = (sent?: { attempt: string | undefined; wrote: Wrote }) => {
-            if (!identity.id) return null;
-            return commandDispatch.recordWidgetAction(
-              identity,
-              stripUndefined({ ...action, ...sent }) as Parameters<
-                DispatchShape["recordWidgetAction"]
-              >[1],
-            );
-          };
-          const { attempt } = action;
-          if (attempt === undefined) return delivered(() => dispatch());
-          return delivered(() => {
-            if (!identity.id) return null;
-            const verb = registry[identity.tag]?.verbs?.[action.verb];
-            // Words that begin a new unit, as a launch's do, were written before it had a
-            // name, so they stand in the verb's own draft.
-            const own = widgetDraft(identity.id, action.verb);
-            const holding = (draft: string, generation = attempt) =>
-              loadDraft(draft)?.attempt === generation;
-            const ctx = holding(own)
-              ? own
-              : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
-            const sent = holding(ctx) ? actionAttempt(ctx) : attempt;
+        const atoms = yield* AtomRegistry.AtomRegistry;
+        return (action) =>
+          delivered(() => {
+            const { id, tag } = identity;
+            const { attempt, ...record } = action;
+            if (!id) return null;
+            const dispatch = (sent?: { attempt: string | undefined; wrote: Wrote }) =>
+              commandDispatch.recordWidgetAction(
+                identity,
+                stripUndefined({ ...record, ...sent }) as Parameters<
+                  DispatchShape["recordWidgetAction"]
+                >[1],
+              );
+            const answers = atoms.get(asked(id));
+            const names = attempt === undefined ? answers : attempt;
+            const ctx = names && widgetDraftHolding(id, names);
+            // Another action recorded in answer may have sent the words already.
+            if (!ctx) return names === answers || !names ? dispatch() : null;
+            const sent = actionAttempt(ctx);
             const send = () => {
               const { text = "", payload } = loadDraft(ctx) ?? {};
               // As JSON, which the tab keeps it as (`state/storage.js`).
@@ -617,12 +616,12 @@ export const leafServicesLayer = (
               const wrote = { ctx, text, ...(kept && { payload: kept }) };
               return dispatch({ attempt: sent, wrote });
             };
+            const verb = registry[tag]?.verbs?.[action.verb];
             // Sent only while the draft still holds the generation. Words beside a record
             // are composed apart from the next ones, as a message's are (`sendDraft`).
-            const holds = () => holding(ctx, sent);
+            const holds = () => loadDraft(ctx)?.attempt === sent;
             return sendDraft(ctx, holds, send, { apart: Boolean(verb?.words) });
           });
-        };
       }),
     ),
     UndoAction.toLayer(

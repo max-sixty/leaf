@@ -36,23 +36,22 @@ To react when Leaf refuses an action, issue it with `.withAdmission(…)` in pla
 (`Command.map`). `UndoAction` and `ThreadAction` have it too.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
-their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
-Leaf's. `framed: false` leaves the last two to a box round it. Where the user can choose
-something to go along with the words, draw those controls in its `options` slot: a ⋯
-before Send opens them in a row, and `chosen`, a few words naming what the user chose,
-stands in the ⋯'s place. Pass `chosen` as `""` while they have chosen nothing, since a
-field without it has no ⋯. Keep the choice in the draft's `payload`, which lasts and leaves
-with the words. The widget needs an `id`:
+verb's `Draft`, so half-typed words save automatically and survive a reload, while its
+keys, errors, Send, border and ring are Leaf's. `framed: false` leaves the last two to a
+box round it. Where the user can choose something to go along with the words, draw those
+controls in its `options` slot: a ⋯ before Send opens them in a row, and `chosen`, a few
+words naming what the user chose, stands in the ⋯'s place. Pass `chosen` as `""` while
+they have chosen nothing, since a field without it has no ⋯. Keep the choice in the
+draft's `payload`, which lasts and leaves with the words. The widget needs an `id`:
 
 ```js
 const Message = UiSchema.TaggedEnum({
-  Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
+  Sent: { text: Schema.String },
 });
 
 const update = {
-  Sent: ($, { text, attempt }) =>
-    $.run(RecordAction.make({ verb: "answer", detail: { value: text }, attempt })),
+  Sent: ($, { text }) =>
+    $.run(RecordAction.make({ verb: "answer", detail: { value: text } })),
 };
 
 const view = (h) =>
@@ -67,7 +66,7 @@ const view = (h) =>
       sends: "send answer",
     },
     onEmit: {
-      RequestedSend: ({ text, attempt }) => Message.Sent({ text, attempt }),
+      RequestedSend: ({ text }) => Message.Sent({ text }),
     },
   });
 ```
@@ -86,9 +85,13 @@ start a new unit. A quiet verb that gathers the question's answer in steps, nami
 same `record` and also declaring `words: true`, shares the question's draft, so give the
 two one field.
 
-With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
-for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
+Leaf empties the field as the action recorded in answer to `RequestedSend` sends its
+words, and puts them back if the answer is refused. An action recorded later, as once a
+fetch ends, or from a field of your own, names the draft it sends by passing the
+`attempt` that `RequestedSend` and the draft carry. One recorded ahead of the answer,
+such as a mark the answer replaces, passes `attempt: null`, since it holds none of the
+field's words. After an undo, a verb with `record: { kind: "body" }` keeps the words for
+Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
 didn't send them only if it declares `words: true` for words beside what it records.
 
 In a field of your own inside a `Mount`, yield `AtomRegistry.AtomRegistry` to read and

@@ -26,7 +26,7 @@
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
  * owner, the widget whose choice it shows, to pick that column's value (`Invoke`, with
- * the command `--choose`), in words that name the move so Undo names it. A
+ * the command `--set`), in words that name the move so Undo names it. A
  * phone's button moves a card in one press with nothing in hand, so every such card
  * keeps its buttons drawn. A column without a `value` asks for the empty pick. A
  * column with one takes the card only where one option carries that value. A card no
@@ -58,6 +58,7 @@ import {
   renderSource,
   Focus,
   Invoke,
+  Leaf,
   type SourceElement,
   SourceElementRef,
   type SourceNode,
@@ -147,6 +148,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
   LeftGrip: {},
   // The move's record settled, admitted, refused or unrecorded (`landed`).
   CompletedRecordAction: {},
+  // Another widget asks for a card's column, as form data: `gym=cancel`.
+  Asked: { query: Schema.String, label: Schema.String },
   // The board's writing direction, read on mount when right-to-left.
   MeasuredDirection: { rtl: Schema.Boolean },
 });
@@ -204,7 +207,7 @@ function parseBoard(
   return { columns, cards };
 }
 
-// Whether `--choose` takes `value`: the empty pick, or the one option carrying it.
+// Whether `--set` takes `value`: the empty pick, or the one option carrying it.
 const takes = (choice: Choice, value: string) =>
   !value || choice.options.filter((option) => option.value === value).length === 1;
 
@@ -286,7 +289,7 @@ const drawn = ({ card, to, placement, pointer }: Drag): Placement =>
 const sameSlot = (a: Slot, b: Slot) => a.column === b.column && a.index === b.index;
 
 // Whether the card can stand in `column`: any column for a card the board places,
-// and for a card showing a choice one holding a value its `--choose` takes.
+// and for a card showing a choice one holding a value its `--set` takes.
 const takesCard = (card: CardView, column: ParsedColumn) =>
   !card.shows || Boolean(card.choice && takes(card.choice, column.value));
 
@@ -312,6 +315,8 @@ const cardOf = (cards: readonly CardView[], id: string) =>
   cards.find((card) => card.id === id);
 const labelOf = (columns: readonly ParsedColumn[], id: string) =>
   columns.find((column) => column.id === id)?.label ?? id;
+// What another widget calls the column, in the `values` the board publishes.
+const nameOf = ({ id, value }: ParsedColumn) => value || id;
 const titleOf = (cards: readonly CardView[], id: string) =>
   cardOf(cards, id)?.title ?? id;
 
@@ -423,6 +428,7 @@ function send(
   from: string,
   to: Slot,
   seen: { placement: Placement; ranks: Readonly<Record<string, string>> },
+  says = "",
 ) {
   const props = $.props;
   if (props.state === undefined) return $.evolve(next);
@@ -433,7 +439,7 @@ function send(
       ? $.evolve(next).run(
           Invoke.make({
             to: shown.shows,
-            command: "--choose",
+            command: "--set",
             value: column.value,
             label: `Moved “${shown.title}” to ${column.label}`,
           }),
@@ -455,9 +461,29 @@ function send(
     RecordAction.make({
       verb: "move",
       detail: move,
-      summary: `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
+      summary:
+        says ||
+        `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
     }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
   );
+}
+
+// Moves the card to the end of the column that `is` finds.
+function moveTo(
+  $: Step,
+  card: string,
+  is: (column: ParsedColumn) => boolean,
+  says = "",
+) {
+  const { props, model } = $;
+  const { columns, cards } = parseBoard(props.children, props.choices);
+  const target = columns.find(is);
+  const held = !model.drag && taken(props, model.landed, columns, cards, card);
+  if (!held || !target || held.from.column === target.id) return model;
+  if (!takesCard(cardOf(cards, card)!, target)) return model;
+  const { length: index } = others(held.placement, target.id, card);
+  const to = { column: target.id, index };
+  return send($, columns, cards, {}, card, held.from.column, to, held, says);
 }
 
 function drop(
@@ -547,6 +573,29 @@ export const Board = Html.component({
   props: BoardProps,
   model: BoardModel,
   message: BoardMessage,
+  reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? BoardMessage.Asked({ query: ask.value, label: ask.label })
+          : undefined,
+      report: ({ landed }, props) => {
+        const { columns, cards } = parseBoard(props.children, props.choices);
+        const placement = placementOf(props, columns, cards, landed) ?? {};
+        return {
+          outputs: {
+            values: Object.fromEntries(
+              columns.flatMap((column) =>
+                (placement[column.id] ?? []).map((card) => [card, nameOf(column)]),
+              ),
+            ),
+          },
+        };
+      },
+    },
+  },
   children: ({ model, props }) => {
     const { columns, cards } = parseBoard(props.children, props.choices);
     const placement =
@@ -631,7 +680,9 @@ export const Board = Html.component({
         index: within ? index : dRow > 0 ? 0 : end(column),
       });
       return $.evolve({ drag: { ...drag, to } }).run(
-        Announce.make({ words: `${shown.title} — ${where(columns, drag, to)}` }),
+        Announce.make({
+          words: `${shown.title} — ${where(columns, drag, to)}`,
+        }),
       );
     },
     PressedDrop: ($) => {
@@ -662,24 +713,13 @@ export const Board = Html.component({
       return $.evolve({ drag: { ...drag, to: over || null } });
     },
     // A phone's button moves the card to the end of the column it names.
-    PressedDestination: ($, { card, column }) => {
-      const { props, model } = $;
-      const { columns, cards } = parseBoard(props.children, props.choices);
-      const target = columns.find((c) => c.id === column);
-      const held = !model.drag && taken(props, model.landed, columns, cards, card);
-      if (!held || !target || held.from.column === column) return model;
-      if (!takesCard(cardOf(cards, card)!, target)) return model;
-      const { length: index } = others(held.placement, column, card);
-      return send(
-        $,
-        columns,
-        cards,
-        {},
-        card,
-        held.from.column,
-        { column, index },
-        held,
-      );
+    PressedDestination: ($, { card, column }) =>
+      moveTo($, card, (c) => c.id === column),
+    Asked: ($, { query, label }) => {
+      const [[card, name] = []] = new URLSearchParams(query);
+      return card
+        ? moveTo($, card, (column) => nameOf(column) === name, label)
+        : $.model;
     },
     CompletedRecordAction: ($) =>
       $.model.landed ? $.evolve({ landed: null }) : $.model,

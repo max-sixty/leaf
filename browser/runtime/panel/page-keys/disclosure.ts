@@ -19,7 +19,7 @@
    pattern is covered by keeping it rather than by being named. Which way a disclosure
    stands, and which way its words run, are facts of where the user is
    (dom/keyboard/key-location.ts), which follows its attribute as it toggles. */
-import { ListNavigation } from "/vendor/effect-ui.js";
+import { ListNavigation } from "/vendor/effect.js";
 import { PRESS } from "../../lib/keys.js";
 import type { KeyLocation } from "../../dom/keyboard/key-reading.js";
 

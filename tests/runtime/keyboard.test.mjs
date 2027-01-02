@@ -11,7 +11,7 @@ import {
   Layer,
   Schema,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { coarsePointer } from "/runtime/base/pointer.js";

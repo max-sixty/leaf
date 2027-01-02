@@ -82,7 +82,7 @@ import {
   Layer,
   Schema,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { pointerRestsAt } from "../base/pointer.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";

@@ -5,7 +5,7 @@
    user is in the question: in the widget, or at anything that stands for the question
    (state/work/source.ts, `questionScope`), as the group round it does while they read its
    evidence. An answer keeps its digit as a revision adds or drops others. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect.js";
 import { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { answerDigits } from "../../lib/keys.js";

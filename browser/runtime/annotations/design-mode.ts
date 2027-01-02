@@ -30,7 +30,7 @@ import {
 } from "../readings/anchor-resolution.js";
 import { leafSurface } from "../readings/passages.js";
 import { tabEntry } from "../state/storage.js";
-import { Schema } from "/vendor/effect-ui.js";
+import { Schema } from "/vendor/effect.js";
 import type { MarginService } from "./overlay.js";
 
 /** Whether the user is in Design mode, read through `get` or once. */

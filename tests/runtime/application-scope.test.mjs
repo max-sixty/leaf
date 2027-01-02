@@ -5,7 +5,7 @@
    this test closes and mounts the root again. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Exit, Layer, Scope } from "/vendor/effect.js";
 import { settled } from "./timing.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one

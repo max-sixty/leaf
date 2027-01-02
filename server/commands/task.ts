@@ -179,28 +179,30 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   const identity = yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
 
-  return yield* withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
-    Effect.gen(function* () {
-      if (status === "done" && activation.error !== null) {
-        return yield* refusedFromFindings([
-          agentFindings.invalidSource("mark this done", activation.error),
-        ]);
-      }
-      const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
-        preloaded: activeReading,
-      });
-      const meanwhile = changedMeanwhile(tx.pageDir, work);
-      const { record } = yield* tx.appendAdmitted({
-        kind: "task_status",
-        author: "agent",
-        ...(identity ?? {}),
-        ...(turn !== null ? { turn } : {}),
-        item,
-        ...taskFields(status, options?.text, options?.blocks),
-      });
-      yield* noteFindings(...meanwhile);
-      return record;
-    }),
+  return yield* withActivatedPage(
+    pageDir,
+    ({ tx, activation, activeReading, checked }) =>
+      Effect.gen(function* () {
+        if (status === "done" && activation.error !== null) {
+          return yield* refusedFromFindings([
+            agentFindings.invalidSource("mark this done", activation.error),
+          ]);
+        }
+        const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
+          preloaded: activeReading,
+        });
+        const meanwhile = changedMeanwhile(tx.pageDir, work);
+        const { record } = yield* tx.appendAdmitted({
+          kind: "task_status",
+          author: "agent",
+          ...(identity ?? {}),
+          ...(turn !== null ? { turn } : {}),
+          item,
+          ...taskFields(status, options?.text, options?.blocks),
+        });
+        yield* noteFindings(...(checked?.broken ?? []), ...meanwhile);
+        return record;
+      }),
   );
 });
 

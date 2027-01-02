@@ -7,6 +7,7 @@ import { bindFile } from "../source/file-bindings";
 import { Harnesses } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { awaitSentBack, planSentBack } from "./plan-mode";
+import { Sessions } from "./sessions";
 import {
   agentWorkspaceLayer,
   claimSession,
@@ -105,6 +106,21 @@ it.layer(
       yield* hook("claude-code", "Stop", "s1");
       assert.strictEqual(yield* Fiber.join(asked), "");
     }),
+  );
+
+  it.effect(
+    "stops waiting once the plan is approved, though the turn goes on",
+    () =>
+      Effect.gen(function* () {
+        yield* held("plan", "send-plan-back-1");
+        yield* hook("claude-code", "UserPromptSubmit", "s1");
+        const asked = yield* Effect.forkChild(leavePlanMode);
+        while ((yield* (yield* Sessions).readState("s1"))?.dialogSince === undefined)
+          yield* Effect.sleep("10 millis");
+        yield* hook("claude-code", "PostToolUse", "s1", { tool_name: "ExitPlanMode" });
+        assert.strictEqual(yield* Fiber.join(asked), "");
+      }),
+    30_000,
   );
 
   it.effect("an approved plan has Claude take its question off", () =>

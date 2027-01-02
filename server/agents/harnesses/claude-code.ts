@@ -103,6 +103,7 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
     promptedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
+    waitingFor: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
     cwd: Schema.optional(Schema.NullOr(Schema.String)),
     messagingSocketPath: Schema.optional(Schema.NullOr(Schema.String)),
@@ -165,12 +166,22 @@ const decodeClaudePermissionMode = Schema.decodeUnknownOption(
 // Room for a turn's last answers and what Claude Code writes after them.
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 
-export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
+const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
   waiting: "awaiting_user",
   idle: "idle",
   shell: "idle",
 };
+
+/** What a registry entry says its session is doing, or `undefined` where it says nothing
+ *  Leaf knows. Claude Code also says `waiting` between turns while the user has a menu of
+ *  their own open, such as `/model`, where nothing waits for their answer. */
+export const liveState = (
+  entry: ClaudeRegistryEntry | undefined,
+): LiveTurn["state"] | undefined =>
+  entry?.status === "waiting" && entry.waitingFor === "dialog open"
+    ? "idle"
+    : LIVE_STATUS_MAP[entry?.status ?? ""];
 
 interface KeptRegistryFile {
   readonly stamp: string;
@@ -483,9 +494,8 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
           harness.session,
           terminalPid(harness.saved),
         );
-        if (typeof current?.status !== "string") return null;
-        if (typeof current.statusUpdatedAt !== "number") return null;
-        const mapped = LIVE_STATUS_MAP[current.status];
+        if (typeof current?.statusUpdatedAt !== "number") return null;
+        const mapped = liveState(current);
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
@@ -496,6 +506,20 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
           ...(starting && current.startedAt != null && { starting: current.startedAt }),
         };
       });
+
+    // Claude Code goes idle between turns, even ahead of a prompt queued behind one, unless
+    // an agent works on (measured at 2.1.358).
+    const worksPast = (
+      sessionId: string,
+      ended: DateTime.Utc,
+    ): Effect.Effect<boolean> =>
+      currentRecord(sessionId).pipe(
+        Effect.map(
+          (record) =>
+            record?.status === "busy" &&
+            (record.statusUpdatedAt ?? Infinity) < DateTime.toEpochMillis(ended),
+        ),
+      );
 
     const readCalls = makeClaudeTranscripts(fs);
     const doing = (
@@ -897,6 +921,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
       owner,
       sessionName,
       liveTurn,
+      worksPast,
       doing,
       lastAnswer,
       watchesBetweenTurns,

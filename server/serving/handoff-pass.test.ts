@@ -3,13 +3,14 @@
  * and `commands/page-state.test.ts`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 import {
   Clock,
   ConfigProvider,
   DateTime,
   Deferred,
   Effect,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -63,7 +64,13 @@ import { LAYER_FILE, readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { readAndTell, type RenderPass, startHandoffPass, untold } from "./handoff";
+import {
+  drawing,
+  readAndTell,
+  type RenderPass,
+  startHandoffPass,
+  untold,
+} from "./handoff";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
@@ -203,6 +210,67 @@ const writeDisabledSvc = (page: string) =>
   );
 
 describe("serving/handoff-pass contracts", () => {
+  it.live("draws one page at a time, and none whose new turn is still open", () =>
+    withDir("leaf-hp-turns-", (dir, _fs, p) =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const drawn: Array<string> = [];
+        const layer = makeLive(
+          {
+            XDG_STATE_HOME: p.join(dir, "state"),
+            CLAUDE_CODE_SESSION_ID: "s1",
+            CLAUDE_PID: String(process.pid),
+            LEAF_RENDER_PASS: "off",
+          },
+          (page) =>
+            Effect.gen(function* () {
+              drawn.push(p.basename(page));
+              yield* Deferred.succeed(started, undefined);
+              yield* Deferred.await(release);
+              return EMPTY;
+            }),
+        );
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          yield* sessions.promptTurn("s1");
+          const one = yield* setupClaimed(p.join(dir, "one"));
+          const two = yield* setupClaimed(p.join(dir, "two"));
+          yield* save(one, "handed over");
+          yield* save(two, "handed over");
+          yield* sessions.closeTurn("s1");
+
+          const first = yield* passOf(one);
+          const drawingOne = yield* Effect.forkChild(first.look);
+          yield* Deferred.await(started);
+          const waiting = yield* Deferred.make<void>();
+          const { withPermit } = drawing;
+          const turn = vi
+            .spyOn(drawing, "withPermit")
+            .mockImplementation((look) =>
+              Deferred.succeed(waiting, undefined).pipe(
+                Effect.andThen(withPermit(look)),
+              ),
+            );
+          yield* Effect.addFinalizer(() => Effect.sync(() => turn.mockRestore()));
+          const second = yield* passOf(two);
+          const queued = yield* Effect.forkChild(second.look);
+          yield* Deferred.await(waiting);
+          yield* sessions.promptTurn("s1");
+          yield* save(two, "unfinished");
+          yield* Deferred.succeed(release, undefined);
+          yield* Fiber.join(drawingOne);
+          yield* Fiber.join(queued);
+          assert.deepStrictEqual(drawn, ["one"]);
+
+          yield* sessions.closeTurn("s1");
+          yield* second.look;
+          assert.deepStrictEqual(drawn, ["one", "two"]);
+        }).pipe(Effect.provide(layer));
+      }),
+    ),
+  );
+
   it.live(
     "turn coalescing, tab-free activation, persistence, quiet window, unclaimed/closed, wait handoff, data updates, and same-ms tie",
     () =>

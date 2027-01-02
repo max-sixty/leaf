@@ -38,17 +38,12 @@ import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { makeCodexObserver } from "./codex-observer";
 import { Delivery, deliveryPointerXml, type DeliveryPayload } from "./delivery";
-import {
-  detachedEnvOverlay,
-  Harnesses,
-  type HarnessInstance,
-  serializeHarnessArg,
-} from "./harnesses/index";
+import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isQueueHeld, isTurnOpen, turnIdOf } from "./sessions";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
@@ -186,6 +181,9 @@ export const makeOffers = (
       ...(transcript !== undefined ? { transcript_path: transcript } : {}),
     });
 
+    // The prompt that ends the hold hands over what waits, through its hook.
+    if (isQueueHeld(observed)) return false;
+
     const payload = yield* waitingDelivery(sessionId);
     const latest = yield* sessions.readLifecycle(sessionId);
     if (payload === null) return false;
@@ -227,8 +225,10 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
       "run",
       "--codex-path",
       codexPath,
-      "--harness",
-      serializeHarnessArg(harness),
+      "--session",
+      harness.session,
+      "--agent",
+      harness.agent,
     ],
     what: "Codex delivery",
     cwd: home.root,

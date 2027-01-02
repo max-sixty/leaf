@@ -897,8 +897,8 @@
      too faint there.
      The pips sit centered on the words' line, and on a long walk they narrow to share a
      fixed strip rather than push the words out. A step redraws them at once
-     (browser/AGENTS.md, "Motion is brief"), and only a stop that is finished moves: its
-     pip drops out from where it stood (`.lf-stop-left`). */
+     (browser/AGENTS.md, "Motion is brief"), and a stop that is finished drops out as the
+     rest slide into its place (`.lf-stop-left`). */
   .lf-fp-field .lf-stops {
     /* Each stop's share of the strip: 18px, less where more stops than fit in 180px, or
        a quarter of a narrow window, share it (`--lf-stops`, their count). */
@@ -957,9 +957,12 @@
     }
   }
   .lf-fp-field .lf-stop {
+    --lf-stop-slim: max(2px, calc(var(--lf-stop-pitch) * 0.55));
     position: relative;
     flex: none;
-    inline-size: max(2px, calc(var(--lf-stop-pitch) * 0.55));
+    inline-size: calc(
+      var(--lf-stop-slim) + var(--lf-stop-here) * (22px - var(--lf-stop-slim))
+    );
     block-size: 10px;
     border-radius: var(--lf-r-s);
   }
@@ -995,34 +998,50 @@
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--lf-stop-ink);
   }
-  /* A stop that has just left the walk (walk-pips.ts, `leftBar`), dropping out of the
-     strip from where it stood. It takes no room, so the pips and the words after them
-     close up in the frame of the act and nothing the user may aim at slides. */
+  .lf-fp-field .lf-stop[data-lf-current] {
+    --lf-stop-here: 1;
+  }
+  /* A stop that has just left the walk (walk-pips.ts, `leftBar`). Its pip drops out of the
+     strip from where it stood, while the room it took closes, so the pips and the words
+     after it slide into its place, and the pip the user goes on to widens on its way. */
   .lf-fp-field .lf-stop-left {
+    --lf-stop-room: var(--lf-stop-pitch);
     position: relative;
+    flex: none;
     inline-size: 0;
     pointer-events: none;
+    animation: lf-stop-close var(--lf-motion-fold) var(--lf-motion-ease);
+    &[data-lf-current] {
+      --lf-stop-room: calc(22px + var(--lf-stop-pitch) * 0.45);
+    }
     > .lf-stop {
       position: absolute;
       inset-block-start: -5px;
-      inset-inline-start: calc(var(--lf-stop-pitch) * 0.225);
+      inset-inline-start: 0;
       opacity: 0;
       animation: lf-stop-leave var(--lf-motion-fold) var(--lf-motion-ease);
     }
-    &:first-child > .lf-stop {
-      inset-inline-start: 0;
+    .lf-stop-press ~ & > .lf-stop {
+      inset-inline-start: calc(var(--lf-stop-pitch) * 0.225);
+    }
+    /* The walk came round to a stop ahead of this one, whose widening pushes it along. */
+    .lf-stop-press[aria-current] ~ &[data-lf-current] > .lf-stop {
+      --lf-stop-pushed: calc(22px - var(--lf-stop-pitch) * 0.55);
     }
   }
-  /* The walk came round to a stop ahead of this one, which took the current pip's width
-     (below) from it and moved the strip's end by the difference. */
-  .lf-fp-field
-    .lf-stop-press[aria-current]
-    ~ .lf-stop-left
-    > .lf-stop[data-lf-current] {
-    margin-inline-start: calc(var(--lf-stop-pitch) * 0.55 - 22px);
-  }
-  .lf-fp-field .lf-stop[data-lf-current] {
-    inline-size: 22px;
+  /* On a long walk one stop fewer spreads the rest, so the pitch moves too. */
+  .lf-fp-field .lf-stops[data-lf-leaving] {
+    transition: --lf-stop-pitch var(--lf-motion-fold) var(--lf-motion-ease);
+    > .lf-stop-press > .lf-stop {
+      transition: --lf-stop-here var(--lf-motion-fold) var(--lf-motion-ease);
+    }
+    /* The walk's last stop takes the strip with it. */
+    &[aria-hidden] {
+      animation: lf-stops-end var(--lf-motion-fold) var(--lf-motion-ease) forwards;
+      > .lf-stop-left[data-lf-current] {
+        --lf-stop-room: calc(22px + var(--lf-stop-pitch) * 0.225);
+      }
+    }
   }
   /* A hollow stop the user is at stays hollow in its own ink, drawn heavier so it
      holds among its neighbors: the user found a fill in another color read as
@@ -2522,8 +2541,20 @@
     display: none;
   }
 }
-/* A finished stop's pip dropping out (`.lf-stop-left`). It stands outside the rule around
-   the sheet, which no @keyframes can nest in. */
+/* A finished stop's pip dropping out as the rest slide into its place (`.lf-stop-left`).
+   These stand outside the rule around the sheet, which no @keyframes can nest in. */
+@keyframes lf-stop-close {
+  from {
+    inline-size: var(--lf-stop-room);
+  }
+}
+@keyframes lf-stops-end {
+  to {
+    padding-inline-end: 0;
+    margin-inline-end: 0;
+    border-inline-end-width: 0;
+  }
+}
 @keyframes lf-stop-leave {
   35% {
     opacity: 1;
@@ -2535,6 +2566,7 @@
   to {
     opacity: 0;
     translate: 0 14px;
+    margin-inline-start: calc(-1 * var(--lf-stop-pushed, 0px));
   }
 }
 @keyframes lf-runtime-4f3c2a8d-icon-sap {

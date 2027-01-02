@@ -424,9 +424,9 @@ export function watchShifts({
   };
   // Where a node stands (write_watch.js, `place`); null once the API no longer names it.
   const name = (node) => (node ? window.lfPlace(node) : null);
-  const moved = (from, to) =>
+  const moved = (from, to, slack = 1) =>
     ["left", "top", "right", "bottom"].some(
-      (edge) => Math.abs(to[edge] - from[edge]) >= 1,
+      (edge) => Math.abs(to[edge] - from[edge]) >= slack,
     );
   // Native media sources and nodes detached during a reading can have no computed
   // length. Keep that absence stable; NaN would disagree with itself every frame.
@@ -3034,7 +3034,7 @@ export function watchShifts({
     renderings.length === 0 &&
     (document.activeElement ?? document.body) === document.body &&
     document.querySelector("script[data-lf-entry]") !== null;
-  const permittedReflow = ({ node, previousRect, currentRect }, around) => {
+  const permittedReflow = ({ node, previousRect, currentRect }, around, slack = 1) => {
     const element = node?.nodeType === Node.TEXT_NODE ? up(node) : node;
     if (around.length !== 3) return false;
     const regions = new Set(
@@ -3051,8 +3051,8 @@ export function watchShifts({
       const screen = around.map(({ at }) => boxAt(node, at));
       return (
         rects.every(Boolean) &&
-        (rects.every((rect) => !moved(rect, rects[2])) ||
-          screen.every((rect) => !moved(rect, screen[2])))
+        (rects.every((rect) => !moved(rect, rects[2], slack)) ||
+          screen.every((rect) => !moved(rect, screen[2], slack)))
       );
     };
     // Each declaration owns its actual box. Nested regions keep every enclosing
@@ -4870,7 +4870,23 @@ export function watchShifts({
           const carried = (axis) =>
             carriedBy(previousRect, currentRect, axis) !== 0 &&
             carriedBy(previousRect, owed, axis) !== 0;
-          if (!carried("y") && !carried("x")) continue;
+          const permitStep = () =>
+            permit({
+              left: currentRect.left - previousRect.left - scroll.left - motion.left,
+              top: currentRect.top - previousRect.top - scroll.top - motion.top,
+            });
+          if (!carried("y") && !carried("x")) {
+            // The reflow a box declares permits its steps under a pixel too, since an
+            // ease-out's tail of them adds up to more over the run. What has to stand
+            // still has to there as well, or its own small steps would add up unseen.
+            const stepped =
+              Math.abs(nextLeft - layoutLeft) > 1e-3 ||
+              Math.abs(nextTop - layoutTop) > 1e-3;
+            const step = { node, previousRect, currentRect };
+            if (!permitted && stepped && permittedReflow(step, around, 1e-3))
+              permitStep();
+            continue;
+          }
           const x =
             carried("x") &&
             uncredited(
@@ -4909,10 +4925,7 @@ export function watchShifts({
             !permitted &&
             (permittedWidening(painted, around) || permittedReflow(painted, around))
           ) {
-            permit({
-              left: currentRect.left - previousRect.left - scroll.left - motion.left,
-              top: currentRect.top - previousRect.top - scroll.top - motion.top,
-            });
+            permitStep();
             continue;
           }
           if (judged(node))

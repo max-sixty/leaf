@@ -941,8 +941,12 @@
         pen.drawImage(sheet, 0, 0, target.width, target.height);
       };
 
-      // The page, and each option's drawing of the print with that option set.
+      // The page, and each option's drawing of the print, which shows what that option
+      // sets over what the page starts on.
       const FIELDS = ["print", "inks"];
+      const STARTS = FIELDS.map(
+        (name) => look.querySelector(`[name="${name}"][checked]`).value,
+      );
       function draw() {
         // What the settings hold, or what the preset pointed at would set.
         const [how, inks] = FIELDS.map(
@@ -960,7 +964,7 @@
             : Object.fromEntries(new URLSearchParams(label.value));
           paint(
             label.querySelector("canvas"),
-            printFor(sets.print ?? how, sets.inks ?? inks),
+            printFor(...FIELDS.map((name, at) => sets[name] ?? STARTS[at])),
           );
         }
       }

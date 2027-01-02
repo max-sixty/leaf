@@ -101,6 +101,11 @@ const SessionLifecycleSchema = Schema.Struct({
   providerNamedTurns: Schema.Boolean,
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
+  /** The turns that were cut short, whose starts ended with them. */
+  cutTurns: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Those of them that a subagent or fork was working past as the latest turn opened,
+   *  whose starts stand until the harness shows the session at rest. */
+  outlivedTurns: Schema.optionalKey(Schema.Array(Schema.String)),
   transcriptPath: Schema.optionalKey(Schema.String),
   /** The folder Claude Code runs the conversation in, whatever folder a command ran in. */
   folder: Schema.optionalKey(Schema.String),
@@ -222,7 +227,8 @@ const SessionStateSchema = Schema.Struct({
   hooksRan: tolerantOptional(Schema.Boolean),
   hookRoot: tolerantOptional(Schema.String),
   pointed: tolerantOptional(PointedPagesSchema),
-  /** What Codex last said of the thread's turn, and since when (`codex-observer.ts`). */
+  /** What Codex last said of the thread's turn (`codex-observer.ts`), or that Claude Code
+   *  asks the user to approve a plan (`plan-mode.ts`), and since when. */
   turnSaid: tolerantOptional(
     Schema.Struct({ state: LiveTurnStateSchema, since: AwareDateTimeUtc }),
   ),

@@ -100,8 +100,9 @@ export const planSentBack = Effect.fn("planMode.planSentBack")(function* (
   return null;
 });
 
-/** Wait for the user to send the plan back, while the turn that asked to leave plan mode
- * runs. */
+/** Wait for the user to send the plan back, until they approve it (`planApproved`) or the
+ * turn that asked to leave plan mode ends. Claude Code leaves the hook running once its
+ * dialog is answered, and says so in the terminal for as long as it runs. */
 export const awaitSentBack = Effect.fn("planMode.awaitSentBack")(function* (
   harness: HarnessInstance,
 ) {
@@ -111,6 +112,7 @@ export const awaitSentBack = Effect.fn("planMode.awaitSentBack")(function* (
   const claims = yield* Claims;
   const harnesses = yield* Harnesses;
   const asked = turnIdOf(yield* sessions.readLifecycle(session));
+  yield* sessions.noteTurnSaid(session, "awaiting_user", null);
   const heard = {
     extraDirs: [home.claimsHome],
     files: [home.sessionFiles(session)],
@@ -120,6 +122,7 @@ export const awaitSentBack = Effect.fn("planMode.awaitSentBack")(function* (
     yield* feed.reset;
     const now = yield* sessions.readLifecycle(session);
     if (isTurnClosed(now) || turnIdOf(now) !== asked) return null;
+    if ((yield* sessions.readState(session))?.turnSaid === undefined) return null;
     const pageDirs = (yield* claims.held(session)).map(({ claim }) => claim.page);
     if (pageDirs.length === 0) return null;
     yield* feed.sync({ ...heard, pageDirs });
@@ -131,11 +134,12 @@ export const awaitSentBack = Effect.fn("planMode.awaitSentBack")(function* (
 });
 
 /** What Claude is told once the user approves the plan: to take the question that sent it
- * back off, or `null` where no page has one. */
+ * back off, or `null` where no page has one. The wait for that question ends here. */
 export const planApproved = Effect.fn("planMode.planApproved")(function* (
   session: string,
 ) {
   const presence = yield* Presence;
+  yield* (yield* Sessions).noteTurnSaid(session, null, null);
   const standing: Array<string> = [];
   for (const { claim } of yield* (yield* Claims).held(session)) {
     const log = yield* readPageLog(claim.page);

@@ -1,7 +1,7 @@
 /**
  * `leaf page list` CLI command.
  */
-import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import { Command } from "effect/cli";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
@@ -203,19 +203,47 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   return listed;
 });
 
+/** How many pages in the state home `listed` leaves out. It reads the directory's names
+ *  alone, since a sidecar can run this command every few seconds, and skips the dotfiles a
+ *  file manager leaves. */
+const closedPages = Effect.fnUntraced(function* (listed: ReadonlyArray<PageListEntry>) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const { pagesDir } = yield* StateHome;
+  const names = yield* fs
+    .readDirectory(pagesDir)
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+  const within = yield* canonicalPath(pagesDir);
+  const shown = new Set(listed.map(({ page }) => page));
+  const count = names.filter(
+    (name) => !name.startsWith(".") && !shown.has(pathService.join(within, name)),
+  ).length;
+  return count > 0 ? { closed: { count, directory: pagesDir } } : {};
+});
+
 /** `leaf page list` subcommand. */
 export const pageListCommand = resultCommand(
   "list",
   {},
-  Schema.Struct({ pages: Schema.Array(PageListEntry) }),
+  Schema.Struct({
+    pages: Schema.Array(PageListEntry),
+    closed: Schema.optionalKey(
+      Schema.Struct({ count: Schema.Int, directory: Schema.String }),
+    ).annotateKey({
+      description:
+        "how many pages `pages` leaves out, which no server serves and no session has claimed, and the directory that holds them, one folder each",
+    }),
+  }),
   () =>
     pageList().pipe(
-      Effect.map((pages) => ({ pages })),
+      Effect.flatMap((pages) =>
+        closedPages(pages).pipe(Effect.map((closed) => ({ pages, ...closed }))),
+      ),
       Effect.provide(LiveAgentsLayer),
     ),
 ).pipe(
   Command.withShortDescription("List this machine's pages and who holds each."),
   Command.withDescription(
-    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. A session on an older Leaf can read as not alive while it works.",
+    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. `closed` counts the others and names their directory. A session on an older Leaf can read as not alive while it works.",
   ),
 );

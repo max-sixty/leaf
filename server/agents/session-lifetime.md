@@ -246,8 +246,8 @@ turn going, it does so again in that turn only for new input that needs an answe
 Where a watch does follow, the turn ends on the answer it wrote, and the watch opens
 another turn for what it left. That answer is then the turn's last message, which is all
 that Claude Code's focus view shows. Codex's terminal prints whatever Stop hands the turn
-over the answer, so there Stop hands only input whose pointer the turn was given and
-never read, and the adapter opens another turn for the rest.
+over the answer, so there Stop hands a pointer, and only where the turn was given one it
+never read. The adapter opens another turn for the rest.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or

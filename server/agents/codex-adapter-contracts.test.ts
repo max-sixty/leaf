@@ -327,8 +327,6 @@ interface TaskEnv {
     extra?: Rec,
   ) => Effect.Effect<string, unknown>;
   readonly begin: (turn?: string) => Effect.Effect<string, unknown>;
-  /** Have the adapter queue the waiting input, and begin the turn its pointer opens. */
-  readonly beginPointed: (turn: string) => Effect.Effect<string, unknown>;
   readonly adapterStep: () => Effect.Effect<boolean, unknown>;
   readonly offers: () => OffersHandle;
   readonly restartAdapter: () => void;
@@ -509,14 +507,6 @@ const withCodexTask = <A, E, R>(
         provide(rollout.started(turn)).pipe(
           Effect.andThen(hook("UserPromptSubmit", turn)),
         );
-      const beginPointed = (turn: string) =>
-        Effect.gen(function* () {
-          assert.isTrue(yield* adapterStep());
-          yield* provide(rollout.started(turn));
-          return yield* hook("UserPromptSubmit", turn, {
-            prompt: deliveryPointerXml(queued.at(-1)!),
-          });
-        });
 
       return yield* use({
         dir,
@@ -529,7 +519,6 @@ const withCodexTask = <A, E, R>(
         saveDraft,
         hook,
         begin,
-        beginPointed,
         adapterStep,
         offers: () => offers,
         restartAdapter,
@@ -1380,10 +1369,13 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           [true, false],
         ] as const) {
           const turn = `join-${String(leafFirst)}-${String(together)}`;
+          yield* t.begin(turn);
           const xmlComment = yield* t.comment("Is 3 < 4 & 5 > 4?");
-          yield* t.beginPointed(turn);
-          const reason = String(
-            (JSON.parse(yield* t.hook("Stop", turn)) as Rec)["reason"],
+          const reason = yield* withPageTransaction(t.pageDir, {}, (txn) =>
+            delivery.batchData(t.pageDir, txn, [xmlComment]).pipe(
+              Effect.flatMap((batch) => delivery.recordDelivery([batch])),
+              Effect.map(inlineContext),
+            ),
           );
           const other = "Another plugin asks for tests.";
           const parts = leafFirst ? [reason, other] : [other, reason];
@@ -1466,12 +1458,9 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
 // ============================================================================
 
 describe("codex adapter contracts — resume, mid-turn claims, quiet path & races", () => {
-  it.live.each([
-    ["PostToolUse", true],
-    ["PostToolUse", false],
-  ] as const)(
-    "delivers on resumed turn without UserPromptSubmit (%s, priorStep=%s)",
-    ([deliveryHook, priorStep]) =>
+  it.live.each([true, false])(
+    "delivers on resumed turn without UserPromptSubmit (priorStep=%s)",
+    (priorStep) =>
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -1510,7 +1499,7 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
             );
           }
           assert.strictEqual(yield* t.hook("PostToolUse", "prior"), "");
-          const out = yield* t.hook(deliveryHook, "resumed");
+          const out = yield* t.hook("PostToolUse", "resumed");
           assert.deepStrictEqual(inlinedIds(out), [asked.id]);
           assert.isTrue(
             isTurnOpen(yield* sessions.readLifecycle(SESSION_ID), "resumed"),
@@ -2043,7 +2032,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
   );
 
   it.live(
-    "hands unread queued pointer inline at Stop, retries queue failure, avoids duplicate queue across page write failures, and notes repeated queued turns",
+    "hands an unread queued pointer again at Stop, retries queue failure, avoids duplicate queue across page write failures, and notes repeated queued turns",
     () =>
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
@@ -2085,9 +2074,12 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           });
           assert.strictEqual(yield* t.hook("PostToolUse", "q-stop"), "");
           assert.strictEqual(yield* t.hook("PostToolUse", "q-stop"), "");
-          const stopInline = yield* t.hook("Stop", "q-stop");
-          assert.deepStrictEqual(inlinedIds(stopInline), [asked.id]);
-          yield* t.rollout.hooked(stopInline);
+          const again = pointedId(hookContext(yield* t.hook("Stop", "q-stop")));
+          const reread = yield* delivery.cmdDeliveryRead(again);
+          assert.deepStrictEqual(
+            batchEvs(reread.batches[0]!).map((e) => e["id"]),
+            [asked.id],
+          );
           yield* (yield* Thread).postReply(
             t.pageDir,
             { parent: asked.id, responds: asked.id },
@@ -2354,9 +2346,9 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
     ),
   );
 
-  it.live.each(["inline", "pointer"] as const)(
-    "composes owed reminders alongside input the turn never read under Codex's 10KB cap (%s)",
-    (mode) =>
+  it.live(
+    "points a turn that ends at input it never read, beside what it owes, without printing it",
+    () =>
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
           const delivery = yield* Delivery;
@@ -2372,28 +2364,24 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             (olderDeliv.batches[0]!.events[0]!["answer"] as Rec)["ref"],
           );
 
-          const newText =
-            mode === "inline" ? "New comment B" : yield* nearCodexLimitText(t.pageDir);
           yield* t.rollout.completed("provider");
-          yield* t.comment(newText);
-          yield* t.beginPointed("next");
+          yield* t.comment("New comment B");
+          assert.isTrue(yield* t.adapterStep());
+          yield* t.rollout.started("next");
+          yield* t.hook("UserPromptSubmit", "next", {
+            prompt: deliveryPointerXml(t.queued.at(-1)!),
+          });
+          yield* t.comment("New comment C");
           const reason = hookContext(yield* t.hook("Stop", "next"));
-          assert.isTrue(fitsHookContext("codex", reason));
           assert.include(reason, "Leaf needs attention:");
           assert.include(reason, `\`leaf thread reply ${olderRef}\``);
-
-          if (mode === "inline") {
-            const [env, after] = inlineDelivery(reason)!;
-            assert.strictEqual(
-              batchEvs((env["batches"] as ReadonlyArray<Rec>)[0]!)[0]!["text"],
-              newText,
-            );
-            assert.include(after, olderRef);
-          } else {
-            const read = yield* delivery.readDelivery(pointedId(reason));
-            assert.isTrue(fitsHookContext("codex", inlineContext(read)));
-            assert.include(reason, pointerContext(read));
-          }
+          const read = yield* delivery.readDelivery(pointedId(reason));
+          assert.deepStrictEqual(
+            read.batches[0]!.events.map((e) => e["text"]),
+            ["New comment B", "New comment C"],
+          );
+          assert.include(reason, pointerContext(read));
+          assert.notInclude(reason, "New comment");
         }),
       ),
   );

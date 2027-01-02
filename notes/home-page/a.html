@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>leaf · comment on your agent’s work as a web page</title>
+    <meta
+      name="description"
+      content="Your coding agent writes its plan, review or design as a web page. You comment, and it revises. For Claude Code, Codex and Antigravity."
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      body.site-page nav.sitenav {
+        margin-bottom: 24px;
+      }
+      body.site-page header.hero {
+        margin-bottom: 24px;
+      }
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 24px;
+        margin-top: 18px;
+      }
+      .hero-actions a {
+        font-weight: 600;
+      }
+      .twice {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 20px;
+        align-items: start;
+        margin: 18px 0;
+      }
+      .twice figure {
+        margin: 0;
+      }
+      .twice figcaption {
+        margin: 0 0 8px;
+        font: 600 var(--lf-text-sm) / 1.4 var(--lf-sans);
+      }
+      .twice .terminal,
+      .twice .sheet {
+        padding: 16px 18px;
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r);
+      }
+      .twice .terminal {
+        background: #1c1d1f;
+        color: #e4e4e0;
+      }
+      .twice .terminal p {
+        margin: 0;
+        padding-left: 2ch;
+        font: 13px/1.6 var(--lf-mono);
+        text-indent: -2ch;
+      }
+      .twice .terminal span {
+        color: #8fc7ff;
+      }
+      .twice .sheet {
+        background-color: light-dark(#fff, #1d1d1b);
+      }
+      .twice .sheet p {
+        margin: 0;
+        font: var(--lf-text-sm) / 1.45 var(--lf-sans);
+      }
+      .twice svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin: 6px 0 14px;
+        overflow: visible;
+      }
+      .twice .line {
+        fill: none;
+        stroke: var(--lf-accent);
+        stroke-width: 2;
+        stroke-linejoin: round;
+      }
+      .twice .axis {
+        stroke: var(--lf-rule);
+      }
+      .twice text {
+        fill: var(--lf-muted);
+        font: 12px var(--lf-sans);
+      }
+      .twice circle {
+        fill: var(--lf-mark);
+        stroke: var(--lf-mark-ink);
+        stroke-width: 2;
+      }
+      /* The arrow stands under the drop, 67.3% along the chart. */
+      .twice .sheet .comment {
+        position: relative;
+        box-sizing: border-box;
+        width: fit-content;
+        max-width: 100%;
+        margin-left: calc(67.3% - 90px);
+        white-space: nowrap; /* Safari wraps the line in a box of its own width. */
+        padding: 9px 13px;
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r);
+        background-color: inherit;
+        box-shadow: var(--lf-raise-1);
+      }
+      .twice .comment::before {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 84px;
+        box-sizing: border-box;
+        width: 12px;
+        height: 12px;
+        border: solid var(--lf-rule);
+        border-width: 1px 0 0 1px;
+        background-color: inherit;
+        rotate: 45deg;
+      }
+      #takes {
+        color: var(--lf-muted);
+      }
+      #asked-twice {
+        margin-top: 0;
+      }
+      #asked-twice h2 {
+        margin-top: 0;
+      }
+      #try-intro {
+        margin-bottom: 12px;
+      }
+      .home-examples {
+        list-style: none;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px 24px;
+      }
+      .home-examples li {
+        margin: 0;
+      }
+      .home-examples a {
+        display: block;
+        text-decoration: none;
+      }
+      .home-examples img {
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        aspect-ratio: 8 / 5;
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r);
+        margin-bottom: 12px;
+      }
+      .home-examples strong {
+        display: block;
+        color: var(--lf-ink);
+      }
+      .home-examples span {
+        display: block;
+        color: var(--lf-muted);
+        font-size: var(--lf-text-sm);
+        margin-top: 4px;
+      }
+      .home-examples a:hover strong {
+        text-decoration: underline;
+      }
+      .harnesses {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--lf-sp-3);
+        margin: 18px 0;
+      }
+      .harnesses h3 {
+        margin: 0 0 6px;
+        font-size: var(--lf-text-sm);
+      }
+      .harnesses pre {
+        margin: 0;
+      }
+      /* A browser breaks a line after a flag's two hyphens. */
+      .whole {
+        white-space: nowrap;
+      }
+      @media (width <= 33.75rem) {
+        body.site-page nav.sitenav {
+          gap: 12px;
+          margin-bottom: 20px;
+        }
+        body.site-page header.hero h1 {
+          font-size: 32px;
+        }
+        .hero .lf-lede {
+          font-size: 18px;
+        }
+        .twice {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .home-examples {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 24px;
+        }
+      }
+    </style>
+  </head>
+  <body class="site-page">
+    <main class="layout-column">
+      <nav class="sitenav" aria-label="Site"></nav>
+
+      <header class="hero" id="top">
+        <h1 id="living-page">
+          Your coding agent writes its plan, review or design as a web page. You
+          comment, and it revises.
+        </h1>
+        <p class="hero-actions">
+          <span
+            ><a href="#install">Install Leaf</a> for Claude Code, Codex or
+            Antigravity</span
+          >
+          <span id="takes">macOS, Linux or WSL 2. A first page takes minutes.</span>
+        </p>
+      </header>
+      <lf-toc id="home-contents"></lf-toc>
+
+      <section id="asked-twice">
+        <h2>The same question, asked twice</h2>
+        <div class="twice">
+          <figure id="asked-in-terminal">
+            <figcaption>In a terminal</figcaption>
+            <div class="terminal">
+              <p><span>&gt;</span> Why did sign-ups drop in early October?</p>
+            </div>
+          </figure>
+          <figure id="asked-on-page">
+            <figcaption>On a Leaf page</figcaption>
+            <div class="sheet">
+              <p><strong>Sign-ups a day</strong></p>
+              <svg
+                viewBox="0 0 320 148"
+                role="img"
+                aria-label="Sign-ups a day from September to late October, rising, with one deep drop in early October"
+              >
+                <path class="axis" d="M0 128H320" />
+                <path
+                  class="line"
+                  d="M0.0 60.1L5.8 56.2L11.6 62.2L17.5 55.1L23.3 55.6L29.1 79.8L34.9 71.7L40.7 55.4L46.5 54.7L52.4 48.3L58.2 70.3L64.0 65.4L69.8 67.6L75.6 73.2L81.5 44.9L87.3 46.5L93.1 49.0L98.9 41.1L104.7 46.2L110.5 65.0L116.4 59.5L122.2 45.1L128.0 39.3L133.8 37.8L139.6 42.6L145.5 34.7L151.3 58.1L157.1 59.4L162.9 31.3L168.7 37.0L174.5 33.9L180.4 29.4L186.2 35.5L192.0 49.6L197.8 49.3L203.6 32.7L209.5 84.6L215.3 108.1L221.1 78.2L226.9 21.6L232.7 48.4L238.5 44.2L244.4 20.0L250.2 25.9L256.0 18.6L261.8 19.5L267.6 22.6L273.5 35.3L279.3 39.9L285.1 18.2L290.9 12.0L296.7 18.3L302.5 13.1L308.4 10.8L314.2 36.8L320.0 29.1"
+                />
+                <circle cx="215.3" cy="108.1" r="8" />
+                <text x="0" y="144">Sep</text>
+                <text x="175" y="144">Oct</text>
+              </svg>
+              <p class="comment"><strong>You</strong><br />what happened here?</p>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section id="try">
+        <!-- Page task for the agent: Respond to comments by editing this private
+             copy. Keep the hero, the question asked twice, the invitation, gallery,
+             and installation. -->
+        <div id="first-task">
+          <h2 id="edit-this-page">Ask the agent to edit this page</h2>
+          <p id="try-intro">
+            Select any sentence, press <strong>Comment</strong>, and describe the change
+            you want. A demo agent revises your copy in about 15 seconds.
+          </p>
+          <p id="try-data">
+            This demo runs on leaf.page, which keeps your copy for seven days after your
+            last visit, or less if Leaf is updated, and a record of what you do here for
+            up to three months. Its agent uses OpenAI’s models. Once you install Leaf,
+            your pages stay on your own machine.
+          </p>
+        </div>
+      </section>
+
+      <section id="range">
+        <h2>Example pages</h2>
+        <ul class="home-examples" id="example-pages">
+          <li id="example-review-a-plan">
+            <a href="/examples/review-a-plan/">
+              <img
+                alt="An agent’s plan for letting people delete their own account, step by step."
+                loading="lazy"
+              />
+              <strong>Review a plan</strong>
+              <span
+                >Comment on any step of a coding plan, and the agent rewrites it while
+                you read.</span
+              >
+            </a>
+          </li>
+          <li id="example-pr-walkthrough">
+            <a href="/examples/pr-walkthrough/">
+              <img
+                alt="A pull request with its findings above and the decision to approve it below."
+                loading="lazy"
+              />
+              <strong>Review code</strong>
+              <span
+                >Read the findings on a 46-file pull request, comment on its diff, and
+                approve it.</span
+              >
+            </a>
+          </li>
+          <li id="example-data-explorer">
+            <a href="/examples/data-explorer/">
+              <img
+                alt="Thousands of planets on a dark chart by size and sunlight, with Earth marked among them."
+                loading="lazy"
+              />
+              <strong>Explore a data set</strong>
+              <span
+                >Narrow 5,840 planets down to the ones like Earth, then ask the agent
+                about them.</span
+              >
+            </a>
+          </li>
+          <li id="example-course-page">
+            <a href="/examples/course-page/">
+              <img
+                alt="A course page for a print studio, with presets and choices that change its layout, inks, type and picture."
+                loading="lazy"
+              />
+              <strong>Try out a design</strong>
+              <span
+                >Try each layout, ink and typeface on a course page, then send the agent
+                the design you chose.</span
+              >
+            </a>
+          </li>
+        </ul>
+        <p id="range-grow">
+          When a task needs a new widget, your agent can build it and reuse it in later
+          pages. Explore the <a href="/examples/">full gallery</a> see
+          <a href="/examples/essay-playback/">how one essay was written</a>, or
+          <a href="/extending/">extend Leaf</a>.
+        </p>
+      </section>
+
+      <section id="loop">
+        <h2>Comments and choices</h2>
+        <p id="loop-session">
+          Each comment you send and option you pick goes to the session that wrote the
+          page. A busy agent gets it between steps, and an idle one wakes. You copy
+          nothing back to the terminal.
+        </p>
+        <p id="loop-after">
+          The pages your agent writes stay on your machine with your comments and
+          choices, for a later session to open.
+        </p>
+      </section>
+
+      <section id="install">
+        <h2>Install</h2>
+        <p id="requirements">
+          Leaf needs macOS, Linux, or WSL 2 on Windows, with
+          <a href="https://bun.sh/docs/installation">Bun</a> 1.5.0 or later, which your
+          agent can install.
+        </p>
+        <div class="harnesses">
+          <div>
+            <h3 id="claude-code">Claude Code 2.1.326 or later</h3>
+            <pre
+              id="claude-install"
+            ><code class="language-bash">/plugin install leaf --marketplace max-sixty/leaf</code></pre>
+            <p id="claude-trust">
+              Claude Code asks you to trust it. Leaf’s commands run outside the agent’s
+              sandbox, with your permissions. No account or telemetry.
+            </p>
+            <p id="claude-vscode">
+              For the VS Code extension,
+              <a
+                href="vscode://anthropic.claude-code/install-plugin?plugin=leaf&amp;marketplace=max-sixty/leaf"
+                >open its install dialog</a
+              >, or run
+              <code
+                >claude plugin install leaf
+                <span class="whole">--marketplace</span> max-sixty/leaf</code
+              >
+              in a shell.
+            </p>
+          </div>
+          <div>
+            <h3 id="codex">Codex</h3>
+            <pre
+              id="codex-install"
+            ><code class="language-bash">mkdir -p ~/.codex/leaf &amp;&amp; curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &amp;&amp;
+codex plugin marketplace add ~/.codex/leaf &amp;&amp;
+codex plugin add leaf@leaf</code></pre>
+            <p id="codex-trust">
+              When Codex starts, choose “Trust all and continue”, so that Leaf’s hooks
+              can pass your comments to the agent while it works.
+            </p>
+          </div>
+          <div>
+            <h3 id="antigravity">Antigravity</h3>
+            <pre
+              id="antigravity-install"
+            ><code class="language-bash">agy plugin install https://github.com/max-sixty/leaf</code></pre>
+          </div>
+        </div>
+        <p id="first-invocation">
+          Then ask your agent: “Use Leaf to suggest three improvements to this project,
+          and do the one I pick.” It writes a page and gives you the link, served from
+          your machine. See
+          <a href="/using/#opening">when an agent opens a page unasked</a> and
+          <a href="/how-it-works/#harnesses"
+            >how Claude Code, Codex and Antigravity differ</a
+          >.
+        </p>
+      </section>
+
+      <footer class="site-footer" id="colophon">
+        <p id="links">
+          <a href="/">Home</a> · <a href="/examples/">Examples</a> ·
+          <a href="/using/">Using</a> · <a href="/how-it-works/">How it works</a> ·
+          <a href="/extending/">Extending</a> ·
+          <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
+          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

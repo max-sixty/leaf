@@ -146,19 +146,24 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
   }
   return innermost ?? pageScroller;
 };
-/** Whether a box inside `surface` can still move the way `event`'s wheel turns. */
+/** Whether a box inside `surface` can still move the way `event`'s wheel turns. With Shift
+ *  held, a browser can scroll across by a turn the event still carries in `deltaY`. */
 export function wheelTakenWithin(surface: Element, event: WheelEvent) {
   const [at] = event.composedPath();
   if (!(at instanceof Element)) return false;
-  const down = wheelAxis(event) === "top";
-  for (const box of scrollChainOf(at, down ? userScrollsDown : userScrollsAcross)) {
-    if (!isWithin(box, surface)) return false;
-    const to = down
-      ? { top: box.scrollTop + 2 * Math.sign(event.deltaY) }
-      : { left: box.scrollLeft + 2 * Math.sign(event.deltaX) };
-    if (scrollMoves(box, to)) return true;
-  }
-  return false;
+  const { deltaX, deltaY, shiftKey } = event;
+  const taken = (axis: "top" | "left", turn: number) => {
+    const scrolls = axis === "top" ? userScrollsDown : userScrollsAcross;
+    for (const box of scrollChainOf(at, scrolls)) {
+      if (!isWithin(box, surface)) return false;
+      const now = axis === "top" ? box.scrollTop : box.scrollLeft;
+      if (scrollMoves(box, { [axis]: now + 2 * Math.sign(turn) })) return true;
+    }
+    return false;
+  };
+  return wheelAxis(event) === "left"
+    ? taken("left", deltaX)
+    : taken("top", deltaY) || (shiftKey && taken("left", deltaY));
 }
 // Whether `touch-action` lets a finger on `at` scroll `box` along `axis`, as a drag
 // handle's, Draw mode's or a sideways slider's doesn't. The browser asks each box out to

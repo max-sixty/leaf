@@ -133,6 +133,36 @@ test(
   },
 );
 
+test(
+  "a wheel with Shift held still scrolls a wide table in the panel's thread",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const row = (cell: string) => `|${` ${cell} |`.repeat(40)}`;
+    const thread = await appendComment(
+      served,
+      [row("Job"), row("---"), row("seven")].join("\n"),
+    );
+    await openPage(page, served.url);
+    await openPanelThread(page, thread);
+    await panelSettled(page, true, "thread");
+    // macOS turns a mouse's wheel sideways itself, so a Mac's browser leaves this turn
+    // alone: the test reads whether Leaf did too.
+    await page.evaluate(() =>
+      window.addEventListener("wheel", (event) => {
+        document.documentElement.dataset["kept"] = String(event.defaultPrevented);
+      }),
+    );
+    const cell = (await page.locator(".lf-fp-view td").first().boundingBox())!;
+    await page.mouse.move(cell.x + 10, cell.y + 5);
+    await page.keyboard.down("Shift");
+    await page.mouse.wheel(0, -100);
+    await expect(page.locator("html")).toHaveAttribute("data-kept", "true");
+    await page.mouse.wheel(0, 100);
+    await expect(page.locator("html")).toHaveAttribute("data-kept", "false");
+  },
+);
+
 test("a finger's swipe past the end of the panel's thread leaves the page", async ({
   browser,
   serve,

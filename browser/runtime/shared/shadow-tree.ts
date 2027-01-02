@@ -527,6 +527,13 @@ export const viewHolder = (box: Element): Element | null =>
   box.hasAttribute("data-lf-view")
     ? (box.parentElement?.closest("[data-lf-views], [data-lf-view-members]") ?? null)
     : null;
+/** The view switchers on the page now. */
+export const viewSwitchers = (): ReadonlySet<Element> =>
+  new Set(
+    [...document.querySelectorAll("[data-lf-view]")].flatMap(
+      (view) => viewHolder(view) ?? [],
+    ),
+  );
 // The closed box that hides `node` until the user opens it (`closings`), `node` itself
 // or one round it. Where closed boxes nest, it is the outermost, the one the page shows.
 export const closedOver = (node: Node): Element | null => {

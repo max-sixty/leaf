@@ -77,7 +77,7 @@ import {
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
 import { isWithin } from "../lib/composed-tree.js";
-import { builtIn } from "../shared/shadow-tree.js";
+import { builtIn, viewSwitchers } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -102,6 +102,7 @@ import {
   hasLandmark,
   leftPlace,
   pageReadingBlock,
+  pointedPassage,
   passageUndrawn,
   placeNode,
   placeOffset,
@@ -398,15 +399,21 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
+  function captureBeforeRevision() {
+    const view = captureView();
+    return { ...view, pointed: pointedPassage(view.page), switchers: viewSwitchers() };
+  }
+
   // A revision can fold the passage the user points at, as a review's next round folds the
   // one before it, or the line at the window's top. One of them opens where they are, and
-  // what they weren't reading stays folded.
+  // what they weren't reading stays folded. So does one moved to another view of a switcher
+  // they already had: opening it would take them off the view they are on.
   async function restoreThroughRevision(
-    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    { pointed, switchers, ...view }: ReturnType<typeof captureBeforeRevision>,
     currentIntent: UserIntent,
   ) {
     const [read] = [pointed, view.page].flatMap((page) => {
-      const folded = page && foldedPassage(page);
+      const folded = page && foldedPassage(page, switchers);
       return folded ? [{ page, folded }] : [];
     });
     if (!read) return restoreView(view, currentIntent);
@@ -1346,6 +1353,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
+    captureBeforeRevision,
     restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,

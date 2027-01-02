@@ -52,7 +52,7 @@
  * A revision can fold what the user points at, which the line at the edge says nothing of.
  * So a revision also takes the passage under the pointer, or the one a surface they are on
  * is about (`pointedPassage`), and where it folds that, opens it and keeps it as their
- * place. Where it doesn't, the place above stands, wherever the pointer rests.
+ * place, unless that would switch a view switcher that stood before it. Where it doesn't, the place above stands, wherever the pointer rests.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
@@ -89,6 +89,7 @@ import { isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   closedOver,
+  closings,
   drawn,
   eachRenderedElement,
   isText,
@@ -97,6 +98,7 @@ import {
   closestAcross,
   nativeLayerHolding,
   skipped,
+  viewHolder,
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
@@ -974,15 +976,20 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
 /** What a revision folded of the words a place names, for its caller to open: the element
  *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
  *  page shows them, where nothing can open them or its widget's data holds them no more,
- *  and for a page left at its top. */
-export function foldedPassage(view: ReadingPlace) {
+ *  where opening them would switch one of `switchers`, and for a page left at its top. */
+export function foldedPassage(view: ReadingPlace, switchers: ReadonlySet<Element>) {
   if (!view.quote || view.start) return null;
   if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
   const anchor = { ...view, quote: view.quote, element: view.element ?? null };
   const at = resolveAnchor(anchor);
   const [words] = targetSegments(at);
-  if (words) return closedOver(words.node) && { words: renderedParent(words.node) };
-  const widget = awaitsDrawing(anchor, at) && elementOf(view);
+  const holder = words ? renderedParent(words.node) : elementOf(view);
+  for (let box = holder; box; box = renderedParent(box)) {
+    const switcher = closings(box).includes("view") && viewHolder(box);
+    if (switcher && switchers.has(switcher)) return null;
+  }
+  if (words) return closedOver(words.node) && { words: holder };
+  const widget = awaitsDrawing(anchor, at) && holder;
   // A widget on show that is still drawing has folded nothing.
   if (!widget || (widget.ariaBusy === "true" && widget.checkVisibility())) return null;
   return { widget, anchor };

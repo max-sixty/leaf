@@ -12,7 +12,7 @@ import {
   sampleControl,
   sampleReady,
 } from "../sample-reading-helpers.ts";
-import { CHIPS } from "../navigation/helpers.ts";
+import { heardRoutes } from "../navigation/helpers.ts";
 
 const PRACTICE = leafPage(
   "Sample controls",
@@ -83,25 +83,11 @@ test(
       await page.keyboard.press("g");
       await shown();
       await stood();
-      const reset = await box(sampleControl(sample, "Reset"));
-      const letters = page.locator(CHIPS);
-      const codeOnReset = () =>
-        letters.evaluateAll((chips, { x, y, width, height }) => {
-          const on = chips.find((chip) => {
-            const at = chip.getBoundingClientRect();
-            return (
-              at.left < x + width &&
-              at.right > x &&
-              at.top < y + height &&
-              at.bottom > y
-            );
-          });
-          return on?.getAttribute("data-lf-hint-code") ?? null;
-        }, reset);
-      await expect.poll(codeOnReset).not.toBeNull();
+      const routes = await heardRoutes(page);
+      expect(routes).toHaveProperty("Control, Expand");
       const before = await childOf(sample);
       await before.evaluate(() => Object.assign(window, { drawnBefore: true }));
-      for (const key of (await codeOnReset())!) await page.keyboard.press(key);
+      await page.keyboard.type(routes["Control, Reset"]!);
       await expect
         .poll(async () =>
           (await childOf(sample)).evaluate(() => "drawnBefore" in window),

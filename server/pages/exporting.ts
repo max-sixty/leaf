@@ -65,7 +65,6 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
-  sha256Digest,
 } from "../source/html";
 import type { ComposedRegistry } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
@@ -78,6 +77,7 @@ import {
   safeUnquote,
 } from "../source/urls";
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
+import { readSealed, sealOf } from "../source/seal";
 import { capturePageSnapshot } from "./snapshot";
 import { versionDocument } from "../source/page-paths";
 
@@ -797,25 +797,16 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
   });
 });
 
-const SEALED = "<!--leaf-export ";
-
-/** The digest a copy ends in, of its text before it. An editor's ordinary save keeps the
- *  digest, since it may change the line endings or drop the byte order mark. */
-const sealOf = (html: string): string => {
-  const text = html.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
-  return `${SEALED}${sha256Digest(textEncoder.encode(text))}-->`;
-};
+const SEAL = "leaf-export";
 
 /** Why an export may not replace `file`, or null where it's a copy as Leaf wrote it. */
 const whyKept = (path: string, file: Uint8Array): string | null => {
   if (file.length === 0) return null;
-  const text = Result.getOrElse(decodeUtf8Strict(file), () => "");
-  const at = text.lastIndexOf(SEALED);
-  if (at < 0)
+  const sealed = readSealed(SEAL, file);
+  if (sealed === undefined)
     return `${path} isn't a copy Leaf made, and an export would replace it. Name another file, or move that one away first.`;
-  const html = text.slice(0, at);
-  if (text.slice(at).trimEnd() === sealOf(html)) return null;
-  const revision = /<meta name="lf-revision" content="(\d+)"/.exec(html)?.[1];
+  if (sealed.asWritten) return null;
+  const revision = /<meta name="lf-revision" content="(\d+)"/.exec(sealed.text)?.[1];
   return (
     `${path} was edited after Leaf exported it${revision ? ` from revision ${revision}` : ""}, and an export would lose that. ` +
     "Find what the edit changed in the file's <body>, bring it into the page's source, rename the edited file beside itself, and export again."
@@ -936,7 +927,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   yield* fs.makeDirectory(pathService.dirname(outPath), { recursive: true });
   // Prepend a UTF-8 BOM so local HTML files open with UTF-8 encoding.
   const bom = new Uint8Array([0xef, 0xbb, 0xbf]);
-  const bodyBytes = textEncoder.encode(html + sealOf(html));
+  const bodyBytes = textEncoder.encode(html + sealOf(SEAL, html));
   const full = new Uint8Array(bom.byteLength + bodyBytes.byteLength);
   full.set(bom, 0);
   full.set(bodyBytes, bom.byteLength);

@@ -65,6 +65,7 @@ import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
 import { LAYER_FILE, installProvenance } from "../source/layer";
 import { EVENTS_FILE, OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
 import { IDLE_LOOK_INTERVAL } from "./page-inputs";
 import { pageListingPath, startListingPublisher } from "./listing-publisher";
@@ -1106,6 +1107,11 @@ it.layer(LifetimeWorkspaceLayer, {
           bind: "127.0.0.1",
           lifetime: "session",
         }).pipe(Scope.provide(outerScope));
+        // An agent asked to remove Leaf reads here how to save the user's edits first.
+        const readme = p.join((yield* StateHome).root, "README.md");
+        yield* eventually(
+          fs.exists(readme).pipe(Effect.map((written) => (written ? true : undefined))),
+        );
         const endReason = yield* managed.waitUntilEnded;
         assert.strictEqual(endReason, "orphaned");
         assert.isFalse(yield* fileLock.probeHeld(p.join(pOrphan, SERVER_LOCK)));

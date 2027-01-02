@@ -157,7 +157,6 @@ test("an arrival with a place to land on shows no words until it is there", asyn
     await expect(page.locator("h1")).toBeHidden();
   });
   await test.step("a link to a place in the page", async () => {
-    await page.goto("about:blank");
     await early(page, `${served.url}#line59`, blank);
   });
   await test.step("a tab that has shown the page before", async () => {

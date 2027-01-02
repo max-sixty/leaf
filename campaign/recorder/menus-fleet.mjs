@@ -83,7 +83,7 @@ for (const c of todo) {
     const shown = await page.evaluate(() => document.querySelector(".lf-fleet-row[aria-current] .lf-fleet-row-title")?.textContent ?? null);
     const took = act.clicks.at(-1) ?? null;
     const open = await page.evaluate(() => [...document.querySelectorAll(":popover-open.lf-fleet-popover")].map((e) => e.getAttribute("aria-label")));
-    const right = took && took.row === c.title && (c.item === "×" ? /^End /.test(took.control ?? "") : (took.control ?? "").startsWith(c.item));
+    const right = took && took.row === c.title && (c.item === "×" ? /^End /.test(took.control ?? "") : (took.control ?? "").replace("↳ ", "").startsWith(c.item));
     const name = `${String(c.i).padStart(2, "0")}-${c.when}.jpg`;
     await strip(desk, `${out}/${name}`, momentsOf(act), { box: [0, 0, phone ? 390 : 560, phone ? 844 : 900], point: act.point, size: page.viewportSize() });
     report.push({ what: c.what, when: c.when, aimed: `${c.item} of ${c.title}`, took, logged, shown, open, wrong: !right, ...slim(act), picture: name });

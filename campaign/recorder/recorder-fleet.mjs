@@ -25,7 +25,7 @@ export const readerFor = (host) => {
   t = swap(t, `if (!p.matches("form, [data-lf-scroll]")) continue;`, `if (!/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowY)) continue;`);
   t = swap(t, `window.faults = {`, `const where = (e) => {
       if (!e?.closest) return null;
-      const c = controlAt(e);
+      const c = controlAt(e) ?? e.closest("a");
       const row = e.closest("[data-lf-glide]");
       const k = c && !c.contains(row) ? c : null;
       return { control: k ? nameOf(k) : null, row: row ? tidy(row.querySelector(".lf-fleet-row-title, .lf-row-main, .lf-fleet-asks-open, h2")?.textContent ?? row.innerText) : null, key: row?.dataset.lfGlide ?? null, in: e.closest("[popover]") ? "menu" : e.closest("dialog") ? "dialog" : e.localName === "iframe" ? "frame" : null };

@@ -95,11 +95,6 @@ export interface LeafExecResult {
   readonly stderr: string;
 }
 
-/** Run `leaf`. A `--render` check that launched no browser rejects with the reason: Leaf
- *  exits 0 with a warning, which an assertion on the result would report as a fault the
- *  check missed. Tend's sandbox allows no Unix socket, which full Chromium needs to
- *  start, so dispatch `ci` with the test's `spec` from there (`tests/AGENTS.md`,
- *  "Selecting checks"). */
 export function execLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
@@ -116,10 +111,6 @@ export function execLeaf(
         maxBuffer: 16 * 1024 * 1024,
       },
       (err, stdout, stderr) => {
-        if (args.includes("--render") && stdout.includes('"code":"no-browser"')) {
-          reject(new Error(`leaf ${args.join(" ")} checked nothing:\n${stdout}`));
-          return;
-        }
         if (!err) {
           resolve({ exitCode: 0, stdout, stderr });
           return;

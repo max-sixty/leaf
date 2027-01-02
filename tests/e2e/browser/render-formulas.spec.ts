@@ -40,7 +40,7 @@ const FORMULAS = leafPage(
   '<h1>Cost</h1><p id="cost">Each request costs <code class="language-math">' +
     "c(x) = h x + c_0</code> cached reads, over the run.</p>" +
     '<pre id="objective"><code class="language-math">' +
-    "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K}</code></pre>" +
+    "J(X) =\n\\frac{\\int_K^X c(x)\\,dx}{X - K}</code></pre>" +
     `<p id="series">The series runs <code class="language-math">${LONG}</code>.</p>`,
 );
 
@@ -247,7 +247,9 @@ test(
     await page.locator("#cost code").click();
     await expect(card).toBeVisible();
     // Both threads light the one formula, so each card says which term it is about.
-    await expect(card.locator(".lf-thread-quote")).toHaveText(/^[ch]$/);
+    const term = card.locator(".lf-thread-quote");
+    await expect(term).toBeVisible();
+    await expect(term).toHaveText(/^[ch]$/);
 
     const box = await wordBox(page.locator("#objective math"), "J");
     const y = box.y + box.height / 2;

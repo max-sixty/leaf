@@ -164,6 +164,11 @@
     background-color: transparent;
     color: currentcolor;
   }
+  :fullscreen:not(:root) [data-lf-marked-drawing] {
+    --lf-mark: transparent;
+    --lf-mark-strong: transparent;
+    --lf-mark-ink-text: currentcolor;
+  }
 }
 /* Page search matches (annotations/composing/page-search.js): every match on the page
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search

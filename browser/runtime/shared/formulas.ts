@@ -102,7 +102,7 @@ const NUMBERED = "math.tml-display > mtable:has(.tml-tag, .tml-eqn)";
 const INK = `:is(math:not(:has(> mtable :is(.tml-tag, .tml-eqn))),
   ${NUMBERED} > mtr > mtd:not(:first-child, :last-child))`;
 // A highlight on the LaTeX paints no formula, so the formula wears the colors of a
-// commented passage itself (marks.css; annotations/comment-marks.ts, `markedFormulas`).
+// commented passage itself (marks.css; annotations/comment-marks.ts, `paintFormulas`).
 const MARKS = `
 math.tml-display:not(:has(> mtable :is(.tml-tag, .tml-eqn))) {
   width: fit-content;

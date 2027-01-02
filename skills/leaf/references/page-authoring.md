@@ -73,8 +73,11 @@ destination in every section, decision and reply that names it, since the user m
 that one first and opens what it names to check it. A link to an `id` on the page
 previews its target on hover or focus. For a saved file you cite, link the path that
 `leaf page media <page> <file>` prints, followed by `#:~:text=` and the words you rest on,
-percent-encoded, which the browser opens it at. The command copies the whole file, so
-whoever opens the page can read all of it.
+percent-encoded, which the browser opens it at. For a PDF, put the page first, as in
+`#page=2:~:text=`. Say beside the link which page or section the words are in, for a
+browser that opens the file at its start or downloads it. A saved web page opens as its
+markup, so pick words with no tag or entity among them. The command copies the whole
+file, so whoever opens the page can read all of it.
 
 ## Read the page reference
 

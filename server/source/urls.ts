@@ -32,9 +32,9 @@ export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".m4a": "audio/mp4",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
-  // A source a page cites: a saved web page, a paper, or any other text, stored as `.txt`.
-  ".html": "text/html",
-  ".htm": "text/html",
+  // A source a page cites: a paper, or any text. A saved web page is text too, since as
+  // HTML it could still send its reader to its publisher from a file outside Leaf's
+  // server, where no header holds it and its own policy can't stop a refresh.
   ".pdf": "application/pdf",
   ".txt": "text/plain",
 };
@@ -44,6 +44,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".mjs": "application/javascript",
   ".css": "text/css",
   ".json": "application/json",
+  ".html": "text/html",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".ttf": "font/ttf",

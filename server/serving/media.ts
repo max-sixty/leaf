@@ -2,8 +2,8 @@
  * Content-addressed page media ingestion.
  *
  * `cmdMedia` copies author-selected files into `<pageDir>/media/<digest16><ext>`: any
- * served media extension, and any other text as `.txt`, which a browser shows rather
- * than downloads. Whoever has the page can read the copy, and nothing else on the disk.
+ * served media extension, and any other text, a saved web page included, as `.txt`,
+ * which a browser shows without running or downloading it. Whoever has the page can read the copy, and nothing else on the disk.
  * `storeUploadedMedia` enforces the strict browser raster MIME allowlist and verifies
  * file magic signatures before writing under `withPageTransaction`.
  */
@@ -182,7 +182,8 @@ export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
           ),
         );
       const ending = pathService.extname(src).toLowerCase();
-      if (ending in MEDIA_TYPES) return { source: src, suffix: ending, data };
+      if (ending in MEDIA_TYPES && ending !== ".txt")
+        return { source: src, suffix: ending, data };
       if (data.includes(0) || Result.isFailure(decodeUtf8Strict(data))) {
         const allowed = Object.keys(MEDIA_TYPES).sort().join(", ");
         return yield* new RefusedError({

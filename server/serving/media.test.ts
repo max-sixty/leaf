@@ -4,14 +4,14 @@
  * `server/records/source-checks.ts`, `server/agents/thread.ts`).
  */
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Predicate } from "effect";
+import { Effect, FileSystem, Path } from "effect";
 import { Thread } from "../agents/thread";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
 import { sha256Hex } from "../storage/state-home";
-import { cmdMedia } from "./media";
+import { cmdMedia, mediaName } from "./media";
 import { startPageServer } from "./page-server";
 import { SIMPLE_PAGE, makePageRunner } from "../records/contract-test-helpers";
 
@@ -88,61 +88,56 @@ describe("serving/media & message media doors", () => {
       ),
   );
 
-  it.live(
-    "opens a cited source as its author saved it, without its scripts, and no file beside it",
-    () =>
-      inPage(
-        "leaf-media-source-",
-        (pageDir, dir) =>
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const pathService = yield* Path.Path;
-            const save = (name: string, body: string | Uint8Array) => {
-              const file = pathService.join(dir, name);
-              return fs
-                .writeFile(file, Predicate.isString(body) ? encoder.encode(body) : body)
-                .pipe(Effect.as(file));
-            };
-            const markup = "<!doctype html><p>Café</p><script>leak()</script>";
-            const sources = yield* Effect.all([
-              save("saved.html", markup),
-              save("notes.md", "# Café"),
-              save("query.sql", "select 1"),
-              save("paper.pdf", "%PDF-1.4"),
-            ]);
-            yield* save("private.md", "not cited");
-            const copied = yield* cmdMedia(pageDir, sources);
-            const server = yield* startPageServer({ pageDir });
-            const open = (path: string) =>
-              Effect.promise(async () => {
-                const got = await fetch(`${server.origin}${server.pageRoot}${path}`, {
-                  headers: { Cookie: `${server.cookieName}=${server.token}` },
-                });
-                return [
-                  got.status,
-                  got.headers.get("content-type"),
-                  got.headers.get("content-security-policy"),
-                  await got.text(),
-                ];
+  it.live("keeps a cited source as text or a PDF, and serves no file beside it", () =>
+    inPage(
+      "leaf-media-source-",
+      (pageDir, dir) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const markup = "<!doctype html><p>Café</p><script>leak()</script>";
+          const contents = {
+            "saved.html": markup,
+            "notes.md": "# Café",
+            "paper.pdf": "%PDF-1.4",
+            "private.md": "not cited",
+            "picture.txt": "GIF\0",
+          };
+          for (const [name, text] of Object.entries(contents))
+            yield* fs.writeFileString(pathService.join(dir, name), text);
+          const copied = yield* cmdMedia(
+            pageDir,
+            ["saved.html", "notes.md", "paper.pdf"].map((name) =>
+              pathService.join(dir, name),
+            ),
+          );
+          const server = yield* startPageServer({ pageDir });
+          const open = (path: string) =>
+            Effect.promise(async () => {
+              const got = await fetch(`${server.origin}${server.pageRoot}${path}`, {
+                headers: { Cookie: `${server.cookieName}=${server.token}` },
               });
-            assert.deepStrictEqual(
-              yield* Effect.forEach(copied, ({ path }) => open(path)),
-              [
-                [200, "text/html; charset=utf-8", "sandbox", markup],
-                [200, "text/plain; charset=utf-8", null, "# Café"],
-                [200, "text/plain; charset=utf-8", null, "select 1"],
-                [200, "application/pdf", null, "%PDF-1.4"],
-              ],
-            );
-            assert.strictEqual((yield* open("/media/private.md"))[0], 404);
+              return [got.status, got.headers.get("content-type"), await got.text()];
+            });
+          assert.deepStrictEqual(
+            yield* Effect.forEach(copied, ({ path }) => open(path)),
+            [
+              [200, "text/plain; charset=utf-8", markup],
+              [200, "text/plain; charset=utf-8", "# Café"],
+              [200, "application/pdf", "%PDF-1.4"],
+            ],
+          );
+          const uncopied = mediaName(encoder.encode(contents["private.md"]), ".txt");
+          assert.strictEqual((yield* open(`/media/${uncopied}`))[0], 404);
 
-            const binary = yield* save("app.bin", new Uint8Array([0x4d, 0x5a, 0, 1]));
-            const refused = yield* Effect.flip(cmdMedia(pageDir, [binary]));
-            assert.instanceOf(refused, RefusedError);
-            assert.include(refused.reason, "app.bin: not text");
-          }),
-        { stamp: true },
-      ),
+          const refused = yield* Effect.flip(
+            cmdMedia(pageDir, [pathService.join(dir, "picture.txt")]),
+          );
+          assert.instanceOf(refused, RefusedError);
+          assert.include(refused.reason, "picture.txt: not text");
+        }),
+      { stamp: true },
+    ),
   );
 
   it.live(

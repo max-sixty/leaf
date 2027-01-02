@@ -40,9 +40,7 @@ const mediaPolicyHeaders = (
   logicalPath.startsWith(`/${MEDIA_DIR}/`)
     ? {
         "Cache-Control": IMMUTABLE_CACHE_CONTROL,
-        // Someone else may have written it, so it opens without its scripts. A PDF runs
-        // none of the page's, and Chrome won't draw one in a sandbox.
-        ...(mime === MEDIA_TYPES[".svg"] || mime === MEDIA_TYPES[".html"]
+        ...(mime === MEDIA_TYPES[".svg"]
           ? { "Content-Security-Policy": "sandbox" }
           : {}),
       }

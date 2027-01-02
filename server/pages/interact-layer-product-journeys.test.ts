@@ -21,7 +21,6 @@ import {
   readLayerRecord,
 } from "../source/layer";
 import { composeLayerFiles } from "../source/layer-sheets";
-import { KERNEL_PROTOCOL } from "../source/registry";
 import { listRevisions, loadRevision, versionRevisions } from "../source/revisions";
 import { canonicalPath, walkDirectoryFiles } from "../storage/files";
 import { cmdExport } from "./exporting";
@@ -95,7 +94,7 @@ const setupOldProtocol = (p: string, dir: string) =>
     const downgrade = () =>
       Effect.gen(function* () {
         const r = yield* readLayerRecord(p);
-        const txt = `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL - 1}`, ...r })}\n`;
+        const txt = `${JSON.stringify({ format: "leaf-layer/0.1", ...r })}\n`;
         yield* J.writeFiles(p, { [LAYER_FILE]: txt });
       });
     return { srv, downgrade };

@@ -580,9 +580,9 @@ export const stampQuestionHere = Layer.effectDiscard(
           paintLocation(null);
         }),
     );
-    yield* Stream.runForEach(walk.changes, () => Effect.sync(stamp)).pipe(
-      Effect.forkScoped({ startImmediately: true }),
-    );
+    yield* Stream.runForEach(walk.changes, () =>
+      Effect.sync(() => here && stamp()),
+    ).pipe(Effect.forkScoped({ startImmediately: true }));
     yield* Effect.acquireRelease(
       Effect.sync(() => window.addEventListener("resize", stamp, { passive: true })),
       () => Effect.sync(() => window.removeEventListener("resize", stamp)),

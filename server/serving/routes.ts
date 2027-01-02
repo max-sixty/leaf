@@ -333,12 +333,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(404)),
     );
 
+    // The runtime draws the tab's icon; this answers the browser's own request for one.
+    // Firefox blocks an empty answer to a keyless request, from a sample's sandboxed tab,
+    // and warns in the console.
     yield* router.add(
       "GET",
       "/favicon.ico",
-      HttpServerResponse.empty({
-        status: 204,
-        headers: { "Content-Type": "image/x-icon" },
+      HttpServerResponse.text('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        contentType: "image/svg+xml",
       }),
     );
 

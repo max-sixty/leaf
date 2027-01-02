@@ -18,7 +18,7 @@ import {
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
 import { LAYER_FILE, readLayerPackagesRaw } from "../../../../server/source/layer.ts";
-import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
+import { KERNEL_PROTOCOL, protocolRange } from "../../../../server/platform/leases.ts";
 import {
   latestRevision,
   listRevisions,
@@ -329,7 +329,7 @@ describe("built site and edge shells", () => {
         isDir(path.join(assets, "examples", "feature-gallery", "revisions", name)),
       ).toBe(true);
     }
-    expect(manifest.scope.startsWith(`${KERNEL_PROTOCOL}.`)).toBe(true);
+    expect(manifest.scope.startsWith(`${protocolRange(KERNEL_PROTOCOL)}.`)).toBe(true);
     expect(gallery.state).toBe(gallery.states[String(galleryLatest)]);
     for (const [revision, statePath] of Object.entries(gallery.states)) {
       const state = Schema.decodeUnknownSync(PublishedStateSchema)(

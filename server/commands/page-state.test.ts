@@ -40,7 +40,7 @@ const makeScopedPage = (
   html: string | null,
   options?: {
     readonly packages?: ReadonlyArray<string>;
-    readonly protocol?: number;
+    readonly protocol?: string;
     readonly initEvents?: boolean;
   },
 ) =>
@@ -257,7 +257,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         yield* fs.writeFileString(
           pathService.join(older.pageDir, "layer.json"),
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: ["default"],
           }),
         );
@@ -1077,7 +1077,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
           [],
           1,
           null,
-          "Unpublished",
+          "Unnumbered",
           "t",
           [],
         ]);

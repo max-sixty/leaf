@@ -31,6 +31,7 @@ import {
   isAbsentError,
   isPermissionDenied,
   KERNEL_PROTOCOL,
+  protocolOrder,
   pluginRoot,
 } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
@@ -82,6 +83,11 @@ export const isTurnClosed = (
   record !== undefined &&
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
+
+/** Whether `record`'s latest turn closed cut short, by the user's interrupt or a request
+ *  that failed. */
+export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
+  record?.turn.kind === "closed" && record.turn.cut === true;
 
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
@@ -177,7 +183,10 @@ const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
   return opened !== null && DateTime.isGreaterThan(opened, at);
 };
 
-const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
+const closedTurnFor = (
+  turn: TurnState,
+  at: DateTime.Utc,
+): Extract<TurnState, { kind: "closed" }> =>
   turn.kind === "closed"
     ? turn
     : turn.kind === "open"
@@ -301,6 +310,7 @@ export interface SessionsService {
       readonly turnId?: string | undefined;
       readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
+      readonly cut?: boolean | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
@@ -532,6 +542,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
+          readonly cut?: boolean | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
@@ -575,7 +586,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           return yield* writeLifecycleLocked(
             {
               ...record,
-              turn: closedTurnFor(record.turn, at),
+              turn: {
+                ...closedTurnFor(record.turn, at),
+                ...(options.cut && { cut: true as const }),
+              },
             },
             nextRevision,
           );
@@ -740,6 +754,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
+          readonly cut?: boolean | undefined;
         },
       ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
@@ -761,6 +776,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const updated = yield* advanceTurnLocked(sessionId, {
               turnId: options?.turnId,
               running: false,
+              cut: options?.cut,
             });
             return updated !== null;
           }),
@@ -946,7 +962,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         const currentRoot = yield* pluginRoot();
         if (hookRoot === currentRoot) return undefined;
         const proto = yield* installedProtocol(hookRoot);
-        return proto !== undefined && proto < KERNEL_PROTOCOL ? hookRoot : undefined;
+        return proto !== undefined && protocolOrder(proto, KERNEL_PROTOCOL) < 0
+          ? hookRoot
+          : undefined;
       }, withFsPath);
 
       const notePointed = Effect.fn("Sessions.notePointed")(function* (
@@ -1176,6 +1194,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turnId: parsed.turn,
                 running: false,
                 observedAt: parsed.closedAt,
+                cut: parsed.cut,
               });
             }
             return current;

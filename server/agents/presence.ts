@@ -6,6 +6,7 @@
  * Uses Effect `Cache` bounded at 2 seconds (`PRESENCE_CACHE_TTL`) on top of
  * `Harnesses`'s 1s-TTL readers, suitable for long-lived page servers.
  */
+import type { ServedDoing } from "../records/served-readings";
 import {
   Cache,
   Context,
@@ -30,6 +31,7 @@ import {
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError, RecordCorruptError } from "../platform/refusals";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { providing } from "../platform/util";
 import {
   type PresenceReading,
@@ -65,14 +67,17 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type {
+  HeldCall,
   LiveTurn,
   NudgeBackoff,
   ResolvedClaim,
   SessionLifecycle,
+  SessionState,
 } from "./schemas";
 import {
   Sessions,
   isSessionLive,
+  isTurnCut,
   turnIdOf,
   unansweredWake,
   wakeOpening,
@@ -100,6 +105,7 @@ const DEFAULT_COMPACT_ACTIVITY: ServedCompactActivity = {
   reason: null,
   intervention: null,
   detail: "",
+  doing: null,
   counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
   ts: null,
   next_transition_at: null,
@@ -220,8 +226,11 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
 export interface LiveFacts {
   readonly listening: boolean;
   readonly unanswered_wake: string | null;
+  readonly held?: HeldCall | null;
   readonly session_alive: boolean | null;
   readonly live_turn: LiveTurn | null;
+  /** What the agent said of the call its open turn is making. */
+  readonly doing: ServedDoing | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
   /** Whether a process has the session open, so that a wake it couldn't take is sent
@@ -240,6 +249,7 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, Served
   readonly claim_session: string | null;
   readonly turn: string | null;
   readonly turn_closed: string | null;
+  readonly turn_cut: boolean;
   readonly turn_opened: string | null;
   readonly session_began: string | null;
   readonly claimed_at: string | null;
@@ -287,6 +297,25 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
 const wakeFailed = (wake: NudgeBackoff | undefined, ending: string): boolean =>
   wake !== undefined && wake.ending === ending && wake.attempts > 0;
 
+/**
+ * The call an open dialog asks about. Claude Code dates a dialog as it opens, and only then
+ * runs the hook that says its call, so one said earlier belongs to a dialog that is over, or
+ * this dialog asks something else. Where two subagents ask at once it runs the hook for both
+ * and keeps the first's date for the second dialog, so neither is named (measured at
+ * 2.1.358).
+ */
+export const askedCall = (
+  live: LiveTurn | null,
+  state: SessionState | null | undefined,
+): HeldCall | null => {
+  if (live?.state !== "awaiting_user") return null;
+  const opened = parseRfc3339DateTime(live.since);
+  const [ask, another] = (state?.asks ?? []).filter(({ at }) =>
+    Option.exists(opened, (since) => DateTime.isGreaterThanOrEqualTo(at, since)),
+  );
+  return ask && !another ? { call: ask.call } : null;
+};
+
 /** Stable 8-hex fingerprint of the facts a page is served. */
 export const presenceFingerprint = (facts: ServedFacts): string =>
   sha256Hex(
@@ -295,8 +324,10 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.unanswered_wake,
       facts.session_alive,
       facts.live_turn,
+      facts.doing,
       facts.session_name,
       facts.input_wakes,
+      facts.held,
     ]),
   ).slice(0, 8);
 
@@ -554,6 +585,11 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           active !== null ? harnesses.fromClaim(active.claim, active.session) : null;
         const liveTurn =
           activeHarness !== null ? yield* harnesses.liveTurn(activeHarness) : null;
+        const turn = active?.session?.turn;
+        const doing =
+          activeHarness !== null && turn?.kind === "open"
+            ? yield* harnesses.doing(activeHarness, turn.openedAt)
+            : null;
 
         const [listening, sessionState, sessionName, inputWakes, open] =
           yield* Effect.all(
@@ -599,6 +635,8 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
+          doing,
+          held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),
           session_open: open,
@@ -660,6 +698,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             claim_session: resolved?.claim.id ?? null,
             turn,
             turn_closed: turnClosed,
+            turn_cut: isTurnCut(session) || live.live_turn?.cut === true,
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

@@ -376,9 +376,9 @@ describe("authoring", () => {
           "browser/runtime/kernel-registry.json",
         );
         const registry = JSON.parse(fs.readFileSync(kernel, "utf8")) as {
-          $events: { protocol: number };
+          $events: { protocol: string };
         };
-        registry.$events.protocol += 1;
+        registry.$events.protocol = "999.0";
         fs.writeFileSync(kernel, JSON.stringify(registry));
 
         const at = { ...freshPage("own"), arm: head.directory };

@@ -757,8 +757,8 @@ test("a field hides the spaces its lines start with, but while the caret is amon
   assert.equal(hidden(field), 0);
   assert.equal(field.type("go"), "if x:\n   go");
   assert.equal(hidden(field), 1);
-  // In a list item they place the line under its words, and never show.
-  assert.equal(hidden(await draftField("- item\n  more", "- item\n ".length)), 1);
+  // In a list item they stand in the gap beside the line's words, so none are hidden.
+  assert.equal(hidden(await draftField("- item\n  more")), 0);
 });
 
 test("an underlined heading and indented code draw as GitHub reads them", async () => {
@@ -798,6 +798,8 @@ test("an underlined heading and indented code draw as GitHub reads them", async 
 //   stand. Return may also write the marker of a list's next item.
 // - Undo: one Undo gives back the words and the selection, and undoing every step gives
 //   back the draft.
+// - Leave: whatever block a draft ends in, Return alone leads to a line outside it, once a
+//   code block has its closing line. Until it has, the block shows that it hasn't.
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
@@ -914,6 +916,38 @@ function checkStep(field, key, label, fail) {
   fail("record", `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`);
 }
 
+/** Add a line below the block `field`'s draft ends in, as a person would: close a code
+ * block that is open, then press Return until a word typed stands outside every block. */
+function checkLeave(field, label, fail) {
+  const { view } = field;
+  const text = () => view.state.doc.toString();
+  const end = () => view.dispatch({ selection: { anchor: view.state.doc.length } });
+  end();
+  const open = openFence(text());
+  if (open) {
+    const { lines } = previewInfo(view.state);
+    if (![...lines.values()].some((cls) => cls.includes("lf-md-code-unclosed")))
+      fail("leave", `${label}: ${JSON.stringify(text())} looks closed`);
+    field.press("Shift-Enter");
+    field.type(open.token.markup);
+  }
+  for (let presses = 0; presses < 9; presses++) {
+    field.press("Shift-Enter");
+    const last = placedMarkdownTokens(`${text()}Zed`).filter(
+      ({ token }) => token.level === 0 && token.type === "paragraph_open",
+    );
+    if (last.some(({ from }) => from === text().length)) return;
+  }
+  fail("leave", `${label}: no way out of ${JSON.stringify(text())}`);
+}
+/** The code block that takes the next word typed at the end of `source`, for want of a
+ * closing line. */
+const openFence = (source) =>
+  placedMarkdownTokens(/(?:^|\n)[\s>]*$/.test(source) ? `${source}x` : source).find(
+    ({ token, to, markers }) =>
+      token.type === "fence" && to >= source.length && markers.length < 2,
+  );
+
 // Deterministic bounded-exhaustive shapes spanning every block grammar form, container
 // nesting, gap count, and inline mark so every combination is guaranteed to run.
 const ENUMERATED_DRAFTS = [
@@ -994,12 +1028,14 @@ test("every key at every caret records what a plain text box would", async () =>
   report();
 });
 
-test("blank lines stand outside a list", async () => {
-  // Blank lines between loose list items stand outside `.lf-md-item` block wrappers.
+test("blank lines stand outside a list or an empty quote", async () => {
+  // The words typed on one stand at the margin, so its caret does too.
   for (const loose of [
     "- First\n\n- Second",
     "- First\n\n\n- Second",
     "1. One\n\n2. Two",
+    ">\n\nWords",
+    "> > \n\n\nWords",
   ]) {
     const f = await draftField(loose, 0, true);
     const { boxes } = previewInfo(f.view.state);
@@ -1008,12 +1044,15 @@ test("blank lines stand outside a list", async () => {
       const line = doc.line(ln);
       if (line.text.trim()) continue;
       const wrapped = boxes.some(
-        (b) => /\blf-md-item\b/.test(b.cls) && b.from <= line.from && line.to <= b.to,
+        (b) =>
+          /\blf-md-(?:item|quote)\b/.test(b.cls) &&
+          b.from <= line.from &&
+          line.to <= b.to,
       );
       assert.equal(
         wrapped,
         false,
-        `blank line ${ln} in ${JSON.stringify(loose)} must not be wrapped by .lf-md-item`,
+        `blank line ${ln} in ${JSON.stringify(loose)} stands in a box`,
       );
     }
   }
@@ -1219,6 +1258,8 @@ test("the field's keys keep their promises over generated drafts", async () => {
         assert.fail(`${named()} threw ${error.stack}`);
       }
     }
+    if (n % 4 === 0)
+      checkLeave(await draftField(view.state.doc.toString()), named(), fail);
     for (let was = null; was !== view.state.doc;) {
       was = view.state.doc;
       field.press("Mod-z");

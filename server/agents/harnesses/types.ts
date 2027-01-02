@@ -21,6 +21,7 @@ import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, errorMessage } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import type { ServedDoing } from "../../records/served-readings";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
@@ -77,6 +78,13 @@ const HookPayloadSchema = Schema.StructWithRest(
     source: Schema.optional(Schema.NullOr(Schema.String)),
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    // On a Stop: a request that failed or was refused ended the turn, not the agent
+    turn_cut: Schema.optional(Schema.Boolean),
+    // Claude Code's permission hooks
+    tool_name: Schema.optional(Schema.NullOr(Schema.String)),
+    tool_input: Schema.optional(
+      Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),
@@ -181,6 +189,11 @@ export interface HarnessRuntime {
   readonly liveTurn?: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
+  /** What the agent said of the call that the turn opened at `opened` is making. */
+  readonly doing?: (
+    harness: HarnessInstance,
+    opened: DateTime.DateTime,
+  ) => Effect.Effect<ServedDoing | null>;
   /** How the turn that ran from `opened` to `closed` came out. */
   readonly lastAnswer?: (
     harness: HarnessInstance,

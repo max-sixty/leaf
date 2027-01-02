@@ -95,7 +95,10 @@ didn't send them only if it declares `words: true` for words beside what it reco
 
 In a field of your own inside a `Mount`, yield `AtomRegistry.AtomRegistry` to read and
 write `Draft.family(key)` (and `registry.subscribe` for changes from other tabs or
-undo), and `yield* Draft.register(key, { input: field })` so Resume writing finds it.
+undo), and `yield* Draft.register(key, { input: field })`. Register a field your view
+draws in a `Mount` too, where `update` saves its words with `Draft.set`. That tells Leaf
+the field shows the words. Without it, Threads lists them as an unsent draft while the
+user types, and a press there empties the field into the page's comment box.
 Seed `field.value` from `registry.get(Draft.family(key))?.text ?? ""` as it mounts, or
 the next key there replaces the words kept. A Discard button runs `Draft.discard(key)`
 from `update` (or `registry.set(Draft.family(key), { discard: true })` inside a `Mount`),

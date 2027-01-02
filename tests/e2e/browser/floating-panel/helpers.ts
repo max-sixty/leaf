@@ -322,21 +322,6 @@ export const claimPage = (
     env !== undefined ? { env } : undefined,
   );
 
-export const decodePngRgba = (page: Page, png: Uint8Array) =>
-  page.evaluate(async (encoded: string) => {
-    const raw = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-    const bmp = await createImageBitmap(new Blob([raw], { type: "image/png" }));
-    const canvas = Object.assign(document.createElement("canvas"), {
-      width: bmp.width,
-      height: bmp.height,
-    });
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(bmp, 0, 0);
-    bmp.close();
-    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return { width, height, data: [...data] };
-  }, Buffer.from(png).toString("base64"));
-
 export interface AxNode {
   readonly role: string;
   readonly name: string;

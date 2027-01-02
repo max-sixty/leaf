@@ -11,15 +11,15 @@ test("a stretch set in one widget is the one every other widget shows", async ({
 }) => {
   await openPage(page, (await serve.authored("checkout-incident")).url);
   await resized(page, 1440, 900);
-  const stretch = page.locator("#chart output");
+  const stretch = page.locator("#checkout-chart output");
   const total = page.locator("#total");
-  const log = page.locator("#log");
+  const log = page.locator("#checkout-log");
   const wallet = page.locator("#who li", { hasText: "Wallet" });
   await expect(stretch).toHaveText("14:07 – 14:19");
   await expect(total).toContainText("1,246 of 8,130");
 
   await test.step("a drag across the chart", async () => {
-    const plot = (await page.locator("#chart .plot").boundingBox())!;
+    const plot = (await page.locator("#checkout-chart .plot").boundingBox())!;
     const at = (minute: number) => plot.x + (plot.width * minute) / 60;
     await page.mouse.move(at(5), plot.y + 60);
     await page.mouse.down();

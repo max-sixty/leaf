@@ -702,7 +702,6 @@ it.layer(BridgeTestLayer, {
         const home = yield* StateHome;
         const fileLock = yield* FileLock;
         const bridge = yield* SandboxBridge;
-        yield* bridge.ensureSession(key, "recheck", here);
         yield* BRIDGE_ADDRESS.write(home.bridgePath(key, "json"), {
           port: 1,
           token: "tok",
@@ -722,6 +721,8 @@ it.layer(BridgeTestLayer, {
           }),
           Effect.provideService(SandboxBridge, {
             ...bridge,
+            // The real sweep reads files, and the test clock can pass the grace meanwhile.
+            hasLiveSessions: () => Effect.succeed(true),
             run: () => Effect.succeed(0),
           }),
           asTimePasses("100 millis"),

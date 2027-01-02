@@ -220,13 +220,18 @@ test(
       files: pageWidgets(
         {
           "lf-plain": {
-            description: "Draws its authored children and nothing of its own.",
+            description: "Draws its authored children, and a button after the first.",
             attributes: { properties: {}, required: ["id"] },
             content: "markup",
             example: '<lf-plain id="example"><p>Words.</p></lf-plain>',
           },
         },
-        { "lf-plain.js": widgetFixture("authored-wrapper") },
+        {
+          "lf-plain.js": widgetFixture("authored-wrapper").replace(
+            "renderSource(h, h.props.children ?? [])",
+            "$&.toSpliced(1, 0, h.button.children('Pay'))",
+          ),
+        },
       ),
     });
     await openPage(page, served.baseUrl);
@@ -279,11 +284,13 @@ test(
     const { anchor } = await lastComment(served);
     expect(anchor).toEqual({
       element: "plain",
-      quote: "First opaque words. Second opaque words.",
+      quote: "First opaque words. Pay Second opaque words.",
       prefix: "",
       suffix: "",
     });
-    await expect.poll(marked).toEqual(["First opaque words.", "Second opaque words."]);
+    await expect
+      .poll(marked)
+      .toEqual(["First opaque words.", "Pay", "Second opaque words."]);
 
     await test.step("the parts change places", async () => {
       await served.publish(2, source.replace(one + two, two + one), "Swap the parts");

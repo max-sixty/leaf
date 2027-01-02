@@ -32,6 +32,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
 import { reactionOn } from "../reactions/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
@@ -179,7 +180,7 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
         page.waitForResponse((r) => batchHas(r, "keydown")),
         pressKeys(page, "Backspace"),
       ]);
-      await expectPlaceholder(page, /^Comment/);
+      await expectPlaceholder(page, /^Comment…/);
       await expect(
         field(page).locator(".lf-compose-placeholder > .lf-key-badge"),
       ).toHaveText("⏎");
@@ -917,12 +918,12 @@ test("a status that asks the user to act shows wherever nothing else says it", a
   const peek = page.locator(".lf-fp-peek[data-lf-shown]");
   const shows = async (said: boolean) => {
     await settled(page);
-    await expect(peek).toHaveCount(0);
-    await page.clock.runFor(4100);
     if (said) await expect(peek).toHaveText(words);
     else await expect(peek).toHaveCount(0);
   };
-  await expectPlaceholder(page, new RegExp(`^${words}`));
+  await page.clock.runFor(4100);
+  await shows(true);
+  await expectPlaceholder(page, /^Comment…/);
 
   await test.step("a draft in the field", async () => {
     await writeField(field(page), "Is this the");
@@ -930,8 +931,8 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await expect(field(page)).toHaveJSProperty("value", "Is this the");
     await writeField(field(page), "");
     await page.keyboard.press("Escape");
-    await expect(peek).toHaveCount(0);
-    await expectPlaceholder(page, new RegExp(`^${words}`));
+    await shows(true);
+    await expectPlaceholder(page, /^Comment…/);
   });
 
   await test.step("an answered thread open in the panel", async () => {
@@ -941,7 +942,7 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await expect(viewOf(page, "thread").locator(".lf-msg")).toHaveCount(2);
     await shows(true);
     await pressKeys(page, "Escape");
-    await expect(peek).toHaveCount(0);
+    await shows(true);
   });
 
   await test.step("Leaf's menu, which says it itself", async () => {
@@ -950,6 +951,7 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await expect(viewOf(page, "menu")).toContainText(words);
     await shows(false);
     await pressKeys(page, "Escape");
+    await shows(true);
   });
 
   await test.step("the panel folded, whose icon keeps its tooltip away", async () => {
@@ -963,6 +965,14 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await appendComment(served, "Or drop it?");
     await expect(peek).toHaveCount(0);
   });
+
+  // The peek rides the panel's edge as the arriving reply makes the thread taller.
+  drainBrowserErrors(
+    page,
+    ({ code, values }) =>
+      code === "moved-without-input" &&
+      JSON.stringify(values).includes("div.lf-fp-peek"),
+  );
 });
 
 test("what the user did says it waits for as long as it can't get through", async ({
@@ -1012,8 +1022,8 @@ test("a reply that waits to send says so once, and hides no status that asks", a
   await floating(page, served.url);
   await appendComment(served, "Can we simplify the logging?");
   const asks = "Waiting for you in Codex";
-  await expectPlaceholder(page, new RegExp(`^${asks}`));
   const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await expect(peek).toHaveText(asks);
   await fromBody(page, "t");
   const thread = viewOf(page, "thread");
   await expect(thread).toBeVisible();
@@ -1029,8 +1039,7 @@ test("a reply that waits to send says so once, and hides no status that asks", a
 
     await pressKeys(page, "Escape");
     await panelSettled(page, false);
-    await expectPlaceholder(page, new RegExp(`^Waiting to send · ${asks}`));
-    await page.clock.runFor(4100);
+    await expectPlaceholder(page, /^Waiting to send · Comment…/);
     await expect(peek).toHaveText(asks);
 
     await fromBody(page, ".");
@@ -1069,11 +1078,11 @@ test("a reaction waiting to send in an open thread is said over the row", async 
   });
 });
 
-test("a call waiting for the user is named whole on a phone", async ({
+test("a call waiting for the user is named whole, and once", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
+  const served = await serve(QUESTION_PAGE);
   await served.claimForCodex();
   const call = { tool: "Bash", purpose: "Push the late-fees branch to origin" };
   let part: object = { step: { kind: "awaiting_user", since: null, call } };
@@ -1098,12 +1107,38 @@ test("a call waiting for the user is named whole on a phone", async ({
   };
   const named = "“Push the late-fees branch to origin” (Bash)";
   await whole(`Waiting for you in Codex to allow ${named}`);
+  await expectPlaceholder(page, /^Comment… · Next question/);
+  // The box stays as the user types, clears their words and opens a thread.
+  await peek.evaluate((el) => {
+    (window as unknown as { gone: number }).gone = 0;
+    const watch = () => {
+      if (!el.isConnected || !el.hasAttribute("data-lf-shown"))
+        (window as unknown as { gone: number }).gone = 1;
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await writeField(field(page), "Why");
+  await writeField(field(page), "");
+  await pressKeys(page, "Escape");
+  await expectPlaceholder(page, /^Comment… · Next question/);
   await fromBody(page, "t");
   await expect(viewOf(page, "thread")).toContainText("Waiting for you in Codex");
   await whole(`Waiting for you in Codex to allow ${named}`);
+  await pressKeys(page, "Escape");
+  await expectPlaceholder(page, /^Comment…/);
+  expect(await page.evaluate(() => (window as unknown as { gone: number }).gone)).toBe(
+    0,
+  );
   part = { step: null, refused: call };
   await appendComment(served, "And the sum?");
   await whole(`Refused in Codex: ${named} — ask for it there`);
+  await expectPlaceholder(page, /^(?!.*Codex)/);
+  part = { step: { kind: "awaiting_user", since: null, call: { tool: "Bash" } } };
+  await appendComment(served, "And the date?");
+  await page.setViewportSize({ width: 1440, height: 740 });
+  await whole("Waiting for you in Codex to allow Bash");
+  await expectPlaceholder(page, /^Comment…/);
 });
 
 test("the field's title gives a status whole only where the field cuts it short", async ({

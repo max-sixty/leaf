@@ -770,6 +770,17 @@ and `aria-busy` on that page until its words were drawn didn't change it. Leaf l
 this as it is. Heard with NVDA 2026.3 in Chrome on December 26, 2026. Recheck on that
 plain page: the gap closes when NVDA reads its words without a key.
 
+### A document held only by a node outside its tree in WebKit
+
+Once script holds nothing of a document but a node taken out of its tree, WebKit empties
+the document at its next garbage collection: the node's `ownerDocument` still answers,
+with no `<html>` and no head (WebKit 26.6, January 1, 2027; 50 of 50, and none in Chromium
+or Firefox). Each revision's `<body>` stands apart from its document, so
+`browser/runtime/features/version-comparison.ts` (`bodyApart`) has the body hold it.
+Recheck: append the body of a `document.implementation.createHTMLDocument()` to a
+fragment, keep only the body, collect garbage, and read
+`body.ownerDocument.documentElement`.
+
 ### A custom state set's own contents in WebKit
 
 WebKit can garbage-collect the `ElementInternals.states` set while a script holds only

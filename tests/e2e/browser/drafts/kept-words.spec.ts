@@ -222,6 +222,38 @@ test.describe("kept unsent words and acts across outages", () => {
   );
 
   test(
+    "a comment goes beside what was written after it, sent or still a draft, as its tab ended",
+    CLOSING_TAB,
+    async ({ browser, serve }) => {
+      const served = await serve(NOTED_PAGE);
+      for (const sent of [true, false])
+        await test.step(sent ? "then sent" : "then typed", () =>
+          withContext(browser, async (user) => {
+            const before = await commentsOf(served);
+            const page = await openPage(await user.newPage(), served.baseUrl);
+            await loseSignal(page);
+            const [first, second] = [`First, ${sent}.`, `Second, ${sent}.`];
+            await writeField(await pageComment(page), first);
+            await page.keyboard.press(SEND);
+            await expect.poll(() => keptActs(page)).toBe(1);
+            await writeField(await pageComment(page), second);
+            if (sent) {
+              await page.keyboard.press(SEND);
+              await expect.poll(() => keptActs(page)).toBe(2);
+            } else await unanswered(page);
+            await page.close();
+            takeBrowserErrors(page);
+            const reopened = await openPage(await user.newPage(), served.baseUrl);
+            await expect.poll(() => keptActs(reopened)).toBe(0);
+            await nothingKept(reopened);
+            const went = sent ? [first, second] : [first];
+            expect(await commentsOf(served)).toEqual([...before, ...went]);
+            expect(await draftTexts(reopened)).toEqual(sent ? [] : [second]);
+          }));
+    },
+  );
+
+  test(
     "comment saved before the server goes, sent after, goes when its tab ended unheard",
     CLOSING_TAB,
     ({ browser, isolatedSession, serve }) =>

@@ -68,7 +68,13 @@ import {
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { Errors } from "../transport/errors.js";
-import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
+import {
+  newAttempt,
+  ownAttempt,
+  pageEntry,
+  unsentActStore,
+  unsentStore,
+} from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
 import { deriveEventId } from "../shared/event-id.js";
@@ -599,12 +605,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // then on: this document's unanswered writes, and the one this goes over, so a Send of
       // that one in another tab doesn't follow its correction. Not one whose words still
       // stand here as a part, one this document is sending, nor one a page before it kept
-      // and it has yet to take in.
+      // or sent and it has yet to take in.
       const writtenOver = (ctx: string, { ours, record, pending }: DraftCopy) => {
         const over = pending?.attempt;
         const standing = new Set([
           record.attempt,
           ...registry.get(sending).keys(),
+          ...sentBefore,
           ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
         ]);
         const joined =
@@ -668,6 +675,15 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // found there on opening and has yet to take in, by draft.
       const kept = new Map<string, Pick<UnsentEntry, "ctx" | "at">>();
       const left = new Map<string, UnsentEntry[]>();
+      // The sends a page before this one kept until the log answers (records/undo.js,
+      // `Unsent`), by attempt, each until the server says whether its words stand. The
+      // words written after one reach the server before that page's send does.
+      const sentBefore = new Set(
+        yield* KeyValueStore.KeyValueStore.use(({ keys }) => keys).pipe(
+          Effect.provide(unsentActStore),
+          Effect.orElseSucceed(() => []),
+        ),
+      );
 
       // Keeps an entry for the generation of `ctx` the server may not hold, and removes
       // this document's others. A page `going` or hidden also keeps saved words, in case a
@@ -957,6 +973,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         stands: (ctx, words) =>
           postDraft(ctx, [], [], words).pipe(
             Effect.map(({ written, settled, store, version, record }) => {
+              sentBefore.delete(words.attempt);
               if (!copyOf(ctx)) adopt(ctx, recordOf(record), store, version);
               return written || !settled;
             }),

@@ -335,13 +335,19 @@ lf-fleet {
      * its scroll anchor in Chromium, and lose its place as a band arrives above. */
     overflow-anchor: none;
 
+    /* The symbol's square fills the mark, so a session at work is the size of a finished
+     * one. */
     > .lf-fleet-halo {
       position: absolute;
-      inset: calc(50% - 8px);
+      inset: calc(-100% * 5 / 6);
+      inline-size: calc(100% * 16 / 6);
+      block-size: calc(100% * 16 / 6);
     }
 
     > .lf-fleet-unread {
       position: relative;
+      inline-size: 100%;
+      block-size: 100%;
     }
   }
 

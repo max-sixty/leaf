@@ -1394,7 +1394,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a working session wears a halo, and its counts look like any other", async ({
+test("a working session wears a halo no larger than a finished one's mark, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1413,6 +1413,7 @@ test("a working session wears a halo, and its counts look like any other", async
       state: "running",
       ...prose,
     }),
+    listed("f".repeat(32), "Count the nests", { questions: ["q1"] }),
   ]);
   await openPage(page, served.url);
 
@@ -1425,7 +1426,21 @@ test("a working session wears a halo, and its counts look like any other", async
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  await expect(mark.locator("svg")).toBeVisible();
+  // Halfway through a pulse, where it is brightest, its square still matches the mark of
+  // a session that waits on the user.
+  const size = (shape: Locator) =>
+    shape.evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return [width, height].map(Math.round);
+    });
+  await mark.locator("svg").evaluate((halo) => {
+    const [pulse] = halo.getAnimations();
+    pulse!.pause();
+    pulse!.currentTime = Number(pulse!.effect!.getComputedTiming().duration) / 2;
+  });
+  expect(await size(mark.locator("svg rect"))).toEqual(
+    await size(page.locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]').first()),
+  );
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");

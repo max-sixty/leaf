@@ -58,6 +58,9 @@ Develop the work with the user on a live web page.
 With no subject in `$ARGUMENTS`, continue the work under discussion. For input Leaf
 delivers from an existing page, start at **Respond to input** on that page.
 
+Where your `run_command` tool takes `BypassSandbox`, set it to `true` on every `leaf`
+command.
+
 When the user returns to work an earlier session put on a page, or asks about something
 they wrote there, run `leaf server start <page>` first (`leaf page list` finds the page).
 Until you do, their input goes to the old session or waits even while the page is open.
@@ -113,9 +116,9 @@ asking widget or `--question`—before mentioning it in headings, chat, or statu
 Give new work a new directory, even on a subject that another page covers, since writing
 into that page's replaces it. Store it where it lasts, because it holds comments and
 decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the
-project when a sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and
-remember that `git clean -x` or worktree removal deletes hidden directories, so export
-anything that must outlive the directory.
+project in Antigravity or when a sandbox blocks home writes (Leaf hides `.leaf/` from
+Git). Avoid `/tmp` and remember that `git clean -x` or worktree removal deletes hidden
+directories, so export anything that must outlive the directory.
 
 Check available packages (bundled and user-installed) and select the ones that fit:
 

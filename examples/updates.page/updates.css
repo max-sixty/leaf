@@ -1148,9 +1148,6 @@ body {
     font-size: 16px;
     letter-spacing: -0.05em;
   }
-  #updates .finding {
-    text-wrap: balance;
-  }
   #updates .last ul {
     right: auto;
     left: 0;
@@ -1197,8 +1194,15 @@ body {
     overflow: hidden;
     padding-right: 0;
   }
+  /* Beside the mark of a comment the reason wraps, in the files' place. */
   #updates .row.has-thread .name {
     padding-right: 34px;
+  }
+  #updates .row.has-thread .why {
+    white-space: normal;
+  }
+  #updates .row.has-thread .lands {
+    display: none;
   }
   #updates .via {
     display: none;

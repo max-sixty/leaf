@@ -39,6 +39,9 @@ export const atItem = (el: Element): string => {
   return key && seat ? `${tag(el)} in ${JSON.stringify(key)} in ${tag(seat)}` : at(el);
 };
 
+/** A pane the page wrote, rather than one a widget draws. */
+export const AUTHORED_PANE = '[data-lf-reading-role="pane"]:not([data-lf-generated])';
+
 // A structured path under the nearest authored id, or the document when none exists.
 // Child indices and explicit shadow steps keep two id-less boxes distinct. Consumers
 // serialize it only when they need a map key.

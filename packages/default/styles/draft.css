@@ -39,13 +39,13 @@ lf-draft > .lf-markdown-body {
 }
 /* Core (`rendered.css`) spaces `[data-lf-content="markdown"]` blocks by their source
    blank lines so opening the field moves no word; here `lf-draft` matches the field's
-   line wrapping, leading spaces, empty headings, and inline code spaces. */
+   line wrapping, spaces among words, empty headings, and inline code spaces. */
 lf-draft .lf-markdown-body {
   /* Wrap prose to the host's width (matching the field and `.lf-msg-body` in
      rendered.css). */
   --lf-measure: none;
   overflow-wrap: break-word;
-  /* The spaces its lines start with show, as in its field and in a message
+  /* Every space typed among its words shows, as in its field and in a message
      (rendered.css, `.lf-msg-text > p`). */
   & > p {
     white-space: pre-wrap;

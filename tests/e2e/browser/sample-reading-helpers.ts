@@ -33,6 +33,11 @@ export const childOf = (sample: Locator): Promise<Frame> =>
   contentFrameOf(sample.locator("iframe"));
 export const sampleControl = (sample: Locator, name: string): Locator =>
   sample.getByRole("button", { name, exact: true });
+/** Press a sample's control as a mouse does, which points at the sample to see it. */
+export async function pressSampleControl(sample: Locator, name: string): Promise<void> {
+  await sample.locator("iframe").hover({ position: { x: 8, y: 8 } });
+  await sampleControl(sample, name).click();
+}
 export const sampleReady = (sample: Locator) =>
   expect(sample).toHaveAttribute("data-lf-load-state", "ready");
 export const scrolledTo = (target: Page | Frame): Promise<number> =>

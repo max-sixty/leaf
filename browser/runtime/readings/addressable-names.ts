@@ -34,11 +34,11 @@ import { registeredTag, registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
+  excerptInlineWith,
   followFiling,
   followOwn,
   HEADING,
   named,
-  saysInlineWith,
   saysWith,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
@@ -327,10 +327,9 @@ export function addressableLabelWith(
   // Whether it holds words of its own is read from what its outlet holds directly.
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
-    excerptInline(
-      drawn(node) ? saysInlineWith(get, node) : named(get, node),
-      LABEL_WORDS,
-    );
+    drawn(node)
+      ? excerptInlineWith(get, node, LABEL_WORDS)
+      : excerptInline(named(get, node), LABEL_WORDS);
   if (saysItself(node)) {
     const words = excerpt();
     if (words) return words;

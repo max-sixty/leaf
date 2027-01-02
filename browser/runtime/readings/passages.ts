@@ -193,6 +193,7 @@ import {
   spacedFrom,
 } from "./segment-text.js";
 import {
+  excerptInline,
   INLINE_TAGS,
   inlineElement,
   inlineText,
@@ -207,8 +208,8 @@ import type {
   IndexedRawSegment,
   RawSegment,
   SearchableReading,
+  Starts,
   TextUnit,
-  Visit,
 } from "./segment-text.js";
 import {
   sourceElements,
@@ -313,7 +314,7 @@ const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`saysWith`, `saysInlineWith`, `named`), so it follows them
+ * that takes `get` reads it (`saysWith`, `excerptInlineWith`, `named`), so it follows them
  * as a widget or a script redraws them. A reader of a Source element's words follows the
  * Source it holds and the settlements alone (`named`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
@@ -1157,8 +1158,8 @@ export const blockAt = (node: Node | null) => closestAcross(node, BLOCKS);
 export const segmentBlock = (segment: RawSegment) =>
   segment.block ?? segment.node.parentElement;
 
-export const quoteFrom = (segments: readonly Segment[], visit?: Visit) =>
-  readSegments(segments, false, visit);
+export const quoteFrom = (segments: readonly Segment[], starts?: Starts) =>
+  readSegments(segments, false, starts);
 export const readingFrom = (segments: readonly Segment[]) =>
   readSegments(segments, true);
 
@@ -1265,10 +1266,12 @@ export const saysWith = (get: AtomRead, el: Node, options: SaysOptions = {}) => 
   followWords(get, el);
   return saying(el, options);
 };
-/** `saysInline`, read through `get` as `saysWith` reads `says`. */
-export const saysInlineWith = (get: AtomRead, el: Element): Inline => {
+/** The start of what an element says, as `saysInline` reads it and `excerptInline` cuts it
+ *  to `cap`, read through `get` as `saysWith` reads `says`. It reads one character past
+ *  `cap`, which shows that the words run on. */
+export const excerptInlineWith = (get: AtomRead, el: Element, cap: number): Inline => {
   followWords(get, el);
-  return saysInline(el);
+  return excerptInline(excerptInlineOf(el, { upTo: cap + 1 }).inline, cap);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace. `cut` is

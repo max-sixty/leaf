@@ -434,10 +434,7 @@ export function createAnnotationInventory({
     const starts = new Map<Text, Map<number, number | undefined>>();
     for (const [{ node, start }] of quoted)
       starts.set(node, (starts.get(node) ?? new Map()).set(start, undefined));
-    const text = quoteFrom(segments, (node, offset, length) => {
-      const at = starts.get(node);
-      if (at?.has(offset)) at.set(offset, length);
-    });
+    const text = quoteFrom(segments, starts);
     const before = ({ node, start }: Segment) =>
       starts.get(node)?.get(start) ?? text.length;
     return quoted.map((passage) => {

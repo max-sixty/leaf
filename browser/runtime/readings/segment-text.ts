@@ -43,7 +43,8 @@ type Point<S extends RawSegment = RawSegment> = {
 };
 type TextPoint = { node: Text; offset: number };
 export type TextUnit = { text: string; start: TextPoint; end: TextPoint };
-export type Visit = (node: Text, offset: number, length: number) => void;
+/** The characters a caller asks the place of, by node and offset. */
+export type Starts = ReadonlyMap<Text, Map<number, number | undefined>>;
 
 // The first index from `from` whose item passes `test`, where `test` fails for every
 // item before that index and passes for every one after it. The reading holds its
@@ -93,13 +94,13 @@ const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 // authored whitespace, mapped to the start of the segment after it. Text and its DOM
 // route come from this one walk,
 // so a consumer that paints a reading cannot disagree with `quoteFrom` about its words.
-// `visit` hears where each character stands and how much text precedes it, before the
-// character is read: a space a collapsed run or a block's edge leaves goes in ahead of the
-// next word, so it falls after that word's place.
+// `starts` takes, for each character it asks about, how much text precedes it: a space a
+// collapsed run or a block's edge leaves goes in ahead of the next word, so it falls after
+// that word's place.
 export function readSegments(
   segments: readonly RawSegment[],
   mapCharacters: false,
-  visit?: Visit,
+  starts?: Starts,
 ): string;
 export function readSegments(
   segments: readonly RawSegment[],
@@ -108,7 +109,7 @@ export function readSegments(
 export function readSegments(
   segments: readonly RawSegment[],
   mapCharacters: boolean,
-  visit?: Visit,
+  starts?: Starts,
 ) {
   let text = "";
   const units: TextUnit[] = [];
@@ -131,18 +132,34 @@ export function readSegments(
   };
   let previous: RawSegment | undefined;
   for (const seg of segments) {
-    if (previous && shownApart(seg, previous)) {
-      const point = { node: seg.node, offset: seg.start };
-      push(" ", point, point);
+    const { node } = seg;
+    const edge = { node, offset: seg.start };
+    if (previous && shownApart(seg, previous)) push(" ", edge, edge);
+    previous = seg;
+    const data = node.data.slice(seg.start, seg.end);
+    const asked = starts?.get(node);
+    // A segment nobody asks the characters of goes in whole, since a log has millions.
+    if (!mapCharacters && !asked) {
+      const words = data.replace(COLLAPSE, " ");
+      const from = words.startsWith(" ") ? 1 : 0;
+      const spaceAfter = words.endsWith(" ");
+      const said = words.slice(from, spaceAfter ? -1 : undefined);
+      if (from) push(" ", edge, edge);
+      if (said) {
+        if (pendingSpace) text += " ";
+        pendingSpace = null;
+        text += said;
+        if (spaceAfter) push(" ", edge, edge);
+      }
+      continue;
     }
     let offset = seg.start;
-    for (const character of seg.node.data.slice(seg.start, seg.end)) {
+    for (const character of data) {
       const end = offset + character.length;
-      visit?.(seg.node, offset, text.length);
-      push(character, { node: seg.node, offset }, { node: seg.node, offset: end });
+      if (asked?.has(offset)) asked.set(offset, text.length);
+      push(character, { node, offset }, { node, offset: end });
       offset = end;
     }
-    previous = seg;
   }
   return mapCharacters ? { text, units } : text;
 }

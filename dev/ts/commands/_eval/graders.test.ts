@@ -294,7 +294,7 @@ describe("widget-form", () => {
     write(path.join(work, "page"), {
       "index.html": html(options.body ?? PLACED),
       "layer.json": JSON.stringify({
-        format: "leaf-layer/1",
+        format: "leaf-layer/0.1",
         packages: [options.selects ?? `./${KIT}`],
       }),
       [`${KIT}/registry.json`]: JSON.stringify(

@@ -56,7 +56,7 @@ export const MESSAGE_KINDS = new Set(
   kinds.filter(([, kind]) => "message" in kind && kind.message).map(([name]) => name),
 );
 
-// The page protocol, which the serving Leaf and every page it serves share
+// The serving Leaf's page protocol
 // (`server/source/layer-registry.md`, "Page protocol").
 export const PAGE_PROTOCOL = kernel.$events.protocol;
 

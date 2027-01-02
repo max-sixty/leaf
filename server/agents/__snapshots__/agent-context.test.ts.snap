@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12143,
+    "delivery_clauses_distinct_total_chars": 12149,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -53,9 +53,9 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
         "events_bytes": 779,
-        "handling_bytes": 1484,
+        "handling_bytes": 1490,
         "threads_bytes": 2,
-        "total_bytes": 2675,
+        "total_bytes": 2681,
       },
       "comment_single": {
         "events_bytes": 526,
@@ -78,7 +78,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     },
     "typical_event_clause_chars": {
       "action_in_thread": 3460,
-      "action_page_question": 1423,
+      "action_page_question": 1429,
       "comment_untitled": 3300,
       "edit_rewrite": 3495,
       "reaction_on_reply": 3843,
@@ -765,7 +765,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 767,
+      "chars": 901,
       "opening": "This answers a page question and opens a task on you.",
       "when": [
         {
@@ -781,7 +781,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 402,
+      "chars": 274,
       "opening": "In the same revision, fix anything their pick made",
       "when": [
         {

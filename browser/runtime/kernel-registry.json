@@ -721,11 +721,11 @@
       "status": [
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "This answers a page question and opens a task on you. Run `leaf task status <page> <event-id> running --text \"<work>\"` before unblocked work, and always end with `leaf task status <page> <event-id> done`. The user is looking where they pressed and may still switch picks. Before your turn ends, put what you found or changed, what stays open, whether switching replaces or adds to it, and any next question right under the widget, or after a form's last button, never above it and without echoing their pick. Leave the question they just answered, its options, and its evidence in place until they finish or move on. Update its heading to the outcome once finished work lands, keep failed or partial work reading open, and restore the question heading if they switch."
+          "text": "This answers a page question and opens a task on you. Run `leaf task status <page> <event-id> running --text \"<work>\"` before unblocked work, and always end with `leaf task status <page> <event-id> done`. The user is looking where they pressed and may still switch picks. Before your turn ends, put what you found or changed, what stays open, whether switching replaces or adds to it, and any next question right under the widget, never above it and without echoing their pick. Once what they chose is done, add `settled` to the widget, which folds it to their pick where they pressed and still lets them switch, make its heading the outcome, and cut what only helped them choose. Until then, or where the work failed or is partly done, leave the question, its options, and its evidence in place, and write after a form's last button rather than under its preview. Restore the question if they switch."
         },
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed before you start it (`SKILL.md`, \"Respond to input\")."
+          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Once no question holds up the work, open the page on what was agreed before you start it (`SKILL.md`, \"Respond to input\")."
         },
         {
           "when": { "required": ["command"] },

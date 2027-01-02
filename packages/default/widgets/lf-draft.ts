@@ -30,22 +30,6 @@
  * editor opened again on the words the last one closed on, as after a save, goes on with
  * its undo history, so ⌘Z there walks back the typing that made them.
  *
- * Single-tree Effect UI: `Draft` reads `widgetProps`,
- * publishes its `text` output via `Leaf`, gives its keys from its view
- * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
- * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
- * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
- * and owns the words while it does (`text`), and the view draws the CodeMirror editor
- * (`leaf-text`, bound as `TextField`) directly inside `<lf-draft>`. A mark's press, by
- * pointer or key, acts in `update`; the caret, focus, scroll and typing-rest debounce
- * (`RestTyping`) are Commands; what the draft hears beyond its own nodes while it edits
- * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
- * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
- * history locally for reopening on the same words, folds back after a pointer
- * discard, and brings the corner toolbar back once the pointer moves over the draft
- * after typing. A
- * ref stays only where a Command looks one up.
- *
  * Rejected simpler alternatives (maintainer decision):
  * - Dropping the ⌘-hover armed ring (`data-lf-armed`, ~45 LOC) was rejected: CSS lacks a
  *   `:modifier` pseudo-class and macOS swallows `keyup` on ⌘-Tab, so 4 hover-scoped
@@ -100,7 +84,7 @@ import {
 } from "/runtime/leaf.js";
 import type { LfDraft } from "../registry.js";
 import { listenEvents, registered } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
@@ -1278,7 +1262,7 @@ export const Draft = Html.component({
               editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
-                    .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
+                    .attrs(controlAttributes("leaf-text", "lf-draft-edit"))
                     .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
                     .attr("body", "")
@@ -1301,23 +1285,23 @@ export const Draft = Html.component({
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
               h.div
-                .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
+                .attrs(controlAttributes("div", "lf-draft-tools lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-joined", "")
                 .attr("data-lf-typing", typing ? "" : undefined)
                 .children(
                   confirming
                     ? h.span
-                        .attrs(offerAttributes("span", "lf-draft-saved"))
+                        .attrs(controlAttributes("span", "lf-draft-saved"))
                         .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
-                    .attrs(offerAttributes("span", "lf-draft-status"))
+                    .attrs(controlAttributes("span", "lf-draft-status"))
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
                     .children(failed ? "Not saved; edit kept" : ""),
                   TOOLS.map(([key, action]) =>
-                    actionPress(
+                    buttonView(
                       h,
                       "mark",
                       "",
@@ -1365,7 +1349,7 @@ export const Draft = Html.component({
                 ),
               // Its own element, so its fade-out never shows Edit and Copy.
               h.span
-                .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
+                .attrs(controlAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-draft-shown", confirming ? "" : undefined)
                 .children(symbolSvg(h, "save", "lf-action-symbol")),

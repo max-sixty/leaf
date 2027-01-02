@@ -51,7 +51,7 @@ import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js"
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { counted } from "/runtime/lib/text-format.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import {
   barWords,
   better,
@@ -98,6 +98,7 @@ const Msg = UiSchema.TaggedEnum({
   Read: { book: Loose },
   Drew: { layout: Schema.String, drawings: Loose },
   Sized: { width: Schema.Number, room: Schema.Number, narrow: Schema.Boolean },
+  Covered: { foot: Schema.Number },
   Chose: {
     stretch: Stretch,
     show: Schema.Boolean,
@@ -174,6 +175,7 @@ const Model = Schema.Struct({
   width: Schema.Number,
   // How much of the music the window shows between the programme and the desk.
   room: Schema.Number,
+  foot: Schema.Number,
   narrow: Schema.Boolean,
   chosen: Stretch,
   anchor: Schema.Number,
@@ -607,7 +609,7 @@ const Hands = Mount.makeStream("lf-rehearsal/Hands", {}, (host) =>
           return;
         }
         drag.moved = true;
-        drag.release = hold(host);
+        drag.release = holdRevisions(host);
         host.toggleAttribute("data-dragging", true);
         host.setPointerCapture(event.pointerId);
       }
@@ -707,6 +709,29 @@ function clearing() {
     .map(({ top }) => top);
   return { head: box(".programme").bottom, foot: Math.min(box(".desk").top, ...fixed) };
 }
+
+// How much of the window the desk, and the dock or sheet over it, take from the music.
+// The dock comes and goes with the bars chosen on a phone (`docked`).
+const Cover = Mount.makeStream(
+  "lf-rehearsal/Cover",
+  { args: { docked: Schema.Boolean } },
+  (desk, _first, changes) =>
+    changes.pipe(
+      Stream.switchMap(() =>
+        listenEvents((send) => {
+          const sizes = sizeObserver(() =>
+            send(Msg.Covered({ foot: Math.round(innerHeight - clearing().foot) })),
+          );
+          sizes.observe(desk);
+          for (const part of desk.parentElement.querySelectorAll(".dock, .side"))
+            sizes.observe(part);
+          return () => sizes.disconnect();
+        }),
+      ),
+    ),
+);
+
+const dockStands = ({ tapped, narrow }) => tapped || !narrow;
 
 /* Ties the field to the words Leaf keeps for it, so that they come back after a reload, in
  * another tab, and where the user asks to go on writing. */
@@ -1098,6 +1123,7 @@ const Rehearsal = Html.component({
       drawings: {},
       width: 0,
       room: 0,
+      foot: 0,
       take: 0,
       turns: [],
       narrow: false,
@@ -1169,6 +1195,7 @@ const Rehearsal = Html.component({
         ? next.run(Draw.make({ layout, pieces: Object.keys($.model.book) }))
         : next;
     },
+    Covered: ($, { foot }) => $.evolve({ foot }),
     Chose: ($, { stretch, show, bring, heard, speed }) => {
       const same = $.model.chosen;
       if (
@@ -1761,6 +1788,7 @@ const Rehearsal = Html.component({
               h.div
                 .key("scores")
                 .class("scores")
+                .style({ "--lf-bottom": `${model.foot}px` })
                 .onMount(Measure())
                 .children(
                   model.drawings[layoutOf(model)]
@@ -1845,7 +1873,7 @@ function programme(h, model, { data, book, marks, items }) {
     .onMount(NoteAgain({ id: h.props.id }))
     .children(
       h.h1.children(
-        `${weekday(rehearsal.date)}, ${clock(rehearsal.start, 0)}`,
+        `Choir, ${weekday(rehearsal.date)} ${clock(rehearsal.start, 0)}`,
         h.small.children(
           `${dayMonth(rehearsal.date)}. Concert ${shortDay(rehearsal.concert)}, ${inWords(rehearsal.left.length)} rehearsals after this`,
         ),
@@ -2082,20 +2110,19 @@ function sheet(h, model, reading, piece) {
         h.h2.children(piece.title),
         h.p.class("by").children(piece.by),
         h.p.class("last").children(
-          coverNotes.length
-            ? h.span.key("cover").class("key-cover").children(coverNotes.join(" · "))
-            : null,
-          shortVoices.length
-            ? h.span
-                .key("short")
-                .class("key-to")
-                .children(
-                  `${shortVoices.join(" · ")} `,
-                  h.span
-                    .class("at-time")
-                    .children(`at ${clock(data.rehearsal.start, at)}`),
-                )
-            : null,
+          coverNotes.map((words) =>
+            h.span.key(words).class("key-cover").children(words),
+          ),
+          shortVoices.map((words, i) =>
+            h.span
+              .key(words)
+              .class("key-to")
+              .children(
+                i < shortVoices.length - 1
+                  ? words
+                  : `${words} at ${clock(data.rehearsal.start, at)}`,
+              ),
+          ),
           h.span.key("beat").class("beat").children(piece.beat),
         ),
       ),
@@ -3115,8 +3142,9 @@ function desk(h, model, reading) {
   return h.div
     .key("desk")
     .class("desk")
+    .onMount(Cover({ docked: dockStands(model) }))
     .children(
-      model.tapped || !model.narrow ? dock(h, model, reading) : null,
+      dockStands(model) ? dock(h, model, reading) : null,
       evening(h, model, reading),
       phoneTabs(h, model, reading),
     );

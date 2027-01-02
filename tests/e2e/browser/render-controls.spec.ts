@@ -400,18 +400,21 @@ test("merge film play continues from the displayed moment", async ({ page, serve
     );
 
   await listenFirstPlay();
-  const arrival = await slider.inputValue();
-  expect(Number(arrival)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Next step", exact: true }).click();
+  const shown = await slider.inputValue();
+  expect(Number(shown)).toBeGreaterThan(0);
   await play.click();
-  expect(await readFirstPlay()).toBe(arrival);
+  expect(await readFirstPlay()).toBe(shown);
   await play.click();
 
   await page.reload();
   await waitUntilReady(page);
   await page.locator(".film-settings summary").click();
+  await page.getByRole("button", { name: "Next step", exact: true }).click();
   await page.locator("input[name=film-flag-moved]").uncheck();
   await listenFirstPlay();
   const changed = await slider.inputValue();
+  expect(Number(changed)).toBeGreaterThan(0);
   await play.click();
   expect(await readFirstPlay()).toBe(changed);
   await play.click();

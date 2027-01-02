@@ -87,7 +87,7 @@ import {
   Schema,
 } from "effect";
 import type { FileLock } from "../platform/file-lock";
-import { randomHex } from "../platform/util";
+import { randomHex, shellJoin } from "../platform/util";
 import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
@@ -115,7 +115,7 @@ import {
   runFacts,
   spawnFork,
 } from "./instructions";
-import { type PageWorkReading, editedTexts, passagesLines } from "./page-ops";
+import { type PageWorkReading, passagesLines } from "./page-ops";
 import {
   RepairAnswer,
   type RepairFindingItem,
@@ -302,10 +302,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     return title ? `"${title}"` : "an untitled thread";
   };
 
-  const edited = editedTexts(reading.events);
-
   const questionWords = (q: QuestionRecord, limit = 300): string => {
-    const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
+    const said =
+      q.source.kind === "message"
+        ? durable.threads.get(q.thread!)?.msgs.find(({ id }) => id === q.message)?.text
+        : undefined;
     return [...collapse(said || (q.prompt.text ?? ""))].slice(0, limit).join("");
   };
 
@@ -660,7 +661,7 @@ export const toldAskLine = (
   return (
     `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
     `${quoted}\n${noted}It is yours like any message you write: ${answer}; edit it, ask it another way, ` +
-    `or resolve its thread with \`leaf thread resolve ${pagePath} ${record.id}\` if it isn't theirs to decide.`
+    `or resolve its thread with \`${shellJoin("leaf", "thread", "resolve", pagePath, record.id)}\` if it isn't theirs to decide.`
   );
 };
 

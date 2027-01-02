@@ -139,6 +139,18 @@ interface SweepRun {
   finding: RenderFinding;
 }
 
+/** How many pixels a finding says something is out by, or 0 where it gives no size. */
+const pixelsOut = ({ values }: RenderFinding): number =>
+  Math.max(
+    0,
+    ...["past", "lost", "across", "down"]
+      .map((key) => values?.[key])
+      .filter((value) => typeof value === "number"),
+  );
+
+/** Group each fault into unbroken width runs. A run gives the largest size the fault
+ *  reached in it, which can be at either end: a page too wide for a phone is worst at its
+ *  narrowest, and a block placed from a wide column's start at its widest. */
 const aggregateSwept = <Sample>(
   readings: ReadonlyArray<readonly [number, Sample]>,
   extractFaults: (sample: Sample) => Map<string, RenderFinding>,
@@ -152,7 +164,8 @@ const aggregateSwept = <Sample>(
       const prev = latest.get(key);
       if (prev !== undefined && prev.step === step - 1) {
         prev.run.widths.push(width);
-        prev.run.finding = finding;
+        if (pixelsOut(finding) >= pixelsOut(prev.run.finding))
+          prev.run.finding = finding;
         latest.set(key, { step, run: prev.run });
       } else {
         const run: SweepRun = { widths: [width], finding };
@@ -353,47 +366,42 @@ export const sweep = (
     return { readings, slow: [] };
   });
 
+/** Run a probe that returns findings, and read them. */
+export const probeFindings = (page: Playwright.Page, probe: string) =>
+  Effect.map(
+    evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(page, probe),
+    (records) => records.map((record) => readProbeFinding(record)),
+  );
+
 const widgetFindingsOnPage = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
-    const invalidPaints = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "invalidPaints");
-    const unreachable = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "unreachableWords");
-    let relative: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
+    const found = [
+      ...(yield* probeFindings(page, "invalidPaints")),
+      ...(yield* probeFindings(page, "unreachableWords")),
+    ];
     if (context.replayed) {
       yield* evaluateProbe(page, "replayStates");
       yield* waitForProbe(page, "replayDrawn");
-      relative = yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
-        page,
-        "relativeReplays",
-      );
+      found.push(...(yield* probeFindings(page, "relativeReplays")));
     }
     yield* oneFrame(page);
-    return [
-      ...invalidPaints.map((r) => readProbeFinding(r)),
-      ...unreachable.map((r) => readProbeFinding(r)),
-      ...relative.map((r) => readProbeFinding(r)),
-    ];
+    return found;
   });
 
 export const pageFindings = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
-    const unmarkable = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "unmarkableElements");
+    const unmarkable = yield* probeFindings(page, "unmarkableElements");
     const widgets = yield* widgetFindingsOnPage(context);
-    const deadLabels = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "deadLabels");
+    const deadLabels = yield* probeFindings(page, "deadLabels");
+    const defaultFont = yield* probeFindings(page, "defaultFont");
     return [
       ...context.errors,
       ...widgets,
-      ...unmarkable.map((r) => readProbeFinding(r)),
-      ...deadLabels.map((r) => readProbeFinding(r)),
+      ...unmarkable,
+      ...deadLabels,
+      ...defaultFont,
       ...context.unsettled,
     ];
   });

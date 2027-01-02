@@ -18,6 +18,7 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import {
+  appendComment,
   commentOn,
   type Edges,
   readEdges,
@@ -690,6 +691,57 @@ test.describe("pin seating, folding, and controls", () => {
       expectNear(pinTop.top, at.top + beside, 1, { past, at: at.top });
     }
     expect((await readEdges(row)).top).toBeGreaterThanOrEqual(0);
+  });
+
+  // The sheet declares its height to what it covers, as `extending-styling.md` asks.
+  test("marks on what an open sheet covers wait beneath it", async ({
+    page,
+    serve,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const spots = ["shown", "covered-a", "covered-b", "covered-c"];
+    const source = leafPage(
+      "A map under a sheet",
+      `<div id="map">${spots
+        .map(
+          (id, i) =>
+            `<p id="${id}" style="position: absolute; left: 40px; width: 60px;
+              top: ${[120, 420, 560, 700][i]}px">Spot</p>`,
+        )
+        .join("")}</div><section id="sheet">Places you could both live</section>`,
+      {
+        head: `<style>html { overflow: hidden }
+          #map { position: absolute; inset: 0; --lf-bottom: 500px }
+          #sheet { position: fixed; inset: auto 0 0; height: 500px; z-index: 2;
+            background: white }</style>`,
+      },
+    );
+    const served = await serve(source);
+    for (const id of spots)
+      await appendComment(served, "Is this one right?", { anchor: { element: id } });
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    const drawn = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-lf-margin-for]")]
+          .filter((row) => {
+            const box = row.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            );
+            return hit !== null && row.contains(hit);
+          })
+          .map((row) => row.dataset.lfMarginFor),
+      );
+    await expect.poll(drawn).toEqual(["shown"]);
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLElement>("#map")!
+        .style.setProperty("--lf-bottom", "0px");
+      document.querySelector<HTMLElement>("#sheet")!.hidden = true;
+    });
+    await expect.poll(async () => (await drawn()).sort()).toEqual([...spots].sort());
   });
 
   test("a distant pin keeps a new control reachable on arrival", async ({
@@ -1451,6 +1503,38 @@ test.describe("pin seating, folding, and controls", () => {
         for (const pin of pins)
           expect(words.filter((word) => rectsMeet(pin, word))).toEqual([]);
       }
+    },
+  );
+
+  test(
+    "on a phone a change that wraps keeps its pin from the change after it",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Price",
+          `<style>#p { width: 352px; font: 16px/27px monospace }</style><h1>Price</h1>
+<p id="p">Invoices are due 30 days after their date. We may raise the yearly price once in each twelve months by no more than the rise in the Consumer Prices Index<lf-suggestion id="a"><lf-new> or 5%, whichever is lower</lf-new></lf-suggestion>, and we will give <lf-suggestion id="b"><lf-old>60 days’ notice</lf-old><lf-new>90 days’ notice</lf-new></lf-suggestion> before we do.</p>`,
+          { layout: null },
+        ),
+      );
+      const page = await openNewPage(browser, served.url, {
+        viewport: PHONE.viewport,
+        hasTouch: true,
+      });
+      await marginsLaidOut(page);
+      await rendered(page);
+      const [pin] = await visibleEntries(page, "a");
+      const away = async (id: string) =>
+        Math.min(
+          ...(await readAllEdges(page.locator(`#${id} > *`))).map((word) =>
+            Math.hypot(
+              Math.max(0, word.left - pin!.right, pin!.left - word.right),
+              Math.max(0, word.top - pin!.bottom, pin!.top - word.bottom),
+            ),
+          ),
+        );
+      expect(await away("a")).toBeLessThan(await away("b"));
     },
   );
 

@@ -112,6 +112,63 @@ test(
   },
 );
 
+// The rows share one Tab stop, so a user left at nothing by a row finds the arrows dead and
+// Done the next Tab, where the Enter meant for a row sends the answers.
+test(
+  "a comment goes back to the row it was made from",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const view = page.locator(".lf-fp-view");
+    const comment = async (close = () => page.keyboard.press("Escape")) => {
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await expect(view).toBeFocused();
+      await close();
+      await expect(view).toBeHidden();
+    };
+
+    await test.step("from an answer clicked, which comments on the page", async () => {
+      await answer(page, "nav", "Keep").locator(".lf-table-mark").click();
+      await stands(page, { nav: ["answered", "Keep"] });
+      await comment();
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("from an answer keyed, in a window with no room for a card", async () => {
+      await resized(page, 600, 800);
+      await page.keyboard.press("1");
+      await stands(page, { tax: ["answered", "Delete"] });
+      await comment();
+      await expect(page.locator("#tax")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#pdf")).toBeFocused();
+    });
+
+    await test.step("by the thread's ✕", async () => {
+      await comment(() => page.locator(".lf-fp-close").click());
+      await expect(page.locator("#pdf")).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("by the ✕ of a thread's card, in a window with room for one", async () => {
+      await resized(page, 1200, 800);
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await page.locator(".lf-margin-preview-close").click();
+      await expect(page.locator("#nav")).toBeFocused();
+    });
+  },
+);
+
 test(
   "Escape goes back to the row once its thread has moved to other words",
   { tag: ["@firefox", "@webkit"] },
@@ -298,6 +355,76 @@ test("rows marked invalidated ask again with the rest kept, and re-answering as 
   await expectQuestions(page, 0);
 });
 
+test("a row answered in a comment settles without moving the marks, and the user can still change it", async ({
+  page,
+  serve,
+}) => {
+  // Each row has two lines of facts, beside which the word for a settled row has room.
+  const source = branches(...FOUR).replaceAll(" commits<", " commits<br>by Ana<");
+  const served = await serve(source, { packages: ["table"] });
+  await openPage(page, served.baseUrl);
+  for (const row of ["nav", "pdf"]) {
+    await sending(page, `${row} kept`, () => answer(page, row, "Keep").click());
+  }
+  const count = page.locator(".lf-table-count");
+  const done = page.getByRole("button", { name: "Done" });
+  await sending(page, "Done with rows left", () => done.click());
+  await expect(count).toHaveText("Sent, 2 left");
+
+  // The agent settles the row the user never pressed, and their Done stands.
+  const settled = source.replace('<tr id="tax"', '<tr id="tax" settled');
+  await saveSource(served, page, settled);
+  await expect(count).toHaveText("Sent, 1 left");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await stands(page, { tax: ["settled", ""] });
+  await expectQuestions(page, 0);
+  await sending(page, "the last row", () => answer(page, "csv", "Keep").click());
+  await expect(count).toHaveText("None left: press Done");
+
+  // Marks that no Done has sent keep the question open, though no row is left.
+  await expectQuestions(page, 1);
+  await sending(page, "Done with no row left", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await expectQuestions(page, 0);
+
+  // Words replace a press, which leaves no mark of the user's on the row, and the Done that
+  // sent it no longer stands. The other marks do.
+  const replaced = settled.replace('<tr id="nav"', '<tr id="nav" invalidated settled');
+  await saveSource(served, page, replaced);
+  await stands(page, {
+    csv: ["answered", "Keep"],
+    nav: ["settled", ""],
+    tax: ["settled", ""],
+    pdf: ["answered", "Keep"],
+  });
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expect(count).toHaveText("None left: press Done");
+  await expectQuestions(page, 1);
+
+  // A settled table asks for nothing, and its Done still sends a change of mind.
+  await saveSource(
+    served,
+    page,
+    replaced.replace('<lf-table id="branches"', '<lf-table id="branches" settled'),
+  );
+  await expect(count).toHaveText("None left");
+  await expectQuestions(page, 0);
+  await sending(page, "a press on a settled row", () =>
+    answer(page, "tax", "Delete").click(),
+  );
+  await stands(page, { tax: ["answered", "Delete"] });
+  await sending(page, "Done on a settled table", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await sending(page, "the press again", () => answer(page, "tax", "Delete").click());
+  await stands(page, { tax: ["settled", ""] });
+  // The ring's key follows the count, whose words changed as Done was taken back and as
+  // the table settled.
+  drainBrowserErrors(page, {
+    code: "moved-without-input",
+    node: ["#text", "span.lf-table-key"],
+  });
+});
+
 test("a filter that swaps rows of one height moves the count", async ({
   page,
   serve,
@@ -359,6 +486,22 @@ test(
     await done.focus();
     await page.keyboard.press(nextControl(browserName));
     await expect(page.getByRole("link", { name: "Next row left" })).toBeFocused();
+  },
+);
+
+// Firefox loses rows that stack only as it lays out the sheet (browser-support.md), and
+// Playwright can't print from it, so this reads the layout its paper takes.
+test(
+  "Firefox's paper stacks a table that had its columns",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(browserName !== "firefox", "another engine prints what the sheet stacks");
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const row = page.locator("#csv");
+    await expect(row).toHaveCSS("display", "table-row");
+    await page.emulateMedia({ media: "print" });
+    await expect(row).not.toHaveCSS("display", "table-row");
   },
 );
 

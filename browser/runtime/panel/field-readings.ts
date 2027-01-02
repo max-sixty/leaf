@@ -5,9 +5,10 @@
  *
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
- * owner says it stands, which each reading's comment names. Where the user stands by a
- * choice that lasts until they undo it, an older revision, a comparison or hidden
- * annotations, leads the status instead (`lead`). Walk pips sit before these
+ * owner says it stands, which each reading's comment names. What holds for as long as
+ * the page is as it is leads the status instead (`lead`): something the user did that
+ * waits to send, or a choice of theirs that lasts until they undo it, as an older
+ * revision, a comparison or hidden annotations is. Walk pips sit before these
  * words and leave the status readable (records/walk-pips.ts). A mode such as Draw
  * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
@@ -320,7 +321,7 @@ export function readField(f: FieldFacts) {
 // The standing words with a separator after each that something follows, in its own
 // speaker's face; the last ends bare where nothing follows, as while a newer version
 // waits and the status with it (panel/field.ts, `pageWaits`).
-const separated = (parts: readonly (string | Said)[], more: boolean) =>
+export const separated = (parts: readonly (string | Said)[], more: boolean) =>
   parts.map((part, at) =>
     at === parts.length - 1 && !more
       ? part

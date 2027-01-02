@@ -300,7 +300,8 @@ lf-worktree dd {
   }
 
   .lf-worktree-disclosure {
-    padding-inline: var(--lf-sp-3);
+    padding-inline-start: var(--lf-sp-3);
+    padding-inline-end: var(--lf-sp-3);
   }
 
   .lf-worktree-path {

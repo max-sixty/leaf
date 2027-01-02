@@ -427,9 +427,14 @@ test("original image link has a standalone target", async ({ browser, serve }) =
     leafPage(
       "Image",
       `<h1>Image</h1><a id="image" href="/media/${SAMPLE_PNG}"><img src="/media/${SAMPLE_PNG}" alt="Image"></a>` +
-        `<a href="/media/${SAMPLE_PNG}"><img src="/media/${SAMPLE_PNG}" alt="Another"></a>`,
+        `<a href="/page/another.png"><img src="/page/another.png" alt="Another"></a>`,
     ),
-    { files: { [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG) } },
+    {
+      files: {
+        [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG),
+        "page/another.png": examplePng(SAMPLE_PNG),
+      },
+    },
   );
   const page = await openSized(browser, served.url, 320, 720, { hasTouch: true });
   await page.locator("#image").click();
@@ -1472,6 +1477,68 @@ test(
     await page.keyboard.press("Escape");
     await commentFromViewer();
     expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+  },
+);
+
+test(
+  "Comment in the viewer passes over the threads rings are drawn in",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Ringed pictures",
+        `<h1>Ringed pictures</h1><p><img id="wall" src="${SHOT_SRC.before}" width="300" height="150" alt="Wall"></p>` +
+          `<lf-shot id="pair" alt="the wall" before="${SHOT_SRC.before}" after="${SHOT_SRC.after}"></lf-shot>`,
+      ),
+      { files: shotFiles() },
+    );
+    const ring = (anchor: { element: string; part?: string }) =>
+      served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is this rotten?",
+        anchor,
+        drawing: {
+          strokes: [
+            [
+              [20, 20],
+              [50, 40],
+              [20, 20],
+            ],
+          ],
+          box: [300, 150],
+          viewport: [1280, 720],
+          scheme: "light",
+        },
+      });
+    await ring({ element: "wall" });
+    const whole = await appendComment(served, "Which wall is this?", {
+      anchor: { element: "wall" },
+    });
+    await ring({ element: "pair", part: "image:before" });
+    await openPage(page, served.url);
+    const fromViewer = async (picture: Locator, words: string) => {
+      await picture.click();
+      await viewerOf(page)
+        .getByRole("button", { name: "Comment on the image" })
+        .click();
+      await page.keyboard.type(words);
+      await sending(page, words, () => page.keyboard.press("Enter"));
+      return (await served.readEvents()).at(-1)!;
+    };
+
+    // The thread on the whole picture stands behind the ring's.
+    const reply = await fromViewer(page.locator("#wall"), "The north one?");
+    expect([reply.kind, reply["parent"]]).toEqual(["reply", whole]);
+    const pair = page.locator("#pair img").first();
+    const own = await fromViewer(pair, "And the crack?");
+    expect([own.kind, own["anchor"]]).toEqual([
+      "comment",
+      expect.objectContaining({ element: "pair", part: "image:before" }),
+    ]);
+    const next = await fromViewer(pair, "How long is it?");
+    expect([next.kind, next["parent"]]).toEqual(["reply", own["id"]]);
   },
 );
 

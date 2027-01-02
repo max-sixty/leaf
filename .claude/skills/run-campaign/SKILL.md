@@ -76,6 +76,7 @@ or been dropped.
 | -------------------------------------------------------------- | ------------------------------------------------------------------ |
 | What did recent changes break?                                 | [`references/compare-versions.md`](references/compare-versions.md) |
 | Which of Leaf's messages lead their reader wrong?              | [`references/follow-messages.md`](references/follow-messages.md)   |
+| Which of Leaf's motions look poor?                             | [`references/judge-motions.md`](references/judge-motions.md)       |
 | What goes wrong for people using Leaf?                         | `/play-users`                                                      |
 | Does Leaf serve a job better than another tool, or none?       | `/compare-tools`                                                   |
 | Do Leaf's pages look and read as well as plain HTML?           | `/hill-climb-ui`                                                   |

@@ -7,6 +7,7 @@
  * its session to its commands in their environment alone, so Fleet can give one a page
  * from outside; a session elsewhere is told to take its page (`shownOn`).
  */
+import { $ } from "bun";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Asked, PASTED_IMAGE, requestTitle, startingLine } from "./answers.ts";
@@ -99,7 +100,7 @@ Load the leaf skill before anything else. ${
   givesPage(harness)
     ? "The page is yours and open to them."
     : `Then make the page yours and open it to them,
-with \`leaf page claim ${page}\` and \`leaf server start ${page}\`.`
+with \`leaf page claim ${$.escape(page)}\` and \`leaf server start ${$.escape(page)}\`.`
 } Say
 on that task what you are doing. Once you have something to show or to ask, write it in that
 page's \`index.html\`, in place of their words, rather than making another page. What you say

@@ -32,6 +32,26 @@ leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> r
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on
 stdin.
 
+When you present a patch, keep the id of the version it shows, since the working copy can
+move on before the user replies. For committed work that is the commit. For uncommitted
+work, take a snapshot: run from the repository, this prints an id for its files as they
+stand, new ones included:
+
+```bash
+leaf package run diff patch_manifest.ts --snapshot
+```
+
+To show only what a later round changed, compare the kept id with a new snapshot, and keep
+the new one. Where the review covered only some paths, pass the same ones, with any the
+round added:
+
+```bash
+leaf package run diff patch_manifest.ts <kept> <new> [-- <paths>] | leaf data set <page> round-2 --contract unified-diff
+```
+
+A snapshot holds only the commit a submodule is at, so review a change inside one from the
+submodule's own repository.
+
 Rerun the pipeline to refresh the open page. A widget shows its source's current value in
 every revision and thread, so give a patch that the user has reviewed a source id of its
 own, and load the mended one under another.

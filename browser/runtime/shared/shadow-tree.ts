@@ -7,7 +7,7 @@
    an init script and so takes from a module that imports nothing beyond the public
    composed-tree climbs (`lib/composed-tree.js`). Whether a node stands in Leaf's own
    chrome is the runtime's question (base/ui-marks.js). */
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { isShadowRoot, shadowHost } from "./shadow-host.js";
 // What `node[name]` answers, read past the fields of a `<form>`, which answer in place of
 // the DOM properties they are named like: a form's `children` is its
@@ -276,7 +276,7 @@ export const overIn = (
   frame: Element | null | undefined,
 ) => {
   const near = el.closest(selector);
-  return near && (!frame || under(near, frame)) ? near : null;
+  return near && (!frame || isWithin(near, frame)) ? near : null;
 };
 // `items` in the page's rendered order of their places (`placeOfItem`), those with no
 // place after every placed one; items at one place, and the unplaced, keep their given
@@ -460,6 +460,12 @@ export const skipper = (element: Element): Element | null => {
   return null;
 };
 export const skipped = (element: Element) => Boolean(skipper(element));
+/** Whether a closed box leaves `element` undrawn, rather than an `auto` one, which skips
+ *  only what stands out of view and draws it once the window comes near. */
+export const closedIn = (element: Element) => {
+  const box = skipper(element);
+  return box !== null && getComputedStyle(box).contentVisibility !== "auto";
+};
 
 // The closed boxes Leaf's travel opens (dom/widget-elements.js, `reveal`): a closed
 // `<details>`, a closed popover, a box `hidden="until-found"` (a file a diff filters

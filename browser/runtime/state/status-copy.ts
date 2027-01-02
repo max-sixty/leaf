@@ -43,7 +43,6 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
-  namesCall?: boolean;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -173,6 +172,7 @@ function statusWords({
   waits,
   work,
   refused,
+  failure,
 }: {
   agent: string;
   dated: string;
@@ -188,6 +188,7 @@ function statusWords({
   waits: boolean;
   work: Said;
   refused: Said | null;
+  failure: string | null;
 }): [Words, Words, Words, boolean?] {
   if (refused) return [refused, refused, "", true];
   if (presence === "gone") {
@@ -230,7 +231,18 @@ function statusWords({
   // What the agent had in hand ended with its turn, by an interrupt, a failed request or
   // the end of its process, as where the user's connection to the machine it ran on
   // dropped. Nothing goes on with it until the user says so, here or in the agent's
-  // window, and only that window says which, where it is still open.
+  // window. Where a request failed, the page gives what the agent's window says of it,
+  // since asking again does nothing while, say, a usage limit stands. Only that window
+  // says what else stopped it, where it is still open.
+  if (presence === "here" && left && failure) {
+    const why = `${saved} Once that’s sorted, a comment here starts ${agent} again.`;
+    return [
+      `Stopped — ${failure}`,
+      `${dated}: ${failure}. ${why}`,
+      `${dated}. ${why}`,
+      true,
+    ];
+  }
   if (presence === "here" && left) {
     const act = `ask ${agent} to go on`;
     const why = `${saved} A comment here starts ${agent} again. Its own window may say why it stopped.`;
@@ -355,7 +367,7 @@ export function pageStatus(
       : state.publication
         ? ["Lost the connection — reconnecting", ""]
         : cutOff(get)
-          ? ["You’re offline", "This page catches up once you’re back online."]
+          ? ["You’re offline", "This page catches up once you’re back online.", sending]
           : LOOPBACK.has(location.hostname)
             ? [
                 `Page offline — ${agent} or your connection stopped`,
@@ -422,6 +434,7 @@ export function pageStatus(
     waits: facts.waits,
     work: facts.work,
     refused: activity.refused ? refusedInAgent(agent, activity.refused) : null,
+    failure: activity.failure?.replace(/\.$/, "") ?? null,
   });
   const summaryParts = textParts(summaryWords);
   const explanationParts = textParts(explanationWords);
@@ -452,8 +465,6 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
-    // Whether the words end in the call to allow or ask for, which a phone's line cuts.
-    namesCall: Boolean(activity.step?.call ?? activity.refused),
     actionableWork,
   };
 }
@@ -567,7 +578,6 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
-    namesCall: status.namesCall ?? false,
     adds,
     age,
   });

@@ -9,7 +9,9 @@ import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { EventRecord } from "../records/events";
+import { NO_BODY } from "../platform/util";
+import { EventRecord, readEvents } from "../records/events";
+import { threadStructure } from "../records/threads";
 import { collapse, drawnMarkup } from "../source/passages";
 import { readBodyInput } from "./body-input";
 
@@ -72,14 +74,8 @@ const threadCreateCommand = resultCommand(
       ),
     ),
     text: Flag.optional(
-      Flag.String("text").pipe(Flag.withDescription("the comment's text")),
-    ),
-    file: Flag.optional(
-      Flag.String("file").pipe(
-        Flag.withMetavar("PATH"),
-        Flag.withDescription(
-          "read the comment's text from PATH, - for stdin; with neither option, from piped stdin",
-        ),
+      Flag.String("text").pipe(
+        Flag.withDescription("the comment's text; without it, from stdin"),
       ),
     ),
     title: Flag.String("title").pipe(
@@ -99,7 +95,7 @@ const threadCreateCommand = resultCommand(
     ),
   },
   EventRecord,
-  ({ element, file, page, parentTask, part, question, quote, text, title }) =>
+  ({ element, page, parentTask, part, question, quote, text, title }) =>
     Effect.gen(function* () {
       if (Option.isSome(parentTask) && !question) {
         return yield* new RefusedError({
@@ -108,7 +104,7 @@ const threadCreateCommand = resultCommand(
         });
       }
       const pageDir = yield* writablePageDir(page);
-      const body = (yield* readBodyInput(text, file)) ?? "";
+      const body = (yield* readBodyInput(text)) ?? "";
       yield* checkDraws(pageDir, "comment", body);
       const thread = yield* Thread;
       return yield* mapThreadErrors(
@@ -133,7 +129,7 @@ const threadCreateCommand = resultCommand(
 const REPLY_CONFLICTS: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>> = [
   [["--done", "--no-reply"], ["--task"], ["--question"], ["--progress"]],
   [["--resolve"], ["--task", "--question", "--progress"]],
-  [["--text", "--file"], ["--emoji"], ["--no-reply"]],
+  [["--text"], ["--emoji"], ["--no-reply"]],
   [["--running"], ["--later"], ["--on-hold"]],
   [["--quote", "--element", "--part"], ["--detach"], ["--no-reply"], ["--progress"]],
 ];
@@ -207,14 +203,8 @@ const threadReplyCommand = resultCommand(
       ),
     ),
     text: Flag.optional(
-      Flag.String("text").pipe(Flag.withDescription("the reply's text")),
-    ),
-    file: Flag.optional(
-      Flag.String("file").pipe(
-        Flag.withMetavar("PATH"),
-        Flag.withDescription(
-          "read the reply's text from PATH, - for stdin; with neither option, from piped stdin",
-        ),
+      Flag.String("text").pipe(
+        Flag.withDescription("the reply's text; without it, from stdin"),
       ),
     ),
     emoji: Flag.optional(
@@ -310,7 +300,6 @@ const threadReplyCommand = resultCommand(
       if (args.noReply) given.add("--no-reply");
       if (args.resolve) given.add("--resolve");
       if (Option.isSome(args.text)) given.add("--text");
-      if (Option.isSome(args.file)) given.add("--file");
       if (Option.isSome(args.emoji)) given.add("--emoji");
       if (Option.isSome(args.task)) given.add("--task");
       if (Option.isSome(args.running)) given.add("--running");
@@ -370,7 +359,7 @@ const threadReplyCommand = resultCommand(
         : undefined;
 
       const silent = args.noReply || Option.isSome(args.emoji);
-      const said = silent ? undefined : yield* readBodyInput(args.text, args.file);
+      const said = silent ? undefined : yield* readBodyInput(args.text);
       const replyOpts = {
         text: said,
         emoji: Option.getOrUndefined(args.emoji),
@@ -433,6 +422,36 @@ const threadReplyCommand = resultCommand(
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
 
+/** The message's whole text with `words` in place of the one `quote` in it, and the
+ *  record that text was read from, as an edit's `base`. */
+const reworded = Effect.fnUntraced(function* (
+  pageDir: string,
+  message: string,
+  quote: string,
+  words: string,
+) {
+  const latest = threadStructure(yield* readEvents(pageDir)).wordedBy.get(message);
+  const text = latest?.["text"];
+  // Admission says why any other message can't be edited.
+  if (latest === undefined || typeof text !== "string") return { text: words };
+  const at = quote === "" ? -1 : text.indexOf(quote);
+  if (at === -1) {
+    return yield* new RefusedError({
+      reason: `--quote isn't in the message, whose text as written is ${JSON.stringify(text)}`,
+    });
+  }
+  if (text.indexOf(quote, at + 1) !== -1) {
+    return yield* new RefusedError({
+      reason:
+        "--quote stands more than once in the message; quote more of the words around the one to replace",
+    });
+  }
+  return {
+    text: text.slice(0, at) + words + text.slice(at + quote.length),
+    base: latest.id,
+  };
+});
+
 const threadEditCommand = resultCommand(
   "edit",
   {
@@ -442,15 +461,16 @@ const threadEditCommand = resultCommand(
     message: Argument.String("message").pipe(
       Argument.withDescription("The id of the message to edit."),
     ),
-    text: Flag.optional(
-      Flag.String("text").pipe(Flag.withDescription("the replacement text")),
-    ),
-    file: Flag.optional(
-      Flag.String("file").pipe(
-        Flag.withMetavar("PATH"),
+    quote: Flag.optional(
+      Flag.String("quote").pipe(
         Flag.withDescription(
-          "read replacement text from PATH, - for stdin; with neither option, from piped stdin",
+          "replace only these words, exactly as the message's source has them",
         ),
+      ),
+    ),
+    text: Flag.optional(
+      Flag.String("text").pipe(
+        Flag.withDescription("the replacement text; without it, from stdin"),
       ),
     ),
     title: Flag.optional(
@@ -460,24 +480,44 @@ const threadEditCommand = resultCommand(
     ),
   },
   Schema.Struct({ records: Schema.Array(EventRecord) }),
-  ({ file, message, page, text, title }) =>
+  ({ message, page, quote, text, title }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
       const renamesOnly =
-        Option.isSome(title) && Option.isNone(text) && Option.isNone(file);
-      const body = renamesOnly ? undefined : yield* readBodyInput(text, file);
+        Option.isSome(title) && Option.isNone(text) && Option.isNone(quote);
+      let body = renamesOnly ? undefined : yield* readBodyInput(text);
+      let base: string | undefined;
+      if (Option.isSome(quote)) {
+        // A heredoc ends its words with a line end that the sentence around them lacks.
+        if (Option.isNone(text) && !quote.value.endsWith("\n")) {
+          body = body?.replace(/\r?\n$/, "");
+        }
+        if (Option.isNone(text) && !body) {
+          return yield* new RefusedError({
+            reason: `empty text (${NO_BODY}; pass --text '' to cut the quoted words)`,
+            exitCode: 2,
+          });
+        }
+        ({ text: body, base } = yield* reworded(
+          pageDir,
+          message,
+          quote.value,
+          body ?? "",
+        ));
+      }
       yield* checkDraws(pageDir, "edit", body);
       const thread = yield* Thread;
       const records = yield* mapThreadErrors(
         thread.cmdEdit(pageDir, message, body, {
           title: Option.getOrUndefined(title),
+          base,
         }),
       );
       return { records };
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Replace the text of MESSAGE, which you wrote, rename its thread with --title, or do both. --title alone leaves the text as it is, and takes a message by anyone.",
+    "Replace the text of MESSAGE, which you wrote, or the words --quote gives in it, rename its thread with --title, or do both, with --text. Without --text, --title leaves the text as it is, and takes a message by anyone.",
   ),
   Command.withShortDescription("Edit a message's text, or its thread's title."),
 );
@@ -497,14 +537,8 @@ const threadSummarizeCommand = resultCommand(
       Flag.withDescription("the last message to fold (required)"),
     ),
     text: Flag.optional(
-      Flag.String("text").pipe(Flag.withDescription("the summary's Markdown")),
-    ),
-    file: Flag.optional(
-      Flag.String("file").pipe(
-        Flag.withMetavar("PATH"),
-        Flag.withDescription(
-          "read the summary's Markdown from PATH, - for stdin; with neither option, from piped stdin",
-        ),
+      Flag.String("text").pipe(
+        Flag.withDescription("the summary's Markdown; without it, from stdin"),
       ),
     ),
     label: Flag.optional(
@@ -516,10 +550,10 @@ const threadSummarizeCommand = resultCommand(
     ),
   },
   EventRecord,
-  ({ file, fromMessage, label, page, text, throughMessage }) =>
+  ({ fromMessage, label, page, text, throughMessage }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
-      const body = yield* readBodyInput(text, file);
+      const body = yield* readBodyInput(text);
       const thread = yield* Thread;
       // Only a caller's fence leaves a summary unwritten.
       return (yield* mapThreadErrors(

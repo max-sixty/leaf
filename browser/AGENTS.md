@@ -59,8 +59,10 @@ they are in and the secondary controls named below.
 - **What the reader reads stays put through re-renders and revisions.** A field they
   type in or a control they are on stays put instead, and the words above it move. In a
   comment box or a thread's card, what the comment or thread is about (words, a widget
-  or a shape) stays put too. The browser's scroll anchoring keeps the place through a
-  re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
+  or a shape) stays put too. Through a revision, so do words they have selected, unless the
+  page is at its top, where its title stays in view. The browser's scroll anchoring keeps
+  the place through a re-render, so a draw keeps the nodes it doesn't change. Where
+  anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
   `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
   such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `restoreScrollTop`
@@ -106,8 +108,8 @@ they are in and the secondary controls named below.
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo. A
-  Send that waits for the user's own picture to upload has sent nothing yet, so it does
-  show as busy.
+  double click is one press. A Send that waits for the user's own picture to upload has
+  sent nothing yet, so it does show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
   shows**, such as Turn on inspector in About this page or Compare in Versions, and the
   control then shows the new state. It closes on a press that takes the user out of it:
@@ -195,7 +197,14 @@ tooltip alone.
   a walk to another place on the page scrolls smoothly, so the reader keeps their line
   and sees which way they went. Where the page stays put and the user steps in runs, as
   through a timeline, a card's threads or a diff's folds, each step shows its result at
-  once. What a user puts away may move as it goes, while what stays closes up at once.
+  once.
+- **A change moves whole or not at all.** Where one part of it travels, each part that
+  changes place with it travels too, over the same time and on the same curve. One part
+  that jumps into place spoils the motion beside it. So what leaves a row or a list gives
+  its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`) and a walk's finished
+  pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the layout carries the rest.
+  A still can't show such a jump, so read `leaf-dev probe --animations`, whose `jumps`
+  lists each part that jumped beside one that moved.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.

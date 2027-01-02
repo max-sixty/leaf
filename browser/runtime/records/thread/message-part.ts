@@ -40,7 +40,7 @@ import { growthIsSeen } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { drawingWidget } from "../../base/widget-roots.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import {
@@ -65,14 +65,12 @@ import {
   nameDrawing,
   threadScopes,
 } from "./thread-keys.js";
-import { threadReadingAtom, type ThreadReading } from "./thread-card.js";
 import {
-  ALONE,
-  faceView,
-  PreviousEditSchema,
-  ThreadMessage,
-  transcriptRows,
-} from "./transcript.js";
+  threadReadingAtom,
+  type ThreadReading,
+  type WorkingMessage,
+} from "./thread-card.js";
+import { ALONE, faceView, PreviousEditSchema, ThreadMessage } from "./transcript.js";
 import { threadLeading } from "./workflow.js";
 
 /** Whether the news `change` of a thread would move what the reader sees of the parts
@@ -89,7 +87,9 @@ const partsMove = (
       (change.news.appended ||
         change.news.settled ||
         (message !== null &&
-          (change.changed.has(message) || change.folds.messages.includes(message))) ||
+          (change.changed.has(message) ||
+            change.waits.has(message) ||
+            change.folds.messages.includes(message))) ||
         Boolean(change.folds.summaries.length)) &&
       growthIsSeen(node),
   );
@@ -115,6 +115,7 @@ const measureParts = (
     change,
     measure: {
       moves: Boolean(change && partsMove(parts, change)),
+      pressed: false,
       resolution: false,
       inside: false,
       seen: false,
@@ -159,19 +160,29 @@ export const partsShownAtom = Atom.family((key: string) =>
 );
 /** The thread as the parts drawn of it show it (`partsShownAtom`), by the thread's key. */
 export const PartsShown = UiAtom.family(partsShownAtom, { name: "MessagePart.shown" });
-// The steps of the agent's work in that thread, by message, which a transcript draws as
-// dim lines in place of messages, live while the work runs.
+// The steps of the agent's work in that thread, by message, each drawn as a dim line in
+// its own part: the working message in the latest's, and an earlier one's words still.
 const stepsAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const shown = get(partsShownAtom(key));
-    const rows = shown
-      ? transcriptRows(shown.messages, shown.summaries, shown.working)
-      : [];
+    const steps = shown?.messages.filter(({ progress }) => progress) ?? [];
     return new Map(
-      rows.flatMap((row) => (row.kind === "face" ? [[row.step, row]] : [])),
+      steps.map((step): [string, WorkingMessage] => [
+        step.id,
+        (step === steps.at(-1) && shown?.working) || stillStep(step),
+      ]),
     );
   }),
 );
+const stillStep = (step: ThreadReading["messages"][number]): WorkingMessage =>
+  Object.freeze({
+    who: step.by,
+    timestamp: step.timestamp,
+    words: step.body.plainText.trim().replace(/\.$/, ""),
+    live: false,
+    condition: null,
+    feedback: null,
+  });
 const Steps = UiAtom.family(stepsAtom, { name: "MessagePart.steps" });
 const Agent = UiAtom.share(agentAtom, { name: "MessagePart.agent" });
 
@@ -202,8 +213,6 @@ const PartBox = Mount.make(
       declareThreadParts(node, {
         reply: () =>
           replies ? partsReply(drawingWidget(node) ?? document, thread) : null,
-        resolution: () => null,
-        move: () => null,
         whole: (part) => part,
         controls: () => null,
       });
@@ -412,7 +421,7 @@ export const measuringParts = <R>(
     });
     const stopArrivals = followPartArrivals(
       (node) =>
-        (under(node, view) &&
+        (isWithin(node, view) &&
           node.closest<HTMLElement>("[data-lf-part-of]")?.dataset.lfPartOf) ||
         null,
       held,

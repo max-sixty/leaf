@@ -11,6 +11,13 @@ edge cases, or diagnostic captures at another viewport, keep the primary pair
 unobstructed and place extra comparisons or captures in a clearly titled `<details>`
 disclosure or companion tab rather than flattening every capture into one grid or table.
 
+A picture of an app's whole screen shows what the user would see on opening it at that
+width. Where it is scrolled down, its caption says so.
+
+Keep the script that took a page's pictures of an app in `<page>/files/`, and run it
+whole before each later handoff, so that the pictures of the app as it now stands take
+in the user's own changes as well as yours.
+
 Size an inline `<svg>`'s `viewBox` near its display width so labels stay legible. For
 parts whose marks must follow motion, and for a canvas or a photo, see `picture-parts.md`.
 
@@ -24,7 +31,8 @@ file on disk that updates the open page on every write and stays directly readab
 your file tools; for a standalone draft outside a repository, keep the file under
 `<page>/files/` so its grant moves with the page. A log shows without its terminal
 colors. Each write sends the whole file to the page again, so for a log that grows past
-a few megabytes, bind a short file that a loop keeps with `tail -n`. When the user should
+a few megabytes, bind a short file that a loop keeps with `tail -n`. Any other file, such
+as a Word document, the page can only link for download (`authoring-files.md`). When the user should
 edit a bound file directly, select a file-editor package (`leaf package list`) and pair
 its editor with a text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
 rather than reading the file on disk, so writes to the file never update them.

@@ -325,7 +325,6 @@ describe("server/serving/served-page", () => {
         html: new TextEncoder().encode(html),
         resources: new Map(),
         packages: ["default"],
-        hasLayerPackages: true,
         manifestBytes: new Uint8Array(),
         digest: "sha256:0123456789abcdef",
       },
@@ -344,7 +343,7 @@ describe("server/serving/served-page", () => {
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
       presence: {
         ...UNCLAIMED,
-        doing: { text: "Fix the other project", since: NOW },
+        doing: { text: "Fix the other project", since: NOW, open: false },
       },
     });
 

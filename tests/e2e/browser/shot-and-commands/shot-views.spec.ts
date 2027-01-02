@@ -184,9 +184,11 @@ for (const touch of [false, true]) {
     await expectNamed(0, true);
     await expectNamed(1, true);
 
-    // The controls and the image area's top stay put; Pair may shrink the content below
-    // them instead of keeping unused space for the other views. The page ends at the shot,
-    // so a shorter document may clamp its scroll: compare places in the document.
+    // The controls stay put, and the picture nearly does: a stacked Pair names it above
+    // its frame, where the other views' names stand, so on a phone it moves by less than a
+    // name's height. Pair may shrink the content below the controls instead of keeping
+    // unused space for the other views. The page ends at the shot, so a shorter document
+    // may clamp its scroll: compare places in the document.
     const allocation = () =>
       shot.evaluate((node) => {
         const place = (element: Element) => {
@@ -202,16 +204,27 @@ for (const touch of [false, true]) {
           stageTop: place(node.querySelector(".lf-shotstage")!).y,
         };
       });
+    const pictureTop = () =>
+      shot
+        .locator(".lf-shotviewport")
+        .first()
+        .evaluate((node) => node.getBoundingClientRect().top + scrollY);
     for (const width of [390, 500, 1000]) {
       await resized(page, width, 844);
       await view(shot, "Slider").click();
       await toolbar.scrollIntoViewIfNeeded();
       const held = await allocation();
+      const picture = await pictureTop();
+      const named = (await boxOf(captions.first())).height;
       for (const name of ["Pair", "Pixels", "Slider"] as const) {
         await view(shot, name).click();
-        expect(await allocation(), name).toEqual(held);
+        const phonePair = name === "Pair" && width < 1000;
+        const expected = phonePair ? { ...held, stageTop: expect.any(Number) } : held;
+        expect(await allocation(), name).toEqual(expected);
         await expectSourceWords(shot);
-        expect(await allocation(), name).toEqual(held);
+        expect(await allocation(), name).toEqual(expected);
+        if (phonePair)
+          expect(Math.abs((await pictureTop()) - picture)).toBeLessThan(named);
         if (name !== "Pair") continue;
         const unused = await shot.evaluate((node) => {
           const stage = node.querySelector(".lf-shotstage")!;

@@ -148,6 +148,7 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { Application } from "./page-startup.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
+import { printingLayer } from "./dom/printing.js";
 import { commandDispatchLayer } from "./records/pending/dispatch.js";
 import { undoLayer } from "./records/undo.js";
 import { writingResumeLayer } from "./records/draft-resume.js";
@@ -317,16 +318,8 @@ export function applicationLayer({
           return delivery;
         },
         threadActions: acts,
-        commands: {
-          reply: { actions: acts },
-          reaction: { actions: acts },
-          resolution: {
-            actions: acts,
-            undo,
-            scope: yield* Effect.scope,
-          },
-          showTask,
-        },
+        showTask,
+        resolution: { undo, scope: yield* Effect.scope },
       });
       // The outlet the open box stands in, by the id its element wears.
       declareOutletSide((get) => get(commentOfferAtom)?.outlet ?? null);
@@ -357,6 +350,7 @@ export function applicationLayer({
         reactionsLayer,
         trafficWatchLayer,
         revealOnShrink,
+        printingLayer,
         createDataProjection({ placeAgain: placement.placeAgain, refuse: refuseData }),
         ...(config.offlineInteractive
           ? []

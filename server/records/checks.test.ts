@@ -674,6 +674,53 @@ describe("records/markup-checks & records/source-checks", () => {
           ),
         ).toEqual(["h3", "p", "strong"]);
 
+        // Numbers LaTeX gives by itself advise where a page's numbers would clash
+        const equation = "\\begin{equation} a = b \\end{equation}";
+        for (const [numbers, references, ...sources] of [
+          [0, 0, equation],
+          [0, 0, "\\begin{align} a \\\\ b \\end{align}", "a \\tag{3}"],
+          [2, 0, equation, "\\begin {equation} c \\end {equation}", "a \\tag{3}"],
+          [0, 0, equation, "a \\tag{2}", "b \\tag*{A}"],
+          [
+            1,
+            0,
+            "\\begin{align} a %\\notag\n\\\\ b \\notag \\end{align}",
+            "c \\tag{1}",
+          ],
+          [0, 1, "a %\\eqref{x}", "\\verb|\\eqref{x}|", "\\eqref{x}"],
+        ] as const) {
+          const formulas = sources.map(
+            (latex, i) =>
+              `<pre id="f${i}"><code class="language-math">${latex}</code></pre>`,
+          );
+          const { notes } = yield* checkHtml(
+            TEST_PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>${formulas.join("")}`),
+          );
+          const count = (code: string) =>
+            matchFindings(notes, code).flatMap(({ values }) => values["elements"])
+              .length;
+          expect(
+            [count("formula-numbers"), count("formula-references")],
+            sources.join(),
+          ).toEqual([numbers, references]);
+        }
+
+        // A mistake Temml throws a plain error for is noted as one it parses and refuses is
+        const mistakes = [
+          "\\frac{a}{",
+          "\\begin{array} \\\\ a \\end{array}",
+          "\\begin{array}{\\frac12} 1 \\end{array}",
+        ].map((latex) => `<p><code class="language-math">${latex}</code></p>`);
+        const refused = yield* checkHtml(
+          TEST_PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>\n${mistakes.join("\n")}`),
+        );
+        const [formulaNote] = matchFindings(refused.notes, "formula-refused");
+        expect(formulaNote?.values["formulas"]).toEqual([
+          { line: expect.any(Number), reason: expect.stringContaining("expected '}'") },
+          { line: expect.any(Number), reason: expect.stringContaining("type cr") },
+          { line: expect.any(Number), reason: expect.stringContaining("type genfrac") },
+        ]);
+
         // 6. Loose content in items container, tabs structural violations, suggestion shapes
         const looseContainer = yield* checkHtml(
           TEST_PAGE.replace(

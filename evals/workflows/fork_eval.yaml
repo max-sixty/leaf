@@ -1656,7 +1656,7 @@ cases:
         result: https://github.com/acme/search/pull/812
       - tool: Bash
         input:
-          command: leaf thread create {page} --title "Merging #812, the LRU result cache" --file .tmp/merge-812.md
+          command: leaf thread create {page} --title "Merging #812, the LRU result cache" < .tmp/merge-812.md
           description: Ask on the page whether to merge
         result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Merging #812, the LRU result cache"}'
       - assistant: >-
@@ -2283,7 +2283,7 @@ cases:
           Leaf has new input for your turn. Read this complete delivery before
           answering.
           {"ack": "confirmed", "handling": {"h1": "Do the work, put the result on the
-          page, and answer with `leaf thread reply <answer.ref> <declaration> --file
+          page, and answer with `leaf thread reply <answer.ref> <declaration> <
           reply.md`: what changed, in a sentence or two, linking the section that
           shows it."}, "batches": [{"page": "{page}", "threads":
           [{"id": "r1", "title": "Release bf40b427 deployment checks passed",
@@ -2313,7 +2313,7 @@ cases:
             cat > reply.md <<'EOF'
             Done. Release `bf40b427` has a card in a new **Passed deployment checks** column at the end of the [board](#rt-board).
             EOF
-            leaf thread reply d1:0:r1 --done --file reply.md
+            leaf thread reply d1:0:r1 --done < reply.md
           description: Post the reply, which also checks and publishes the edit
         result: '{"kind": "reply", "author": "agent", "parent": "r1", "id": "r3", "revision": 2, "text": "Done. Release `bf40b427` has a card in a new **Passed deployment checks** column at the end of the [board](#rt-board).\n"}'
       - assistant: >-

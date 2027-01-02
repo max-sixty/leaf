@@ -91,7 +91,12 @@ import {
 import { STREAM_HEADERS, buildStreamResponse } from "./sse";
 import { readTrace } from "./trace";
 import { WakeNotifier } from "./services";
-import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
+import {
+  LATEST_DIR,
+  REVISION_DOC_RE,
+  VERSION_DOC_RE,
+  revisionPath,
+} from "../source/page-paths";
 
 const deliverState = (
   ctx: PageRequestContext,
@@ -120,7 +125,7 @@ const SERVED_PATH_RE = new RegExp(
   ].join("|")})$`,
 );
 const PAGE_RESOURCE_RE = new RegExp(
-  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
+  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${LATEST_DIR}|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 const refuseEvent = (
@@ -529,6 +534,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/page/*",
       HttpRouter.params.pipe(
         Effect.flatMap((p) => servePageFile(`/page/${p["*"] ?? ""}`)),
+      ),
+    );
+
+    yield* router.add(
+      "GET",
+      `/${LATEST_DIR}/*`,
+      HttpRouter.params.pipe(
+        Effect.flatMap((p) => servePageFile(`/${p["*"] ?? ""}`, { latest: true })),
       ),
     );
 

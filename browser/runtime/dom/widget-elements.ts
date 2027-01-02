@@ -31,7 +31,12 @@
    gloss's own mark — so the caller names that apparatus, which is the container's to
    press. The answer otherwise fails closed: declining one ambiguous container gesture
    is safer than recording a choice while the user operates nested evidence. */
-import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
+import {
+  holdsRange,
+  pageRange,
+  selectionBackward,
+  selectionEnds,
+} from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
@@ -447,7 +452,7 @@ export function overWords(range: Range, x: number, y: number) {
 // Whether a click fell on a word now selected, or null where nothing is.
 function onSelection({ clientX, clientY }: MouseEvent) {
   const sel = getSelection();
-  return sel?.rangeCount ? overWords(pageRange(sel), clientX, clientY) : null;
+  return holdsRange(sel) ? overWords(pageRange(sel), clientX, clientY) : null;
 }
 
 // The node the selection's focus end stands in, or null where no words are selected.
@@ -456,7 +461,7 @@ function onSelection({ clientX, clientY }: MouseEvent) {
 // (`userCaret`).
 function selectionFocus() {
   const sel = getSelection();
-  if (!sel?.rangeCount) return null;
+  if (!holdsRange(sel)) return null;
   const range = pageRange(sel);
   if (range.collapsed) return null;
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;

@@ -11,6 +11,7 @@
    first formula, so pages with no math pay zero bytes. */
 import { inBaseLayer } from "../lib/base-layer.js";
 import { setAttrIfChanged } from "./dom-diff.js";
+import { WEBKIT } from "./webkit.js";
 import type Temml from "/vendor/temml.esm.js";
 
 /** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
@@ -55,6 +56,22 @@ code[${FORMULA_PAINT}="display"] > * {
   display: block;
 }`;
 
+// Temml sets a numbered formula as a table as wide as its block, with the number in the
+// last cell of its row, and leaves the number at that cell's start. `-webkit-right` aligns
+// a cell's MathML in Chromium and WebKit, where `right` aligns only its words. The
+// percentages that center the formula in the table also have Chromium and WebKit ask for
+// all the room a block may take (`layouts.css`), so the formula asks for what its cells
+// need, which WebKit doesn't heed.
+const NUMBERS = `
+mtd:has(> .tml-tag, .tml-eqn) {
+  text-align: right;
+  text-align: -webkit-right;
+}
+math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
+  width: min-content;
+  min-width: 100%;
+}`;
+
 let loadedTemml: {
   renderer: typeof Temml;
   sheet: CSSStyleSheet;
@@ -73,7 +90,7 @@ export const loadFormulas = (
   const ready = (temmlReady ??= import("/vendor/temml.esm.js")
     .then(({ default: renderer, styles }) => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(styles);
+      sheet.replaceSync(styles + NUMBERS);
       const faces = [...sheet.cssRules]
         .filter((rule) => rule instanceof window.CSSFontFaceRule)
         .map((rule) => rule.cssText);
@@ -97,12 +114,17 @@ export const loadFormulas = (
   });
 };
 
+// LaTeX refuses a number on a formula among words, which is where Leaf echoes a numbered
+// one, as in the head of a thread about it, so an echo is drawn without.
+const unnumbered = () => ({ "\\tag@literal": { tokens: [], numArgs: 1 } });
+
 /** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
  *  Returns `null` before Temml has loaded or when Temml refuses the source. */
 export function formulaElement(
   latex: string,
   display: boolean,
   onError?: (err: unknown) => void,
+  echo = false,
 ): HTMLSpanElement | null {
   if (!loadedTemml) return null;
   const { renderer, sheet } = loadedTemml;
@@ -113,11 +135,21 @@ export function formulaElement(
       displayMode: display,
       wrap: "tex",
       throwOnError: true,
+      macros: echo ? unnumbered() : {},
     });
   } catch (err) {
     onError?.(err);
     return null;
   }
+  // WebKit never breaks a line inside a `<math>`, so there each row Temml ends where TeX
+  // would break stands in one of its own (browser-support.md, "A long formula in WebKit").
+  const [math] = into.children;
+  if (WEBKIT && math && !display)
+    for (const row of [...math.children].slice(1)) {
+      const next = math.cloneNode() as Element;
+      next.append(row);
+      into.append(next);
+    }
   const host = document.createElement("span");
   const stage = host.attachShadow({ mode: "open" });
   stage.adoptedStyleSheets = [sheet];
@@ -144,14 +176,16 @@ const formulaWords = (code: Element) =>
   );
 
 /** Typeset `code`'s LaTeX in place into a shadow-hosted MathML span, keeping the raw
- *  source in light DOM and painting `data-lf-formula`. Restores raw source on refusal. */
+ *  source in light DOM and painting `data-lf-formula`. Restores raw source on refusal.
+ *  An `echo` repeats a formula the page writes elsewhere. */
 export function typesetFormula(
   code: Element,
   display: boolean,
   onError?: (err: unknown) => void,
+  echo = false,
 ): void {
   if (isFormulaCurrent(code, display)) return;
-  const host = formulaElement(code.textContent ?? "", display, onError);
+  const host = formulaElement(code.textContent ?? "", display, onError, echo);
   if (!host) {
     if (code.hasAttribute(FORMULA_PAINT)) {
       code.replaceChildren(...formulaWords(code));

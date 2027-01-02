@@ -220,6 +220,18 @@ lf-playground :is(select, textarea, input)[data-lf-playground-would="on"] {
 lf-playground form output[data-lf-playground-would] {
   color: var(--lf-accent);
 }
+/* The copy that draws a slider on its way (`slide`, lf-playground.ts) stands exactly over
+ * it, whatever the page's own rules say of its inputs. */
+input[data-lf-playground-slides] {
+  position: absolute !important;
+  inset: anchor(top) auto auto anchor(left) !important;
+  box-sizing: border-box !important;
+  inline-size: anchor-size(width) !important;
+  min-inline-size: 0 !important;
+  max-inline-size: none !important;
+  block-size: anchor-size(height) !important;
+  margin: 0 !important;
+}
 /* What a press of the form's button found missing or wrong, until it is put right
  * (`HeldBack`, lf-playground.ts): the edge of the field, of a radio's own circle, or
  * of the track that radios drawn as one control stand on. */

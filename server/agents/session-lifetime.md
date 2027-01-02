@@ -180,8 +180,8 @@ delivery
 holding what `deliverable` (`delivery.ts`) says the session may take. That includes
 updates that the session holding the page before took and left unanswered.
 
-- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
-  prompt and each Stop starts, which has the session's process watch and wakes the
+- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that a
+  resume, each prompt and each Stop starts, which has the session's process watch and wakes the
   session by exiting 2 ("One process for each session"). A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch goes on and wakes the session for new input, and never for what the turn took and
@@ -240,8 +240,8 @@ adds to a turn.
 **Claude Code's module hands the input over** (`hooks/claude-code.ts`), through events
 Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
 of those events continues one: the watch opens the next turn for what waits. Where the
-module paused, or Claude Code never loaded it, no watch runs, and the page's server
-wakes the idle session for input ("Nudging a session with no watcher"). Its message
+module paused, or Claude Code never loaded it, only a resume starts a watch, and
+otherwise the page's server wakes the idle session for input ("Nudging a session with no watcher"). Its message
 names `leaf wait`, which hands the input over, if no hook has run or its last wake
 opened no turn.
 

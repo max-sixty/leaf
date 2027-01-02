@@ -42,8 +42,8 @@
  * that has held a page. An organization can also refuse the module whole
  * (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
- * (`announce`), is missing: the watch stands down, and the page's server messages the idle
- * session, naming the command that hands the input over (`Wake.inputLine`).
+ * (`announce`), is missing: every watch but a resume's stands down, and the page's server
+ * messages the idle session, naming the command that hands the input over (`Wake.inputLine`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.

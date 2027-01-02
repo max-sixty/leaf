@@ -1475,6 +1475,7 @@ function renderUnpaged(
   return h.div
     .key(about)
     .ref(UnpagedRef.at(about))
+    .attr("tabindex", "-1")
     .class("lf-fleet-row-shell lf-fleet-unpaged")
     .attr("data-lf-glide", about)
     .children(

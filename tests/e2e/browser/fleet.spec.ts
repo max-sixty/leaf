@@ -699,6 +699,38 @@ test.describe("under a finger", () => {
       await expect(drawer).toHaveAttribute("aria-expanded", "true");
     },
   );
+
+  test(
+    "Ask for a page waits for a tap on its row",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      await served.setData("fleet-sessions", {
+        agent: null,
+        sessions: [
+          {
+            harness: "claude-code",
+            session: "nests",
+            name: "Count the nests",
+            cwd: "/Users/max/workspace/aviary",
+            changes: [],
+            state: "awaiting_user",
+          },
+        ],
+      });
+      await listPages(page, [listed("a".repeat(32), "Cut the film")]);
+      await openPage(page, served.url);
+      await page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]").tap();
+      const row = page.locator("lf-fleet .lf-fleet-unpaged");
+      const ask = row.getByRole("button", { name: "Ask for a page" });
+      await expect(row).toBeVisible();
+      await expect(ask).toHaveCSS("opacity", "0");
+      await row.tap({ position: { x: 60, y: 10 } });
+      await expect(ask).toHaveCSS("opacity", "1");
+      await sending(page, "the ask", () => ask.tap());
+      await expect(row).toContainText("Page requested");
+    },
+  );
 });
 
 test("Fleet's keys go on working once there is nothing left to let go of", async ({

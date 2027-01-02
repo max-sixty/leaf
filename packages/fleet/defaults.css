@@ -632,8 +632,13 @@ lf-fleet {
       pointer-events: auto;
     }
 
-    /* Ask for a page covers the end of the second line, as under a pointer. */
-    .lf-fleet-unpaged:has(> .lf-fleet-more-slot) {
+    /* Ask for a page shows once a tap focuses its row, over the second line's end. */
+    .lf-fleet-unpaged:not(:focus-within) > .lf-fleet-more-slot {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .lf-fleet-unpaged:focus-within:has(> .lf-fleet-more-slot) {
       --lf-fleet-end-opacity: 0;
       --lf-fleet-end-mask: var(--lf-fleet-end-fade);
     }

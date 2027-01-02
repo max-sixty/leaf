@@ -1,0 +1,725 @@
+{
+ "page": "release-notes",
+ "route": "mouse",
+ "engine": "webkit",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     236,
+     "down"
+    ],
+    [
+     918,
+     "up"
+    ],
+    [
+     1445,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 8,
+   "focus": [
+    "body",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2342
+  },
+  {
+   "key": "#rn-cli>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     246,
+     "down"
+    ],
+    [
+     947,
+     "up"
+    ],
+    [
+     1558,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 17,
+   "focus": [
+    "#rn-cli>leaf-text:1",
+    "#rn-cli"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2383,
+   "draft": {
+    "then": "Every command that changes something now takes --dry-run, which prints",
+    "holds": false,
+    "field": false
+   }
+  },
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     263,
+     "down"
+    ],
+    [
+     427,
+     "agent"
+    ],
+    [
+     961,
+     "up"
+    ],
+    [
+     1677,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 30,
+   "focus": [
+    "body",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2538
+  },
+  {
+   "key": "#rn-cli>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     274,
+     "down"
+    ],
+    [
+     499,
+     "agent"
+    ],
+    [
+     1174,
+     "up"
+    ],
+    [
+     2046,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 63,
+   "worst": 34,
+   "focus": [
+    "#rn-cli>leaf-text:1",
+    "#rn-cli"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2833,
+   "draft": {
+    "then": "Every command that changes something now takes --dry-run, which prints",
+    "holds": false,
+    "field": false
+   }
+  },
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     247,
+     "down"
+    ],
+    [
+     931,
+     "up"
+    ],
+    [
+     1560,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 38,
+   "focus": [
+    "body",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2439
+  },
+  {
+   "key": "#rn-cli>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 165,
+     "until": 899,
+     "box": [
+      690,
+      858,
+      111,
+      12
+     ],
+     "pixels": 198,
+     "says": "the picture differs only while the press lasts",
+     "picture": "drafts-release-notes.webkit.mouse-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     260,
+     "down"
+    ],
+    [
+     994,
+     "up"
+    ],
+    [
+     1640,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 53,
+   "worst": 146,
+   "focus": [
+    "#rn-cli>leaf-text:1",
+    "#rn-cli"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2590,
+   "draft": {
+    "then": "Edit “CLI”",
+    "holds": false,
+    "field": true
+   }
+  },
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     245,
+     "down"
+    ],
+    [
+     412,
+     "agent"
+    ],
+    [
+     959,
+     "up"
+    ],
+    [
+     1701,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 25,
+   "focus": [
+    "body",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2455
+  },
+  {
+   "key": "#rn-cli>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     363,
+     "down"
+    ],
+    [
+     660,
+     "agent"
+    ],
+    [
+     1185,
+     "up"
+    ],
+    [
+     2176,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 19,
+   "worst": 72,
+   "focus": [
+    "#rn-cli>leaf-text:1",
+    "#rn-cli"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 3107,
+   "draft": {
+    "then": "Edit “CLI”",
+    "holds": false,
+    "field": true
+   }
+  },
+  {
+   "key": "#rn-api>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     242,
+     "down"
+    ],
+    [
+     927,
+     "up"
+    ],
+    [
+     1557,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 16,
+   "focus": [
+    "body",
+    "#rn-api>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2762
+  },
+  {
+   "key": "#rn-api>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     308,
+     "down"
+    ],
+    [
+     1153,
+     "up"
+    ],
+    [
+     1794,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 42,
+   "worst": 24,
+   "focus": [
+    "#rn-api>leaf-text:1",
+    "#rn-api"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2945,
+   "draft": {
+    "then": "Switch to the v2 header before then. Until you do, each response carri",
+    "holds": true,
+    "field": false
+   }
+  },
+  {
+   "key": "#rn-api>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     386,
+     "agent"
+    ],
+    [
+     914,
+     "up"
+    ],
+    [
+     1692,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 17,
+   "focus": [
+    "body",
+    "#rn-api>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2540
+  },
+  {
+   "key": "#rn-api>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     237,
+     "down"
+    ],
+    [
+     409,
+     "agent"
+    ],
+    [
+     923,
+     "up"
+    ],
+    [
+     1764,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 11,
+   "focus": [
+    "#rn-api>leaf-text:1",
+    "#rn-api"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2427,
+   "draft": {
+    "then": "Switch to the v2 header before then. Until you do, each response carri",
+    "holds": true,
+    "field": false
+   }
+  },
+  {
+   "key": "#rn-api>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     244,
+     "down"
+    ],
+    [
+     932,
+     "up"
+    ],
+    [
+     1456,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 9,
+   "focus": [
+    "body",
+    "#rn-api>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2388
+  },
+  {
+   "key": "#rn-api>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 132,
+     "until": 815,
+     "box": [
+      690,
+      858,
+      111,
+      12
+     ],
+     "pixels": 198,
+     "says": "the picture differs only while the press lasts",
+     "picture": "drafts-release-notes.webkit.mouse-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     907,
+     "up"
+    ],
+    [
+     1427,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 6,
+   "focus": [
+    "#rn-api>leaf-text:1",
+    "#rn-api"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2327,
+   "draft": {
+    "then": "Edit “API”",
+    "holds": true,
+    "field": true
+   }
+  },
+  {
+   "key": "#rn-api>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     368,
+     "agent"
+    ],
+    [
+     897,
+     "up"
+    ],
+    [
+     1690,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 9,
+   "focus": [
+    "body",
+    "#rn-api>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2340
+  },
+  {
+   "key": "#rn-api>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     222,
+     "down"
+    ],
+    [
+     374,
+     "agent"
+    ],
+    [
+     906,
+     "up"
+    ],
+    [
+     1570,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 6,
+   "focus": [
+    "#rn-api>leaf-text:1",
+    "#rn-api"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2161,
+   "draft": {
+    "then": "Edit “API”",
+    "holds": true,
+    "field": true
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 404,
+ "reload": [],
+ "controls": 0,
+ "seconds": 96
+}

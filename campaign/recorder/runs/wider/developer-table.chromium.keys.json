@@ -1,0 +1,1466 @@
+{
+ "page": "developer/table",
+ "route": "keys",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      7,
+      706
+     ],
+     "from": 706,
+     "until": null,
+     "had": "Thread",
+     "to": "Thread, Is this still right?",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     813,
+     "up"
+    ],
+    [
+     1608,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 18,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Me just now No agent »"
+   ],
+   "changed": 6,
+   "ms": 1865,
+   "stayed": true
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      851
+     ],
+     "from": 851,
+     "until": null,
+     "had": "Thread, 1 unread",
+     "to": "Thread, Is this still right?",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-001-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     949,
+     "up"
+    ],
+    [
+     1300,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 59,
+   "worst": 15,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Next unread Me just n»"
+   ],
+   "changed": 11,
+   "ms": 1538
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      716
+     ],
+     "agent": 136,
+     "from": 716,
+     "until": null,
+     "had": "Thread, 1 unread",
+     "to": "Thread, Is this still right?",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-002-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     234,
+     "agent"
+    ],
+    [
+     814,
+     "up"
+    ],
+    [
+     2049,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 24,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Next unread Me just n»"
+   ],
+   "changed": 15,
+   "ms": 2316
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      661
+     ],
+     "agent": 127,
+     "from": 661,
+     "until": null,
+     "had": "Thread, 2 unread",
+     "to": "Thread, Is this still right?",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-003-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     222,
+     "agent"
+    ],
+    [
+     756,
+     "up"
+    ],
+    [
+     1750,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 25,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Next unread Me just n»"
+   ],
+   "changed": 15,
+   "ms": 2028
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      12,
+      729
+     ],
+     "from": 72,
+     "until": null,
+     "by": [
+      0,
+      -74
+     ],
+     "scrolled": true,
+     "box": [
+      1031,
+      344,
+      18,
+      36.5
+     ],
+     "picture": "developer-table.chromium.keys-004-aim-moves.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      12,
+      729
+     ],
+     "from": 729,
+     "until": null,
+     "then": "Done",
+     "at": [
+      1,
+      12
+     ],
+     "picture": "developer-table.chromium.keys-005-focus-lost.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      12,
+      729
+     ],
+     "from": 12,
+     "until": null,
+     "was": "0,0",
+     "became": "0,74",
+     "picture": "developer-table.chromium.keys-006-scrolls.jpg"
+    }
+   ],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     829,
+     "up"
+    ],
+    [
+     1161,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 57,
+   "worst": 16,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1863
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     817,
+     "up"
+    ],
+    [
+     1181,
+     "leave"
+    ]
+   ],
+   "click": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1",
+   "frames": 73,
+   "worst": 13,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1",
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1598
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     237,
+     "agent"
+    ],
+    [
+     763,
+     "up"
+    ],
+    [
+     1469,
+     "leave"
+    ]
+   ],
+   "click": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1",
+   "frames": 62,
+   "worst": 32,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1",
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>button:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled 1 new Next unread Me »"
+   ],
+   "changed": 3,
+   "ms": 1656
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-lost",
+     "says": "focus went to nothing",
+     "sure": true,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      662
+     ],
+     "agent": 127,
+     "from": 662,
+     "until": null,
+     "then": "Done",
+     "at": [
+      1,
+      12
+     ],
+     "picture": "developer-table.chromium.keys-007-focus-lost.jpg"
+    }
+   ],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     758,
+     "up"
+    ],
+    [
+     1422,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 86,
+   "worst": 15,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2005
+  },
+  {
+   "key": "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+   "name": "Next unread",
+   "sign": "button.lf-inline-action.lf-next-unread<div.lf-page-thread",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      801
+     ],
+     "from": 801,
+     "until": null,
+     "had": "Next unread",
+     "to": "Claude just now New Reply 1: I looked at this again and it still holds",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-008-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     912,
+     "up"
+    ],
+    [
+     1396,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 28,
+   "focus": [
+    "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1947
+  },
+  {
+   "key": "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+   "name": "Next unread",
+   "sign": "button.lf-inline-action.lf-next-unread<div.lf-page-thread",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      9,
+      838
+     ],
+     "from": 838,
+     "until": null,
+     "had": "Next unread",
+     "to": "Claude just now New Reply 1: I looked at this again and it still holds",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     935,
+     "up"
+    ],
+    [
+     1281,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 36,
+   "focus": [
+    "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1549
+  },
+  {
+   "key": "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+   "name": "Next unread",
+   "sign": "button.lf-inline-action.lf-next-unread<div.lf-page-thread",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      660
+     ],
+     "agent": 125,
+     "from": 264,
+     "until": 835,
+     "for": 571,
+     "count": 2,
+     "was": [
+      "1127,19.5,91,19",
+      "1226,15,199,28"
+     ],
+     "became": [
+      "1127,19.5,49.5,19",
+      "1184.5,15,240.5,28"
+     ],
+     "where": [
+      "h2.lf-margin-thread-title",
+      "span.lf-thread-meta-actions"
+     ],
+     "keys": [
+      "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:1>h2:1",
+      "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1127,
+      19.5,
+      91,
+      19
+     ],
+     "picture": "developer-table.chromium.keys-010-box-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      660
+     ],
+     "agent": 125,
+     "from": 660,
+     "until": null,
+     "had": "Next unread",
+     "to": "Claude just now New Reply 1: I looked at this again and it still holds",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-011-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     226,
+     "agent"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     2752,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 84,
+   "worst": 19,
+   "focus": [
+    "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 2966
+  },
+  {
+   "key": "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+   "name": "Next unread",
+   "sign": "button.lf-inline-action.lf-next-unread<div.lf-page-thread",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      5,
+      664
+     ],
+     "agent": 144,
+     "from": 664,
+     "until": null,
+     "had": "Next unread",
+     "to": "Claude just now New Reply 1: I looked at this again and it still holds",
+     "key": "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     243,
+     "agent"
+    ],
+    [
+     763,
+     "up"
+    ],
+    [
+     1495,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 12,
+   "focus": [
+    "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1>div:1>div:3>div:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1717
+  },
+  {
+   "key": "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:2",
+   "name": "Open in panel",
+   "sign": "button.lf-symbol-action.lf-margin-preview-expand.lf-thread-move<div.lf-page-thread",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      701
+     ],
+     "from": 701,
+     "until": null,
+     "had": "Open in panel",
+     "to": "§ group · What should I do about each? Me just now No agent Is this st",
+     "key": "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-013-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     795,
+     "up"
+    ],
+    [
+     1593,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 16,
+   "focus": [
+    "div:2>div:1>div:1>div:1>div:1>div:1>div:1>span:1>button:2",
+    "div:1>div:7>leaf-floating-panel:1>div:1>div:1>div:1>div:2>div:1"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 2016
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      2,
+      885
+     ],
+     "from": 90,
+     "until": 1278,
+     "for": 1188,
+     "count": 2,
+     "was": [
+      "rgb(28, 27, 24)|oklab(0.936948 -0.00129605 0.0168037)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.936949 -0.00129572 0.0168053)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|oklab(0.945238 0.00178688 0.0323507 / 3.70389e-9)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "tr."
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1>kbd:1",
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      354.5,
+      16,
+      16
+     ],
+     "picture": "developer-table.chromium.keys-014-paint-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      885
+     ],
+     "from": 885,
+     "until": null,
+     "had": "8 left",
+     "to": "The date picker can't be opened with a key, Who it stops: Anyone witho",
+     "key": "#finding-date",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-015-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     988,
+     "up"
+    ],
+    [
+     1672,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 26,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2176
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      1,
+      765
+     ],
+     "from": 59,
+     "until": 1255,
+     "for": 1196,
+     "count": 2,
+     "was": [
+      "rgb(28, 27, 24)|oklab(0.936948 -0.00129605 0.0168037)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.936952 -0.00129475 0.0168103)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|oklab(0.945238 0.00178688 0.0323507 / 0.000420318)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "tr."
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1>kbd:1",
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      354.5,
+      16,
+      16
+     ],
+     "picture": "developer-table.chromium.keys-016-paint-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      765
+     ],
+     "from": 765,
+     "until": null,
+     "had": "8 left",
+     "to": "The date picker can't be opened with a key, Who it stops: Anyone witho",
+     "key": "#finding-date",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-017-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     857,
+     "up"
+    ],
+    [
+     1622,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 17,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1880
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      711
+     ],
+     "agent": 178,
+     "from": 62,
+     "until": 1308,
+     "for": 1246,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.945238 0.00178688 0.0323507 / 3.70389e-9)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "tr."
+     ],
+     "keys": [
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      240,
+      344,
+      960,
+      38
+     ],
+     "picture": "developer-table.chromium.keys-018-paint-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      711
+     ],
+     "agent": 178,
+     "from": 62,
+     "until": 1252,
+     "for": 1190,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|oklab(0.936948 -0.00129605 0.0168037)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.936949 -0.00129572 0.0168054)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot"
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1>kbd:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      354.5,
+      16,
+      16
+     ],
+     "picture": "developer-table.chromium.keys-019-paint-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      711
+     ],
+     "agent": 178,
+     "from": 711,
+     "until": null,
+     "had": "8 left",
+     "to": "The date picker can't be opened with a key, Who it stops: Anyone witho",
+     "key": "#finding-date",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-020-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     92,
+     "down"
+    ],
+    [
+     269,
+     "agent"
+    ],
+    [
+     802,
+     "up"
+    ],
+    [
+     1928,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 13,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2097
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      1,
+      671
+     ],
+     "agent": 224,
+     "from": 49,
+     "until": 1256,
+     "for": 1207,
+     "count": 2,
+     "was": [
+      "rgb(28, 27, 24)|oklab(0.936948 -0.00129605 0.0168037)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|oklab(0.936949 -0.00129572 0.0168054)|oklab(0.875415 -0.0012659 0.0174801)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|oklab(0.945238 0.00178688 0.0323507 / 0.000105434)|rgb(28, 27, 24)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "tr."
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1>kbd:1",
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      354.5,
+      16,
+      16
+     ],
+     "picture": "developer-table.chromium.keys-021-paint-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      671
+     ],
+     "agent": 224,
+     "from": 671,
+     "until": null,
+     "had": "8 left",
+     "to": "The date picker can't be opened with a key, Who it stops: Anyone witho",
+     "key": "#finding-date",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-022-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     320,
+     "agent"
+    ],
+    [
+     767,
+     "up"
+    ],
+    [
+     1885,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 104,
+   "worst": 15,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2061
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     786,
+     "up"
+    ],
+    [
+     1150,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 7,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1347
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      717
+     ],
+     "from": 717,
+     "until": null,
+     "had": "The date picker can't be opened with a key, Who it stops: Anyone witho",
+     "to": "A full evening says so only by turning red, Who it stops: Screen reade",
+     "key": "#finding-error",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-table.chromium.keys-023-focus-moved.jpg"
+    }
+   ],
+   "note": "focus went elsewhere",
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     816,
+     "up"
+    ],
+    [
+     1169,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 5,
+   "focus": [
+    "#finding-date",
+    "#finding-error"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1374,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-error",
+     "#finding-error"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     158,
+     "down"
+    ],
+    [
+     322,
+     "agent"
+    ],
+    [
+     868,
+     "up"
+    ],
+    [
+     1478,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 81,
+   "worst": 20,
+   "focus": [
+    "#finding-error",
+    "#finding-error"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1657
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "note": "focus went elsewhere",
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     754,
+     "up"
+    ],
+    [
+     1351,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 6,
+   "focus": [
+    "#finding-error",
+    "#finding-error"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1504
+  }
+ ],
+ "errors": [],
+ "elements": 265,
+ "reload": [],
+ "controls": 6,
+ "seconds": 52
+}

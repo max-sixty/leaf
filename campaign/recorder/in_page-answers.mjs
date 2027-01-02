@@ -54,7 +54,7 @@ export const install = () => {
   const known = new Map();
   const usable = (e) => {
     // A draft's marks wait out of sight until the pointer comes, and take a press all the same.
-    if (!e.checkVisibility({ visibilityProperty: true }) || e.matches(":disabled, [inert] *, [aria-disabled=true]") || e.closest(CHROME)) return false;
+    if (!e.checkVisibility({ visibilityProperty: !e.closest("lf-draft") }) || e.matches(":disabled, [inert] *, [aria-disabled=true]") || e.closest(CHROME)) return false;
     const r = e.getBoundingClientRect();
     return r.width >= 4 && r.height >= 4;
   };
@@ -84,6 +84,13 @@ export const install = () => {
       kind: fieldOf(e) ? "field" : e.matches("[type=range], [role=slider]") ? "slider" : e.localName === "select" ? "select" : "press",
       state: stateOf(e),
     };
+  };
+  const draftOf = (key) => {
+    const draft = find(key)?.closest("lf-draft");
+    if (!draft) return null;
+    draft.scrollIntoView({ block: "center", behavior: "instant" });
+    const r = draft.getBoundingClientRect();
+    return [Math.round(r.left + r.width / 2), Math.round(Math.max(90, r.top) + 12)];
   };
   const list = () => {
     const all = [...document.querySelectorAll(CONTROL)].filter((e) => usable(e) && !(e.matches("label") && e.querySelector("button")));
@@ -121,7 +128,8 @@ export const install = () => {
       e.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       at = spot();
     }
-    return { ...(at ?? { hidden: true }), box: boxOf(e), state: stateOf(e), cursor: getComputedStyle(e).cursor };
+    const thumb = e.type === "range" && boxOf(e)[0] + 9 + ((boxOf(e)[2] - 18) * (e.value - (e.min || 0))) / ((e.max || 100) - (e.min || 0));
+    return { ...(at ?? { hidden: true }), thumb, box: boxOf(e), state: stateOf(e), cursor: getComputedStyle(e).cursor };
   };
 
   // ---------- reading ----------
@@ -250,6 +258,7 @@ export const install = () => {
   window.ans = {
     list,
     reach,
+    draftOf,
     begin(target, { rest = false, pointer = true, expects = false } = {}) {
       reads = new Map();
       if (!pointer) point = null;
@@ -292,7 +301,7 @@ export const install = () => {
       if (!e) return null;
       const r = e.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return { key: keyOf(e), name: nameOf(e), tag: e.localName, chrome: Boolean(e.closest(CHROME)), ring: e.matches(":focus-visible"), inView: r.bottom > 0 && r.top < innerHeight, clear: !hit || e.contains(hit) || hit.contains(e), box: boxOf(e), field: Boolean(e.isContentEditable || e.matches("input, textarea")) };
+      return { key: keyOf(e), name: nameOf(e), tag: e.localName, chrome: Boolean(e.closest(CHROME)), ring: e.matches(":focus-visible"), inView: r.bottom > 0 && r.top < innerHeight, clear: !hit || e.contains(hit) || hit.contains(e), box: boxOf(e), field: Boolean(e.isContentEditable || fieldOf(e)) };
     },
     focus(key) {
       const e = find(key);

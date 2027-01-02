@@ -50,6 +50,8 @@ export function judge(rec, ctl, { act, route, before, after }) {
       for (const [from, until, was, became] of returns(facet, runs, Number.isFinite(down) ? down : undefined)) {
         if (from < go || until > leave + 4) continue;
         // Two presses turn a thing on and off, and a pointer on its way lights what it passes.
+        if (act === "field" && c.chrome) continue;
+        if (act === "drag" && from < down + 420) continue;
         if (act === "double" || (from >= off && facet === "paint")) continue;
         // What pointing shows goes as the pointer goes.
         if (from < down && until >= down && facet === "paint") continue;

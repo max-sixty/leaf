@@ -1,0 +1,2040 @@
+{
+ "page": "review-parts",
+ "route": "keys",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#parts-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      677
+     ],
+     "from": 677,
+     "until": null,
+     "had": "Next question",
+     "to": "Does the run list's Status column look right?",
+     "key": "#parts-run-list-ask",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-000-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      3,
+      677
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,0",
+     "became": "0,6",
+     "picture": "review-parts.chromium.keys-001-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     772,
+     "up"
+    ],
+    [
+     1230,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 26,
+   "focus": [
+    "#parts-left>button:1",
+    "#parts-run-list-ask"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1446
+  },
+  {
+   "key": "#parts-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      3,
+      746
+     ],
+     "from": 746,
+     "until": null,
+     "had": "Next question",
+     "to": "Does the run list's Status column look right?",
+     "key": "#parts-run-list-ask",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-002-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      3,
+      746
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,0",
+     "became": "0,6",
+     "picture": "review-parts.chromium.keys-003-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     848,
+     "up"
+    ],
+    [
+     1202,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 9,
+   "focus": [
+    "#parts-left>button:1",
+    "#parts-run-list-ask"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1442
+  },
+  {
+   "key": "#parts-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      670
+     ],
+     "agent": 131,
+     "from": 670,
+     "until": null,
+     "had": "Next question",
+     "to": "Does the run list's Status column look right?",
+     "key": "#parts-run-list-ask",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-004-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      670
+     ],
+     "agent": 131,
+     "from": 1,
+     "until": null,
+     "was": "0,0",
+     "became": "0,6",
+     "picture": "review-parts.chromium.keys-005-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     762,
+     "up"
+    ],
+    [
+     1563,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 16,
+   "focus": [
+    "#parts-left>button:1",
+    "#parts-run-list-ask"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1754
+  },
+  {
+   "key": "#parts-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      3,
+      657
+     ],
+     "agent": 124,
+     "from": 657,
+     "until": null,
+     "had": "Next question",
+     "to": "Does the run list's Status column look right?",
+     "key": "#parts-run-list-ask",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-006-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      3,
+      657
+     ],
+     "agent": 124,
+     "from": 3,
+     "until": null,
+     "was": "0,0",
+     "became": "0,6",
+     "picture": "review-parts.chromium.keys-007-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     220,
+     "agent"
+    ],
+    [
+     753,
+     "up"
+    ],
+    [
+     1386,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 8,
+   "focus": [
+    "#parts-left>button:1",
+    "#parts-run-list-ask"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1553
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      680
+     ],
+     "from": 680,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-008-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     772,
+     "up"
+    ],
+    [
+     1230,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 10,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1388,
+   "stayed": true
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      743
+     ],
+     "from": 743,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     843,
+     "up"
+    ],
+    [
+     1184,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 7,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1346
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      680
+     ],
+     "agent": 134,
+     "from": 680,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-010-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     233,
+     "agent"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1512,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 16,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1688
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      660
+     ],
+     "agent": 128,
+     "from": 660,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-011-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     757,
+     "up"
+    ],
+    [
+     1466,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 7,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1666
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      681
+     ],
+     "from": 681,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     773,
+     "up"
+    ],
+    [
+     1141,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 11,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Full frame Outline ch»"
+   ],
+   "changed": 7,
+   "ms": 1310,
+   "stayed": true
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      689
+     ],
+     "from": 689,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-013-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     781,
+     "up"
+    ],
+    [
+     1121,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 6,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Full frame Outline ch»"
+   ],
+   "changed": 7,
+   "ms": 1274
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      652
+     ],
+     "agent": 123,
+     "from": 652,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-014-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     744,
+     "up"
+    ],
+    [
+     1363,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 7,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Full frame Outline ch»"
+   ],
+   "changed": 7,
+   "ms": 1506
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      656
+     ],
+     "agent": 123,
+     "from": 656,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-015-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     748,
+     "up"
+    ],
+    [
+     1363,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 13,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_7_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_parts_19_cases_1m__3i_7_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_AskingGroup_2j__3i_10_2l__1b_leaf_1b_WidgetHost_2j__3i_10_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_group_1m_parts_19_run_19_list_19_ask_1m__3i_10_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_group_1m_0_2l__1b__2j_widget_2l__1b_lf_19_group_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_leaf_1b_WidgetHost_2j__3i_17_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_parts_19_run_19_list_19_shot_1m__3i_17_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Full frame Outline ch»"
+   ],
+   "changed": 7,
+   "ms": 1516
+  },
+  {
+   "key": "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — The run list on main and on the branch: a Status c",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      857
+     ],
+     "from": 857,
+     "until": null,
+     "had": "Open Before image — The run list on main and on the branch: a Status c",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-016-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     951,
+     "up"
+    ],
+    [
+     1402,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 13,
+   "focus": [
+    "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: The run list on main a»"
+   ],
+   "changed": 4,
+   "ms": 1567,
+   "stayed": true
+  },
+  {
+   "key": "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — The run list on main and on the branch: a Status c",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      757
+     ],
+     "from": 757,
+     "until": null,
+     "had": "Open Before image — The run list on main and on the branch: a Status c",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-017-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     854,
+     "up"
+    ],
+    [
+     1307,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 12,
+   "focus": [
+    "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: The run list on main a»"
+   ],
+   "changed": 4,
+   "ms": 1493
+  },
+  {
+   "key": "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — The run list on main and on the branch: a Status c",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      4,
+      744
+     ],
+     "agent": 232,
+     "from": 744,
+     "until": null,
+     "had": "Open Before image — The run list on main and on the branch: a Status c",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-018-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     333,
+     "agent"
+    ],
+    [
+     845,
+     "up"
+    ],
+    [
+     1476,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 19,
+   "focus": [
+    "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: The run list on main a»"
+   ],
+   "changed": 4,
+   "ms": 1653
+  },
+  {
+   "key": "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — The run list on main and on the branch: a Status c",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      793
+     ],
+     "agent": 273,
+     "from": 793,
+     "until": null,
+     "had": "Open Before image — The run list on main and on the branch: a Status c",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-019-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     368,
+     "agent"
+    ],
+    [
+     888,
+     "up"
+    ],
+    [
+     1510,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 22,
+   "focus": [
+    "#parts-run-list-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: The run list on main a»"
+   ],
+   "changed": 4,
+   "ms": 1692
+  },
+  {
+   "key": "#parts-run-list-merge",
+   "name": "Merge the run list as captured 4 badge states",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     820,
+     "up"
+    ],
+    [
+     1159,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 7,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1385,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-merge>span:2",
+     "#parts-run-list-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-merge",
+   "name": "Merge the run list as captured 4 badge states",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     110,
+     "go"
+    ],
+    [
+     115,
+     "down"
+    ],
+    [
+     792,
+     "up"
+    ],
+    [
+     1143,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 69,
+   "worst": 10,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1377
+  },
+  {
+   "key": "#parts-run-list-merge",
+   "name": "Merge the run list as captured 4 badge states",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     249,
+     "agent"
+    ],
+    [
+     783,
+     "up"
+    ],
+    [
+     1384,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 12,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1531,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-merge>span:2",
+     "#parts-run-list-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-merge",
+   "name": "Merge the run list as captured 4 badge states",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     264,
+     "agent"
+    ],
+    [
+     779,
+     "up"
+    ],
+    [
+     1372,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 14,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1558,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-merge>span:2",
+     "#parts-run-list-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-merge>span:2",
+   "name": "choose one: Merge the run list as captured, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     823,
+     "up"
+    ],
+    [
+     1163,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 65,
+   "worst": 12,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1426,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-merge>span:2",
+     "#parts-run-list-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-merge>span:2",
+   "name": "choose one: Merge the run list as captured, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     760,
+     "up"
+    ],
+    [
+     1105,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 6,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1337
+  },
+  {
+   "key": "#parts-run-list-merge>span:2",
+   "name": "choose one: Merge the run list as captured, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     298,
+     "agent"
+    ],
+    [
+     801,
+     "up"
+    ],
+    [
+     1423,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 72,
+   "worst": 16,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1573,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-merge>span:2",
+     "#parts-run-list-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-merge>span:2",
+   "name": "choose one: Merge the run list as captured, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     114,
+     "go"
+    ],
+    [
+     121,
+     "down"
+    ],
+    [
+     346,
+     "agent"
+    ],
+    [
+     868,
+     "up"
+    ],
+    [
+     1466,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 79,
+   "worst": 24,
+   "focus": [
+    "#parts-run-list-merge>span:2",
+    "#parts-run-list-merge>span:2"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1716,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#parts-run-list-merge>span:2",
+     "#parts-run-list-merge>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#parts-run-list-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      677
+     ],
+     "from": 677,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-020-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     770,
+     "up"
+    ],
+    [
+     1202,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 11,
+   "focus": [
+    "#parts-run-list-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1423,
+   "stayed": true
+  },
+  {
+   "key": "#parts-run-list-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      3,
+      769
+     ],
+     "from": 769,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-021-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     860,
+     "up"
+    ],
+    [
+     1238,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 11,
+   "focus": [
+    "#parts-run-list-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1397
+  },
+  {
+   "key": "#parts-run-list-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      655
+     ],
+     "agent": 124,
+     "from": 655,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-022-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     749,
+     "up"
+    ],
+    [
+     1502,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 19,
+   "focus": [
+    "#parts-run-list-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1670
+  },
+  {
+   "key": "#parts-run-list-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      653
+     ],
+     "agent": 126,
+     "from": 653,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Does the run list's Status column look right?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "review-parts.chromium.keys-023-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     745,
+     "up"
+    ],
+    [
+     1469,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 6,
+   "focus": [
+    "#parts-run-list-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1637
+  },
+  {
+   "key": "#lf-tab-parts-run-list",
+   "name": "Run list New Status column, after Run",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      2,
+      703
+     ],
+     "from": 2,
+     "until": null,
+     "was": "0,0",
+     "became": "0,341",
+     "picture": "review-parts.chromium.keys-024-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     795,
+     "up"
+    ],
+    [
+     1138,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 66,
+   "worst": 11,
+   "focus": [
+    "#lf-tab-parts-run-list",
+    "#lf-tab-parts-run-list"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1336
+  },
+  {
+   "key": "#lf-tab-parts-run-list",
+   "name": "Run list New Status column, after Run",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1129,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 69,
+   "worst": 10,
+   "focus": [
+    "#lf-tab-parts-run-list",
+    "#lf-tab-parts-run-list"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1326
+  },
+  {
+   "key": "#lf-tab-parts-run-list",
+   "name": "Run list New Status column, after Run",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      2,
+      655
+     ],
+     "agent": 124,
+     "from": 2,
+     "until": null,
+     "was": "0,0",
+     "became": "0,341",
+     "picture": "review-parts.chromium.keys-025-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     215,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1329,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 80,
+   "worst": 7,
+   "focus": [
+    "#lf-tab-parts-run-list",
+    "#lf-tab-parts-run-list"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1483
+  },
+  {
+   "key": "#lf-tab-parts-run-list",
+   "name": "Run list New Status column, after Run",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      2,
+      663
+     ],
+     "agent": 140,
+     "from": 2,
+     "until": null,
+     "was": "0,0",
+     "became": "0,341",
+     "picture": "review-parts.chromium.keys-026-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     238,
+     "agent"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1369,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 13,
+   "focus": [
+    "#lf-tab-parts-run-list",
+    "#lf-tab-parts-run-list"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1528
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+   "name": "Slider",
+   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     788,
+     "up"
+    ],
+    [
+     1181,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 69,
+   "worst": 10,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 7,
+   "ms": 1476
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+   "name": "Slider",
+   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     771,
+     "up"
+    ],
+    [
+     1110,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 5,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1278
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+   "name": "Slider",
+   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     92,
+     "down"
+    ],
+    [
+     214,
+     "agent"
+    ],
+    [
+     744,
+     "up"
+    ],
+    [
+     1331,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 7,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1495
+  },
+  {
+   "key": "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+   "name": "Slider",
+   "sign": "button[radio].lf-btn.lf-shot-view<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1350,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 6,
+   "focus": [
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1",
+    "#parts-run-list-shot>div:1>div:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1493
+  }
+ ],
+ "errors": [],
+ "elements": 839,
+ "reload": [],
+ "controls": 9,
+ "seconds": 74
+}

@@ -1,0 +1,16 @@
+{
+ "page": "developer/deck",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [],
+ "errors": [],
+ "elements": 455,
+ "reload": [],
+ "controls": 0,
+ "seconds": 7
+}

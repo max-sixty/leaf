@@ -1029,7 +1029,7 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
   // Not now leaves the question for the end, and goes into a page Fleet has yet to load,
   // opening the fold its question stands in.
   const notNow = strip.getByRole("button", { name: "Not now" });
-  const stood = await boxes(notNow);
+  const stood = (await notNow.boundingBox())!;
   await notNow.click();
   await expect(framed.locator("#pole-ask")).toBeFocused();
   await expect(strip).toContainText("1 left · 1 put off");
@@ -1044,9 +1044,9 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
 
   // Once it is answered, one press in the same place goes back to the first, still loaded.
   pages[1] = { ...mount, questions: [] };
-  const next = strip.getByRole("button", { name: "Next" });
+  const next = strip.getByRole("button", { name: "What you put off" });
   await expect(next).toBeVisible();
-  expect(await boxes(next)).toEqual(stood);
+  expect(await next.boundingBox()).toMatchObject({ x: stood.x, y: stood.y });
   await expect(strip).toContainText("1 put off");
   await next.click();
   await expect(framed.locator("#cut-ask")).toBeFocused();
@@ -1947,8 +1947,9 @@ test.describe("the summary", () => {
       await expect(view).toHaveAttribute("data-lf-shows", "goals");
       await page.keyboard.press("t");
       await expect(inThread).toHaveCount(1);
+      // The agent ranks Winter visitors first.
       await page.keyboard.press("s");
-      await pageAlone(POLES);
+      await pageAlone(CENSUS);
     },
   );
 

@@ -403,7 +403,7 @@ test("a double tap that opens a question answers nothing in it", async ({
     .locator("#timeout-choice");
   await expect(option).toBeVisible();
   // The question's options come up where its row stood.
-  const y = spot.y + spot.height - 6;
+  const y = spot.y + spot.height - 2;
   await expect
     .poll(async () => {
       const options = await option.boundingBox();

@@ -108,6 +108,33 @@ export const systemErrorMessage = (cause: unknown): string => {
 
 export const homeDir = (): string => os.homedir();
 
+const PRIVATE_NETWORKS = new net.BlockList();
+for (const [network, prefix] of [
+  ["10.0.0.0", 8],
+  // Carrier-grade NAT's, from which Tailscale numbers machines.
+  ["100.64.0.0", 10],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.168.0.0", 16],
+] as const)
+  PRIVATE_NETWORKS.addSubnet(network, prefix);
+PRIVATE_NETWORKS.addSubnet("fc00::", 7, "ipv6");
+PRIVATE_NETWORKS.addSubnet("fe80::", 10, "ipv6");
+
+/** Whether `address` is an IP address that only machines on its own network can reach. */
+export const isPrivateIp = (address: string): boolean =>
+  PRIVATE_NETWORKS.check(address, net.isIPv6(address) ? "ipv6" : "ipv4");
+
+/** The one network address this machine has, or `undefined` where it has none or several. */
+export const soleAddress = (): string | undefined => {
+  const networks = Object.values(os.networkInterfaces()).filter((addresses) =>
+    addresses?.some(({ internal }) => !internal),
+  );
+  return networks.length === 1
+    ? networks[0]!.find(({ family }) => family === "IPv4")?.address
+    : undefined;
+};
+
 /** Account home directory from passwd (`os.userInfo().homedir`), ignoring `HOME`. */
 export const accountHomeDir = (): string => {
   try {

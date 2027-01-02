@@ -69,7 +69,7 @@ const ServePayloadSchema = Schema.fromJsonString(
 );
 
 const HOST_HELP =
-  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session arrived at, else loopback.";
+  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session over a private network arrived at, else a container's own address, else loopback.";
 const PORT_HELP =
   "Listen on this port instead of one the system picks; kept for later starts.";
 const LIFETIME_HELP =

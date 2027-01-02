@@ -18,7 +18,21 @@ import {
   SERVICE_FILE,
 } from "./service-record";
 
-const makeLayer = (env: Record<string, string | undefined>) => {
+/** The real files, but for the mark that Docker leaves in a container, which the machine
+ *  running these tests may have. */
+const filesLayer = (container: boolean) =>
+  Layer.effect(
+    FileSystem.FileSystem,
+    Effect.map(FileSystem.FileSystem, (fs) => ({
+      ...fs,
+      exists: (path: string) =>
+        path === "/.dockerenv" || path === "/run/.containerenv"
+          ? Effect.succeed(container)
+          : fs.exists(path),
+    })),
+  ).pipe(Layer.provideMerge(BunServices.layer));
+
+const makeLayer = (env: Record<string, string | undefined>, container = false) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
@@ -27,7 +41,7 @@ const makeLayer = (env: Record<string, string | undefined>) => {
   );
   return PageServices.layer.pipe(
     Layer.provideMerge(infra),
-    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(filesLayer(container)),
   );
 };
 
@@ -323,6 +337,80 @@ describe("serving/service-record", () => {
             }),
           ),
         );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "gives a link the user's browser can open, or the command that opens it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-link-" });
+        const near = "http://127.0.0.1:4000";
+        const loopback = { host: "127.0.0.1", bind: "127.0.0.1", port: 4000 };
+        const arrived = { host: "10.1.1.5", bind: "10.1.1.5", port: 4000 };
+        const stated = { host: "devbox.ts.net", bind: "::", port: 4000 };
+        const through = (target: string) =>
+          `ssh -N -L 127.0.0.1:4000:${target}:4000 HOST`;
+        const office = "10.1.1.9 50000 10.1.1.5 22";
+        const tailnet = "100.101.1.1 50000 100.90.1.5 22";
+        const home = "203.0.113.7 50000 10.1.1.5 22";
+        for (const [ssh, container, service, url, tunnel] of [
+          // At this machine, and by a name the user stated, the address opens as it is.
+          [undefined, false, loopback, near, null],
+          [home, false, stated, "http://devbox.ts.net:4000", null],
+          // From the machine's own network it does too, but a jump host looks the same.
+          [office, false, arrived, "http://10.1.1.5:4000", through("10.1.1.5")],
+          // From anywhere else nothing but ssh gets in, whatever address the page has kept.
+          [home, false, arrived, near, through("10.1.1.5")],
+          [home, false, loopback, near, through("127.0.0.1")],
+          [
+            home,
+            false,
+            { ...loopback, host: "localhost" },
+            "http://localhost:4000",
+            through("127.0.0.1"),
+          ],
+          // A container's own address opens, at most, on the computer that runs it.
+          [
+            undefined,
+            true,
+            { host: "172.17.0.2", bind: "172.17.0.2", port: 4000 },
+            near,
+            through("172.17.0.2"),
+          ],
+        ] as const) {
+          const link = yield* PageServices.use((svc) =>
+            svc.pageLink(dir, service),
+          ).pipe(
+            Effect.provide(
+              makeLayer({ XDG_STATE_HOME: dir, SSH_CONNECTION: ssh }, container),
+            ),
+          );
+          assert.strictEqual(new URL(link.url).origin, url);
+          assert.strictEqual(link.tunnel?.command ?? null, tunnel);
+          if (link.tunnel) {
+            const { hostname } = new URL(link.tunnel.url);
+            assert.include(["127.0.0.1", "localhost"], hostname);
+          }
+        }
+        // A new page listens on a network only where the user's browser is on it.
+        for (const [ssh, host] of [
+          [office, "10.1.1.5"],
+          [tailnet, "100.90.1.5"],
+          [home, "127.0.0.1"],
+        ] as const) {
+          const access = yield* PageServices.use((svc) => svc.pageAccess(dir)).pipe(
+            Effect.provide(
+              makeLayer({
+                XDG_STATE_HOME: dir,
+                XDG_CONFIG_HOME: dir,
+                SSH_CONNECTION: ssh,
+              }),
+            ),
+          );
+          assert.deepStrictEqual(access, { host, bind: host });
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

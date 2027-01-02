@@ -11,6 +11,11 @@
  * - `PREVIEW` (`preview.json`): developer preview chrome metadata.
  * - `pageAccess`, `runningServer`, `pageOrigin`, `pageRoot`, `pageUrl`, and
  *   `linkCommand`.
+ * - `pageLink`: the link the user is given, which may not be at the recorded address.
+ *   The user's browser can be on another computer, and on another network than when the
+ *   page was first served, so the link comes from the record and how this process's own
+ *   session was reached. Whatever shows the user a link, or an agent one to pass on,
+ *   takes it from here.
  */
 import {
   Context,
@@ -26,7 +31,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { homeDir } from "../platform/fs-ops";
+import { homeDir, isPrivateIp, soleAddress } from "../platform/fs-ops";
 import {
   isIpAddress,
   isLoopbackIp,
@@ -135,6 +140,24 @@ export const pageUrl = (
 ): string =>
   `${pageOrigin(host, port)}${pageRoot(canonicalPageDir, token)}/?t=${token}`;
 
+/** The link to give the user for a served page. */
+export interface PageLink {
+  /** Opens in the user's browser; only through the tunnel where `tunnel.url` is the same. */
+  readonly url: string;
+  /** Where the user's browser may be on a computer that can't reach `url`: the command
+   *  to run there, in which `HOST` stands for the name they reach this machine by over
+   *  SSH, and the link that opens while it runs. */
+  readonly tunnel?:
+    | {
+        readonly command: string;
+        readonly url: string;
+        /** In a container, whose address the computer that runs it may open directly, as
+         *  a Linux one does: the link there. */
+        readonly container?: string;
+      }
+    | undefined;
+}
+
 /**
  * Shell command printing a keyed link to `host:port` from `accessFilePath`.
  */
@@ -186,6 +209,13 @@ export interface PageServicesService {
   readonly runningServer: (
     canonicalPageDir: string,
   ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
+  readonly pageLink: (
+    canonicalPageDir: string,
+    service: Pick<ServiceRecord, "host" | "bind" | "port">,
+  ) => Effect.Effect<
+    PageLink,
+    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
+  >;
   readonly linkCommand: (host: string, port: number) => string;
 }
 
@@ -270,6 +300,46 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         return yield* fs.exists(pathService.join(pageDir, PREVIEW_FILE));
       });
 
+      /** The two ends of the SSH connection this process's session came over. */
+      const sshConnection = readEnv("SSH_CONNECTION").pipe(
+        Effect.map((raw) => {
+          const [client, , server, port] = raw?.trim().split(/\s+/) ?? [];
+          return client && server && port && server !== "UNKNOWN"
+            ? { client, server }
+            : undefined;
+        }),
+      );
+
+      /** Whether this is a container, whose loopback no browser outside it reaches. VS
+       *  Code forwards the ports it finds there to the user's computer itself. */
+      const contained = Effect.gen(function* () {
+        return (
+          (yield* readEnv("TERM_PROGRAM")) !== "vscode" &&
+          ((yield* fs.exists("/.dockerenv")) ||
+            (yield* fs.exists("/run/.containerenv")))
+        );
+      });
+
+      const pageLink: PageServicesService["pageLink"] = Effect.fn(
+        "PageServices.pageLink",
+      )(function* (canonicalPageDir, { host, bind, port }) {
+        const token = yield* hostKey;
+        const url = pageUrl(canonicalPageDir, host, port, token);
+        // The user, or the agent for them, named the address their browser reaches.
+        if (bind === "::") return { url };
+        const ssh = yield* sshConnection;
+        if (ssh === undefined && !(yield* contained)) return { url };
+        const loopback = host === "localhost" ? host : "127.0.0.1";
+        const target = bind.includes(":") ? `[${bind}]` : bind;
+        const tunnel = {
+          command: `ssh -N -L 127.0.0.1:${port}:${target}:${port} HOST`,
+          url: pageUrl(canonicalPageDir, loopback, port, token),
+          ...(ssh === undefined && { container: url }),
+        };
+        const near = ssh !== undefined && !isLoopback(bind) && isPrivateIp(ssh.client);
+        return { url: near ? url : tunnel.url, tunnel };
+      });
+
       const pageAccess: PageServicesService["pageAccess"] = Effect.fn(
         "PageServices.pageAccess",
       )(function* (pageDir, options) {
@@ -308,12 +378,17 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
             ...(existing !== undefined ? { port: existing.port } : {}),
           };
         } else {
-          const sshRaw = yield* readEnv("SSH_CONNECTION");
-          const parts = sshRaw ? sshRaw.trim().split(/\s+/) : [];
+          // Another network can reach a page here only through an SSH tunnel, which
+          // needs no network to listen on.
+          const ssh = yield* sshConnection;
           const addr =
-            parts.length === 4 && parts[2] !== undefined && parts[2] !== "UNKNOWN"
-              ? parts[2]
-              : "127.0.0.1";
+            (ssh !== undefined
+              ? isPrivateIp(ssh.client)
+                ? ssh.server
+                : undefined
+              : (yield* contained)
+                ? soleAddress()
+                : undefined) ?? "127.0.0.1";
           access = { host: addr, bind: addr };
         }
 
@@ -353,6 +428,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         isPreview,
         pageAccess,
         runningServer,
+        pageLink,
         linkCommand: (host, port) => formatLinkCommand(host, port, home.accessPath),
       });
     }),

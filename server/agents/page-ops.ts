@@ -45,6 +45,7 @@ import {
   threadNames,
   unsent,
 } from "../records/threads";
+import type { PageLink } from "../serving/service-record";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, inSample } from "../source/html";
@@ -408,6 +409,22 @@ export const agentFindings = {
       `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
       { url },
     ),
+  linkMayNeedTunnel: (
+    url: string,
+    tunnel: NonNullable<PageLink["tunnel"]>,
+  ): StructuredFinding => {
+    const run = `run \`${tunnel.command}\` in a terminal there, with the name they ssh by in place of HOST, and leave it running`;
+    return makeStructuredFinding(
+      "link-may-need-tunnel",
+      "warning",
+      tunnel.container !== undefined
+        ? `this is a container, and Leaf can't tell where the user's browser is. If they reach the computer that runs the container over SSH, \`url\` opens once they ${run}. If they sit at that computer, ${tunnel.container} opens on Linux, and Docker Desktop opens \`url\` only on a port the container published when it started (\`docker run -p 127.0.0.1:PORT:PORT\`), which \`leaf server start --port PORT\` serves on. Say so in the message that gives the link`
+        : tunnel.url === url
+          ? `the user's browser is on the computer they ssh from, where \`url\` opens only through a tunnel. In the message that gives the link, tell them to ${run}`
+          : `the user is here over SSH, and \`url\` opens only if their browser shares this machine's network, such as an office's or Tailscale's, which Leaf can't tell. In the message that gives the link, say what to do if it doesn't load: ${run}, then open ${tunnel.url}`,
+      { url, command: tunnel.command, tunnel_url: tunnel.url },
+    );
+  },
   turnNotOpened: (): StructuredFinding =>
     makeStructuredFinding(
       "turn-not-opened",

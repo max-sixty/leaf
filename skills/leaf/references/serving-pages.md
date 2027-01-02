@@ -42,11 +42,15 @@ that browser. The host and port alone open the page there too. A user who sees "
 required" needs the page's URL, which `leaf page list` prints. Leaf opens no public
 tunnel.
 
-A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
-on the address an SSH session arrived at, else on loopback. A name set there or with
-`--host` opens the port on every interface, except that `localhost` or a loopback
+A new page serves on the `host` set in `~/.config/leaf/config.toml`. Without one, it
+serves on the address an SSH session arrived at if the session came over a private
+network, on a container's own address, and otherwise on loopback. A name set there or
+with `--host` opens the port on every interface, except that `localhost` or a loopback
 address opens it to no network. An SSH address opens it only on the network the session
 crossed. A page keeps its host and port across restarts, so its URL stays the same.
+`leaf server start` and `leaf page list` put `127.0.0.1` in place of a container's address
+and of one that the user's computer can't reach over the SSH connection your session came
+by.
 
 Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
 `X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
@@ -57,20 +61,17 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
-needn't be told, and one on another address opens only where the network reaches it.
+Where the user's browser may be on another computer, `leaf server start` prints the
+`ssh` command that opens the page there, which goes in the message that gives the link.
+Run it again if the user has moved, such as from the office to home: it answers for the
+connection your session now has. Claude Code started before the move, as in `tmux`, still
+has the old one.
 
-Where a URL that doesn't load is on the address an SSH session arrived at, offer the user a
-forward to run on their own machine, with PORT and ADDRESS from the URL:
-`ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
-`127.0.0.1` in place of its address.
-
-Or restart with `leaf server start <page> --host <name>` and a name their browser can
-reach. That opens every Leaf page this computer serves to that network, where anyone who
-gets the link can read them all and act on them as the user, so ask first. An
-overlay-network name works even where this machine
-can't resolve it, and a container with a published port takes the name of the machine
-that runs it. Export the page if no route works.
+Where no tunnel will do, restart with `leaf server start <page> --host <name>` and a name
+their browser can reach. That opens every Leaf page this computer serves to that
+network, where anyone who gets the link can read them all and act on them as the user, so
+ask first. An overlay-network name works even where this machine can't resolve it, and a
+container with a published port takes the name of the machine that runs it. Export the page if no route works.
 
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.

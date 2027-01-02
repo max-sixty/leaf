@@ -517,11 +517,14 @@ const reading = (
       let acted = false;
       let held: Event | null = null;
       let frame = 0;
+      // Whether anything has been set since the last was recorded.
+      let owed = false;
       const record = () => {
         cancelRender(frame);
         acted = false;
         held = null;
-        send(Message.Paused());
+        if (owed) send(Message.Paused());
+        owed = false;
       };
       const begin = (start: Event) => {
         record();
@@ -571,6 +574,8 @@ const reading = (
           disabled: !controls.some(enabled),
         }));
         last = valuesOf(fields);
+        // What the user sets before the page's scripts have run is read as the page's.
+        owed ||= by !== "script";
         say();
         markSent();
 

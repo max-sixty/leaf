@@ -2542,19 +2542,7 @@
   }
 }
 /* A finished stop's pip dropping out as the rest slide into its place (`.lf-stop-left`).
-   These stand outside the rule around the sheet, which no @keyframes or @property can nest
-   in. Each stop's share of the strip, and how far a pip has widened into the one the user is
-   at, from 0 to 1, are registered so that they can move. */
-@property --lf-stop-pitch {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 18px;
-}
-@property --lf-stop-here {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
+   These stand outside the rule around the sheet, which no @keyframes can nest in. */
 @keyframes lf-stop-close {
   from {
     inline-size: var(--lf-stop-room);

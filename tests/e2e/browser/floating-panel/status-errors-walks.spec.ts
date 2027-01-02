@@ -18,6 +18,7 @@ import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   expectNear,
+  expectNearArray,
   expectPanelSays,
   oneFrame,
   panelMenu,
@@ -730,8 +731,7 @@ const stripAt = (strip: Locator, progress?: number) =>
     return [...at.querySelectorAll(".lf-stop")]
       .map((stop) => stop.getBoundingClientRect())
       .flatMap(({ left, width }) => [left - start, width])
-      .concat(at.getBoundingClientRect().width)
-      .map(Math.round);
+      .concat(at.getBoundingClientRect().width);
   }, progress);
 
 for (const { name, count, at, next } of [
@@ -765,13 +765,13 @@ for (const { name, count, at, next } of [
       await expect(strip.locator(".lf-stop-left")).toHaveCount(1);
       if (next) await expectPips(strip, next);
       // Every pip and the strip's end set out from where they stood.
-      expect(await stripAt(strip, 0)).toEqual(before);
+      expectNearArray(await stripAt(strip, 0), before, 0.5);
       // They arrive where they rest, so nothing moves as the motion ends.
       const pips = strip.locator(".lf-stop-press > .lf-stop");
       const arrived = await stripAt(strip, 1);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await expect(pips).toHaveCount(count - 1);
-      expect(await stripAt(strip)).toEqual(arrived);
+      expectNearArray(await stripAt(strip), arrived, 0.5);
     },
   );
 
@@ -797,7 +797,7 @@ test(
     const under = await stripAt(strip, 0.1);
     await pressKeys(page, "t");
     await expectPips(strip, "Thread 2 of 3");
-    expect(await stripAt(strip)).toEqual(under);
+    expectNearArray(await stripAt(strip), under, 0.5);
   },
 );
 

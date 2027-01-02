@@ -101,7 +101,8 @@ leaf-composition-field,
   /* Then its words fade out where they run on past its top or foot (text-field.js), as
      a thread's messages do (surfaces.css), so a glance says there is more. */
   &:state(overflows) {
-    mask: linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000)) padding-box;
+    mask: linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000))
+      padding-box;
   }
   &:state(more-above) {
     --lf-more-up: transparent, #000 16px;
@@ -235,7 +236,7 @@ leaf-composition-field,
   cursor: text;
 }
 /* An empty field's hint keeps room at its end for the action in the corner
-   (`--lf-field-end-room`, text-field.js). */
+   (`--lf-field-end-room`, text-field.js). The first word takes it back (below). */
 .lf-compose-field:where(
     :has(> :is(.lf-compose-submit, .lf-compose-dictate):not([hidden]))
   )
@@ -255,17 +256,19 @@ leaf-composition-field,
       var(--lf-compose-pad-inline-end)
   );
 }
-/* The first word takes that room back: words run the whole line. */
-.lf-compose-field:where([data-lf-words]) > leaf-text {
-  --lf-field-end-room: 0px;
+/* Words run the whole line: the user asked that no room stand empty at every line's end.
+   A phone on its side keeps that room, since the row Send takes instead (below) is most
+   of what its keyboard leaves. */
+@media ((hover: hover) and (pointer: fine)) or (width <= 40rem) or (height > 30rem) {
+  .lf-compose-field:where([data-lf-words]) > leaf-text {
+    --lf-field-end-room: 0px;
+  }
 }
-/* Send keeps its corner. Under a finger, once the last row reaches the actions there, or
-   the words run on past the field's foot, they stand on a row of their own below
-   (`:state(actions-reached)`, text-field.js). The row is as tall as a line, so the line
-   the words wrap onto next takes its place, and the field keeps its height. The user
-   asked that no room stand empty at the end of every line, which the words kept so that
-   no line ran under Send. */
-@media not ((hover: hover) and (pointer: fine)) {
+/* Under a finger Send always shows. Once the last row reaches the actions in the corner,
+   or the words run on past the field's foot, the actions stand on a row of their own
+   below (`:state(actions-reached)`, text-field.js). The row is as tall as a line, so the
+   line the words wrap onto next takes its place, and the field keeps its height. */
+@media (not ((hover: hover) and (pointer: fine))) and ((width <= 40rem) or (height > 30rem)) {
   .lf-compose-field:where([data-lf-words]:has(> .lf-compose-submit)) > leaf-text {
     --lf-field-actions: var(--lf-compose-corner);
   }
@@ -275,15 +278,17 @@ leaf-composition-field,
     > leaf-text {
     --lf-field-actions: calc(var(--lf-compose-corner) + var(--lf-symbol-action-hit));
   }
-  /* A border, which the words scroll clear of as they do of no padding. */
+  /* A border, with the padding under it, since words scroll through a padding. */
   .lf-compose-field > leaf-text:state(actions-reached) {
-    border-block-end: var(--lf-field-row) solid;
+    padding-block-end: 0;
+    border-block-end-width: calc(var(--lf-field-row) + var(--lf-compose-pad-block));
+    border-block-end-style: solid;
     border-image: linear-gradient(transparent, transparent) 1;
   }
 }
-/* Under a mouse, where Return sends, Send shows in its corner while no words reach it (`:state(corner-taken)`, text-field.js). Once
-   words reach it, Send waits unseen in the corner, letting presses through to the
-   words. It shows over them as soon as the pointer comes to it (`data-lf-send-pointed`,
+/* Under a mouse, where Return sends, Send shows in its corner while no words reach it
+   (`:state(corner-taken)`, text-field.js). Once words reach it, Send waits unseen in the
+   corner, letting presses through to the words. It shows over them as soon as the pointer comes to it (`data-lf-send-pointed`,
    field-frame.js), with its tint and pointing hand at once, since a browser may not read a
    still pointer as over the newly shown Send until it moves; and it takes presses
    only once the pointer has rested there (`data-lf-send-armed`), so a press aimed at

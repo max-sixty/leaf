@@ -477,8 +477,8 @@ html[data-lf-layout] {
     }
   }
 }
-/* The room an empty text field's hint keeps for the action standing in its trailing
-   corner, and the widths it reads its words against there
+/* The room a text field keeps at the end of its lines for the action standing in its
+   trailing corner, and the widths it reads its words against there
    (annotations/composing/text-field.js). Typed, so a reading resolves to a length. */
 @property --lf-field-end-room {
   syntax: "<length>";
@@ -539,6 +539,13 @@ html[data-lf-layout] {
 @property --lf-top {
   syntax: "<length>";
   inherits: true;
+  initial-value: 0px;
+}
+/* The room a landing keeps above a box (element-marks.css). Registered as a length so it
+ * computes to one, which the landing reads back (readings/landing-scroll.js). */
+@property --lf-landing-clear {
+  syntax: "<length>";
+  inherits: false;
   initial-value: 0px;
 }
 /* Lengths a script reads (margin-card.js reads a card's shadow reach to leave room

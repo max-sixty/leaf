@@ -3,7 +3,7 @@
    nothing imports it (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`):
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
-import { type AtomRegistry, Context, Effect, type Scope } from "/vendor/effect-ui.js";
+import { type AtomRegistry, Context, Effect, type Scope } from "/vendor/effect.js";
 import type { InventoryRow } from "../features/annotation-inventory.js";
 
 /** What the page asks of its margin: the target a control in it stands for and whether a

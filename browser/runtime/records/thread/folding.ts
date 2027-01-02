@@ -36,7 +36,7 @@
    are Threads' own: "All done" would speak for Questions and Tasks too, which
    may still hold something, and Done is what a work list and a task call what left them
    (reader-facing-words.md). */
-import { Effect, type Scope } from "/vendor/effect-ui.js";
+import { Effect, type Scope } from "/vendor/effect.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
 import type {

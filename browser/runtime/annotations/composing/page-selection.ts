@@ -14,9 +14,17 @@
  * let go. The caret goes to what was clicked, since Firefox starts Tab there. The click
  * decides, as a second finger, a scroll or a drag of a selection's handle sends none. */
 import { coarsePointer, eventSource } from "../../base/pointer.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  readAtom,
+} from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
+import {
+  CARET_KEYS,
+  PRESSES,
+  selectsAll,
+} from "../../dom/control-selectors.js";
 import { isLocationWithin, focused, focusLost } from "../../dom/focus.js";
 import { landAtReading } from "../../readings/focus-return.js";
 import { takesLetters } from "../../dom/focus-targets.js";
@@ -43,7 +51,11 @@ import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { plainPress } from "../../lib/keys.js";
 import { isWithin } from "../../lib/composed-tree.js";
-import { closestAcross, isElement, renderedParent } from "../../shared/shadow-tree.js";
+import {
+  closestAcross,
+  isElement,
+  renderedParent,
+} from "../../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   rangeHoldsWords,
@@ -62,7 +74,7 @@ import {
   Effect,
   Layer,
   Option,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { standingReactions } from "../margin-reactions.js";
 import {
   boxAnchor,
@@ -158,7 +170,9 @@ export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
       return Option.getOrNull(get.self<Quoted | null>());
     if (pressSelecting(get) || takesLetters(focused(get))) return null;
     const words = selectedWords(get);
-    return sameWords(words, boxAnchor(get)) || sameWords(words, passed) ? null : words;
+    return sameWords(words, boxAnchor(get)) || sameWords(words, passed)
+      ? null
+      : words;
   },
 ).pipe(Atom.withEquality(sameWords));
 /** Whether the panel's field offers words to a finger, which has no other way to comment
@@ -173,7 +187,10 @@ export const selectedBox = () => {
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */
-export const commentOnWords = (comment: Comment, settled: Quoted | null = null) => {
+export const commentOnWords = (
+  comment: Comment,
+  settled: Quoted | null = null,
+) => {
   const words = selectedWords(readAtom) ?? settled;
   if (words) comment.open(words);
 };
@@ -191,7 +208,9 @@ export const boxHoldsUser = (get: AtomRead) =>
  *  written draft keeps it even after focus moves elsewhere. */
 export const barePassage = (get: AtomRead) => {
   const anchor = boxAnchor(get);
-  return anchor?.quote && !boxHoldsUser(get) && !boxHoldsWork(get) ? anchor : null;
+  return anchor?.quote && !boxHoldsUser(get) && !boxHoldsWork(get)
+    ? anchor
+    : null;
 };
 // Other words selected, or none, end a bare passage. A box that takes the selection, as
 // page search's does, ends it too, however soon focus leaves the box again. The passage's
@@ -282,7 +301,8 @@ function pressed(ev: PointerEvent) {
   onControls.set(Boolean(leafSurface(target)));
   if (!selects) return;
   selectFrom(target);
-  if (words && target && pageRange(words).intersectsNode(target)) rememberRange(press);
+  if (words && target && pageRange(words).intersectsNode(target))
+    rememberRange(press);
 }
 function moved(ev: PointerEvent) {
   const press = presses.kept();
@@ -299,7 +319,8 @@ function moved(ev: PointerEvent) {
 // compatibility mouseup below, which performs the sentence snap before the field opens.
 function released(comment: Comment, ev: PointerEvent) {
   const intent = selecting.peek();
-  if (!intent || (ev.type === "pointerup" && ev.pointerType === "mouse")) return;
+  if (!intent || (ev.type === "pointerup" && ev.pointerType === "mouse"))
+    return;
   if (intent() && !presses.kept()?.claimed) {
     rememberPassage();
     queue(() => raiseSelection(comment), intent);
@@ -367,7 +388,8 @@ function selectionChanged(comment: Comment) {
   if (!takesLetters(focused(readAtom))) {
     if (onControls.peek()) return;
     const selection = pageSelection();
-    if (coarsePointer.matches && selection && !automatic) rememberPassage(selection);
+    if (coarsePointer.matches && selection && !automatic)
+      rememberPassage(selection);
   }
   retireBarePassage(readAtom, comment);
 }
@@ -402,7 +424,8 @@ export function clicksPage(ev: MouseEvent) {
 
 function letGoAtClick(ev: MouseEvent) {
   const press = presses.kept();
-  if (!press || press.dragged || press.claimed || press.down?.defaultPrevented) return;
+  if (!press || press.dragged || press.claimed || press.down?.defaultPrevented)
+    return;
   if (!plainPress(ev) || ev.detail !== 1 || !clicksPage(ev)) return;
   const target = eventSource(ev);
   if (target && pageSelection() && !closestAcross(target, PRESSES))
@@ -426,14 +449,17 @@ function pressedAway([origin]: EventTarget[]) {
   const visual = target ? visualAt(target) : null;
   // In the panel's row the box covers nothing more than the page's own would, so the
   // words in it stay there as the page's do.
-  if (boxHoldsWork(readAtom) && readAtom(commentOutlet) === "panel") return false;
+  if (boxHoldsWork(readAtom) && readAtom(commentOutlet) === "panel")
+    return false;
   const anchor = boxAnchor(readAtom);
   const onIt =
     visual &&
     !anchor?.quote &&
     anchor?.element === visual.id &&
     anchor.part === visual.part?.id;
-  return !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface");
+  return (
+    !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface")
+  );
 }
 
 /** The selection gesture and the press away from the box, for as long as a live page's
@@ -445,7 +471,10 @@ export const selectionLayer = Layer.effectDiscard(
     const comment = yield* CommentBox;
     // Followed for as long as the page stands, so it can answer with what it last did.
     yield* registered(() => registry.mount(offeredWords));
-    document.addEventListener("pointerdown", pressed, { capture: true, signal });
+    document.addEventListener("pointerdown", pressed, {
+      capture: true,
+      signal,
+    });
     // The press over, however it ended, lets go of the words it selected; and a press on
     // the box's controls reads the live selection as it goes, since selectionchange may
     // have coalesced its focus collapse and a later passage meanwhile.
@@ -468,10 +497,16 @@ export const selectionLayer = Layer.effectDiscard(
       { signal },
     );
     for (const type of ["pointerup", "pointercancel"] as const)
-      document.addEventListener(type, (ev) => released(comment, ev), { signal });
-    document.addEventListener("selectionchange", () => selectionChanged(comment), {
-      signal,
-    });
+      document.addEventListener(type, (ev) => released(comment, ev), {
+        signal,
+      });
+    document.addEventListener(
+      "selectionchange",
+      () => selectionChanged(comment),
+      {
+        signal,
+      },
+    );
     document.addEventListener(
       "mousedown",
       (ev) => {
@@ -484,14 +519,19 @@ export const selectionLayer = Layer.effectDiscard(
       signal,
     });
     document.addEventListener("click", letGoAtClick, { signal });
-    document.addEventListener("keyup", (ev) => keyReleased(comment, ev), { signal });
+    document.addEventListener("keyup", (ev) => keyReleased(comment, ev), {
+      signal,
+    });
     // The kit closes the box's other responses, which stand in the box rather than in a
     // layer of the browser's (dom/layer-stack.js), and the box stays.
     yield* registered(() =>
       onMenuPressAway(
         ([origin]) =>
           responseOffer((atom) => registry.get(atom)).open !== null &&
-          !(origin instanceof Element && origin.closest(".lf-anchored-comment-box")),
+          !(
+            origin instanceof Element &&
+            origin.closest(".lf-anchored-comment-box")
+          ),
         null,
       ),
     );

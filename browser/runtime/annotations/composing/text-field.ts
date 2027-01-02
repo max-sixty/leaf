@@ -123,18 +123,20 @@
  *
  * A box whose Send action stands in the field's trailing corner sets
  * `--lf-field-end-room` to the room the action takes beyond the field's end padding,
- * which an empty field's hint keeps clear. Words run the whole line, so where they wrap
+ * which the field keeps at the end of every line: an empty field's hint, or the words on
+ * a phone on its side. Elsewhere the box gives words the whole line, so where they wrap
  * depends only on the words and the box's width, never on which line Send stands beside
  * or on what follows the last word, and a sent message keeps the draft's wrapping.
- * Rejected: that room at the end of every line, which left a column beside a long draft
- * empty but for Send; and the room after the last words only, which made the last line's
- * wrapping turn on the caret's surroundings.
+ * Rejected: that room beside all words, which left a column beside a long draft empty but
+ * for Send; and the room after the last words only, which made the last line's wrapping
+ * turn on the caret's surroundings.
  *
  * Under a finger the box sets `--lf-field-actions` to the width its actions take at the
  * trailing end of the words' last row. The field says whether that row or its caret
  * reaches them, or the words scroll under them (`:state(actions-reached)`), and the box
- * then stands them on a row of their own. The reading is of the words' own last row, so
- * the row below changes nothing read.
+ * then stands them on a row of their own, a line tall. The field reads the words' own
+ * last row, and whether they would scroll without that row, so the row changes nothing
+ * read.
  *
  * Under a mouse, where Return sends when the action is hidden, the box sets
  * `--lf-field-corner` to the square at the field's trailing foot its action stands in.
@@ -272,7 +274,7 @@ sheet.replaceSync(`
     max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh;
     color: var(--lf-muted); }
   :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
-  /* The trailing action's room, beside an empty field's hint. */
+  /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   ${markdownStyles}
   /* In a field editing a body, a heading stands at its level's size and a table at the
@@ -539,17 +541,17 @@ class LeafText extends HTMLElement {
         : [];
     const foot = this.#footTaken(module, view);
     const actions = Number.parseFloat(style.getPropertyValue("--lf-field-actions"));
+    const line = Number.parseFloat(style.lineHeight);
+    // Whether the words would scroll with no row kept for the actions, past the pixel the
+    // browser rounds each height by.
+    const row = this.#states.has("actions-reached") ? line : 0;
+    const scrolls = this.scrollHeight - this.clientHeight > row + 1;
     // What stands in `foot` keeps clear of the actions itself.
     const reached =
       actions > 0 &&
-      (this.scrollHeight > this.clientHeight ||
+      (scrolls ||
         (!this.#foot.assignedElements().length &&
-          this.#lastRowReaches(
-            module,
-            view,
-            Number.parseFloat(style.lineHeight) * scaleY,
-            span(actions),
-          )));
+          this.#lastRowReaches(module, view, line * scaleY, span(actions))));
     return { corner, keyCorner, foot, actions: reached };
   }
 
@@ -947,8 +949,7 @@ class LeafText extends HTMLElement {
         if (edited) {
           this.#redrawCaret();
           this.#emit("input");
-        }
-        else if (transactions.some((tr) => tr.isUserEvent("select")))
+        } else if (transactions.some((tr) => tr.isUserEvent("select")))
           this.dispatchEvent(new Event("lf-caret-move", { bubbles: true }));
       },
     });

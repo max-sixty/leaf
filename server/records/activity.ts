@@ -122,6 +122,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  readonly cut_turns?: ReadonlyArray<string>;
   readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
@@ -238,6 +239,7 @@ export const startHolds = (
   ) {
     return true;
   }
+  if (start.turn && present.cut_turns?.includes(start.turn)) return false;
   const began = parseMoment(present.session_began);
   const startTs = parseMoment(start.ts);
   return (

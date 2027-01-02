@@ -1,5 +1,6 @@
 {
   "lf-playground": {
+    "outputs": { "values": { "contract": "values" } },
     "description": "A form whose answers Leaf records, with whatever follows them, such as a live preview. Everything inside it is plain HTML.",
     "attributes": {
       "properties": {

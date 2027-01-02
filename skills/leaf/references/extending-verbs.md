@@ -1,37 +1,34 @@
 # Verbs, `state`, questions, and bound data
 
-What a widget records, hears and shows of a verb, its typed words, its rows of bound data,
-and places it draws on demand. See [`extending-leaf.md`](extending-leaf.md) for packages,
-declarations, widget components, where a widget keeps its state, coordination, and
-keyboard commands.
+[`extending-leaf.md`](extending-leaf.md) covers the rest of a package.
 
-**What a verb records.** `record: { attr: "choice" }` keeps one value in an attribute,
-and `record: { kind: "attribute", attr }` a list of the members that carry it. To take
-back a value kept in an attribute, such as a tick or a note, record `{ value: null }`.
-Words and a member's place have kinds of their own (`$verbs`). A `detail` schema holds
-the rest, including what a press that takes one back records, such as `done: false`.
-`h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
-verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
-`units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
-the answer; because the margin omits _Queued_ and _Delivered_ for answers, draw `delivered`
-or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` and
-`.lf-picked`.
+**What a verb records** is its `record`, one value, a list of members, words or a place,
+or else a `detail` schema (`$verbs`). To take back a value kept in an attribute, such as a
+tick or a note, record `{ value: null }`. A `detail` schema also holds what a press that
+takes one back records, such as `done: false`. `h.props.state.<verb>` gives `available`,
+and `value` (with a `detail` schema, only the verb's name), `detail` and `undoable`, which
+a verb with a `unit` gives for each unit in `units[id]`. The tag's `question` verb also
+gives `delivered`, which the margin doesn't show for answers, so draw the picked answer's
+`.lf-picked` mark as the starting widget does.
 
-**Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
-of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
-task on you. `"runs": "start.ts"` on a verb: the page's server runs that script of the
-package at once, with the page's directory and the event's id, and you hear only if it
-fails (`$verbs`). Use it for what code can do without you, and have the script show the
-result, such as with `leaf data set`. Leaf saves any other press and gives you the last
-with your next delivery.
+**Who hears of a press.** `"question": "<verb>"` on the tag makes that verb's press an
+answer, and `"task": true` on a verb makes a press work for you. Either wakes you. For what
+code can do without you, `"runs"` names a script of the package, which shows the result,
+such as with `leaf data set`. Leaf saves any other press and gives you the last with your
+next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
-presses. Any answer clears with `{ value: null }`, also before a pick after Done. Where
-the verb has an `attribute` record, another page, such as Fleet, can offer each member by
-its name, and a press there records it without running your code. An element whose answer
-can be several takes `multiple`, which stops that.
+presses. Any answer clears with `{ value: null }`, also before a pick after Done.
+
+**In a copy** made with `leaf page export --runtime`, `available` is false and an action
+records nothing. Where the reader of a copy should still try a control, such as a tick
+that changes a total, keep its value in `Kept` there and record it on the page. One held
+only in `Model` is lost at each reload.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
-lunch"`, by which Undo names it. For an answer, give its words, as the picked
+lunch"`, by which Undo names it. Leave it out of an act that only records a form's
+fields, which goes by the fields it changed where the widget says what holds them, with
+`declare(node, { lfFields })` from `/runtime/leaf.js`: a function giving a `Map` of each
+field's `controls`, and the value it has at its `start`, by name. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
 To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of
@@ -49,9 +46,6 @@ field without it has no ⋯. Keep the choice in the draft's `payload`, which las
 with the words. The widget needs an `id`:
 
 ```js
-import { Schema, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction, WidgetField } from "/runtime/leaf.js";
-
 const Message = UiSchema.TaggedEnum({
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
 });
@@ -79,7 +73,7 @@ const view = (h) =>
 ```
 
 To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
-under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
+under `reads` with `select: (_model, props) => ({ id: props.id, verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
 clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. Where
 the field closes on words it keeps, `Draft.sayKept({ id, verb, unit })` tells the user. A
@@ -135,6 +129,12 @@ nothing. Values are frozen, so copy before you sort. A widget that draws a value
 as after parsing it, draws it with the `origin` it came with. A widget that shows one
 part of a large value exports `select` (`WidgetMeta["select"]`), so that other parts
 changing doesn't redraw it.
+
+For a JSON file, declare a contract of your own and run `leaf data set` each time the
+file changes, or have `leaf file bind` follow the file. Its contract is `text-document`, a
+string or an object with the words in `text`, for the widget to parse. `package check`
+draws that contract with a line of prose, so check the widget on a page that binds the
+file.
 
 **Places drawn on demand.** Where a row, page, or visual part is drawn only in another
 state, a link to `#<widget id>:<key>` or a thread can't reach it until the widget answers

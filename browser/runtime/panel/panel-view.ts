@@ -882,9 +882,7 @@ const headView = (
               ? actionPress(
                   h,
                   "symbol",
-                  onPage.inMessage
-                    ? "lf-fp-work-page"
-                    : "lf-fp-work-page lf-thread-move",
+                  "lf-fp-work-page",
                   onPage.inMessage ? "Show in message" : undefined,
                   {
                     action: onPage.inMessage ? "show" : "show-on-page",

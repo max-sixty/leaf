@@ -13,6 +13,7 @@ import {
   Result,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { type RefusedError, type StructuredFinding } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
@@ -28,6 +29,7 @@ import {
 } from "../records/threads";
 import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
+import { type NamedFileBinding, namedBindings } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
@@ -283,13 +285,22 @@ const droppedCss = Effect.fnUntraced(function* (
 });
 
 /**
- * Links to a file that the revision doesn't hold, so a press opens an error, and to a
- * `file:` address, which no browser opens from a served page. A path from the root, as
- * `/using/`, may name a page of the site this one is published to.
+ * Links to a file that the revision doesn't hold or `bound` doesn't give, so a press opens
+ * an error, and to a `file:` address, which no browser opens from a served page. Another
+ * path from the root, as `/using/`, may name a page of the site this one is published to.
  */
-const deadLinks = (document: SourceDocument, { resources }: RevisionArtifact) => {
+const deadLinks = (
+  document: SourceDocument,
+  { resources }: RevisionArtifact,
+  bound: ReadonlyMap<string, NamedFileBinding>,
+) => {
   const links = document.authoring.linked.filter(({ href }) => {
     if (/^\s*file:/i.test(href)) return true;
+    if (BOUND_FILE_RE.test(href))
+      return (
+        bound.get(href.slice("/files/".length))?.granted !== true &&
+        !resources.has(pageFilePath(href))
+      );
     const reference = resourceReference(href, "/");
     if (href.trim().startsWith("/") || Result.isFailure(reference)) return false;
     const path = reference.success;
@@ -330,7 +341,9 @@ const sourceWarnings = Effect.fnUntraced(function* (
         : [makeCheckFinding("unreadable-data", "", { source, error })],
     ),
     ...unpointableBlocks(document),
-    ...(artifact === null ? [] : deadLinks(document, artifact)),
+    ...(artifact === null
+      ? []
+      : deadLinks(document, artifact, yield* namedBindings(pageDir))),
     ...(yield* otherServingLeaf(pageDir)),
   ];
 });

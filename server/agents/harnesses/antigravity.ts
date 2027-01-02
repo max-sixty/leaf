@@ -24,23 +24,22 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { type HttpClient, HttpClientRequest } from "effect/http";
-import type { ChildProcessSpawner } from "effect/process";
+import { HttpClient, HttpClientRequest } from "effect/http";
 import { homeDir, isExecutable } from "../../platform/fs-ops";
-import type { ProcessInfo } from "../../platform/process-info";
+import { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { sandboxRemedy } from "../../platform/sandbox";
-import { readEnv, shellJoin } from "../../platform/util";
+import { providing, readEnv, shellJoin } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
-import type { StateHomeService } from "../../storage/state-home";
+import { StateHome } from "../../storage/state-home";
 import {
   ANTIGRAVITY_ENDPOINT,
   type AntigravityEndpoint,
   type LiveTurn,
   type SessionOwner,
 } from "../schemas";
-import { readClaims, type SessionsService } from "../sessions";
+import { readClaims, Sessions } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -48,23 +47,13 @@ import {
   type HarnessSpec,
   type HookPayload,
   isRegularFile,
-  makeObservedSpawner,
   type NudgeOptions,
+  type SpawnObserved,
   withReadonlySqlite,
 } from "./types";
 
 export const ANTIGRAVITY_SPEC: HarnessSpec = {
-  name: "antigravity",
   defaultAgent: "Antigravity",
-  sessionVariables: ["ANTIGRAVITY_CONVERSATION_ID"],
-  identityVariables: [
-    "ANTIGRAVITY_CONVERSATION_ID",
-    "ANTIGRAVITY_AGENT",
-    "ANTIGRAVITY_LS_ADDRESS",
-    "ANTIGRAVITY_CSRF_TOKEN",
-    "ANTIGRAVITY_AGENTAPI_EXE",
-    "ANTIGRAVITY_APP_DATA_DIR",
-  ],
   deliveryAck: "on_return",
   adapter: false,
   stopContinues: true,
@@ -219,20 +208,15 @@ const hasAddress = (
   endpoint: AntigravityEndpoint | undefined,
 ): endpoint is LiveAntigravityAddress => endpoint?.address !== undefined;
 
-export interface AntigravityDeps {
-  readonly fs: FileSystem.FileSystem;
-  readonly pathService: Path.Path;
-  readonly proc: ProcessInfo["Service"];
-  readonly client: HttpClient.HttpClient;
-  readonly sessions: SessionsService;
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
-  readonly home: StateHomeService;
-}
-
-export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
+export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, client, sessions, spawner, home } = deps;
-    const { spawnObserved } = yield* makeObservedSpawner(spawner);
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const proc = yield* ProcessInfo;
+    const client = yield* HttpClient.HttpClient;
+    const sessions = yield* Sessions;
+    const home = yield* StateHome;
+    const provide = yield* providing(FileSystem.FileSystem, Path.Path);
 
     /** The Desktop App's data directory, which its conversations stay in. */
     const appDataDir = () => pathService.join(homeDir(), ".gemini", "antigravity");
@@ -298,8 +282,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const read = yield* ANTIGRAVITY_ENDPOINT.read(
           home.antigravityEndpointPath(pid),
         ).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
+          provide,
           Effect.orElseSucceed(() => undefined),
         );
         const record = read?.pid === pid ? read : { pid };
@@ -406,10 +389,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             ((yield* appKeeps(sessionId)) ? appDataDir() : undefined);
           if (appData === undefined) return null;
           return yield* readSummaryRow(sessionId, appData);
-        }).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        ),
+        }).pipe(provide),
     });
 
     const processPid = (): Effect.Effect<number | undefined> =>
@@ -435,8 +415,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
         const target = home.antigravityEndpointPath(pid);
         const existing = yield* ANTIGRAVITY_ENDPOINT.read(target).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
+          provide,
           Effect.orElseSucceed(() => undefined),
         );
         const next: AntigravityEndpoint = {
@@ -448,10 +427,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ...(existing?.sidecar === true ? { sidecar: true } : {}),
         };
         if (existing !== undefined && Equal.equals(existing, next)) return;
-        yield* ANTIGRAVITY_ENDPOINT.write(target, next).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+        yield* ANTIGRAVITY_ENDPOINT.write(target, next).pipe(provide);
       }).pipe(Effect.ignore);
 
     // Antigravity gives its address to the agent's commands and the Desktop sidecar, not
@@ -460,10 +436,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const askForEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
         if (hasAddress(yield* readEndpointByPid(pid))) return;
-        const [held] = yield* readClaims(home, sessionId).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+        const [held] = yield* readClaims(home, sessionId).pipe(provide);
         if (held === undefined) return;
         const line =
           "Leaf doesn't have Antigravity's current address, so a comment can't " +
@@ -488,10 +461,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
       const sessionId = harness.session;
-      const remedy = yield* sandboxRemedy.pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-      );
+      const remedy = yield* sandboxRemedy.pipe(provide);
       if (remedy !== undefined) {
         return yield* new RefusedError({ reason: remedy });
       }
@@ -757,22 +727,15 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       });
 
     const retireDead: Effect.Effect<void> = Effect.gen(function* () {
-      const files = yield* ANTIGRAVITY_ENDPOINT.glob(home.antigravityDir).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-      );
+      const files = yield* ANTIGRAVITY_ENDPOINT.glob(home.antigravityDir).pipe(provide);
       for (const filePath of files) {
         const pid = Number(pathService.parse(filePath).name);
         if (yield* proc.pidAlive(pid)) continue;
-        yield* ANTIGRAVITY_ENDPOINT.remove(filePath).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+        yield* ANTIGRAVITY_ENDPOINT.remove(filePath).pipe(provide);
       }
     }).pipe(Effect.ignore);
 
     const runtime: HarnessRuntime = {
-      spec: ANTIGRAVITY_SPEC,
       processPid,
       refreshFromEnv,
       owner,

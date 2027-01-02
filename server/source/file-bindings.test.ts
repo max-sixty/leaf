@@ -52,6 +52,7 @@ import {
   grantedFiles,
   hostBindingsPath,
   labels,
+  linkedFile,
   namedBindings,
   observedFile,
   readShown,
@@ -205,23 +206,30 @@ it.layer(FileBindingsWorkspaceLayer, {
 
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: { doc: hostFile, ungranted: ungrantedFile } },
+          {
+            bindings: {
+              doc: { path: hostFile, text: true },
+              ungranted: { path: ungrantedFile, text: true },
+            },
+          },
         );
         const hostPath = yield* hostBindingsPath(pageDir);
         yield* fs.makeDirectory(pathService.dirname(hostPath), {
           recursive: true,
         });
         yield* FILE_BINDINGS_RECORD.write(hostPath, {
-          bindings: { doc: hostFile },
+          bindings: { doc: { path: hostFile, text: true } },
         });
 
         const named = yield* namedBindings(pageDir);
         assert.deepStrictEqual(named.get("doc"), {
           path: hostFile,
+          text: true,
           granted: true,
         });
         assert.deepStrictEqual(named.get("ungranted"), {
           path: ungrantedFile,
+          text: true,
           granted: false,
         });
 
@@ -300,6 +308,7 @@ it.layer(FileBindingsWorkspaceLayer, {
           binding: "notes",
           path: target,
           label: "notes.md",
+          link: "/files/notes",
           bytes: initialBytes.byteLength,
         });
 
@@ -308,7 +317,7 @@ it.layer(FileBindingsWorkspaceLayer, {
           yield* hostBindingsPath(pageDir),
         ]) {
           assert.deepStrictEqual(yield* FILE_BINDINGS_RECORD.read(record), {
-            bindings: { notes: target },
+            bindings: { notes: { path: target, text: true } },
           });
         }
 
@@ -416,7 +425,7 @@ it.layer(FileBindingsWorkspaceLayer, {
           yield* FILE_BINDINGS_RECORD.read(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
           ),
-          { bindings: { values: "files/deploy/values.yaml" } },
+          { bindings: { values: { path: "files/deploy/values.yaml", text: true } } },
         );
 
         const copy = pathService.join(root, "copy");
@@ -492,9 +501,8 @@ it.layer(FileBindingsWorkspaceLayer, {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "file.txt");
 
-        yield* fs.writeFile(target, Uint8Array.of(0xff));
-        yield* refused(bindFile(pageDir, "notes", target));
         for (const content of [
+          Uint8Array.of(0xff),
           utf8Encoder.encode("binary\0"),
           utf8Encoder.encode("mixed\r\nnew\n"),
           utf8Encoder.encode("old\r"),
@@ -745,7 +753,6 @@ it.layer(FileBindingsWorkspaceLayer, {
         yield* Fiber.join(holdPathLock);
         const refusedSave = yield* Fiber.join(racingSave);
         assert.instanceOf(refusedSave, FileBindingError);
-        assert.strictEqual(refusedSave.access, false);
         assert.include(refusedSave.message, "No file is bound as 'notes'");
         assert.strictEqual(yield* disk.readFileString(target), "first\n");
       }),
@@ -774,7 +781,11 @@ it.layer(FileBindingsWorkspaceLayer, {
         };
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: written },
+          {
+            bindings: Object.fromEntries(
+              Object.entries(written).map(([id, path]) => [id, { path, text: true }]),
+            ),
+          },
         );
         yield* activateSource(pageDir);
 
@@ -910,6 +921,10 @@ it.layer(FileBindingsWorkspaceLayer, {
         }
         yield* fs.remove(files.gone);
 
+        const report = pathService.join(root, "work", "report.docx");
+        yield* fs.writeFile(report, Uint8Array.of(0x50, 0x4b, 0, 0xff));
+        yield* bindFile(pageDir, "report", report);
+
         // A link set in a bound file's place since, and one the page holds.
         const swapped = pathService.join(root, "work", "swapped.txt");
         yield* fs.writeFileString(swapped, "swapped\n");
@@ -932,6 +947,9 @@ it.layer(FileBindingsWorkspaceLayer, {
           assert.strictEqual((yield* readFile(copy, binding))!.text, "tried\n");
           assert.strictEqual(yield* fs.readFileString(files[binding]), `${binding}\n`);
         }
+        const handed = (yield* linkedFile((yield* namedBindings(copy)).get("report")))!;
+        assert.notStrictEqual(handed, report);
+        assert.deepStrictEqual(yield* fs.readFile(handed), yield* fs.readFile(report));
         yield* refused(readFile(copy, "gone"));
         yield* refused(readFile(copy, "swapped"));
         assert.deepStrictEqual(yield* fs.readDirectory(outside), []);

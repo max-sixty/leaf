@@ -7,12 +7,14 @@
  * serving, preview serving, and offline/static export (`server/pages/exporting.ts`).
  */
 import { Predicate, Result } from "effect";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { documentEntries, FIRST_PAINT } from "../platform/document-entries";
 import { extractCssUrlSpans } from "../source/css";
 import {
+  OPENS,
   attributeReferenceSpans,
   dataBodyText,
   elementAttrs,
@@ -102,7 +104,7 @@ const pagePath = (
   if (
     resolved.startsWith("//") ||
     !resolved.startsWith("/") ||
-    !PAGE_PATH_RE.test(resolved)
+    !(PAGE_PATH_RE.test(resolved) || BOUND_FILE_RE.test(resolved))
   ) {
     return null;
   }
@@ -180,7 +182,8 @@ export const deliveryAddress = (
     const rawPath = queryAt >= 0 ? withoutHash.slice(0, queryAt) : withoutHash;
     const rawQuery = queryAt >= 0 ? withoutHash.slice(queryAt + 1) : "";
 
-    const root = rawPath.startsWith(`/${MEDIA_DIR}/`) ? cleanPageRoot : cleanAssetRoot;
+    const ofPage = rawPath.startsWith(`/${MEDIA_DIR}/`) || BOUND_FILE_RE.test(rawPath);
+    const root = ofPage ? cleanPageRoot : cleanAssetRoot;
     const decodedFile = safeUnquote(rawPath);
     const mark = marks[decodedFile];
     const queryParts = [rawQuery, mark].filter(
@@ -366,7 +369,12 @@ const rewriteAttributeReferences = (
   rebase: (ref: string) => string | undefined,
 ): string | undefined => {
   const spans = attributeReferenceSpans(tag, name, value);
-  if (spans.length === 0) return value;
+  // A link to a bound file (`/files/ID`) names nothing that a revision captures, so the
+  // references a capture follows leave it out.
+  if (spans.length === 0)
+    return OPENS.has(`${tag}:${name}`) && BOUND_FILE_RE.test(value)
+      ? rebase(value)
+      : value;
   const edits: Array<TextEdit> = [];
   for (const [start, end] of spans) {
     const original = value.slice(start, end);

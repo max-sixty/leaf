@@ -126,11 +126,12 @@ changes in an activity feed (such as `lf-activity`).
 The user's **Questions** list holds everything waiting on them: each decision your work
 leaves to them, whether or not your next step depends on it, and each answer, permission,
 review, or outside action you need. That includes every option you present for their
-judgment, not only the one you recommend. Register each by a route below (grouped per
-`authoring-questions.md`) and keep it until decided or withdrawn; prose questions, headings,
-status lines, and chat don't appear in Questions, and informational material
-doesn't belong there. Neither does how they reach the page itself, as from a phone: chat
-settles that.
+judgment, not only the one you recommend. A choice that stands isn't waiting on them, so
+saying what another would mean, or that they can still switch, asks nothing. Register each
+by a route below (grouped per `authoring-questions.md`) and keep it until decided or
+withdrawn; prose questions, headings, status lines, and chat don't appear in Questions,
+and informational material doesn't belong there. Neither does how they reach the page
+itself, as from a phone: chat settles that.
 
 Questions also lists updates the user needs to send again. Your own list is
 **Tasks**. Leaf adds no Done control to Questions: the user answers through the widget or

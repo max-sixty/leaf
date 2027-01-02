@@ -103,6 +103,7 @@ import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
+import { HostAvailable } from "../state/context.js";
 import {
   activeDraft,
   draftAtom,
@@ -1686,6 +1687,7 @@ export const WidgetField = Html.component({
   events: WidgetFieldEvents,
   slots: ["options"],
   reads: {
+    hostAvailable: HostAvailable,
     draft: {
       provider: Draft,
       select: (_model, props) => ({
@@ -1736,6 +1738,8 @@ export const WidgetField = Html.component({
       props: {
         ...props,
         draft,
+        // A copy of the page has nowhere to send the words.
+        closed: !h.reads.hostAvailable,
         content: "text",
         ring: framed ? "box" : "surface",
         shelf: "under",

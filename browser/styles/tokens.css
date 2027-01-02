@@ -997,6 +997,16 @@ html:not([data-lf-live]) {
   --lf-head-room: 0px;
   --lf-foot-room: 0px;
 }
+/* A copy that runs scripts keeps a line at the window's foot (chrome.css,
+   `.lf-copy-line`), and the page ends above it. */
+@media screen {
+  html[data-lf-interactive]:not([data-lf-live]) {
+    --lf-foot-room: calc(28px + var(--lf-safe-bottom));
+    --lf-view-height: calc(100dvh - var(--lf-foot-room));
+    padding-block-end: var(--lf-foot-room);
+    scroll-padding-block-end: var(--lf-foot-room);
+  }
+}
 /* A narrow screen sets a table's cells closer, in the page and in a draft's field. */
 @media screen and (width <= 40rem) {
   :root {

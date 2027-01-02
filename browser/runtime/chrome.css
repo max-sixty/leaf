@@ -177,6 +177,21 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     width: 0;
     height: 0;
   }
+  /* A copy's one line, in the room the page keeps for it (`--lf-foot-room`). */
+  .lf-copy-line {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--lf-z-panel);
+    block-size: var(--lf-foot-room);
+    margin: 0;
+    border-block-start: 1px solid var(--lf-rule);
+    background: var(--lf-paper);
+    color: var(--lf-muted);
+    font: var(--lf-font-compact);
+    align-content: center;
+    padding-block-end: var(--lf-safe-bottom);
+    text-align: center;
+  }
   /* Capture paint leaves page hit tests intact; the pointer claim owns its input
      (pointer-claim.js). */
   .lf-capture-area {

@@ -332,8 +332,14 @@ const ChromeRoot = Html.component({
         LiveRegion(h, {}),
         // A live page's status, which paints the tab (panel/page-status.js), and the
         // page's jumps to its top and bottom, ahead of Go-to's chips, which name them
-        // (panel/page-keys/go-to-jumps.js). An export has neither.
-        h.reads.hostAvailable ? PageStatus(h, {}) : null,
+        // (panel/page-keys/go-to-jumps.js). An export has neither, and says once, where the
+        // floating panel's row would stand, that it sends nothing, in place of a
+        // reason at each control.
+        h.reads.hostAvailable
+          ? PageStatus(h, {})
+          : h.p
+              .class("lf-ui lf-copy-line")
+              .children("This is a copy. To respond, reply to whoever sent it."),
         h.reads.hostAvailable ? GoToJumps(h, {}) : null,
         // Capture area's way in and the capture standing
         // (annotations/composing/capture-area.js).

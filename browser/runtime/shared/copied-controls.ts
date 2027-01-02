@@ -1,5 +1,5 @@
-/* The controls of an exported page that nothing answers: each stands grayed, and one tip,
-   placed by CSS alone, says why at whichever the reader points at. */
+/* The controls of an export without scripts that nothing answers: each stands grayed, and
+   one tip, placed by CSS alone, says why at whichever the reader points at. */
 import { actionClass } from "./control-faces.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 
@@ -91,7 +91,7 @@ const sends = (form: HTMLFormElement, by?: Element | null) =>
   );
 
 /** Keeps an unanswered form of a copy that runs scripts from reloading it. */
-export function shutUnsent(event: SubmitEvent): void {
+export function holdUnsent(event: SubmitEvent): void {
   const { submitter } = event;
   if (
     event.defaultPrevented ||
@@ -100,16 +100,6 @@ export function shutUnsent(event: SubmitEvent): void {
   )
     return;
   event.preventDefault();
-  if (submitter) shut(submitter);
-}
-
-/** Shuts an asking widget's control as the reader points at it, in a copy that runs
- *  scripts, where the widget draws its controls again. */
-export function shutUnanswered({ target }: Event): void {
-  const control = (target as Element).closest<HTMLElement>(
-    '[data-lf-question] [aria-disabled="true"]:not([data-lf-shut])',
-  );
-  if (control) shut(control);
 }
 
 export function shutControls(tree: Document | ShadowRoot): void {

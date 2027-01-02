@@ -21,6 +21,7 @@ import {
 } from "../harness/session.ts";
 import {
   expectNear,
+  nextControl,
   openPage,
   PREVIEW,
   rendered,
@@ -143,27 +144,34 @@ test("interactive export with a question reaches application presentation", asyn
   await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 
-test("an interactive export paints a widget-owned text box", async ({
-  isolatedSession: session,
-  page,
-  serve,
-}) => {
-  const served = await serve(QUESTION_PAGE);
-  await openExport(page, session, served.pageDir, "addition.html", {
-    missingBrowser: true,
-  });
-  const cell = page.locator("#jobs .lf-options-write");
-  const field = cell.locator("leaf-text");
-  const send = cell.locator(".lf-compose-submit");
-  await expect(field).toHaveAttribute("placeholder", "Something else…");
-  await expect(send).toHaveAttribute("aria-disabled", "true");
-  await expect(send).toHaveAttribute("data-lf-empty", "");
-  await expect(send).toBeHidden();
-  await field.click();
-  await expect(field).toHaveAttribute("placeholder", /^Something else… ⏎/);
-  await writeField(field, "Portrait sketch");
-  await expect(send).not.toHaveAttribute("data-lf-empty", "");
-});
+test(
+  "an interactive export says once that it sends nothing, and takes no words",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, isolatedSession: session, page, serve }) => {
+    const served = await serve(QUESTION_PAGE);
+    await openExport(page, session, served.pageDir, "addition.html", {
+      missingBrowser: true,
+    });
+    const line = page.getByText(
+      "This is a copy. To respond, reply to whoever sent it.",
+    );
+    const field = page.locator("#jobs .lf-options-write leaf-text");
+    await field.click();
+    await page.keyboard.type("Portrait sketch");
+    await page.locator("#jobs [role=checkbox]").last().focus();
+    await page.keyboard.press(nextControl(browserName));
+    await page.keyboard.type("Portrait sketch");
+    await expect(field).toHaveJSProperty("value", "");
+
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 600 });
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await expect(line).toBeInViewport({ ratio: 1 });
+      const [main, foot] = [await boxOf(page.locator("main")), await boxOf(line)];
+      expect(main.y + main.height).toBeLessThan(foot.y + 1);
+    }
+  },
+);
 
 test("exported workspace tabs open new evidence below the pinned strip", async ({
   browser,
@@ -461,8 +469,8 @@ test("a copy's forms keep their words and say how to answer", async ({
     for (const selector of ["#venue form button", "#food button"]) {
       const button = page.locator(selector).first();
       await button.click({ force: true });
-      await expect(button).toBeDisabled();
-      expect(await saysWhy(page, button), `${kind}: ${selector}`).toBe(true);
+      if (!runtime) await expect(button).toBeDisabled();
+      expect(await saysWhy(page, button), `${kind}: ${selector}`).toBe(!runtime);
     }
     await page.locator("#elsewhere input").fill("barn");
     for (const field of [note, diet, find])

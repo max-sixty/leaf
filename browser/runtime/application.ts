@@ -29,7 +29,7 @@ import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
 import { draftsOfWidget, loadDraft } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
-import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
+import { holdUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig } from "./state/context.js";
 import { applicationState, sendingPart } from "./state/semantic-state.js";
@@ -250,11 +250,7 @@ export function applicationLayer({
         const held = readWork(get, container).all;
         return held.length === 1 ? questionScope(held[0]!.id) : null;
       });
-      if (config.offlineInteractive) {
-        window.addEventListener("submit", shutUnsent);
-        for (const aim of ["pointerover", "focusin"])
-          window.addEventListener(aim, shutUnanswered);
-      }
+      if (config.offlineInteractive) window.addEventListener("submit", holdUnsent);
 
       const overlay = annotationRenderer
         ? yield* Layer.build(annotationRenderer.MarginOverlay.layer)

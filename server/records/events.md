@@ -244,7 +244,8 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - The user's other input has it when its verb declares `task: true`, when it is a
   save that left out a change (`unmerged`; `settledAttention` in `admission.ts`), or
   when it changes a question or an owed answer (`attentionReading` in `workflows.ts`). A quiet act (`isQuiet` in
-  `../../browser/runtime/shared/question.ts`) changes none of these.
+  `../../browser/runtime/shared/question.ts`) changes none of these, except one that asks
+  an answered question again (`meaning.reopens`, "Widget answers").
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no
   longer input (`unacknowledged`).
@@ -317,6 +318,10 @@ recover without that vocabulary, admission records in the `meaning` of each `act
   from one that clears the answer (`givesAnswer`). It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed, or the widget had stopped asking.
+- **`reopens`** is present on a quiet action that changes what a question is about, and
+  lists the widgets that ask one. A question is about what the group its author put
+  round it holds (`widgetGroups`), less the widgets in it that ask too (`questionsAbout`
+  in `admission.ts`).
 
 Admission also records in `facts` what the page said as an event was made: the event's
 revision, or the message holding the widget, with the drafts the user rewrote and the
@@ -354,7 +359,7 @@ has given new ranks to moves into that container.
 
 ### Widget answers
 
-Three rules decide whether a widget's question is answered and what a revision does to
+Four rules decide whether a widget's question is answered and what a revision does to
 the user's decisions:
 
 1. **The latest act on the answering verb decides.** The question is answered while that
@@ -390,6 +395,10 @@ the user's decisions:
    late doesn't answer it, and nor does an undo that leaves no action made since, even
    where an older decision stands again. Editing the markup without `invalidated` asks
    nothing again, unless it leaves a pick without members (rule 2).
+4. **Changing what the question is about asks again.** An answer stops answering while an
+   action made after it that `reopens` its widget stands (`InForce.onPage`), such as a
+   card moved on the board whose order the user had agreed to. What they answered stays
+   drawn for one press to send again, and undoing the change restores the answer.
 
 **The user's own words outlast a revision whose author wasn't told of them**
 (`knownInput`). Where the user has saved a draft (a `body` record) and the agent hasn't

@@ -70,14 +70,15 @@ interface Handoff {
 }
 
 interface AttentionReading {
-  readonly questions: ReadonlyArray<string>;
+  /** Each question open to someone or answered, and whether it is answered. */
+  readonly questions: ReadonlyArray<readonly [string, boolean]>;
   readonly answers: ReadonlyArray<string>;
 }
 
 export const attentionReading = (work: WorkReading): AttentionReading => ({
-  questions: work.questions.unanswered
-    .filter((item) => item.next_actor !== null)
-    .map((item) => item.id),
+  questions: work.questions.all
+    .filter((item) => item.next_actor !== null || answered(item))
+    .map((item) => [item.id, answered(item)]),
   answers: work.updates.all
     .filter((record) => record.next_actor === "agent")
     .map((record) => record.id),

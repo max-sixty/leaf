@@ -1,5 +1,5 @@
 {
-  "protocol": "0.103",
+  "protocol": "0.104",
   "events": {
     "comment": {
       "type": "object",
@@ -86,7 +86,7 @@
     },
     "action": {
       "type": "object",
-      "properties": {"attention":{"type":"boolean"},"id":{"type":"string","minLength":1},"ts":{"type":"string","minLength":1},"author":{"type":"string","minLength":1},"kind":{"const":"action"},"seq":{"type":"integer","minimum":1},"widget":{"type":"string","minLength":1},"verb":{"type":"string","minLength":1},"detail":{"type":"object"},"summary":{"description":"What the user did, in the widget's own words, which Undo names it by.","type":"string","minLength":1},"facts":{"$ref":"leaf:event/comment#/properties/facts"},"meaning":{"type":"object","properties":{"scope":{"enum":["page","thread"]},"unit":{"type":"string","minLength":1},"depends":{"type":"array","items":{"type":"string","minLength":1},"uniqueItems":true},"answer":{"type":["string","null"],"minLength":1},"state":{"type":"object","properties":{"origin":{"type":"string","minLength":1},"unit":{"type":"string","minLength":1},"record":{"type":["object","null"]},"detail":{"type":["object","boolean"]}},"required":["origin","unit","record","detail"],"additionalProperties":false}},"required":["scope","unit","depends"],"additionalProperties":false},"revision":{"type":"integer","minimum":1},"attempt":{"type":"string","pattern":"^[A-Za-z0-9_-]{16,128}$"}},
+      "properties": {"attention":{"type":"boolean"},"id":{"type":"string","minLength":1},"ts":{"type":"string","minLength":1},"author":{"type":"string","minLength":1},"kind":{"const":"action"},"seq":{"type":"integer","minimum":1},"widget":{"type":"string","minLength":1},"verb":{"type":"string","minLength":1},"detail":{"type":"object"},"summary":{"description":"What the user did, in the widget's own words, which Undo names it by.","type":"string","minLength":1},"facts":{"$ref":"leaf:event/comment#/properties/facts"},"meaning":{"type":"object","properties":{"scope":{"enum":["page","thread"]},"unit":{"type":"string","minLength":1},"depends":{"type":"array","items":{"type":"string","minLength":1},"uniqueItems":true},"answer":{"type":["string","null"],"minLength":1},"reopens":{"type":"array","items":{"type":"string","minLength":1},"uniqueItems":true},"state":{"type":"object","properties":{"origin":{"type":"string","minLength":1},"unit":{"type":"string","minLength":1},"record":{"type":["object","null"]},"detail":{"type":["object","boolean"]}},"required":["origin","unit","record","detail"],"additionalProperties":false}},"required":["scope","unit","depends"],"additionalProperties":false},"revision":{"type":"integer","minimum":1},"attempt":{"type":"string","pattern":"^[A-Za-z0-9_-]{16,128}$"}},
       "required": ["attention","id","ts","author","kind","seq","widget","verb","detail","revision","meaning"],
       "additionalProperties": false
     },

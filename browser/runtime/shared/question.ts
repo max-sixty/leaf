@@ -1,7 +1,7 @@
 /* The rules of a widget's question and recorded verb values that the server and the
    browser share. A tag that declares `question` asks, and an act on the verb it names
-   answers. The answer stands while that act does (`InForce` in
-   server/records/threads.ts, `foldProjection`). */
+   answers. The answer stands while that act does, unless the user has since changed what
+   the question is about (`InForce` in server/records/threads.ts, `foldProjection`). */
 
 /** Whether an element of a tag that declares `question` asks: its author ends that with
  *  `settled`. */

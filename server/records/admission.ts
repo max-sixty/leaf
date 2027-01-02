@@ -19,7 +19,7 @@ import {
   Result,
 } from "effect";
 import { deriveEventId } from "../../browser/runtime/shared/event-id";
-import { givesAnswer } from "../../browser/runtime/shared/question";
+import { givesAnswer, isQuiet } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { parseRfc3339Utc } from "../platform/rfc3339";
@@ -37,8 +37,14 @@ import {
   inReadonlySample,
 } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
-import { enclosingIds } from "../source/passages";
-import { type SourceReading, asks, createSourceReading } from "../source/reading";
+import { enclosingIds, enclosingOf } from "../source/passages";
+import {
+  type QuestionSources,
+  type SourceReading,
+  asks,
+  createSourceReading,
+  questionSources,
+} from "../source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
@@ -142,6 +148,7 @@ interface AdmittedMeaning {
   readonly depends: ReadonlyArray<string>;
   readonly state: StateDefinition;
   answer?: string | null;
+  reopens?: ReadonlyArray<string>;
 }
 
 // ============================================================================
@@ -533,6 +540,28 @@ const answerMeaning = (
     : null;
 };
 
+/**
+ * The widgets whose questions are about what a quiet act on `record` changes: those whose
+ * question, the group its author put round it (`widgetGroups`), holds the widget. What the
+ * user sets in a widget that asks is an answer of its own in the making, which changes no
+ * other question.
+ */
+const questionsAbout = (
+  record: LfElementRecord,
+  event: WidgetCommand,
+  sources: QuestionSources,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
+  registry: ComposedRegistry,
+): ReadonlyArray<string> => {
+  const entry = elementDeclaration(registry, record.tag)!;
+  if (entry.question !== undefined || !isQuiet(entry, event.verb)) return [];
+  const around = within.get(event.widget) ?? [];
+  return sources.asking.flatMap(([{ attrs }, shown]) => {
+    const id = attrs.id;
+    return !shown && id && around.includes(sources.prompts.get(id)!.target) ? [id] : [];
+  });
+};
+
 const admitWidgetEvent = (
   sender: SourceDocument,
   event: WidgetCommand,
@@ -547,6 +576,18 @@ const admitWidgetEvent = (
   const meaning = stateMeaning(event, record, readings.registry, scope);
   const closes = answerMeaning(record, event, readings.registry);
   if (closes !== undefined) meaning.answer = closes;
+  const { questionSources: sources, within } =
+    scope === "page"
+      ? readings.page(event.revision).reading
+      : {
+          questionSources: questionSources(
+            readings.thread.structure,
+            readings.registry,
+          ),
+          within: enclosingOf(readings.thread.spoken),
+        };
+  const reopens = questionsAbout(record, event, sources, within, readings.registry);
+  if (reopens.length > 0) meaning.reopens = reopens;
   return { ...event, meaning };
 };
 
@@ -1413,7 +1454,8 @@ const settledAttention = (
   if (contract.message) return true;
   // Only the agent can put back what a save left out of its changes.
   if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
-  if (unsent(event)) return false;
+  if (unsent(event) && !(event.kind === "action" && event.meaning.reopens))
+    return false;
   return null;
 };
 

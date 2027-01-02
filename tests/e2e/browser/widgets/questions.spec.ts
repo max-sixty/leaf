@@ -619,6 +619,57 @@ test(
   },
 );
 
+test("moving a card after agreeing to the board's order asks about the order again", async ({
+  page,
+  serve,
+}) => {
+  const card = (name: string) =>
+    `<lf-card id="${name}" label="${name}"><strong>${name}</strong></lf-card>`;
+  const served = await serve(
+    leafPage(
+      "an order and the answer that rests on it",
+      '<h1 id="t">Release</h1><lf-group id="order-question"><h2 id="order-h">Go in this order?</h2>' +
+        `<lf-board id="plan"><lf-column id="order" label="Order">${["importer", "search", "export"].map(card).join("")}</lf-column></lf-board>` +
+        '<lf-options id="go"><lf-option id="go-board">Go in the board\'s order</lf-option><lf-option id="go-old">Keep the old one</lf-option></lf-options></lf-group>',
+    ),
+  );
+  await openPage(page, served.url);
+  const moveUp = async (name: string) => {
+    await page.locator(`#${name} .lf-grip`).focus();
+    for (const key of ["Enter", "ArrowUp", "Enter"]) await page.keyboard.press(key);
+    await roundTrip(page);
+  };
+  const waking = async () =>
+    (await served.readEvents()).filter((e) => e.kind === "action" && e.attention)
+      .length;
+  const agreed = page.locator("#go-board .lf-pick");
+
+  await moveUp("search");
+  expect(await waking()).toBe(0);
+  await agreed.click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/1");
+  expect(await waking()).toBe(1);
+
+  await moveUp("export");
+  await expectQuestionsAnswered(page, "0/1");
+  await expect(agreed).toHaveAccessibleName(/^to confirm: /);
+  expect(await waking()).toBe(2);
+  await moveUp("export");
+  expect(await waking()).toBe(2);
+
+  await agreed.click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/1");
+  await expect(agreed).not.toHaveAccessibleName(/to confirm/);
+
+  await moveUp("importer");
+  await expectQuestionsAnswered(page, "0/1");
+  await undo(page);
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/1");
+});
+
 test("one press on a kept pick answers the question asked again", async ({
   page,
   serve,

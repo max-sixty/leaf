@@ -3,8 +3,8 @@
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
-    "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12143,
+    "delivery_clauses_distinct_count": 39,
+    "delivery_clauses_distinct_total_chars": 12575,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -366,10 +366,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 187,
-      "opening": "Saved quietly (\`sent: false\`) without asking for a",
+      "chars": 432,
+      "opening": "The user changed this after answering about it, so their",
       "when": [
         {
+          "properties": {
+            "attention": {
+              "const": true,
+            },
+          },
           "required": [
             "sent",
           ],
@@ -377,6 +382,25 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       ],
     },
     "c19": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 187,
+      "opening": "Saved quietly (\`sent: false\`) without asking for a",
+      "when": [
+        {
+          "properties": {
+            "attention": {
+              "const": false,
+            },
+          },
+          "required": [
+            "sent",
+          ],
+        },
+      ],
+    },
+    "c20": {
       "applies_to": [
         "handling.action",
       ],
@@ -402,7 +426,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c20": {
+    "c21": {
       "applies_to": [
         "handling.action",
       ],
@@ -423,7 +447,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c21": {
+    "c22": {
       "applies_to": [
         "handling.action",
       ],
@@ -495,7 +519,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c22": {
+    "c23": {
       "applies_to": [
         "handling.action",
       ],
@@ -528,7 +552,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c23": {
+    "c24": {
       "applies_to": [
         "handling.action",
       ],
@@ -573,7 +597,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c24": {
+    "c25": {
       "applies_to": [
         "handling.action",
       ],
@@ -606,7 +630,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c25": {
+    "c26": {
       "applies_to": [
         "handling.action",
       ],
@@ -620,7 +644,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c26": {
+    "c27": {
       "applies_to": [
         "handling.undo",
       ],
@@ -630,7 +654,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c27": {
+    "c28": {
       "applies_to": [
         "handling.error",
       ],
@@ -640,7 +664,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c28": {
+    "c29": {
       "applies_to": [
         "handling.render",
       ],
@@ -650,7 +674,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c29": {
+    "c30": {
       "applies_to": [
         "answering.reply",
       ],
@@ -660,7 +684,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c30": {
+    "c31": {
       "applies_to": [
         "answering.reply",
       ],
@@ -670,7 +694,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c31": {
+    "c32": {
       "applies_to": [
         "answering.reply",
       ],
@@ -680,7 +704,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c32": {
+    "c33": {
       "applies_to": [
         "answering.reply",
       ],
@@ -694,7 +718,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c33": {
+    "c34": {
       "applies_to": [
         "answering.reply",
       ],
@@ -720,7 +744,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c34": {
+    "c35": {
       "applies_to": [
         "answering.reply",
       ],
@@ -746,7 +770,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c35": {
+    "c36": {
       "applies_to": [
         "answering.reply",
         "answering.status",
@@ -761,7 +785,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c36": {
+    "c37": {
       "applies_to": [
         "answering.status",
       ],
@@ -777,7 +801,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c37": {
+    "c38": {
       "applies_to": [
         "answering.status",
       ],
@@ -793,7 +817,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c38": {
+    "c39": {
       "applies_to": [
         "answering.status",
       ],

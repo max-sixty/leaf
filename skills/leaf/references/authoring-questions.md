@@ -74,6 +74,11 @@ that heading, and pressing `q` jumps to the group's start:
 </lf-group>
 ```
 
+Put a board, draft or other control that the answer is about inside the question's group,
+such as the board beside “Go in the board's order”. If the user changes it after
+answering, Leaf asks the question again and tells you. Leave outside the group one the
+answer doesn't rest on.
+
 On a single-decision page, put the question on the opening screen after a line or two
 stating your finding and recommendation, with the deciding comparison inside the group and
 deeper supporting material (diagnosis, patches, logs) below, collapsed when long. On

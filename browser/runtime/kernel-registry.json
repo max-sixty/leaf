@@ -310,7 +310,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": "0.103",
+    "protocol": "0.104",
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out. Its `format` (`leaf-draft`) marks this payload apart from a widget's own payload, and `isAnchoredCommentBoxDraft` checks its fields before restoring the box.",
       "schema": {
@@ -512,7 +512,15 @@
         },
         {
           "when": {
-            "required": ["sent"]
+            "required": ["sent"],
+            "properties": { "attention": { "const": true } }
+          },
+          "text": "The user changed this after answering about it, so their answers to the widgets in `meaning.reopens` no longer stand, and they may still be changing it. Stop work that rests on those answers, and correct anything the page says was agreed. Each question is open again and the user answers it with one press, so wait for that. One you had `settled` can't be pressed: say what you did on the earlier answer, and ask whether to redo it."
+        },
+        {
+          "when": {
+            "required": ["sent"],
+            "properties": { "attention": { "const": false } }
           },
           "text": "Saved quietly (`sent: false`) without asking for a reply: read it as context beside what else the user says (if they edited it again after writing, their words refer to the state before)."
         },
@@ -1691,6 +1699,11 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
+                "reopens": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "uniqueItems": true
+                },
                 "state": {
                   "type": "object",
                   "properties": {

@@ -648,6 +648,87 @@ describe("records/workflows — pure folds & ordering", () => {
     );
   });
 
+  test("changing what a question is about, once it is answered, asks it again and tells the agent once", () => {
+    const board = (id: string) =>
+      `<lf-board id="${id}"><lf-column id="${id}-order" label="Order">` +
+      ["a", "b", "c"]
+        .map((name) => `<lf-card id="${id}-${name}" label="${name}">${name}</lf-card>`)
+        .join("") +
+      "</lf-column></lf-board>";
+    const view = createMemoryPageView({
+      document: parseSourceDocument(
+        '<!doctype html><html lang="en"><head><title>Order</title></head><body><main>' +
+          board("other") +
+          '<lf-group id="ask"><h2>Which order?</h2>' +
+          board("plan") +
+          '<lf-options id="go"><lf-option id="yes">The board\'s</lf-option>' +
+          '<lf-option id="no">The old one</lf-option></lf-options></lf-group></main></body></html>',
+      ),
+      registry: defaultLayer,
+    });
+    const log: Array<EventRecord> = [];
+    const admit = (event: Record<string, unknown>): EventRecord => {
+      const res = admitEvent(
+        view,
+        log,
+        {
+          id: `e${log.length + 1}`,
+          ts: NOW,
+          author: "user",
+          ...event,
+        } as unknown as Command,
+        { now: NOW },
+      );
+      if (Result.isFailure(res)) throw new Error(`Refused: ${res.failure.message}`);
+      log.push(res.success);
+      return res.success;
+    };
+    const move = (on: string, rank: number) =>
+      admit({
+        kind: "action",
+        revision: 1,
+        widget: on,
+        verb: "move",
+        detail: { unit: `${on}-c`, value: `${on}-order`, rank: `0${rank}` },
+      });
+    const pick = () =>
+      admit({
+        kind: "action",
+        revision: 1,
+        widget: "go",
+        verb: "choose",
+        detail: { value: ["yes"] },
+      });
+    const undo = (undoes: EventRecord) => admit({ kind: "undo", undoes: undoes.id });
+    const answered = () =>
+      attentionReading(new AdmissionReadings(view, log, defaultLayer).work).questions;
+
+    assert.isFalse(move("plan", 1).attention, "arranging before the answer is quiet");
+    pick();
+    assert.deepStrictEqual(answered(), [["widget:go", true]]);
+    assert.isFalse(move("other", 1).attention, "outside the question's group");
+    assert.deepStrictEqual(answered(), [["widget:go", true]]);
+
+    const changed = move("plan", 2);
+    assert.isTrue(changed.attention);
+    assert.deepStrictEqual(answered(), [["widget:go", false]]);
+    const further = move("plan", 3);
+    assert.isFalse(further.attention, "the agent knows that the answer fell");
+
+    undo(further);
+    assert.deepStrictEqual(answered(), [["widget:go", false]]);
+    undo(changed);
+    assert.deepStrictEqual(
+      answered(),
+      [["widget:go", true]],
+      "the answer covers the board again",
+    );
+
+    move("plan", 2);
+    assert.isTrue(pick().attention, "the same pick answers for the board as it now is");
+    assert.deepStrictEqual(answered(), [["widget:go", true]]);
+  });
+
   test("thread attention names the record the thread waits on, and servedWorkflows lists strongest first", () => {
     const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
       .example;

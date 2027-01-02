@@ -639,6 +639,7 @@ export interface EventMap {
             "unit": string;
             "depends": ReadonlyArray<string>;
             "answer"?: string | null;
+            "reopens"?: ReadonlyArray<string>;
             "state"?: {
                 "origin": string;
                 "unit": string;

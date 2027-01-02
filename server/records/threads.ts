@@ -517,6 +517,11 @@ export class InForce {
   private readonly coordOfId = new Map<string, string>();
   private readonly resting = new Map<string, Set<string>>();
   private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
+  /** The key each widget's answers stand at. */
+  private readonly answersAt = new Map<string, string>();
+  /** The `seq` of each standing act that changed what a widget's question is about
+   *  (`meaning.reopens`), by that widget. */
+  private readonly reopened = new Map<string, LastMap<number>>();
 
   constructor(within: ReadonlyMap<string, ReadonlyArray<string>>) {
     this.within = within;
@@ -531,12 +536,39 @@ export class InForce {
     return this.onPage(mapLast(this.at.get(coordinateKey(coordinate))));
   }
 
-  /** `action` as the page's own markup leaves it, once the log has had its say. */
+  /** `action` as the page's own markup leaves it, once the log has had its say. An answer
+   *  given before the user changed what its question is about answers it no more. */
   private onPage<A extends EventMap["action"] | null>(
     action: A,
   ): A | EventMap["action"] {
-    const held = action === null ? undefined : this.inside.get(action.widget);
-    return action === null || held === undefined ? action : withRemoved(action, held);
+    if (action === null) return action;
+    const held = this.inside.get(action.widget);
+    const reading = held === undefined ? action : withRemoved(action, held);
+    return action.meaning.answer !== undefined &&
+      (mapLast(this.reopened.get(action.widget)) ?? 0) > action.seq
+      ? unanswered(reading)
+      : reading;
+  }
+
+  /** What `apply` does to the answers whose questions are about what `action` changed. */
+  private reopening(action: EventMap["action"], apply: () => void): Array<Change> {
+    const keys = (action.meaning.reopens ?? []).flatMap(
+      (widget) => this.answersAt.get(widget) ?? [],
+    );
+    const standing = () => keys.map((key) => this.onPage(mapLast(this.at.get(key))));
+    const before = standing();
+    apply();
+    return standing().flatMap((after, at) =>
+      after?.meaning.answer === before[at]?.meaning.answer
+        ? []
+        : [
+            {
+              coordinate: this.coordByKey.get(keys[at]!)!,
+              before: before[at]!,
+              after,
+            },
+          ],
+    );
   }
 
   private changed(
@@ -610,7 +642,16 @@ export class InForce {
     for (const identity of actionRestsOn(reading, this.inside)) {
       getOrInsert(this.resting, identity, () => new Set()).add(action.id);
     }
-    return [this.changed(coordinate, before, reading)];
+    if (action.meaning.answer !== undefined) this.answersAt.set(action.widget, key);
+    const reopened = this.reopening(action, () => {
+      for (const widget of action.meaning.reopens ?? []) {
+        getOrInsert(this.reopened, widget, () => new LastMap()).set(
+          action.id,
+          action.seq,
+        );
+      }
+    });
+    return [this.changed(coordinate, before, reading), ...reopened];
   }
 
   private lastSent(widget: string): EventMap["action"] | null {
@@ -642,10 +683,19 @@ export class InForce {
     if (key === undefined) return [];
     const coordinate = this.coordByKey.get(key)!;
     const before = mapLast(this.at.get(key));
+    const action = this.at.get(key)!.get(identity)!;
     this.remove(identity);
     this.sent.get(coordinate[0])?.delete(identity);
     const after = mapLast(this.at.get(key));
-    return after !== before ? [this.changed(coordinate, before, after)] : [];
+    const reopened = this.reopening(action, () => {
+      for (const widget of action.meaning.reopens ?? []) {
+        this.reopened.get(widget)?.delete(identity);
+      }
+    });
+    return [
+      ...(after !== before ? [this.changed(coordinate, before, after)] : []),
+      ...reopened,
+    ];
   }
 
   private restate(

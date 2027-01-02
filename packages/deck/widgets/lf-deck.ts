@@ -106,6 +106,7 @@ const RAPID_MS = 220;
 // Brief pointer-shield and exit-completion fallback window after an answer, matching
 // `--lf-motion-disclosure` (120 ms hold) + `--lf-motion-fold` (220 ms deal-off).
 const SETTLE_MS = 340;
+const ARROWS = ".lf-deck-back, .lf-deck-forward";
 const PIP = ":scope > .lf-deck-bar .lf-deck-pip";
 const EMPTY_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 type CardMark = "" | "waiting" | "agent" | "done";
@@ -414,6 +415,9 @@ const WatchDeck = Mount.makeStream(
             })();
             let lastBlock = 0;
             let handledMoveId = initial.move?.id ?? 0;
+            // Whether the deck's last press was a pointer's on Back or Next, which leaves
+            // the keys nothing to do there. One by keyboard may be pressed again.
+            let pointed = false;
             const noteIntent = () => {
               intent = retainUserIntent({ source: host });
             };
@@ -539,15 +543,22 @@ const WatchDeck = Mount.makeStream(
                   if (
                     (event.type === "keydown" || event.type === "input") &&
                     event.composedPath().includes(host)
-                  )
+                  ) {
+                    pointed = false;
                     noteIntent();
+                  }
                 });
                 signal.addEventListener("abort", stopKeys);
                 // The window hears a click before the field in a card that sends at it.
                 window.addEventListener(
                   "click",
                   (event) => {
-                    if (event.composedPath().includes(host)) noteIntent();
+                    if (!event.composedPath().includes(host)) return;
+                    pointed =
+                      event.detail > 0 &&
+                      event.target instanceof Element &&
+                      event.target.closest(ARROWS)?.closest("lf-deck") === host;
+                    noteIntent();
                   },
                   { signal, capture: true },
                 );
@@ -762,7 +773,7 @@ const WatchDeck = Mount.makeStream(
                   const pips = [...host.querySelectorAll(PIP)];
                   if (here && pips.includes(here))
                     Focus.to(pips[move.next ?? pips.length - 1]!, "move");
-                  if (inside && under(here, host) && canMove())
+                  if ((pointed || (inside && under(here, host))) && canMove())
                     send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())

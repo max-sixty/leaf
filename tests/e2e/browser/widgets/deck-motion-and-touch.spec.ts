@@ -725,14 +725,14 @@ test("rapid repeated steps land without trailing motion", async ({ page, serve }
 
   // Step within RAPID_MS (220 ms) on the controlled clock: lands without motion.
   await page.clock.runFor(100);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
   await openCard(page, "three-ask");
   await waitForLanded(page);
   expect(await starts()).toBe(afterFirst);
 
   // Past RAPID_MS, a deliberate step animates again.
   await page.clock.runFor(450);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
   await openCard(page, "four-ask");
   await expect.poll(starts).toBeGreaterThan(afterFirst);
   await waitForLanded(page);

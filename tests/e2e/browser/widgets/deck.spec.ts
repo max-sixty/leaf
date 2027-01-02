@@ -574,6 +574,38 @@ test("arrows follow a click into the deck until the user leaves", async ({
   await openCard(page, "notes-ask");
 });
 
+test("number keys answer the card that a click on Next or Back opens", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_ABOVE_MORE_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "store-ask");
+  await page.mouse.wheel(0, 40);
+  await scrollSettled(page);
+  const scrolled = await page.evaluate(() => scrollY);
+  await forward(page, "Next");
+  await openCard(page, "beta-ask");
+  await expect(page.locator("#beta-ask")).toBeFocused();
+  await page.locator("lf-deck .lf-deck-back").click();
+  await openCard(page, "store-ask");
+  await expect(page.locator("#store-ask")).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  await sending(page, "the answer", () => page.keyboard.press("2"));
+  await openCard(page, "beta-ask");
+
+  // A press by keyboard leaves the key where it can press again.
+  const back = page.locator("lf-deck .lf-deck-back");
+  await tabOnto(back);
+  await page.keyboard.press("Enter");
+  await openCard(page, "store-ask");
+  const next = page.locator("lf-deck .lf-deck-forward");
+  await tabOnto(next);
+  await page.keyboard.press("Enter");
+  await openCard(page, "beta-ask");
+  await expect(next).toBeFocused();
+});
+
 test("by keyboard, Back to an answered card lands on its question", async ({
   page,
   serve,

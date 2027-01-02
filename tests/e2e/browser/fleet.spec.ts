@@ -1336,7 +1336,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   const worker15 = page.locator("lf-fleet .lf-fleet-row-shell", {
     hasText: "Worker 15",
   });
-  await worker15.scrollIntoViewIfNeeded();
+  await worker15.evaluate((row) => row.scrollIntoView({ block: "center" }));
   await rendered(page);
 
   const listTop = (await list.boundingBox())!.y;

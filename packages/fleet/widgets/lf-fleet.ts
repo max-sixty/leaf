@@ -2411,19 +2411,17 @@ export const Fleet = Html.component({
             .children(symbolSvg(h, "summary", "lf-fleet-summary-icon")),
           h.span
             .class("lf-row-main lf-fleet-row-main")
-            .children(h.span.class("lf-fleet-row-title").children("Summary")),
-          h.span
-            .class("lf-row-end lf-fleet-row-end")
             .children(
+              h.span.class("lf-fleet-row-title").children("Summary"),
               threadsForYou(h, h.reads.chatNews),
-              questions > 0
-                ? h.span
-                    .class("lf-fleet-summary-count")
-                    .attr("role", "img")
-                    .attr("aria-label", counted(questions, "question"))
-                    .children(String(questions))
-                : null,
             ),
+          questions > 0
+            ? h.span
+                .class("lf-row-end lf-fleet-summary-count")
+                .attr("role", "img")
+                .attr("aria-label", counted(questions, "question"))
+                .children(String(questions))
+            : null,
         );
       return h.div
         .key(SUMMARY)

@@ -196,9 +196,8 @@ lf-fleet {
   .lf-fleet-list {
     flex: 1 1 0;
     min-block-size: 0;
-    --lf-rows-foot: var(--lf-sp-2);
-    --lf-rows-bleed: var(--lf-sp-2);
-    padding: 0 var(--lf-rows-bleed) var(--lf-rows-foot);
+    --lf-fleet-inset: var(--lf-sp-2);
+    padding-block-end: var(--lf-sp-2);
     display: flex;
     flex-direction: column;
   }
@@ -222,16 +221,23 @@ lf-fleet {
     flex-direction: column;
   }
 
-  /* A band's name stands over the rows' own, in the sidebar and in the chat, and its arrow
-   * over their marks. */
-  .lf-rows-group > .lf-rows-head:not(:has(> .lf-row)),
+  /* A folded band that ends the list takes up the list's foot padding, so it meets the
+   * rail's bottom edge once the list is scrolled to its end. */
+  .lf-fleet-band:last-child > .lf-rows-head:last-child {
+    margin-block-end: calc(-1 * var(--lf-sp-2));
+  }
+
+  /* A band's name stands over the rows' own, its arrow over their marks and its count over
+   * theirs, in the chat and in the sidebar, whose rows stand in from its edges. */
+  .lf-rows-group > .lf-rows-head,
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle {
-    padding-inline-start: calc(var(--lf-rows-bleed, 0px) + var(--lf-fleet-name));
+    padding-inline: calc(var(--lf-fleet-inset, 0px) + var(--lf-fleet-name))
+      calc(var(--lf-fleet-inset, 0px) + 8px);
   }
 
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle::before {
     inset-inline-start: calc(
-      var(--lf-rows-bleed, 0px) + 8px + (var(--lf-fleet-lead) - 0.8em) / 2
+      var(--lf-fleet-inset, 0px) + 8px + (var(--lf-fleet-lead) - 0.8em) / 2
     );
   }
 
@@ -255,6 +261,7 @@ lf-fleet {
 
   .lf-fleet-row-shell {
     position: relative;
+    margin-inline: var(--lf-fleet-inset);
     border-radius: var(--lf-r);
     anchor-scope: --lf-fleet-popover-anchor;
     --lf-fleet-end-fade: linear-gradient(
@@ -415,6 +422,16 @@ lf-fleet {
     background: var(--lf-ok);
   }
 
+  /* Summary's dot follows its name, and stands where it does whether or not a count
+   * comes after it. */
+  .lf-fleet-row-main > .lf-fleet-unread {
+    align-self: center;
+  }
+
+  .lf-fleet-row-main:last-child > .lf-fleet-unread {
+    margin-inline-end: calc(12px + var(--lf-fleet-count-size));
+  }
+
   .lf-fleet-row-end > .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
   }
@@ -491,7 +508,7 @@ lf-fleet {
    * that joins them to it, as a tree's branches do. The line spans the gap above each
    * row, so it runs unbroken. */
   .lf-fleet-row-shell[data-lf-fleet-row="beneath"] {
-    margin-inline-start: var(--lf-fleet-name);
+    margin-inline-start: calc(var(--lf-fleet-inset) + var(--lf-fleet-name));
   }
 
   .lf-fleet-row-shell[data-lf-fleet-row="beneath"]::before {

@@ -270,8 +270,8 @@ while its full text is still in context—memories and compaction summaries drop
   quoted lines).
 - `references/picture-parts.md`: for canvases, photos, or moving drawings whose parts the
   user may point at.
-- `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a
-  block wider than the reading column, or a box that scrolls.
+- `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, or
+  a box that scrolls.
 - `references/page-margins-and-layers.md`: for margin notes, sticky asides, CSS resets or
   cascade layers, framed boxes, modals/popovers, or page-level transforms/filters.
 - `references/page-behavior.md`: before adding scripts, non-CSS files under `page/`,

@@ -111,7 +111,8 @@ and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focuse
   rules stay out of Leaf widgets, while bare `a`, `label`, `code`, heavier selectors like
   `.card button` or `button:hover`, and `!important` reach inside them.
 - **Layout**: Put `layout-column` on `<main>` for a reading column and
-  `data-width="available"` on blocks that need the window. Use `layout-workspace` for
+  `data-width="wide"` on a block that needs more room, or `data-width="available"` on one
+  that needs the window. Use `layout-workspace` for
   independently scrolling regions (`page-layout.md`), or write your own layout. Leaf's
   panel floats over the bottom of the window and reserves no space.
 

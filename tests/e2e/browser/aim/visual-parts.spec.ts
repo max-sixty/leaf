@@ -30,7 +30,7 @@ import {
   renderAim,
   SELECT_HINT,
 } from "./helpers.ts";
-import { pageWidgets, widgetFiles } from "../../harness/widget-fixture.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -792,22 +792,13 @@ test("a comment on a control a widget drew says which one, the last the user poi
   page,
   serve,
 }) => {
-  const rota = `import { Html, Schema } from "/vendor/effect-ui.js";
-    import { renderHost, widgetProps } from "/runtime/leaf.js";
-    export default Html.component({
-      name: "Rota", props: Schema.Struct(widgetProps),
-      model: Schema.Null, message: Schema.Never,
-    }).make({
-      init: () => null, update: {},
-      view: (h) => renderHost(h, (root) => root.children(
-        ["Amara", "Dev"].map((name) => h.button.key(name).children(name)))),
-    });`;
   const served = await serve(
     leafPage("Rota", '<h1 id="t">Rota</h1><lf-rota id="rota"></lf-rota>'),
     {
-      files: pageWidgets(
-        { "lf-rota": { description: "A rota.", content: "empty" } },
-        { "lf-rota.js": rota },
+      files: widgetFiles(
+        "lf-rota",
+        { description: "A rota.", content: "empty" },
+        "undeclared-buttons",
       ),
     },
   );

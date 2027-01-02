@@ -568,8 +568,8 @@ export const createField = Effect.fnUntraced(function* (
   // The page's own press at the field's end: Open latest while a newer page waits
   // (`pageWaits`) or the page shows an older revision, else Next question while
   // Questions' walk would take the user anywhere, else Next unread while a thread is news,
-  // as the icon's dot says, or null where Comment… [c] stands
-  // (`pageOffer`; panel/field-readings.ts). It comes and goes with the server's reading
+  // as the icon's dot says, or null where Comment… [c] stands (`pageOffer`;
+  // panel/field-readings.ts). It comes and goes with the server's reading
   // and with where the user stands, so while the pointer rests on the panel the field's
   // end keeps what it showed, and takes the change at the user's next input, when focus
   // moves, or once the pointer leaves: a press arriving there would stand where the user

@@ -34,6 +34,8 @@ interface AnchorCaptureNote {
     readonly element: string | null;
     readonly quote: string;
     readonly found: number;
+    /** The innermost elements with an id that hold the words found. */
+    readonly holders: ReadonlyArray<string>;
   };
 }
 
@@ -212,7 +214,18 @@ export const captureAnchor = (
     anchor: { element: el, quote: wanted },
     note: {
       code: "unplaced-quote",
-      values: { element: el, quote: wanted, found: hits.length },
+      values: {
+        element: el,
+        quote: wanted,
+        found: hits.length,
+        holders: [
+          ...new Set(
+            hits.flatMap(
+              ({ start, end }) => enclosingElement(passages.owner, start, end) ?? [],
+            ),
+          ),
+        ],
+      },
     },
   });
 };

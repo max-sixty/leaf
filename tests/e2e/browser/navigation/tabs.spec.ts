@@ -1,6 +1,7 @@
 /** View switchers and tabbed sections. */
 import fs from "node:fs";
 import path from "node:path";
+import { appendComment, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -386,3 +387,83 @@ test("a link into a tab lands while another widget is still drawing", async ({
   await expect(note).toBeInViewport();
   expect(await page.locator("#fold [data-stand-in]").count()).toBe(1);
 });
+
+// The form `skills/leaf/references/page-behavior.md` gives a page's own script.
+test(
+  "a thread opens the slide a page's own script hid",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const slides = ["one", "two", "three"];
+    const served = await serve(
+      leafPage(
+        "Slides",
+        slides
+          .map((id) => `<section id="${id}"><h2>Slide ${id}</h2></section>`)
+          .join("") +
+          `<script>
+            let [shown, ...rest] = document.querySelectorAll("section");
+            for (const slide of rest) {
+              slide.setAttribute("hidden", "until-found");
+              slide.addEventListener("beforematch", ({ target }) => {
+                if (target !== slide) return;
+                shown.setAttribute("hidden", "until-found");
+                slide.removeAttribute("hidden");
+                shown = slide;
+              });
+            }
+          </script>`,
+      ),
+    );
+    await appendComment(served, "Shorter?", { anchor: { element: "three" } });
+    await openPage(page, served.url);
+    const showing = async (id: string) => {
+      for (const slide of slides) {
+        const heading = page.locator(`#${slide} h2`);
+        if (slide === id) await expect(heading).toBeInViewport();
+        else await expect(heading).not.toBeInViewport();
+      }
+    };
+    await showing("one");
+    await openThreads(page);
+    await page.locator(".lf-fp-thread").click();
+    await showing("three");
+  },
+);
+
+test(
+  "Back from a thread in another tab returns to the line read and the Threads list",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const prose = (tab: string) =>
+      Array.from(
+        { length: 60 },
+        (_, n) => `<p id="${tab}-${n}">Paragraph ${n} of the ${tab} plan.</p>`,
+      ).join("");
+    const served = await serve(
+      leafPage(
+        "Two plans",
+        `<h1>Two plans</h1><lf-tabs id="plans"><lf-tab id="old" label="Old">${prose("old")}</lf-tab>` +
+          `<lf-tab id="new" label="New">${prose("new")}</lf-tab></lf-tabs>`,
+      ),
+    );
+    await appendComment(served, "Why this one?", { anchor: { element: "old-40" } });
+    await openPage(page, served.url);
+    await page.getByRole("tab", { name: "New", exact: true }).click();
+    await page.waitForURL(/#new$/);
+    const line = page.locator("#new-30");
+    // A key ends the hold on the tab just pressed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
+    await line.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await scrollSettled(page);
+    const top = () => line.evaluate((node) => node.getBoundingClientRect().top);
+    const read = await top();
+
+    await openThreads(page);
+    await page.locator(".lf-fp-thread").click();
+    await expect(page.locator("#old-40")).toBeInViewport();
+    await page.goBack();
+    await expect(page.locator(".lf-fp-thread")).toBeVisible();
+    await rendered(page);
+    expect(Math.abs((await top()) - read)).toBeLessThanOrEqual(1);
+  },
+);

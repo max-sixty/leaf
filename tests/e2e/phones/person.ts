@@ -48,7 +48,8 @@ const PARTS = {
   "Fleet's row":
     'lf-fleet :not(.lf-fleet-summary-row) > .lf-fleet-row:not([aria-current="page"])',
   "Fleet's Summary": "lf-fleet .lf-fleet-summary-row",
-  "Fleet's Chat button": ".lf-fleet-shows > :last-child",
+  "the Summary's options": ".lf-fleet-summary-head .lf-options-menu > button",
+  "Fleet's Chat button": '.lf-fleet-options [value="chat"]',
   "the thread in the chat's list": ".lf-fleet-thread",
   "the thread's box": ".lf-fleet-log leaf-text",
   "the framed page": "lf-fleet iframe:not([inert])",
@@ -315,6 +316,7 @@ export const test = base.extend<{ person: Person }, { served: ServeFixture; eye:
       { scope: "worker" },
     ],
     person: async ({ eye, served }, use, testInfo) => {
+      eye.begin();
       await use(new Person(served, eye));
       if (testInfo.status !== testInfo.expectedStatus) {
         const picture = testInfo.outputPath("screen.png");

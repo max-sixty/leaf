@@ -6,8 +6,9 @@
  * The two ends of a call run one release: the session object stops a container on the
  * previous image, and the page store refuses one (`worker/src/index.ts`). So a shape
  * here can change without regard to the one before it. The exception is the manifest,
- * since the Worker also reads that of the release it replaces; `leaf-dev site carry`
- * refuses to carry a release whose manifest doesn't fit.
+ * since the Worker also reads those of other releases, older and newer. One it can't
+ * decode is a release it doesn't know, whose open tabs then reload, and a page of that
+ * release that is still opening can fail to start. Adding a field is safe.
  *
  * The Worker bundles this module, so it imports `effect/Schema` by its own address, of
  * which a bundle keeps only what is used, and nothing that needs Bun.
@@ -38,9 +39,9 @@ const eventId = Schema.String.check(Schema.isNonEmpty());
 export const AgentStartSchema = Schema.Struct({ event: eventId });
 export type AgentStart = typeof AgentStartSchema.Type;
 
-/** The failures the Worker reports. The container writes the third, `turn_failed`, from
- * its own reading of a turn it followed, so a failure answer claiming a turn was observed
- * comes only from the code that observed it. */
+/** The failures the Worker reports. The container writes the others, `turn_failed` and
+ * `spend_limit`, from its own reading of a turn it followed, so a failure answer claiming
+ * a turn was observed comes only from the code that observed it. */
 export const AgentFailSchema = Schema.Struct({
   event: eventId,
   failure: Schema.Literals(["rate_limited", "startup_failed"]),
@@ -165,8 +166,8 @@ export type PageRoutes = typeof PageRoutesSchema.Type;
 
 export const SiteManifestSchema = Schema.Struct({
   release: Schema.String,
-  /** What a visitor's record is readable by: the page protocol this release's Leaf serves
-   * and writes (`kernel_protocol`), and the store's own format for the tables holding it
+  /** What a visitor's record is readable by: the range of page protocols this release's Leaf
+   * opens (`protocolRange`), and the store's own format for the tables holding it
    * (`store-format.json`). Each scope has its own durable record and container, so a
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */
@@ -174,9 +175,6 @@ export const SiteManifestSchema = Schema.Struct({
   routes: PageRoutesSchema,
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
   pages: Schema.Record(Schema.String, SitePageSchema),
-  /** The directory of the assets that holds the release this one replaces, laid out as
-   * this one is (`leaf-dev site carry`). */
-  carried: Schema.optionalKey(Schema.String),
 });
 export type SiteManifest = typeof SiteManifestSchema.Type;
 

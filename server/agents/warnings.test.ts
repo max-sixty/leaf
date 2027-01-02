@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
+import type { WholePageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { answerRef } from "../records/tasks";
 import { starterWidgetModule } from "../pages/packages";
@@ -148,6 +149,145 @@ describe("agents/warnings", () => {
   );
 
   it.live(
+    "names the user's move into a place a revision takes out, until their card is placed",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const board = (...columns: ReadonlyArray<readonly [string, string]>) =>
+            `<lf-board id="seats">${columns
+              .map(
+                ([id, cards]) =>
+                  `<lf-column id="${id}" label="${id}">${[...cards]
+                    .map(
+                      (card) =>
+                        `<lf-card id="${card}" label="${card}">${card}</lf-card>`,
+                    )
+                    .join("")}</lf-column>`,
+              )
+              .join("")}</lf-board>`;
+          const { page, run, write, heard, user } = yield* makePage(
+            board(["one", "ab"], ["two", ""], ["three", ""]),
+          );
+          const move = (unit: string, value: string) =>
+            user({
+              kind: "action",
+              revision: 1,
+              widget: "seats",
+              verb: "move",
+              detail: { unit, value, rank: "i" },
+            });
+          const standing = run("page", "state", page).pipe(
+            Effect.map((told) =>
+              (told as unknown as WholePageState).state.map(({ unit, detail }) => [
+                unit,
+                detail["value"],
+              ]),
+            ),
+          );
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          const publish = run("page", "publish", page, "--text", "Next");
+          yield* move("a", "three");
+          yield* move("a", "two");
+          yield* move("b", "three");
+          const thread = (yield* run(
+            ...["thread", "create", page, "--title", "T", "--text", "x"],
+          )).id;
+          const reply = run("thread", "reply", page, thread, "--text", "Done.").pipe(
+            Effect.map(heard),
+          );
+
+          // `a` goes back to where the page has it, not to the move the user replaced.
+          yield* write(document(board(["one", "ab"], ["three", ""])));
+          const lost = [["unplaced-moves", "seats"]];
+          assert.deepStrictEqual(yield* check, lost);
+          yield* publish;
+          assert.deepStrictEqual(yield* standing, [["b", "three"]]);
+          assert.deepStrictEqual(yield* reply, lost);
+          assert.deepStrictEqual(yield* reply, []);
+
+          // A later revision that leaves the board alone did nothing to the move.
+          const after = (words: string) =>
+            write(document(`${board(["one", "ab"], ["three", ""])}<p>${words}</p>`));
+          yield* after("Doors open at six.");
+          assert.deepStrictEqual(yield* check, []);
+          yield* publish;
+          yield* after("Doors open at seven.");
+          assert.deepStrictEqual(yield* check, []);
+
+          yield* write(document(board(["one", "b"], ["three", "a"])));
+          assert.deepStrictEqual(yield* check, []);
+          yield* publish;
+
+          yield* write(document(board(["one", "ab"], ["two", ""], ["three", ""])));
+          yield* publish;
+          assert.deepStrictEqual(yield* standing, [
+            ["a", "two"],
+            ["b", "three"],
+          ]);
+        }),
+      ),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "names the user's pick of an option a revision renames or takes out",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const question = (...options: ReadonlyArray<string>) =>
+            `<lf-group id="ask" label="How should it page?"><lf-options id="how">${options
+              .map(
+                (id) => `<lf-option id="${id}" label="By ${id}">By ${id}</lf-option>`,
+              )
+              .join("")}</lf-options></lf-group>`;
+          const { page, run, write, heard, user } = yield* makePage(
+            question("cursor", "offset"),
+          );
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          const publish = run("page", "publish", page, "--text", "Next");
+          const thread = (yield* run(
+            ...["thread", "create", page, "--title", "T", "--text", "x"],
+          )).id;
+          const reply = run("thread", "reply", page, thread, "--text", "Done.").pipe(
+            Effect.map(heard),
+          );
+          const waiting = run("page", "state", page).pipe(
+            Effect.map((told) => {
+              const { state, work_lists } = told as unknown as WholePageState;
+              return [state.map(({ detail }) => detail), work_lists.questions.length];
+            }),
+          );
+          yield* user({
+            kind: "action",
+            revision: 1,
+            widget: "how",
+            verb: "choose",
+            detail: { value: ["cursor"] },
+          });
+          assert.deepStrictEqual(yield* waiting, [[{ value: ["cursor"] }], 0]);
+
+          yield* write(document(question("keyset", "offset")));
+          const lost = [["unplaced-picks", "how"]];
+          assert.deepStrictEqual(yield* check, lost);
+          yield* publish;
+          assert.deepStrictEqual(yield* waiting, [
+            [{ value: [], removed: { cursor: "By cursor" } }],
+            1,
+          ]);
+          assert.deepStrictEqual(yield* reply, lost);
+          assert.deepStrictEqual(yield* reply, []);
+
+          yield* write(document(question("keyset", "offset", "more")));
+          assert.deepStrictEqual(yield* check, []);
+          yield* write(document(question("cursor", "offset", "more")));
+          yield* publish;
+          assert.deepStrictEqual(yield* waiting, [[{ value: ["cursor"] }], 0]);
+        }),
+      ),
+    { tags: ["integration"] },
+  );
+
+  it.live(
     "names a thread whose selected words a data write dropped, until a reply places it",
     () =>
       scoped(
@@ -196,7 +336,16 @@ describe("agents/warnings", () => {
           yield* save("Tasks *compact early*, and debugging costs.");
           assert.deepStrictEqual(yield* check, [["dropped-quote", pays]]);
           const reply = (...args: ReadonlyArray<string>) =>
-            run("thread", "reply", page, pays, "--text", "Reworded.", ...args);
+            run(
+              "thread",
+              "reply",
+              page,
+              pays,
+              "--done",
+              "--text",
+              "Reworded.",
+              ...args,
+            );
           assert.deepInclude(heard(yield* reply()), ["dropped-quote", pays]);
           assert.notDeepInclude(heard(yield* reply("--element", "essay")), [
             "dropped-quote",

@@ -1,9 +1,10 @@
 /**
- * Structured finding formatting and undrawn-part thread checks for browser
+ * Structured finding formatting and checks of the parts threads stand on for browser
  * render checks. Kept free of `server/storage/`, `server/source/`, and `bun:*`
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
   formatQuoted,
@@ -140,6 +141,19 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
+  "controls-hidden": advice(
+    () =>
+      "the page shows none of Leaf's controls, so the user has nothing to press to" +
+      " comment or to open a thread; a CSS rule of the page's hides them or moves them out" +
+      " of the window, so keep it to the page's own elements",
+  ),
+  "slow-resize": advice(
+    (_at, v) =>
+      `drawing and reading the page took ${num(v, "seconds").toFixed(1)}s at each window` +
+      ` width, so the check stopped after ${num(v, "read")} of ${num(v, "of")} widths and` +
+      ` read none below ${num(v, "width")}px. A page script that does heavy work on each` +
+      " resize is one cause",
+  ),
   "page-scrolls": advice((_at, v) => {
     const widest = Array.isArray(v["widest"]) ? v["widest"] : [];
     const detail = widest
@@ -200,6 +214,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} is drawn ${num(v, "past")}px outside ${str(v, "container")}, which does not show it`,
   ),
+  "hidden-at-first": advice((at, v) => {
+    const content = strList(v, "content");
+    const more = content.length - 3;
+    return (
+      `${at} opens with ${content.slice(0, 3).map(formatQuoted).join(", ")}` +
+      `${more > 0 ? ` and ${more} more` : ""} hidden past its edge; check that the user can` +
+      " get to it, as by a button or a scroll"
+    );
+  }),
   "clipped-content": advice((at, v) => {
     const cuts: Array<string> = [];
     if (num(v, "down") > 0) {
@@ -296,6 +319,11 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
   ),
   example: advice((at) => `${at} example: no worked example shows it`),
+  "example-without-data": advice(
+    (at, v) =>
+      `${at} example: this check drew it without data; give a value in` +
+      ` $data.contracts.${str(v, "contract")}.schema.examples`,
+  ),
   "press-threw": fails(
     GUARANTEES.works,
     (at, v) =>
@@ -313,6 +341,19 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
         ? `it drew ${drew.join(", ")}. ${move} --part PART --text TEXT\`, where PART` +
           " is one of those, or without --part for the whole visual"
         : `it drew no part at all. ${move} --text TEXT\`, for the whole visual`)
+    );
+  }),
+  "label-moved": advice((_at, v) => {
+    const element = str(v, "element");
+    const thread = str(v, "thread");
+    const was = formatQuoted(str(v, "was"));
+    return (
+      `open thread ${thread} was made on part ${str(v, "part")} of #${element}, labeled` +
+      ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
+      ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
+      ` still stands, or about ${was}? If it is about ${was}, move it with` +
+      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      " --text TEXT`"
     );
   }),
 };
@@ -357,8 +398,11 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
   };
 };
 
-/** Report open threads standing on a visual part that the drawn visual omitted. */
-export const undrawnThreadFindings = (
+/**
+ * Report open threads standing on a visual part that the drawn visual omitted, or whose
+ * label has moved: it has another now, while one other part has the one the user saw.
+ */
+export const threadPartFindings = (
   threads: ReadonlyArray<{
     readonly id: string;
     readonly resolved: unknown;
@@ -388,6 +432,28 @@ export const undrawnThreadFindings = (
             element: anchor.element,
             part: anchor.part,
             drew,
+          },
+        }),
+      );
+      continue;
+    }
+    const was = anchor.shown?.label;
+    if (was === undefined) continue;
+    // The comment keeps the label cut to a length.
+    const named = visual.parts.filter(
+      ({ label }) => excerptWords(label, [...was].length) === was,
+    );
+    const now = visual.parts.find(({ id }) => id === anchor.part)?.label;
+    if (now !== undefined && named.length === 1 && named[0]!.id !== anchor.part) {
+      findings.push(
+        makeFinding("label-moved", {
+          values: {
+            thread: thread.id,
+            element: anchor.element,
+            part: anchor.part,
+            was,
+            now,
+            to: named[0]!.id,
           },
         }),
       );

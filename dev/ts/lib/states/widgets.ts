@@ -2,6 +2,8 @@
  * State drivers for gallery widgets, tabs, drawers, drawings, screenshots, images,
  * drafts, playgrounds, traces, motion, timelines, charts, options, board, and contents.
  */
+import fs from "node:fs";
+import path from "node:path";
 import type * as Playwright from "playwright-core";
 import {
   goToThreads,
@@ -12,6 +14,7 @@ import {
 } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import {
+  asAgent,
   assertPresent,
   dialDepth,
   keyboardModality,
@@ -252,6 +255,22 @@ export async function optionPicked(
   await ctx.expect(option).toHaveAttribute("selected", "");
 }
 
+/** A version takes out the option the user picked. */
+export async function optionRemoved(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await optionPicked(page, ctx);
+  const served = ctx.requireServed();
+  const source = path.join(served.directory, "index.html");
+  const html = fs.readFileSync(source, "utf8");
+  const option = /<lf-option id="plan-hand-over"[\s\S]*?<\/lf-option\s*>/;
+  fs.writeFileSync(source, html.replace(option, ""), "utf8");
+  await asAgent(ctx, "page", "publish", ["--text", "Withdrew an option"]);
+  await waitUntilReady(page, await served.client.state());
+  await ctx.expect(page.locator("#plan-hand-over")).toHaveCount(0);
+}
+
 export async function optionAnswered(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -398,7 +417,7 @@ export async function dialPress(page: Playwright.Page): Promise<void> {
 export async function screenshotOptions(page: Playwright.Page): Promise<void> {
   await screenshotComparison(page);
   const shot = page.locator("#bg-shot");
-  await shot.locator(".lf-shot-scale").click();
+  await shot.getByRole("button", { name: "Image options" }).click();
   await shot.locator(".lf-shot-toolbar").evaluate((node) => {
     node.scrollIntoView({ block: "start" });
   });
@@ -1023,6 +1042,13 @@ export async function traceControls(page: Playwright.Page): Promise<void> {
   });
 }
 
+export async function traceOptions(page: Playwright.Page): Promise<void> {
+  await traceControls(page);
+  const trace = page.locator("#release-trace");
+  await trace.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await trace.getByRole("button", { name: "Recording options", exact: true }).click();
+}
+
 export async function traceComparison(page: Playwright.Page): Promise<void> {
   await page.getByRole("radio", { name: "Before the fix", exact: true }).click();
   await page
@@ -1067,6 +1093,26 @@ export async function liveSampleEmbedded(
     .toBeVisible();
 }
 
+export async function liveSamplePointed(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await liveSampleEmbedded(page, ctx);
+  await page.locator("#bg-live-sample iframe").hover();
+}
+
+export async function liveSampleFailed(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await page.route("**/api/samples", (route) => route.abort());
+  await page.getByRole("tab", { name: "Page & layout", exact: true }).click();
+  const sample = page.locator("#bg-live-sample");
+  await sample.scrollIntoViewIfNeeded();
+  await ctx.expect(sample).toHaveAttribute("data-lf-load-state", "failed");
+  await page.mouse.move(0, 0);
+}
+
 export async function galleryComparison(page: Playwright.Page): Promise<void> {
   await page
     .locator("#bg-gallery-tabs")
@@ -1083,7 +1129,7 @@ export async function liveSampleFullView(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await liveSampleEmbedded(page, ctx);
+  await liveSamplePointed(page, ctx);
   const sample = page.locator("#bg-live-sample");
   await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await ctx

@@ -14,6 +14,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 test(
   "the arrows go on through a filter's menu longer than it shows",
@@ -60,6 +61,53 @@ test(
     expect(await scrolled()).toBeGreaterThan(read / 2);
   },
 );
+
+test("a table's cells read apart, and each number in the language it is in", async ({
+  page,
+  serve,
+}) => {
+  const table = (cells: readonly string[][]) =>
+    "<table><thead><tr><th>Preis</th><th>Nr.</th><th>Due</th></tr></thead><tbody>" +
+    cells.map((row) => `<tr>${row.join("")}</tr>`).join("") +
+    "</tbody></table>";
+  const served = await serve(
+    leafPage(
+      "Invoices",
+      `<lf-filter id="runs" numbers="Preis:€">${table([
+        ['<td lang="de">1.200 €</td>', "<td>64</td>", "<td>2026-12-28</td>"],
+        ['<td lang="de">3.400 €</td>', "<td>80</td>", "<td>2026-12-29</td>"],
+        [
+          '<td lang="de"><data value="1.250">1,25 €</data></td>',
+          "<td>91</td>",
+          "<td>2026-12-30</td>",
+        ],
+      ])}</lf-filter>` +
+        '<div lang="de"><lf-filter id="round" numbers="Kosten:€"><ul>' +
+        '<li data-kosten="12,50 €">Bus</li><li data-kosten="1.200 €">Bahn</li><li data-kosten="3.400 €">Flug</li></ul></lf-filter></div>' +
+        '<lf-filter id="us" numbers="Size"><ul>' +
+        '<li data-size="1.250">One</li><li data-size="2.500">Two</li><li data-size="1,5">Three</li></ul></lf-filter>',
+    ),
+  );
+  await openPage(page, served.url);
+  const ends = (name: string) => page.getByRole("textbox", { name });
+  await expect(ends("Kosten from")).toHaveValue("12,50");
+  await expect(ends("Kosten to")).toHaveValue("3.400,00");
+  await expect(ends("Size from")).toHaveValue("1.250");
+  await expect(ends("Size to")).toHaveValue("2.500");
+  const preis = new Bars(page, "Preis, €");
+  await preis.reads("1,250", "3.400,000", "3 of 3");
+  await ends("Preis from").fill("1.200");
+  await page.keyboard.press("Enter");
+  await preis.reads("1.200,000", "3.400,000", "2 of 3");
+  await ends("Preis from").fill("");
+  await page.keyboard.press("Enter");
+
+  const runs = page.locator("#runs");
+  await runs.getByRole("searchbox", { name: "Find" }).fill("2026-12-28");
+  await expect(runs.getByRole("status")).toHaveText("1 of 3");
+  await expect(page.getByText("2026-12-29")).toBeHidden();
+  await consumeBrowserErrors(page, "reads no number in “1,5”, under Size");
+});
 
 test("following a link reveals a row without losing the search", async ({
   page,

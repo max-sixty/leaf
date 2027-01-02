@@ -30,6 +30,7 @@ const listing = (
     reason: null,
     intervention: null,
     detail: "",
+    doing: null,
     counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
     ts: null,
     next_transition_at: null,
@@ -162,6 +163,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
             turn_closed: "2026-05-01T10:06:00.000Z",
             model: "claude-test",
             failed: null,
+            why: null,
           },
           {
             ...same,
@@ -170,6 +172,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
             turn_closed: "2026-05-01T11:02:00.000Z",
             model: null,
             failed: "rate_limit",
+            why: null,
           },
           { ...third, step: null, turn_closed: null },
           { ...third, step: null, turn_closed: "2026-05-01T12:01:00.000Z" },

@@ -1,6 +1,6 @@
-/** The editor's principles (`npm/markdown-editor/PRINCIPLES.md`) that only a browser can
- *  show, held over one draft of every construct the field draws: what
- *  stays still as the caret moves, and where the arrow keys take it. The fuzzers hold the
+/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a
+ *  browser can show, held over one draft of every construct the field draws: what stays
+ *  still as the caret moves, and where the arrow keys take it. The fuzzers hold the
  *  rest over drafts they make up (`tests/runtime/field-editor.test.mjs`,
  *  `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`). */
 import type { Locator, Page } from "playwright/test";
@@ -162,9 +162,7 @@ test(
         [
           ...(window as EditorRootsWindow)
             .editorRoots!.get(f)!
-            .querySelectorAll(
-              ".lf-md-row-source, .lf-md-table-rule.lf-md-shows-source",
-            ),
+            .querySelectorAll(".lf-md-shows-source .lf-md-row-source"),
         ].map((row) => row.textContent),
       );
     for (const [caret, source] of [
@@ -212,20 +210,23 @@ test(
   "a press puts the caret where the pointer is and selects nothing",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const { field } = await openDraft(page, serve, TABLE);
-    for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
-      await setCaret(field, 0);
-      await rendered(page);
-      const point = await wordAt(field, word);
-      await press(page, point);
-      const at = TABLE.indexOf(word);
-      expect(await selected(field), word).toBe("");
-      const [caret] = await readCaret(field);
-      expect([at + 1, at + 2], word).toContain(caret);
-      // The source the first press showed has moved the word from under the second.
-      await press(page, point, 2);
-      expect(await selected(field)).toBe(word);
-    }
+    // The last line is empty, and reads differently while the caret is on it.
+    const source = `${TABLE}\n\n>`;
+    const { field } = await openDraft(page, serve, source);
+    for (const start of [0, source.length])
+      for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
+        await setCaret(field, start);
+        await rendered(page);
+        const point = await wordAt(field, word);
+        await press(page, point);
+        const at = TABLE.indexOf(word);
+        expect(await selected(field), word).toBe("");
+        const [caret] = await readCaret(field);
+        expect([at + 1, at + 2], word).toContain(caret);
+        // The source the first press showed has moved the word from under the second.
+        await press(page, point, 2);
+        expect(await selected(field)).toBe(word);
+      }
     // A drag selects the words it crosses as they stood when it began.
     await setCaret(field, 0);
     await rendered(page);
@@ -258,3 +259,156 @@ test(
     }
   },
 );
+
+test("Shift and an arrow select onto a formula that ends the draft, and back", async ({
+  page,
+  serve,
+}) => {
+  const { field } = await openDraft(page, serve, "ab\n```math\nx^2\n```");
+  await setCaret(field, 1);
+  await rendered(page);
+  for (const [key, end] of [
+    ["ArrowRight", 2],
+    ["ArrowRight", 3],
+    ["ArrowRight", 4],
+    ["ArrowLeft", 3],
+    ["ArrowLeft", 2],
+    ["ArrowDown", 3],
+    ["ArrowDown", 18],
+    ["ArrowUp", 2],
+  ] as const) {
+    await page.keyboard.press(`Shift+${key}`);
+    await rendered(page);
+    expect(await readCaret(field), key).toEqual([1, end]);
+  }
+});
+
+test("an address that ends a line wraps in the field where the sent one does", async ({
+  page,
+  serve,
+}) => {
+  const words = "see it at https://example.com/way\nnext words";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="sent"><pre>${words}</pre></lf-draft>` +
+        `<lf-draft id="open"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "open").click();
+  const [sent, open] = [page.locator("#sent"), page.locator("#open")];
+  await expect(open.locator("leaf-text")).toBeFocused();
+  // The caret stands outside the address, which shows its mark there.
+  await setCaret(open.locator("leaf-text"), 0);
+  const top = async (draft: Locator) => {
+    const { glyphs } = await draftDrawing.call("drawnGlyphs", draft);
+    // The address's last letter, since Firefox also breaks an address after a `/`.
+    return glyphs.find(([, at]) => at === words.indexOf("\n"))![3];
+  };
+  // The widths either side of the one that just holds the first line, in any font. The mark
+  // is 16px wide, so a step of 4px meets the widths that hold the address without it.
+  const fits = await sent.evaluate((draft) => {
+    const address = draft.querySelector("a")!;
+    const box = draft.getBoundingClientRect();
+    const padding = address.closest("p")!.getBoundingClientRect().left - box.left;
+    return Math.ceil(address.getBoundingClientRect().right - box.left + padding);
+  });
+  const wrapped = new Set<number>();
+  for (let width = fits + 8; width > fits - 24; width -= 4) {
+    await page.addStyleTag({ content: `lf-draft { width: ${width}px }` });
+    await rendered(page);
+    const place = await top(sent);
+    wrapped.add(Math.round(place));
+    expect(await top(open), `${width}px wide`).toBeCloseTo(place, 0);
+  }
+  expect(wrapped.size).toBe(2);
+});
+
+test("the caret goes through the spaces that indent a line, and moves no word", async ({
+  page,
+  serve,
+}) => {
+  const words =
+    "- buy milk\n  and eggs\n\n> - Ada\n>   and Lin\n\n- run\n\n  ```\n  npm test\n  ```";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "d").click();
+  const draft = page.locator("#d");
+  const editor = draft.locator("leaf-text");
+  await expect(editor).toBeFocused();
+  const caretLeft = () =>
+    editor.evaluate((f) => (f as HTMLElement & { caretBox: DOMRect }).caretBox.left);
+  for (const word of ["and eggs", "and Lin", "npm test"]) {
+    const at = words.indexOf(word);
+    await setCaret(editor, at);
+    const before = await draftDrawing.call("drawnGlyphs", draft);
+    let left = await caretLeft();
+    for (let n = 0; n < 2; n += 1) {
+      await page.keyboard.press("ArrowLeft");
+      const next = await caretLeft();
+      expect(next, `${word}, ${n + 1} to the left`).toBeLessThan(left - 2);
+      left = next;
+    }
+    expect(await draftDrawing.call("drawnGlyphs", draft)).toEqual(before);
+  }
+});
+
+test("a code block shows both its fences while the caret is in it", async ({
+  page,
+  serve,
+}) => {
+  const words = "Run:\n\n```sh\nnpm test\n```\n\nThen:\n\n```\nnpm publish";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "d").click();
+  const draft = page.locator("#d");
+  const editor = draft.locator("leaf-text");
+  await expect(editor).toBeFocused();
+  const look = async (caret: number) => {
+    await setCaret(editor, caret);
+    return {
+      // What stands where, whether or not it shows.
+      glyphs: (await draftDrawing.call("drawnGlyphs", draft)).glyphs,
+      height: (await draft.boundingBox())!.height,
+      ...(await editor.evaluate((field) => {
+        const root = (window as EditorRootsWindow).editorRoots!.get(field)!;
+        const texts = (selector: string) =>
+          [...root.querySelectorAll(selector)].map((each) => each.textContent);
+        return {
+          shown: texts(".lf-md-code-block .lf-md-mark"),
+          bottomless: [...root.querySelectorAll(".lf-md-code-last")]
+            .filter((line) => getComputedStyle(line).clipPath !== "none")
+            .map((line) => line.textContent),
+        };
+      })),
+    };
+  };
+  const away = await look(0);
+  expect(away).toMatchObject({ shown: [], bottomless: [] });
+  const closed = await look(words.indexOf("test"));
+  expect(closed).toMatchObject({ shown: ["```sh", "```"], bottomless: [] });
+  const open = await look(words.length);
+  expect(open).toMatchObject({ shown: ["```"], bottomless: ["npm publish"] });
+  for (const { glyphs, height } of [closed, open])
+    expect({ glyphs, height }).toEqual({ glyphs: away.glyphs, height: away.height });
+  // The line that closes it gives it its bottom.
+  await page.keyboard.type("\n```");
+  expect(await look(`${words}\n`.length)).toMatchObject({
+    shown: ["```", "```"],
+    bottomless: [],
+  });
+});

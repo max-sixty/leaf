@@ -14,6 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { PANEL } from "../../harness/panel.ts";
 import { mediaPath, PANEL_PAGE, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -30,6 +31,7 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { CHIPS } from "../navigation/helpers.ts";
+import { markerFor } from "../threads/support.ts";
 
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
@@ -278,6 +280,8 @@ test(
           '<a id="link" href="#lede" title="Where it opens">The lede</a> ' +
           '<button id="icon" title="Close\nKeeps your draft"><svg width="16" height="16"></svg></button> ' +
           '<button id="off" title="Needs a name" disabled>Save</button></p></section>' +
+          '<p style="block-size: 3em"><button id="by-pointer" title="Pointed at">Point</button> ' +
+          '<button id="by-key" title="Tabbed onto">Tab</button></p>' +
           '<p id="away">Away.</p><div id="host"></div>',
       ),
     );
@@ -370,6 +374,18 @@ test(
       );
       await at("icon").click();
       await expect(page).toHaveTitle(/Close Keeps your draft/);
+    });
+
+    await test.step("it goes as its element leaves the page", async () => {
+      await at("away").hover();
+      // Their line keeps its height, and the last goes first, so what leaves moves nothing.
+      await tabOnto(at("by-key"));
+      await expect(tip).toHaveText("Tabbed onto");
+      await at("by-key").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
+      await rests(at("by-pointer"), "Pointed at");
+      await at("by-pointer").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
     });
   },
 );
@@ -604,6 +620,99 @@ test("overlapping passages list their threads in reading order and click opens t
     "About the longer words?",
   );
 });
+
+// A comment inside another, and a second on the same words, so one marker holds two.
+test(
+  "a press on words several threads share opens the unread one, and again the next",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Shared",
+        '<p id="passage">First one two three four last.</p>' + "<p>More.</p>".repeat(6),
+      ),
+    );
+    const asks: { id: string }[] = [];
+    for (const [text, quote] of [
+      ["About the longer words?", "one two three four"],
+      ["About two three?", "two three"],
+      ["And about two three?", "two three"],
+    ] as const)
+      asks.push(
+        await served.postEvent({
+          kind: "comment",
+          revision: 1,
+          text,
+          anchor: { element: "passage", quote },
+        }),
+      );
+    let answers = 0;
+    const answer = async (at: number) => {
+      const text = `Answer ${++answers}.`;
+      await served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent: "Claude",
+        parent: asks[at]!.id,
+        text,
+      });
+      return text;
+    };
+    // The marker the two comments on the same words share, whose dot tells of the answer.
+    const shared = (on: Page) =>
+      markerFor(on, "passage").filter({ has: on.locator(".lf-badge-count") });
+    const arrived = (on: Page) =>
+      expect(shared(on).locator(".lf-unread-dot")).toHaveCount(1);
+    await openPage(page, served.url);
+    const card = page.locator(CARD);
+
+    await test.step("by mouse", async () => {
+      const said = await answer(2);
+      await arrived(page);
+      const line = await markLine(page, "two");
+      const press = () => page.mouse.click(line.left + 6, line.top + line.height / 2);
+      await press();
+      await expect(card).toContainText(said);
+      for (const next of ["About the longer words?", "About two three?", said]) {
+        await press();
+        await expect(card).toContainText(next);
+      }
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(card).toHaveCount(0);
+    });
+
+    await test.step("by the keyboard, on the marker", async () => {
+      const said = await answer(2);
+      await arrived(page);
+      await page.keyboard.press(nextControl(browserName));
+      await expect(markerFor(page, "passage").first()).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(shared(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(card).toContainText(said);
+    });
+
+    await test.step("by a tap on a phone", async () => {
+      const context = await browser.newContext({
+        viewport: { width: 393, height: 760 },
+        hasTouch: true,
+        ...(browserName === "firefox" ? {} : { isMobile: true }),
+      });
+      try {
+        const phone = await context.newPage();
+        await openPage(phone, served.url);
+        const said = await answer(2);
+        await arrived(phone);
+        const line = await markLine(phone, "two");
+        await phone.touchscreen.tap(line.left + 6, line.top + line.height / 2);
+        await expect(phone.locator(PANEL)).toContainText(said);
+      } finally {
+        await context.close();
+      }
+    });
+  },
+);
 
 test("Threads rows preview their thread and omit status and age once the row shows On it", async ({
   page,
@@ -1573,13 +1682,19 @@ for (const theme of ["reading", "ui"] as const) {
     await page.clock.install();
     await openPage(page, served.url);
 
+    /** A code span's face. Leaf's boxes have a paper of their own, so its ground is read
+     *  against the chip color where it stands. */
     const faceOf = (code: Locator) =>
       code.first().evaluate((el) => {
         const style = getComputedStyle(el);
+        const probe = el.parentElement!.appendChild(document.createElement("span"));
+        probe.style.backgroundColor = "var(--lf-chip)";
+        const chip = getComputedStyle(probe).backgroundColor;
+        probe.remove();
         return [
           el.textContent,
           style.fontFamily,
-          style.backgroundColor,
+          style.backgroundColor === chip ? "--lf-chip" : style.backgroundColor,
           style.padding,
           style.borderRadius,
         ];
@@ -1587,7 +1702,7 @@ for (const theme of ["reading", "ui"] as const) {
     const authored = await faceOf(page.locator("#fig-render figcaption code"));
     expect(authored[0]).toBe("page check --render");
     expect(authored[1]!.toLowerCase()).toContain("mono");
-    expect(authored[2]).not.toBe("rgba(0, 0, 0, 0)");
+    expect(authored[2]).toBe("--lf-chip");
     /** The echo `within` draws wears the authored code's face. */
     const echoes = (within: Locator) =>
       expect.poll(() => faceOf(within.locator(".lf-phrasing code"))).toEqual(authored);

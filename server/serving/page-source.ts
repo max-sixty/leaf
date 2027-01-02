@@ -40,6 +40,7 @@ import {
 import {
   type ActivatedPageContext,
   type HeldActivation,
+  sourceStamp,
   withActivatedPage,
 } from "../records/activation";
 import { sourceHandedOff, workState } from "../records/activity";
@@ -81,6 +82,7 @@ import {
 } from "./listing-publisher";
 import { browserWords } from "./context";
 import {
+  IDLE_LOOK_INTERVAL,
   joinFingerprint,
   openWatchFeed,
   unleasedPageFingerprintMeta,
@@ -125,6 +127,8 @@ export interface StreamFrame {
 export interface PageSource {
   readonly pageDir: string;
   readonly writable: boolean;
+  /** Whether the page's requests may read the files bound to it. */
+  readonly readsFiles: boolean;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
   readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, PageSourceError>;
@@ -353,6 +357,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageFeed = yield* openWatchFeed({
     pageDirs: [canonicalDir],
     onDrafts: PubSub.publish(draftsBus, undefined).pipe(Effect.asVoid),
+    lookEvery: IDLE_LOOK_INTERVAL,
   });
   yield* pageFeed
     .awaitChange()
@@ -457,6 +462,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         ),
         Stream.tick(PRESENCE_CACHE_TTL).pipe(
           Stream.drop(1),
+          // A tab is open, so an event the watch missed is looked for as often.
+          Stream.tap(() => pageFeed.look),
           Stream.as("heartbeat" as const),
         ),
       ).pipe(Stream.runForEach(handleTrigger), Effect.forkScoped);
@@ -529,7 +536,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
    * Activate the saved source, then take the reading's token and the log together under
    * the log's lock, and read the rest of the page once it is free, so that a send never
    * waits on a reading. What moves after the token was taken moves the next one, and the
-   * tab reads the page again.
+   * tab reads the page again. The token can cover a source saved after the activation,
+   * which would tell the tab that it has that save. So the answer then goes under a token
+   * the stream never names, and the tab reads again.
    */
   const withMoment = <A, E extends PageSourceError>(
     use: (
@@ -538,18 +547,22 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   ): Effect.Effect<A, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
-        const { files, moment } = yield* SynchronizedRef.modifyEffect(heldRef, (held) =>
-          withActivatedPage(
-            canonicalDir,
-            ({ activation, held, tx: { events } }) =>
-              Effect.map(filesMeta, (files) => [
-                { files, moment: { events, activation } },
-                held,
-              ]),
-            { held: held ?? undefined },
-          ),
+        const { files, activated, moment } = yield* SynchronizedRef.modifyEffect(
+          heldRef,
+          (held) =>
+            withActivatedPage(
+              canonicalDir,
+              ({ activation, held, stamp, tx: { events } }) =>
+                Effect.gen(function* () {
+                  const files = yield* filesMeta;
+                  const activated = (yield* sourceStamp(canonicalDir)) === stamp;
+                  return [{ files, activated, moment: { events, activation } }, held];
+                }),
+              { held: held ?? undefined },
+            ),
         );
-        return yield* use({ ...moment, files: yield* keepFiles(files) });
+        const token = yield* keepFiles(files);
+        return yield* use({ ...moment, files: activated ? token : `${token}-unread` });
       }),
     );
 
@@ -739,6 +752,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   return {
     pageDir: canonicalDir,
     writable: true,
+    readsFiles: true,
     dataResources: new Map(),
     activeRevision: loadEvents.pipe(Effect.map(latestRevision)),
     revisionNames: loadEvents.pipe(Effect.map(revisionNamesMap)),

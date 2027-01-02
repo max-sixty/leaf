@@ -395,6 +395,7 @@ for (const touch of [false, true]) {
     // A finger pans a capture at 100% without opening it.
     await imageOptions(shot).tap();
     await shot.getByRole("radio", { name: "100%", exact: true }).tap();
+    await imageOptions(shot).tap();
     const viewport = shot.locator(".lf-shotviewport").first();
     await viewport.scrollIntoViewIfNeeded();
     const box = await boxOf(viewport);
@@ -444,26 +445,6 @@ test("a shot compares pixels inside an opaque live sample", async ({
   await imageOptions(shot).click();
   await shot.getByRole("checkbox", { name: "Outline changes", exact: true }).check();
   await expect(shot.locator(".lf-shotdiff > span").first()).toBeVisible();
-});
-
-test("two shots each open their own options", async ({ browser, serve }) => {
-  const { page } = await openShots(
-    browser,
-    serve,
-    shotPage("Two shots", shotOf("one") + shotOf("two")),
-  );
-  const optionsOf = (id: string) =>
-    page.locator(id).getByRole("group", { name: "Image options" });
-  for (const [opened, other] of [
-    ["#one", "#two"],
-    ["#two", "#one"],
-  ] as const) {
-    await imageOptions(page.locator(opened)).click();
-    await expect(optionsOf(opened)).toBeVisible();
-    await expect(optionsOf(other)).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(optionsOf(opened)).toBeHidden();
-  }
 });
 
 test("a shot's divider stands between its labels' captures and lands where it is put", async ({

@@ -3,7 +3,7 @@
    at their source owner in Node; optional physical geometry lives in the overlay's
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
-export { declarationFor, registry } from "./state/registry.js";
+export { declarationFor, declaredElements, registry } from "./state/registry.js";
 export { readWidgetOutput } from "./state/widget-output.js";
 export { validationWidgetStates } from "./validation.js";
 export {
@@ -199,7 +199,7 @@ export {
   MARK as COMMENT_MARK,
   PENDING as PENDING_MARK,
 } from "./annotations/comment-marks.js";
-export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
+export { SYNTAX_HIGHLIGHT_PREFIX } from "./shared/syntax-tokens.js";
 // Where the page serves a file of its `/media/` directory, as the published site's
 // verifier asks of a release (dev/in_page/website.ts).
 export { scopedMediaUrl } from "./records/media.js";
@@ -208,7 +208,6 @@ export { scopedMediaUrl } from "./records/media.js";
 // as a probe of a reload's new document can make while its widgets load, finds none.
 export const pendingRestoration = () =>
   captureDocumentBoundary(document) && service(History).pendingRestoration();
-export const reloadAt = (url: URL) => service(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";

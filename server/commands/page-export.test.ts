@@ -11,7 +11,7 @@ import { appendRawRecord, leafPage } from "../records/test-helpers";
 import { startPageServer } from "../serving/page-server";
 import { apiReq } from "../source/journey-test-helpers";
 import { versionRevisions } from "../source/revisions";
-import { KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { canonicalPath } from "../storage/files";
 import {
   relPkg,
   runMainCli,
@@ -367,6 +367,41 @@ it.layer(PageExportLayer, {
   );
 
   it.effect(
+    "`page export` replaces its own copy, and never a file someone wrote in",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        const write = (title: string) =>
+          fs.writeFileString(
+            at("p/index.html"),
+            `<!doctype html><html lang="en"><head><title>Talk</title></head><body><main><h1>${title}</h1><p>Body.</p></main></body></html>`,
+          );
+        const output = at("slides.html");
+        const again = leaf("page", "export", at("p"), "--runtime", "--out", output);
+        yield* write("First title");
+        for (const title of ["Second title", "Third title"]) {
+          assert.strictEqual((yield* again).exitCode, 0);
+          yield* write(title);
+        }
+        const copy = yield* fs.readFileString(output);
+        yield* fs.writeFileString(output, `${copy.replaceAll("\n", "\r\n")}\r\n`);
+        assert.strictEqual((yield* again).exitCode, 0);
+        const edited = copy.replace("Second title", "The user's title");
+        for (const [theirs, said] of [
+          [edited, "was edited after Leaf exported it from revision 2"],
+          ["<p>A page of the user's own</p>", "isn't a copy Leaf made"],
+        ] as const) {
+          yield* fs.writeFileString(output, theirs);
+          const refused = yield* again;
+          assert.strictEqual(refused.exitCode, 1);
+          assert.include(refused.answer.error, said);
+          assert.strictEqual(yield* fs.readFileString(output), theirs);
+        }
+      }),
+  );
+
+  it.effect(
     "`page export` refuses invalid source without replacing the output file",
     () =>
       Effect.gen(function* () {
@@ -415,7 +450,7 @@ it.layer(PageExportLayer, {
         >;
         yield* fs.writeFileString(
           layerPath,
-          JSON.stringify({ ...record, format: `leaf-layer/${KERNEL_PROTOCOL - 1}` }),
+          JSON.stringify({ ...record, format: "leaf-layer/0.1" }),
         );
         const { answer, exitCode } = yield* leaf("page", "init", at("p"));
         assert.strictEqual(exitCode, 0);

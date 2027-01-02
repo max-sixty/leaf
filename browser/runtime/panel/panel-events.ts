@@ -56,9 +56,8 @@ export const PANEL_EVENTS = {
   PressedError: { id: Schema.Number },
   DismissedError: { id: Schema.NullOr(Schema.Number) },
   // The work lists' items: a line, whose press opens its card or folds it; and a card's
-  // presses, Comment on the element `target`, Show, Undo, and a choice of its question's.
+  // presses, Show and Undo.
   ToggledItem: { key: Schema.String },
-  PressedComment: { key: Schema.String, target: Schema.String },
   PressedShow: { key: Schema.String },
   PressedUndo: { key: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the

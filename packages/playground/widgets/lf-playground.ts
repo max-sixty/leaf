@@ -3,7 +3,7 @@
  * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
  * HTML says what each part is:
  * - The form with a submit button holds the choices. It is sent, and answers the
- *   playground's question. A playground with none is marked `settled`, which asks nothing. Any other form sets the scene: what is set there is recorded
+ *   playground's question. A playground with none is marked `settled`, which asks nothing. Any other form is a view form, which sets how the preview is seen: what is set there is recorded
  *   (`tune`), which wakes nobody, and never sent.
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
  *   its value is form data, as a URL's query holds it.
@@ -22,10 +22,12 @@
  *
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
- * and on live samples), fills `<output for>`, marks what a preset sets, and
- * records, so that Undo takes back a reset too. A radio button's label and a preset hold
- * the properties of what they set, so that a style query, which takes the nearest value,
- * draws what is in them as it would stand once picked. */
+ * and on live samples), fills `<output for>`, and records, so that Undo takes back a reset
+ * too. A radio button's label and a preset hold the properties of what they set, and of
+ * what the page starts on for every other field, so that a style query, which takes the
+ * nearest value, draws in each the change it makes. Only the preview follows what is
+ * picked: a drawing that did would change size, and move the options beside it. While the
+ * user aims at a preset, the preview and the settings show what it would set. */
 import {
   AtomRegistry,
   Command,
@@ -43,6 +45,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
+  aimedAt,
   Announce,
   Focus,
   type WidgetComponent,
@@ -51,6 +54,7 @@ import {
   renderSource,
   Kept,
   Leaf,
+  UndoAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -62,6 +66,7 @@ import {
   alreadyShown,
   authoredPage,
   drawnFrom,
+  heldSecret,
   onPress,
   PresentCopy,
   says as wordsOf,
@@ -70,12 +75,12 @@ import type { LfPlayground } from "../registry.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
-import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
   nextTurn,
   ofTooltip,
@@ -110,7 +115,8 @@ const Settings = Schema.Record(
 );
 type Settings = typeof Settings.Type;
 
-// How long the user's hands are off the controls before what they set is recorded.
+// How long the user types nothing before their words are recorded, and a script sets
+// nothing where no act of theirs is under way.
 const PAUSE_MS = 1000;
 // On each submit button: whether what it sent is still current (`chosen`) or has been
 // changed since (`edited`).
@@ -122,11 +128,13 @@ const ACTS = {
   pointercancel: false,
   touchend: false,
   keydown: false,
+  keyup: false,
   input: false,
   pointerup: true,
   mouseup: true,
   dragstart: true,
   drop: true,
+  dragend: true,
   click: true,
   change: true,
 };
@@ -263,8 +271,7 @@ function read(all: readonly Control[]): Json {
 const write = (controls: readonly Control[], value: Json) =>
   controls.filter((control, at) => {
     const own = Array.isArray(value) ? value[at] : value;
-    const on = (option: string) =>
-      Array.isArray(value) ? value.includes(option) : value === option;
+    const on = (option: string) => holdsOption(value, option);
     if (isSelect(control)) {
       const options = [...control.options];
       if (!control.multiple) {
@@ -278,16 +285,17 @@ const write = (controls: readonly Control[], value: Json) =>
     }
     if (control.type === "radio" || control.type === "checkbox") {
       const box = control as HTMLInputElement;
-      const checked = value === true || on(box.value);
+      const checked = on(box.value);
       if (box.checked === checked) return false;
       box.checked = checked;
       // Of a radio group, the one picked speaks, or the one that was when none is.
       return checked || box.type === "checkbox" || value === null;
     }
+    const was = control.value;
     const next = words(own);
-    if (control.value === next) return false;
+    if (was === next) return false;
     control.value = next;
-    return true;
+    return control.value !== was;
   });
 
 /** The longest numbers a slider can take, one to a line: its ends, with the decimals of a
@@ -358,16 +366,10 @@ const settingsOf = (
 
 const NEVER = new Set(["button", "submit", "reset", "image", "file"]);
 
-// A field its author wrote for a secret stays one whatever a script makes of it.
-const kept = (control: Control) => {
-  const source = drawnFrom(control)?.attrs ?? {};
-  return ![
-    [control.type, control.getAttribute("autocomplete") ?? ""],
-    [source.type, source.autocomplete],
-  ].some(
-    ([type = "", autocomplete]) => NEVER.has(type) || holdsSecret(type, autocomplete),
-  );
-};
+const kept = (control: Control) =>
+  !NEVER.has(control.type) &&
+  !NEVER.has(drawnFrom(control)?.attrs.type ?? "") &&
+  !heldSecret(control);
 
 const within = (host: Element, member: Element) =>
   member.parentElement?.closest("lf-playground, [data-lf-readonly]") === host;
@@ -426,6 +428,8 @@ const FormArgs = Schema.Struct({
   pointed: Schema.Number,
   /** Index of the currently selected option, or -1 if none of them is selected. */
   selectedAt: Schema.Number,
+  /** What the preset the user aims at would set, which every `<output for>` shows. */
+  aimed: Values,
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -449,6 +453,8 @@ const reading = (
       let loaded = false;
       let telling = false;
       let last: Values = {};
+      // A send that waits for the preview to let go of a preset.
+      let onceUnaimed: (() => void) | null = null;
       const forms = () => ownIn<HTMLFormElement>(host, "form");
       const values = () =>
         Object.fromEntries([...fieldsIn(host)].map(([name, all]) => [name, read(all)]));
@@ -477,10 +483,10 @@ const reading = (
       const said = new WeakMap<Element, { text: string; over: string } | null>();
       const say = () => {
         const fields = fieldsIn(host);
+        const shows = { ...last, ...args.aimed };
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
           const key = (slot.getAttribute("for") ?? "").trim();
           const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
-          const value = last[name ?? key];
           const source = drawnFrom(slot);
           const over = source ? sourceText(source) : "";
           const own = said.get(slot);
@@ -496,6 +502,12 @@ const reading = (
             slot,
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
+          );
+          const value = shows[name ?? key];
+          setAttrIfChanged(
+            slot,
+            "data-lf-playground-would",
+            same(value, last[name ?? key]) ? null : "on",
           );
           if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
@@ -527,6 +539,56 @@ const reading = (
         }
       };
 
+      // One act of the user's, which Undo takes back whole, with what a script goes on to
+      // draw from it: from the press, key or drag that begins it (`held`) until that one's
+      // own release, and a whole frame then in which nothing set a field. The next act ends
+      // it too, as the first key of Undo's chord does. Words are typed in no act, and wait
+      // for a pause instead (`Pause`).
+      let acted = false;
+      let held: Event | null = null;
+      let frame = 0;
+      // Whether anything has been set since the last was recorded.
+      let owed = false;
+      const record = () => {
+        cancelRender(frame);
+        acted = false;
+        held = null;
+        if (owed) send(Message.Paused());
+        owed = false;
+      };
+      const begin = (start: Event) => {
+        record();
+        acted = true;
+        held = start;
+      };
+      const release = (seen: number | null = null) => {
+        held = null;
+        cancelRender(frame);
+        frame = nextFrame(() => (seen === count ? record() : release(count)));
+      };
+      // An up or down arrow in an input steps its number or date.
+      const writes = ({ key, target }: KeyboardEvent) =>
+        (target as Element).matches(":read-write") &&
+        !(/^Arrow(Up|Down)$/.test(key) && (target as Element).matches("input"));
+      const follow = (event: Event, asks: boolean) => {
+        if (event instanceof KeyboardEvent) {
+          if (event.type === "keyup") {
+            if (held instanceof KeyboardEvent && held.code === event.code) release();
+          } else if (writes(event)) {
+            if (acted) record();
+          } else if (!event.repeat) {
+            begin(event);
+            // macOS sends no `keyup` for a key let go while ⌘ is down.
+            if (event.metaKey) release();
+          }
+        } else if (event.type === "dragstart") held = event;
+        // A press is released in `onPress`, unless it became a drag of the browser's.
+        else if (asks && (!held || held.type === "dragstart")) {
+          acted = true;
+          release();
+        }
+      };
+
       const report = (by: "user" | "script" | "page", hand: string | null = null) => {
         const sent = sentForm(host);
         const all = forms();
@@ -542,6 +604,8 @@ const reading = (
           disabled: !controls.some(enabled),
         }));
         last = valuesOf(fields);
+        // What the user sets before the page's scripts have run is read as the page's.
+        owed ||= by !== "script";
         say();
         markSent();
 
@@ -550,6 +614,7 @@ const reading = (
             fields,
             seen: ++count,
             by,
+            acting: acted,
             over: args.mine,
             hand,
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
@@ -576,10 +641,13 @@ const reading = (
           if (!setting && !loaded && !same(had, shown[name]?.value)) return [];
           const want = setting ? setting.value : start;
           const moved = write(all, want);
-          // A list holds the options it still has; an option gone from the rest leaves
+          // A list holds the options it still has, and a slider goes to the nearest value
+          // it still reaches, as the browser puts it. An option gone from the rest leaves
           // what the page starts on, or what a script put there.
           const held = read(all);
-          return same(held, want) || (Array.isArray(held) && held.length)
+          return same(held, want) ||
+            (Array.isArray(held) && held.length) ||
+            (kindOf(all) === "number" && typeof want === "number")
             ? moved
             : write(all, only === undefined ? start : had);
         });
@@ -733,6 +801,7 @@ const reading = (
             type,
             (event) => {
               if (!event.isTrusted || act?.eventPhase) return;
+              follow(event, asks);
               act = event;
               // What a script wrote before this, without an event, is no answer to it.
               if (answering && args.seen === count) giveBack(setBy(event));
@@ -757,16 +826,37 @@ const reading = (
                 if (loaded) answered(last, hand);
                 report(loaded ? "user" : "page", hand);
               }
-              // A page's own button may set field after field, which is one act of the user's.
-              // So is a check with what a script sets as it hears the `change` after the click.
-              const checks =
-                type === "click" &&
-                (event.target as Element).matches("[type=radio], [type=checkbox]");
-              if (type !== "input" && !checks && event.isTrusted)
-                send(Message.Paused());
             },
             { signal },
           );
+        // The second click of a double-click on a choice's word selects the word, and Leaf
+        // keeps it from the choice (dom/widget-elements.ts), so the first was on its way to
+        // the word too. Heard in capture, before Leaf stops it.
+        let picked: { label: Element | null; held: Values } | null = null;
+        window.addEventListener(
+          "click",
+          (event) => {
+            const target = event.target as Element;
+            // A label's click clicks its control too.
+            if (target.matches("input")) return;
+            const label = ours(event) ? target.closest("label") : null;
+            const first = picked;
+            picked = event.detail === 1 ? { label, held: last } : null;
+            if (event.detail < 2 || !label || label !== first?.label) return;
+            if (!aimedAt(event, label) && !same(first.held, last))
+              send(Message.ReachedForWords());
+          },
+          { capture: true, signal },
+        );
+        yield* registered(() =>
+          onPress((start) => {
+            begin(start);
+            return () => {
+              if (held === start) release();
+            };
+          }),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
         // Chrome on Android moves a slider as a finger lands on it, and leaves it there when
         // the finger goes on to scroll the page, which cancels the press.
         yield* registered(() =>
@@ -867,20 +957,28 @@ const reading = (
             if (!loaded) ran();
             report("user");
             const at = document.activeElement;
-            send(
-              Message.Submitted({
-                button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
-                entered: at instanceof HTMLInputElement && at.form === form,
-                spoken: Object.fromEntries(
-                  ownIn<HTMLOutputElement>(host, "output[name]")
-                    .filter((output) => !output.form || output.form === form)
-                    .map((output) => [
-                      output.name,
-                      wordsOf(get, output, { format: "lines" }).trim(),
-                    ]),
-                ),
-              }),
-            );
+            const entered = at instanceof HTMLInputElement && at.form === form;
+            const submitted = () =>
+              send(
+                Message.Submitted({
+                  button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
+                  entered,
+                  spoken: Object.fromEntries(
+                    ownIn<HTMLOutputElement>(host, "output[name]")
+                      .filter((output) => !output.form || output.form === form)
+                      .map((output) => [
+                        output.name,
+                        wordsOf(get, output, { format: "lines" }).trim(),
+                      ]),
+                  ),
+                }),
+              );
+            if (!Object.keys(args.aimed).length) return submitted();
+            // A key sent the form while the pointer rests on a preset, so the words sent
+            // with it may say what that preset would set. A task after the preview lets go
+            // of it, any page script that redraws from the attributes has done so too.
+            onceUnaimed = () => setTimeout(submitted);
+            send(Message.StoppedAiming());
           },
           { signal },
         );
@@ -984,7 +1082,10 @@ const reading = (
           const fields = [...fieldsIn(host)];
           for (const [name, all] of fields) {
             const start = read(all);
-            if (!same(start, args.mine[name]?.value))
+            const own = args.mine[name];
+            // `fill` left the user's own there, or as near it as a slider now reaches.
+            if (own) write(all, own.value);
+            if (!own || !same(start, read(all)))
               starts.set(name, { markup: authored(all), start });
           }
           fill();
@@ -1023,10 +1124,16 @@ const reading = (
           const sentMoved =
             !same(next.sent, args.sent) || next.delivered !== args.delivered;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
+          const previewed = !same(next.aimed, args.aimed);
           const flipped =
             !aimed && next.pointed !== args.pointed && next.outcomes !== null;
           if (!next.outcomes) open = null;
           args = next;
+          if (previewed) say();
+          if (onceUnaimed && !Object.keys(next.aimed).length) {
+            onceUnaimed();
+            onceUnaimed = null;
+          }
           if (redrawn || sentMoved) markSent();
           if (remeasure) measure();
           if (aimed) {
@@ -1099,6 +1206,13 @@ function check(host: HTMLElement) {
     if (ownIn(host, `[${SUBMIT_ATTR}][name="${CSS.escape(name)}"]`).length)
       wrong(`${name} names both a field and a submit button`);
   }
+  const unnamed = ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`).filter(
+    ({ name }) => !name,
+  );
+  if (unnamed.length > 1)
+    wrong(
+      `submit buttons ${unnamed.map(labelOn).join(" and ")} have no name, so the answer can't say which was pressed; give them one name, and each a value of its own`,
+    );
   for (const { name } of ownIn<Control>(host, 'input[type="file"][name]'))
     wrong(`field ${name} is a file, which a choice can't hold`);
   for (const slot of ownIn(host, "output[for]")) {
@@ -1115,7 +1229,7 @@ function check(host: HTMLElement) {
     const named = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
     if (sent && fields.get(named ?? key)?.some(({ form }) => form !== sent))
       wrong(
-        `<output for="${key}"> stands in an <output name>, which is sent, and names a field of the scene, which isn't`,
+        `<output for="${key}"> stands in an <output name>, which is sent, and names a field of a view form, which isn't`,
       );
   }
   const known = [...fields].map(([name, all]) => ({
@@ -1243,7 +1357,7 @@ type Parts = Readonly<{
   /** Each node the view draws itself, and those that hold one. */
   drawn: ReadonlySet<SourceElement>;
   /** The settings of the choices whose options draw nothing of themselves, each of which
-   *  takes an ⓘ where its pictures can open. The scene's take none, since the preview
+   *  takes an ⓘ where its pictures can open. A view form's take none, since the preview
    *  under them shows what they set. */
   plain: ReadonlySet<SourceElement>;
 }>;
@@ -1325,7 +1439,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
     const radio = node.tag === "label" && node.attrs.for && byId.get(node.attrs.for);
     if (radio) picks.set(node, radio);
   }
-  const scene = new Set(
+  const viewSections = new Set(
     all.flatMap(({ node, around }) =>
       node.tag === "fieldset" &&
       around.some((each) => each.tag === "form" && each !== forms[0])
@@ -1352,7 +1466,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
       all.flatMap(({ node }) => {
         const options = node.tag === "fieldset" ? optionsOf(node, id) : [];
         return options.length &&
-          !scene.has(node) &&
+          !viewSections.has(node) &&
           !options.some((option) => drawsItself(option.node))
           ? [node]
           : [];
@@ -1361,10 +1475,14 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
   };
 }
 
-// An option draws itself where it holds any element but its radio button and its `<small>`.
+// An option draws itself where it holds any element but its radio button, its `<small>`, and
+// its name where that wears the recommendation's chip.
 const drawsItself = ({ children }: SourceElement) =>
   children.some(
-    (each) => typeof each !== "string" && !["input", "small"].includes(each.tag),
+    (each) =>
+      typeof each !== "string" &&
+      !["input", "small"].includes(each.tag) &&
+      !(each.attrs.class ?? "").split(/\s+/).includes("lf-recommended"),
   );
 
 /** The options of `setting`, a fieldset of radios or presets, with what each sets, as form
@@ -1385,55 +1503,13 @@ const optionsOf = (setting: SourceElement, id: string | undefined) =>
       : [{ node, query, small: own.find(({ tag }) => tag === "small") }];
   });
 
-const elements = (nodes: readonly SourceNode[]) =>
-  nodes.filter((node): node is SourceElement => typeof node !== "string");
-
-/** The controls with no name that share a row with a named one, and so keep a name's room
- *  over them (`../defaults.css`). A footer shares the row of its form's first section, or
- *  else of the setting before it. */
-function unnamedIn(children: readonly SourceNode[]) {
-  const unnamed = new Set<SourceElement>();
-  const within = (node: SourceElement) => elements(node.children);
-  const named = (node: SourceElement) =>
-    within(node).some(
-      (each) =>
-        each.tag === "legend" ||
-        (node.tag === "label" &&
-          isControl(each) &&
-          !["checkbox", "radio"].includes(attrOf(each, "type"))),
-    );
-  const mark = (row: readonly SourceElement[]) => {
-    if (row.some(named))
-      for (const each of row)
-        if (["button", "fieldset", "label"].includes(each.tag) && !named(each))
-          unnamed.add(each);
-  };
-  for (const form of elements(children).filter(({ tag }) => tag === "form")) {
-    const parts = within(form).filter((node) => attrOf(node, "type") !== "hidden");
-    const sections = parts.filter(
-      (node) =>
-        node.tag === "fieldset" &&
-        !within(node).some(
-          (each) =>
-            each.tag === "label" &&
-            within(each).some((field) => attrOf(field, "type") === "radio"),
-        ),
-    );
-    const settings = parts.filter((node) => !sections.includes(node));
-    for (const row of [settings, ...sections.map(within)]) mark(row);
-    const footer = parts.findIndex(({ tag }) => tag === "footer");
-    const before = parts[footer - 1];
-    const beside = before && (settings.includes(before) ? [before] : within(parts[0]!));
-    if (beside?.some(named)) unnamed.add(parts[footer]!);
-  }
-  return unnamed;
-}
-
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
  *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
  *  name goes to the fieldset that holds them all, or else to their form. */
 function headed(children: readonly SourceNode[], sent: SourceElement | undefined) {
   const names = new Map<SourceElement, string>();
+  const elements = (nodes: readonly SourceNode[]) =>
+    nodes.filter((node): node is SourceElement => typeof node !== "string");
   const name = (node: SourceElement, words: string) => {
     if (!("aria-label" in node.attrs)) names.set(node, words);
   };
@@ -1455,9 +1531,9 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
     for (const each of presets.filter(plain)) name(each, "Presets");
     const [first, ...others] = parts.filter((node) => !presets.includes(node));
     const holdsAll = first && !others.length && plain(first);
-    // Where nothing is sent, every form sets the scene, and the first is headed for them all.
+    // Where nothing is sent, every form is a view form, and the first is headed for them all.
     if (sent || form === forms[0])
-      name(holdsAll ? first : form, form === sent ? "Choices" : "Scene");
+      name(holdsAll ? first : form, form === sent ? "Choices" : "View");
   }
   return names;
 }
@@ -1520,25 +1596,33 @@ const PictureState = Schema.Literals(["shown", "empty", "same"]);
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** The form as it stands, and whether what has moved in it is the user's, what a script
    *  worked out from what is theirs, which was then `over`, or the page's own. The user
-   *  set `hand` themselves, whichever it is. */
+   *  set `hand` themselves, whichever it is. `acting` while an act of theirs is under
+   *  way, whose end records it. */
   Read: {
     fields: Schema.Array(Field),
     seen: Schema.Number,
     by: Schema.Literals(["user", "script", "page"]),
+    acting: Schema.Boolean,
     over: Settings,
     hand: Schema.NullOr(Schema.String),
     needs: Schema.Boolean,
     buttons: Buttons,
   },
+  /** The user's act is over, or what they typed has rested. */
   Paused: {},
   ReadLog: {},
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
+  /** A double-click on a choice's words selected a word, and its first click had set the
+   *  choice. */
+  ReachedForWords: {},
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
   LeftPreset: { query: Schema.String },
+  /** The form is being sent while a preset is aimed at. */
+  StoppedAiming: {},
   /** The option or preset the pointer or the keys are on, by its node's key, or null as
    *  they leave its setting. */
   AimedOption: { option: Schema.NullOr(Schema.String) },
@@ -1666,11 +1750,15 @@ const heldIn = (props: Props) => {
   return mine !== undefined && logged !== undefined ? { mine, logged } : null;
 };
 
-/** The model with `mine` as the user's own, to be recorded once they pause. */
-const set = (props: Props, model: Model, mine: Settings) =>
+/** The model with `mine` as the user's own, to be recorded once their act is over, or
+ *  once they pause where none is under way (`acting`). */
+const set = (props: Props, model: Model, mine: Settings, acting = false) =>
   [
     { ...model, mine, unsent: true, acted: true },
-    [Pause.make(), ...hold(props, { mine, logged: model.logged })],
+    [
+      acting ? Command.interrupt(Pause) : Pause.make(),
+      ...hold(props, { mine, logged: model.logged }),
+    ],
   ] as const;
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
@@ -1691,7 +1779,7 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
 });
 
 /** What an undo calls the playground. */
-const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
+const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
 
 /** The log's settings as they stand now, with what this tab changed from the ones it had
  *  read (`logged`) over them. */
@@ -1710,22 +1798,6 @@ const record = (props: Props, settings: Settings) => {
       summary: `Changed ${named(props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
   ];
-};
-
-/** The same for a single press, recorded at once where the page can, so that Leaf's own
- *  undo takes back that press alone. One that changes nothing, as the second click of a
- *  double-clicked Reset, gives undo nothing to take back. */
-const press = (props: Props, model: Model, mine: Settings) => {
-  const [next, waits] = set(props, model, mine);
-  if (!props.state?.tune?.available) return [next, waits] as const;
-  const given = [
-    ...(model.unsent ? [model.mine] : []),
-    ...(same(mine, model.mine) ? [] : [mine]),
-  ];
-  return [
-    { ...next, unsent: false, sent: [...model.sent, ...given] },
-    [...hold(props, next), ...given.flatMap((settings) => record(props, settings))],
-  ] as const;
 };
 
 /** The picture of `tip`'s option, over what stood. Frames stay open across the options of
@@ -1769,7 +1841,7 @@ function submissionState(props: Props, model: Model) {
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
-const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
+const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
 
@@ -1872,11 +1944,14 @@ export const Playground = Html.component({
     };
   },
   update: {
-    Read: ($, { fields, seen, by, over: then, hand, needs, buttons }) => {
-      const model = { ...$.model, fields, seen, needs, buttons };
+    Read: ($, { fields, seen, by, acting, over: then, hand, needs, buttons }) => {
       const held = $.model.mine;
       const before = valuesOf($.model.fields);
       const moved = ({ name, value }: Field) => !same(before[name], value);
+      // Once the form moves, as on an undo, it shows, though the pointer may still be on
+      // a preset.
+      const aimed = fields.some(moved) ? null : $.model.aimed;
+      const model = { ...$.model, fields, seen, needs, buttons, aimed };
       const byHand = (field: Field) => field.name === hand && moved(field);
       // One that was theirs already and that this gesture leaves alone is theirs still.
       const own = (field: Field) =>
@@ -1907,7 +1982,7 @@ export const Playground = Html.component({
       };
       if (by === "script") return { ...model, mine };
       if (same(mine, model.mine)) return model;
-      const [next, commands] = set($.props, model, mine);
+      const [next, commands] = set($.props, model, mine, acting);
       // The kept frames hold the values the user has now changed.
       return $.set({ ...next, ...letGo(model) }).run(...commands);
     },
@@ -1967,6 +2042,8 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
+    ReachedForWords: ($) =>
+      $.model.unsent ? $ : $.run(UndoAction.make({ verb: "tune" })),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;
@@ -1974,7 +2051,7 @@ export const Playground = Html.component({
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      const [next, commands] = press(
+      const [next, commands] = set(
         props,
         model,
         over(props, model, settingsWith(sets)),
@@ -1984,6 +2061,7 @@ export const Playground = Html.component({
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     LeftPreset: ($, { query }) =>
       $.model.aimed === query ? $.evolve({ aimed: null }) : $,
+    StoppedAiming: ($) => $.evolve({ aimed: null }),
     // Leaving the setting whose ⓘ was left closes its frames.
     AimedOption: ($, { option }) =>
       $.evolve({ near: option, ...(!option && letGo($.model)) }),
@@ -2024,7 +2102,7 @@ export const Playground = Html.component({
         ),
       );
       const mine = over(props, model, settingsWith(starts, Object.keys(starts)));
-      const [next, commands] = press(props, model, mine);
+      const [next, commands] = set(props, model, mine);
       return $.set(next).run(...commands);
     },
     Submitted: ($, { button: at, entered, spoken }) => {
@@ -2084,11 +2162,10 @@ export const Playground = Html.component({
     const interactive = !props.readonly;
     const { submits, sent: sending, said, picks, drawn, plain } = partsOf(props);
     const children = props.children ?? [];
-    const controls = Object.hasOwn(props.attrs ?? {}, "controls");
+    const controls = Object.hasOwn(props.attrs, "controls");
     const named = controls
       ? headed(children, sending)
       : new Map<SourceElement, string>();
-    const unnamed = controls ? unnamedIn(children) : new Set<SourceElement>();
     const laidOut = interactive && controls;
     const values = valuesOf(model.fields);
     const choose = props.state?.choose;
@@ -2102,63 +2179,32 @@ export const Playground = Html.component({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
     });
-    // What the preset under the pointer or the keys leaves out: the largest boxes round
-    // controls it doesn't set, so a setting's name and reading go with it however the
-    // author laid them out. It sets each option it leaves on, on already or not, and any
-    // other field it holds. A control with no name is a page script's own, and may edit a
-    // field that the preset sets. A form it sets nothing in, as the scene's, stands as is.
+    // While the pointer or the keys are on a preset, the preview follows what it would
+    // set, and the sheet draws each setting as a press would leave it, from a mark on each
+    // control and on a radio's label: "on" for what the press would select or change, and
+    // "off" for what it would deselect.
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
-    const isAimed = (node: SourceElement) => {
-      const { name = "", value = "on" } = node.attrs;
-      const option = ["radio", "checkbox"].includes(attrOf(node, "type"));
-      return name in aimed && (!option || holdsOption(aimed[name], value));
+    const then = { ...values, ...aimed };
+    const wouldBe = (control: SourceElement) => {
+      const { name = "", value = "on" } = control.attrs;
+      if (!(name in aimed)) return undefined;
+      const [was, will] = ["radio", "checkbox"].includes(attrOf(control, "type"))
+        ? [holdsOption(values[name], value), holdsOption(then[name], value)]
+        : [false, !same(then[name], values[name])];
+      return was === will ? undefined : will ? "on" : "off";
     };
-    const within = (node: SourceElement) =>
-      node.children.filter(
-        (each): each is SourceElement => typeof each !== "string" && drawn.has(each),
-      );
-    const fieldsOf = (node: SourceElement): readonly SourceElement[] => {
-      const control = picks.get(node) ?? (isControl(node) ? node : undefined);
-      if (!control) return within(node).flatMap(fieldsOf);
-      return control.attrs.name ? [control] : [];
-    };
-    const leftOutOf = (node: SourceElement): readonly SourceElement[] => {
-      const fields = fieldsOf(node);
-      if (fields.some(isAimed)) return within(node).flatMap(leftOutOf);
-      return fields.length && node.tag !== "form" ? [node] : [];
-    };
-    const leftOut = new Set(
-      model.aimed === null
-        ? []
-        : children.flatMap((node) => (typeof node === "string" ? [] : leftOutOf(node))),
-    );
-    const fades = (node: SourceElement) => ({
-      "data-lf-playground-left-out": leftOut.has(node) ? "" : undefined,
-    });
 
-    // An author's element, marked where it is a control with no name.
-    const drawSource = <const C = never>(
-      node: SourceElement,
-      overrides: {
-        readonly attrs: Readonly<Record<string, string | boolean | undefined>>;
-        readonly children?: C;
-      },
-    ) =>
-      renderSource<Msg, C>(h, node, {
-        ...overrides,
-        attrs: {
-          ...overrides.attrs,
-          "data-lf-playground-unnamed": unnamed.has(node) ? "" : undefined,
-        },
-      });
     const drawControl = (node: SourceElement) =>
-      drawSource(node, {
-        attrs: { ...(!interactive && { disabled: true }), ...fades(node) },
+      renderSource(h, node, {
+        attrs: {
+          ...(!interactive && { disabled: true }),
+          "data-lf-playground-would": wouldBe(node),
+        },
       });
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return drawSource(node, {
+      return renderSource(h, node, {
         attrs: {
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
@@ -2178,7 +2224,7 @@ export const Playground = Html.component({
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
       const button = asButton(
-        drawSource(node, {
+        renderSource(h, node, {
           attrs: {
             class: buttonFace("symbol", node.attrs.class),
             "aria-label": name,
@@ -2233,7 +2279,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(node, { attrs: { "data-lf-authored": "" } }),
+              renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")
@@ -2241,7 +2287,11 @@ export const Playground = Html.component({
             ),
         );
     };
-    // The style of an option or a preset: what it sets, under the author's own.
+    // The style of an option or a preset: what it sets, over what the page starts on, and
+    // under the author's own.
+    const { properties: starts } = appearanceOf(
+      model.fields.map((field) => ({ ...field, value: field.start })),
+    );
     const asPicked = (node: SourceElement, settings: Values) => {
       const { properties } = appearanceOf(
         model.fields.flatMap((field) =>
@@ -2250,7 +2300,7 @@ export const Playground = Html.component({
             : [],
         ),
       );
-      const own = Object.entries(properties).map(
+      const own = Object.entries({ ...starts, ...properties }).map(
         ([name, value]) => `${name}: ${value}; `,
       );
       return own.join("") + (node.attrs.style ?? "") || undefined;
@@ -2260,7 +2310,7 @@ export const Playground = Html.component({
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
       const button = asButton(
-        drawSource(node, {
+        renderSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
@@ -2282,14 +2332,10 @@ export const Playground = Html.component({
         .on("blur", Message.LeftPreset({ query }));
     };
 
-    // Which of a setting's options stands now.
+    // Which of a setting's options is selected.
     type Options = ReturnType<typeof optionsOf>;
-    const selectedIn = (options: Options) =>
-      options.findIndex(({ query }) =>
-        Object.entries(settingsOf(query, model.fields)).every(([name, value]) =>
-          same(values[name], value),
-        ),
-      );
+    const selectedIn = (options: Options, held = values) =>
+      options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
     // The option whose ⓘ the user aims at, its setting, and its picture, which shows the
     // preview with that option set. The others' wait behind it, so moving to one keeps
     // the open frames.
@@ -2363,13 +2409,14 @@ export const Playground = Html.component({
         .on("focusout", () => (model.near === node.key ? AWAY : undefined));
     };
     // One line under a setting, with the words of the option the user aims at, or else of
-    // the one that stands. Each option's words take the same place, so the line stands as
-    // tall as the longest and moves nothing as it changes.
+    // the one that is selected, or that the preset aimed at would select. Each option's
+    // words take the same place, so the line stands as tall as the longest and moves
+    // nothing as it changes.
     const drawWords = (options: Options) => {
       const keys = options.map(({ node }) => node.key);
       const shown =
         [model.near, tip?.option].find((key) => key && keys.includes(key)) ??
-        options[selectedIn(options)]?.node.key;
+        options[selectedIn(options, then)]?.node.key;
       const worded = options.filter(({ small }) => small);
       return (
         worded.length > 0 &&
@@ -2404,31 +2451,31 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
       if (typeof node === "string") return renderSource(h, node);
-      const radio = picks.get(node)?.attrs;
+      const radio = picks.get(node);
       const attrs = {
         ...(radio && {
-          style: asPicked(node, { [radio.name!]: radio.value ?? "on" }),
+          style: asPicked(node, { [radio.attrs.name!]: radio.attrs.value ?? "on" }),
+          "data-lf-playground-would": wouldBe(radio),
         }),
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
-        ...fades(node),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
-      if (!drawn.has(node)) return drawSource(node, { attrs });
+      if (!drawn.has(node)) return renderSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
       if (laidOut && node.tag === "button" && attrOf(node, "type") === "reset")
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
-        return laidOut ? drawSaid(node) : drawSource(node, { attrs });
+        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
-        return drawSource(node, { attrs: interactive ? {} : { disabled: true } });
+        return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
-      const box = drawSource(node, {
+      const box = renderSource(h, node, {
         attrs: {
           ...attrs,
           // Its options' words stand in the line under it (`drawWords`).
@@ -2450,7 +2497,9 @@ export const Playground = Html.component({
         .on("focusout", ({ within }) => (within ? undefined : Message.LeftSetting()));
     };
 
-    const { attributes, properties } = appearanceOf(model.fields);
+    const { attributes, properties } = appearanceOf(
+      model.fields.map((field) => ({ ...field, value: then[field.name]! })),
+    );
 
     // Each submit button answers the playground's question by its digit in the form's
     // order. The digit works round the playground too where the user would send nothing
@@ -2461,19 +2510,23 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const rows: RenderedRow<Msg>[] = submits.map((node, button): RenderedRow<Msg> => {
-      const { says = sourceText(node).trim(), shut = false } =
-        model.buttons[button] ?? {};
-      return {
-        id: button ? `playground.choose-${button + 1}` : "playground.choose",
-        ...(offered
-          ? { answer: true }
-          : { keys: button < 9 ? [String(button + 1)] : [] }),
-        title: says,
-        when: ready && !shut,
-        message: Message.PressedKey({ button }),
-      };
-    });
+    const titles = submits.map((node, button) => ({
+      title: model.buttons[button]?.says ?? sourceText(node).trim(),
+    }));
+    const digits = answerDigits(titles);
+    const rows: RenderedRow<Msg>[] = titles.map(
+      ({ title }, button): RenderedRow<Msg> => {
+        return {
+          id: button ? `playground.choose-${button + 1}` : "playground.choose",
+          ...(offered
+            ? { answer: true }
+            : { keys: digits[button] ? [digits[button]] : [] }),
+          title,
+          when: ready && !model.buttons[button]?.shut,
+          message: Message.PressedKey({ button }),
+        };
+      },
+    );
     if (submits.length)
       rows.push({
         id: "playground.reset",
@@ -2500,6 +2553,7 @@ export const Playground = Html.component({
       outcomes,
       pointed,
       selectedAt,
+      aimed,
     };
     return renderHost(h, (root) => {
       const box = root

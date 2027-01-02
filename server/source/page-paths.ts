@@ -44,7 +44,7 @@ export const SAMPLE_ROUTE_RE = new RegExp(
   `^/api/samples/(${SAMPLE_SEGMENT_PATTERN})(/.*)?$`,
 );
 
-/** Hosted sample route inside a page root (no leading slash), capturing the Durable Object id. */
+/** Hosted sample route, capturing its page's root, the path beneath that, and the Durable Object id. */
 export const SAMPLE_OBJECT_ROUTE_RE = new RegExp(
-  `^api/samples/${SAMPLE_ID_PATTERN}~(${SAMPLE_OBJECT_PATTERN})(?:/|$)`,
+  `^(.*?)(/api/samples/${SAMPLE_ID_PATTERN}~(${SAMPLE_OBJECT_PATTERN})(?:/.*)?)$`,
 );

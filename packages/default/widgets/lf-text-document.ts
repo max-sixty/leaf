@@ -108,6 +108,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
@@ -184,8 +185,12 @@ const BLOCKS =
 // comment on a passage then follows the passage's words across replacements, stays
 // marked while they still stand, and stays with the file it was made on. The marks name
 // where the text came from (`origin`).
-const marks = (key: string, file: string | null, origin: DataOrigin | null) =>
-  itemMarks(key, origin, { identity: file ? `${key}:${file}` : key });
+const marks = <E extends View.ElementBuilder<any, any, any, any, any>>(
+  element: { readonly elementKey: string | undefined; key(key: string): E },
+  key: string,
+  file: string | null,
+  origin: DataOrigin | null,
+) => itemMarks(element, key, origin, { identity: file ? `${key}:${file}` : key });
 
 // Each picture of the Markdown preview is a datum of its own, keyed by the path the
 // file gives it, with a count after a path an earlier picture took. A picture has no
@@ -203,8 +208,9 @@ function markPictures(
     const count = (taken.get(path) ?? 0) + 1;
     taken.set(path, count);
     const key = `picture:${path}${count > 1 ? `#${count}` : ""}`;
-    for (const [name, value] of Object.entries(marks(key, file, origin)))
-      if (value !== undefined) picture.setAttribute(name, value);
+    const { elementAttrs } = marks(new Html.Element("img"), key, file, origin);
+    for (const [name, value] of Object.entries(elementAttrs))
+      picture.setAttribute(name, value);
   }
 }
 
@@ -1421,7 +1427,7 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
 const Props = Schema.Struct({ ...widgetProps, value: Schema.optional(Value) });
 const languageOf = ({ attrs, children }: typeof Props.Type) => {
   const named = sourceCodeLanguage(attrs, children);
-  return named === undefined ? (attrs?.preview ?? null) : named;
+  return named === undefined ? (attrs.preview ?? null) : named;
 };
 // Whether a value can draw, its rows with their color: its language's grammar has loaded.
 const loaded = (props: typeof Props.Type, grammar: Query.Result<typeof Grammar>) =>
@@ -1477,7 +1483,7 @@ export const TextDocument = Html.component({
     previewBlock: null,
   }),
   onPropsChange: (props, previous) =>
-    props.attrs?.preview !== previous.attrs?.preview || props.id !== previous.id
+    props.attrs.preview !== previous.attrs.preview || props.id !== previous.id
       ? TextDocumentMessage.Revised({})
       : undefined,
   update: {
@@ -1520,7 +1526,7 @@ export const TextDocument = Html.component({
       const before = model.drawn?.value ?? null;
       const id = props.id ?? "";
       const previewNodes =
-        props.attrs?.preview !== "markdown"
+        props.attrs.preview !== "markdown"
           ? null
           : bindingOf(drawn.value) !== bindingOf(value.value)
             ? model.previewNodes
@@ -1561,7 +1567,7 @@ export const TextDocument = Html.component({
     },
   ) => {
     const id = h.props.id ?? "";
-    const attrs = h.props.attrs ?? {};
+    const attrs = h.props.attrs;
     const label = attrs.label ?? null;
     const sourceAttr = attrs.source ?? null;
     const reference = attrs.for ?? null;
@@ -1600,16 +1606,17 @@ export const TextDocument = Html.component({
           .attr("data-lf-focus-face", "over")
           .children(
             keys
-              .control(keys.scope(h.pre), COPY_KEY)
+              .control(
+                keys.scope(preview ? marks(h.pre, "source", file, origin) : h.pre),
+                COPY_KEY,
+              )
               .ref(ListingPre)
               .class("lf-text-document-source")
               .style({ "--lf-number-digits": digits(count) })
               .attrs({
                 tabindex: "0",
                 "data-lf-focus-face": "control",
-                ...(preview
-                  ? marks("source", file, origin)
-                  : { "data-lf-scroll-box": "" }),
+                "data-lf-scroll-box": preview ? undefined : "",
               })
               .pipe(asReadingRegion({ name: "" }))
               .children(
@@ -1642,12 +1649,10 @@ export const TextDocument = Html.component({
               .children(`Show all ${count} lines`),
         ),
       );
-    const shown = marks("preview", file, origin);
     const previewId = `${id}--preview`;
     const sourceId = `${id}--source`;
-    const markdownPreview = h.div
+    const markdownPreview = marks(h.div, "preview", file, origin)
       .class("lf-text-document-preview lf-markdown-body")
-      .attrs(shown)
       .children(previewNodes ? renderSource(h, previewNodes) : null);
     const readings = preview
       ? [
@@ -1672,9 +1677,8 @@ export const TextDocument = Html.component({
                 .pipe(asReadingRegion({ name: "", scrollable }))
                 .children(
                   preview === "html"
-                    ? h.iframe
+                    ? marks(h.iframe, "preview", file, origin)
                         .class("lf-text-document-preview")
-                        .attrs(shown)
                         .attr("sandbox", "allow-scripts")
                         // Named by the same label, the file's name included.
                         .attr("title", named ? `${named} preview` : "Preview")
@@ -1699,13 +1703,12 @@ export const TextDocument = Html.component({
           ),
         ]
       : [rows];
-    const figure = h.figure
+    const figure = (preview ? h.figure : marks(h.figure, "document", file, origin))
       .key("view")
       .class("lf-text-document-view")
       .attr("data-lf-gen", "1")
       .attr("hidden", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
-      .attrs(preview ? {} : marks("document", file, origin))
       .children(
         h.figcaption.children(
           shownValue === null ? (named ? `${named} · no data` : "No data") : named,

@@ -835,7 +835,7 @@ describe("logs usage", () => {
     );
     writeFileSync(
       path.join(kept, "layer.json"),
-      JSON.stringify({ format: "leaf-layer/100", packages: ["default"] }),
+      JSON.stringify({ format: "leaf-layer/0.100", packages: ["default"] }),
     );
     writeFileSync(path.join(preview, "preview.json"), "{}");
 

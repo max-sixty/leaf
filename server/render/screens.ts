@@ -10,7 +10,7 @@ import { collectPageErrors, standInOtherPages, unreadyFinding } from "./console"
 import { hasFinding, readProbeFinding, type RenderFinding } from "./findings";
 import { saysAgain } from "./page-code";
 import {
-  askedAgain,
+  openChecked,
   evaluateProbe,
   type PlaywrightOpError,
   RENDER_VIEWPORT,
@@ -297,7 +297,7 @@ const openScreenPage = (
     yield* standInOtherPages(page, options?.liveOrigins ?? []);
     const errors: Array<RenderFinding> = [];
     collectPageErrors(page, errors, false);
-    yield* tryPlaywright(() => page.goto(askedAgain(url)));
+    yield* tryPlaywright(() => openChecked(page, url));
     const readyOutcome = yield* Effect.gen(function* () {
       yield* waitUntilReady(page, undefined, { fixedServer: true });
       yield* startNearWork(page, undefined, { fixedServer: true });
@@ -427,7 +427,6 @@ export const saveScreens = (
         const desktopPass = Effect.gen(function* () {
           const shots: Array<SavedScreen> = [];
           let otherShot: SavedScreen | undefined;
-          let bothSchemes = false;
 
           yield* Effect.scoped(
             Effect.gen(function* () {
@@ -444,9 +443,8 @@ export const saveScreens = (
               );
               const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
               const schemeSet = new Set(schemes);
-              bothSchemes = schemeSet.has("light") && schemeSet.has("dark");
 
-              if (bothSchemes && browser.browserType().name() === "chromium") {
+              if (schemeSet.has("light") && schemeSet.has("dark")) {
                 yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
                 yield* rendered(page);
                 yield* finishAtTop(page);
@@ -518,26 +516,7 @@ export const saveScreens = (
             }),
           );
 
-          if (otherShot !== undefined) {
-            shots.push(otherShot);
-          } else if (bothSchemes) {
-            yield* Effect.scoped(
-              Effect.gen(function* () {
-                const otherPage = yield* open(
-                  browser,
-                  url,
-                  desktop,
-                  other,
-                  `${other} desktop screen`,
-                  { known, liveOrigins },
-                );
-                const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
-                yield* tryPlaywright(() => otherPage.screenshot({ path: shot }));
-                shots.push({ file: shot, label: otherLabel });
-              }),
-            );
-          }
-
+          if (otherShot !== undefined) shots.push(otherShot);
           return shots;
         });
 

@@ -2,7 +2,7 @@
  *  share of tables and scrollbars. */
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { Effect } from "effect";
+import { type Duration, Effect } from "effect";
 import { type Browser, expect, type Page } from "playwright/test";
 import type { DrawnVisual } from "../../../../server/records/render-reading-schema.ts";
 import {
@@ -35,6 +35,7 @@ interface GateOptions {
   readonly desktop?: { readonly width: number; readonly height: number };
   readonly servedTimeoutMs?: number;
   readonly leafHost?: LeafHost;
+  readonly sweepLimit?: Duration.Duration;
 }
 
 /** A finding as `leaf page check` prints it, its place empty where it names none. */

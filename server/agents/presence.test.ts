@@ -74,30 +74,29 @@ describe("agents/presence pure helpers", () => {
       ...openPresent,
       turn_closed: "2026-12-24T12:08:00.000Z",
       live_turn: null,
+      doing: null,
     };
     const closed = claimantTurn(closedPresent, [], now);
     assert.strictEqual(closed.running, false);
     assert.strictEqual(nudgeDue(closedPresent, closed), true);
 
     assert.strictEqual(turnEnding(null), "null@null");
-    const fp1 = presenceFingerprint({
+    // An open page reads again when one of these changes.
+    const facts = {
       listening: false,
       unanswered_wake: null,
       session_alive: true,
       live_turn: null,
+      doing: null,
       session_name: "Demo",
       input_wakes: true,
-    });
-    const fp2 = presenceFingerprint({
-      listening: true,
-      unanswered_wake: null,
-      session_alive: true,
-      live_turn: null,
-      session_name: "Demo",
-      input_wakes: true,
-    });
-    assert.strictEqual(fp1.length, 8);
-    assert.notStrictEqual(fp1, fp2);
+    };
+    const held = { call: { tool: "Bash", purpose: "Push the branch" } };
+    const prints = [facts, { ...facts, listening: true }, { ...facts, held }].map(
+      presenceFingerprint,
+    );
+    assert.strictEqual(new Set(prints).size, 3);
+    assert.strictEqual(prints[0]!.length, 8);
   });
 });
 
@@ -272,6 +271,7 @@ it.layer(
               reason: null,
               intervention: null,
               detail: "",
+              doing: null,
               step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
@@ -320,6 +320,7 @@ it.layer(
               reason: null,
               intervention: null,
               detail: "Dreaming",
+              doing: null,
               step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
@@ -344,6 +345,7 @@ it.layer(
           reason: null,
           intervention: null,
           detail: "",
+          doing: null,
           step: null,
           counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
           ts: null,

@@ -120,11 +120,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       const pageServices = yield* PageServices;
       const serverControl = yield* ServerControl;
 
-      const openNow = ({ claim, session }: ResolvedClaim) => {
-        const holder = harnesses.fromClaim(claim, session);
-        return holder === null ? Effect.succeed(false) : harnesses.sessionOpen(holder);
-      };
-
       const toServe: ReconnectService["toServe"] = Effect.fn("Reconnect.toServe")(
         function* (harness) {
           const all = yield* claims.list(harness.session);
@@ -391,15 +386,17 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const ended =
             Equal.equals(now.session?.owner, owner) ||
             !(yield* claims.isActive(now)) ||
-            !(yield* openNow(now));
+            !(yield* claims.sessionOpen(now));
           if (!ended) continue;
           const { cwd, id } = now.claim;
           yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(
             Effect.flatMap((claim) =>
               claimFrom({ ...harness, session: id }, page, claim),
             ),
-            Effect.catch(() =>
-              Effect.sync(() => untaken.push(agentFindings.serverDown(page))),
+            Effect.catch((err) =>
+              Effect.sync(() =>
+                untaken.push(agentFindings.notTakenUp(page, errorMessage(err))),
+              ),
             ),
           );
         }
@@ -410,9 +407,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             options?.startedMs !== undefined
               ? remainingFrom(options.startedMs, yield* Clock.currentTimeMillis)
               : undefined;
-          yield* serverControl
-            .revive(pageDir, harness, { deadline })
-            .pipe(Effect.ignore);
+          yield* renewLayer(pageDir, harness, { deadline }).pipe(
+            Effect.tap((unready) => {
+              if (unready !== null) untaken.push(unready);
+              return serverControl.revive(pageDir, harness, { deadline });
+            }),
+            Effect.ignore,
+          );
         }
         return untaken;
       }, provide);

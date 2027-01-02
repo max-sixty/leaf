@@ -1184,16 +1184,17 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     await expect(shelf).toHaveCount(1);
     await expect(shelf.locator("img")).toHaveJSProperty("complete", true);
     await settled(page);
-    const [tile, shown, card, row] = await Promise.all([
+    const [tile, shown, message, row] = await Promise.all([
       boxOf(shelf),
       boxOf(view),
-      boxOf(page.locator(".lf-fp-card")),
+      boxOf(last.locator(".lf-msg-body")),
       boxOf(page.locator(".lf-fp-row")),
     ]);
     expect(await boxOf(field(page))).toEqual(words);
     expect(shown.y + shown.height).toBeLessThanOrEqual(tile.y);
     expect(tile.y + tile.height).toBeLessThanOrEqual(row.y);
-    expectNear(tile.x, card.x, 1);
+    // Inside an open panel the pictures start where its words do.
+    expectNear(tile.x, message.x, 1);
     const after = await foot();
     expect(after[1]).toBeLessThan(before[1]);
     expectNear(after[0], before[0], 1);
@@ -1260,7 +1261,7 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
     field(page).evaluate((host) => {
       const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
       const box = root.querySelector(".cm-content")!.getBoundingClientRect();
-      const marks = ":is(.lf-md-marker, .lf-md-mark)";
+      const marks = ":is(.lf-md-marker, .lf-md-mark):not(.lf-md-indent-marker)";
       return [...root.querySelectorAll(`.cm-line:has(${marks})`)].map((line) => {
         const mark = line.querySelector(marks)!;
         const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);

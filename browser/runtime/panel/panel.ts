@@ -320,12 +320,7 @@ import {
   noticeWords,
   peekPress,
 } from "../transport/notifications.js";
-import {
-  lastPlace,
-  onLocationChange,
-  PRESS_FOCUSES,
-  documentHoldsKeysAtom,
-} from "../dom/focus.js";
+import { lastPlace, onLocationChange, PRESS_FOCUSES } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import { onMenuPressAway } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -435,7 +430,6 @@ const panelCore = Effect.gen(function* () {
       // The fold's corner mark, offered where the fold runs: not while a page mode holds
       // the row up (keys.js, the fold's row).
       corner: !anchored && !held && get(box.boxPointerAtom) === "corner",
-      unfocused: !get(documentHoldsKeysAtom),
       yields: get(typingElsewhereAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
@@ -565,7 +559,8 @@ const panelCore = Effect.gen(function* () {
   }
   // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
   // first (with `peekPress` for news); otherwise what the field doesn't say: a staying
-  // offline-lost error (`unsaidError`) or a waiting revision (`pageWaits` folded;
+  // offline-lost error (`unsaidError`), a status that asks the user to act
+  // (`unsaidStatus`), or a waiting revision (`pageWaits` folded;
   // `unsaidReady` after `NOTICE_MS` unfolded, so quick comments stay quiet).
   // Maintainer note: max-sixty does not love this floating toast/peek as a separate
   // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
@@ -584,6 +579,8 @@ const panelCore = Effect.gen(function* () {
     }
     const error = field.unsaidError(get);
     if (error) return { kind: "error" as const, ...error };
+    const status = field.unsaidStatus(get);
+    if (status) return { kind: "status" as const, words: status };
     const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
     return ready ? { kind: "ready" as const, words: ready } : null;
   }
@@ -915,7 +912,6 @@ export const createPanel = Effect.gen(function* () {
                   icon: panel.icon,
                   badges: panel.badges,
                   seated: true,
-                  unfocused: panel.unfocused && panel.stage === null,
                   onPress: IconMessage.PressedIcon(),
                 }),
               ),

@@ -84,7 +84,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlCommand,
   Layer,
   Mount,
   Option,
@@ -109,8 +108,8 @@ import {
   scopedMediaUrl,
 } from "/runtime/leaf.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, noop, observeSize, Press } from "/runtime/lib/effect-helpers.js";
+import { offerAttributes, optionsMenu, radioGroup } from "/runtime/lib/controls.js";
+import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/dom-diff.js";
@@ -183,7 +182,6 @@ const Message = UiSchema.TaggedEnum({
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
-  OptionsEntered: {},
   FullFrameChanged: { full: Schema.Boolean },
   OutlinesChanged: { outlines: Schema.Boolean },
   DividerRead: { position: Schema.Number },
@@ -330,59 +328,44 @@ function maskDataUrl(blob: Blob) {
   });
 }
 
-// The queries' fetchers, with the images each capture decodes, once, for its frames
-// and every reading of its pixels. They last as long as the shots built with them, and
-// a load that fails is forgotten, so a pair that names it again loads it again.
-export const shotQueries = Layer.suspend(() => {
-  const decoded = new Map<string, Promise<HTMLImageElement>>();
-  const loadPair = ({ before, after }: Sources): Promise<Images> =>
-    Promise.all(
-      [before, after].map((source) => {
-        let loading = decoded.get(source);
-        if (!loading) {
-          loading = loadImage(source);
-          decoded.set(source, loading);
-          loading.catch(() => decoded.delete(source));
-        }
-        return loading;
-      }),
-    ) as Promise<Images>;
-  return Layer.mergeAll(
-    LoadCapture.toLayer(({ sources, metadata }) =>
-      attempt(async () => {
-        const images = await loadPair(sources).catch(() => {
-          throw new Error("a screenshot didn’t load");
-        });
-        return inspectCapture(sources, metadata, images);
-      }),
-    ),
-    ReadDifference.toLayer(({ sources }) =>
-      Effect.promise(() => Promise.allSettled(loads)).pipe(
-        Effect.andThen(
-          inTurn(async () => {
-            const reading = compareImages(...(await loadPair(sources)));
-            return { ...reading, description: describeDifference(reading) };
-          }),
-        ),
+// The queries' fetchers. Each loads the pair it reads, from the browser's own store once
+// the page has shown it, and keeps no decoded image, so a page left open holds none of the
+// captures an agent has since replaced.
+const loadPair = ({ before, after }: Sources): Promise<Images> =>
+  Promise.all([loadImage(before), loadImage(after)]);
+export const shotQueries = Layer.mergeAll(
+  LoadCapture.toLayer(({ sources, metadata }) =>
+    attempt(async () => {
+      const images = await loadPair(sources).catch(() => {
+        throw new Error("a screenshot didn’t load");
+      });
+      return inspectCapture(sources, metadata, images);
+    }),
+  ),
+  ReadDifference.toLayer(({ sources }) =>
+    Effect.promise(() => Promise.allSettled(loads)).pipe(
+      Effect.andThen(
+        inTurn(async () => {
+          const reading = compareImages(...(await loadPair(sources)));
+          return { ...reading, description: describeDifference(reading) };
+        }),
       ),
     ),
-    DrawMask.toLayer(({ sources }) =>
-      inTurn(async () => {
-        const images = await loadPair(sources);
-        const { width, height, data } = compareImagePixels(...images);
-        const canvas = new OffscreenCanvas(width, height);
-        canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-        const url = await maskDataUrl(
-          await canvas.convertToBlob({ type: "image/png" }),
-        );
-        const image = document.createElement("img");
-        image.src = url;
-        await image.decode();
-        return { url, paper: paperOf(images[1]) };
-      }),
-    ),
-  );
-});
+  ),
+  DrawMask.toLayer(({ sources }) =>
+    inTurn(async () => {
+      const images = await loadPair(sources);
+      const { width, height, data } = compareImagePixels(...images);
+      const canvas = new OffscreenCanvas(width, height);
+      canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+      const url = await maskDataUrl(await canvas.convertToBlob({ type: "image/png" }));
+      const image = document.createElement("img");
+      image.src = url;
+      await image.decode();
+      return { url, paper: paperOf(images[1]) };
+    }),
+  ),
+);
 
 // The part of the shot a comment on one capture's picture names.
 const partOf = (side: typeof Side.Type) => `image:${side}`;
@@ -441,10 +424,10 @@ type Inspection = typeof Inspection.Type;
 type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
 const opening = (props: Props): Choices => ({
-  view: Schema.is(View)(props.attrs?.view) ? props.attrs.view : "pair",
+  view: Schema.is(View)(props.attrs.view) ? props.attrs.view : "pair",
   scale: "fit",
   full: false,
-  outlines: props.attrs?.outlines !== undefined,
+  outlines: props.attrs.outlines !== undefined,
   position: 50,
 });
 export const ShotKept = Kept.atom({
@@ -508,14 +491,13 @@ function sourceOf(shown: Evidence, props: Props) {
     focus,
   };
 }
-const Trigger = Html.ref("shot-options", "button");
-const ScaleButton = Html.ref("shot-scale", "button");
+const Options = Html.ref("shot-options", "div");
 const ReadFit = Command.make("ReadShotFit", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const trigger = Option.getOrNull(yield* refs.lookup(Trigger));
-    if (!trigger) return Message.FitRead({ fit: null });
-    const style = getComputedStyle(trigger);
+    const options = Option.getOrNull(yield* refs.lookup(Options));
+    if (!options) return Message.FitRead({ fit: null });
+    const style = getComputedStyle(options);
     const read = (name: string) => parseFloat(style.getPropertyValue(name));
     const width = read("--lf-shot-width");
     return Message.FitRead({ fit: width ? read("--lf-shot-fit") / width : null });
@@ -640,12 +622,7 @@ export const Shot = Html.component({
           choicesOf($.props, $.reads.kept).view === "pixels",
       }).run(keepChoices($.props, $.reads.kept, { view })),
     ScaleChosen: ($, { scale }) => $.run(keepChoices($.props, $.reads.kept, { scale })),
-    OptionsOpened: ($) =>
-      $.run(
-        ReadFit.make(),
-        HtmlCommand.focus(ScaleButton.at(choicesOf($.props, $.reads.kept).scale), noop),
-      ),
-    OptionsEntered: ($) => $.run(Press.make({ ref: Trigger })),
+    OptionsOpened: ($) => $.run(ReadFit.make()),
     FullFrameChanged: ($, { full }) =>
       $.run(keepChoices($.props, $.reads.kept, { full }), ReadFit.make()),
     OutlinesChanged: ($, { outlines }) =>
@@ -675,8 +652,6 @@ export const Shot = Html.component({
     },
   },
   view: (h, inspected) => {
-    // The options popover, named by an id no other shot gives its own.
-    const optionsId = h.id("options");
     const { alt, labels } = attributesOf(h.props);
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
@@ -807,7 +782,7 @@ export const Shot = Html.component({
           ),
         )
         .children(
-          toolbar(h, model, shown, optionsId, h.props),
+          toolbar(h, model, shown, h.props),
           // The stage has a mount of its own, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
@@ -1007,80 +982,63 @@ function shotViewport(
     );
 }
 
-function toolbar(
-  h: Html.H<Msg>,
-  model: ViewState,
-  shown: Evidence,
-  optionsId: string,
-  props: Props,
-) {
+function toolbar(h: Html.H<Msg>, model: ViewState, shown: Evidence, props: Props) {
   const metadata = metadataOf(shown, props);
   const aligned = alignedPair(shown.capture);
   const offer = offerAttributes;
   const scaleSays = (scale: typeof Scale.Type) =>
     scale !== "actual" && model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
-  const options = h.div
-    .attrs(offer("div", "lf-shotoptions lf-popover"))
-    .attrs({
-      id: optionsId,
-      popover: "auto",
-      role: "group",
-      "aria-label": "Image options",
-    })
-    .on("toggle", ({ open }) => (open ? Message.OptionsOpened() : undefined))
-    .children(
-      radioGroup(h, {
-        key: "scale",
-        label: "Image scale",
-        items: Scale.literals,
-        value: (scale) => scale,
-        checked: (scale) => scale === model.scale,
-        onPick: (scale) => Message.ScaleChosen({ scale }),
-        render: (button, scale) =>
-          tooltip(
-            h,
-            button
-              .ref(ScaleButton.at(scale))
-              .attrs({ popovertarget: optionsId, popovertargetaction: "hide" })
-              // The kit cancels a radio's Enter, which would press it as Space does.
-              .on("keydown", ({ key, repeat }) =>
-                key === "Enter" && !repeat ? Message.OptionsEntered() : undefined,
-              )
-              .children(scales[scale]),
-            { key: `scale:${scale}`, detail: [scaleSays(scale)] },
+  const options = optionsMenu(h, "Image options", (box) =>
+    box
+      .on("toggle", ({ open }) => (open ? Message.OptionsOpened() : undefined))
+      .children(
+        radioGroup(h, {
+          key: "scale",
+          label: "Image scale",
+          items: Scale.literals,
+          value: (scale) => scale,
+          checked: (scale) => scale === model.scale,
+          onPick: (scale) => Message.ScaleChosen({ scale }),
+          render: (button, scale) =>
+            tooltip(h, button.children(scales[scale]), {
+              key: `scale:${scale}`,
+              detail: [scaleSays(scale)],
+            }),
+        }),
+        h.label
+          .attrs(offer("label", "lf-choice lf-shotchoice"))
+          .attr("hidden", metadata.focus ? undefined : "")
+          .children(
+            h.input
+              .attrs(offer("input", "", { type: "checkbox" }))
+              .attr("type", "checkbox")
+              .checked(model.full)
+              .on("change", ({ checked }) =>
+                Message.FullFrameChanged({ full: Boolean(checked) }),
+              ),
+            h.span.attrs(offer("span", "")).children("Full frame"),
           ),
-      }),
-      h.label
-        .attrs(offer("label", "lf-choice lf-shotchoice"))
-        .attr("hidden", metadata.focus ? undefined : "")
-        .children(
+        h.label.attrs(offer("label", "lf-choice lf-shotchoice")).children(
           h.input
-            .attrs(offer("input", "", { type: "checkbox" }))
+            .attrs(offer("input", "lf-shot-outline", { type: "checkbox" }))
             .attr("type", "checkbox")
-            .checked(model.full)
+            .checked(model.outlines)
+            .disabled(model.view === "pixels")
             .on("change", ({ checked }) =>
-              Message.FullFrameChanged({ full: Boolean(checked) }),
+              Message.OutlinesChanged({ outlines: Boolean(checked) }),
             ),
-          h.span.attrs(offer("span", "")).children("Full frame"),
+          h.span.attrs(offer("span", "")).children("Outline changes"),
         ),
-      h.label.attrs(offer("label", "lf-choice lf-shotchoice")).children(
-        h.input
-          .attrs(offer("input", "lf-shot-outline", { type: "checkbox" }))
-          .attr("type", "checkbox")
-          .checked(model.outlines)
-          .disabled(model.view === "pixels")
-          .on("change", ({ checked }) =>
-            Message.OutlinesChanged({ outlines: Boolean(checked) }),
+        h.div
+          .attrs(offer("div", "lf-shot-pixel-key"))
+          .children(
+            h.span
+              .attrs(offer("span", "lf-shot-key-swatch"))
+              .attr("aria-hidden", "true"),
+            h.span.attrs(offer("span", "")).children("Changed pixels"),
           ),
-        h.span.attrs(offer("span", "")).children("Outline changes"),
       ),
-      h.div
-        .attrs(offer("div", "lf-shot-pixel-key"))
-        .children(
-          h.span.attrs(offer("span", "lf-shot-key-swatch")).attr("aria-hidden", "true"),
-          h.span.attrs(offer("span", "")).children("Changed pixels"),
-        ),
-    );
+  ).ref(Options);
   const hidden = (side: typeof Side.Type) =>
     model.view === "slider" && !showsPicture(model, side);
   const { alt, labels } = attributesOf(props);
@@ -1104,15 +1062,6 @@ function toolbar(
           !props.readonly && props.surface !== "message"
             ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
             : null,
-          aligned &&
-            actionPress(
-              h,
-              "symbol",
-              "lf-shot-scale",
-              "Image options",
-              { key: "options", action: "more" },
-              (press) => press.ref(Trigger).attr("popovertarget", optionsId),
-            ),
           aligned && options,
         ),
     ),

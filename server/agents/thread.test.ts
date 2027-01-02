@@ -156,9 +156,7 @@ const delivered = Effect.fnUntraced(function* (pageDir: string, event: EventReco
   return {
     text: said["text"],
     was: said["was"],
-    told: (said["handling"] as ReadonlyArray<string>)
-      .map((ref) => batch.handling![ref]!)
-      .join("\n"),
+    told: (said["handling"] as ReadonlyArray<string>).join("\n"),
     title: batch.threads[0]!["title"],
     texts: (
       batch.threads[0]!["messages"] as ReadonlyArray<Record<string, unknown>>
@@ -207,7 +205,7 @@ describe("agents/thread", () => {
         const { id: parent } = yield* say("hm");
         const pick = (markup: string) => ({ text: `Pick:\n\n${markup}` });
         const refused = (reply: { readonly text: string }) =>
-          thread.postReply(pageDir, { parent }, reply).pipe(
+          thread.postReply(pageDir, { parent }, { ...reply, done: true }).pipe(
             Effect.flip,
             Effect.map(({ message }) => message),
           );
@@ -587,7 +585,11 @@ describe("agents/thread", () => {
           anchor: { element: "plan", quote: "Ship dark" },
         });
         const { id: parent } = yield* react("❌");
-        const reply = yield* thread.postReply(pageDir, { parent }, { text: "Which?" });
+        const reply = yield* thread.postReply(
+          pageDir,
+          { parent },
+          { text: "Which?", done: true },
+        );
         assert.deepStrictEqual(
           (yield* wholeState(pageDir)).threads.map(({ id }) => id),
           [bare.id, parent],
@@ -612,7 +614,7 @@ describe("agents/thread", () => {
         const react = (emoji: string, on: Record<string, unknown>) =>
           append({ revision: 1, emoji, ...on });
         const reply = (parent: string, text: string) =>
-          thread.postReply(pageDir, { parent }, { text });
+          thread.postReply(pageDir, { parent }, { text, done: true });
         const mark = yield* react("✂️", {
           kind: "comment",
           anchor: { element: "plan", quote: "Ship dark" },

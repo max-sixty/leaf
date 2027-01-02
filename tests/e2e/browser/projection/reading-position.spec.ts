@@ -1630,6 +1630,36 @@ test(
   },
 );
 
+test(
+  "a version that files the answer under the pointer keeps the words above it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const question = (settled: string) =>
+      '<lf-group id="ask-build" label="Build it?">' +
+      `<lf-options id="build"${settled}><lf-option id="go" label="Build it">` +
+      "<strong>Build it</strong></lf-option></lf-options></lf-group>";
+    const agreed = '<p id="agreed">What the user agreed to, above the question.</p>';
+    const space = (height: number) => `<div style="height: ${height}px"></div>`;
+    const served = await serve(
+      leafPage("Plan", space(900) + agreed + question("") + space(1600)),
+    );
+    await openPage(page, served.baseUrl);
+    await page.evaluate(() => scrollTo({ top: 850, behavior: "instant" }));
+    await scrollSettled(page);
+    await sending(page, "the pick", () => page.locator("#go").click());
+    const words = page.locator("#agreed");
+    const before = (await words.boundingBox())!.y;
+    await served.publish(
+      2,
+      leafPage("Built", space(1300) + agreed + space(1600) + question(" settled")),
+      "file the question at the foot",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    expect(Math.abs((await words.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  },
+);
+
 test.describe("watched shifts", () => {
   test.use({ watchShifts: true });
 

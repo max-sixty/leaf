@@ -3,7 +3,7 @@
  * arrangement breakpoint detection, shrunk-label advice, and preview-shift
  * advice.
  */
-import { Effect, Predicate } from "effect";
+import { Clock, Duration, Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
 import { fieldValues, isQuiet } from "../../browser/runtime/shared/question";
 import { sortJsonValue } from "../platform/util";
@@ -30,6 +30,9 @@ export const SWEEP_WIDTHS: ReadonlyArray<number> = Array.from(
   (_, index) => 360 + index * 40,
 );
 
+/** Many times what the sweep takes a page that draws promptly. */
+const SWEEP_LIMIT = Duration.minutes(1);
+
 /** Maximum distinct change groups named in one arrangement screen's description. */
 const MAX_ARRANGEMENT_CHANGES = 3;
 
@@ -41,6 +44,8 @@ export type ArrangementChange = readonly [
 
 export interface GeometryReading {
   readonly overflow: number;
+  /** Whether the page shows any control of Leaf's floating panel. */
+  readonly controls: boolean;
   readonly widest?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly misplaced: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly contained: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -173,6 +178,7 @@ export const sweptFaults = (
 ): Array<RenderFinding> => {
   const extractOne = (reading: GeometryReading): Map<string, RenderFinding> => {
     const out = overflowFaults(reading.overflow, reading.misplaced, reading.widest);
+    if (!reading.controls) out.set("controls", makeFinding("controls-hidden"));
     for (const [k, v] of keyedRecords(reading.contained)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.clipped)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.covered)) out.set(k, v);
@@ -311,12 +317,15 @@ export const settleAt = (page: Playwright.Page, width: number, height: number) =
     yield* finishAtTop(page);
   });
 
+/** Read the page at each of `widths`, stopping at the first that ends past `limit`. */
 export const sweep = (
   page: Playwright.Page,
   widths: ReadonlyArray<number>,
   openTags: ReadonlyArray<string>,
+  limit: Duration.Duration = SWEEP_LIMIT,
 ) =>
   Effect.gen(function* () {
+    const started = yield* Clock.currentTimeMillis;
     const size = page.viewportSize();
     const height = size?.height ?? 720;
     const readings: Array<readonly [number, GeometryReading]> = [];
@@ -328,8 +337,20 @@ export const sweep = (
         openTags,
       );
       readings.push([width, reading]);
+      const took = (yield* Clock.currentTimeMillis) - started;
+      if (took > Duration.toMillis(limit) && readings.length < widths.length) {
+        const slow = makeFinding("slow-resize", {
+          values: {
+            seconds: took / 1000 / readings.length,
+            read: readings.length,
+            of: widths.length,
+            width,
+          },
+        });
+        return { readings, slow: [slow] };
+      }
     }
-    return readings;
+    return { readings, slow: [] };
   });
 
 const widgetFindingsOnPage = (context: PageReadingContext) =>

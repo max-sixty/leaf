@@ -263,8 +263,8 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/code-reviews.md`: when the user asks for a code review.
 - `references/authoring-comparisons.md`: when comparing approaches, designs, wordings, or
   behavior.
-- `references/authoring-revisions.md`: before revising a handed-over page, proposing a
-  rewrite, or using a user-owned draft.
+- `references/authoring-revisions.md`: before revising a handed-over page, or changing
+  text the user gave you.
 - `references/authoring-evidence.md`: when embedding pictures, recordings, SVG figures
   or live files on disk, or linking to a saved file (not needed for review patches or
   quoted lines).

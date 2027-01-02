@@ -22,33 +22,11 @@
         <p>
           I’d take the 10:50. All in it’s $21 more than the 6:05, for four and a half
           hours’ more sleep. The 7:45 pm is $12 less again, but loses the day. Try them
-          all: at 6 pm today I’ll book the one you’ve ticked. No tick, no booking.
+          all, then book one.
         </p>
         <lf-tabs id="flight-views">
           <lf-tab id="flight-list" label="Flights">
-            <lf-options id="flight" no-other>
-              <lf-option id="f0605" label="6:05 am" selected>
-                <strong>6:05 am</strong> <small class="lf-tag">$138</small>
-                <p>lands 8:14, bag $50</p>
-              </lf-option>
-              <lf-option id="f0830" label="8:30 am">
-                <strong>8:30 am</strong> <small class="lf-tag">$296</small>
-                <p>lands 10:42, bag free</p>
-              </lf-option>
-              <lf-option id="f1050" label="10:50 am">
-                <strong class="lf-recommended">10:50 am</strong>
-                <small class="lf-tag">$238</small>
-                <p>lands 1:02, bag free</p>
-              </lf-option>
-              <lf-option id="f1420" label="2:20 pm">
-                <strong>2:20 pm</strong> <small class="lf-tag">$198</small>
-                <p>lands 4:31, bag $50</p>
-              </lf-option>
-              <lf-option id="f1945" label="7:45 pm">
-                <strong>7:45 pm</strong> <small class="lf-tag">$176</small>
-                <p>lands 9:54, bag $50</p>
-              </lf-option>
-            </lf-options>
+            <lf-flight-list id="flight" source="flights"></lf-flight-list>
           </lf-tab>
           <lf-tab id="flight-chart" label="Fares by hour">
             <lf-fare-chart id="fares" source="flights" for="flight"></lf-fare-chart>

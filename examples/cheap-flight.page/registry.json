@@ -201,5 +201,38 @@
         "property": "choice"
       }
     }
+  },
+  "lf-flight-list": {
+    "description": "The flights, one a line, with a button that books the one the user is trying. It publishes that flight as a `choice`, which the page's other widgets draw from and can change, and the question stays open until the button is pressed. A comment on a line names the flight as its `item`.",
+    "attributes": {
+      "properties": {
+        "booked": {
+          "type": "string",
+          "description": "The flight the user booked."
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "empty",
+    "inputs": {
+      "plans": {
+        "contract": "flight-plans",
+        "source": "source",
+        "property": "plans"
+      }
+    },
+    "outputs": {
+      "choice": {
+        "contract": "choice"
+      }
+    },
+    "question": "book",
+    "verbs": {
+      "book": {
+        "record": {
+          "attr": "booked"
+        }
+      }
+    }
   }
 }

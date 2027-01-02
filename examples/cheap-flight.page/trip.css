@@ -54,26 +54,61 @@ lf-fare-chart {
   min-block-size: 252px;
 }
 #flight {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+#flight .flights {
+  display: grid;
   gap: 6px;
+  inline-size: 100%;
+  padding: 0;
+  background: none;
 }
-#flight lf-option {
-  margin: 0;
-  padding-block: 11px;
+#flight .flight {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--lf-rule);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-#flight lf-option > strong {
-  display: inline;
+/* The mark of the one the page shows, where its number key is drawn. */
+#flight .mark {
+  display: grid;
+  place-content: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 14px;
+  block-size: 14px;
+  border: 1.5px solid var(--lf-muted);
+  border-radius: 50%;
 }
-#flight lf-option p {
-  display: inline;
-  white-space: nowrap;
-  margin-inline-start: 4px;
-  color: var(--lf-muted);
+#flight .flight[aria-checked="true"] .mark {
+  border: 4.5px solid var(--lf-ok);
 }
-#flight lf-option > .lf-tag {
-  margin-inline: 4px 0;
-}
-#flight lf-option[selected] {
+#flight .flight[aria-checked="true"] {
+  border-color: var(--lf-ok);
   background: var(--lf-ok-tint);
+}
+/* The key stands over the whole mark. */
+#flight .mark kbd {
+  position: static;
+  margin: 0;
+}
+#flight .flight strong {
+  white-space: nowrap;
+}
+#flight .lands {
+  color: var(--lf-muted);
+  white-space: nowrap;
 }
 
 /* The figures each part leads with. */
@@ -412,7 +447,7 @@ lf-fare-chart .unserved {
   #trip h1 {
     font-size: 1.375rem;
   }
-  #flight lf-option p {
+  #flight .lands {
     font-size: 0.8125rem;
   }
   #flight,

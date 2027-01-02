@@ -44,6 +44,7 @@ export const picked = (plans, choice) =>
 const legOf = (flight) => flight.legs.find((leg) => leg.kind === "flight");
 export const ticket = (flight) => legOf(flight).cost;
 export const leaves = (flight) => minutes(legOf(flight).from);
+export const lands = (flight) => minutes(legOf(flight).to);
 /** When they are at the hotel with the bag. */
 export const reachesHotel = (flight) => minutes(flight.legs.at(-1).to);
 

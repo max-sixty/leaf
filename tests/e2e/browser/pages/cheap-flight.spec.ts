@@ -15,6 +15,7 @@ test("a flight picked in one widget is the one every other widget shows", async 
   const day = page.locator("#day");
   const cost = (name: string) => page.locator("#costs button", { hasText: name });
   const dot = (name: string) => page.locator("#fares button", { hasText: name });
+  const trying = page.locator("#flight [role='radio'][aria-checked='true']");
   const tab = (name: string) => page.getByRole("tab", { name });
 
   await expect(journey).toContainText("Alarm3:25 am");
@@ -34,21 +35,24 @@ test("a flight picked in one widget is the one every other widget shows", async 
     await expect(page.locator("#costs")).toContainText("$21 more");
     await expect(day).toContainText("2 h 33 left");
     await tab("Flights").click();
-    await expect(page.locator("#flight lf-option[selected]")).toHaveId("f1050");
+    await expect(trying).toContainText("10:50 am");
   });
 
   await test.step("a cost bar picks for the list and the chart", async () => {
     await cost("7:45 pm").click();
-    await expect(page.locator("#flight lf-option[selected]")).toHaveId("f1945");
+    await expect(trying).toContainText("7:45 pm");
     await expect(day).toContainText("11:13 pm");
     await tab("Fares by hour").click();
     await expect(dot("7:45 pm")).toHaveAttribute("aria-pressed", "true");
   });
 
-  await test.step("taking the pick back leaves every widget without one", async () => {
+  await test.step("only Book answers the question", async () => {
     await tab("Flights").click();
-    await page.locator("#f1945 strong").click();
-    await expect(journey).toHaveText("Pick a flight to see its day.");
-    await expect(page.locator("#costs [aria-pressed='true']")).toHaveCount(0);
+    const asking = page.locator("#flight-q");
+    await expect(asking).not.toContainText("Booked");
+    await page.getByRole("button", { name: "Book this flight" }).click();
+    await expect(page.getByRole("button", { name: "Booked" })).toBeDisabled();
+    await cost("6:05 am").click();
+    await expect(page.getByRole("button", { name: "Book this flight" })).toBeEnabled();
   });
 });

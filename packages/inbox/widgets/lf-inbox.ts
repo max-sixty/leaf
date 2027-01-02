@@ -422,6 +422,38 @@ export const Inbox = Html.component({
       ],
     };
 
+    // The field's text claims the keys around it, so those that work the list from it
+    // stand on the field.
+    const searchKeys: RenderedKeys<InboxMessage> = {
+      title: "In Decision Inbox’s search",
+      rows: [
+        {
+          id: "inbox.search.open",
+          title: "Open question",
+          keys: ["Enter"],
+          travels: true,
+          when: walk.length > 0,
+          message: InboxMessage.OpenSelected(),
+        },
+        {
+          id: "inbox.search.next",
+          title: "Next question",
+          keys: ["ArrowDown"],
+          travels: true,
+          when: walk.length > 0,
+          message: InboxMessage.Step({ delta: 1 }),
+        },
+        {
+          id: "inbox.search.prev",
+          title: "Previous question",
+          keys: ["ArrowUp"],
+          travels: true,
+          when: walk.length > 0,
+          message: InboxMessage.Step({ delta: -1 }),
+        },
+      ],
+    };
+
     const drawDecisionRow = (decision: InboxDecision, muted: boolean) => {
       return h.button
         .key(decision.key)
@@ -504,18 +536,21 @@ export const Inbox = Html.component({
                   ),
                 h.div.class("lf-inbox-controls").children(
                   finding
-                    ? searchFieldView(h, SEARCH_MARKS, {
-                        value: model.search ?? "",
-                        input: (field) =>
-                          field
-                            .ref(SearchRef)
-                            .class("lf-inbox-search")
-                            .value(model.search ?? "")
-                            .on("input", ({ value }) =>
-                              InboxMessage.SetSearch({ value }),
-                            ),
-                        onClear: InboxMessage.ClearedSearch(),
-                      }).key("search")
+                    ? withKeys(h, searchKeys, (searching) =>
+                        searchFieldView(h, SEARCH_MARKS, {
+                          value: model.search ?? "",
+                          input: (field) =>
+                            searching
+                              .scope(field)
+                              .ref(SearchRef)
+                              .class("lf-inbox-search")
+                              .value(model.search ?? "")
+                              .on("input", ({ value }) =>
+                                InboxMessage.SetSearch({ value }),
+                              ),
+                          onClear: InboxMessage.ClearedSearch(),
+                        }).key("search"),
+                      )
                     : null,
                   buttonView(
                     h,

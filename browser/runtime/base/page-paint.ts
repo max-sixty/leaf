@@ -90,6 +90,8 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (shared/dom-diff.js, `syncAttrMap`; marks.css).
   searchWords: "data-lf-search-words",
+  // One holding words of the match the search stands on (marks.css).
+  searchActive: "data-lf-search-active",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
   // draws it, so no transition answers the restore (records/native-content.js,
   // `keepFold`; base.css).

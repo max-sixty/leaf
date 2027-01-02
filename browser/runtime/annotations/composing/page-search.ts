@@ -252,6 +252,7 @@ export const searchMarksLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const holders = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.searchWords);
+    const activeHolders = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.searchActive);
     let painted: Marks = NONE;
     let all = new Highlight();
     const holding = new Map<Element, string>();
@@ -308,16 +309,21 @@ export const searchMarksLayer = Layer.effectDiscard(
       if (current && current !== painted.found[painted.active]) {
         const ranges = matchRanges(current);
         // The step draws these words, so they don't wait to come near.
-        const unheld = ranges
+        const around = ranges
           .map(({ startContainer }) => holdingElement(startContainer))
-          .filter((element) => element && !holding.has(element));
-        for (const element of unheld) holding.set(element!, "");
+          .filter((element) => element !== null);
+        const unheld = around.filter((element) => !holding.has(element));
+        for (const element of unheld) holding.set(element, "");
         if (unheld.length) holders(new Map(holding));
+        activeHolders(new Map(around.map((element) => [element, ""])));
         CSS.highlights.set(
           SEARCH_ACTIVE,
           Object.assign(new Highlight(...ranges), { priority: 5 }),
         );
-      } else if (!current) CSS.highlights.delete(SEARCH_ACTIVE);
+      } else if (!current) {
+        activeHolders(new Map());
+        CSS.highlights.delete(SEARCH_ACTIVE);
+      }
       painted = { found, active };
     };
     yield* registered(() =>

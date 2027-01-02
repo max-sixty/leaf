@@ -186,6 +186,21 @@
     background-color: var(--lf-ok);
     color: var(--lf-paper);
   }
+  /* A drawing's label wears the same colors itself, all of it: no highlight reaches its
+     `fill` in Chromium, or paints it at all in WebKit (browser/browser-support.md, "A
+     highlight over a drawing's label"). Its stroke, painted first, is the ground. They
+     are important because a drawing sets its colors in style attributes too. */
+  :is(text, tspan, textPath)[data-lf-search-words] {
+    fill: var(--lf-ink) !important;
+    stroke: var(--lf-warn-tint) !important;
+    stroke-width: 0.5em !important;
+    stroke-linejoin: round !important;
+    paint-order: stroke !important;
+  }
+  :is(text, tspan, textPath)[data-lf-search-active] {
+    fill: var(--lf-paper) !important;
+    stroke: var(--lf-ok) !important;
+  }
   @media (forced-colors: active) {
     [data-lf-search-words]::highlight(lf-search-match) {
       background-color: Mark;
@@ -194,6 +209,14 @@
     [data-lf-search-words]::highlight(lf-search-active) {
       background-color: Highlight;
       color: HighlightText;
+    }
+    :is(text, tspan, textPath)[data-lf-search-words] {
+      fill: MarkText !important;
+      stroke: Mark !important;
+    }
+    :is(text, tspan, textPath)[data-lf-search-active] {
+      fill: HighlightText !important;
+      stroke: Highlight !important;
     }
   }
 }

@@ -156,6 +156,27 @@ range in each of 500 of them. The frame after `CSS.highlights.set` took 6 s on J
 2, 2027 in Playwright's WebKit (build 2413), and 25 ms with the disclosures open or in
 Chromium. The gap closes once the closed ones take no longer.
 
+### A highlight over a drawing's label
+
+In SVG text, Chromium paints a highlight's ground and leaves the letters their own
+`fill`, whether the highlight sets `color` or `fill`. WebKit paints no highlight there.
+So a label holding a search match wears the match's colors itself, as its `fill` and a
+wide `stroke` painted first (`browser/runtime/marks.css`). A comment's words in a label
+still have only the highlight.
+
+Recheck: give `[data-m]::highlight(a)` a green background and a white `color`, over the
+first word of `<text data-m fill="#555">`. The gap closes once the word is white on green
+in Chromium (161) and WebKit (27.2), as it is in Firefox.
+
+### The box of part of a drawing's label
+
+In WebKit, a range over part of an SVG label's text measures as if the label stood at
+the drawing's top, and a range over all of it measures right. So words in a label take
+the whole label's box (`browser/runtime/readings/passage-geometry.ts`, `measured`).
+
+Recheck: compare `getBoundingClientRect().y` of a range over a label's first word with
+one over the whole label, for `<text y="200">`. The gap closes once they agree in WebKit.
+
 ### Font style in syntax highlights
 
 `::highlight()` carries only properties that don't change layout (css-highlight-api-1),

@@ -6,6 +6,7 @@
 
 import { union } from "../lib/rect.js";
 import { declaredRoot } from "../dom/shadow.js";
+import { isSVG } from "../shared/shadow-tree.js";
 import { segmentBlock } from "./passages.js";
 import type { Segment } from "./passages.js";
 
@@ -52,6 +53,14 @@ export function segmentBounds(segment: Segment): [Node, number, Node, number] {
   return [parent, at, parent, at + 1];
 }
 
+// The words measured for a segment's: in a drawing's label, all of it, since WebKit measures
+// part of one from the drawing's top rather than where the label stands
+// (browser/browser-support.md, "The box of part of a drawing's label").
+const measured = (segment: Segment): Segment =>
+  isSVG(segment.node.parentElement)
+    ? { ...segment, start: 0, end: segment.node.data.length }
+    : segment;
+
 // A passage's pieces in order: each segment, the block holding its words
 // (`segmentBlock`) and the lines it is drawn in, wherever it stands, in the page's tree
 // or a shadow tree. What clips a passage's lines, stands a mark over them or tells
@@ -61,7 +70,7 @@ export const segmentPieces = (segments: readonly Segment[]) =>
   segments.map((segment) => ({
     segment,
     block: segmentBlock(segment),
-    lines: [...rangeOf([segment]).getClientRects()],
+    lines: [...rangeOf([measured(segment)]).getClientRects()],
   }));
 
 // Whether a character's box stands on a line after `line`, as lines follow one another
@@ -84,7 +93,8 @@ const LINE_AFTER: Record<string, typeof lineBelow> = {
 // Words the page draws no box for, as hidden ones, start no line. The line runs on through
 // the segments after the first drawn one, as one set in an inline element of its own, until
 // a character stands on a line after it, found in each segment by halving it a character's
-// box at a time; it stops at a shadow root's edge, since a range is one tree's.
+// box at a time; it stops at a shadow root's edge, since a range is one tree's. A drawing's
+// label is one line, taken whole (`measured`).
 export function passageStart(segments: readonly Segment[]): Segment[] {
   const drawn = segments.findIndex((segment) =>
     [...rangeOf([segment]).getClientRects()].some((box) => box.width || box.height),
@@ -92,6 +102,7 @@ export function passageStart(segments: readonly Segment[]): Segment[] {
   const at = Math.max(0, drawn);
   const first = segments[at];
   if (!first) return [];
+  if (isSVG(first.node.parentElement)) return [measured(first)];
   const character = (segment: Segment, offset: number) =>
     rangeOf([{ ...segment, start: offset, end: offset + 1 }]).getBoundingClientRect();
   const mode = first.node.parentElement

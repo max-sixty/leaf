@@ -376,6 +376,7 @@ const FleetModel = Schema.Struct({
       entries: EntriesSchema,
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
+      putOff: Schema.Array(Schema.String),
       goals: Schema.Array(GoalSchema),
       asked: Schema.NullOr(SummaryGoals),
       requests: Schema.Record(Schema.String, Schema.Boolean),
@@ -710,9 +711,14 @@ function railOf(
     reads.threads,
     entries.map(({ session }) => session),
   );
+  // One put off comes back once the user is out of the sidebar, and folds as they ask.
+  const putOff = new Set([
+    ...(held?.putOff ?? []),
+    ...entries.filter((entry) => isPutOff(entry, off)).map(({ key }) => key),
+  ]);
   const synced = syncRailOrder(
     entries,
-    off,
+    putOff,
     model.railOrder,
     model.railSeq,
     held !== null,
@@ -725,7 +731,7 @@ function railOf(
   const sections = buildRailSections(entries, {
     group,
     search: model.search ?? "",
-    off,
+    putOff,
     railOrder: synced.order,
     agentOrder: ranks,
     goals,
@@ -745,6 +751,7 @@ function railOf(
     ...synced,
     pages,
     off,
+    putOff,
     /** What waits on the user that they haven't put off. */
     asks: asksNow(listed, off, ranks),
     requests,
@@ -798,7 +805,7 @@ const heldFor = (model: FleetModel) =>
  *  agent's order, what waits on the user in each entry, and the requests and which need
  *  them. */
 function holding(reading: RailReading) {
-  const { order, seq, ranks, goals, entries, requests, summary } = railOf({
+  const { order, seq, ranks, goals, entries, requests, putOff, summary } = railOf({
     ...reading,
     model: { ...reading.model, held: null },
   });
@@ -808,6 +815,7 @@ function holding(reading: RailReading) {
     held: () => ({
       entries,
       order: ranks,
+      putOff: [...putOff],
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
       goals,
       asked: reading.reads.pages ? summary() : null,
@@ -1716,13 +1724,11 @@ function renderSweep(
             .children("Left queue"),
       h.div.class("lf-fleet-sweep-actions").children(
         step("previous", "Previous question", FleetMessage.StepSweep({ delta: -1 })),
-        waits
-          ? h.button
-              .attrs(buttonAttributes("word", "lf-fleet-sweep-not-now"))
-              .attr("disabled", readonly ? "" : undefined)
-              .on("click", FleetMessage.NotNow())
-              .children("Not now")
-          : null,
+        h.button
+          .attrs(buttonAttributes("word", "lf-fleet-sweep-not-now"))
+          .attr("disabled", readonly || !waits ? "" : undefined)
+          .on("click", FleetMessage.NotNow())
+          .children("Not now"),
         step("next", "Next question", FleetMessage.StepSweep({ delta: 1 })),
         step("close", "End Sweep", FleetMessage.ToggleSweep()),
       ),
@@ -2120,7 +2126,7 @@ export const Fleet = Html.component({
     const loading = h.reads.pages === null;
     const {
       pages,
-      off,
+      putOff: folded,
       asks,
       requests,
       order,
@@ -2371,7 +2377,7 @@ export const Fleet = Html.component({
         running: runningSessions(h.props),
       };
       const drawEntry = (entry: RailEntry) => {
-        const putOff = isPutOff(entry, off);
+        const putOff = folded.has(entry.key);
         const band = order[entry.key]?.band ?? entry.band;
         const outcome = putOff ? null : finishedAs(entry, latest);
         const options = {
@@ -2556,9 +2562,8 @@ export const Fleet = Html.component({
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,
-                  rows.includes(SUMMARY) && (questions > 0 || model.sweep)
-                    ? drawSweepRow(keys)
-                    : null,
+                  // It stands at none too, so that a question arriving moves no row.
+                  rows.includes(SUMMARY) ? drawSweepRow(keys) : null,
                   // Where no page or request stands, the notice says so above the
                   // sessions holding no page, the one band left.
                   sections.every(

@@ -1583,7 +1583,7 @@ const renderResult = (
   const active = selectedKey === key;
   return h.div
     .key(key)
-    .class("lf-fleet-row-shell")
+    .class("lf-fleet-row-shell lf-fleet-result")
     .attr("data-lf-glide", key)
     .children(
       rowPress(

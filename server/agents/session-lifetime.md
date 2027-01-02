@@ -68,13 +68,13 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 - **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
-- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt, a
-  request that failed or the end of the process that ran it. The hook or transcript that
-  hears the turn end records that, as does whatever records that the process ended, and
-  T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
-  it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
-  the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
-  not running but doesn't say it ended.
+- **The turn's stamps**, and how it was cut short (`cut`): `failed`, where a request did or
+  its process died in it, or `interrupted`, where the user stopped it or its process ended
+  otherwise. The hook or transcript that hears the turn end records that, as does whatever
+  records that the process ended, and T3 Code, which has neither, says it of its latest
+  run (`liveTurn`). Leaf never infers it. An open turn is believed for 15 minutes after
+  its last prompt, handoff or start of the session's own, and on Codex after each tool
+  call. Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
   from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
@@ -98,12 +98,12 @@ The page reads one of four states, the first that holds:
 - `running`: a session holds the page, and has an item of it in hand or has taken an
   update into its running turn.
 - `stalled`, with the session taking no step: an update's turn has gone silent; an update
-  is stopped or undelivered and nothing takes input; or the turn was cut short with an
-  update it took in unanswered or something it started. Nothing goes on with that until the user says so, so the page and
-  each such item say it stopped. Where the harness shows the session still busy, as
-  Claude Code does for a fork or a subagent, what the turn started stands until that
-  ends. A command still running in the background doesn't count, since it may be a server
-  that never ends.
+  is stopped or undelivered and nothing takes input; the turn failed; or it was
+  interrupted with an update it took in unanswered or something it started. Nothing goes
+  on until the user says so, so the page and each such item say it stopped. Where the
+  harness shows the session still busy, as Claude Code does for a fork or a subagent,
+  what the turn started stands until that ends. A command still running in the background
+  doesn't count, since it may be a server that never ends.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
@@ -150,8 +150,9 @@ is the agent's word that it has an item in hand. It ends when:
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.
 
-The end of a turn doesn't end a start, and neither does a harness's report that
-background work finished: such a report doesn't say which item the work was for, and
+A start reads `stopped` while its session's last turn stands failed, whichever turn wrote
+it. Otherwise the end of a turn doesn't end a start, and neither does a harness's report
+that background work finished: such a report doesn't say which item the work was for, and
 some never arrive. So that a forgotten start doesn't show as "On it" for ever, each
 prompt lists the items the agent has marked running, with their ages. A start that a
 session other than the one holding the page writes while it is held counts only for 15

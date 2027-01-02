@@ -24,6 +24,7 @@ import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { readEnv, shellJoin } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
+import type { TurnCut } from "../../records/served-readings";
 import { expandHome } from "../../storage/files";
 import {
   type LiveTurn,
@@ -71,7 +72,11 @@ const TERMINAL_RUN_STATUSES = new Set([
   "rolled_back",
 ]);
 
-const CUT_RUN_STATUSES = new Set(["failed", "cancelled", "interrupted"]);
+const RUN_CUTS: Readonly<Record<string, TurnCut>> = {
+  failed: "failed",
+  cancelled: "interrupted",
+  interrupted: "interrupted",
+};
 
 const DEV_SERVER_URL_SENTINEL = "http://localhost:5733";
 
@@ -544,7 +549,7 @@ export const makeT3CodeRuntime = (spawnObserved: SpawnObserved) =>
             ? {
                 state: "idle",
                 since,
-                ...(CUT_RUN_STATUSES.has(run.status) && { cut: true as const }),
+                ...(RUN_CUTS[run.status] && { cut: RUN_CUTS[run.status] }),
               }
             : null;
         }

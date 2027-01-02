@@ -574,7 +574,7 @@ describe("agents/sessions", () => {
         yield* append(event("task_started", "t-4") + event("turn_aborted", "t-4"));
         const aborted = yield* sync;
         assert.isTrue(isTurnClosed(aborted, "t-4"));
-        assert.propertyVal(aborted?.turn, "cut", true);
+        assert.propertyVal(aborted?.turn, "cut", "interrupted");
 
         const rewritten = meta + event("task_started", "t-4");
         yield* disk.writeFileString(path, rewritten + event("task_started", "t-5"));

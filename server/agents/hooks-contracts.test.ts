@@ -1640,7 +1640,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               state: "idle",
               since: DateTime.formatIso(yield* DateTime.now),
             };
-            yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+            yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: "interrupted" }));
             // The page's own error isn't the user's next message.
             yield* txnAppend(page, { kind: "error", author: "page", text: "it threw" });
             const leaseScope = yield* Scope.make();
@@ -1661,7 +1661,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             // Stopped again before it takes the comment, it waits for the user's next.
             for (const turn of ["again", "and again"]) {
               yield* Sessions.use((s) => s.promptTurn("s-srv", turn));
-              yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+              yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: "interrupted" }));
               yield* wake.wakeInterrupted(page, {
                 listening: false,
                 live_turn: srvLive,

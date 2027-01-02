@@ -33,6 +33,7 @@ import type {
   ServedWorkReason,
   ServedWorkflow,
   ServedWorkflowState,
+  TurnCut,
 } from "./served-readings";
 import {
   STRANDED,
@@ -117,7 +118,7 @@ export interface PresenceReading {
   readonly turn?: string | null;
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
-  readonly turn_cut?: boolean;
+  readonly turn_cut?: TurnCut | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
     readonly refused_turn?: string | null;
@@ -164,10 +165,9 @@ export interface Turn {
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
-  /** The turn was cut short, by the user's interrupt, a request that failed or the end of
-   *  the process that ran it, and the harness shows no subagent or fork of the session's
-   *  still at work. */
-  readonly cut: boolean;
+  /** How the turn was cut short, where the harness shows no subagent or fork of the
+   *  session's still at work. */
+  readonly cut: TurnCut | null;
 }
 
 export type ServedAnswer = ServedWorkflow & {
@@ -282,11 +282,11 @@ export const claimantTurn = (
   const opened = parseMoment(present.turn_opened);
   const closed = parseMoment(present.turn_closed);
   if (present.session_alive !== true) {
-    return { running: false, ended: closed, renewed: null, step: null, cut: false };
+    return { running: false, ended: closed, renewed: null, step: null, cut: null };
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
-  const cut = present.turn_cut === true && said !== "busy";
+  const cut = said === "busy" ? null : (present.turn_cut ?? null);
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
   const isNewest = (moment: DateTime.DateTime | null) =>
@@ -313,7 +313,7 @@ export const claimantTurn = (
     return { running: false, ended: closed, renewed: null, step, cut };
   }
   if (atDialog !== null) {
-    return { running: true, ended: null, renewed: null, step: atDialog, cut: false };
+    return { running: true, ended: null, renewed: null, step: atDialog, cut: null };
   }
   if (
     said === "idle" &&
@@ -332,7 +332,7 @@ export const claimantTurn = (
     ended: null,
     renewed,
     step: said === "busy" ? taking("working", opened) : null,
-    cut: false,
+    cut: null,
   };
 };
 
@@ -360,7 +360,9 @@ const startLapse = (
   now: DateTime.DateTime,
 ): "stopped" | "quiet" | null => {
   if (start.session !== null && start.session === present.claim_session) {
-    const cut = turn.cut && start.turn === (present.turn ?? null);
+    // A failed turn leaves its session at nothing, whichever turn began the work.
+    const cut =
+      turn.cut === "failed" || (turn.cut && start.turn === (present.turn ?? null));
     return cut || !startHolds(start, present) ? "stopped" : null;
   }
   const written = parseMoment(start.ts);
@@ -442,7 +444,7 @@ const resolveWorkflowStatuses = (
           // A cut turn without an id is the end of the session's process (`takeUp`),
           // which ended all of that session's turns and no other's.
           const withProcess =
-            present.turn_cut === true &&
+            present.turn_cut != null &&
             (present.turn ?? null) === null &&
             rest.delivery_session === (present.claim_session ?? null);
           const ended = turn.ended !== null && (inTurn || withProcess);
@@ -772,7 +774,7 @@ export const canonicalActivity = (
     }
     state = "running";
     ts = latest.ts;
-  } else if (left.length > 0 || (turn.cut && taskStopped)) {
+  } else if (left.length > 0 || turn.cut === "failed" || (turn.cut && taskStopped)) {
     let strongestLeft = left[0];
     for (let i = 1; i < left.length; i++) {
       if (compareTuples(strength(left[i]!), strength(strongestLeft!)) > 0) {

@@ -61,7 +61,7 @@ import {
   pageUnreadable,
   RevisionCache,
 } from "../source/revisions";
-import { canonicalPath, isAbsentError } from "../storage/files";
+import { canonicalPath, fileStamp, isAbsentError } from "../storage/files";
 import { pageKeyOfCanonical, StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -390,8 +390,9 @@ export interface PresenceService {
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError
   >;
+  /** The listing of each of `pages`, canonical folders, whose server is up. */
   readonly livePages: (
-    among?: ReadonlySet<string>,
+    pages: ReadonlySet<string>,
   ) => Effect.Effect<
     ReadonlyArray<readonly [string, LivePageListing]>,
     PlatformError.PlatformError
@@ -509,7 +510,7 @@ export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(fun
 class PresenceCacheKey extends Data.Class<{
   readonly pageDir: string;
   readonly filesStamp: string;
-  readonly leaseStamp: string;
+  readonly leaseStamp: string | null;
   readonly resolved: ResolvedClaim | null;
 }> {
   [Equal.symbol](that: Equal.Equal): boolean {
@@ -545,7 +546,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
   > = Layer.effect(
     Presence,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
@@ -771,22 +771,12 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return false;
       }, provide);
 
-      const leaseStampFor = (
-        pageDir: string,
-        resolved: ResolvedClaim | null,
-      ): Effect.Effect<string> =>
-        Effect.gen(function* () {
-          const leasePath =
-            resolved !== null && isSessionLive(resolved.session)
-              ? home.sessionLeasePath(resolved.claim.id, "wait")
-              : pathService.join(pageDir, WAITER_LOCK);
-          const info = yield* fs
-            .stat(leasePath)
-            .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-          if (info === undefined) return "none";
-          const mtime = Option.getOrUndefined(info.mtime)?.getTime() ?? 0;
-          return `${String(info.size)}:${String(mtime)}`;
-        }).pipe(Effect.orElseSucceed(() => ""));
+      const leaseStampFor = (pageDir: string, resolved: ResolvedClaim | null) =>
+        fileStamp(
+          resolved !== null && isSessionLive(resolved.session)
+            ? home.sessionLeasePath(resolved.claim.id, "wait")
+            : pathService.join(pageDir, WAITER_LOCK),
+        ).pipe(provide);
 
       const presenceCache = yield* Cache.makeWith(
         (key: PresenceCacheKey) =>
@@ -813,37 +803,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         provide(readNeighborCandidates);
 
       const livePages: PresenceService["livePages"] = Effect.fn("Presence.livePages")(
-        function* (among) {
-          let candidates: ReadonlyArray<PageListingCandidate>;
-          if (among !== undefined) {
-            const targeted: Array<PageListingCandidate> = [];
-            for (const pageDir of [...among].sort()) {
-              let candidate = yield* readPageListing(home.pageListingPath(pageDir));
-              if (candidate === undefined) {
-                const canonicalDir = yield* canonicalPath(pageDir).pipe(
-                  Effect.orElseSucceed(() => pageDir),
-                );
-                if (canonicalDir !== pageDir) {
-                  candidate = yield* readPageListing(
-                    home.pageListingPath(canonicalDir),
-                  );
-                }
-              }
-              if (candidate !== undefined && (yield* isUp(candidate.page)))
-                targeted.push(candidate);
-            }
-            candidates = targeted;
-          } else {
-            candidates = yield* neighborCandidates;
-          }
-
+        function* (pages) {
           const live: Array<readonly [string, LivePageListing]> = [];
-          const seen = new Set<string>();
-
-          for (const candidate of candidates) {
-            if (seen.has(candidate.page)) continue;
-            seen.add(candidate.page);
-            live.push([candidate.page, candidate.listing] as const);
+          for (const pageDir of [...pages].sort()) {
+            const candidate = yield* readPageListing(home.pageListingPath(pageDir));
+            if (candidate !== undefined && (yield* isUp(candidate.page))) {
+              live.push([candidate.page, candidate.listing]);
+            }
           }
           return live;
         },

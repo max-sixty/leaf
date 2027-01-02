@@ -1971,7 +1971,11 @@ for (const tag of ["lf-options", "lf-playground"] as const)
         const read = page.getByText(words, { exact: true }).first();
         const card = page.locator(".lf-margin-preview");
         if (at !== "the press") await atTop();
-        if (at === "another option") await read.hover();
+        if (at === "another option") {
+          // A press on the page's ground leaves focus on no control.
+          await page.mouse.click(4, 500);
+          await read.hover();
+        }
         if (at === "an open card") {
           await page.locator(".lf-margin-marker").last().click();
           await expect(card).toBeVisible();

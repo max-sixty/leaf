@@ -424,11 +424,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     const control = underPointer();
     return {
       top: answered(at)?.id ?? null,
-      resting: Boolean(
-        control &&
-        pressed &&
-        (isWithin(pressed, control) || isWithin(control, pressed)),
-      ),
+      resting: Boolean(control && pressed && isWithin(pressed, control)),
       card: openSubjects().find((about) => answered(holderOf(about))) ?? null,
     };
   }

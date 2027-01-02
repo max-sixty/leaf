@@ -26,7 +26,7 @@ export const UNSTARTED_CSS = `@media (scripting: enabled) {
     visibility: hidden;
     animation: lf-unstarted 0s 3s forwards;
   }
-  p[data-lf-unscripted] { display: none; }
+  noscript > p.lf-chrome { display: none; }
 }
 @keyframes lf-unstarted { to { visibility: visible; } }`;
 
@@ -56,7 +56,7 @@ export const UNSCRIPTED_LOCK =
  * (`browser/runtime/features/version.ts`) undoes.
  */
 export const SOURCE_TEMPLATE_OPEN =
-  '<noscript><p class="lf-chrome" dir="ltr" data-lf-runtime data-lf-unscripted ' +
+  '<noscript><p class="lf-chrome" dir="ltr" data-lf-runtime ' +
   'role="note" style="padding:1rem">This browser is blocking the page’s scripts. You ' +
   "can read the page, but its controls are off, you can’t comment or answer on it, and " +
   "anything its scripts draw is missing. Ask for an exported copy, which shows what " +

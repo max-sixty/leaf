@@ -15,6 +15,7 @@ import {
   onLocationChange,
   pressLed,
 } from "../dom/focus.js";
+import { heldInPress } from "../dom/press.js";
 import { PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
 import {
@@ -251,6 +252,9 @@ function activeWalk(
 // Only a step can supply the folded icon's peek.
 export const fieldWalk = (get: AtomRead, read?: Parameters<typeof activeWalk>[1]) =>
   activeWalk(get, read) ?? restingWalk(get);
+// The field's words that follow where the user is wait for a press to end.
+const shownWalkAtom = heldInPress(Atom.make((get) => fieldWalk(get)));
+const targetHintAtom = heldInPress(Atom.make(targetCommentHint));
 
 // A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
@@ -586,12 +590,14 @@ export const createField = Effect.fnUntraced(function* (
   // another (browser/AGENTS.md, "The page holds still under the user's aim"). A notice's
   // press needs no such hold: it comes and goes with its words, which say why the end
   // changed (transport/notifications.js, `showNotice`).
-  const pageOfferAtom = Atom.make((get): FieldPress | null =>
-    get(reloadOwedAtom) || latestOffered(get(versionsAtom))
-      ? OPEN_LATEST
-      : walkLeads(QUESTION_WALK, get)
-        ? NEXT_QUESTION
-        : null,
+  const pageOfferAtom = heldInPress(
+    Atom.make((get): FieldPress | null =>
+      get(reloadOwedAtom) || latestOffered(get(versionsAtom))
+        ? OPEN_LATEST
+        : walkLeads(QUESTION_WALK, get)
+          ? NEXT_QUESTION
+          : null,
+    ),
   );
   const heldOfferAtom = Atom.make((get): FieldPress | null => {
     if (!get(box.boxPointedAtom)) return get(pageOfferAtom);
@@ -631,7 +637,7 @@ export const createField = Effect.fnUntraced(function* (
   // opens the comment box on that target without moving focus off it first
   // (records/comment-field.js, `StandsWhereTheUserIs`).
   const targetCommentPress = (get: AtomRead): BoxPress | null => {
-    const word = targetCommentHint(get);
+    const word = get(targetHintAtom);
     if (!word) return null;
     return {
       word,
@@ -677,7 +683,7 @@ export const createField = Effect.fnUntraced(function* (
     // that joins or leaves on its own slides the words after them a pip's width, which
     // the user chose over pips after the words, where they would jump at each step as the
     // words before them changed length (`BoxHint`, records/field-frame.js).
-    const walk = fieldWalk(get);
+    const walk = get(shownWalkAtom);
     const pips = walk ? walkStops(walk) : null;
     const fault = fieldError(get);
     // An error about a draft the field says only while no box on screen holds the draft

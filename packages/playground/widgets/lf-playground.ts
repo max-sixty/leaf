@@ -73,7 +73,12 @@ import type { LfPlayground } from "../registry.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
@@ -116,8 +121,7 @@ type Settings = typeof Settings.Type;
 // How long the user types nothing before their words are recorded, and a script sets
 // nothing where no act of theirs is under way.
 const PAUSE_MS = 1000;
-// On each submit button: whether what it sent is still current (`chosen`) or has been
-// changed since (`edited`).
+// Marks each button that sends the form.
 const SUBMIT_ATTR = "data-lf-playground-submit";
 // The user's acts, in which a page may set a field, and whether a script may still be
 // answering one once it is over, as typing and scrolling ask nothing of it.
@@ -471,9 +475,9 @@ const FormArgs = Schema.Struct({
   seen: Schema.Number,
   /** Whether something in a live sample of the preview has focus. */
   sampleFocused: Schema.Boolean,
-  /** What was sent while the playground marks it, and whether the agent has it. */
+  /** What was sent, while the playground marks it. */
   sent: Schema.NullOr(Values),
-  delivered: Schema.Boolean,
+  says: Schema.Record(Schema.String, Schema.String),
   /** What each option of the setting whose ⓘ the user aims at sets, as form data. */
   outcomes: Schema.NullOr(Schema.Array(Schema.String)),
   /** Index of the option whose picture shows, or -1 for none. */
@@ -578,23 +582,39 @@ const reading = (
         }
       };
 
+      // Beside the name of each setting the user has changed since, what was sent.
+      let fields: readonly Field[] = [];
       const markSent = () => {
-        const { sent, delivered } = args;
-        for (const [name, controls] of fieldsIn(host)) {
-          const held = sent?.[name];
-          for (const control of controls) {
-            if (control.type !== "radio" && control.type !== "checkbox") continue;
-            const on = held !== undefined && holdsOption(held, control.value);
-            for (const label of (control as HTMLInputElement).labels ?? []) {
-              setAttrIfChanged(label, "data-lf-playground-sent", on ? "" : null);
-              setAttrIfChanged(
-                label,
-                "data-lf-playground-delivered",
-                on && delivered ? "" : null,
-              );
-            }
-          }
+        const { sent } = args;
+        const was = new Map<Element, string[]>();
+        for (const field of fields) {
+          const [first] = (fieldsIn(host).get(field.name) ?? []) as HTMLInputElement[];
+          if (!first) continue;
+          const legend =
+            field.says?.name !== "" && first.type === "radio"
+              ? first.closest("fieldset")?.querySelector(":scope > legend")
+              : null;
+          const at = legend ?? first.labels?.[0];
+          if (!at) continue;
+          const words = was.get(at) ?? [];
+          was.set(at, words);
+          const held = sent?.[field.name];
+          if (!field.sent || field.disabled || held === undefined) continue;
+          if (same(held, field.value)) continue;
+          words.push(
+            field.kind === "box"
+              ? held
+                ? "on"
+                : "off"
+              : (args.says[field.name] ?? valueSaid(field, held)) || "none",
+          );
         }
+        for (const [at, words] of was)
+          setAttrIfChanged(
+            at,
+            "data-lf-playground-was",
+            words.length ? `Sent: ${words.join(", ")}` : null,
+          );
       };
 
       // One act of the user's, which Undo takes back whole, with what a script goes on to
@@ -650,7 +670,7 @@ const reading = (
       const report = (by: "user" | "script" | "page", hand: string | null = null) => {
         const sent = sentForm(host);
         const all = forms();
-        const fields = [...fieldsIn(host)].map(([name, controls]): Field => ({
+        fields = [...fieldsIn(host)].map(([name, controls]): Field => ({
           name,
           says: saysOf(controls),
           kind: kindOf(controls),
@@ -1169,8 +1189,7 @@ const reading = (
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
           const remeasure = redrawn || next.infos !== args.infos;
-          const sentMoved =
-            !same(next.sent, args.sent) || next.delivered !== args.delivered;
+          const sentMoved = !same(next.sent, args.sent);
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
           const previewed = !same(next.aimed, args.aimed);
           const flipped =
@@ -1368,10 +1387,18 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
-        const observer = sizeObserver(measure);
+        // The height of the buttons sets the form's, which a size delivery can't change.
+        let frame = 0;
+        const observer = sizeObserver(() => {
+          cancelRender(frame);
+          frame = nextRender(measure);
+        });
         observer.observe(deck);
         if (foot) observer.observe(foot);
-        return () => observer.disconnect();
+        return () => {
+          cancelRender(frame);
+          observer.disconnect();
+        };
       }),
     ),
   );
@@ -2222,10 +2249,6 @@ export const Playground = Html.component({
       : { sent: null, sender: undefined, matchesSubmitted: false };
     const marked = sent !== null && (matchesSubmitted || !settled(props));
     const delivered = Boolean(choose?.delivered);
-    const sentAttrs = (on: boolean) => ({
-      "data-lf-playground-sent": on ? "" : undefined,
-      "data-lf-playground-delivered": on && delivered ? "" : undefined,
-    });
     // While the pointer or the keys are on a preset, the preview follows what it would
     // set, and the sheet draws each setting as a press would leave it, from a mark on each
     // control and on a radio's label: "on" for what the press would select or change, and
@@ -2248,25 +2271,25 @@ export const Playground = Html.component({
           "data-lf-playground-would": wouldBe(node),
         },
       });
-    const drawSubmit = (node: SourceElement) => {
-      const state =
-        node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return renderSource(h, node, {
+    const drawSubmit = (node: SourceElement) =>
+      renderSource(h, node, {
         attrs: {
-          [SUBMIT_ATTR]: state,
-          "aria-pressed": String(state === "chosen"),
-          ...sentAttrs(Boolean(state)),
+          [SUBMIT_ATTR]: "",
+          "aria-pressed": String(node === sender && matchesSubmitted),
           "aria-disabled": ready ? undefined : "true",
-          title:
-            state === "chosen"
-              ? `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
-              : state
-                ? `Changed since you sent it to ${h.reads.agent}`
-                : undefined,
           ...(laidOut && { class: buttonFace("commit", node.attrs.class) }),
         },
       });
-    };
+    const drawStatus = () =>
+      h.p
+        .key("status")
+        .class("lf-playground-status")
+        .attrs({ role: "status", "data-lf-gen": "1" })
+        .children(
+          matchesSubmitted
+            ? `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
+            : `Changed since you sent it to ${h.reads.agent}`,
+        );
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
@@ -2365,7 +2388,6 @@ export const Playground = Html.component({
             style: asPicked(node, sets),
             ...(laidOut && { class: buttonFace("word", node.attrs.class) }),
             "aria-pressed": String(keys.length > 0 && holds(values, sets)),
-            ...sentAttrs(marked && keys.length > 0 && holds(sent, sets)),
           },
         }),
       );
@@ -2521,6 +2543,14 @@ export const Playground = Html.component({
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
+      // What was sent stands after the buttons beside the one that sends.
+      const sends = marked && node.children.includes(submits.at(-1)!);
+      const last = node.children.findLast(
+        (each) =>
+          sends &&
+          typeof each !== "string" &&
+          (each.tag === "button" || submits.includes(each)),
+      );
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
@@ -2533,6 +2563,7 @@ export const Playground = Html.component({
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
+            if (each === last) return [draw(each), drawStatus()];
             const option = own.find((one) => one.node === each);
             if (!option) return [draw(each)];
             return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];
@@ -2598,7 +2629,7 @@ export const Playground = Html.component({
       seen,
       sampleFocused,
       sent: marked ? sent : null,
-      delivered,
+      says: choose?.detail.says ?? {},
       outcomes,
       pointed,
       selectedAt,

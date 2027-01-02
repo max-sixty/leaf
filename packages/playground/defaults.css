@@ -6,178 +6,35 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* Weighs nothing, so a button that sticks in reach still does. */
-:where([data-lf-playground-sent]) {
-  position: relative;
-}
-/* The corner mark a sent choice wears: one tick when sent, and two once the agent has
- * it (lib/symbols.js, `check` and `delivered`). The sheet draws it, since a page script
- * that rewrites a button's or label's words would take out an element of the widget's.
- *
- * Segmented radios and presets draw a 16px trailing-corner badge, its tick included, on
- * `::before` alone so `::after` keeps their 44px touch reach on coarse pointers and an
- * unselected pill never attaches to the previous pill's corner. The tick is painted
- * rather than cut out, since the pill's border would show through a hole. The
- * submit button uses `::before` + `::after` for its ringed edited face, extending
- * `::after` to the target minimum on touch. */
-[data-lf-playground-sent] {
-  --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' style='color-scheme:light dark' fill='none' stroke='Canvas' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
-  --lf-playground-badge: 16px;
-  --lf-playground-badge-y: -9px;
-  --lf-playground-badge-x: 0px;
-
-  &[data-lf-playground-delivered] {
-    --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.05 -1.05 18.1 18.1' style='color-scheme:light dark' fill='none' stroke='Canvas' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
-  }
-  &::before {
-    content: "";
-    position: absolute;
-    inset-block: var(--lf-playground-badge-y) auto;
-    inset-inline: auto var(--lf-playground-badge-x);
-    z-index: 1;
-    inline-size: var(--lf-playground-badge);
-    block-size: var(--lf-playground-badge);
-    border-radius: calc(var(--lf-r) / 2);
-    background: var(--lf-playground-ticks), var(--lf-ok);
-    pointer-events: none;
-    /* A forced palette would paint both in its one ground, and paper neither. */
-    forced-color-adjust: none;
-    print-color-adjust: exact;
-  }
-}
-[data-lf-playground-submit][data-lf-playground-sent] {
-  --lf-playground-badge: 18px;
-  --lf-playground-badge-x: -9px;
-
-  &::before {
-    inset-inline: var(--lf-playground-badge-x) auto;
-    background-image: none;
-  }
-  &::after {
-    content: "";
-    position: absolute;
-    inset-block: var(--lf-playground-badge-y) auto;
-    inset-inline: var(--lf-playground-badge-x) auto;
-    z-index: 1;
-    inline-size: var(--lf-playground-badge);
-    block-size: var(--lf-playground-badge);
-    background: var(--lf-surface);
-    mask: var(--lf-playground-ticks);
-    forced-color-adjust: none;
-    print-color-adjust: exact;
-  }
-}
-[data-lf-playground-submit="chosen"] {
-  border-color: var(--lf-ok) !important;
-  background: var(--lf-ok-tint) !important;
-  color: var(--lf-ink) !important;
-}
-[data-lf-playground-submit="edited"][data-lf-playground-sent] {
-  &::before {
-    box-sizing: border-box;
-    border: 1.5px solid var(--lf-ok);
-    background: var(--lf-card);
-    box-shadow: 0 0 0 1.5px var(--lf-surface);
-  }
-  &::after {
-    background: var(--lf-ok);
-    mask-position: center;
-    mask-repeat: no-repeat;
-    mask-size: 13px 13px;
-  }
-}
-@media (pointer: coarse) {
-  [data-lf-playground-submit][data-lf-playground-sent]::after {
-    inset-block: -9px min(0px, 9px + 100% - var(--lf-target-min));
-    inset-inline: -9px min(0px, 9px + 100% - var(--lf-target-min));
-    inline-size: auto;
-    block-size: auto;
-    mask-position: left top;
-    mask-repeat: no-repeat;
-    mask-size: var(--lf-playground-badge) var(--lf-playground-badge);
-  }
-  [data-lf-playground-submit][data-lf-playground-sent]:dir(rtl)::after {
-    mask-position: right top;
-  }
-  [data-lf-playground-submit="edited"][data-lf-playground-sent]::after {
-    mask-position: left 2.5px top 2.5px;
-    mask-size: 13px 13px;
-  }
-  [data-lf-playground-submit="edited"][data-lf-playground-sent]:dir(rtl)::after {
-    mask-position: right 2.5px top 2.5px;
-  }
-}
-/* Plain radios and checked checkboxes outside segmented groups place an opaque sent mark
- * directly over their input: solid green while checked, and green-ringed on a deselected
- * radio, matching the submit button's chosen and edited faces. An unchecked sent checkbox
- * leaves its empty box uncovered (outlined in green beside green words) so it never reads
- * as checked or floats a badge over neighboring rows. `::before` anchors to the in-flow
- * input and takes its size, or 12px where page CSS shrinks the input out of sight. Where
- * it hides the input with `position: absolute`, as on custom radio tiles, the mark falls
- * back to 12px inside the trailing top corner: a tile is often no wider than its words,
- * and a group that clips its corners would cut a mark outside it. `::after` locks onto
- * `::before` via `anchor(inside)`. */
-label[data-lf-playground-sent]:not(:has(input:checked)),
-button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
+/* What was sent, beside the name of a setting changed since. */
+[data-lf-playground-was]::after {
+  content: " " attr(data-lf-playground-was);
   color: var(--lf-ok-ink);
+  font: italic var(--lf-font-small);
 }
-label[data-lf-playground-sent]:has(input[type="checkbox"]):not(:has(input:checked)) {
-  &::before {
-    content: none;
-  }
-  & input[type="checkbox"] {
-    border-color: var(--lf-ok);
-  }
+/* What became of the last send, on a line of its own under the buttons, whatever row the
+ * author stood them in, which its words never widen. */
+.lf-playground-status {
+  box-sizing: border-box;
+  flex: none;
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  contain: inline-size;
+  margin: 0;
+  color: var(--lf-muted);
+  font: italic var(--lf-font-small);
 }
-label[data-lf-playground-sent]:where(
-    :has(input:is([type="radio"], [type="checkbox"]:checked))
-  ) {
-  --lf-playground-plain-mark: 1;
-  anchor-scope: --lf-playground-mark, --lf-playground-badge;
+:where(:has(> .lf-playground-status)) {
+  flex-wrap: wrap;
 }
-@container style(--lf-radio-group: 1) {
-  fieldset > label[data-lf-playground-sent]:has(> input[type="radio"]) {
-    --lf-playground-plain-mark: 0;
-  }
+/* Where the buttons stand at the foot of the window, it stands over them, so they stay
+ * under the finger that pressed them. */
+form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-status {
+  order: -1;
 }
-@container style(--lf-playground-plain-mark: 1) {
-  label[data-lf-playground-sent] input:is([type="radio"], [type="checkbox"]) {
-    anchor-name: --lf-playground-mark;
-  }
-  label[data-lf-playground-sent]::before {
-    --lf-playground-badge: max(12px, anchor-size(height, 12px));
-    anchor-name: --lf-playground-badge;
-    position-anchor: --lf-playground-mark;
-    inset-block: calc(anchor(center, 7px) - var(--lf-playground-badge) / 2) auto;
-    inset-inline: calc(
-        anchor(center, calc(100% - 7px)) - var(--lf-playground-badge) / 2
-      )
-      auto;
-    background-image: none;
-  }
-  label[data-lf-playground-sent]:has(input[type="radio"])::before {
-    border-radius: 50%;
-  }
-  label[data-lf-playground-sent]::after {
-    content: "";
-    position: absolute;
-    position-anchor: --lf-playground-badge;
-    inset: anchor(inside);
-    z-index: 1;
-    background: var(--lf-surface);
-    mask: var(--lf-playground-ticks);
-    pointer-events: none;
-    forced-color-adjust: none;
-    print-color-adjust: exact;
-  }
-  label[data-lf-playground-sent]:not(:has(input:checked))::before {
-    box-sizing: border-box;
-    border: 1.5px solid var(--lf-ok);
-    background: var(--lf-card);
-  }
-  label[data-lf-playground-sent]:not(:has(input:checked))::after {
-    background: var(--lf-ok);
-    mask: var(--lf-playground-ticks) center / calc(100% - 4px) no-repeat;
+@container (width < 44rem) {
+  lf-playground[controls] > form:first-of-type > footer > .lf-playground-status {
+    order: -1;
   }
 }
 /* While a preset is under the pointer or the keys, each setting stands as a press would

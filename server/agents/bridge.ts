@@ -34,6 +34,7 @@ import {
   Option,
   Path,
   type PlatformError,
+  Predicate,
   Ref,
   Schema,
   Scope,
@@ -43,6 +44,7 @@ import {
 import { Ndjson } from "effect/encoding";
 import {
   HttpClient,
+  type HttpClientError,
   HttpClientRequest,
   HttpRouter,
   HttpServerRequest,
@@ -64,6 +66,7 @@ import {
   writeRawFd,
 } from "../platform/fs-ops";
 import { readLeaseRecord } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
 import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
@@ -75,10 +78,8 @@ import {
   timingSafeEqualString,
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
-import { sha256Hex, StateHome } from "../storage/state-home";
-import { Harnesses } from "./harnesses/index";
-import { BRIDGE_SESSION, type SessionOwner } from "./schemas";
-import { Sessions } from "./sessions";
+import { StateHome } from "../storage/state-home";
+import { BRIDGE_SESSION } from "./schemas";
 
 const DEFAULT_BRIDGE_KEY = "claude-code";
 
@@ -135,8 +136,10 @@ export class BridgeError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("BridgeError", {
   message: Schema.String,
-  /** What the bridge or proxy answered; `200` once the bridge accepted the command. */
+  /** What the bridge or proxy answered. */
   status: Schema.optional(Schema.Int),
+  /** The bridge may have taken the command, so sending it again could run it twice. */
+  taken: Schema.optional(Schema.Boolean),
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
@@ -146,6 +149,12 @@ const encodeRunRequest = Schema.encodeSync(BridgeRunRequestSchema);
 
 const exitStatusToCode = (status: ChildProcessSpawner.ExitStatus): number =>
   status._tag === "Exited" ? Number(status.code) : 128 + signalNumber(status.signal);
+
+/** Whether a connection that had opened closed with no answer, as Bun says it. */
+const wasDropped = ({ reason }: HttpClientError.HttpClientError): boolean =>
+  "cause" in reason &&
+  Predicate.hasProperty(reason.cause, "code") &&
+  reason.cause.code === "ECONNRESET";
 
 const verifyBearer = (header: string | undefined, expectedToken: string): boolean => {
   if (header === undefined || !header.startsWith("Bearer ")) return false;
@@ -182,14 +191,19 @@ export interface SandboxBridgeService {
   >;
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
   /**
-   * Register `sessionId` (with `owner`) atomically and report whether the caller
-   * should spawn a bridge, since none runs that this copy of Leaf can use.
+   * Register `pid`, the process that has `sessionId` open, and report whether the
+   * caller should spawn a bridge, since none runs that this copy of Leaf can use.
    */
   readonly ensureSession: (
     bridgeKey: string,
     sessionId: string,
-    owner: SessionOwner,
+    pid: number,
   ) => Effect.Effect<boolean, PlatformError.PlatformError>;
+  /**
+   * Whether a registered process still runs. Only a process can send a command, so a
+   * session nobody has open keeps no bridge, though it can be opened again. The hook
+   * before its next `leaf` command registers the process that opens it.
+   */
   readonly hasLiveSessions: (
     bridgeKey: string,
   ) => Effect.Effect<boolean, PlatformError.PlatformError>;
@@ -216,8 +230,7 @@ export class SandboxBridge extends Context.Service<
     | Path.Path
     | FileLock
     | StateHome
-    | Sessions
-    | Harnesses
+    | ProcessInfo
     | ChildProcessSpawner.ChildProcessSpawner
     | HttpClient.HttpClient
   > = Layer.effect(
@@ -226,8 +239,7 @@ export class SandboxBridge extends Context.Service<
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const home = yield* StateHome;
-      const sessions = yield* Sessions;
-      const harnesses = yield* Harnesses;
+      const processInfo = yield* ProcessInfo;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const client = yield* HttpClient.HttpClient;
 
@@ -413,6 +425,7 @@ export class SandboxBridge extends Context.Service<
             (cause) =>
               new BridgeError({
                 message: `Could not reach sandbox bridge at ${options.url}: ${cause.message}`,
+                taken: wasDropped(cause),
                 cause,
               }),
           ),
@@ -457,7 +470,7 @@ export class SandboxBridge extends Context.Service<
           Effect.mapError(
             (cause) =>
               new BridgeError({
-                status: response.status,
+                taken: true,
                 message: `Bridge response stream failed: ${String(cause)}`,
                 cause,
               }),
@@ -466,7 +479,7 @@ export class SandboxBridge extends Context.Service<
 
         if (exitCode === undefined) {
           return yield* new BridgeError({
-            status: response.status,
+            taken: true,
             message: "Bridge closed before sending exit status",
           });
         }
@@ -475,12 +488,11 @@ export class SandboxBridge extends Context.Service<
 
       const ensureSession: SandboxBridgeService["ensureSession"] = Effect.fn(
         "SandboxBridge.ensureSession",
-      )(function* (bridgeKey, sessionId, owner) {
+      )(function* (bridgeKey, sessionId, pid) {
         yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
-        const digest = sha256Hex(JSON.stringify({ id: sessionId, owner })).slice(0, 32);
         yield* BRIDGE_SESSION.write(
-          home.sessionFile(sessionId, `${bridgeKey}-${digest}.bridge.json`),
-          { id: sessionId, owner },
+          home.sessionFile(sessionId, `${bridgeKey}-${pid}.bridge.json`),
+          { pid },
         );
         return Option.isNone(yield* readBridgeAddress(bridgeKey));
       }, withServices);
@@ -496,8 +508,7 @@ export class SandboxBridge extends Context.Service<
         for (const entry of entries) {
           const record = yield* BRIDGE_SESSION.read(entry);
           if (record === undefined) continue;
-          const lifecycle = yield* sessions.readLifecycle(record.id);
-          if (yield* harnesses.ownerLives(record.owner, lifecycle, record.id)) {
+          if (yield* processInfo.pidAlive(record.pid)) {
             alive = true;
           } else {
             yield* BRIDGE_SESSION.remove(entry);
@@ -779,7 +790,7 @@ export const runBridgeClient = (
       if (outcome._tag === "Success") {
         return outcome.success;
       }
-      if (outcome.failure.status === 200) {
+      if (outcome.failure.taken) {
         yield* writeFdLine(
           2,
           "leaf: Leaf's bridge closed before the command finished",

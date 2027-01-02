@@ -203,6 +203,8 @@ export interface HarnessesService {
     listening: boolean,
   ) => Effect.Effect<boolean>;
   readonly inputReaches: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  /** The process that has the session open, where the environment names it. */
+  readonly processPid: (harness: HarnessInstance) => Effect.Effect<number | undefined>;
   readonly processRuns: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly runAck: (name: HarnessName | null, command: string) => string;
   readonly inputUnpicked: (
@@ -517,6 +519,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         watcherLive,
         inputReaches: (harness) =>
           runtimes[harness.name].inputReaches?.(harness) ?? Effect.succeed(true),
+        processPid: (harness) =>
+          runtimes[harness.name].processPid?.() ?? Effect.undefined,
         processRuns: (harness) =>
           runtimes[harness.name].processRuns?.() ?? Effect.succeed(true),
         runAck: (name, command) =>

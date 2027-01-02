@@ -84,11 +84,11 @@ const AdviceQueueLayer = Layer.effectDiscard(
 /**
  * Minimal proxy-aware layer for `_bridge-run` inside Claude Code's sandbox.
  * Provides default `BunHttpClient.layer` (proxy enabled) specifically to
- * `SandboxBridge` on top of the shared harness/infra layers so `HTTP_PROXY`
+ * `SandboxBridge` on top of the shared infra layer so `HTTP_PROXY`
  * reaches the host bridge once `bin/leaf` unsets `NO_PROXY`/`no_proxy`.
  */
 export const LiveBridgeClientLayer = ProxyBridgeLayer.pipe(
-  Layer.provideMerge(HarnessLayer),
+  Layer.provideMerge(InfraLayer),
 );
 
 /**

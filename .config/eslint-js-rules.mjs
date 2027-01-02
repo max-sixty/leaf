@@ -326,51 +326,6 @@ export const pressRoleRule = {
           return calls;
         };
 
-        const mountDressesNode = (expr) => {
-          let mountCall = unwrap(expr);
-          while (
-            mountCall?.type === "CallExpression" &&
-            methodOf(mountCall) === "pipe" &&
-            mountCall.callee.object
-          ) {
-            mountCall = unwrap(mountCall.callee.object);
-          }
-          const target =
-            mountCall?.type === "CallExpression" &&
-            mountCall.callee.type === "Identifier"
-              ? boundExpr(mountCall.callee, sourceCode)
-              : null;
-          if (
-            target?.type !== "CallExpression" ||
-            !["make", "makeStream"].includes(methodOf(target))
-          ) {
-            return false;
-          }
-          const fn = target.arguments
-            .map(unwrap)
-            .find((arg) => /Function/.test(arg?.type));
-          const firstParam = fn?.params?.[0];
-          const param =
-            firstParam?.type === "Identifier"
-              ? firstParam.name
-              : firstParam?.type === "AssignmentPattern" &&
-                  firstParam.left?.type === "Identifier"
-                ? firstParam.left.name
-                : null;
-          if (!param) return false;
-          let isDressed = false;
-          walkAst(fn.body, visitorKeys, (n) => {
-            if (
-              ["setButtonAttributes", "offerContentElement"].includes(calleeOf(n)) &&
-              unwrap(n.arguments[0])?.type === "Identifier" &&
-              unwrap(n.arguments[0]).name === param
-            ) {
-              isDressed = true;
-            }
-          });
-          return isDressed;
-        };
-
         const viewDressed = (calls) =>
           calls.some((call) => {
             const name = methodOf(call);
@@ -385,7 +340,6 @@ export const pressRoleRule = {
                 return true;
               }
             }
-            if (name === "onMount" && mountDressesNode(arg)) return true;
             return false;
           });
 

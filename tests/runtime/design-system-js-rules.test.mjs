@@ -33,7 +33,6 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     { selectableAttributes("tab", "own-face"); }
     { const ok = h.button.attrs(buttonAttributes("word", "lf-go")).children("Go"); }
     { const branched = (flag ? h.button.onMount(x) : h.button).attrs(buttonAttributes("inline")); }
-    { const M = Mount.make("M", {}, (btn) => { setButtonAttributes(btn, "symbol"); }); const mounted = h.button.onMount(M()); }
     { const mouse = event.button === 0; }
     { const typedFirst = h.button.disabled(busy).attrs(buttonAttributes("word", "lf-go")).children("Go"); }
     { const roleAfterTyped = h.div.attrs(buttonAttributes("word", "lf-go")).hidden(false).attr("role", "button"); }

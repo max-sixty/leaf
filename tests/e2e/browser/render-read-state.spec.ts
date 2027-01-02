@@ -508,14 +508,13 @@ test("first unread opens the exact message and exposure acknowledges it", async 
   await expectNews(page, false);
 });
 
-test("with no question waiting, the bar offers a finger each unread reply in turn", async ({
+test("with no question waiting, the bar takes a finger through the threads holding news", async ({
   browser,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
   const replies: string[] = [];
-  // The oldest is in a thread since resolved, which is no news.
-  for (const element of ["how-cap", "how-store", "lede"]) {
+  for (const element of ["lede", "how-store", "how-cap"]) {
     const parent = await appendComment(served, `About ${element}?`, {
       anchor: { element },
     });
@@ -524,6 +523,7 @@ test("with no question waiting, the bar offers a finger each unread reply in tur
       author: "agent",
       parent,
     });
+    // A resolved thread's unread reply is no news.
     if (element === "how-cap")
       await served.appendEvent({ kind: "resolve", author: "agent", thread: parent });
     else replies.push(reply);
@@ -531,7 +531,7 @@ test("with no question waiting, the bar offers a finger each unread reply in tur
   const page = await openTouchPage(browser, served.url, { isMobile: true });
   const press = page.locator(".lf-fp-field .lf-compose-press");
   for (const reply of replies) {
-    await expect(press).toHaveText("Next unread");
+    await expect(press).toHaveText("Next thread");
     await sending(page, "reading the reply", () => press.tap());
     await expect(
       page.locator(`${PANEL_THREAD} .lf-msg[data-lf-message="${reply}"]`),
@@ -539,6 +539,8 @@ test("with no question waiting, the bar offers a finger each unread reply in tur
     await page.locator(".lf-fp-close").tap();
     await panelSettled(page, false);
   }
+  // Both threads stand open, read, and a touch on the page ends the walk.
+  await page.locator("#t").tap();
   await expect(press).toHaveCount(0);
 });
 

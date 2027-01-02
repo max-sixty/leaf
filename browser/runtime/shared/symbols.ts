@@ -123,7 +123,6 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   "next-change": { name: "Next change", symbol: "next" },
   "next-question": { name: "Next question", symbol: "inbox" },
   "next-thread": { name: "Next thread", symbol: "next" },
-  "next-unread": { name: "Next unread", symbol: "down" },
   // A thread's way between Leaf's two places for it, its card beside the passage and the
   // floating panel (records/thread/threads-in-panel.js).
   "open-in-panel": { name: "Open in panel", symbol: "expand" },

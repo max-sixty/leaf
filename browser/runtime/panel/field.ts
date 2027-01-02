@@ -77,7 +77,7 @@ import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft } from "../records/draft-resume.js";
 import { agentAtom, unsentAtom } from "../state/semantic-state.js";
-import { NEXT_UNREAD } from "../records/thread/read.js";
+import { NEXT_THREAD } from "../records/thread/folding.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
@@ -567,9 +567,9 @@ export const createField = Effect.fnUntraced(function* (
 
   // The page's own press at the field's end: Open latest while a newer page waits
   // (`pageWaits`) or the page shows an older revision, else Next question while
-  // Questions' walk would take the user anywhere, else Next unread while a thread is news,
-  // as the icon's dot says, or null where Comment… [c] stands (`pageOffer`;
-  // panel/field-readings.ts). It comes and goes with the server's reading
+  // Questions' walk would take the user anywhere, else Next thread while a thread is news,
+  // as the icon's dot says, and its walk would, or null where Comment… [c] stands
+  // (`pageOffer`; panel/field-readings.ts). It comes and goes with the server's reading
   // and with where the user stands, so while the pointer rests on the panel the field's
   // end keeps what it showed, and takes the change at the user's next input, when focus
   // moves, or once the pointer leaves: a press arriving there would stand where the user
@@ -582,8 +582,8 @@ export const createField = Effect.fnUntraced(function* (
         ? OPEN_LATEST
         : walkLeads(QUESTION_WALK, get)
           ? NEXT_QUESTION
-          : threadList(get).some(isNews)
-            ? NEXT_UNREAD
+          : threadList(get).some(isNews) && walkLeads(threadWalk, get)
+            ? NEXT_THREAD
             : null,
     ),
   );

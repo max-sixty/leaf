@@ -58,7 +58,6 @@ import { registered } from "../lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { hasArea } from "../lib/rect.js";
 import { intersect } from "../shared/rect.js";
-import { isNews } from "../shared/thread-readings.js";
 import { scrollerFor } from "../readings/reading-regions.js";
 import {
   OpenFirstUnread,
@@ -135,14 +134,13 @@ const unreadAtom = Atom.make(
   (get) => new Set(threadList(get).flatMap(({ unread }) => unread.map(versionKey))),
 ).pipe(Atom.keepAlive);
 
-// Across threads, the oldest unread version picks the conversation, among those that are
-// news while there are any. Within it, open the same message as an ordinary visit.
+// Across threads, the oldest unread version picks the conversation.
+// Within it, open the same message as an ordinary visit.
 function longestWaiting(threads: ThreadCollection["threads"]) {
   let first = null;
   let earliest = Infinity;
-  const waits = threads.some(isNews) ? isNews : hasUnread;
   for (const thread of threads) {
-    if (!waits(thread)) continue;
+    if (!hasUnread(thread)) continue;
     for (const message of thread.msgs) {
       if (!message.unread) continue;
       const seq = moved(message).seq ?? Infinity;

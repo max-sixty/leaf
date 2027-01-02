@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Wedding Seating Plan</title>
+    <meta
+      name="description"
+      content="Interactive floor plan for Clara and Julian’s 64-guest wedding dinner across 8 round tables, with live seating rule checks."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/app.js"></script>
+  </head>
+  <body>
+    <main class="seating-workspace">
+      <header class="seating-header" id="page-header">
+        <div class="header-title-block">
+          <h1>Clara &amp; Julian’s Wedding Dinner</h1>
+          <p class="header-subtitle">64 guests · 8 round tables of 8</p>
+        </div>
+        <div class="header-status-bar" aria-live="polite">
+          <span id="pill-seated" class="status-pill">64 / 64 seated</span>
+          <span id="pill-problems" class="status-pill is-problem">2 clashes · 2 splits</span>
+          <button type="button" id="btn-undo" class="header-btn" disabled>Undo move</button>
+          <lf-icon id="leaf-seat" class="header-leaf-seat"></lf-icon>
+        </div>
+      </header>
+
+      <lf-group id="seating-plan-group" class="seating-group" label="Finalize the wedding seating plan">
+        <lf-playground id="seating-playground" class="seating-playground">
+          <form id="seating-form" class="seating-form">
+            <input type="hidden" id="seating-json" name="seating" value="" />
+            <input type="hidden" id="status-json" name="status" value="" />
+            <output id="plan-summary" name="summary" class="sr-only"></output>
+
+            <section class="floorplan-pane" id="floorplan-section" aria-label="Reception hall floor plan">
+              <div class="floorplan-toolbar">
+                <p class="floorplan-hint">
+                  Drag any guest onto another seat to swap, or click one guest then another.
+                </p>
+                <div class="legend-row" aria-label="Problem line legend">
+                  <span class="legend-item">
+                    <span class="legend-swatch is-clash"></span> Must not sit together
+                  </span>
+                  <span class="legend-item">
+                    <span class="legend-swatch is-split"></span> Must sit together (split)
+                  </span>
+                  <span class="legend-item">
+                    <span class="legend-swatch is-ok"></span> Together (selected)
+                  </span>
+                </div>
+              </div>
+
+              <div class="room-frame" id="reception-room">
+                <div class="room-edge room-edge-top">Garden Windows &amp; Sweetheart Table</div>
+                <div class="floorplan-stage" id="floorplan-stage">
+                  <div class="tables-grid" id="tables-grid"></div>
+                  <svg
+                    id="constraint-overlay"
+                    class="constraint-overlay"
+                    aria-hidden="true"
+                  ></svg>
+                </div>
+                <div class="room-edge room-edge-bottom">Dance Floor &amp; Terrace</div>
+              </div>
+
+              <div class="group-legend" id="group-legend" aria-label="Guest circles">
+                <span class="group-legend-item">
+                  <span class="seat-dot" style="background: #9a5b4f"></span> Bride’s Family
+                </span>
+                <span class="group-legend-item">
+                  <span class="seat-dot" style="background: #4f6d82"></span> Groom’s Family
+                </span>
+                <span class="group-legend-item">
+                  <span class="seat-dot" style="background: #7a638f"></span> Wedding Party
+                </span>
+                <span class="group-legend-item">
+                  <span class="seat-dot" style="background: #4b7b63"></span> College Friends
+                </span>
+                <span class="group-legend-item">
+                  <span class="seat-dot" style="background: #9c7438"></span> Work &amp; Studio
+                </span>
+                <span class="group-legend-item">
+                  <span class="seat-dot" style="background: #687058"></span> Childhood &amp; Neighbors
+                </span>
+              </div>
+            </section>
+
+            <aside class="sidebar-pane" id="sidebar-panel" aria-label="Guest inspector and seating rules">
+              <div id="inspector-box" class="inspector-box"></div>
+
+              <div class="sidebar-tabs" role="tablist" aria-label="Sidebar views">
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-problems"
+                  class="sidebar-tab"
+                  data-tab="problems"
+                  aria-selected="true"
+                >
+                  Rules (4)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-guests"
+                  class="sidebar-tab"
+                  data-tab="guests"
+                  aria-selected="false"
+                >
+                  Guests (64)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-unseated"
+                  class="sidebar-tab"
+                  data-tab="unseated"
+                  aria-selected="false"
+                >
+                  Unseated (0)
+                </button>
+              </div>
+
+              <div id="sidebar-content" class="sidebar-scroll" data-scrollable="start"></div>
+
+              <footer class="sidebar-footer" id="submit-footer">
+                <label class="note-label" for="plan-note">
+                  Note to include with plan (optional)
+                  <input
+                    type="text"
+                    id="plan-note"
+                    name="note"
+                    class="note-input"
+                    placeholder="e.g., Put Table 1 closest to the garden doors"
+                  />
+                </label>
+                <div class="footer-actions">
+                  <button type="submit" name="action" value="send-plan" class="btn-primary">
+                    Send seating plan
+                  </button>
+                  <button type="reset" class="btn-secondary">Reset</button>
+                </div>
+                <p id="send-status" class="send-status" aria-live="polite">
+                  Sends all 8 table assignments and any open conflicts.
+                </p>
+              </footer>
+            </aside>
+          </form>
+        </lf-playground>
+      </lf-group>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Your till receipt</title>
+<meta name="description" content="Choose what prints on the bookshop's till receipt, and in what order, at its real width.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/receipt.js"></script>
+</head>
+<body>
+<main>
+  <header id="intro">
+    <h1>What goes on your till receipt?</h1>
+    <p>Tick the parts you want and drag them into order, then press <strong>Use this receipt</strong> and I’ll write the template. The shop details, prices and points are made up until you put yours in.</p>
+  </header>
+
+  <lf-playground id="receipt" label="What goes on your till receipt, and in what order?">
+    <div id="bench">
+      <form id="choices">
+        <fieldset id="starts">
+          <legend>Start from</legend>
+        <button class="chip" id="start-all" commandfor="receipt" command="--set" value="layout=logo,address,items,vat,points,returns,pick,hours">Everything</button>
+        <button class="chip" id="start-short" commandfor="receipt" command="--set" value="layout=logo,address,items,vat,returns,-points,-pick,-hours">Short</button>
+        <button class="chip" id="start-book" commandfor="receipt" command="--set" value="layout=logo,pick,items,vat,points,returns,address,hours">Book first</button>
+      </fieldset>
+        <fieldset id="parts">
+          <legend>Parts, top to bottom</legend>
+          <input type="hidden" id="layout" name="layout" value="logo,address,items,vat,points,returns,pick,hours">
+          <ol id="part-list"></ol>
+          <p class="hint" id="vat-note">Customers claiming VAT back need both the address and the VAT lines (<a href="https://www.gov.uk/guidance/vat-guide-notice-700">HMRC’s VAT guide</a>).</p>
+        </fieldset>
+        <fieldset id="paper">
+          <legend>Paper roll</legend>
+          <label id="paper-80"><input type="radio" name="paper" value="80" checked> 80 mm</label>
+          <label id="paper-58"><input type="radio" name="paper" value="58"> 58 mm</label>
+        </fieldset>
+        <label id="till-field" for="till">Your till or printer, if you know it
+          <input id="till" name="till" placeholder="e.g. Square, Epson TM-T20">
+        </label>
+        <p class="hint" id="till-note">It decides the template’s format, and some tills fix part of the layout. Left blank, I’ll write a web page that prints at this width.</p>
+        <footer>
+          <button id="send" class="main">Use this receipt</button>
+          <button type="reset" class="chip">Reset</button>
+        </footer>
+      </form>
+      <figure id="proof">
+        <figcaption><strong>Your receipt</strong> <span id="size"></span></figcaption>
+        <div class="lf-scroll" id="desk">
+          <div id="ruler" role="img" aria-label="Ruler in centimetres, with a mark at 85.6 mm, the length of a bank card"></div>
+          <div id="paper-strip"></div>
+        </div>
+      </figure>
+      <div id="side">
+        <form id="scene">
+          <label id="match" for="scale"><strong>Match your screen</strong> <output for="scale">100</output>%
+            <input type="range" id="scale" name="scale" min="70" max="200" step="1" value="100">
+          </label>
+          <p class="hint">Screens differ. For true size, hold a bank card at the ruler’s 0 and slide until its long edge reaches the mark.</p>
+        </form>
+        <section id="wording">
+          <h2>Your own details</h2>
+          <label for="name">Shop name <input form="choices" id="name" name="name" value="The Corner Bookshop"></label>
+          <label for="address">Address and phone <textarea form="choices" id="address" name="address" rows="3">12 Market Street
+Anytown AN1 2BC
+01632 960 123</textarea></label>
+          <label for="vatno">VAT number <input form="choices" id="vatno" name="vatno" value="GB 000 0000 00"></label>
+          <label for="reward">Points reward <input form="choices" id="reward" name="reward" value="500 points = £5 off"></label>
+          <label for="returns">Returns policy <textarea form="choices" id="returns" name="returns" rows="4">Changed your mind? Bring it back unread within 28 days, with this receipt, for a refund or exchange. Your statutory rights are not affected.</textarea></label>
+          <label for="pick">Staff recommendation <textarea form="choices" id="pick" name="pick" rows="4">Piranesi, by Susanna Clarke
+"A strange, lovely house of a book. I missed my stop reading it."
+- Sam, fiction</textarea></label>
+          <label for="hours">Opening hours <textarea form="choices" id="hours" name="hours" rows="2">Mon-Sat  9.30am - 5.30pm
+Sunday  11.00am - 4.00pm</textarea></label>
+        </section>
+      </div>
+    </div>
+  </lf-playground>
+</main>
+</body>
+</html>

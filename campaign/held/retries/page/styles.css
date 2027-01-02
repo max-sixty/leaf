@@ -1,0 +1,413 @@
+:root {
+  color-scheme: light dark;
+
+  --lf-paper: light-dark(#fafaf7, #121417);
+  --lf-ink: light-dark(#181a1f, #eaedf2);
+  --lf-accent: light-dark(#2457d6, #6d9bff);
+  --lf-ok: light-dark(#16794c, #49c98a);
+  --lf-warn: light-dark(#b25e09, #f2ab49);
+  --lf-danger: light-dark(#c42b33, #f06e75);
+
+  --lf-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --lf-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --sim-surface: light-dark(#ffffff, #191c21);
+  --sim-surface-subtle: light-dark(#f2f3ef, #1f232a);
+  --sim-border: light-dark(rgba(24, 26, 31, 0.12), rgba(234, 237, 242, 0.14));
+  --sim-muted: light-dark(#565d6a, #9ba3b0);
+  --sim-outage-bg: light-dark(rgba(196, 43, 51, 0.08), rgba(240, 110, 117, 0.12));
+  --sim-outage-stroke: light-dark(rgba(196, 43, 51, 0.38), rgba(240, 110, 117, 0.48));
+  --sim-ok-bg: light-dark(rgba(22, 121, 76, 0.11), rgba(73, 201, 138, 0.15));
+  --sim-warn-bg: light-dark(rgba(178, 94, 9, 0.11), rgba(242, 171, 73, 0.16));
+  --sim-danger-bg: light-dark(rgba(196, 43, 51, 0.11), rgba(240, 110, 117, 0.16));
+  --sim-grid: light-dark(rgba(24, 26, 31, 0.08), rgba(234, 237, 242, 0.09));
+  --sim-wait-bar: light-dark(rgba(36, 87, 214, 0.16), rgba(109, 155, 255, 0.22));
+  --sim-wait-stroke: light-dark(rgba(36, 87, 214, 0.45), rgba(109, 155, 255, 0.55));
+  --sim-backoff: light-dark(rgba(24, 26, 31, 0.28), rgba(234, 237, 242, 0.35));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font-family: var(--lf-sans);
+  font-size: 0.9375rem;
+  line-height: 1.48;
+  -webkit-font-smoothing: antialiased;
+}
+
+main.layout-column {
+  padding-block: 1.15rem 4rem;
+}
+
+.sim-header {
+  margin-block-end: 0.85rem;
+}
+
+.sim-header h1 {
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.sim-lede {
+  margin: 0;
+  color: var(--sim-muted);
+  font-size: 0.9rem;
+  max-inline-size: 68ch;
+}
+
+#retry-policy-q > h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.sim-question-note {
+  margin: 0 0 0.7rem;
+  color: var(--sim-muted);
+  font-size: 0.85rem;
+}
+
+/* Form controls inside the playground */
+#policy-playground label {
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+#policy-playground output {
+  font-family: var(--lf-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--lf-ink);
+}
+
+#policy-playground input[type="range"] {
+  accent-color: var(--lf-accent);
+  inline-size: 100%;
+}
+
+#simulation-view {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Outcome KPI strip */
+.sim-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-block-end: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  .sim-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sim-kpi {
+  background: var(--sim-surface);
+  border: 1px solid var(--sim-border);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  min-block-size: 4.85rem;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sim-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sim-muted);
+}
+
+.sim-kpi-value {
+  font-family: var(--lf-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.28rem;
+  font-weight: 650;
+  line-height: 1.2;
+  margin-block: 0.1rem;
+}
+
+.sim-kpi-sub {
+  font-size: 0.76rem;
+  color: var(--sim-muted);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-status-ok {
+  color: var(--lf-ok);
+}
+
+.sim-status-warn {
+  color: var(--lf-warn);
+}
+
+.sim-status-danger {
+  color: var(--lf-danger);
+}
+
+/* Cards */
+.sim-card {
+  background: var(--sim-surface);
+  border: 1px solid var(--sim-border);
+  border-radius: 10px;
+  padding: 0.8rem 0.9rem;
+  margin-block-end: 0.8rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+}
+
+.sim-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 0.9rem;
+  margin-block-end: 0.55rem;
+}
+
+.sim-card-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.sim-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  font-size: 0.75rem;
+  color: var(--sim-muted);
+}
+
+.sim-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sim-swatch {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 2px;
+}
+
+.sim-swatch-fail {
+  background: var(--lf-danger);
+}
+
+.sim-swatch-ok {
+  background: var(--lf-ok);
+}
+
+.sim-swatch-abort {
+  background: var(--lf-warn);
+}
+
+.sim-swatch-wait {
+  background: var(--sim-wait-bar);
+  border: 1px solid var(--sim-wait-stroke);
+}
+
+.sim-timeline-wrap {
+  min-block-size: 344px;
+  max-inline-size: 100%;
+}
+
+.sim-svg {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 760px;
+  height: auto;
+  font-family: var(--lf-sans);
+}
+
+.sim-svg text {
+  fill: var(--lf-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-svg .sim-axis-label {
+  fill: var(--sim-muted);
+  font-family: var(--lf-mono);
+  font-size: 12px;
+}
+
+.sim-svg .sim-lane-label {
+  fill: var(--lf-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sim-svg .sim-lane-sub {
+  fill: var(--sim-muted);
+  font-size: 11.5px;
+}
+
+.sim-svg .sim-outcome-text {
+  font-family: var(--lf-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sim-svg .sim-delay-label {
+  fill: var(--sim-muted);
+  font-family: var(--lf-mono);
+  font-size: 11px;
+}
+
+.sim-svg .sim-band-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sim-footnote {
+  margin: 0.5rem 0 0;
+  font-size: 0.77rem;
+  color: var(--sim-muted);
+}
+
+/* Two-column evidence grid below timeline */
+.sim-details-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: start;
+  min-inline-size: 0;
+}
+
+@media (max-width: 980px) {
+  .sim-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sim-table-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+/* Tables */
+.sim-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-table th,
+.sim-table td {
+  padding: 0.38rem 0.42rem;
+  border-bottom: 1px solid var(--sim-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sim-table th:first-child,
+.sim-table td:first-child {
+  padding-inline-start: 8px;
+}
+
+.sim-table th:last-child,
+.sim-table td:last-child {
+  padding-inline-end: 8px;
+}
+
+.sim-table th {
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--sim-muted);
+  background: var(--sim-surface-subtle);
+}
+
+.sim-table td.sim-num,
+.sim-table th.sim-num {
+  text-align: right;
+  font-family: var(--lf-mono);
+}
+
+.sim-pill {
+  display: inline-block;
+  padding: 0.06rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sim-pill-ok {
+  background: var(--sim-ok-bg);
+  color: var(--lf-ok);
+}
+
+.sim-pill-fail {
+  background: var(--sim-danger-bg);
+  color: var(--lf-danger);
+}
+
+.sim-pill-abort {
+  background: var(--sim-warn-bg);
+  color: var(--lf-warn);
+}
+
+/* Config preview */
+.sim-config-block {
+  margin-block-start: 0.8rem;
+}
+
+.sim-config-block pre {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  background: var(--sim-surface-subtle);
+  border: 1px solid var(--sim-border);
+  border-radius: 8px;
+  font-family: var(--lf-mono);
+  font-size: 0.79rem;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+/* Disclosure for model assumptions */
+.sim-assumptions {
+  margin-block-start: 1rem;
+  font-size: 0.84rem;
+  color: var(--sim-muted);
+}
+
+.sim-assumptions summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--lf-ink);
+}
+
+.sim-assumptions ul {
+  margin: 0.45rem 0 0;
+  padding-inline-start: 1.2rem;
+}
+
+.sim-assumptions li {
+  margin-block-end: 0.25rem;
+}

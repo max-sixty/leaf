@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Payments retry policy</title>
+    <meta
+      name="description"
+      content="Simulate payments API retry policies across a 20-second outage, inspect customer wait times, and send the chosen policy for config."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/app.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <header class="sim-header" id="page-header">
+        <h1>Payments API retry policy through a 20-second outage</h1>
+        <p class="sim-lede">
+          A customer clicks Pay right as the payments API drops for 20 seconds. Tune retries,
+          backoff, jitter, and the overall deadline to see every call on the timeline and how long
+          the customer waits.
+        </p>
+      </header>
+
+      <lf-group id="retry-policy-q">
+        <h2>Which retry policy should go into the payments config?</h2>
+        <p class="sim-question-note">
+          Once you press <strong>Apply policy to config</strong>, I will write these exact settings
+          into your service configuration.
+        </p>
+
+        <lf-playground id="policy-playground" controls="rail" data-width="available">
+          <form id="policy-form">
+            <fieldset id="policy-presets">
+              <button
+                id="preset-fail-fast"
+                commandfor="policy-playground"
+                command="--set"
+                value="retry_count=2&amp;base_delay_ms=300&amp;multiplier=2&amp;jitter=equal&amp;deadline_s=5"
+              >
+                Fail fast
+                <small>2 retries, 5s deadline — fails quickly so checkout threads stay free</small>
+              </button>
+              <button
+                id="preset-balanced"
+                commandfor="policy-playground"
+                command="--set"
+                value="retry_count=6&amp;base_delay_ms=600&amp;multiplier=2&amp;jitter=full&amp;deadline_s=25"
+              >
+                Balanced
+                <small>6 retries, 25s deadline, full jitter — bridges bursts while capping wait</small>
+              </button>
+              <button
+                id="preset-ride-out"
+                commandfor="policy-playground"
+                command="--set"
+                value="retry_count=7&amp;base_delay_ms=800&amp;multiplier=2&amp;jitter=equal&amp;deadline_s=30"
+              >
+                Ride out 20s
+                <small>7 retries, 30s deadline, equal jitter — survives full 20s outage</small>
+              </button>
+              <button
+                id="preset-no-jitter"
+                commandfor="policy-playground"
+                command="--set"
+                value="retry_count=6&amp;base_delay_ms=600&amp;multiplier=2&amp;jitter=none&amp;deadline_s=25"
+              >
+                No jitter
+                <small>Exact exponential schedule — shows synchronized retry spikes</small>
+              </button>
+            </fieldset>
+
+            <fieldset id="policy-params">
+              <label id="lbl-retry-count" for="retry_count">
+                Retry count, <output for="retry_count">6</output> retries
+                <input
+                  type="range"
+                  id="retry_count"
+                  name="retry_count"
+                  min="0"
+                  max="10"
+                  step="1"
+                  value="6"
+                />
+              </label>
+
+              <label id="lbl-base-delay" for="base_delay_ms">
+                Base delay, <output for="base_delay_ms">600</output> ms
+                <input
+                  type="range"
+                  id="base_delay_ms"
+                  name="base_delay_ms"
+                  min="100"
+                  max="3000"
+                  step="100"
+                  value="600"
+                />
+              </label>
+
+              <label id="lbl-multiplier" for="multiplier">
+                Multiplier, <output for="multiplier">2</output>×
+                <input
+                  type="range"
+                  id="multiplier"
+                  name="multiplier"
+                  min="1"
+                  max="4"
+                  step="0.25"
+                  value="2"
+                />
+              </label>
+
+              <fieldset id="jitter-group">
+                <legend>Jitter</legend>
+                <label id="jitter-none">
+                  <input type="radio" name="jitter" value="none" />
+                  None
+                  <small>Exact exponential delay; concurrent callers retry in lockstep</small>
+                </label>
+                <label id="jitter-equal">
+                  <input type="radio" name="jitter" value="equal" />
+                  Equal
+                  <small>Half fixed + half random; bounds minimum backoff</small>
+                </label>
+                <label id="jitter-full">
+                  <input type="radio" name="jitter" value="full" checked />
+                  Full
+                  <small>Uniform random between 0 and full backoff; best herd spread</small>
+                </label>
+                <label id="jitter-decorrelated">
+                  <input type="radio" name="jitter" value="decorrelated" />
+                  Decorrelated
+                  <small>Random between base and 3× previous delay, capped by deadline</small>
+                </label>
+              </fieldset>
+
+              <label id="lbl-deadline" for="deadline_s">
+                Overall deadline, <output for="deadline_s">25</output> s
+                <input
+                  type="range"
+                  id="deadline_s"
+                  name="deadline_s"
+                  min="2"
+                  max="40"
+                  step="1"
+                  value="25"
+                />
+              </label>
+            </fieldset>
+
+            <footer>
+              <button type="submit" name="action" value="apply-policy">
+                Apply policy to config
+              </button>
+              <button type="reset">Reset</button>
+              <output id="policy-summary" name="policy_summary"></output>
+            </footer>
+          </form>
+
+          <form id="scene-form">
+            <fieldset id="scene-params">
+              <label id="lbl-arrival" for="arrival_s">
+                Customer arrives at +<output for="arrival_s">0</output> s
+                <input
+                  type="range"
+                  id="arrival_s"
+                  name="arrival_s"
+                  min="0"
+                  max="20"
+                  step="1"
+                  value="0"
+                />
+              </label>
+
+              <label id="lbl-call-ms" for="call_ms">
+                Call latency, <output for="call_ms">400</output> ms
+                <input
+                  type="range"
+                  id="call_ms"
+                  name="call_ms"
+                  min="100"
+                  max="2000"
+                  step="100"
+                  value="400"
+                />
+              </label>
+
+              <label id="lbl-seed" for="seed">
+                Jitter draw #<output for="seed">1</output>
+                <input type="range" id="seed" name="seed" min="1" max="20" step="1" value="1" />
+              </label>
+            </fieldset>
+          </form>
+
+          <div id="simulation-view">
+            <section class="sim-kpis" id="outcome-kpis" aria-label="Simulation summary">
+              <div class="sim-kpi" id="kpi-wait">
+                <span class="sim-kpi-label">Customer waits</span>
+                <span class="sim-kpi-value" id="kpi-wait-value">—</span>
+                <span class="sim-kpi-sub" id="kpi-wait-sub">—</span>
+              </div>
+              <div class="sim-kpi" id="kpi-calls">
+                <span class="sim-kpi-label">Calls made</span>
+                <span class="sim-kpi-value" id="kpi-calls-value">—</span>
+                <span class="sim-kpi-sub" id="kpi-calls-sub">—</span>
+              </div>
+              <div class="sim-kpi" id="kpi-survival">
+                <span class="sim-kpi-label">Outage survival</span>
+                <span class="sim-kpi-value" id="kpi-survival-value">—</span>
+                <span class="sim-kpi-sub" id="kpi-survival-sub">—</span>
+              </div>
+              <div class="sim-kpi" id="kpi-amp">
+                <span class="sim-kpi-label">Burst load</span>
+                <span class="sim-kpi-value" id="kpi-amp-value">—</span>
+                <span class="sim-kpi-sub" id="kpi-amp-sub">—</span>
+              </div>
+            </section>
+
+            <figure class="sim-card" id="timeline-figure">
+              <div class="sim-card-head">
+                <h3 class="sim-card-title">Call timeline &amp; concurrent burst</h3>
+                <div class="sim-legend" id="timeline-legend">
+                  <span class="sim-legend-item"
+                    ><span class="sim-swatch sim-swatch-fail"></span>Failed (503)</span
+                  >
+                  <span class="sim-legend-item"
+                    ><span class="sim-swatch sim-swatch-ok"></span>Succeeded (200)</span
+                  >
+                  <span class="sim-legend-item"
+                    ><span class="sim-swatch sim-swatch-abort"></span>Deadline abort</span
+                  >
+                  <span class="sim-legend-item"
+                    ><span class="sim-swatch sim-swatch-wait"></span>Customer wait</span
+                  >
+                </div>
+              </div>
+              <div class="lf-scroll sim-timeline-wrap" id="timeline-canvas"></div>
+              <p class="sim-footnote" id="timeline-footnote">
+                Calls started before <code>20.0s</code> fail with <code>503</code>; calls started at
+                or after <code>20.0s</code> succeed. A backoff that would fire past the deadline is
+                skipped immediately so the customer does not wait on a doomed sleep.
+              </p>
+            </figure>
+
+            <div class="sim-details-grid" id="evidence-grid">
+              <section class="sim-card" id="attempt-schedule">
+                <div class="sim-card-head">
+                  <h3 class="sim-card-title">Customer #1 attempt schedule</h3>
+                </div>
+                <div class="lf-scroll sim-table-scroll">
+                  <table class="sim-table" id="attempt-table">
+                    <thead>
+                      <tr>
+                        <th>Attempt</th>
+                        <th class="sim-num">Backoff</th>
+                        <th class="sim-num">Start</th>
+                        <th>Result</th>
+                        <th class="sim-num">Wait</th>
+                      </tr>
+                    </thead>
+                    <tbody id="attempt-tbody"></tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section class="sim-card" id="arrival-matrix">
+                <div class="sim-card-head">
+                  <h3 class="sim-card-title">Arrival offset across 20s outage</h3>
+                </div>
+                <div class="lf-scroll sim-table-scroll">
+                  <table class="sim-table" id="arrival-table">
+                    <thead>
+                      <tr>
+                        <th>Arrives</th>
+                        <th>Survives</th>
+                        <th class="sim-num">p50</th>
+                        <th class="sim-num">p95</th>
+                      </tr>
+                    </thead>
+                    <tbody id="arrival-tbody"></tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <section class="sim-card sim-config-block" id="config-preview">
+              <div class="sim-card-head">
+                <h3 class="sim-card-title">Config payload that will be applied</h3>
+              </div>
+              <pre><code id="config-json" class="language-json"></code></pre>
+            </section>
+          </div>
+        </lf-playground>
+      </lf-group>
+
+      <details class="sim-assumptions" id="model-assumptions">
+        <summary>Simulation assumptions</summary>
+        <ul>
+          <li>
+            <strong>20-second burst outage:</strong> All calls starting in
+            <code>[0s, 20s)</code> fail after the configured call latency; calls starting at or
+            after <code>20s</code> succeed after the same latency.
+          </li>
+          <li>
+            <strong>Jitter formulas:</strong> <code>none</code> uses
+            <code>base × mult^(k−1)</code>; <code>equal</code> uses <code>raw/2 + U(0, raw/2)</code>;
+            <code>full</code> uses <code>U(0, raw)</code>; <code>decorrelated</code> uses
+            <code>min(deadline, U(base, prev × 3))</code>.
+          </li>
+          <li>
+            <strong>Deadline enforcement:</strong> An in-flight call that crosses the overall
+            deadline is aborted at the deadline. If the next backoff would end at or after the
+            deadline, the retry is skipped immediately.
+          </li>
+        </ul>
+      </details>
+    </main>
+  </body>
+</html>

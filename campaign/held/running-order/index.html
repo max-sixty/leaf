@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Field &amp; Fern · Running order</title>
+  <meta name="description" content="Plan the Field & Fern Folk Festival running order across two stages and check audience clashes before sharing it.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/planner.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span> Field &amp; Fern <span class="brand-divider"></span><span class="brand-description">Folk Festival</span></div>
+      <time datetime="2027-06-19" class="festival-date">Sat, 19 June 2027</time>
+    </div>
+  </header>
+  <main class="shell">
+    <lf-playground id="running-order" label="Which running order should I use to draft the artist emails?">
+      <form id="handoff">
+        <input id="order-field" name="stage_order" type="hidden" value='[["rowan","cora","mosslight","lanterns","bracken","alder"],["juniper","wren","niall","tallow","riverwives"]]'>
+        <output id="schedule-output" name="stage_order" hidden></output>
+        <header id="festival-planner" class="hero">
+          <div>
+            <p class="eyebrow"><span aria-hidden="true"></span> Festival planning</p>
+            <h1>Running order</h1>
+            <p class="intro">Arrange 11 acts across two stages and check where shared audiences overlap.</p>
+          </div>
+          <div class="handoff-actions">
+            <button type="submit" id="share-order" class="primary">Send running order <span aria-hidden="true">↗</span></button>
+            <p id="share-status" aria-live="polite">Share with me to draft the artist emails.</p>
+          </div>
+        </header>
+      </form>
+      <div class="workspace">
+        <section id="schedule" class="panel schedule" aria-labelledby="schedule-title">
+          <div class="schedule-top">
+            <div class="schedule-title">
+              <h2 id="schedule-title">Stage timetable</h2>
+              <p>Drag any act, or select it to move.</p>
+            </div>
+            <div class="schedule-actions">
+              <a class="clash-jump" id="clash-jump" href="#clash-panel">Clashes</a>
+              <button id="undo-order" class="secondary undo" type="button" disabled><span aria-hidden="true">↶</span> Undo</button>
+            </div>
+          </div>
+          <div class="stage-head">
+            <span class="time-head">Time</span>
+            <div class="stage-title meadow"><span class="stage-icon" aria-hidden="true">✳</span><div><h3>Meadow Stage</h3><span id="meadow-count"></span></div></div>
+            <div class="stage-title willow"><span class="stage-icon" aria-hidden="true">◈</span><div><h3>Willow Stage</h3><span id="willow-count"></span></div></div>
+          </div>
+          <div id="timeline" class="timeline"></div>
+          <div class="legend" aria-label="Timetable legend">
+            <span><i class="legend-set"></i> Live set</span>
+            <span><i class="legend-gap"></i> Changeover</span>
+            <span><i class="legend-clash"></i> Audience clash</span>
+          </div>
+        </section>
+        <aside id="clash-panel" class="panel clash-panel" aria-labelledby="clash-title">
+          <div class="clash-header">
+            <div class="clash-heading"><span class="alert-symbol" aria-hidden="true">!</span><h2 id="clash-title">Audience clashes</h2></div>
+            <p>Overlapping sets with likely shared audiences.</p>
+          </div>
+          <div id="clashes"></div>
+          <div class="clash-foot">
+            <span class="info-symbol" aria-hidden="true">i</span>
+            <p>Based on genre and audience fit for this sample lineup. Times update as you move acts.</p>
+          </div>
+        </aside>
+      </div>
+    </lf-playground>
+    <p id="move-announcement" class="visually-hidden" role="status"></p>
+    <dialog id="move-dialog" class="move-dialog" aria-labelledby="move-title">
+      <form id="move-form">
+        <p class="eyebrow">Move act</p>
+        <h2 id="move-title"></h2>
+        <label for="move-stage">Stage</label>
+        <select id="move-stage"></select>
+        <label for="move-position">Position in running order</label>
+        <select id="move-position"></select>
+        <div class="dialog-actions">
+          <button id="cancel-move" type="button" class="secondary">Cancel</button>
+          <button type="submit" class="primary">Move act</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

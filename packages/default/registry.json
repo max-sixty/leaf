@@ -35,7 +35,7 @@
       "values": {
         "description": "What the user has set in a widget, by name: each field of a form, each row's answer in a table, the column of each card on a board. A value is text, a number, true or false, a list where several are picked, and null where none is. It follows each change as the user makes it, sent or not.",
         "instructions": {
-          "producer": "Take the invoker command `--set`, whose button's `value` is form data, as a URL's query holds it (`gym=Cancel`): set what it names, as the user's own change, and leave the rest."
+          "producer": "Take the invoker command `--set`, whose button's `value` is one name and its value as form data (`gym=Cancel`): do what the user's own change of it does, and leave the rest. An empty value clears it, where it can hold none. Ignore a name or a value the widget doesn't offer. Where that records it, the button's words name the change."
         },
         "schema": {
           "type": "object",

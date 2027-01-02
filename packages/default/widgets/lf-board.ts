@@ -147,7 +147,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
   // A `<lf-card>` reported its current bound `choice` through `BoardCardShare`.
   CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
   // Another widget asks for a card's column, as form data: `gym=cancel`.
-  Asked: { query: Schema.String },
+  Asked: { query: Schema.String, label: Schema.String },
   // The board's writing direction, read on mount when right-to-left.
   MeasuredDirection: { rtl: Schema.Boolean },
 });
@@ -460,6 +460,7 @@ function send(
   from: string,
   to: Slot,
   seen: { placement: Placement; ranks: Readonly<Record<string, string>> },
+  says = "",
 ) {
   const props = $.props;
   if (props.state === undefined) return $.evolve(next);
@@ -492,13 +493,20 @@ function send(
     RecordAction.make({
       verb: "move",
       detail: move,
-      summary: `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
+      summary:
+        says ||
+        `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
     }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
   );
 }
 
 // Moves the card to the end of the column that `is` finds.
-function moveTo($: Step, card: string, is: (column: ParsedColumn) => boolean) {
+function moveTo(
+  $: Step,
+  card: string,
+  is: (column: ParsedColumn) => boolean,
+  says = "",
+) {
   const { props, model } = $;
   const { columns, cards } = parseBoard(props.children, model.choices);
   const target = columns.find(is);
@@ -507,7 +515,7 @@ function moveTo($: Step, card: string, is: (column: ParsedColumn) => boolean) {
   if (!takesCard(cardOf(cards, card)!, target)) return model;
   const { length: index } = others(held.placement, target.id, card);
   const to = { column: target.id, index };
-  return send($, columns, cards, {}, card, held.from.column, to, held);
+  return send($, columns, cards, {}, card, held.from.column, to, held, says);
 }
 
 function drop(
@@ -603,7 +611,7 @@ export const Board = Html.component({
       optional: true,
       onChange: (ask) =>
         ask?._tag === "Invoke" && ask.command === "--set"
-          ? BoardMessage.Asked({ query: ask.value })
+          ? BoardMessage.Asked({ query: ask.value, label: ask.label })
           : undefined,
       report: ({ choices, landed }, props) => {
         const { columns, cards } = parseBoard(props.children, choices);
@@ -741,9 +749,11 @@ export const Board = Html.component({
     // A phone's button moves the card to the end of the column it names.
     PressedDestination: ($, { card, column }) =>
       moveTo($, card, (c) => c.id === column),
-    Asked: ($, { query }) => {
+    Asked: ($, { query, label }) => {
       const [[card, name] = []] = new URLSearchParams(query);
-      return card ? moveTo($, card, (column) => nameOf(column) === name) : $.model;
+      return card
+        ? moveTo($, card, (column) => nameOf(column) === name, label)
+        : $.model;
     },
     CompletedRecordAction: ($) =>
       $.model.landed ? $.evolve({ landed: null }) : $.model,

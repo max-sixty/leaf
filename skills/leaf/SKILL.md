@@ -103,11 +103,12 @@ asking widget or `--question`—before mentioning it in headings, chat, or statu
 
 ## Author the page
 
-Store the page where it lasts, because its directory holds comments and decisions:
-usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the project when a
-sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and remember that
-`git clean -x` or worktree removal deletes hidden directories, so export anything that
-must outlive the directory.
+Give new work a new directory, even on a subject that another page covers, since writing
+into that page's replaces it. Store it where it lasts, because it holds comments and
+decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the
+project when a sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and
+remember that `git clean -x` or worktree removal deletes hidden directories, so export
+anything that must outlive the directory.
 
 Check available packages (bundled and user-installed) and select the ones that fit:
 

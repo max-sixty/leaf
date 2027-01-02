@@ -2978,6 +2978,12 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
             f1.id,
             f2.id,
           ]);
+          assert.deepStrictEqual(
+            (yield* readEvents(p.pageDir))
+              .filter((e) => e.seq > f2.seq && e.kind === "ack")
+              .map((e) => e["through"]),
+            [f2.seq],
+          );
           assert.deepStrictEqual(yield* p.deliverable, []);
 
           // 4. A tick after Done replaces the one before it and leaves Done to answer.

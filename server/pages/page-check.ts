@@ -538,7 +538,6 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
       result.reading.document,
       result.revision.candidate,
       {
-        url: "/",
         artifact: result.artifact,
         log,
         files: yield* grantedFiles(canonicalDir),
@@ -871,7 +870,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             }
             const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
-              url: "/",
               artifact,
               data: { version: dataVersion(sources), sources },
             });

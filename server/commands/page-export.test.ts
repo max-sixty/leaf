@@ -11,7 +11,7 @@ import { appendRawRecord, leafPage } from "../records/test-helpers";
 import { startPageServer } from "../serving/page-server";
 import { apiReq } from "../source/journey-test-helpers";
 import { versionRevisions } from "../source/revisions";
-import { KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { canonicalPath } from "../storage/files";
 import {
   relPkg,
   runMainCli,
@@ -450,7 +450,7 @@ it.layer(PageExportLayer, {
         >;
         yield* fs.writeFileString(
           layerPath,
-          JSON.stringify({ ...record, format: `leaf-layer/${KERNEL_PROTOCOL - 1}` }),
+          JSON.stringify({ ...record, format: "leaf-layer/0.1" }),
         );
         const { answer, exitCode } = yield* leaf("page", "init", at("p"));
         assert.strictEqual(exitCode, 0);

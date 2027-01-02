@@ -60,6 +60,8 @@ export type CardIntent = {
   readonly entryKey: string;
   readonly index: number;
   readonly accompanies: boolean;
+  /** Whether the card opened the options of its entry to show the control it hangs from,
+   *  which close with it. */
   readonly disclosed: boolean;
   readonly origin: CardOrigin | null;
   /** Whether opening may scroll the page to make the card room (`makeRoom`). */
@@ -81,8 +83,9 @@ export type ResolvedCard = {
 /** Where focus stood before a margin pass (`in-card`, on its `opener`, or elsewhere). */
 export type FocusPosture = "in-card" | "on-opener" | "elsewhere";
 
-/** Availability of the margin control an entry's card hangs from. */
-export type ControlState = "ready" | "needs-unfold" | "unavailable";
+/** Availability of the margin control an entry's card hangs from: `folded` while the
+ *  entry's closed options hold it, which the card opens (`CardIntent`, `disclosed`). */
+export type ControlState = "ready" | "folded" | "unavailable";
 
 /** One unified decision for what the open card shows and where focus lands after a
  *  reading (`decideCardTransition`). */
@@ -99,11 +102,6 @@ export type CardTransition =
       readonly moved: boolean;
       readonly travels: boolean;
       readonly landing: "none" | "card" | "opener";
-    }
-  | {
-      readonly kind: "unfold";
-      readonly entry: Entry;
-      readonly transferOpenerFocus: boolean;
     }
   | { readonly kind: "yield" }
   | { readonly kind: "close"; readonly landing: "none" | "target" };
@@ -202,9 +200,11 @@ export function advanceCardIntent(
 
 /** Single decision owner for what an open margin card shows and where focus lands after a
  *  reading: stay (in place or moved to another row), advance to the next thread at the
- *  same passage/target, unfold a folded owner, yield (leave the thread open where the
- *  card can't stand it, as at phone width, for a seat or the floating panel to draw;
- *  records/thread/destination.js, `leaveMargin`, `drawnAtom`), or close. */
+ *  same passage/target, yield (leave the thread open where the card can't stand it, as at
+ *  phone width, for a seat or the floating panel to draw; records/thread/destination.js,
+ *  `leaveMargin`, `drawnAtom`), or close. A row that folds the control of the thread the
+ *  card shows never ends the card, as where a revision moves a thread onto a suggestion's
+ *  own row: the card opens the row's options, as a card opened there does. */
 export function decideCardTransition({
   prev,
   posture,
@@ -236,27 +236,24 @@ export function decideCardTransition({
     if (!room) return { kind: "yield" };
     const accompanies =
       resolved.moved && accompaniesOnMove(resolved.entry) ? true : prev.accompanies;
+    const control = controlFor(resolved.entry, accompanies);
+    if (control.state === "unavailable")
+      return leave(posture === "in-card", null) === "stays"
+        ? { kind: "yield" }
+        : { kind: "close", landing: closeLanding };
+    const folded = control.state === "folded";
     const intent: CardIntent = resolved.moved
       ? {
           ...prev,
           entryKey: resolved.entry.key,
           index: resolved.index,
           accompanies,
-          disclosed: false,
+          disclosed: folded,
           origin: null,
         }
-      : resolved.index !== prev.index
-        ? { ...prev, index: resolved.index }
+      : resolved.index !== prev.index || (folded && !prev.disclosed)
+        ? { ...prev, index: resolved.index, disclosed: folded || prev.disclosed }
         : prev;
-    const control = controlFor(resolved.entry, intent.accompanies);
-    if (control.state === "needs-unfold")
-      return {
-        kind: "unfold",
-        entry: resolved.entry,
-        transferOpenerFocus: posture === "on-opener",
-      };
-    if (control.state === "unavailable")
-      return { kind: "close", landing: closeLanding };
     return {
       kind: "stay",
       intent,
@@ -272,27 +269,17 @@ export function decideCardTransition({
     advanced && found && (room || !moved)
       ? controlFor(found.entry, advanced.accompanies)
       : null;
-  // The opening waits at its own thread while a fold hides the next one.
-  const folded = control?.state === "needs-unfold";
-  const next = folded
-    ? prev.threadKey
-    : control?.state === "ready"
-      ? advanced!.threadKey
-      : null;
+  const next = control && control.state !== "unavailable" ? advanced!.threadKey : null;
   const left = leave(posture === "in-card", next);
   if (left === "stays") return { kind: "yield" };
   if (left === "closes" || !advanced || !found || !control)
     return { kind: "close", landing: closeLanding };
-  if (folded)
-    return {
-      kind: "unfold",
-      entry: found.entry,
-      transferOpenerFocus: posture === "on-opener",
-    };
-
   return {
     kind: "advance",
-    intent: advanced,
+    intent: {
+      ...advanced,
+      disclosed: control.state === "folded" || advanced.disclosed,
+    },
     moved,
     travels: left === "travels",
     landing:

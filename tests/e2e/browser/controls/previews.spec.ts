@@ -14,6 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { PANEL } from "../../harness/panel.ts";
 import { mediaPath, PANEL_PAGE, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -30,6 +31,7 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { CHIPS } from "../navigation/helpers.ts";
+import { markerFor } from "../threads/support.ts";
 
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
@@ -618,6 +620,99 @@ test("overlapping passages list their threads in reading order and click opens t
     "About the longer words?",
   );
 });
+
+// A comment inside another, and a second on the same words, so one marker holds two.
+test(
+  "a press on words several threads share opens the unread one, and again the next",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Shared",
+        '<p id="passage">First one two three four last.</p>' + "<p>More.</p>".repeat(6),
+      ),
+    );
+    const asks: { id: string }[] = [];
+    for (const [text, quote] of [
+      ["About the longer words?", "one two three four"],
+      ["About two three?", "two three"],
+      ["And about two three?", "two three"],
+    ] as const)
+      asks.push(
+        await served.postEvent({
+          kind: "comment",
+          revision: 1,
+          text,
+          anchor: { element: "passage", quote },
+        }),
+      );
+    let answers = 0;
+    const answer = async (at: number) => {
+      const text = `Answer ${++answers}.`;
+      await served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent: "Claude",
+        parent: asks[at]!.id,
+        text,
+      });
+      return text;
+    };
+    // The marker the two comments on the same words share, whose dot tells of the answer.
+    const shared = (on: Page) =>
+      markerFor(on, "passage").filter({ has: on.locator(".lf-badge-count") });
+    const arrived = (on: Page) =>
+      expect(shared(on).locator(".lf-unread-dot")).toHaveCount(1);
+    await openPage(page, served.url);
+    const card = page.locator(CARD);
+
+    await test.step("by mouse", async () => {
+      const said = await answer(2);
+      await arrived(page);
+      const line = await markLine(page, "two");
+      const press = () => page.mouse.click(line.left + 6, line.top + line.height / 2);
+      await press();
+      await expect(card).toContainText(said);
+      for (const next of ["About the longer words?", "About two three?", said]) {
+        await press();
+        await expect(card).toContainText(next);
+      }
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(card).toHaveCount(0);
+    });
+
+    await test.step("by the keyboard, on the marker", async () => {
+      const said = await answer(2);
+      await arrived(page);
+      await page.keyboard.press(nextControl(browserName));
+      await expect(markerFor(page, "passage").first()).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(shared(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(card).toContainText(said);
+    });
+
+    await test.step("by a tap on a phone", async () => {
+      const context = await browser.newContext({
+        viewport: { width: 393, height: 760 },
+        hasTouch: true,
+        ...(browserName === "firefox" ? {} : { isMobile: true }),
+      });
+      try {
+        const phone = await context.newPage();
+        await openPage(phone, served.url);
+        const said = await answer(2);
+        await arrived(phone);
+        const line = await markLine(phone, "two");
+        await phone.touchscreen.tap(line.left + 6, line.top + line.height / 2);
+        await expect(phone.locator(PANEL)).toContainText(said);
+      } finally {
+        await context.close();
+      }
+    });
+  },
+);
 
 test("Threads rows preview their thread and omit status and age once the row shows On it", async ({
   page,

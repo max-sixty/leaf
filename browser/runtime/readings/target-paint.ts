@@ -52,6 +52,7 @@ function markOne(
 const aimMark = markOne(RUNTIME_PAINT_ATTRIBUTE.aimed);
 const traceMark = markOne(RUNTIME_PAINT_ATTRIBUTE.traced);
 const proxyMark = markOne(RUNTIME_PAINT_ATTRIBUTE.proxied);
+const marks = [aimMark, traceMark, proxyMark];
 
 /** Where the aim stands: its placement over the box it marks, a part of which shows. */
 export type AimPlacement = Placement & { shown: Box };
@@ -118,9 +119,9 @@ export function paintLocation(element: Element | null) {
 // Layout can change which boxes a marked element shows through.
 let refreshFrame = 0;
 export function geometryChanged() {
-  if (refreshFrame) return;
+  if (refreshFrame || !marks.some((mark) => mark.marks())) return;
   refreshFrame = nextRender(() => {
     refreshFrame = 0;
-    for (const mark of [aimMark, traceMark, proxyMark]) mark.refresh();
+    for (const mark of marks) mark.refresh();
   });
 }

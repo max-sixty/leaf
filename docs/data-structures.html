@@ -146,10 +146,10 @@
           <lf-dial id="records-dial">
             <p id="records-lede" class="gist">
               Leaf keeps these JSON files outside a page's log and document, in the page
-              directory, the machine's state home, or browser storage. Only
-              <code>layer.json</code> carries the page protocol in its
-              <code>format</code>; every other record is unversioned and ignores unknown
-              fields.
+              directory, the machine's state home, or browser storage. The page
+              protocol, which <code>layer.json</code> carries in its
+              <code>format</code>, covers <code>drafts.json</code> too; every other
+              record is unversioned and ignores unknown fields.
             </p>
             <div class="schema-list" data-schemas="records"></div></lf-dial></lf-tab
         ><lf-tab id="interactions" label="Interaction batch"

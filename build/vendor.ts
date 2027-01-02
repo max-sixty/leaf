@@ -324,6 +324,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
         let at = Math.max(0, Math.min(near.length, off)), dom = near.domIn(at, side);
         return at == off ? dom : new DOMPos(dom.node, dom.offset, false);`,
       ],
+      // In Gecko, a caret beside an uneditable element is put in the nearest text, where
+      // Firefox draws it. CodeMirror moved only the selection's anchor there and
+      // recorded its head where it was, so it read the browser's selection back as the
+      // user's. A caret that ArrowLeft stepped to the start of a line's hidden indent
+      // jumped to the line's first word, and a held ArrowLeft never left that line.
+      // Move the head with the anchor. Marking the place as standing in for another, as
+      // the edit above does, would keep the caret at the indent's start while typed
+      // letters went in before the word, so two letters typed there landed reversed.
+      // CodeMirror 6.44.5.
+      [
+        "                                anchor = new DOMPos(text.node, text.offset);",
+        "                                anchor = head = new DOMPos(text.node, text.offset);",
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },

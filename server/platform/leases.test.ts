@@ -13,7 +13,14 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "./file-lock";
-import { KERNEL_PROTOCOL, Leases, WAITER_LOCK, readLeaseRecord } from "./leases";
+import {
+  KERNEL_PROTOCOL,
+  Leases,
+  WAITER_LOCK,
+  protocolOrder,
+  protocolRange,
+  readLeaseRecord,
+} from "./leases";
 
 const TestLayer = Leases.layer.pipe(
   Layer.provideMerge(FileLock.layer),
@@ -91,10 +98,10 @@ await Effect.runPromise(
 
         // Supersede replaces the lease atomically with a new inode & protocol.
         // Exact protocol match: neither a lower nor a higher protocol speaks KERNEL_PROTOCOL.
-        for (const foreign of [KERNEL_PROTOCOL - 1, KERNEL_PROTOCOL + 1]) {
+        for (const foreign of ["0.1", "999.0"]) {
           const foreignScope = yield* Scope.make();
           const superseded = yield* leases
-            .supersede(leasePath, String(foreign))
+            .supersede(leasePath, foreign)
             .pipe(Scope.provide(foreignScope));
           assert.isTrue(yield* superseded.stillNamed);
           assert.isFalse(yield* leases.leaseSpeaksHere(leasePath));
@@ -103,7 +110,7 @@ await Effect.runPromise(
 
         const superScope = yield* Scope.make();
         const superseded = yield* leases
-          .supersede(leasePath, String(KERNEL_PROTOCOL))
+          .supersede(leasePath, KERNEL_PROTOCOL)
           .pipe(Scope.provide(superScope));
         assert.isTrue(yield* superseded.stillNamed);
         assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
@@ -120,6 +127,19 @@ await Effect.runPromise(
         assert.isFalse(yield* leases.leaseSpeaksHere(leasePath));
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
+
+  it("orders protocols by number, and parts their ranges by major version from 1.0", () => {
+    for (const [a, b, order, together] of [
+      ["1.9", "1.12", -1, true],
+      ["1.12", "1.9", 1, true],
+      ["9.3", "10.0", -1, false],
+      ["0.99", "0.103", -1, false],
+      ["0.103", "1.0", -1, false],
+    ] as const) {
+      assert.strictEqual(Math.sign(protocolOrder(a, b)), order, `${a} to ${b}`);
+      assert.strictEqual(protocolRange(a) === protocolRange(b), together, `${a}, ${b}`);
+    }
+  });
 
   it.live("supports adapter lease provenance and protocol checks", () =>
     Effect.gen(function* () {
@@ -154,14 +174,14 @@ await Effect.runPromise(
         .supersede(waitPath, {
           commit: "old123",
           root: "/old",
-          protocol: KERNEL_PROTOCOL - 1,
+          protocol: "0.1",
         })
         .pipe(Scope.provide(foreignScope));
       assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
       assert.deepStrictEqual(yield* readLeaseRecord(waitPath), {
         commit: "old123",
         root: "/old",
-        protocol: KERNEL_PROTOCOL - 1,
+        protocol: "0.1",
       });
       yield* Scope.close(foreignScope, Exit.void);
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),

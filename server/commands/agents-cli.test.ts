@@ -1632,7 +1632,7 @@ withAgentsCli(SUITE, (it) => {
             yield* fs.writeFileString(
               layer,
               JSON.stringify({
-                format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                format: "leaf-layer/0.1",
                 packages: [],
               }),
             );
@@ -1666,7 +1666,7 @@ withAgentsCli(SUITE, (it) => {
         yield* fs.writeFileString(
           `${page}/layer.json`,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: [],
           }),
         );
@@ -1719,7 +1719,7 @@ withAgentsCli(SUITE, (it) => {
         yield* run("session", "end", "cli-renew-left");
         yield* run("page", "claim", page);
         const record = JSON.stringify({
-          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+          format: "leaf-layer/0.1",
           packages: [],
         });
         yield* fs.writeFileString(`${left}/layer.json`, record);

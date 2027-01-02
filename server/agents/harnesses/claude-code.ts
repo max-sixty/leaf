@@ -507,6 +507,20 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         };
       });
 
+    // Claude Code goes idle between turns, even ahead of a prompt queued behind one, unless
+    // an agent works on (measured at 2.1.358).
+    const worksPast = (
+      sessionId: string,
+      ended: DateTime.Utc,
+    ): Effect.Effect<boolean> =>
+      currentRecord(sessionId).pipe(
+        Effect.map(
+          (record) =>
+            record?.status === "busy" &&
+            (record.statusUpdatedAt ?? Infinity) < DateTime.toEpochMillis(ended),
+        ),
+      );
+
     const readCalls = makeClaudeTranscripts(fs);
     const doing = (
       harness: HarnessInstance,
@@ -907,6 +921,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
       owner,
       sessionName,
       liveTurn,
+      worksPast,
       doing,
       lastAnswer,
       watchesBetweenTurns,

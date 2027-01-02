@@ -213,23 +213,8 @@ describe("render/widget-quality (`package check --render`)", () => {
         const [thrown, ...others] = yield* widgetFindings(pkg, env);
         assert.deepStrictEqual(others, []);
         assert.strictEqual(thrown!.code, "unreadable-examples");
+        assert.notProperty(thrown!.values, "made_up_text");
         assert.include(String(thrown!.values["error"]), "no way to draw Attic, Barn");
-
-        // Refusing text the check made up is no fault of the widget's.
-        const { "lf-rooms": declared } = roomsRegistry();
-        const rooms = { ...declared.inputs.rooms, contract: "text-document" };
-        yield* writeFiles(pkg, {
-          "registry.json": JSON.stringify({
-            "lf-rooms": { ...declared, inputs: { rooms } },
-          }),
-        });
-        assert.deepStrictEqual(
-          (yield* widgetFindings(pkg, env)).map((f) => [
-            f.code,
-            f.values["made_up_text"],
-          ]),
-          [["unreadable-examples", ["<lf-rooms>"]]],
-        );
 
         yield* writeFiles(pkg, {
           "registry.json": JSON.stringify(
@@ -240,6 +225,32 @@ describe("render/widget-quality (`package check --render`)", () => {
         assert.deepStrictEqual(
           (JSON.parse(wrong.stdout) as PackageCheckReport).findings.map((f) => f.code),
           ["contract-example"],
+        );
+
+        // Refusing text the check made up is no fault of the widget's. The advice names
+        // only the widget that refused it.
+        const { "lf-rooms": declared } = roomsRegistry();
+        const text = { ...declared.inputs.rooms, contract: "text-document" };
+        const refuses = { ...declared, inputs: { rooms: text } };
+        const reads = {
+          ...refuses,
+          inputs: { text: { ...text, property: "text" } },
+          example: '<lf-reads id="reads" source="words"></lf-reads>',
+        };
+        const readsModule = (yield* readWidgetFixture("throws-on-data"))
+          .replaceAll("rooms:", "text:")
+          .replace("h.props.rooms", "h.props.text")
+          .replace("if (rooms)", "if (!h)");
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify({ "lf-rooms": refuses, "lf-reads": reads }),
+          "widgets/lf-reads.js": readsModule,
+        });
+        assert.deepStrictEqual(
+          (yield* widgetFindings(pkg, env)).map((f) => [
+            f.code,
+            f.values["made_up_text"],
+          ]),
+          [["unreadable-examples", ["<lf-rooms>"]]],
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

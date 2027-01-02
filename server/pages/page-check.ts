@@ -856,7 +856,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                 ownTags.includes(tag) &&
                 !(contract in ownContracts)
               )
-                madeUp.add(elementAt(tag));
+                madeUp.add(tag);
               const revision = valueRevision(value);
               const updated = yield* localNowIso;
               sources[binding.source] = { contract, revision, run: "", updated, value };
@@ -954,14 +954,16 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
         });
 
         const allRaw: Array<RenderFinding> = [
-          ...quality.findings.map((finding) =>
-            finding.code === "unreadable-examples"
-              ? {
-                  ...finding,
-                  values: { ...finding.values, made_up_text: [...madeUp] },
-                }
-              : finding,
-          ),
+          ...quality.findings.map((finding) => {
+            if (finding.code !== "unreadable-examples") return finding;
+            const error = String(finding.values?.["error"]);
+            const refused = [...madeUp]
+              .filter((tag) => error.includes(`<${tag} `) || error.includes(`<${tag}>`))
+              .map((tag) => elementAt(tag));
+            return refused.length === 0
+              ? finding
+              : { ...finding, values: { ...finding.values, made_up_text: refused } };
+          }),
           ...undrawn,
         ];
         for (const entry of quality.exampleOutputs) {

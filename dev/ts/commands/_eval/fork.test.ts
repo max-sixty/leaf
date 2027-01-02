@@ -279,7 +279,8 @@ describe("matching", () => {
 // ============================================================================
 
 /** Put a `claude` first on the path that writes what a resume or a new session records,
- *  where it is sent to an address on this machine, and otherwise answers with `answer`.
+ *  where it is sent to an address on this machine, and otherwise answers a fork with
+ *  `answer` and a completion with `writes`.
  *  `offline` is a real `claude` to hand the former to. */
 const installClaude = (
   answer: Readonly<Record<string, unknown>>,
@@ -321,10 +322,8 @@ const installClaude = (
         attach(${JSON.stringify(snapshot())});
         attach(${JSON.stringify(snapshot(HEADLESS))});
       }
-    } else if (args.includes("--system-prompt")) {
-      say(${JSON.stringify({ ...result, usage, result: writes ?? "" })});
     } else {
-      fs.writeFileSync(${JSON.stringify(path.join(dir, "asked"))}, input);
+      fs.appendFileSync(${JSON.stringify(path.join(dir, "asked"))}, input);
       fs.writeFileSync(${JSON.stringify(path.join(dir, "args"))}, JSON.stringify(args));
       const lane = ${JSON.stringify(path.join(dir, "work", "state"))};
       const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");
@@ -341,7 +340,9 @@ const installClaude = (
           }
         });
       fs.writeFileSync(${JSON.stringify(path.join(dir, "lane"))}, JSON.stringify(held));
-      say(${JSON.stringify({ ...result, usage, ...answer })});
+      say(args.includes("--system-prompt")
+        ? ${JSON.stringify({ ...result, usage, result: writes ?? "" })}
+        : ${JSON.stringify({ ...result, usage, ...answer })});
     }`;
   fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\n${source}`, {
     mode: 0o755,
@@ -453,7 +454,11 @@ describe("livePrefix", () => {
 });
 
 describe("executeScenario", () => {
-  const PROMPTS = { line: "<leaf-line-fork>", check: "<leaf-fork-check>" };
+  const PROMPTS = {
+    line: "<leaf-line-fork>",
+    summary: "<leaf-summary-fork>",
+    check: "<leaf-fork-check>",
+  };
   const execute = (caseName: string) =>
     run(executeScenario(caseName, REPO_ROOT, path.join(dir, "work")));
   const page = () => path.join(dir, "work", "page");
@@ -475,30 +480,23 @@ describe("executeScenario", () => {
   };
 
   it("posts a line fork's line, holding the session's lane while it runs", async () => {
-    installClaude(answering({ line: "reading why it fails only on CI" }));
+    installClaude(
+      {},
+      { writes: JSON.stringify({ line: "reading why it fails only on CI" }) },
+    );
     const { metadata, ...response } = await execute("why-ci");
     expect(response.cost).toBe(0.014);
     expect(metadata.checks).toEqual({ answered: true, lined: true });
     expect(texts(metadata)["line"]).toContain(
       "<line>\nreading why it fails only on CI\n</line>",
     );
-    expect(metadata.prefix).toEqual({
-      source: "fallback",
-      sessionId: "made",
-      version: "9",
-    });
+    expect(metadata).not.toHaveProperty("prefix");
     expect(fs.readFileSync(path.join(dir, "asked"), "utf8")).toContain(PROMPTS.line);
     const args = JSON.parse(fs.readFileSync(path.join(dir, "args"), "utf8")) as Array<
       string | undefined
     >;
-    expect(args[args.indexOf("--resume") + 1]).toBe(metadata.session);
-    expect(args[args.indexOf("--effort") + 1]).toBe("xhigh");
-    const [, environment, prefix] = readTranscript();
-    expect(environment!.attachment).toEqual({ type: "environment" });
-    expect(prefix!.attachment).toEqual(snapshot(INTERACTIVE));
-    expect(readTranscript().some(({ attachment }) => attachment?.type === "date")).toBe(
-      false,
-    );
+    expect(args).not.toContain("--resume");
+    expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
     expect(JSON.parse(fs.readFileSync(path.join(dir, "lane"), "utf8"))).toEqual([true]);
     const sessions = path.join(dir, "work", "state", "leaf", "sessions");
     const lane = fs.readdirSync(sessions).find((name) => name.includes("fork-lane"))!;
@@ -517,6 +515,23 @@ describe("executeScenario", () => {
     expect(metadata.checks).toEqual({ answered: true, summarized: true });
     expect(texts(metadata)["summary"]).toContain("<range>\nm2 through m10\n</range>");
     expect(texts(metadata)["summary"]).toContain(`<summary>\n${text}\n</summary>`);
+    expect(metadata.prefix).toEqual({
+      source: "fallback",
+      sessionId: "made",
+      version: "9",
+    });
+    expect(fs.readFileSync(path.join(dir, "asked"), "utf8")).toContain(PROMPTS.summary);
+    const args = JSON.parse(fs.readFileSync(path.join(dir, "args"), "utf8")) as Array<
+      string | undefined
+    >;
+    expect(args[args.indexOf("--resume") + 1]).toBe(metadata.session);
+    expect(args[args.indexOf("--effort") + 1]).toBe("xhigh");
+    const [, environment, prefix] = readTranscript();
+    expect(environment!.attachment).toEqual({ type: "environment" });
+    expect(prefix!.attachment).toEqual(snapshot(INTERACTIVE));
+    expect(readTranscript().some(({ attachment }) => attachment?.type === "date")).toBe(
+      false,
+    );
   });
 
   it("takes a summary fork's word that nothing folds", async () => {
@@ -619,14 +634,14 @@ describe("executeScenario", () => {
       subtype: "error_max_turns",
       message: { content: [call] },
     });
-    const called = await execute("why-ci");
-    expect(called.metadata.checks).toEqual({ answered: false, lined: false });
+    const called = await execute("summary-keeps");
+    expect(called.metadata.checks).toEqual({ answered: false, declined: false });
     expect(called.output).toBe("(no answer: called Bash)");
     expect(called).not.toHaveProperty("error");
     fs.rmSync(path.join(dir, "bin"), { recursive: true });
     fs.rmSync(path.join(dir, "work"), { recursive: true });
     installClaude({ subtype: "error_during_execution" });
-    const broken = await execute("why-ci");
+    const broken = await execute("summary-keeps");
     expect(broken.error).toBe("the fork gave no answer: error_during_execution");
   });
 
@@ -644,12 +659,12 @@ describe("executeScenario", () => {
   it.skipIf(installed === null)(
     "replays under the prompt and environment the installed Claude Code writes offline",
     async () => {
-      installClaude(answering({ line: "reading why it fails only on CI" }), {
+      installClaude(answering({ fold: false }), {
         offline: installed!,
       });
-      const { metadata } = await execute("why-ci");
-      expect(metadata.checks).toEqual({ answered: true, lined: true });
-      expect(metadata.prefix.source).toBe("fallback");
+      const { metadata } = await execute("summary-keeps");
+      expect(metadata.checks).toEqual({ answered: true, declined: true });
+      expect(metadata.prefix?.source).toBe("fallback");
       const records = readTranscript();
       const attached = records.slice(1).map(({ attachment }) => attachment?.type);
       const at = attached.indexOf("prompt_snapshot");

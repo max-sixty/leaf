@@ -1475,12 +1475,12 @@ withClaudeCode("agents/claude-code-module", (it) => {
     }),
   );
 
-  it.effect("a thread message gets the agent's progress message from a fork", () =>
+  it.effect("a thread message gets its progress message from a completion", () =>
     Effect.gen(function* () {
       const said = "Checking why the poll is 2 s";
       const held = yield* withHeldPage(
         "cc-reply",
-        { forkAnswer: JSON.stringify({ line: said }) },
+        { completeReply: JSON.stringify({ line: said }) },
         true,
       );
       const asked = yield* held.admit({
@@ -1488,11 +1488,11 @@ withClaudeCode("agents/claude-code-module", (it) => {
         author: "user",
         text: "Why 2 s?",
       });
-      const forked = yield* take(held.cc.forks);
-      const prompt = String(forked["forked"]);
+      const completed = yield* take(held.cc.completions);
+      expect(completed["model"]).toBe("sonnet");
+      const prompt = String(completed["prompt"]);
       expect(prompt.startsWith("<leaf-line-fork>")).toBe(true);
       expect(prompt).toContain("Why 2 s?");
-      expect("effort" in forked).toBe(false);
       expect(yield* takeDebug(held.cc, "Leaf: the line fork for thread")).toBe(
         `Leaf: the line fork for thread ${asked.id}: posted`,
       );
@@ -1508,7 +1508,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       const note = expectOne(
         yield* readObservations(held.pageDir, { types: ["fork_outcome"] }),
       );
-      expect(note["usage"]).toEqual(FORK_USAGE);
+      expect((note["usage"] as Obj)["input_tokens"]).toBe(300);
       expect(Number(note["elapsedMs"])).toBeGreaterThanOrEqual(0);
       yield* expectEmpty(held.cc.diagnostics);
     }),
@@ -1542,8 +1542,8 @@ withClaudeCode("agents/claude-code-module", (it) => {
       }
 
       const cc = yield* startCC("cc-reply", {
+        completeReply: { "<leaf-line-fork>": JSON.stringify({ line: "Checking" }) },
         forkAnswer: {
-          "<leaf-line-fork>": JSON.stringify({ line: "Checking" }),
           "<leaf-summary-fork>": JSON.stringify({
             from: openedId,
             through: lastId,
@@ -1560,11 +1560,14 @@ withClaudeCode("agents/claude-code-module", (it) => {
         text: "Q6?",
       });
 
-      const prompts = new Set([
-        String((yield* take(cc.forks))["forked"]).split("\n")[0],
-        String((yield* take(cc.forks))["forked"]).split("\n")[0],
+      const asked = [
+        (yield* take(cc.completions))["prompt"],
+        (yield* take(cc.forks))["forked"],
+      ];
+      expect(asked.map((prompt) => String(prompt).split("\n")[0])).toEqual([
+        "<leaf-line-fork>",
+        "<leaf-summary-fork>",
       ]);
-      expect(prompts).toEqual(new Set(["<leaf-line-fork>", "<leaf-summary-fork>"]));
       expect(yield* takeDebug(cc, "Leaf: the summary fork for thread")).toBe(
         `Leaf: the summary fork for thread ${openedId}: summarized`,
       );
@@ -1587,8 +1590,8 @@ withClaudeCode("agents/claude-code-module", (it) => {
       const held = yield* withHeldPage(
         "cc-unrouted",
         {
-          forkAnswer: JSON.stringify({ line: "Checking the version" }),
-          stepFails: { do: "light-fork", failed: null },
+          completeReply: JSON.stringify({ line: "Checking the version" }),
+          stepFails: { do: "complete", failed: null },
         },
         true,
       );
@@ -1750,9 +1753,11 @@ withClaudeCode("agents/claude-code-module", (it) => {
     () =>
       Effect.gen(function* () {
         const { pageDir, cc, server } = yield* withServedPage("cc-title", {
-          completeReply: '{"title": "Poll interval"}',
+          completeReply: {
+            "<leaf-line-fork>": JSON.stringify({ line: "Checking" }),
+            "": JSON.stringify({ title: "Poll interval" }),
+          },
           completeRefusals: 1,
-          forkAnswer: JSON.stringify({ line: "Checking" }),
         });
         yield* waitBand(cc);
         const res = yield* Effect.promise(() =>
@@ -1770,10 +1775,15 @@ withClaudeCode("agents/claude-code-module", (it) => {
         expect(res.status, raw).toBe(200);
         const body = JSON.parse(raw) as { readonly event: { readonly id: string } };
 
-        const refused = yield* take(cc.completions);
+        const titled = takeUntil(
+          cc.completions,
+          (r) => !String(r["prompt"]).startsWith("<leaf-line-fork>"),
+          "title",
+        );
+        const refused = yield* titled;
         expect(refused["model"]).toBe("haiku");
         expect(String(refused["prompt"])).toContain("Why does it poll 2 s?");
-        expect(yield* take(cc.completions)).toEqual(refused);
+        expect(yield* titled).toEqual(refused);
 
         const t = expectOne(
           yield* waitFor(

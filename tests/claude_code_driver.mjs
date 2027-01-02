@@ -6,9 +6,9 @@
 // plugin's directory in place of this tree; `throwSpawn`, which makes every
 // `$.process.spawn` throw; `forkAnswer`, the text `$.model.fork` answers with, or
 // that text by the first line of the fork's prompt;
-// `forkRejects`, which makes every fork reject; `completeReply`, the text
-// `$.model.complete` answers with, after `completeRefusals` completions it
-// answers as a provider's 429; `stepFails`, the fields of a `leaf hook --fork`
+// `forkRejects`, which makes every fork reject; `completeReply`, the same for
+// `$.model.complete`, after `completeRefusals` completions of one
+// prompt it answers as a provider's 429; `stepFails`, the fields of a `leaf hook --fork`
 // payload whose step then fails without running, as Leaf's process can, each equal
 // to the payload's, or `true` for a field it has and `null` for one it lacks; and
 // `env`, Claude Code's environment, all that `$.env` reads and what the module's
@@ -60,12 +60,19 @@ import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { register } from "../hooks/claude-code.ts";
 
+// The text an option answers `prompt` with: its own, or the one under the first
+// line, or under "" for any other first line.
+const answerTo = (answers, prompt) =>
+  typeof answers === "object"
+    ? (answers[prompt.split("\n")[0]] ?? answers[""])
+    : answers;
+
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const [session, options] = [process.argv[2], JSON.parse(process.argv[3])];
 const print = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
 let band = { terminal: null, desktop: null };
-// How many completions have answered as a provider's 429.
-let refused = 0;
+// How many times each prompt's completion has answered as a provider's 429.
+const refused = new Map();
 // Claude Code's environment as the module has set it.
 // Its temporary directory is its own, since another run may drive a session of its name.
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "leaf-driver-"));
@@ -230,8 +237,9 @@ const $ = {
         cache_read_input_tokens: 0,
         cache_creation_input_tokens: 0,
       };
-      if (refused < (options.completeRefusals ?? 0)) {
-        refused += 1;
+      const refusals = refused.get(request.prompt) ?? 0;
+      if (refusals < (options.completeRefusals ?? 0)) {
+        refused.set(request.prompt, refusals + 1);
         return {
           isAnswered: false,
           reason: "api-error",
@@ -240,15 +248,16 @@ const $ = {
           usage,
         };
       }
-      return { isAnswered: true, text: options.completeReply, usage };
+      return {
+        isAnswered: true,
+        text: answerTo(options.completeReply, request.prompt),
+        usage,
+      };
     },
     fork: async ({ prompt, effort }) => {
       print({ forked: prompt, effort });
       if (options.forkRejects) throw new Error("the model refused the request");
-      const answer =
-        typeof options.forkAnswer === "object"
-          ? options.forkAnswer[prompt.split("\n")[0]]
-          : options.forkAnswer;
+      const answer = answerTo(options.forkAnswer, prompt);
       const usage = {
         input_tokens: 10,
         output_tokens: 20,

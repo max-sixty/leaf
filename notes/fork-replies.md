@@ -1,7 +1,8 @@
 # Forks of a Claude Code session
 
 The research behind Leaf's forks of the user's Claude Code session: what Claude Code
-lets a hooks module fork, measured, and how the line fork does on real pages.
+lets a hooks module fork, measured, and how the line fork did on real pages while it
+was a fork of the conversation. It is now a completion that reads the thread alone.
 `server/agents/forks.ts` holds the line fork's rules, `server/agents/instructions.ts`
 the forks' shared helpers, and the Forks tab of `docs/internals.html` explains the
 design. The main thread is the session's own conversation, as against the forks and

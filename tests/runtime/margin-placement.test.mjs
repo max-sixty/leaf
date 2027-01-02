@@ -157,11 +157,11 @@ const packRows = (rows, gap, occupied = []) => {
 };
 
 // Rows for the one line at 100, seated in turn round `cover`, what the page shows there.
-const railTops = (count, cover, { shell = 1440, top = 0 } = {}) => {
+const railPlaces = (count, cover, { shell = 1440, top = 0, answers } = {}) => {
   const occupied = new Footprints();
   return Array.from({ length: count }, () => {
     const seat = placeRailRow(
-      { rect: rect(1079, 100), held: false },
+      { rect: rect(1079, 100), held: false, answers },
       { gap: 4, occupied, shell, coverIn: () => cover, highest: () => top },
     );
     occupied.add(seat);
@@ -170,32 +170,43 @@ const railTops = (count, cover, { shell = 1440, top = 0 } = {}) => {
 };
 const wideTable = { left: 300, right: 1300, top: 170, bottom: 500 };
 
-test("rows with no room above a wide block stand beside their line", () => {
-  assert.deepEqual(railTops(4, [wideTable]), [
+test("comments on one line stand level with it, clear of what stands beside the rail", () => {
+  assert.deepEqual(railPlaces(3, [wideTable]), [
     [1079, 100],
-    [1079, 136],
     [1120, 100],
-    [1120, 136],
+    [1161, 100],
   ]);
-  // With nothing in the rail's way they stack as they come.
-  assert.deepEqual(railTops(3, []), [
+  const note = { left: 1118, right: 1300, top: 90, bottom: 400 };
+  assert.deepEqual(railPlaces(2, [note]), [
     [1079, 100],
     [1079, 136],
-    [1079, 172],
   ]);
 });
 
-test("rows the window has no room for beside their line stand just above it", () => {
+test("a change's answers stack below its line, clear of a wide block", () => {
+  const answers = "waiting";
+  assert.deepEqual(railPlaces(2, [], { answers })[1], [1079, 136]);
+  assert.deepEqual(railPlaces(3, [wideTable], { answers }).slice(1), [
+    [1079, 136],
+    [1120, 100],
+  ]);
+});
+
+test("rows the window has no room for beside their line stand below it, then above", () => {
   const narrow = { shell: 1160 };
-  assert.deepEqual(railTops(6, [wideTable], narrow).slice(4), [
+  assert.deepEqual(railPlaces(6, [wideTable], narrow), [
+    [1079, 100],
+    [1120, 100],
+    [1079, 136],
+    [1120, 136],
     [1079, 64],
     [1120, 64],
   ]);
   // Neither past the page's top nor past a block above: packed below, as a last resort.
   const last = [1079, 172];
-  assert.deepEqual(railTops(5, [wideTable], { ...narrow, top: 80 })[4], last);
+  assert.deepEqual(railPlaces(5, [wideTable], { ...narrow, top: 80 })[4], last);
   const above = { ...wideTable, top: 40, bottom: 90 };
-  assert.deepEqual(railTops(5, [wideTable, above], narrow)[4], last);
+  assert.deepEqual(railPlaces(5, [wideTable, above], narrow)[4], last);
 });
 
 // A card at a phone's width, 342px of column in a 390px window, and its pin's seats as

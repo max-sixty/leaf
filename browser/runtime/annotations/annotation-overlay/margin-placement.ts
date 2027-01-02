@@ -135,8 +135,8 @@ export class Footprints {
   }
 }
 
-// A rail row that would stand over an occupied footprint is pushed down, where the page
-// leaves room below (`placeRailRow`). The layout owns the shared seating order
+// A rail row that has no place level with its line is pushed down past the occupied
+// footprints, where the page leaves room below (`placeRailRow`). The layout owns the shared seating order
 // (`inSeatingOrder`); bands across the page do not collide. Pins use `placeRow`: packing a chosen pin again could move it into words.
 // `occupied` holds the final footprints already placed in the shared seating order,
 // including revealed held labels. Later rows in either posture avoid those footprints.
@@ -166,20 +166,35 @@ export function packRow(
   return top - rect.top;
 }
 
-// Where a rail row stands, its footprint as it will be drawn. The rail covers nothing of
-// the page, and a block wider than the column, such as a table, can run under it above or
-// below the row's own. So where packing would push a row over one, the row takes the next
-// place to the right level with its line, or as near below as is free, and where the
-// window ends first, the nearest above. No place past such a block is offered, since a row
-// there reads as something else's. Where none is clear the row stands where packing put it.
+// The row a rail row's place meets first, `gap` kept over and under each.
+const near =
+  (occupied: Footprints, gap: number): Blocked =>
+  (seat) =>
+    occupied.hit({ ...seat, top: seat.top - gap, bottom: seat.bottom + gap });
+/** The first free place level with `seat`, from there rightward, or null where the window
+ *  ends (`shell`) first. */
+export const levelPlace = (
+  seat: Box,
+  occupied: Footprints,
+  gap: number,
+  shell: number,
+) => slid(seat, near(occupied, gap), gap, "right", shell);
+
+// Where a rail row stands, its footprint as it will be drawn. A comment's marker reads as
+// the comment on the line it stands level with, so it takes the first free place to the
+// right there. So does a decided change's Undo. A change's answers, which one press
+// settles, stack below the change's line instead, and so does any row the window has no
+// room for beside its line.
 //
-// `coverIn` answers what the page shows across a band of the strip, and `highest` the top
-// no row stands above. Both are asked only of a row another has pushed, since one level
-// with its line stands beside its own block, and only as far as it needs: pushed rows are
-// common, and wide blocks are not.
+// The rail covers nothing of the page, and a block wider than the column, such as a
+// table, can run under it above or below the row's own. Where stacking would push a row
+// over one, the row takes the nearest place below its line in a column to the right, or
+// else the nearest above, and never one past such a block. Where none is clear it stands
+// where packing put it.
 //
-// A decided change's Undo first stands beside what has taken its place, level with it,
-// where the rail has the width, so the next change's answers don't send it down.
+// `coverIn` answers what the page shows across a band of the rail, and `highest` the top
+// no row stands above. Both are asked only of a row whose first place another has, and
+// only as far as it needs.
 //
 // A held row stays where it stands (`pushed`), though one widened by its options steps
 // back from the shell.
@@ -212,37 +227,45 @@ export function placeRailRow(
   const at = (x: number) => shifted(rect, Math.min(x, shell - rect.right), 0);
   const packed = (from: Box) =>
     shifted(from, 0, packRow({ rect: from, held, pushed: pushed?.y }, gap, occupied));
-  const near: Blocked = (seat) =>
-    occupied.hit({ ...seat, top: seat.top - gap, bottom: seat.bottom + gap });
+  // Whether the page shows nothing in the column from a row's line to `seat`.
+  const clears = (cover: readonly Box[], seat: Box, line: Box) =>
+    !cover.some((box) =>
+      overlaps(box, {
+        ...seat,
+        top: Math.min(seat.top, line.top),
+        bottom: Math.max(seat.bottom, line.bottom),
+      }),
+    );
   const level = at((held && pushed?.x) || 0);
-  if (answers === "settled") {
+  if (answers === "settled" || (!answers && !held)) {
     const place = shifted(level, 0, (held && pushed?.y) || 0);
-    const beside = slid(place, near, gap, "right", shell);
-    if (beside) return beside;
+    const beside = levelPlace(place, occupied, gap, shell);
+    if (
+      beside &&
+      (beside.left === place.left || clears(coverIn(beside), beside, beside))
+    )
+      return beside;
   }
-  if (held) return packed(level);
   const first = packed(level);
-  if (first.top === level.top) return first;
+  if (held || first.top === level.top) return first;
   const below = coverIn({ top: level.top, bottom: first.bottom });
-  const clears = (cover: readonly Box[], passed: Box) =>
-    !cover.some((box) => overlaps(box, passed));
-  if (clears(below, { ...first, top: level.top })) return first;
-  const columns: Box[] = [];
+  if (clears(below, first, level)) return first;
+  const columns = [level];
   const pitch = rect.right - rect.left + gap;
   for (let x = pitch; rect.right + x <= shell; x += pitch) columns.push(at(x));
-  for (const from of columns) {
+  for (const from of columns.slice(1)) {
     const seat = packed(from);
-    if (seat.bottom <= first.bottom && clears(below, { ...seat, top: from.top }))
-      return seat;
+    if (seat.bottom <= first.bottom && clears(below, seat, level)) return seat;
   }
   const top = highest();
   const over = coverIn({ top, bottom: level.bottom });
-  const above = [level, ...columns]
-    .map((from) => ({ from, seat: slid(from, near, gap, "up", top) }))
-    .flatMap(({ from, seat }) =>
-      seat && clears(over, { ...seat, bottom: from.bottom }) ? [seat] : [],
-    );
-  return above.sort((a, b) => b.top - a.top)[0] ?? first;
+  let above: Box | null = null;
+  for (const from of columns) {
+    const seat = slid(from, near(occupied, gap), gap, "up", top);
+    if (seat && seat.top > (above?.top ?? -Infinity) && clears(over, seat, level))
+      above = seat;
+  }
+  return above ?? first;
 }
 
 // The pass each row came at, carried from the last pass's answer (`previous`) to this

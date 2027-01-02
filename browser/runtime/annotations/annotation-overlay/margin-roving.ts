@@ -215,7 +215,7 @@ export function createMarginRoving({
       return;
     }
     const room = shownWindow();
-    const place = (row: HTMLElement): [number, number, number] => {
+    const place = (row: HTMLElement) => {
       const box = row.getBoundingClientRect();
       const away =
         box.bottom < room.top
@@ -223,10 +223,16 @@ export function createMarginRoving({
           : box.top > room.bottom
             ? box.top - room.bottom
             : 0;
-      return [away, box.top, box.left];
+      return { away, box };
     };
-    const before = (a: [number, number, number], b: [number, number, number]) =>
-      a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    type Place = ReturnType<typeof place>;
+    // Rows on one line stand side by side, a few pixels off level where their words are
+    // of different heights, so of two that overlap down the page the left one is first.
+    const before = (a: Place, b: Place) =>
+      a.away - b.away ||
+      (a.box.bottom <= b.box.top || b.box.bottom <= a.box.top
+        ? a.box.top - b.box.top
+        : a.box.left - b.box.left || a.box.top - b.box.top);
     holdTabStop(
       candidates
         .map((row) => ({ row, at: place(row) }))

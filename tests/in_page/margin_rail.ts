@@ -23,7 +23,7 @@ export function spot(id: string): {
   if (!target) throw new Error(`no element #${id}`);
   const observer = new MutationObserver(() => {});
   observer.observe(document.body, { childList: true, subtree: true });
-  const spot = marginSpot(target);
+  const spot = marginSpot(target, null, null, target.getBoundingClientRect());
   const writes = observer.takeRecords().length;
   observer.disconnect();
   if (!spot) throw new Error(`the margin has no spot beside #${id}`);

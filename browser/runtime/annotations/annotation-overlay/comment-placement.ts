@@ -76,10 +76,11 @@
    chrome over the columns the surface landed across, or `extent`'s width changes.
 
    On every side it stands clear of what it is about by `subjectGap` (`place-clear`).
-   Beside (`place-beside`), message width takes priority over keeping the margin row
+   Beside (`place-beside`), message width takes priority over keeping its own margin row
    clear: where clearing it would narrow the message, the surface stands over the row,
    and the card carries its own close and step controls, so the row shows again once
-   it closes. Neither choice reads the surface's own width or height, so the box and
+   it closes. Where other rows stand level with it, it keeps clear of them all while the
+   room past them holds the least width, and is no wider than that room. Neither choice reads the surface's own width or height, so the box and
    the card make the same one. Under or over (`place-under-or-over`), its place
    follows `column`, independently of the block it keeps clear. That clearance chooses
    the initial seat. Once seated, quoted
@@ -291,7 +292,7 @@ type PlacementRequest = {
   lastRow?: number | undefined;
   column?: number | null | undefined;
   direction?: Direction | undefined;
-  margin?: Columns | null | undefined;
+  margin?: (Columns & { shared: boolean }) | null | undefined;
   boundary: Boundary;
   fit: (room: {
     side: Side;
@@ -422,6 +423,7 @@ export function commentAttachment({
     holder instanceof Element && getComputedStyle(holder).direction === "rtl"
       ? "rtl"
       : "ltr";
+  const line = (first ?? extent).top;
   // An element, or a whole block's words, holds its surface from its top to its foot.
   const held = !first || passage?.whole;
   // A window too narrow for cards has no margin and turns the box into no card there, so
@@ -436,12 +438,15 @@ export function commentAttachment({
     ...near,
     ...(lines && { clear: lines, extent: lines, room: NO_ROOM }),
     contextNode: context,
-    row: (first ?? extent).top,
+    row: line,
     firstRow: held ? extent.top : first.top,
     lastRow: held ? extent.bottom : first.top,
     column: first ? (direction === "rtl" ? first.right : first.left) : near.column,
     direction,
-    margin: marginSpot(target, point, passage?.range),
+    margin: marginSpot(target, point, passage?.range ?? null, {
+      top: line - cardLine(),
+      bottom: line + LEAST_HEIGHT,
+    }),
     scroller: enclosingScroller(context),
   };
 }
@@ -991,13 +996,16 @@ export function commentPlacement() {
     // What the carried inline offset is measured from: the quoted words' column, else
     // the whole box's left edge, which moves with its content where a scroll clips it.
     const from = column ?? (extent ?? clear).left;
-    // Beside on the right, keep the margin row usable when the room past it
-    // holds the whole message measure; otherwise give that space to the message.
+    // Beside on the right, keep the margin's rows usable when the room past them holds
+    // the message: the whole measure where the only row is its own, whose controls the
+    // card carries, and the least width where others stand level with it, which nothing
+    // else on the page opens. Otherwise give that space to the message.
     const past = (scale: { x: number }) =>
       side === "right" &&
       margin &&
       margin.right > clear.right + 0.5 &&
-      boundary.right - margin.right - gap >= cardMeasure() * scale.x
+      boundary.right - margin.right - gap >=
+        (margin.shared ? cardMinimum() : cardMeasure()) * scale.x
         ? margin.right
         : null;
     const box = new DOMRect(

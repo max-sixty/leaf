@@ -124,6 +124,7 @@ import {
   Footprints,
   arrivals,
   inSeatingOrder,
+  levelPlace,
   rowPlacement,
   shiftedPin,
 } from "./margin-placement.js";
@@ -145,7 +146,7 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { marginLaidOut, standMount } from "../../readings/target-paint-geometry.js";
-import { SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.js";
+import { GAP, SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.js";
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
@@ -155,7 +156,7 @@ import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { CompleteUnion } from "../../../types/contract.js";
 import type { Move, Pin } from "./margin-placement.js";
-import type { Band, Fold, Folds, Strip } from "./pin-placement.js";
+import type { Band, Fold, Folds, RailBand } from "./pin-placement.js";
 import type {
   CarriedHiddenRead,
   CarriedTargetRead,
@@ -198,6 +199,7 @@ type TargetRead = CarriedTargetRead & {
   options: RowOptions;
   block: { node: Element; box: Box } | null;
   shownWords: Box[];
+  railBand: RailBand | null;
   anchor: Element;
   shown: boolean;
   box: DOMRect;
@@ -217,7 +219,6 @@ type Seating = {
   pin: Pin | null;
   fold: Fold | null;
   band: Band;
-  strip: Strip;
   pass: number;
   moved: Move | null;
   // Where the rail stood when the row was read, or null where none stood (`railAt`).
@@ -242,7 +243,6 @@ type PlacedRow = {
   dx?: number;
   dy?: number;
   band?: Band;
-  strip: Strip;
 };
 type PassContext = {
   windowX: number;
@@ -621,16 +621,18 @@ export const supplyMarginLayout = (
 /** Where across the page the margin row for a comment on `target` stands, at `point`
  *  inside it if a pointing gesture named one (readings/anchor-line.js), or by the
  *  `passage` it quotes (a range), each of which stands a row of its own: the row standing
- *  there now where one is shown, else where a rail row would stand at rest,
- *  `--lf-rail-hang` off `main`'s edge and one entry wide, and nothing where the rail does
- *  not stand beside `target`, whose rows are pins placed as they come.
- *  comment-placement.js keeps this row clear when the full preferred message width fits
- *  beyond it; otherwise the message takes priority over marker clearance. */
+ *  there now where one is shown, else the place a rail row would take there,
+ *  `--lf-rail-hang` off `main`'s edge or beside the rows level with it, and nothing where
+ *  the rail does not stand beside `target`, whose rows are pins placed as they come.
+ *  `right` reaches past the other rail rows in `level`, a band of the window, and `shared`
+ *  says whether any stand there. comment-placement.js says when a message keeps clear of
+ *  them. */
 export const marginSpot = (
   target: Element,
-  point: Element | null = null,
-  passage: Range | null = null,
-) => marginLayoutNow()?.spot(target, point, passage) ?? null;
+  point: Element | null,
+  passage: Range | null,
+  level: Band,
+) => marginLayoutNow()?.spot(target, point, passage, level) ?? null;
 /** A frame or carrier box the rail draws, standing as its key's: the style the layout's
  *  last pass measured for that key (margin-carriers.js, `createCarriers`). */
 export const MountMarginHome = standMount("MarginRail.home", (key, node) =>
@@ -779,28 +781,49 @@ function standLayout(
   // The page's sideways scroll as the last pass placed rows.
   let laidOutScrollX = 0;
 
-  function spot(target: Element, point: Element | null, passage: Range | null) {
-    for (const {
-      row: { element: row },
-      options,
-    } of rows.values())
-      if (
+  function spot(
+    target: Element,
+    point: Element | null,
+    passage: Range | null,
+    level: Band,
+  ) {
+    const standing = [...rows.values()].find(
+      ({ row, options }) =>
         options.anchor() === target &&
         options.point() === point &&
         samePassage(options.passage(), passage) &&
-        row.checkVisibility()
-      ) {
-        const { left, right } = row.getBoundingClientRect();
-        return { left, right };
-      }
-    if (!railStandsBeside(point ?? (passage ? rangeContext(passage) : target)))
-      return null;
-    const hang =
-      parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue("--lf-rail-hang"),
-      ) || 0;
-    const left = railEdge() + hang;
-    return { left, right: left + restingRail(root, projection, railRows()).row };
+        row.element.checkVisibility(),
+    )?.row.element;
+    const beside: Box[] = [];
+    for (const marker of near) {
+      const row = marker.closest<HTMLElement>(ROW)!;
+      if (row === standing || postures.get(row) !== "rail" || withheld.has(row))
+        continue;
+      const box = row.getBoundingClientRect();
+      if (box.top < level.bottom && box.bottom > level.top) beside.push(box);
+    }
+    let own: Box;
+    if (standing) {
+      own = standing.getBoundingClientRect();
+      if (postures.get(standing) !== "rail") beside.length = 0;
+    } else {
+      if (!railStandsBeside(point ?? (passage ? rangeContext(passage) : target)))
+        return null;
+      const hang =
+        parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--lf-rail-hang"),
+        ) || 0;
+      const left = railEdge() + hang;
+      const { entry, row } = restingRail(root, projection, railRows());
+      const { top } = (passage ?? point ?? target).getBoundingClientRect();
+      const first = { left, right: left + row, top, bottom: top + entry };
+      own = levelPlace(first, new Footprints(beside), GAP, shellRight()) ?? first;
+    }
+    return {
+      left: own.left,
+      right: Math.max(own.right, ...beside.map((box) => box.right)),
+      shared: beside.length > 0,
+    };
   }
 
   // A row's face as the rail drew it anew. A seat reads a face only through its size and
@@ -1457,6 +1480,7 @@ function standLayout(
         point,
         words: words.length ? words : null,
         shownWords,
+        railBand: null,
         passageNode,
         block,
         preformatted: preformatted || null,
@@ -1537,7 +1561,6 @@ function standLayout(
           kept: seating,
           dx,
           dy,
-          strip: seating.strip,
         };
       }
       const box = read.row.getBoundingClientRect();
@@ -1575,7 +1598,6 @@ function standLayout(
         came: came.get(read.row),
         pushed: pushes.get(read.row),
         read,
-        strip: { shown: null },
       };
     });
     const seatingReads = placePins(placed, {
@@ -1645,7 +1667,6 @@ function standLayout(
           pin: entry.pin ?? null,
           fold: entry.fold ?? null,
           band: entry.band!,
-          strip: entry.strip,
           pass,
           moved: null,
           rail: railAt(context),

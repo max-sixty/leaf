@@ -64,10 +64,9 @@ export type Fold = {
   open: () => boolean;
 };
 export type Band = { top: number; bottom: number };
-/** What the page shows across a band of the strip a rail row stands in (`placeRailRow`),
- *  measured from the row's corner beside its line, so it holds as the row is carried. Null
- *  until the row needs it. */
-export type Strip = { shown: (Band & { cover: readonly Box[] }) | null };
+/** What the page shows across a band of the rail, measured from the corner of a row beside
+ *  its line, so it holds as the row is carried. */
+export type RailBand = Band & { cover: readonly Box[] };
 type PinSeatingRead = {
   row: HTMLElement;
   place: "pin" | "rail";
@@ -81,6 +80,8 @@ type PinSeatingRead = {
   block: { node: Element; box: Box } | null;
   scroller: Element;
   options: { fold: Fold };
+  // The widest band a rail row has read, or null until one needs it (`placeRailRow`).
+  railBand: RailBand | null;
 };
 type PinSeatingEntry = {
   rect: Box;
@@ -100,10 +101,10 @@ type PinSeatingEntry = {
   pin?: Pin | null;
   push?: number;
   band?: Band;
-  strip: Strip;
 };
 
-const GAP = 4;
+/** The room between two rows, in the rail or over the page. */
+export const GAP = 4;
 // Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
 // chrome, and the key badges a widget or a box draws (`.lf-binding-slot`), which
 // take no part in its flow (surfaces.css).
@@ -698,7 +699,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // square the row's height, beside the gaps and the focus ring's room the row keeps.
 //
 // Answers what the seating asks for only where it must: the words a row's block holds that
-// pins are for (`deciding`), and the room a rail row has (`strip`, `highest`).
+// pins are for (`deciding`), and the room a rail row has (`railCover`, `highest`).
 export function placePins(
   rows: PinSeatingEntry[],
   {
@@ -764,11 +765,11 @@ export function placePins(
     const { page, children, standing } = shared;
     const still = stillBox(target);
     const sticky = still ? null : stickyAround(target);
-    const roomBy = (subject: Element, across: Pick<Box, "top" | "bottom">) =>
+    const roomBy = (node: Element, across: Pick<Box, "top" | "bottom">) =>
       coverIn(
         still ?? (scroller === pageScroller ? page : scroller),
         across,
-        subject,
+        node,
         bands,
         scroller,
         still ? [] : standing,
@@ -777,21 +778,22 @@ export function placePins(
       );
     return { still, sticky, roomBy };
   };
-  // What the page shows in the rail's strip across `band`, and how far up it a row may
-  // stand: half a window from its line, short of the top of what scrolls it.
-  const strip = ({ read, rect, strip: held }: PinSeatingEntry, band: Band) => {
+  // What the page shows in the rail across `band`, and how far up a row may stand there:
+  // half a window from its line, short of the top of what scrolls it.
+  const railCover = ({ read, rect }: PinSeatingEntry, band: Band) => {
     const top = band.top - rect.top;
     const bottom = band.bottom - rect.top;
-    if (!held.shown || held.shown.top > top || held.shown.bottom < bottom)
-      held.shown = {
+    let held = read.railBand;
+    if (!held || held.top > top || held.bottom < bottom)
+      held = read.railBand = {
         top,
         bottom,
         cover: roomAround(read)
-          .roomBy(read.target, band)
+          .roomBy(read.point ?? read.target, band)
           .cover.filter((box) => box.right > rect.left)
           .map((box) => shifted(box, -rect.left, -rect.top)),
       };
-    return held.shown.cover.map((box) => shifted(box, rect.left, rect.top));
+    return held.cover.map((box) => shifted(box, rect.left, rect.top));
   };
   const highest = ({ read: { scroller }, rect }: PinSeatingEntry) =>
     Math.max(
@@ -829,7 +831,7 @@ export function placePins(
     if (read.place !== "pin") {
       folds.stand(read.row, false);
       entry.pin = null;
-      // A rail row reads the page only where another pushes it (`strip`).
+      // A rail row reads the page only where another has its place (`railCover`).
       const around = entry.rect.bottom - entry.rect.top + GAP;
       entry.band = { top: entry.rect.top - around, bottom: entry.rect.bottom + around };
       continue;
@@ -1034,7 +1036,7 @@ export function placePins(
       ...(marginTop ? { inset: marginTop } : {}),
     };
   }
-  return { deciding, strip, highest };
+  return { deciding, railCover, highest };
 }
 
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
@@ -1046,7 +1048,7 @@ export function placePinEntry(
   occupied: Footprints,
   shell: number,
   folds: Folds,
-  { deciding, strip, highest }: ReturnType<typeof placePins>,
+  { deciding, railCover, highest }: ReturnType<typeof placePins>,
 ) {
   const { pin } = entry;
   if (!pin) {
@@ -1054,7 +1056,7 @@ export function placePinEntry(
       gap: GAP,
       occupied,
       shell,
-      coverIn: (band) => strip(entry, band),
+      coverIn: (band) => railCover(entry, band),
       highest: () => highest(entry),
     });
     entry.step = seat.left - entry.rect.left;

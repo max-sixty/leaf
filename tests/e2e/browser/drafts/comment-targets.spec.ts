@@ -21,6 +21,7 @@ import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
+  expectNear,
   compose,
   draftControl,
   expectPanelSays,
@@ -794,10 +795,12 @@ test("two drafts in one paragraph stand apart and reply draft outlasts resolve",
     await page.keyboard.press("Escape");
   }
   await expect(drafts).toHaveCount(2);
-  const tops = await drafts.evaluateAll((ns) =>
-    ns.map((n) => n.getBoundingClientRect().top),
+  // Both stand level with the one line they are on, side by side.
+  const [first, second] = await drafts.evaluateAll((ns) =>
+    ns.map((n) => n.getBoundingClientRect().toJSON() as DOMRect),
   );
-  expect(new Set(tops).size).toBe(2);
+  expectNear(second!.top, first!.top, 0.5);
+  expect(second!.left).toBeGreaterThanOrEqual(first!.right);
 
   await blurActive(page);
   await pressKeys(page, "t", "c");

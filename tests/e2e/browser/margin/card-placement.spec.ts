@@ -137,9 +137,7 @@ const readCutEdge = (card: Locator) =>
   );
 
 const boxJson = (loc: Locator) =>
-  loc.evaluate(
-    (node) => node.getBoundingClientRect().toJSON() as { top: number; bottom: number },
-  );
+  loc.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect);
 
 const showOnPage = (page: Page) =>
   page
@@ -417,7 +415,7 @@ test.describe("margin card placement", () => {
     }
   });
 
-  test("a row arriving takes the room below the markers already seated", async ({
+  test("a row arriving takes a place clear of the markers already seated", async ({
     isolatedSession,
     page,
     serve,
@@ -446,7 +444,10 @@ test.describe("margin card placement", () => {
     await rendered(page);
     expect(await boxJson(thread)).toEqual(row);
     const stands = await boxJson(work);
-    expect(stands.top).toBeGreaterThanOrEqual(row.bottom);
+    expect(
+      stands.left >= row.right || stands.top >= row.bottom,
+      JSON.stringify({ stands, row }),
+    ).toBe(true);
     await work.locator(".lf-margin-marker").hover();
     await marginsLaidOut(page);
     await rendered(page);

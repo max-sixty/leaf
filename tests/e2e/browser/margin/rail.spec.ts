@@ -516,6 +516,40 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     }
   });
 
+  test("neighboring paragraphs' markers open their own comments, one card after another", async ({
+    page,
+    serve,
+  }) => {
+    const words = ["Monday", "Tuesday"];
+    const days = (id: string) => `<p id="${id}">Open on ${words.join(" and ")}.</p>`;
+    const served = await serve(
+      leafPage("Neighbors", `<h1>Hours</h1>${days("shop")}${days("yard")}`),
+      {
+        events: ["shop", "yard"].flatMap((id) =>
+          words.map((day) => commentOn(id, `The ${id} on ${day}`, day)),
+        ),
+      },
+    );
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    await marginsLaidOut(page);
+    // Each press but the first is on a neighbor of the thread whose card stands open.
+    for (const id of ["shop", "yard"]) {
+      const line = (await page.locator(`#${id}`).boundingBox())!;
+      for (const [i, day] of words.entries()) {
+        const marker = rowFor(page, id).locator(".lf-margin-marker").nth(i);
+        const box = (await marker.boundingBox())!;
+        expect(box.y + box.height / 2).toBeGreaterThan(line.y);
+        expect(box.y + box.height / 2).toBeLessThan(line.y + line.height);
+        await marker.click();
+        await expect(page.locator(".lf-margin-preview .lf-msg-text")).toHaveText(
+          `The ${id} on ${day}`,
+        );
+        await rendered(page);
+      }
+    }
+  });
+
   test("a row returns to its target once its options are put away", async ({
     page,
     serve,
@@ -532,7 +566,11 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await marginRail.call("offerChoices", page, "held", "idle");
     await marginsLaidOut(page);
     const row = rowFor(page, "held-target");
-    const beside = (await row.boundingBox())!.y;
+    const stands = async () => {
+      const { x, y } = (await row.boundingBox())!;
+      return { x, y };
+    };
+    const beside = await stands();
 
     await contributions.call("withdraw", page, "held");
     await marginsLaidOut(page);
@@ -540,8 +578,8 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await marginsLaidOut(page);
     await marginRail.call("offerChoices", page, "held", "idle");
     await marginsLaidOut(page);
-    const pushed = (await row.boundingBox())!.y;
-    expect(pushed).toBeGreaterThan(beside);
+    const pushed = await stands();
+    expect(pushed.x).toBeGreaterThan(beside.x);
 
     await row.locator(":scope > .lf-margin-more").click();
     await expect(
@@ -550,11 +588,11 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await marginRail.call("offerChoices", page, "held", "engaged");
     await contributions.call("withdraw", page, "above");
     await marginsLaidOut(page);
-    expect((await row.boundingBox())!.y).toBe(pushed);
+    expect(await stands()).toEqual(pushed);
 
     await page.locator("#away").click();
     await rendered(page);
-    expect((await row.boundingBox())!.y).toBe(beside);
+    expect(await stands()).toEqual(beside);
   });
 
   // A row on a line a box scrolls sideways stands in a carrier, whose own box reads a

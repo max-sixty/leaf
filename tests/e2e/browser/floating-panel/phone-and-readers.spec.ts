@@ -166,12 +166,8 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
   await test.step("a long on-hold reason leaves each thread its name on a phone", async () => {
     const served = await serve(LONG_PAGE);
     await appendComment(served, "Is the window long enough for the export?");
-    const answered = await appendComment(
-      served,
-      "Which of the two exports do we keep?",
-    );
-    await appendAgentReply(served, answered, "The nightly one.", {
-      responds: answered,
+    await appendComment(served, "The nightly export replaces both others", {
+      author: "agent",
     });
     const held = await appendComment(
       served,
@@ -201,9 +197,9 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
     await expect(rows).toHaveCount(3);
     await expect(rows.filter({ hasText: "Waiting on the merge" })).toHaveCount(1);
     await settled(page);
-    const answeredRow = rows.filter({ hasText: "Which of the two" });
+    const noted = rows.filter({ hasText: "The nightly export" });
     expect(
-      await answeredRow
+      await noted
         .locator(".lf-row-main")
         .evaluate((name) => name.scrollWidth <= name.clientWidth),
     ).toBe(true);

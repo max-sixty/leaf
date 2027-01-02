@@ -1,0 +1,43 @@
+export const LEAD = {
+  head: "Passengers buy the ferry",
+  deck: "The Marigold was due to be sold for scrap this month. Instead, 412 of the people who ride her have clubbed together and will run her themselves.",
+  by: "By Nell Arkwright",
+  caption: "The Marigold on the early crossing. Illustration",
+  quote: "“I have 412 bosses. So far they have asked me for a later boat on Fridays and a dog bowl.”",
+  text: `The Marigold will sail on Monday morning as she has for 46 years, at ten to seven, with the heater broken and the tea urn working. The difference is that the people queuing for her now own her.
+More than 400 regular passengers have bought the little ferry from the Bay Line company, which said in October that it would end the crossing to Far Shore and send the boat for scrap.
+The sale was signed on Wednesday at the kitchen table of Joan Petherick, 71, who has crossed to Far Shore every Tuesday since 1988 to have lunch with her sister.
+“I only asked what it would cost,” she said. “Nobody at the company knew, so they had to work it out. Then it turned out to be less than people think. It was about the price of a house with a bad roof.”
+Ms Petherick put a biscuit tin and a notebook on the counter of the quay café the next morning. By the end of the first week 90 people had signed. By the middle of December it was 412, each with one share and one vote, whatever they paid in.
+The smallest sum was from Danny Osei, nine, who takes the ferry to school and gave his snow-shovelling money. The largest came from a passenger who has asked not to be named and who, the notebook says, “gets seasick and never goes”.
+Without the boat the trip to Far Shore is 31 miles by road, around the head of the bay and over the single-lane bridge at Coldwater. The crossing takes 14 minutes.
+That matters most to the 60 or so people who use it to get to work, and to the 23 children from Far Shore who attend the school on Chapel Street. The school had been planning a bus that would have left at 6.15.
+Bay Line said passenger numbers had fallen by a third in ten years and that the boat needed a new engine. “We are glad she is going to people who love her,” a spokesman said. “We did not expect there to be so many of them.”
+The new owners agree about the engine. A survey in November found the hull sound but gave the engine two more winters at best. The group has set aside a fifth of what it raised towards a replacement and plans to ask for the rest in the spring.
+Until then the skipper, Ruth Calloway, is staying on, along with both deckhands. She has worked on the Marigold for 19 years and learned of the sale from a passenger who leaned into the wheelhouse to tell her she had just become her boss.
+“I have 412 bosses,” she said. “So far they have asked me for a later boat on Fridays, a dog bowl, and for me to stop whistling.”
+The Friday boat is happening. From this week a last crossing will leave the town quay at 10.40 at night, so that people from Far Shore can see a film or have supper and still get home. It will run for three months and continue if at least 20 people a week use it.
+Fares stay as they are until the summer. After that the owners will vote on them at a meeting every June, and anyone who holds a share can put up a proposal. Ms Petherick expects the first argument to be about bicycles.
+Not everybody is sure it will work. Graham Loft, who ran the boatyard until he retired, bought a share but told the last meeting that a boat is “a hole in the water you throw money into”. He has since offered to repaint the hull for nothing.
+On Far Shore, where the shop shut four years ago, the boat also brings the post, the papers and most of the shopping. Hannah Doyle, who keeps goats above the landing, said she had counted what came over on one Thursday before Christmas: two prescriptions, a birthday cake, a car battery and a piano stool.
+“People talk about it as a trip out,” she said. “For us it is the high street.”
+She bought two shares, one for herself and one for the goats, and was told that the goats could not vote.
+The Marigold was built in the town in 1980, in the yard Mr Loft later ran, and carries 48 passengers and six bicycles. In that time she has missed 19 days for weather, two for repairs and one for a wedding.
+The group still needs a treasurer, two people who can sell tickets on Saturdays and somebody who understands heaters. Shares remain on sale at the quay café until the end of January.
+The first sailing under the new owners is on Monday at 6.50 in the morning. Ms Petherick will be on it, though it is not a Tuesday. “I thought I had better check that it goes,” she said.`.split("\n"),
+};
+// Most important first. Each is written in sentences so it can be cut from the end.
+export const SMALL = [
+  { id: "bridge", head: "Mill Lane bridge shut until March",
+    text: "Mill Lane bridge closes to cars on Monday for nine weeks of repairs. Engineers found in the autumn that two of its four stone arches had begun to move. People on foot and on bicycles can still cross by a temporary walkway on the north side. Drivers will be sent along Station Road, which adds about ten minutes at busy times. The number 4 bus will turn round at the church and will not serve the last three stops. Shops on the far side are staying open and have asked for signs to say so. The work is timed to finish before the spring market on 20 March. If the river floods, it could take two weeks longer." },
+  { id: "library", head: "Library to open on Sundays",
+    text: "The library will open on Sundays for the first time, starting on 10 January. Doors will be open from noon until four, with the children’s room staffed throughout. Eleven volunteers have trained over the winter to run the desk. Librarian Amal Rahimi said Sunday was the day people most often tried the locked door. “We could see them from the flat upstairs,” she said. The quiet room will stay quiet, but the front room will have coffee and newspapers. Anyone who can spare one Sunday a month is asked to leave a name at the desk. The trial runs until Easter, when the town council will look at how many people came." },
+  { id: "bakery", head: "Baker, 80, hands over the ovens",
+    text: "Walter Finch has baked his last loaf on Chapel Street after 58 years of starting work at three in the morning. He turned 80 on New Year’s Day. The shop passes to his apprentice, Priya Nair, 26, who began as a Saturday girl. She will keep the seeded loaf and the name over the door. She will not keep the radio station. Mr Finch plans to sleep until seven and then walk down to buy bread like anybody else. “I want to find out what the queue talks about,” he said. The shop is closed until Wednesday while a new mixer goes in. The old one, older than Ms Nair, is going to the museum." },
+  { id: "swim", head: "Record crowd for the cold swim",
+    text: "A record 138 people ran into the bay on New Year’s morning, when the water was six degrees. The oldest was 77 and the youngest 12. Nobody stayed in for long, although Lena Marsh did two full lengths of the jetty and then asked where everyone had gone. The swim raised money for the lifeboat crew, who stood by in dry suits and were not needed. The scouts served 200 cups of soup and ran out of bread. Three odd shoes, a set of car keys and a false moustache are waiting at the harbour office. Organisers want a second, warmer swim in June." },
+  { id: "allotments", head: "Forty new garden plots on offer",
+    text: "Forty new allotment plots will be given out this month on the old railway yard. The soil has been tested and passed as safe for growing food. There are 71 names on the waiting list, and some have been there for six years. Plots are half the usual size so that more people can have one. The first 30 go to people on the list, in order. The last ten will be drawn from a hat at the town hall on Saturday 9 January at eleven. Each comes with a water butt, a share of a shed and a year’s free advice from the next plot along, wanted or not." },
+  { id: "owl", head: "Owl holds up town hall clock",
+    text: "The town hall clock will stay stopped at twenty past four because a barn owl has moved in behind it. A repairer found the bird on Tuesday, asleep against the gears. Wildlife officers say it should not be disturbed before the end of winter. The council has agreed to wait. Clerk Simon Hale said the clock had been wrong for most of his career and was now at least wrong for a reason. A camera will be fitted so people can watch from the lobby. The school on Chapel Street is choosing a name. The leading suggestions are Tock, Minute Hand and Steve." },
+];

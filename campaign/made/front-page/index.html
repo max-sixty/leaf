@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Front page, 4 January</title>
+<meta name="description" content="Try the headline size, columns, picture and small stories on next week's front page.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/front.js"></script>
+</head>
+<body>
+<main class="layout-workspace">
+  <header>
+    <h1>Front page, week of 4 January 2027</h1>
+    <p>Stories, names and paper title are all invented. Send the front you like and I’ll finish it as a print-size PDF.</p>
+  </header>
+  <lf-playground id="front" label="How should next week’s front page be laid out?" controls="rail">
+    <form>
+      <fieldset>
+        <button id="preset-picture" type="button" commandfor="front" command="--set" value="size=60&amp;columns=5&amp;picture=above&amp;stories=3">
+          <svg viewBox="0 0 30 42" aria-hidden="true"><path class="k" d="M3 3h24v3H3z"/><path class="p" d="M3 8h24v12H3z"/><path class="k" d="M3 22h20v3H3z"/><path class="t" d="M3 27h7v5H3zM11.5 27h7v5h-7zM20 27h7v5h-7zM3 34h7v6H3zM11.5 34h7v6h-7zM20 34h7v6h-7z"/></svg>
+          Picture first</button>
+        <button id="preset-headline" type="button" commandfor="front" command="--set" value="size=108&amp;columns=4&amp;picture=right&amp;stories=2">
+          <svg viewBox="0 0 30 42" aria-hidden="true"><path class="k" d="M3 3h24v3H3zM3 8h20v5H3zM3 14h24v5H3z"/><path class="p" d="M15.5 21H27v10H15.5z"/><path class="t" d="M3 21h5v11H3zM9.3 21h5v11h-5zM3 34h11v6H3zM15.5 34H27v6H15.5z"/></svg>
+          Big type</button>
+        <button id="preset-busy" type="button" commandfor="front" command="--set" value="size=52&amp;columns=6&amp;picture=left&amp;stories=6">
+          <svg viewBox="0 0 30 42" aria-hidden="true"><path class="k" d="M3 3h24v3H3zM3 8h19v3H3z"/><path class="p" d="M3 13h11v8H3z"/><path class="t" d="M15.5 13h5v12h-5zM22 13h5v12h-5zM3 22.5h11V25H3zM3 27h3v13H3zM7.200 27h3v13h-3zM11.400 27h3v13h-3zM15.600 27h3v13h-3zM19.800 27h3v13h-3zM24 27h3v13h-3z"/></svg>
+          Busy</button>
+      </fieldset>
+      <fieldset>
+        <label id="set-size" for="size">Main headline <output for="size">76</output> pt
+          <input type="range" id="size" name="size" min="44" max="112" step="4" value="76">
+        </label>
+        <label id="set-columns" for="columns">Columns <output for="columns">5</output>
+          <input type="range" id="columns" name="columns" min="3" max="6" value="5">
+        </label>
+        <fieldset id="set-picture">
+          <legend>Picture</legend>
+          <label><input type="radio" name="picture" value="above"> Above</label>
+          <label><input type="radio" name="picture" value="below"> Below</label>
+          <label><input type="radio" name="picture" value="left"> Left</label>
+          <label><input type="radio" name="picture" value="middle"> Middle</label>
+          <label><input type="radio" name="picture" value="right" checked> Right</label>
+        </fieldset>
+        <label id="set-stories" for="stories">Small stories <output for="stories">4</output>
+          <input type="range" id="stories" name="stories" min="1" max="6" value="4">
+        </label>
+        <output id="fit-sent" name="fit" hidden></output>
+      </fieldset>
+      <footer>
+        <button>Send this front page</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="set-zoom">
+          <legend>Zoom</legend>
+          <label><input type="radio" name="zoom" value="whole" checked> Whole page</label>
+          <label><input type="radio" name="zoom" value="close"> Close enough to read</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <div id="desk"><p id="fit"></p><div id="bed"><article id="sheet" aria-label="Front page"></article></div></div>
+  </lf-playground>
+</main>
+</body>
+</html>

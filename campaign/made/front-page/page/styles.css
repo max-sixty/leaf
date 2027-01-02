@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#e9ecee, #1b2023);
+  --lf-ink: light-dark(#1a2226, #e6eaec);
+  --lf-accent: light-dark(#9c2f1c, #f0937c);
+  --lf-sans: Arial, "Liberation Sans", Helvetica, sans-serif;
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 15px/1.45 var(--lf-sans); }
+main > header { padding: .7rem 1.1rem; }
+main > header h1 { margin: 0; font-size: 1.2rem; line-height: 1.3; }
+main > header p { margin: .15rem 0 0; font-size: .875rem; max-inline-size: none; color: var(--lf-muted); }
+#front form button[command] { padding: .2rem .45rem; font-size: .8125rem; }
+#front button svg { inline-size: 24px; block-size: 33px; display: block; margin: 0 auto 2px; background: #fff; box-shadow: 0 0 0 1px #0003; }
+#front button .k { fill: #1b1b1b; } #front button .p { fill: #5b8ba3; } #front button .t { fill: #c3c3c0; }
+#fit { margin: 0 0 .5rem; text-align: center; font-size: .8125rem; line-height: 1.4; max-inline-size: none; }
+@media (width < 44rem) { #fit { min-block-size: 4.2em; } }
+
+#desk { overflow: auto; min-inline-size: 0; }
+#bed { position: relative; margin: 0 auto; background: #fdfcf8; box-shadow: 0 1px 3px #0003, 0 6px 22px #0002; overflow: hidden; }
+
+/* The sheet is laid out at one pixel to the point, 280 by 390 mm, then scaled. */
+#sheet {
+  color-scheme: light; position: absolute; inset: 0 auto auto 0; inline-size: 794px; block-size: 1106px;
+  transform-origin: 0 0; color: #161616; background: #fdfcf8;
+  font: 10.5px/14px "Times New Roman", "Liberation Serif", Tinos, Times, serif; text-size-adjust: none;
+  contain: strict;
+}
+#sheet > * { position: absolute; margin: 0; }
+#sheet :is(h2, h3, p, figure) { margin: 0; max-inline-size: none; }
+#sheet .mast { inset: 26px 28px auto; text-align: center; }
+#sheet .plate { font-size: 61px; line-height: 62px; font-weight: 700; letter-spacing: -.025em; white-space: nowrap; }
+#sheet .dateline { display: flex; justify-content: space-between; margin-block-start: 5px; padding: 3px 0; border-block: 1px solid #161616; border-top-width: 3px; font: 10.5px/14px Arial, "Liberation Sans", sans-serif; }
+#sheet .head { font-weight: 700; letter-spacing: -.03em; line-height: .93; text-wrap: balance; }
+#sheet .deck { font-size: 20px; line-height: 24px; text-wrap: pretty; }
+#sheet .by { font: 700 10px/14px Arial, "Liberation Sans", sans-serif; }
+#sheet .col .start { text-indent: 1em; }
+#sheet .rule { inline-size: 1px; background: #bdbab1; }
+#sheet .turn { font: italic 700 10.5px/14px "Times New Roman", "Liberation Serif", serif; text-align: end; }
+#sheet figure svg { display: block; inline-size: 100%; }
+#sheet figcaption { font: 9px/14px Arial, "Liberation Sans", sans-serif; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sheet .small { border-block-start: 2px solid #161616; padding-block-start: 6px; }
+#sheet .small h3 { font-size: 17px; line-height: 18px; letter-spacing: -.01em; margin-block-end: 4px; text-wrap: balance; }
+#sheet .small.wide h3 { font-size: 23px; line-height: 24px; }
+#sheet .small .text { column-gap: 14px; hyphens: auto; }
+#sheet .foot { inset: auto 28px 24px; border-block-start: 1px solid #161616; padding-block-start: 4px; display: flex; justify-content: space-between; font: 10.5px/14px Arial, "Liberation Sans", sans-serif; }
+#sheet .pull { border-block: 2px solid #161616; display: grid; align-content: center; font-weight: 700; text-wrap: balance; }
+#front :is(#set-size, #set-columns, #set-stories) { display: grid; grid-template-columns: auto 2.2rem 1fr; align-items: center; white-space: nowrap; }
+#front #set-size { grid-template-columns: auto 1.7rem auto minmax(0, 1fr); column-gap: .25rem; }
+#front :is(#set-size, #set-columns, #set-stories) input { min-inline-size: 0; inline-size: 100%; }
+#front :is(#set-columns, #set-stories) { column-gap: .25rem; }
+#front :is(#set-size, #set-columns, #set-stories) { margin-block: -.3rem; }

@@ -3317,9 +3317,13 @@ export function watchShifts({
             placed += term.amount;
             placedOwner = term.owner;
           }
-      const row = source
-        .closest(":has(.lf-thread-reply)")
-        ?.querySelector(".lf-thread-reply");
+      // The reply, with what the surface pads it by. A card's wrapper draws no box.
+      const row = [
+        ...(source
+          .closest(":has(.lf-thread-reply)")
+          ?.querySelectorAll(":scope > :has(.lf-thread-reply), .lf-thread-reply") ??
+          []),
+      ].find((el) => restingBox(el, first)?.height);
       // How much of the row the thread's turns stand over.
       const over = (at) => {
         const turns = restingBox(source, at),

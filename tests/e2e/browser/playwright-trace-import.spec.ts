@@ -5,7 +5,6 @@ import path from "node:path";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { REPO_ROOT } from "../harness/session.ts";
 
 // The spec starts its own tracing session on a clean context to capture a native archive.
 test.use({ trace: "off", watchShifts: false });
@@ -69,8 +68,6 @@ async function importTrace(tracePath: string, pageDir: string, env: NodeJS.Proce
     tracePath,
     "--page",
     pageDir,
-    "--leaf",
-    path.join(REPO_ROOT, "bin", "leaf"),
     "--viewer-url",
     "http://127.0.0.1:63819/",
   ];

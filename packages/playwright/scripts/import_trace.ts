@@ -2,7 +2,7 @@
  * Index a Playwright format-9 or format-10 trace archive for Leaf's trace widgets.
  *
  * Stdout is the complete manifest for `leaf data set`. The images go to the page's media
- * through the Leaf launcher (`--leaf`, or `LEAF_BIN` from `leaf package run`).
+ * through the Leaf launcher (`LEAF_BIN`, which `leaf package run` sets).
  *
  * - Never extract the archive to disk by its own paths: entries are read in memory.
  * - Of an action's `params`, the manifest keeps the selector and key alone. Every page
@@ -18,9 +18,9 @@
  * one is a deliberate change here. A damaged archive isn't diagnosed.
  */
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type {
   DataPlaywrightTrace,
@@ -34,13 +34,12 @@ import type {
   DataPlaywrightTraceViewport,
 } from "../registry.js";
 
-const USAGE = `usage: leaf package run playwright import_trace.ts TRACE --page DIR [--leaf PATH] [--viewer-url URL]
+const USAGE = `usage: leaf package run playwright import_trace.ts TRACE --page DIR [--viewer-url URL]
 
 Import native TRACE rasters into PAGE and write review JSON on stdout.
 
   TRACE             Playwright trace .zip archive (formats 9 and 10)
   --page DIR        target Leaf page directory (required)
-  --leaf PATH       Leaf launcher (defaults to LEAF_BIN, which \`leaf package run\` sets)
   --viewer-url URL  optional running Playwright viewer for this same unchanged archive
   -h, --help        show this message`;
 
@@ -185,7 +184,6 @@ const flattenNodes = (tree: AriaTree, prefix = ""): Array<DataPlaywrightTraceNod
 /** The URLs of `rasters`, in order. `leaf page media` stores each with its original bytes. */
 function storeMedia(
   page: string,
-  launcher: string,
   rasters: ReadonlyArray<readonly [Uint8Array, string]>,
 ): Array<string> {
   const scratch = mkdtempSync(join(tmpdir(), "leaf-playwright-images-"));
@@ -199,7 +197,7 @@ function storeMedia(
     // A trace may hold more images than one command line can name.
     for (let start = 0; start < paths.length; start += 100) {
       const { exitCode, stdout, stderr } = Bun.spawnSync([
-        ...[launcher, "page", "media", page],
+        ...[process.env["LEAF_BIN"]!, "page", "media", page],
         ...paths.slice(start, start + 100),
       ]);
       if (exitCode !== 0) {
@@ -220,11 +218,8 @@ function storeMedia(
 /** The manifest of `trace`, whose images it stores as media of `page`. */
 async function importTrace(
   trace: string,
-  {
-    page,
-    launcher,
-    viewerUrl,
-  }: { page: string; launcher: string; viewerUrl: string | undefined },
+  page: string,
+  viewerUrl: string | undefined,
 ): Promise<DataPlaywrightTrace> {
   const bytes = readFileSync(trace);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -345,7 +340,7 @@ async function importTrace(
   if (format === undefined || formats.size > 1) {
     throw new Error("An archive must contain trace streams of one format");
   }
-  const urls = storeMedia(page, launcher, rasters);
+  const urls = storeMedia(page, rasters);
   for (const [index, image] of images.entries()) image.url = urls[index]!;
   return {
     archive: { sha256, format },
@@ -355,14 +350,6 @@ async function importTrace(
     images,
     ...(viewerUrl === undefined ? {} : { viewerUrl }),
   };
-}
-
-function statPath(filePath: string) {
-  try {
-    return statSync(filePath);
-  } catch {
-    return undefined;
-  }
 }
 
 function misuse(why: string): never {
@@ -377,7 +364,6 @@ async function main(): Promise<number> {
       args: process.argv.slice(2),
       options: {
         page: { type: "string" },
-        leaf: { type: "string" },
         "viewer-url": { type: "string" },
         help: { type: "boolean", short: "h" },
       },
@@ -394,34 +380,16 @@ async function main(): Promise<number> {
   if (parsed.positionals.length !== 1) {
     misuse("expected one TRACE archive path");
   }
-  const trace = resolve(parsed.positionals[0]!);
-  const traceStat = statPath(trace);
-  if (!traceStat || traceStat.isDirectory()) {
-    misuse(`TRACE is not a file: ${parsed.positionals[0]}`);
-  }
   if (!parsed.values.page) {
     misuse("missing required option --page");
   }
-  const page = resolve(parsed.values.page);
-  if (!statPath(page)?.isDirectory()) {
-    misuse(`--page is not a directory: ${parsed.values.page}`);
-  }
-  const rawLauncher = parsed.values.leaf ?? process.env["LEAF_BIN"];
-  if (!rawLauncher) {
-    misuse("missing required option --leaf (or environment variable LEAF_BIN)");
-  }
-  const launcher = resolve(rawLauncher);
-  if (!statPath(launcher)?.isFile()) {
-    misuse(`--leaf is not a file: ${rawLauncher}`);
-  }
-
   let value;
   try {
-    value = await importTrace(trace, {
-      page,
-      launcher,
-      viewerUrl: parsed.values["viewer-url"],
-    });
+    value = await importTrace(
+      parsed.positionals[0]!,
+      parsed.values.page,
+      parsed.values["viewer-url"],
+    );
   } catch (error) {
     console.error(`import_trace: ${(error as Error).message}`);
     return 1;

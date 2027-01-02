@@ -138,6 +138,17 @@ What a glance tells, by twelve fresh readers each (three pages, four readers):
 Folded, every candidate shows the same leaf: its color, a count and a dot. Only hovering or
 opening it says more.
 
+## What each costs
+
+Lines of code without comments, and without the 8 that read the switches.
+
+| Candidate                            | Lines                                                  |
+| ------------------------------------ | ------------------------------------------------------ |
+| Beside                               | about 65: the place 22, `tall` 8, `edge` 17, `line` 17 |
+| The layout's place, without the drag | about 200                                              |
+| Movable                              | about 305, of which 120 hear the drag and 50 draw it   |
+| The layout's place, movable          | about 415                                              |
+
 ## What later panel work must respect
 
 - **Beside**: every view works at 320px wide, with the row's line on two lines; the place

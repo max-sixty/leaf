@@ -252,7 +252,9 @@ for (const [what, switches] of [
 
 const nextDay = async () => {
   const file = path.join(dir, "index.html");
-  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(...page.change));
+  const [was, now] = page.change;
+  const words = new RegExp(was.split(" ").join("\\s+"));
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(words, now));
   await sleep(500);
   await open(page.asks2, "--question");
   console.log("next day");

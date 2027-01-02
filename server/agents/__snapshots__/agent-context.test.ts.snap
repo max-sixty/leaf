@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11690,
+    "delivery_clauses_distinct_total_chars": 11813,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -53,9 +53,9 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
         "events_bytes": 779,
-        "handling_bytes": 1484,
+        "handling_bytes": 1607,
         "threads_bytes": 2,
-        "total_bytes": 2675,
+        "total_bytes": 2798,
       },
       "comment_single": {
         "events_bytes": 526,
@@ -78,7 +78,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     },
     "typical_event_clause_chars": {
       "action_in_thread": 2984,
-      "action_page_question": 1423,
+      "action_page_question": 1546,
       "comment_untitled": 2824,
       "edit_rewrite": 3019,
       "reaction_on_reply": 3367,
@@ -753,7 +753,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 402,
+      "chars": 525,
       "opening": "In the same revision, fix anything their pick made",
       "when": [
         {

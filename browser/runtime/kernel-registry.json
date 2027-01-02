@@ -710,7 +710,7 @@
         },
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed before you start it (`SKILL.md`, \"Respond to input\")."
+          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once every question has its answer, this last one included, open the page on what was agreed before you start the work (`SKILL.md`, \"Respond to input\"), and ask there, as the next question, whether to start, unless they have already told you to."
         },
         {
           "when": { "required": ["command"] },

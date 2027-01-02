@@ -24,9 +24,7 @@ import { Presence } from "../../../server/agents/presence.ts";
 import { cmdPageState } from "../../../server/commands/page-state.ts";
 import { cmdInit } from "../../../server/pages/vendoring.ts";
 import { jsonlLine } from "../../../server/platform/command-result.ts";
-import { FileLock } from "../../../server/platform/file-lock.ts";
-import { writeLeaseFd } from "../../../server/platform/fs-ops.ts";
-import { SERVER_LOCK } from "../../../server/platform/leases.ts";
+import type { FileLock } from "../../../server/platform/file-lock.ts";
 import { activateSource } from "../../../server/records/activation.ts";
 import { loadPageSnapshotView } from "../../../server/records/admission.ts";
 import {
@@ -47,9 +45,9 @@ import { makeLivePageSource } from "../../../server/serving/page-source.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { OptInTracerLayer } from "../../../server/serving/tracer.ts";
 import { bindFile } from "../../../server/source/file-bindings.ts";
-import { canonicalPath } from "../../../server/storage/files.ts";
 import { StateHome } from "../../../server/storage/state-home.ts";
 import type { CoverageSession } from "../bench-server.ts";
+import { holdNeighborPages, seedNeighborListings } from "./neighbor-listings.ts";
 
 export interface PageSpec {
   readonly size: number;
@@ -346,7 +344,6 @@ const makePageSteps = <T>(
   Effect.gen(function* () {
     const delivery = yield* Delivery;
     const presence = yield* Presence;
-    const fileLock = yield* FileLock;
     const stateHome = yield* StateHome;
     const baseContext = yield* Effect.context<
       Effect.Services<typeof cmdPageState> | Delivery | Presence | FileLock | StateHome
@@ -490,65 +487,17 @@ const makePageSteps = <T>(
       }
 
       if (spec.listings !== undefined && spec.listings > 0) {
-        const total = spec.listings;
-        const liveCount = Math.min(LIVE_NEIGHBOR_CAP, total);
-        const liveDirs: Array<string> = [];
-        for (let i = 0; i < liveCount; i++) {
-          const rawDir = path.join(plan.directory, `neighbor-${spec.size}-${i}`);
-          fs.mkdirSync(rawDir, { recursive: true });
-          const dir = yield* canonicalPath(rawDir);
-          const lease = yield* fileLock.acquire(path.join(dir, SERVER_LOCK));
-          yield* writeLeaseFd(lease.fd, `bench-srv-${i}`);
-          liveDirs.push(dir);
-        }
+        const live = yield* holdNeighborPages(
+          path.join(plan.directory, `neighbors-${spec.size}`),
+          Math.min(LIVE_NEIGHBOR_CAP, spec.listings),
+        );
+        const stale = spec.listings - live.length;
         // Re-seed before each run so versions that delete stale listings and
         // versions that skip them both scan the same `spec.listings` files.
         const seedListings = () => {
           fs.rmSync(stateHome.pageListingsDir, { recursive: true, force: true });
           fs.mkdirSync(stateHome.pageListingsDir, { recursive: true });
-          const nowIso = "2026-12-30T12:00:00.000Z";
-          for (let i = 0; i < liveDirs.length; i++) {
-            const key = `${String(i).padStart(4, "0")}${"a".repeat(60)}`;
-            fs.writeFileSync(
-              path.join(stateHome.pageListingsDir, `${key}.json`),
-              JSON.stringify({
-                page: liveDirs[i],
-                server_id: `bench-srv-${i}`,
-                url: `http://127.0.0.1:${40000 + i}/${"b".repeat(16)}/?t=${"c".repeat(32)}`,
-                title: `Neighbor ${i}`,
-                claim_session: `bench-session-${i}`,
-                session_name: `Bench Session ${i}`,
-                session_cwd: "/tmp/bench",
-                agent: "Claude",
-                opened: true,
-                activity: {
-                  presence: "away",
-                  state: "idle",
-                  reason: null,
-                  intervention: null,
-                  detail: "",
-                  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-                  ts: nowIso,
-                  next_transition_at: null,
-                  step: null,
-                },
-                questions: [],
-                threads: { open: 0, unread: 0 },
-                unread_threads: [],
-              }),
-            );
-          }
-          for (let i = liveCount; i < total; i++) {
-            const key = `${String(i).padStart(4, "0")}${"d".repeat(56)}@6`;
-            fs.writeFileSync(
-              path.join(stateHome.pageListingsDir, `${key}.json`),
-              JSON.stringify({
-                format: "leaf-page-listing/6",
-                page: liveDirs[i % liveCount],
-                server_id: `old-${i}`,
-              }),
-            );
-          }
+          seedNeighborListings(stateHome.pageListingsDir, live, stale);
         };
         steps.neighbors = {
           run: () =>

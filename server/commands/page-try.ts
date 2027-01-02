@@ -30,7 +30,7 @@ export const pageTryCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Press, measure, and screenshot a page with a script."),
   Command.withDescription(
-    "Run a Playwright script on a copy of the saved page, so nothing it presses there is recorded on PAGE. A link to another served page opens the real one.\n\n" +
+    "Run a Playwright script on a copy of the saved page, so nothing it presses there is recorded on PAGE and nothing it types reaches a file bound to PAGE, which the copy holds a copy of. A link to another served page opens the real one.\n\n" +
       "    export default async (page) => {\n" +
       '      await page.getByRole("button", { name: "Compare" }).click();\n' +
       '      console.log(await page.locator("#result").innerText());\n' +

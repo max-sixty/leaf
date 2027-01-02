@@ -729,6 +729,12 @@ const ServedAnswer = named(
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
       ),
     ),
+    removed: Schema.optionalKey(
+      doc(
+        Schema.Record(Schema.String, Schema.String),
+        "What the user picked that a revision has since taken off the page: the name each had when they picked it, by its id.",
+      ),
+    ),
     summary: Schema.optionalKey(
       doc(
         Schema.String,

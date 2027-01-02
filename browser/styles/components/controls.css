@@ -501,7 +501,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale disc, wider
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale square, wider
    than a dot so a glance tells them apart, which an unread reply's dot stands on. It
    takes the dot's box, so nothing beside it moves as work starts. */
 .lf-halo {
@@ -625,7 +625,7 @@ svg[data-lf-symbol="activity"],
 /* The halo is a size up here, as the dot is, and covers what it stands over with paper as
    a dot does, which it reaches past. */
 .lf-badges > .lf-halo {
-  border-radius: 50%;
+  border-radius: var(--lf-r-xs);
   background: var(--lf-paper);
   box-shadow: 0 0 0 4px var(--lf-paper);
 }
@@ -2584,7 +2584,6 @@ img[data-lf-media-zoom] {
    Questions (`user`) and Threads (`thread`) from neutral actions, each setting its
    role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
-  --lf-key-badge-size: 16px;
   gap: 5px;
   min-height: 24px;
   padding: 0 6px;
@@ -2597,9 +2596,6 @@ img[data-lf-media-zoom] {
 }
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
-}
-.lf-inline-action[data-lf-control] .lf-key-badge {
-  padding: 0 3px;
 }
 .lf-inline-action[data-lf-control][data-lf-tone="user"] {
   color: var(--lf-ok-ink);

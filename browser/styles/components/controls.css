@@ -2980,7 +2980,7 @@ img[data-lf-media-zoom] {
    height, which the group passes on under a second name (`--lf-rows-slot`), since a
    custom property cannot read itself (base.css, at `--lf-top`). So what a landing or
    focus brings into view stands below the band (dom/geometry.js `headerInset`), and a
-   press in the band counts as shown where it sticks (surfaces.css, `--lf-head-inset`).
+   press in the band counts as shown where it sticks (element-marks.css, `--lf-head-inset`).
 
    A group that folds has a press for its band (panel/panel-helpers.js, `BandedGroups`),
    with its arrow hanging in the band's start padding, so its name starts where every

@@ -105,10 +105,10 @@ which whoever manages the computer can weigh:
 
 - **What Leaf needs:** its hooks to run in Claude Code, and sandboxed commands to reach
   `127.0.0.1`, which is how the hooks run `leaf` outside the sandbox.
-- **What that gives:** every `leaf` command, and Leaf's hooks, run with the user's own
-  access to files and the network. Any sandboxed command can run `leaf` this way, and reach
-  any other server on the computer. Leaf keeps its pages' records in the user's home
-  folder, and serves pages to the user's own browser from `127.0.0.1`.
+- **What that gives:** commands a way to run outside the sandbox, with the user's own
+  access to files and the network, and sandboxed commands a way to reach any other server
+  on the computer. Leaf keeps its pages' records in the user's home folder, and serves
+  pages to the user's own browser from `127.0.0.1`.
 
 **Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
 commands through its `run` tool with the user's access. To approve the tool without asking,

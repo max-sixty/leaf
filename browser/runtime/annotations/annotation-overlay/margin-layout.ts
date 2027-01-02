@@ -87,6 +87,7 @@ import {
 import {
   clippedContents,
   clippedRect,
+  blockHolding,
   scrollsContent,
   shellRight,
   shownBand,
@@ -453,12 +454,13 @@ function passageBlock(words: Node, target: Element) {
 // paragraph is: the paragraph, the first box out from it that is no run of words. Null
 // for a target that draws a box of its own, which the pin stands by.
 function runBlock(target: Element) {
-  const runs = (node: Element) =>
-    /^(inline|contents)$/.test(getComputedStyle(node).display);
   const parts = shownParts(target);
-  if (!parts.length || !parts.every(runs)) return null;
-  let holder = renderedParent(target);
-  while (holder && runs(holder)) holder = renderedParent(holder);
+  if (
+    !parts.length ||
+    !parts.every((part) => /^(contents|inline)$/.test(getComputedStyle(part).display))
+  )
+    return null;
+  const holder = blockHolding(target);
   return holder && passageBlock(target, holder);
 }
 // What shows of a block of preformatted lines, a code block for one, whose pins stand
@@ -1544,7 +1546,14 @@ function standLayout(
         read,
       };
     });
-    placePins(placed, { bands, shell, pinInset, ringRoom, documentScrolls, folds });
+    const deciding = placePins(placed, {
+      bands,
+      shell,
+      pinInset,
+      ringRoom,
+      documentScrolls,
+      folds,
+    });
     // A record no row of this pass seats is dropped with its row's seat.
     const taken = new Set(placed.map(({ key }) => key));
     for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
@@ -1566,7 +1575,7 @@ function standLayout(
         entry.fold = seating.fold;
       }
       entry.home = entry.rect;
-      occupied.add(placePinEntry(entry, occupied, shell, folds));
+      occupied.add(placePinEntry(entry, occupied, shell, folds, deciding));
     }
     return { placed, taken };
   }

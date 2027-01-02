@@ -32,7 +32,7 @@ import {
   shownParts,
   shownWindow,
   sticks,
-  stickyHolder,
+  blockHolding,
 } from "../../dom/geometry.js";
 import {
   eachRenderedChild,
@@ -43,7 +43,13 @@ import {
 } from "../../shared/shadow-tree.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
-import { Footprints, packRow, placeRow, candidatesBy } from "./margin-placement.js";
+import {
+  Footprints,
+  packRow,
+  placeRow,
+  candidatesBy,
+  sidesOf,
+} from "./margin-placement.js";
 import { hasArea, shifted, union } from "../../lib/rect.js";
 import { overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
@@ -79,6 +85,9 @@ type PinSeatingEntry = {
   pushed: number | undefined;
   read: PinSeatingRead;
   kept?: unknown;
+  /** How far the page has moved since `read` was taken, for a row kept from its record. */
+  dx?: number;
+  dy?: number;
   holding?: Box;
   step?: number;
   visualLeft?: number;
@@ -551,7 +560,7 @@ function coverIn(
         // natural flow slot at the holder's top.
         if (!renderedUnder(node, target)) {
           if (node.checkVisibility() && style.top !== "auto") {
-            const holder = stickyHolder(node, stop);
+            const holder = blockHolding(node, stop);
             if (
               holder &&
               renderedUnder(target, holder) &&
@@ -670,8 +679,8 @@ export type Folds = ReturnType<typeof passFolds>;
 // level with the words or as near below as is free (`aside`): the line says which words
 // the pin is for, and it hides none. Only a margin narrower than a pin, as on a phone,
 // leaves the pin over words, and those are never the ones a pin in the block is for while
-// another place is free (`own`). A
-// pin on a block of preformatted lines, a code block for one, has one seat instead, at
+// another place is free (`deciding`): a small change's pin also has the place below it,
+// over the next line. A pin on a block of preformatted lines, a code block for one, has one seat instead, at
 // the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of
@@ -681,6 +690,8 @@ export type Folds = ReturnType<typeof passFolds>;
 // which are worked out rather than read, since only the one it stands at is drawn:
 // unfolded its face is two controls, folded one, and opened `fold.controls()`, each a
 // square the row's height, beside the gaps and the focus ring's room the row keeps.
+//
+// Answers what reads the words a row's block holds that pins are for (`deciding`).
 export function placePins(
   rows: PinSeatingEntry[],
   {
@@ -717,18 +728,46 @@ export function placePins(
       standing: blockControlBoxes(),
     };
   };
-  // The words the other rows in a row's block are for (`passageBlock`, `runBlock`), from
-  // the rows of each block, gathered once.
-  let inBlocks: Map<Element, PinSeatingEntry[]> | undefined;
-  const besides = (entry: PinSeatingEntry) => {
-    inBlocks ??= Map.groupBy(
-      rows.filter(({ read }) => read.block),
-      ({ read }) => read.block!.node,
-    );
-    return inBlocks
-      .get(entry.read.block!.node)!
-      .filter((other) => other !== entry)
-      .flatMap(({ read }) => read.words ?? partsOf(read.target));
+  // The words the rows in each block are for (`passageBlock`, `runBlock`), read once a pass,
+  // for the first pin there that finds no clear seat: the user is deciding on each of them.
+  const inBlock = new Map<Element, readonly Box[]>();
+  const deciding = ({ read: { block, words } }: PinSeatingEntry): readonly Box[] => {
+    if (!block) return words ?? [];
+    let held = inBlock.get(block.node);
+    if (!held) {
+      held = rows
+        .filter(({ read }) => read.block?.node === block.node)
+        .flatMap(({ read, dx = 0, dy = 0 }) =>
+          read.words
+            ? read.words.map((box) => shifted(box, dx, dy))
+            : partsOf(read.target),
+        );
+      inBlock.set(block.node, held);
+    }
+    return held;
+  };
+  // What stands beside each block that holds runs of words pins are for, read once a pass
+  // for all of them, since each of their pins may stand anywhere in the block's margin.
+  const margins = new Map<
+    Element,
+    Pick<ReturnType<typeof coverIn>, "cover" | "beside">
+  >();
+  const besideBlock = (
+    { node, box }: NonNullable<PinSeatingRead["block"]>,
+    roomBy: (node: Element, box: Box) => ReturnType<typeof coverIn>,
+  ) => {
+    let held = margins.get(node);
+    if (!held) {
+      const { cover, beside } = roomBy(node, box);
+      held = {
+        cover: cover.filter(
+          (other) => other.left < box.left || other.right > box.right,
+        ),
+        beside,
+      };
+      margins.set(node, held);
+    }
+    return held;
   };
   for (const entry of rows) {
     const { read } = entry;
@@ -788,8 +827,9 @@ export function placePins(
     // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
-    const blockParts = read.block ? partsOf(read.block.node) : [];
-    const blockTopInset = read.block ? topInset(read.block.node, read.block.box) : 0;
+    const blockParts = words && read.block ? partsOf(read.block.node) : [];
+    const blockTopInset =
+      words && read.block ? topInset(read.block.node, read.block.box) : 0;
     const block = read.block &&
       blockParts.length > 0 && {
         parts: blockParts,
@@ -821,7 +861,16 @@ export function placePins(
         focusBottom + reach + around,
       ),
     };
-    entry.band = band;
+    // The margin beside the block, from the words' line down, is read too (`besideBlock`).
+    entry.band = read.block
+      ? {
+          top: band.top,
+          bottom: Math.min(
+            Math.max(band.bottom, read.block.box.bottom + around),
+            partsBottom + reach + around,
+          ),
+        }
+      : band;
     // Only what scrolls with the pin is read: on the page, all of it, what stands beside
     // `main` included; in a pane, the pane's own content. The pane's
     // header, standing still above it, would enter the band as the pane scrolled the
@@ -830,16 +879,18 @@ export function placePins(
     // that box, where the window shows it (`stillBox`).
     const still = stillBox(target);
     const sticky = still ? null : stickyAround(target);
-    const room = coverIn(
-      still ?? (stop === pageScroller ? page : stop),
-      band,
-      target,
-      bands,
-      stop,
-      still ? [] : standing,
-      children,
-      sticky,
-    );
+    const roomBy = (subject: Element, across: Pick<Box, "top" | "bottom">) =>
+      coverIn(
+        still ?? (stop === pageScroller ? page : stop),
+        across,
+        subject,
+        bands,
+        stop,
+        still ? [] : standing,
+        children,
+        sticky,
+      );
+    const room = roomBy(target, band);
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =
@@ -886,27 +937,33 @@ export function placePins(
       ),
     };
     const lane = barLane(target, read.extent);
-    // The words the pins in this block are for, this one's first, which a pin covers only
-    // where no other place by its own is free: the user is deciding on each of them.
-    const own = block ? [...parts, ...besides(entry)] : (words ?? []);
     const seatsAt = (size: number) => {
       const space = { size, gap, inset, bounds, lane };
       const seats = candidatesBy(parts, home, inline, Boolean(words), room, {
         ...space,
         floor,
       });
-      if (!block) return seats;
+      if (!read.block) return seats;
       const aside: Box[] = [];
-      const start = own[0]!.top;
-      const { left, right } = read.block!.box;
-      const bottom = Math.min(read.block!.box.bottom, partsBottom + reach);
+      const margin = besideBlock(read.block, (node, box) =>
+        roomBy(node, { top: box.top - around, bottom: box.bottom + around }),
+      );
+      const sides = sidesOf({ size, height, gap, bounds, lane, beside: margin.beside });
+      const start = parts[0]!.top;
+      const { left, right } = read.block.box;
+      const bottom = Math.min(read.block.box.bottom, partsBottom + reach);
       for (let top = start; top === start || top + height <= bottom; top += around) {
         const level = { left, right, top, bottom: top + height };
-        const by = candidatesBy([level], level, false, false, room, space);
-        for (const seat of [by.before[0], by.outsideLeft])
-          if (seat && near(seat)) aside.push(seat);
+        for (const seat of [sides.right(level), sides.left(level)])
+          if (seat && near(seat) && !margin.cover.some((box) => overlaps(box, seat)))
+            aside.push(seat);
       }
-      if (!words) return { ...seats, aside };
+      if (!block) {
+        // Below the change, over the next line: words nobody is deciding on.
+        const top = Math.max(...parts.map((part) => part.bottom)) + gap;
+        const under = { ...seats.home, top, bottom: top + height };
+        return { ...seats, after: [...seats.after, under], aside };
+      }
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);
       return {
         ...seats,
@@ -927,7 +984,6 @@ export function placePins(
       floor,
       cover,
       words: room.words,
-      own,
       controls,
       folds: dimensions && {
         seats: seatsAt(across(1, dimensions.style)),
@@ -938,6 +994,7 @@ export function placePins(
       ...(marginTop ? { inset: marginTop } : {}),
     };
   }
+  return deciding;
 }
 
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
@@ -948,6 +1005,7 @@ export function placePinEntry(
   occupied: Footprints,
   shell: number,
   folds: Folds,
+  deciding: (entry: PinSeatingEntry) => readonly Box[],
 ) {
   const { pin } = entry;
   if (!pin) {
@@ -958,7 +1016,11 @@ export function placePinEntry(
     entry.push = packRow({ ...entry, rect }, GAP, occupied);
     return shifted(rect, 0, entry.push);
   }
-  const { rect, folded: on } = placeRow(pin, { gap: GAP, occupied });
+  const { rect, folded: on } = placeRow(pin, {
+    gap: GAP,
+    occupied,
+    deciding: () => deciding(entry),
+  });
   // An open folded row is wider than its one-control seat. Keep the toggle at that
   // seat's right edge while the options spread to its left. Whether it stands open is
   // the face the fold presents (`fold.open()`), not the one the row wears now: a row

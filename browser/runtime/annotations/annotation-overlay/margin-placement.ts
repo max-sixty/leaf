@@ -45,8 +45,6 @@ export type Pin = {
   floor: number;
   cover: readonly Box[];
   words: readonly Box[];
-  /** The words the pin and the others in its block are for, where they are runs of them. */
-  own: readonly Box[];
   controls: readonly Box[];
   bounds: Box;
   folds: { seats: SeatSet; open: number } | null;
@@ -197,6 +195,71 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
       a.rect.top - b.rect.top,
   );
 
+// The seats outside a part's edges, `size` wide and `height` tall, each null where it isn't
+// offered (`candidatesBy`): `right` at its top, and `left` at `top`.
+export const sidesOf = ({
+  size,
+  height,
+  gap,
+  bounds,
+  lane,
+  beside,
+}: {
+  size: number;
+  height: number;
+  gap: number;
+  bounds: Box;
+  lane: Pick<Box, "left" | "right">;
+  beside: (rect: Box) => boolean;
+}) => {
+  const meetsLane = (left: number) => left < lane.right && lane.left < left + size;
+  return {
+    right(part: Box, passage = false) {
+      const near = part.right + gap;
+      const left = meetsLane(near) ? lane.right + gap : near;
+      const edge = {
+        left,
+        right: left + size,
+        top: part.top,
+        bottom: part.top + height,
+      };
+      // A passage's highlight identifies its words even where the clip makes
+      // the marker straddle their edge. Other subjects keep the outside seat.
+      const seat = passage ? boundedHome(edge, bounds) : edge;
+      const level = {
+        ...seat,
+        left: Math.min(near, seat.left),
+        top: Math.max(seat.top, part.top),
+        bottom: Math.min(seat.bottom, part.bottom),
+      };
+      return seat.right < part.left ||
+        meetsLane(seat.left) ||
+        level.bottom <= level.top ||
+        beside(level)
+        ? null
+        : seat;
+    },
+    // Past the part's left edge, or beyond the lane there, offered when no neighbor block
+    // stands level with it: lets a crowded row use a left gutter beside itself without
+    // sliding across the viewport away from the target. In a gutter with no room past the
+    // lane it stands in the lane: `placeRow` asks for this seat only when no other is
+    // clear, and a bar behind the pin costs less than a pin over the row.
+    left(part: Box, top = part.top) {
+      const near = part.left - gap - size;
+      const beyond = lane.left - gap - size;
+      const left = meetsLane(near) && beyond >= bounds.left ? beyond : near;
+      const seat = { left, right: left + size, top, bottom: top + height };
+      const level = {
+        ...seat,
+        right: near + size,
+        top: Math.max(seat.top, part.top),
+        bottom: Math.min(seat.bottom, part.bottom),
+      };
+      return level.bottom <= level.top || beside(level) ? null : seat;
+    },
+  };
+};
+
 // The seats by one subject, in the order a pin takes them, `size` wide and as tall as
 // `home`, the pin's seat inside the subject's top-right corner, `gap` from the subject
 // where they stand off it; `parts` are the subject's boxes, `inline` whether it is a
@@ -249,27 +312,7 @@ export function candidatesBy(
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
-  const meetsLane = (left: number) => left < lane.right && lane.left < left + size;
-  const outside = (part: Box) => {
-    const near = part.right + gap;
-    const left = meetsLane(near) ? lane.right + gap : near;
-    const edge = { left, right: left + size, top: part.top, bottom: part.top + height };
-    // A passage's highlight identifies its words even where the clip makes
-    // the marker straddle their edge. Other subjects keep the outside seat.
-    const seat = passage ? boundedHome(edge, bounds) : edge;
-    const level = {
-      ...seat,
-      left: Math.min(near, seat.left),
-      top: Math.max(seat.top, part.top),
-      bottom: Math.min(seat.bottom, part.bottom),
-    };
-    return seat.right < part.left ||
-      meetsLane(seat.left) ||
-      level.bottom <= level.top ||
-      beside(level)
-      ? null
-      : seat;
-  };
+  const sides = sidesOf({ size, height, gap, bounds, lane, beside });
   // Measure below the subject's foot. A short subject's home is taller than
   // the subject itself and its foot would skip the block immediately below it.
   const under = {
@@ -325,31 +368,16 @@ export function candidatesBy(
   // Where another block stands within the gap over the target, as the row above does in a
   // table, the seat above is in that block and reads as its pin.
   const touched = beside({ ...above, top: above.bottom, bottom: box.top });
-  // A seat outside the target's left edge, or beyond the lane there, offered when no
-  // neighbor block stands level with it: lets a crowded row use a left gutter beside
-  // itself without sliding across the viewport away from the target. In a gutter with no
-  // room past the lane it stands in the lane: `placeRow` asks for this seat only when no
-  // other is clear, and a bar behind the pin costs less than a pin over the row.
-  const outsideLeft = (() => {
-    const near = box.left - gap - size;
-    const beyond = lane.left - gap - size;
-    const left = meetsLane(near) && beyond >= bounds.left ? beyond : near;
-    const seat = { left, right: left + size, top: home.top, bottom: home.top + height };
-    const level = {
-      ...seat,
-      right: near + size,
-      top: Math.max(seat.top, box.top),
-      bottom: Math.min(seat.bottom, box.bottom),
-    };
-    return level.bottom <= level.top || beside(level) ? null : seat;
-  })();
   return {
-    before: [outside(box), ...(inline && end ? [outside(end)] : [])],
+    before: [
+      sides.right(box, passage),
+      ...(inline && end ? [sides.right(end, passage)] : []),
+    ],
     home: { ...home, left: home.right - size },
     along,
     after: [touched ? null : above, below],
     span: box,
-    outsideLeft,
+    outsideLeft: sides.left(box, home.top),
   };
 }
 
@@ -369,9 +397,10 @@ export function candidatesBy(
 // Where no seat is clear, the pin still stands by its target rather than wandering off
 // to room elsewhere on the page, and the reader hides annotations to see what it covers.
 // It takes, of the places by its target that cover no control (where a press would
-// reach the pin instead), the one that covers the least of the words pins are for (`own`),
-// then the fewest other words, and of those the least of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
-// beside it, and one over the end of a heading's line beats one over a paragraph. The
+// reach the pin instead), the one that covers the least of the words pins are for
+// (`deciding`), then the fewest other words, and of those the least of the rest
+// (`leastCovering`): a pin over a meter's end beats one over the figure beside it, and
+// one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the places along the target's top beside
 // each thing that covers it (`candidatesBy`, `along`), then the corner pushed below any pin
 // already seated there, as a short list item's pin stands below its neighbor's rather
@@ -401,7 +430,7 @@ export function candidatesBy(
 // line's last ones, or where a control or a pin already seated stands there, slid left
 // past those alone, so a line's pin stays level with its line.
 //
-// Each pin is `{ held, seats, floor, cover, words, own, controls, bounds, folds, folded,
+// Each pin is `{ held, seats, floor, cover, words, controls, bounds, folds, folded,
 // level }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
 // is not offered, `home` the nonnull one inside its target's corner, and `floor` the
 // lowest bottom the pin searches down to (capped at half the scroller's height by
@@ -413,7 +442,16 @@ export function candidatesBy(
 // The answer is its seat, `{ rect, folded }`.
 export function placeRow(
   pin: Pin,
-  { gap, occupied }: { gap: number; occupied: Footprints },
+  {
+    gap,
+    occupied,
+    deciding = () => [],
+  }: {
+    gap: number;
+    occupied: Footprints;
+    /** The words the pins in this one's block are for, read only where no seat is clear. */
+    deciding?: () => readonly Box[];
+  },
 ) {
   // What a rect overlaps first: one of `own`, the pin's own room, else a footprint.
   const blocking =
@@ -425,7 +463,7 @@ export function placeRow(
     const pressed = blocking(pin.controls);
     const rect =
       (pin.held && inside(pin.held, pin.bounds) ? pin.held : null) ??
-      leastCovering([home], { cover: [], words: [], own: [] }, pressed, pin.bounds) ??
+      leastCovering([home], [], pressed, pin.bounds) ??
       slid(home, pressed, gap, "left", pin.bounds.left) ??
       home;
     return { rect, folded: false };
@@ -541,8 +579,14 @@ export function placeRow(
     const read = below.bottom <= pin.floor + gap + (corner.bottom - corner.top);
     rect =
       leastCovering(
-        [...choices, ...seats.along, ...(read ? [below] : [])],
-        pin,
+        [
+          // In their bounds, which an opened fold narrows, so a place beside the target
+          // still counts.
+          ...choices.map((seat) => seat && boundedHome(seat, bounds)),
+          ...seats.along,
+          ...(read ? [below] : []),
+        ],
+        [deciding(), pin.words, pin.cover],
         pressed,
         bounds,
       ) ??
@@ -592,7 +636,6 @@ export function shiftedPin(
     floor: pin.floor + dy,
     cover: pin.cover.map(at),
     words: pin.words.map(at),
-    own: pin.own.map(at),
     controls: pin.controls.map(at),
     bounds: shifted(pin.bounds, scroll.x, dy),
     folds: pin.folds && { ...pin.folds, seats: seatsAt(pin.folds.seats) },
@@ -614,12 +657,12 @@ function boundedHome(home: Box, bounds: Box) {
 }
 
 // Of the offered `seats` inside `bounds` that `pressed` finds clear, the first of those
-// that cover the least area of `own`, the words pins are for, of those the least of
-// `words`, and of those the least of the rest of `cover`, or null: a hidden figure
-// misleads the reader, where a covered drawing's end only hides it.
+// that cover the least area of the first of `covers`, of those the least of the next, and
+// so on, or null: a hidden figure misleads the reader, where a covered drawing's end
+// only hides it.
 function leastCovering(
   seats: readonly (Box | null)[],
-  { cover, words, own }: Pick<Pin, "cover" | "words" | "own">,
+  covers: readonly (readonly Box[])[],
   pressed: Blocked,
   bounds: Box,
 ) {
@@ -629,10 +672,10 @@ function leastCovering(
   const area = (boxes: readonly Box[], seat: Box) =>
     boxes.reduce((sum, box) => sum + shared(box, seat), 0);
   let best: Box | null = null;
-  let least = [Infinity, Infinity, Infinity];
+  let least = covers.map(() => Infinity);
   for (const seat of seats) {
     if (!seat || !inside(seat, bounds) || pressed(seat)) continue;
-    const covered = [area(own, seat), area(words, seat), area(cover, seat)];
+    const covered = covers.map((boxes) => area(boxes, seat));
     const differs = covered.findIndex((covers, i) => covers !== least[i]);
     if (differs >= 0 && covered[differs]! < least[differs]!)
       [best, least] = [seat, covered];

@@ -25,5 +25,5 @@
     "skipLibCheck": true,
     "types": ["bun", "node"]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../browser/types/vendor-assets.ts"]
 }

@@ -851,6 +851,18 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `\\ref and \\eqref draw nothing in ${authoredBlocks(v.elements)}; write the number in words, as a link to the formula's id`,
   ),
+  "dead-link": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly links: ReadonlyArray<{ readonly href: string; readonly line: number }>;
+      },
+    ) =>
+      `links that open nothing, since the page holds no such file: ${v.links
+        .map(({ href, line }) => `${formatQuoted(href)} (line ${line})`)
+        .join(", ")}; put each file under page/ and link it as /page/…, or link its ` +
+      "address on the web",
+  ),
   "unpointable-section": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a reader cannot point at a whole section with no id: ${authoredBlocks(v.elements)}; give each an id`,

@@ -13,7 +13,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlKeyboard,
   HtmlSubscription,
   Layer,
   Queue,
@@ -27,11 +26,17 @@ import { composingKey } from "../../lib/keys.js";
 import { isHTML } from "../../shared/shadow-tree.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
-import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
+import {
+  QuickShortcuts,
+  bindingEnabledFor,
+  latinPress,
+  matching,
+  pressesOf,
+} from "./bindings.js";
 import { hearHandedKeys, keepFieldKeys } from "../../base/field-keys.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { scopesAround } from "./key-location.js";
-import { KeyAddress, KeyBinding } from "./key-reading.js";
+import { KeyAddress, KeyBinding, KeyTyped, spokenFor } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
 import { Keyboard, keyReading } from "./shown-keys.js";
 
@@ -95,6 +100,7 @@ const KeyListener = Component.define({
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
     waits: Schema.Array(Schema.String),
+    typed: KeyTyped,
     misses: Schema.NullOr(KeyAddress),
     // Which keys no row binds this listener hears as misses: the printed ones and Enter,
     // which it keeps from the browser, or every other, which the browser answers as well.
@@ -115,14 +121,19 @@ const KeyListener = Component.define({
     PressedKey: ($, { binding, to }) => $.run(AskKey.make({ to, binding })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, waits, misses, printed, spares, quick } }) => {
-    const table = HtmlKeyboard.shortcuts([...shortcuts(bindings), ...waiting(waits)]);
+  subscriptions: ({
+    props: { bindings, waits, typed, misses, printed, spares, quick },
+  }) => {
+    const table = matching(
+      [...shortcuts(bindings), ...waiting(waits)],
+      spokenFor(typed),
+    );
     const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
       const bound = table(press);
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
       // A modifier alone is half a press: the Shift that capitalizes G comes ahead of it.
       if (MODIFIER_KEYS.includes(press.key)) return undefined;
-      const binding = printedKey(press);
+      const binding = printedKey(latinPress(press));
       if (
         (binding !== null || press.key === "Enter") !== printed ||
         spares.includes(binding ?? press.key) ||
@@ -328,7 +339,7 @@ export const Keys = Html.component({
   subscriptions: () => [clickedCommands],
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
-    const { bindings, waits, closes, misses } = reading;
+    const { bindings, waits, typed, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
       TakingListener(h, {
@@ -336,6 +347,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => !native),
           waits,
+          typed,
           misses,
           printed: true,
           spares: input.location.control.presses,
@@ -347,6 +359,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => native),
           waits: [],
+          typed,
           misses,
           printed: false,
           spares: input.location.control.presses,

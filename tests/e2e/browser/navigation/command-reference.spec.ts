@@ -55,6 +55,24 @@ interface ReferenceWindow extends Window {
   __nextCommandFirstKey?: Element | null;
   cancelled?: number;
   pushed?: boolean;
+  __pressed?: KeyboardEvent[];
+}
+
+/** Each key pressed from here on, and whether the browser was kept from it. A browser
+ *  starts its scroll some frames after the key, so that is what says none will follow. */
+async function pressesTaken(page: Page) {
+  await page.evaluate(() => {
+    const pressed: KeyboardEvent[] = ((window as ReferenceWindow).__pressed = []);
+    window.addEventListener("keydown", (event) => pressed.push(event), {
+      capture: true,
+    });
+  });
+  return () =>
+    page.evaluate(() =>
+      (window as ReferenceWindow).__pressed!.map(
+        ({ key, defaultPrevented }): [string, boolean] => [key, defaultPrevented],
+      ),
+    );
 }
 
 async function recordingControl(page: Page): Promise<void> {
@@ -142,6 +160,67 @@ test("first keyboard opening wires close, tab stops, and disabled browser option
     await expect(reference).toBeHidden();
   });
 });
+
+for (const [name, open] of [
+  ["Keyboard shortcuts", (page: Page) => page.keyboard.press("?")],
+  [
+    "About this page",
+    async (page: Page) => (await panelControl(page, "about")).click(),
+  ],
+] as const)
+  test(
+    `a scroll key leaves the page behind ${name} still`,
+    { tag: ["@webkit", "@firefox"] },
+    async ({ page, serve }) => {
+      const served = await serve(LONG_PAGE);
+      await openPage(page, served.url);
+      await open(page);
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      await expect(dialog).toBeVisible();
+      const taken = await pressesTaken(page);
+      await page.keyboard.press("PageDown");
+      await dialog.getByRole("button", { name: `Close ${name}` }).focus();
+      for (const key of ["PageDown", "End", "Control+End"])
+        await page.keyboard.press(key);
+      expect(await taken()).toEqual([
+        ["PageDown", true],
+        ["PageDown", true],
+        ["End", true],
+        ["Control", false],
+        // A Mac's browsers scroll nothing with it.
+        ["End", process.platform !== "darwin"],
+      ]);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    },
+  );
+
+test(
+  "on a Mac, End in the search and a modified arrow leave the page behind still",
+  { tag: ["@webkit", "@firefox"] },
+  async ({ page, serve }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }),
+    );
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    await page.keyboard.press("?");
+    await expect(page.getByRole("combobox", { name: "Search commands" })).toBeFocused();
+    const taken = await pressesTaken(page);
+    // Shift selects in the field there, as ⌘ moves its caret.
+    for (const key of ["End", "Shift+End", "Meta+ArrowDown"])
+      await page.keyboard.press(key);
+    await page.getByRole("button", { name: "Close Keyboard shortcuts" }).focus();
+    for (const key of ["Meta+ArrowDown", "Alt+ArrowDown"])
+      await page.keyboard.press(key);
+    expect((await taken()).filter(([key]) => /^(End|Arrow)/.test(key))).toEqual([
+      ["End", true],
+      ["End", false],
+      ["ArrowDown", false],
+      ["ArrowDown", true],
+      ["ArrowDown", true],
+    ]);
+  },
+);
 
 test("the reference keeps its complete keyboard layer", async ({ page, serve }) => {
   const served = await serve(CONTROL_LABEL_PAGE);
@@ -709,9 +788,7 @@ for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
 
       await test.step("a thread's card, drawn again beside its passage", async () => {
         await page.keyboard.press("t");
-        await expect(
-          page.locator(".lf-margin-thread-body .lf-page-thread"),
-        ).toBeFocused();
+        await expect(page.locator(".lf-margin-thread .lf-page-thread")).toBeFocused();
         await sending(page, "the resolve", () =>
           runs("resolve", "thread.resolution.resolve"),
         );
@@ -1350,6 +1427,19 @@ test("quick shortcuts turned off stay off, leave every command runnable, and com
     await expect(pick).not.toHaveAttribute("aria-keyshortcuts", digit);
     await page.keyboard.press("1");
     await rendered(page);
+    await expect(page.locator("#map-street")).not.toHaveAttribute("selected", "");
+  });
+
+  await test.step("the field keeps its button and its word, without their keys", async () => {
+    const next = page.locator(".lf-floating-panel .lf-compose-press");
+    await note.focus();
+    await expect(next).toHaveText("Next question");
+    await next.click();
+    await expect(page.locator("#map-ask")).toBeFocused();
+    await pick.click();
+    await focusInPage.call("releaseFocus", page);
+    await expect(panelField(page)).toHaveAttribute("placeholder", /Comment…$/);
+    await pick.click();
     await expect(page.locator("#map-street")).not.toHaveAttribute("selected", "");
   });
 

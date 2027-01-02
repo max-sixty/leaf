@@ -83,13 +83,25 @@ test("a browser that blocks scripts shows the page's words, and says what is mis
   browser,
   serve,
 }) => {
-  const served = await serve(initialSource());
+  const source = initialSource().replace(
+    "</main>",
+    '<input aria-label="Name"><div id="box" contenteditable>Draft</div>' +
+      "<button>Apply</button></main>",
+  );
+  const served = await serve(source);
   const page = await browser.newPage({ javaScriptEnabled: false });
   await page.goto(served.url);
   await expect(page.getByRole("note")).toContainText("blocking the page’s scripts");
   await expect(page.getByRole("heading", { name: "Report" })).toBeVisible();
   await expect(page.locator("#prose")).toBeVisible();
   await expect(page.locator("#yes")).toBeVisible();
+  // Nothing here could keep what a control took.
+  await expect(page.getByLabel("Name")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+  const box = (await page.locator("#box").boundingBox())!;
+  await page.mouse.click(box.x + 5, box.y + 5);
+  await page.keyboard.type("more");
+  await expect(page.locator("#box")).toHaveText("Draft");
   await page.close();
 });
 

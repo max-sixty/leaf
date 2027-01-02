@@ -30,9 +30,23 @@ export const UNSTARTED_CSS = `@media (scripting: enabled) {
 @keyframes lf-unstarted { to { visibility: visible; } }`;
 
 /**
+ * Ends a `<noscript>`'s own content, and turns off every control and editable box that
+ * follows on the page, since without scripts nothing they take is kept. The disabled
+ * fieldset stays open to the end of the page, because the parser ignores a `</noscript>`
+ * inside it. A browser that runs scripts reads all of this as text.
+ */
+export const UNSCRIPTED_LOCK =
+  "<style>noscript {display:contents} " +
+  ":is(button, input, select, textarea):disabled " +
+  "{opacity:.7 !important; filter:grayscale(1) !important; cursor:not-allowed !important} " +
+  // Firefox has no `user-modify`, so there Tab still reaches an editable box.
+  "[contenteditable] {pointer-events:none; -webkit-user-modify:read-only !important}</style>" +
+  '<fieldset disabled style="display:contents">';
+
+/**
  * Opens that `<template>` in a browser that runs scripts. In one that doesn't, where
  * nothing could take the body out of it, opens no template and leaves the body on the
- * page, under a note.
+ * page, under a note, with its controls off.
  *
  * A browser that runs scripts reads `<noscript>` as text up to its end tag, so the
  * template opens, and the rest is an empty comment inside it. One that doesn't reads
@@ -43,9 +57,9 @@ export const UNSTARTED_CSS = `@media (scripting: enabled) {
 export const SOURCE_TEMPLATE_OPEN =
   '<noscript><p class="lf-chrome" dir="ltr" data-lf-runtime data-lf-unscripted ' +
   'role="note" style="padding:1rem">This browser is blocking the page’s scripts. You ' +
-  "can read the page, but not comment or answer on it, and " +
+  "can read the page, but its controls are off, you can’t comment or answer on it, and " +
   "anything its scripts draw is missing. Ask for an exported copy, which shows what " +
-  `they draw.</p><!--</noscript>${SOURCE_TEMPLATE_TAG}<!----></noscript>`;
+  `they draw.</p>${UNSCRIPTED_LOCK}<!--</noscript>${SOURCE_TEMPLATE_TAG}<!----></noscript>`;
 
 /** Closing tag ending the authored-body `<template>`. */
 export const SOURCE_TEMPLATE_CLOSE = "</template>";

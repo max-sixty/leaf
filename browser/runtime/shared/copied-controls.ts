@@ -122,4 +122,7 @@ export function shutControls(tree: Document | ShadowRoot): void {
       const by = control.matches("button") ? [control] : [...(form?.elements ?? [])];
       if (!form || !by.some((sender) => sends(form, sender))) shut(control);
     }
+  const editable = '[contenteditable]:not([contenteditable="false" i])';
+  for (const box of tree.querySelectorAll(editable))
+    box.setAttribute("contenteditable", "false");
 }

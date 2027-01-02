@@ -44,7 +44,7 @@ import {
   runtimeSettings,
   spliceText,
 } from "../serving/delivery";
-import { jsonScript } from "../serving/document-markers";
+import { UNSCRIPTED_LOCK, jsonScript } from "../serving/document-markers";
 import { parseByteRange } from "../serving/http-policy";
 import {
   type ExecutingArtifact,
@@ -657,7 +657,8 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
 
   const note =
     '<noscript><p role="note">This file needs JavaScript to display embedded ' +
-    "images, fonts, and recordings. The captured text is shown below.</p></noscript>";
+    "images, fonts, and recordings, and its controls are off without it. The captured " +
+    `text is shown below.</p>${UNSCRIPTED_LOCK}</noscript>`;
   if (bodyInsertAt < 0) {
     return `${fallback}${note}<script>${bootstrap}</script>`;
   }

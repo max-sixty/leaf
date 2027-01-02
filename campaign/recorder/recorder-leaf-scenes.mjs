@@ -307,3 +307,10 @@ const undoAfter = (state, sel, wait) => async (p, x, k) => {
   await x.rec(async () => { await p.keyboard.press("Control+z"); await k.nap(900); }); x.say("undone", (await x.log()).slice(had), await k.where(p), await foot()); await x.snap("undone");
 };
 export const undoReopen = undoAfter("resolved", ".lf-floating-panel .lf-reopen", 900), undoReopenSoon = undoAfter("resolved", ".lf-floating-panel .lf-reopen", 250), undoResolve = undoAfter("panelthread", ".lf-floating-panel .lf-resolve", 900), undoResolveTyped = undoAfter("cardtyped", ".lf-margin-preview .lf-resolve", 900);
+/** On a Page Map row by the keyboard, as the agent rewrites or adds to the page. */
+const mapRow = (how) => async (p, x, k) => {
+  await k.STATES.map.go(p); for (let i = 0; i < 12; i++) { if (await p.evaluate(() => /Open thread: Why it works/.test(document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? ""))) break; await p.keyboard.press(i < 3 && i ? "ArrowDown" : "Tab"); await k.nap(80); }
+  const rows = () => p.evaluate(() => [...document.querySelectorAll("dialog [aria-label*='thread'], dialog a, dialog button")].filter((e) => e.checkVisibility()).map((e) => (e.getAttribute("aria-label") ?? e.textContent).trim().slice(0, 60)));
+  x.say("on", await k.where(p), await rows()); await x.rec(async (m) => { await m("agent"); await k.AGENTS[how](x, "map"); await k.nap(1200); }); x.say("after", await k.where(p), await rows()); await x.snap("after");
+};
+export const mapRowAbove = mapRow("above"), mapRowRewrite = mapRow("rewrite"), mapRowRemove = mapRow("remove"), mapRowReply = mapRow("other");

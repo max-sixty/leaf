@@ -26,6 +26,11 @@ node campaign/recorder/show-leaf.mjs /tmp/out --full
   time. Otherwise an act with a finding keeps the
   frames its findings name, under `OUT/film/`.
 
+Acts whose control Tab could not reach carry `untabbable` and prove nothing.
+
 More than one press in a row is a scene (`recorder-leaf-scenes.mjs`), run by
 `--scene=campaign/recorder/recorder-leaf-scenes.mjs --only=NAME`. A scene puts the person
 somewhere and hands the part to watch to `x.rec`.
+A page other than `review-a-plan` needs the scenes written for it: `chat*` for `lunch-chat`,
+`sample*` for `thread-panel-gallery`, `heading*` and `preview*` for `how-it-works` and
+`feature-gallery`. `phone*` needs `--route=touch`.

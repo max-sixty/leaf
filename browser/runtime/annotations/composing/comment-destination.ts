@@ -433,7 +433,7 @@ const hearPastes = Effect.fn(function* (openBox: () => unknown) {
         dropped: false,
         files: [...(data?.files ?? [])],
         html: data?.getData("text/html") ?? "",
-        plain: data?.getData("text/plain") || data?.getData("text/uri-list") || "",
+        plain: data?.getData("text/plain") ?? "",
       });
   });
   hearLast("drop", (event) => {

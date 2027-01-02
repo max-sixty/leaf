@@ -59,9 +59,8 @@ stays on that version.
 
 ## Ending
 
-Leave a page up for as long as the user may come back to it. To close one they are done
-with, answer every update and finish your tasks. Publish a version of a record that still
-shows any question left open, then close the page:
+Before you close a page, answer every update and finish your tasks, and publish a version
+of a record that still shows any question left open. Then close it:
 
 ```bash
 leaf page close <page>
@@ -69,4 +68,6 @@ leaf page close <page>
 
 It keeps the page's files, and is refused, with what remains, while an update, a page
 error or a task of yours is open. A session's server stops once no session holds its page
-(`serving-pages.md`, "Page lifetime").
+(`serving-pages.md`, "Page lifetime"). The link then stays dead, even once this session is
+resumed, until you run `leaf server start <page>`, which serves the page at the same
+address. What the user wrote meanwhile in a tab they left open reaches you then.

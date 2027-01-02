@@ -32,8 +32,9 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 import { SAMPLE_POLICY } from "../../server/serving/http-policy";
-import { HOSTED_MODEL } from "../server/constants";
+import { HOSTED_MODEL, RATE_LIMITED } from "../server/constants";
 import worker, {
+  ContainerSlots,
   SessionOutbound,
   VisitorSession,
   type Env,
@@ -237,6 +238,16 @@ const activeMarker = (root: string, scope = SCOPE) =>
   copyCookies("0".repeat(32), true, root, scope, null)[1]!.split(";", 1)[0]!;
 const containerId = (sessionId: string) => `${SCOPE}:${sessionId}`;
 
+// The object that holds the site's slots.
+const slotsBinding = (slots: Pick<ContainerSlots, "take" | "renew" | "release">) =>
+  ({
+    getByName: () => ({
+      take: async (session: string, source: string) => slots.take(session, source),
+      renew: async (session: string) => slots.renew(session),
+      release: async (session: string) => slots.release(session),
+    }),
+  }) as unknown as Env["SLOTS"];
+
 function environment(overrides: Partial<Env> = {}): Env {
   const allow = { limit: vi.fn(async () => ({ success: true })) } as RateLimit;
   const suppliedAssets = overrides.ASSETS;
@@ -257,6 +268,7 @@ function environment(overrides: Partial<Env> = {}): Env {
       get: () => ({ stay }),
       ...overrides.PAGES,
     } as unknown as Env["PAGES"],
+    SLOTS: slotsBinding({ take: () => true, renew: () => true, release: () => {} }),
     WEBSITE_EVENTS: { writeDataPoint: vi.fn() },
     SOURCE_AGENT_RATE_LIMITER: allow,
     MODEL_RATE_LIMITER: allow,
@@ -1224,7 +1236,10 @@ describe("product-site delivery", () => {
       worker.fetch(
         new Request("https://leaf.page/examples/triage-board/api/interaction", {
           method: "POST",
-          headers: { Cookie: `__Host-leaf-page=${sessionId}` },
+          headers: {
+            "CF-Connecting-IP": "2001:db8::1",
+            Cookie: `__Host-leaf-page=${sessionId}`,
+          },
           body: JSON.stringify({
             tab: "a".repeat(32),
             entries: [
@@ -1257,6 +1272,7 @@ describe("product-site delivery", () => {
         "http://container/examples/triage-board/_leaf/agent/prewarm",
       );
       expect(request.headers.get("Leaf-Record-Scope")).toBe(SCOPE);
+      expect(request.headers.get("CF-Connecting-IP")).toBe("2001:db8::1");
       expect(logged).toHaveBeenCalledWith(
         expect.objectContaining({ event: "container_prewarm_completed" }),
       );
@@ -2404,7 +2420,7 @@ const SESSION_OBJECT = "0a".repeat(32);
 // container, its name for itself and its outbound entrypoint, and the gate that holds
 // other requests while one claims it. The container answers its health route at
 // once, and sends every other request to `forwardedContainerFetch`.
-function sessionContext(storage: DurableObjectStorage) {
+function sessionContext(storage: DurableObjectStorage, id = SESSION_OBJECT) {
   const container = {
     running: false,
     images: { leaf: IMAGE },
@@ -2428,7 +2444,7 @@ function sessionContext(storage: DurableObjectStorage) {
   return {
     storage,
     container,
-    id: { toString: () => SESSION_OBJECT },
+    id: { toString: () => id },
     exports: {
       SessionOutbound: vi.fn((options: { props: { session: string } }) => options),
     },
@@ -2619,6 +2635,8 @@ describe("website page agent", () => {
       );
       expect(await news.text()).toBe("container");
       expect(ctx.container.start).toHaveBeenCalledTimes(2);
+      // A container's routes end with it, so the second has its own.
+      expect(ctx.container.interceptAllOutboundHttp).toHaveBeenCalledTimes(2);
       expect(log).not.toHaveBeenCalled();
 
       // A server that exits is a fault the tab shows, not a wait.
@@ -3076,6 +3094,168 @@ describe("website page agent", () => {
     }
   });
 
+  // Minutes into a test, as a clock reads them.
+  const at = (minutes: number) => 1_800_000_000_000 + minutes * 60_000;
+
+  // Visitors whose sessions share one `ContainerSlots`, at a time the test sets.
+  function slottedSite() {
+    const now = vi.spyOn(Date, "now").mockReturnValue(at(0));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const closes: (() => void)[] = [];
+    const opened = () => {
+      const { storage, close } = sqliteStorage();
+      closes.push(close);
+      return storage;
+    };
+    const slots = new ContainerSlots({ storage: opened() } as never, environment());
+    const env = environment({ SLOTS: slotsBinding(slots) });
+    const visitor = (id: string, address?: string) => {
+      const storage = opened();
+      const ctx = sessionContext(storage, id);
+      const session = new VisitorSession(ctx as never, env);
+      const asks = (path: string, init: RequestInit = {}) => {
+        const headers = new Headers(init.headers);
+        if (address !== undefined) headers.set("CF-Connecting-IP", address);
+        return session.fetch(
+          new Request(`https://leaf.page/examples/triage-board/${path}`, {
+            ...init,
+            headers,
+          }),
+        );
+      };
+      const comments = () => asks("api/event", { method: "POST", body: "{}" });
+      return { ctx, storage, session, asks, comments };
+    };
+    const fill = (count: number, source: (each: number) => string) => {
+      for (let each = 0; each < count; each += 1)
+        expect(slots.take(`another ${each}`, source(each))).toBe(true);
+    };
+    const end = () => {
+      for (const close of closes) close();
+      log.mockRestore();
+      now.mockRestore();
+    };
+    return { now, slots, visitor, fill, end };
+  }
+
+  it("runs 300 containers at once for one address and 1,000 for the site, and keeps those in use", async () => {
+    const { now, slots, visitor, fill, end } = slottedSite();
+    const office = "203.0.113.1";
+    try {
+      const first = visitor("first", office);
+      const second = visitor("second", office);
+      fill(299, () => office);
+      expect((await first.comments()).status).toBe(200);
+      const refused = await second.comments();
+      expect(refused.status).toBe(503);
+      // The tab puts the comment's words back and says why (`host/delivery.ts`).
+      expect(await refused.json()).toEqual({
+        ok: false,
+        final: true,
+        error: RATE_LIMITED,
+        findings: [],
+      });
+      expect(second.ctx.container.start).not.toHaveBeenCalled();
+      // A refused visitor with no copy leaves nothing behind.
+      expect((await second.asks("api/drafts")).status).toBe(503);
+      expect(second.storage.kv.get("last-visit")).toBeUndefined();
+      expect(await second.storage.getAlarm()).toBeNull();
+      const tables = second.storage.sql.exec("SELECT name FROM sqlite_master");
+      expect(tables.toArray()).toEqual([]);
+
+      // Requests that name no address are one source.
+      for (let each = 0; each < 2; each += 1)
+        expect((await visitor(`nowhere ${each}`).comments()).status).toBe(200);
+      expect(slots.take("nowhere 2", "unknown")).toBe(true);
+      for (let each = 3; each < 300; each += 1)
+        slots.take(`nowhere ${each}`, "unknown");
+      expect((await visitor("nowhere 300").comments()).status).toBe(503);
+
+      // The site's other slots, from as many addresses as it takes.
+      for (let each = 0; each < 400; each += 1)
+        expect(slots.take(`site ${each}`, `198.51.100.${each % 200}`)).toBe(true);
+      expect((await visitor("third", "192.0.2.1").comments()).status).toBe(503);
+
+      // A slot ends once its container would have stopped, unless it is in use.
+      now.mockReturnValue(at(9));
+      await first.session.stay();
+      expect(await first.ctx.storage.getAlarm()).toBe(at(19));
+      now.mockReturnValue(at(11) - 1);
+      expect((await second.comments()).status).toBe(503);
+      now.mockReturnValue(at(11));
+      expect((await second.comments()).status).toBe(200);
+    } finally {
+      end();
+    }
+  });
+
+  it("stops a container whose slot has ended, and starts it again only in a free one", async () => {
+    const { now, slots, visitor, fill, end } = slottedSite();
+    const office = "203.0.113.1";
+    try {
+      const late = visitor("late", office);
+      expect((await late.comments()).status).toBe(200);
+      // Its alarm hasn't come, and the address's slots have all gone to others.
+      now.mockReturnValue(at(12));
+      fill(300, () => office);
+      forwardedContainerFetch.mockClear();
+      expect((await late.comments()).status).toBe(503);
+      expect(forwardedContainerFetch).not.toHaveBeenCalled();
+      expect(late.ctx.container.running).toBe(false);
+      // Its visitor's own page waits for a slot as a page.
+      const page = await late.asks("", { headers: { "Sec-Fetch-Mode": "navigate" } });
+      expect(page.status).toBe(503);
+      expect(page.headers.get("Refresh")).toBe("10");
+      expect(await page.text()).toContain("leaf.page is busy right now.");
+      slots.release("another 0");
+      expect((await late.comments()).status).toBe(200);
+    } finally {
+      end();
+    }
+  });
+
+  it("frees the slot of a container that didn't start, and outlasts the slots' failure by ten minutes", async () => {
+    const { now, slots, visitor, end } = slottedSite();
+    try {
+      const crashing = visitor("crashing", "203.0.113.1");
+      crashing.ctx.container.getTcpPort.mockImplementation(() => ({
+        fetch: async () => {
+          crashing.ctx.container.running = false;
+          throw new Error("the container is not listening");
+        },
+      }));
+      crashing.ctx.container.monitor.mockRejectedValue(
+        Object.assign(new Error("Container exited with code 1"), { exitCode: 1 }),
+      );
+      expect((await crashing.comments()).status).toBe(500);
+      expect(slots.renew("crashing")).toBe(false);
+      // One that failed and won't stop is still running, so it keeps its slot.
+      const stuck = visitor("stuck", "203.0.113.1");
+      stuck.ctx.container.setInactivityTimeout.mockRejectedValue(new Error("lost"));
+      stuck.ctx.container.destroy.mockRejectedValue(new Error("lost"));
+      expect((await stuck.comments()).status).toBe(503);
+      expect(slots.renew("stuck")).toBe(true);
+
+      const running = visitor("running", "203.0.113.1");
+      expect((await running.comments()).status).toBe(200);
+      const fails = () => {
+        throw new Error("Durable Object is overloaded.");
+      };
+      vi.spyOn(slots, "renew").mockImplementation(fails);
+      vi.spyOn(slots, "take").mockImplementation(fails);
+      now.mockReturnValue(at(5));
+      expect((await running.comments()).status).toBe(200);
+      expect(await running.storage.getAlarm()).toBe(at(10));
+      const waits = await visitor("new", "203.0.113.1").comments();
+      expect(waits.status).toBe(503);
+      expect(await waits.text()).toBe(
+        "Failed to start container: Durable Object is overloaded.",
+      );
+    } finally {
+      end();
+    }
+  });
+
   it("deletes a copy seven days after its visitor last came, once its cookies have ended", async () => {
     const { storage, close } = sqliteStorage();
     const now = vi.spyOn(Date, "now");
@@ -3196,6 +3376,8 @@ describe("website page agent", () => {
     try {
       const ctx = sessionContext(storage);
       const session = new VisitorSession(ctx as never, environment());
+      // The session has had a container, which saved its page.
+      storage.kv.put("container-release", RELEASE);
       await savePage(session, "/examples/triage-board", {
         "api/state?revision=2": Response.json({
           saved: "comment and choice",
@@ -3247,9 +3429,7 @@ describe("website page agent", () => {
       ).toBe(204);
       expect(forwardedContainerFetch).not.toHaveBeenCalled();
       expect(ctx.container.start).not.toHaveBeenCalled();
-      // A container this release started.
       ctx.container.running = true;
-      storage.kv.put("container-release", RELEASE);
       expect(
         await (
           await session.fetch(
@@ -3287,6 +3467,8 @@ describe("website page agent", () => {
       const carrying = (revision: number) =>
         servedDocument({ status: 200, headers: named, body: reading(revision) }, named);
       const fault = { status: 500, headers: named, body: { error: "KeyError: 'q'" } };
+      // The session has had a container, which saved its page.
+      storage.kv.put("container-release", RELEASE);
       await savePage(session, "/examples/triage-board", {
         "": carrying(2),
         "versions/v1.html": carrying(1),

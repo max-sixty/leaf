@@ -151,9 +151,9 @@
     left: var(--lf-fp-left);
     width: var(--lf-fp-width);
   }
-  /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
-     so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
-     It isolates the z-indexes of what it holds so glyphs raised over their press's disc
+  /* The card draws its own hairline, an outline, and its lift, a `box-shadow` rather than
+     a `filter` so that `position: fixed` descendants such as the attachment shelf stay
+     viewport-anchored. It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu.
 
      The panel looks the same whether or not the page has the keys (the maintainer's
@@ -174,9 +174,8 @@
     overflow: clip;
     border-radius: var(--lf-r-l);
     background: var(--lf-fp-surface);
-    box-shadow:
-      0 0 0 1px var(--lf-fp-ring),
-      var(--lf-raise-2);
+    outline: 1px solid var(--lf-fp-ring);
+    box-shadow: var(--lf-raise-2);
     /* The box never runs past the window's top, where an open view keeps its head and
        Close: a long draft and an open view share the window, the view taking what the
        field leaves and scrolling inside it (`.lf-fp-opened`), a thread's keeping what
@@ -1208,7 +1207,7 @@
       overflow: visible;
       transition:
         background-color var(--lf-motion-disclosure),
-        box-shadow var(--lf-motion-disclosure);
+        outline-color var(--lf-motion-disclosure);
     }
     /* The card is the icon's tile, and its badges stand on the tile's corners, as on any
        symbol's (`.lf-badges`, controls.css). */
@@ -2228,9 +2227,8 @@
     padding: 6px 10px;
     border-radius: var(--lf-r);
     background: var(--lf-fp-surface);
-    box-shadow:
-      0 0 0 1px var(--lf-fp-ring),
-      var(--lf-raise-1);
+    outline: 1px solid var(--lf-fp-ring);
+    box-shadow: var(--lf-raise-1);
     color: var(--lf-muted);
     font: var(--lf-font-small);
     pointer-events: none;
@@ -2523,12 +2521,6 @@
       .lf-floating-panel[data-lf-open] :is(.lf-fp-head, .lf-fp-row) {
         display: none;
       }
-    }
-  }
-  @media (forced-colors: active) {
-    .lf-fp-card,
-    .lf-fp-peek {
-      border: 1px solid CanvasText;
     }
   }
 

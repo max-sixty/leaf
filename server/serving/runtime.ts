@@ -51,7 +51,7 @@ import {
   type LayerFileResource,
   readPackageBytes,
 } from "../source/layer-sheets";
-import { type ComposedRegistry, MODULES } from "../source/registry";
+import { type ComposedRegistry, widgetAliases } from "../source/registry";
 import {
   artifactVocabularyInputs,
   pageDocument,
@@ -717,16 +717,6 @@ export class ServingRuntime extends Context.Service<
           Result.getOrElse(decodeUtf8Strict(artifact.html), () => ""),
         );
 
-        const widgetAliases: Record<string, string> = {};
-        const modules = registry[MODULES];
-        if (Predicate.isObject(modules)) {
-          for (const [tag, modPath] of Object.entries(modules)) {
-            if (typeof modPath === "string") {
-              widgetAliases[`/widgets/${tag}.js`] = `/${modPath}`;
-            }
-          }
-        }
-
         return {
           artifact,
           document,
@@ -740,7 +730,7 @@ export class ServingRuntime extends Context.Service<
           layerIdentity: layer.identity,
           reloadDigest: reloadDigest(document, artifact),
           registry,
-          widgetAliases,
+          widgetAliases: widgetAliases(registry),
           marks: computeMarks(artifact),
           pageDir: canonicalDir,
         } satisfies ExecutingArtifact;

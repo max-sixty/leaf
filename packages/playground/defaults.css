@@ -961,15 +961,13 @@ lf-playground[controls="rail"] {
       );
     }
     & > form ~ form {
-      grid-area: 1 / 1 / auto / -1;
+      /* The row before the column's, which is there only with this form. */
+      grid-area: -2 / 1 / auto / -1;
       --lf-top: var(--lf-playground-top);
       margin-block-end: var(--lf-sp-3);
     }
     & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
       margin-block-start: var(--lf-sp-3);
-    }
-    &:has(> form ~ form) > form:first-of-type {
-      grid-row: 2 / span 100;
     }
     /* With no heading, and none above it to line up with. */
     &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
@@ -1126,18 +1124,21 @@ lf-playground[controls="rail"] {
   @container style(--lf-full-height: 1) {
     lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
       --lf-full-height: inherit;
-      grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
+      /* The preview's. Each form stands in a row of its own before or after it. */
+      grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
       align-content: stretch;
       min-block-size: 0;
       margin-block: 0;
 
-      &:has(> form ~ form) {
-        grid-template-rows: auto auto minmax(max(12rem, 50dvh), 1fr);
-      }
       & > form:first-of-type {
         position: static;
+        grid-row: -4;
+      }
+      & > form ~ form {
+        grid-row: -3;
       }
       & > [data-lf-scroll="preview"] {
+        grid-row: 1;
         contain: size;
         overflow: auto;
         --lf-top: 0px;
@@ -1152,13 +1153,10 @@ lf-playground[controls="rail"] {
       lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
         display: grid;
         reading-flow: grid-rows;
-        grid-template-rows: minmax(max(12rem, 50dvh), 1fr) auto;
 
-        &:has(> form ~ form) {
-          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr) auto;
-        }
         /* An auto margin would keep it from shrinking into its row to scroll there. */
         & > form:first-of-type {
+          grid-row: 2;
           margin-block-start: 0;
         }
       }
@@ -1168,20 +1166,12 @@ lf-playground[controls="rail"] {
     @container style(--lf-full-height: 1) {
       lf-playground[controls="rail"]:has(> [data-lf-scroll="preview"]) {
         align-items: stretch;
-        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
 
         & > form:first-of-type {
-          grid-row: 1 / -1;
+          grid-row: 1;
           max-block-size: none;
           /* Leaf's own button rests in the window's corner, over the column's foot. */
           --lf-playground-foot: var(--lf-foot-room);
-        }
-        &:has(> form ~ form) {
-          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
-
-          & > form:first-of-type {
-            grid-row: 2 / -1;
-          }
         }
       }
     }

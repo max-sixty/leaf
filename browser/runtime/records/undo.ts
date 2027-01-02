@@ -1115,20 +1115,36 @@ const unsentLayer = Layer.effectDiscard(
         };
         left.forEach((one) => one.draft || settle(one));
         const sent = new Set(left.map(({ attempt }) => deriveEventId(attempt)));
+        const unsent: NotSent[] = [];
         const resend = Effect.fnUntraced(function* (one: NotSent) {
           const { attempt, draft } = one;
           const logged = own.events.some((each) => each.attempt === attempt);
           const standing = !logged && (yield* stands(draft!.ctx, draft!.words));
           if (standing && message(one) && !movedOn(own as ServedState, one, sent))
             return void post(one.event as PendingCommand);
+          if (standing) return void unsent.push(one);
           forget(attempt);
-          if (!standing) return settleSent(attempt);
-          Atom.batch(() => {
-            startSending(draft!);
-            errors.raiseError("Not sent. Kept as a draft", keepRefusedWords([attempt]));
-          });
+          settleSent(attempt);
         });
-        run(Effect.forEach(fromDrafts, resend, { discard: true }));
+        // Each comes back ahead of what its draft holds, so the last goes first.
+        const giveBack = () => {
+          for (const same of Map.groupBy(unsent, (one) => one.draft!.ctx).values())
+            Atom.batch(() => {
+              const attempts = same.map(({ attempt }) => attempt).reverse();
+              for (const { draft } of same) startSending(draft!);
+              attempts.forEach(forget);
+              errors.raiseError(
+                "Not sent. Kept as a draft",
+                keepRefusedWords(attempts),
+              );
+            });
+        };
+        run(
+          Effect.andThen(
+            Effect.forEach(fromDrafts, resend, { discard: true }),
+            Effect.sync(giveBack),
+          ),
+        );
       });
     }).pipe(
       Effect.onError(() =>

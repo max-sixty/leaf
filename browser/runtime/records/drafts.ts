@@ -119,7 +119,6 @@ type DraftCopy = {
   store: string | null;
   version: number;
   ours: ReadonlySet<string>;
-  heard?: string | undefined;
   ahead?: { attempt: string; words: string };
 };
 // A generation as this browser keeps it.
@@ -181,8 +180,7 @@ const SAVE_GAP = "1 second";
 // This document's copy of each draft: the generation it shows (`record`); the one it will
 // replace, with the payload it started from (`pending`), null once the server holds this
 // copy; the server's store and its version when this document last heard of the draft; the
-// attempts of its writes still unanswered (`ours`); the newest generation it took from the
-// server that another document wrote (`heard`); and the words the change that made
+// attempts of its writes still unanswered (`ours`); and the words the change that made
 // generation `attempt` put ahead of what the draft held (`ahead`). Each draft has an atom of
 // its own, so a letter in one has no view of another read again.
 const copyAtom = Atom.family((_ctx: string) =>
@@ -479,8 +477,6 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           store,
           version,
           ours: new Set(),
-          heard:
-            record && record.attempt !== mine?.attempt ? record.attempt : copy?.heard,
         });
         // A generation this document is sending that the store has settled, as another
         // tab's send of it or a Cancel there settles it, is no longer this document's to
@@ -600,21 +596,20 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
 
       // The generations of `ctx` whose words are done with, which the server refuses from
-      // then on: this document's unanswered writes, the one a settlement goes over, and
-      // another document's that the user rewrote here, so its Send there doesn't follow.
-      // Not one it is sending, nor one a page before it kept and it has yet to take in.
-      const writtenOver = (
-        ctx: string,
-        { ours, record, pending, heard }: DraftCopy,
-      ) => {
+      // then on: this document's unanswered writes, and the one this goes over, so a Send of
+      // that one in another tab doesn't follow its correction. Not one whose words still
+      // stand here as a part, one this document is sending, nor one a page before it kept
+      // and it has yet to take in.
+      const writtenOver = (ctx: string, { ours, record, pending }: DraftCopy) => {
+        const over = pending?.attempt;
         const standing = new Set([
           record.attempt,
           ...registry.get(sending).keys(),
           ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
         ]);
-        const ends = record.settled || pending?.attempt === heard;
-        const over = ends ? pending?.attempt : null;
-        return [...ours, ...(over ? [over] : [])].filter(
+        const joined =
+          !record.settled && record.parts?.some(({ attempt }) => attempt === over);
+        return [...ours, ...(over && !joined ? [over] : [])].filter(
           (attempt) => !standing.has(attempt),
         );
       };

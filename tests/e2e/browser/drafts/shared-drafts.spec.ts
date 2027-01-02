@@ -4,7 +4,13 @@
  *  replaced-store protocol tests live in `tests/runtime/shared-drafts.test.mjs`. */
 import fs from "node:fs";
 import path from "node:path";
-import { chromium, type Locator, type Page, type Route } from "playwright/test";
+import {
+  type BrowserContext,
+  chromium,
+  type Locator,
+  type Page,
+  type Route,
+} from "playwright/test";
 import {
   appendComment,
   draftsOnServer,
@@ -30,6 +36,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   holdMatching,
+  loseSignal,
   openPage,
   panelSettled,
   pressDraftControl,
@@ -40,7 +47,10 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import {
+  takeBrowserErrors,
+  withLaunchedWatchedBrowser,
+} from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
@@ -55,6 +65,7 @@ import {
   setCaret,
   unlinkDrafts,
   untilDraftSettled,
+  withContext,
   writeDraftElsewhere,
 } from "./helpers.ts";
 
@@ -771,6 +782,89 @@ test("an anchored comment box on one passage is one box in every tab", async ({
     .map((event) => event["text"]);
   expect(said).toEqual([sent]);
 });
+
+// A phone and a laptop, either of which may have written the words first.
+for (const writer of ["the device that sent it", "the device that corrects it"])
+  test(
+    `a correction stands in for an unsent comment first written on ${writer}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const served = await serve(LONG_PAGE);
+      const phone = { viewport: { width: 393, height: 760 }, hasTouch: true };
+      await withContext(browser, (laptop) =>
+        withContext(
+          browser,
+          async (hand) => {
+            const write = async (context: BrowserContext) => {
+              const page = await openPage(await context.newPage(), served.url);
+              await writeField(await pageComment(page), "Send this");
+              expect(await storedDraftText(page, "general")).toBe("Send this");
+              return page;
+            };
+            const read = async (context: BrowserContext) => {
+              const page = await openPage(await context.newPage(), served.url);
+              await expect(await pageComment(page)).toHaveJSProperty(
+                "value",
+                "Send this",
+              );
+              return page;
+            };
+            const first = writer.endsWith("sent it");
+            const wrote = await write(first ? hand : laptop);
+            const other = await read(first ? laptop : hand);
+            const [sender, corrector] = first ? [wrote, other] : [other, wrote];
+
+            await loseSignal(sender, "/api/event");
+            await sender.keyboard.press("ControlOrMeta+Enter");
+            await expect(await pageComment(sender)).toHaveJSProperty("value", "");
+            await sender.close();
+            takeBrowserErrors(sender);
+
+            await writeField(await pageComment(corrector), "Use this instead");
+            await corrector.keyboard.press("ControlOrMeta+Enter");
+            await roundTrip(corrector);
+
+            const reopened = await openPage(await hand.newPage(), served.url);
+            await reopened.waitForFunction(
+              () => !Object.keys(localStorage).some((key) => key.includes("lf-unsent")),
+            );
+            const said = (await served.readEvents())
+              .filter((event) => event.kind === "comment")
+              .map((event) => event["text"]);
+            expect(said).toEqual(["Use this instead"]);
+          },
+          phone,
+        ),
+      );
+    },
+  );
+
+test(
+  "two comments sent from one box both go once the page opens again",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ context, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const page = await openPage(await context.newPage(), served.url);
+    await writeField(await pageComment(page), "The first");
+    await storedDraftText(page, "general");
+    await loseSignal(page, "/api/event");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await writeField(await pageComment(page), "The second");
+    await storedDraftText(page, "general");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.close();
+    takeBrowserErrors(page);
+
+    await openPage(await context.newPage(), served.url);
+    await expect
+      .poll(async () =>
+        (await served.readEvents())
+          .filter((event) => event.kind === "comment")
+          .map((event) => event["text"]),
+      )
+      .toEqual(["The first", "The second"]);
+  },
+);
 
 for (const replaced of [false, true])
   test(

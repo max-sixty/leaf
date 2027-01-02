@@ -651,9 +651,14 @@ for (const [meanwhile, goes] of [
           .filter(({ kind, author }) => kind === "reply" && author === "user")
           .map(({ text }) => text);
         assert.deepEqual(replies, goes ? [FIRST, SECOND] : []);
-        const words = reopened.draft(ctx)?.text ?? "";
-        for (const text of [FIRST, SECOND]) assert.equal(words.includes(text), !goes);
-        assert.equal(saysNotSent(reopened), !goes);
+        assert.equal(
+          reopened.draft(ctx)?.text,
+          goes ? undefined : `${FIRST}\n\n${SECOND}`,
+        );
+        assert.deepEqual(
+          reopened.errors().map(({ message }) => message),
+          goes ? [] : [NOT_SENT],
+        );
         assert.equal(
           Boolean(reopened.threads()[0].resolved),
           meanwhile.includes("resolved"),
@@ -704,6 +709,45 @@ for (const become of ["rewrites and sends", "discards"])
       assert.equal(unsentActEntries().length, 0);
     }),
   );
+
+effectTest("an unsent comment goes beside words another device joined to it", () =>
+  Effect.gen(function* () {
+    clearBrowserStorage();
+    const server = createPageServer({ html: NOTED_HTML });
+    const tab = yield* openTab(server);
+    tab.refuse("/api/event");
+    const sent = tab.hold("/api/draft");
+    saveDraft(PAGE_DRAFT, FIRST);
+    tab.sendComment(PAGE_DRAFT);
+    sent.release();
+    yield* tab.settle();
+    yield* tab.close();
+    const kept = { ...localStorage };
+    const onServer = server.readDrafts();
+
+    // It had yet to hear of the comment as its user began words of their own.
+    clearBrowserStorage();
+    server.replaceDraftsStore();
+    let writes;
+    const other = yield* openTab(server, {
+      beforeStart: (http) => (writes = http.hold("/api/draft")),
+    });
+    saveDraft(PAGE_DRAFT, SECOND);
+    yield* other.settle();
+    const { version: _, ...record } = onServer.drafts[PAGE_DRAFT];
+    server.writeDraft({ context: PAGE_DRAFT, expect: [], record });
+    writes.release();
+    yield* other.settle();
+    assert.equal(other.draft(PAGE_DRAFT)?.text, `${FIRST}\n\n${SECOND}`);
+    yield* other.close();
+    Object.assign(localStorage, kept);
+
+    const reopened = yield* openTab(server);
+    yield* reopened.settle();
+    assert.deepEqual(commentsOf(server), [FIRST]);
+    assert.equal(reopened.draft(PAGE_DRAFT)?.text, SECOND);
+  }),
+);
 
 effectTest("rewrites of one message go in order, a deletion included", () =>
   Effect.gen(function* () {

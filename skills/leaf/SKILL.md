@@ -139,9 +139,11 @@ is about Leaf itself, and otherwise in the instructions your harness reads in ev
 folder, which cover Leaf pages and whatever else you make.
 
 Read the matching references under **Conditional references** below, then write
-`<page>/index.html`. Every valid save of `index.html` or `page/` becomes a live immutable
-revision; an invalid save leaves the previous revision live and reports the error in page
-state and the browser. Only Leaf writes revisions and version mappings.
+`<page>/index.html`. End the command that writes the first draft with `leaf server start
+<page>` and no check, outside the two cases that "Hand over the page" names. Every valid
+save of `index.html` or `page/` becomes a live immutable revision; an invalid save leaves
+the previous revision live and reports the error in page state and the browser. Only Leaf
+writes revisions and version mappings.
 
 For work that outlasts this turn, open a task and update its line whenever your phase
 changes, and end the task when its work ends:
@@ -163,37 +165,54 @@ change on the page (`references/page-authoring.md`, "Code reviews on a page"). F
 substantial new material late in a long session, start a fresh author subagent
 (`references/conversation-loop.md`, "New material").
 
+## Hand over the page
+
+`leaf server start <page>` activates the source, wires up delivery, and prints the keyed
+`url`, `source_error`, and Questions/Tasks counts. Fix any `source_error`, and do what
+`next` says.
+
+Check first ("Check and review") in two cases:
+
+- A phone or someone else will read the page. The link then comes with a checked file,
+  which won't follow the page; say so (`references/serving-pages.md`, "Copies" and "For
+  someone else").
+- The user asked for a control that works, such as a calculator. What it does is the
+  answer, so try it before they do.
+
+Give the exact `url` (or `sidecar_url` when printed). In Claude Code, keep any message sent
+before a tool call under 200 characters so its URL is not summarized away. Open the page in
+Claude Desktop's Browser pane (`preview_start` / `browser_repl`) or Codex
+(`open_in_codex`) when offered. Inspect `leaf page state <page>` if counts look wrong or
+the page asks for something no widget records.
+
 ## Check and review
 
-Before the first handoff, run `leaf page check <page>`, fix every failure, and inspect
-the saved screenshots (`browser.screenshots`, desktop and phone widths). Fix anything the
-user would notice (an empty chart, unreadable phone table, decision pushed out of view).
-Skip re-checking for wording/spacing tweaks or revisions answering a user message—`leaf
-server start`, thread replies, and ending a task as `done` all check saved source (and
-`leaf page state <page>` reports `source.error`). Re-check after adding browser-drawn
-content such as charts or scripts.
+Run `leaf page check <page>`, fix every failure, and inspect the saved screenshots
+(`browser.screenshots`, desktop and phone widths). Fix anything the user would notice (an
+empty chart, unreadable phone table, decision pushed out of view). They may be reading
+what you fix, so save all of a check's fixes at once. Where you correct a fact they may
+have read, say so in your closing message, and beside any pick they have made on it, since
+someone working on the page may never see the chat. After a later edit, check again only
+if it added something the browser draws, such as a chart or a script, since `leaf server
+start`, thread replies, and ending a task as `done` all check saved source (and `leaf page
+state <page>` reports `source.error`).
 
 Test interactive controls on a throwaway copy with `leaf page try`
 (`references/page-checkpoints.md`, "Trying the page"); once the user has the page, save a
 revision before trying it.
 
-Run a full pre-handoff review (`references/page-checkpoints.md`, "Pre-handoff review")
-for a page the user will rely on for long, that holds much, or whose layout is mostly
-your own. That pass adds the other color scheme and a try at the reader's task by pointer
-and keyboard. Skip it for a quick page the user reacts to once. A record—a page used
-beyond this conversation—always gets one, plus a version note afterward ("Publish
-checkpoints" there).
+Run a full review (`references/page-checkpoints.md`, "Full review") for a page the user
+will rely on for long, that holds much, or whose layout is mostly your own. That pass
+adds the other color scheme and a try at the reader's task by pointer and keyboard. Skip
+it for a quick page the user reacts to once. A record—a page used beyond this
+conversation—always gets one, plus a version note afterward ("Publish checkpoints"
+there).
 
-## Hand over the page
-
-Run `leaf server start <page>` to activate saved source, wire up delivery, and print the
-keyed `url`, `source_error`, and Questions/Tasks counts. Fix any `source_error` first,
-and inspect `leaf page state <page>` if counts look wrong or the page asks for something
-no widget records.
+## End the turn
 
 From the first handoff on, let the page carry the options, findings, and results—do not
-duplicate them in chat. Keep your chat reply to two or three sentences: what is ready or
-done, what is the user's next step (if any), and any caveat before relying on it:
+duplicate them in chat. Keep your closing message to two or three sentences: what is ready
+or done, what is the user's next step (if any), and any caveat before relying on it:
 
 - “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
   build it with tests, uncommitted. Nothing in the repository has changed yet.”
@@ -204,13 +223,7 @@ The user may read only the latest of these messages. So until they have answered
 it, each one also names what still waits on them and any news that changes something they
 decided, such as what it breaks, even where a thread or an earlier message says so.
 
-Put follow-on questions (such as whether to commit) on the page. Include the exact `url`
-(or `sidecar_url` when printed). In Claude Code, keep any message sent before a tool call
-under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
-Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
-Include a one-file exported copy with the first link when a phone will read it
-(`references/serving-pages.md`, "Copies"), and say it won't follow the page. When someone
-else will read it, follow "For someone else" there before you serve it. End Claude Code
+Put follow-on questions (such as whether to commit) on the page. End Claude Code
 background sessions (`$CLAUDE_JOB_DIR`) with their status line
 (`references/harnesses.md`, "Background sessions").
 
@@ -315,7 +328,7 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before delegating messages
   or page work to a subagent.
 - `references/threads.md`: before opening, editing, summarizing, or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handoff review, publishing a version, or
+- `references/page-checkpoints.md`: before a full review, publishing a version, or
   closing a page.
 
 ### Serve or extend a page

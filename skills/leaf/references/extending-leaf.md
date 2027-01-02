@@ -126,10 +126,6 @@ No check reports these mistakes:
   `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.readonly`**, which is true where a page quotes the widget as an
   example. Its buttons would look live there and record nothing.
-- **Ignore a press on a grayed button**, or answer it with what is missing.
-  `aria-disabled` only grays it, and a press still sends its message:
-  `.on("click", () => (grayed ? undefined : Msg.Sent()))`. A listener of your own needs
-  the same check.
 - **Set a field's words with `.value(words)`.** `.attr("value", …)` sets no `textarea`,
   nor a field that the user has typed in.
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
@@ -317,15 +313,15 @@ Focus stays on a node that a redraw keeps, so key every row. A row that moves fr
 parent to another, such as a card between columns, keeps it only as a bound child
 (`Component.childMany`, as `lf-board.ts` does). In `update`, use `HtmlCommand.focus` for
 a plain `"move"` to a ref, `Focus.make` when you need `"return"` / `"press"` or a
-descendant `selector`, and `HtmlCommand.scrollIntoView(ref, () => Component.noop, options)`
-to reveal a ref through Leaf's inset-aware landing scroll; inside a `Mount` or DOM
-callback holding a live node, call `Focus.to(element, cause)` or
-`scrollIntoView(element, options)` from `/runtime/leaf.js`. When a press removes or
-grays the control that had focus, or
-a script closes a popover, send focus somewhere the user expects, such as the opener
-with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
-class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
-the current one, with `step` raised at each landing.
+descendant `selector`, and `HtmlCommand.scrollIntoView(ref, () => Component.noop,
+options)` to reveal a ref through Leaf's inset-aware landing scroll; inside a `Mount` or
+DOM callback holding a live node, call `Focus.to(element, cause)` or
+`scrollIntoView(element, options)` from `/runtime/leaf.js`, in `reveal(element, go)`'s
+`go` where a closed fold or tab may hold it. When a press removes the control that had
+focus, or a script closes a popover, send focus somewhere the user expects, such as the
+opener with `"return"`. Popovers are native `<dialog>` or `[popover]` with the
+`lf-popover` class. A widget that steps through stops, such as a diff's hunks, keeps
+`WalkStop` on the current one, with `step` raised at each landing.
 
 ## Threads and visual parts
 

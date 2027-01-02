@@ -1244,8 +1244,9 @@ flowchart TD
                   acknowledges it.
                 </li>
                 <li>
-                  <strong>Direct waits confirm on the next call.</strong> A loop without
-                  hooks runs
+                  <strong>Confirm a direct wait yourself.</strong> A second
+                  <code>leaf wait</code> prints the same updates again until the
+                  delivery is acknowledged, so a loop without hooks runs
                   <code
                     >leaf delivery ack &lt;delivery-id&gt; &amp;&amp; leaf wait</code
                   >

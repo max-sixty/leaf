@@ -100,12 +100,15 @@ import {
   isAnchoredCommentBoxDraft,
   isQuoteAlone,
   loadDraft,
+  moveDraft,
   noticeDraftKept,
   saveDraft,
 } from "../../records/drafts.js";
 import {
   EditorSessions,
   type InputField,
+  sessionAt,
+  sessionAtom,
   userInAtom,
 } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
@@ -149,6 +152,9 @@ type Passage = Readonly<{
   blank: AnchoredCommentBoxDraft;
   /** The row inside the target the gesture pointed at (readings/anchor-line.js). */
   point: Element | null;
+  /** What the newest stroke drawn since the box opened is about, which the box stands
+   *  beside (`standingAnchor`), or null where none was. */
+  stroke: Anchor | null;
   /** Whether a capture opened it, whose picture of the page is drawn as it stands. */
   captured: boolean;
 }>;
@@ -181,6 +187,7 @@ const draftOn = (on: Passage, stored: ReturnType<typeof activeDraft>) => {
     revision,
     about: payload ? payload.about : on.about,
     suggest: payload?.suggest ?? false,
+    drawn: payload ? payload.drawn : on.blank.drawn,
     drawing: payload?.drawing ?? null,
   };
 };
@@ -213,8 +220,19 @@ export const draftDrawing = (get: AtomRead, anchor: Anchor | null) =>
 /** The target the open box stands on, read through `get`, or null. */
 export const boxAnchor = (get: AtomRead): Anchor | null =>
   get(boxDraftAtom)?.anchor ?? null;
-/** What the floating box stands by: the open box's draft, or null while shut. */
-export const standsBy = (get: AtomRead) => get(box.atom).on?.draft ?? null;
+/** What the open box stands beside, read through `get`: what the user last put their hand
+ *  to. That is what the newest stroke of this opening is about, and stays so once they
+ *  take that stroke off, or else the target they opened the box on. So the box comes to a
+ *  stroke drawn far from the target, and the page stays where it is. */
+export const standingAnchor = (get: AtomRead): Anchor | null =>
+  get(box.atom).on?.stroke ?? boxAnchor(get);
+/** That, by the name of the draft it would have, or null while the box is shut. */
+export const standsBy = (get: AtomRead) =>
+  get(box.atom).on ? anchoredCommentBoxCtx(standingAnchor(get)) : null;
+/** Whether the box stands beside something other than its target, in no outlet of that,
+ *  read through `get`. */
+export const standsApart = (get: AtomRead) =>
+  get(commentOfferAtom) === null && standsBy(get) !== (get(box.atom).on?.draft ?? null);
 
 /** Whether the open box holds what a user would miss, its words, pictures or drawing, read
  *  through `get`. */
@@ -259,9 +277,16 @@ const admits = (element: Element | null, writing: boolean) => {
   if (!seat || !room) return true;
   return !covered(room, seat) && !(writing && outOfWindow(room));
 };
-type Offered = { draft: string; offer: CardsOffer; takes: boolean } | null;
+type Offered = {
+  draft: string;
+  by: string | null;
+  offer: CardsOffer;
+  takes: boolean;
+} | null;
 // Each outlet is judged once, as it is first offered to the box on this draft, since it
-// grows as it takes the box.
+// grows as it takes the box, and again as a stroke goes to something else (`standsBy`),
+// which the box comes to only from an outlet out of the window: leaving one moves the
+// page below it out from under the ink.
 const offeredOutlet = Atom.make((get): Offered => {
   const at = get(box.atom);
   const draft = boxDraftOnPage(get);
@@ -270,10 +295,13 @@ const offeredOutlet = Atom.make((get): Offered => {
     anchoredCommentBoxOutlet(get, { anchor: draft.anchor, about: draft.about });
   if (!at.on || !offer) return null;
   const was = Option.getOrNull(get.self<Offered>());
-  const judged = was?.draft === at.on.draft && was.offer.outlet === offer.outlet;
+  const by = standsBy(get);
+  const judged =
+    was?.draft === at.on.draft && was.by === by && was.offer.outlet === offer.outlet;
   const writing = !get(arriving) && get(userInAtom(at.on.draft));
   return {
     draft: at.on.draft,
+    by,
     offer,
     takes: judged ? was.takes : admits(elementById(offer.outlet), writing),
   };
@@ -318,8 +346,8 @@ type BoxPlacement = Readonly<{
   /** Where it stands the box, or null while it stands it nowhere. */
   placed: StateReading<Placed | null>;
 }>;
-/** The draft the floating box is placed for (`standsBy`), which a box just opened
- *  elsewhere isn't yet, and where, as Floating UI names it (`bottom-start`). */
+/** What the floating box is placed by (`standsBy`), which a box just opened elsewhere
+ *  isn't yet, and where, as Floating UI names it (`bottom-start`). */
 export type Placed = Readonly<{ by: string | null; at: string }>;
 const placing = createStateAtom<BoxPlacement | null>(null);
 export const placement: StateReading<BoxPlacement | null> = placing;
@@ -340,7 +368,8 @@ export const isBoxOpen = Atom.make((get) => {
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
   const placedFor = placed && get(placed.atom)?.by;
-  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
+  if (outlet === null && HOME === "floating" && placedFor !== standsBy(get))
+    return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -594,8 +623,8 @@ const make = Effect.gen(function* () {
     const from = heldAt();
     return from && { places, from, intent: retainUserIntent() };
   };
-  /** Escape hands a user in the box back to its subject. */
-  const putAway = () => shut(leavingFor(returnPlaces(get, boxAnchor(get))));
+  /** Escape hands a user in the box back to what it stands beside. */
+  const putAway = () => shut(leavingFor(returnPlaces(get, standingAnchor(get))));
   /** The box gives way to a press away, a page mode, or a reading or writing surface, and
    *  lets a user it still holds go onto the page. */
   const dismiss = () => shut(leavingFor([]));
@@ -613,8 +642,8 @@ const make = Effect.gen(function* () {
    *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
-   *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  there. `drawing` is the draft's with a stroke just drawn, which its history holds and
+   *  the box comes to. A kept draft keeps the words its place showed when it was begun. */
   const open = (
     to: Anchor | null,
     {
@@ -648,8 +677,14 @@ const make = Effect.gen(function* () {
       ...subject,
       draft,
       over: loadDraft(draft)?.attempt ?? null,
-      blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
+      blank: anchoredCommentBoxPayload({
+        ...subject,
+        suggest: false,
+        drawn: Boolean(drawing && !kept && !same),
+        drawing: null,
+      }),
       point: point === undefined ? (same?.on.point ?? null) : point,
+      stroke: drawing?.subjects?.at(-1)?.anchor ?? null,
       captured: captured || (same?.on.captured ?? false),
     };
     if (takes) arrive(on);
@@ -757,36 +792,90 @@ const make = Effect.gen(function* () {
     save(draft, { drawing });
     if (!isOn(ctx) && !draftHoldsWork(ctx)) clearDraft(ctx);
   };
+  /** Whether the draft at `from` can become one about `to`: a comment a stroke began can,
+   *  though not over another draft there, nor from under pictures that land on the draft
+   *  they were pasted into. One the user opened on something stays about that. */
+  const canRefile = (from: Anchor | null, to: Anchor | null) => {
+    const [ctx, next] = [from, to].map(anchoredCommentBoxCtx) as [string, string];
+    return (
+      ctx === next ||
+      (Boolean(draftAt(ctx)?.drawn) &&
+        !loadDraft(next) &&
+        !get(sessionAtom(ctx)).uploading)
+    );
+  };
+  // Writes `drawing` with the draft about `to`, which its words, history and open box
+  // follow there. Says whether it could.
+  const refile = (
+    ctx: string,
+    draft: Draft,
+    drawing: DraftDrawing | null,
+    to: Anchor | null,
+  ) => {
+    if (!canRefile(draft.anchor, to)) return false;
+    const next = anchoredCommentBoxCtx(to);
+    if (next === ctx) {
+      writeDrawing(ctx, draft, drawing);
+      return true;
+    }
+    Atom.batch(() => {
+      const { text, ...fields } = { ...draft, anchor: to && shown(to), drawing };
+      sessions.handOn(ctx, next);
+      moveDraft(ctx, next, text, anchoredCommentBoxPayload(fields));
+      const at = get(box.atom);
+      if (!at.on || at.on.draft !== ctx) return;
+      const blank = anchoredCommentBoxPayload({
+        ...fields,
+        suggest: false,
+        drawing: null,
+      });
+      const { anchor } = fields;
+      const over = loadDraft(next)?.attempt ?? null;
+      boxState.set({
+        ...at,
+        on: { ...at.on, draft: next, anchor, over, blank, point: null },
+      });
+      rememberWriting(null, next);
+    });
+    return true;
+  };
   // One step of the draft's history, taken back or redone. It changes a drawing that is
   // still the one it left (`from`): another tab's stroke since is not this one's to take
   // away, and the history goes on past the step.
   const replayDrawing = (
-    ctx: string,
+    ctx: string | null,
     from: DraftDrawing | null,
     to: DraftDrawing | null,
+    anchor: Anchor | null,
   ) => {
-    const draft = draftAt(ctx);
-    if (!draft || !alike(draft.drawing, from)) return;
-    writeDrawing(ctx, draft, to);
+    const draft = ctx === null ? null : draftAt(ctx);
+    if (ctx === null || !draft || !alike(draft.drawing, from)) return;
+    if (!refile(ctx, draft, to, anchor)) return;
     notifications.announce(
       to ? `Drawing, ${counted(to.strokes.length, "stroke")}.` : "No drawing.",
     );
   };
   /** Replace the drawing a passage's draft holds, or take it off with null, leaving the
    *  words. ⌘Z and ⌘⇧Z walk the open box's whole draft in the order it changed, whichever
-   *  control changed it (records/editor-sessions.js, `record`). */
-  const setDrawing = (anchor: Anchor | null, drawing: DraftDrawing | null) => {
+   *  control changed it (records/editor-sessions.js, `record`). The draft goes with its
+   *  drawing to the target `to`. */
+  const setDrawing = (
+    anchor: Anchor | null,
+    drawing: DraftDrawing | null,
+    to = anchor,
+  ) => {
     const ctx = anchoredCommentBoxCtx(anchor);
     const draft = draftAt(ctx);
     if (!draft) return;
     const { drawing: before } = draft;
-    writeDrawing(ctx, draft, drawing);
+    // A step finds the draft by the field it is taken back in.
     if (isOn(ctx) && !alike(before, drawing))
       sessions.record(
         ctx,
-        () => replayDrawing(ctx, drawing, before),
-        () => replayDrawing(ctx, before, drawing),
+        (host) => replayDrawing(sessionAt(host), drawing, before, anchor),
+        (host) => replayDrawing(sessionAt(host), before, drawing, to),
       );
+    refile(ctx, draft, drawing, to);
   };
   /** Suggest turns the draft to replacement text, starting from the passage's own words
    *  where it holds none, and back, leaving them where the user didn't change them. */
@@ -841,10 +930,10 @@ const make = Effect.gen(function* () {
     const drawing = draft.drawing && sentDrawing(structuredClone(draft.drawing));
     const holds = alternate ? anchor?.element : null;
     const ctx = anchoredCommentBoxCtx(anchor);
-    // The new card stands where the field did.
-    const origin = get(commentOfferAtom)
-      ? null
-      : (get(placement.atom)?.frame() ?? null);
+    // The new card stands where the field did, unless that was beside something else.
+    const apart = standsApart(get);
+    const origin =
+      get(commentOfferAtom) || apart ? null : (get(placement.atom)?.frame() ?? null);
     const point = pointIn(get, targetAt(get, anchor));
     const from = heldAt();
     const intent = retainUserIntent();
@@ -889,11 +978,12 @@ const make = Effect.gen(function* () {
       !get(box.atom).on && loadDraft(ctx) === null && !pageSelection();
     if (lands && available() && intent()) {
       // Land where any send leaves the user (`landSent`): on the conversation's card or
-      // title, never back on its page target.
+      // title, never back on its page target. A box that stood by something else takes
+      // them to what the comment is about.
       const destination = await threads.open(sent.id, {
         part: "thread",
         focus: true,
-        travel: false,
+        travel: apart,
         scroll: windowHoldsCard(),
         intent: restrictUserIntent(intent, available),
         origin,
@@ -917,6 +1007,7 @@ const make = Effect.gen(function* () {
     putAway,
     dismiss,
     saveWords,
+    canRefile,
     setDrawing,
     toggleSuggest,
     openOptions,

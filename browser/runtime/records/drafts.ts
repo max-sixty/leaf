@@ -1041,6 +1041,8 @@ export type AnchoredCommentBoxDraft = {
   revision: number | null;
   suggest: boolean;
   about: "design" | null;
+  // Whether a stroke began the comment, so what it is about follows its strokes.
+  drawn: boolean;
   drawing: DraftDrawing | null;
   touched: number;
 };
@@ -1081,6 +1083,7 @@ export const commentDraft = (comment: {
     revision: comment.revision ?? null,
     suggest: Boolean(comment.suggestion),
     about: comment.about ?? null,
+    drawn: false,
     drawing: comment.drawing ?? null,
   }),
 });
@@ -1232,13 +1235,18 @@ export const clearDraft = (ctx: string) => {
 // reply already there. `moveDraft` writes the destination and settles the source
 // immediately: the destination's non-durable copy stays carried by normal writes,
 // `adopt` (which joins another tab's concurrent generation), and `keepUnsent`.
-export function moveDraft(from: string, to: string, text: string): string | null {
+export function moveDraft(
+  from: string,
+  to: string,
+  text: string,
+  payload?: DraftPayload,
+): string | null {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
   // A destination already holding a reply keeps it, with the source's after it.
   const held =
     [activeDraftRecord(to)?.held, source.held].filter(Boolean).join("\n\n") || null;
-  saveDraft(to, text, undefined, { held, from: source });
+  saveDraft(to, text, payload, { held, from: source });
   settleDraft(from, source.attempt);
   return activeDraftRecord(to)?.text ?? text;
 }

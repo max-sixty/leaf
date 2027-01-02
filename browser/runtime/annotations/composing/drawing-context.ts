@@ -22,7 +22,7 @@ import { capitalized } from "../../lib/text-format.js";
 import { LEAF_SURFACE } from "../../readings/passages.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import type { DrawingPicture, ShelfDrawing } from "../../records/comment-field.js";
-import { drawingGeometry } from "./drawing-geometry.js";
+import { drawingGeometry, inkBounds } from "./drawing-geometry.js";
 import { pageImage, pageRenderer } from "../../host/page-image.js";
 import type { Drawing } from "./drawing-record.js";
 
@@ -35,11 +35,11 @@ const PREVIEW_HEIGHT = 1536;
 function readPicture(drawing: Drawing, target: Element | null) {
   const geometry = target && drawingGeometry(drawing, target);
   const strokes = geometry?.strokes ?? drawing.strokes;
-  const points = strokes.flat();
-  const left = Math.min(...points.map(([x]) => x)) - CONTEXT_PAD;
-  const top = Math.min(...points.map(([, y]) => y)) - CONTEXT_PAD;
-  const width = Math.max(...points.map(([x]) => x)) - left + CONTEXT_PAD;
-  const height = Math.max(...points.map(([, y]) => y)) - top + CONTEXT_PAD;
+  const ink = inkBounds(strokes.flat());
+  const left = ink.left - CONTEXT_PAD;
+  const top = ink.top - CONTEXT_PAD;
+  const width = ink.right - left + CONTEXT_PAD;
+  const height = ink.bottom - top + CONTEXT_PAD;
   const scale = Math.min(1, PREVIEW_WIDTH / width, PREVIEW_HEIGHT / height);
   const picture: DrawingPicture = {
     strokes,

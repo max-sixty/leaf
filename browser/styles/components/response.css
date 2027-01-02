@@ -382,8 +382,9 @@ leaf-composition-field,
   opacity: 0;
   pointer-events: none;
 }
-/* What the user chose there stands on the words' last row, short of Send. */
-.lf-compose-field > leaf-text > .lf-field-chosen {
+/* What the user chose there, or the name of what a comment is about, stands on the words'
+   last row, short of Send. */
+.lf-compose-field > leaf-text > :is(.lf-field-chosen, .lf-comment-about) {
   margin-inline-end: calc(var(--lf-compose-corner) - var(--lf-compose-pad-inline-end));
   min-inline-size: 0;
   overflow: hidden;
@@ -391,6 +392,9 @@ leaf-composition-field,
   white-space: nowrap;
   font: var(--lf-font-small);
   line-height: inherit;
+}
+.lf-compose-field > leaf-text > .lf-comment-about {
+  color: var(--lf-muted);
 }
 /* The key that enters a box whose words cover its placeholder (comment-field.js),
    while it reaches the box, stands just before the action in the corner on its line,

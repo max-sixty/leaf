@@ -67,13 +67,13 @@ import type { Anchor } from "../../../../types/domain.js";
 import type { Box } from "../../../base/box.js";
 import {
   box as commentBox,
-  boxAnchor,
   boxField as inputField,
   commentOfferAtom,
   type Placed,
   placedBy,
   pointIn,
   resolveSubject,
+  standingAnchor,
   standsBy,
   targetAt,
 } from "../../composing/box.js";
@@ -89,7 +89,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // What the placement reads of the box: whether it stands open and floats, no outlet
   // drawing it.
   const isOpen = () => get(commentBox.atom).on !== null;
-  const subject = () => boxAnchor(get);
+  const subject = () => standingAnchor(get);
   const floats = () => isOpen() && get(commentOfferAtom) === null;
   const input = () => get(inputField);
   // The side the box holds and its inline start, by the rule the thread card it becomes

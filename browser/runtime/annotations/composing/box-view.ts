@@ -78,6 +78,7 @@ import {
   commentOfferAtom,
   placement,
   responseOffer,
+  standsApart,
   standsBy,
 } from "./box.js";
 import { Draw } from "./drawing.js";
@@ -111,6 +112,7 @@ const openBox = (get: AtomRead) => {
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
     label: targetName(quote),
+    apart: standsApart(get),
     quote,
     suggest,
     reactions: get(runtimeAtoms.hostAvailable)
@@ -166,12 +168,12 @@ const DrawingShelf = UiAtom.share(
 // ---------------------------------------------------------------------------
 
 /** What the user did in the box: its field's words, sends and the drawing's presses in
- *  its shelf; and Other responses, opened by the ⋯ with the pointer or key it names,
+ *  its shelf or on the page's ink, each stroke by its index; and Other responses, opened by the ⋯ with the pointer or key it names,
  *  walked, closed, left, or answered. */
-const BoxMessage = UiSchema.TaggedEnum({
+export const BoxMessage = UiSchema.TaggedEnum({
   Edited: { draft: Schema.String, value: Schema.String },
   Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
-  UndidStroke: {},
+  UndidStroke: { at: Schema.Number },
   RemovedDrawing: {},
   PressedTrigger: { method: OpenMethod },
   ClosedOptions: {},
@@ -200,7 +202,7 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
             return comment.send(message.raw, message, threads);
           // Taking the last stroke off returns the user to the words.
           case "UndidStroke": {
-            draw.undo(boxAnchor(get));
+            draw.undo(boxAnchor(get), message.at);
             const input = get(boxField);
             return input && !get(boxDraftAtom)?.drawing
               ? focusDestination(input, "return")
@@ -413,7 +415,7 @@ const CHOICES = "response-choices";
 // The comment's field (records/comment-field.js), keyed by the passage's draft: what
 // the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
 // beside its words, which follows whether they stand and stand open. It is described by
-// the quote it is about.
+// the quote it is about, whose place its foot names where the box stands elsewhere.
 const field = (
   h: H,
   open: OpenBox,
@@ -449,7 +451,7 @@ const field = (
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,
-      RequestedUndoStroke: () => BoxMessage.UndidStroke(),
+      RequestedUndoStroke: () => BoxMessage.UndidStroke({ at: -1 }),
       RequestedRemoveDrawing: () => BoxMessage.RemovedDrawing(),
     },
     slots: {
@@ -461,6 +463,14 @@ const field = (
         withWords: false,
         onPress: (method) => BoxMessage.PressedTrigger({ method }),
       }),
+      // What the comment is about, where the box stands beside something else.
+      foot: open.apart
+        ? h.span
+            .key("about")
+            .class("lf-comment-about")
+            .attr("slot", "foot")
+            .children(`On ${open.label}`)
+        : null,
     },
   });
 

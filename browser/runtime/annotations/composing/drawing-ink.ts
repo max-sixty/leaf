@@ -17,8 +17,13 @@
  *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
- * representation of its ink, so assistive technology never meets the layer. */
+ * representation of its ink, so assistive technology never meets the layer.
+ *
+ * A press on a stroke of the open box's drawing takes that stroke off, unless the press
+ * would draw (`takesStrokes`). The user sees which strokes will go where they drew them,
+ * and a ring that missed is the thing to press. */
 import { Atom, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { keepsFocus } from "../../lib/effect-helpers.js";
 import {
   drawStands,
   paintHomes,
@@ -38,10 +43,12 @@ import { anchoredCommentBoxCtx } from "../../records/drafts.js";
 import { annotationsHiddenAtom } from "../annotation-layer.js";
 import { pageMoved } from "../page-geometry.js";
 import { heldDrawings } from "./box.js";
-import { resolveDrawingFrame } from "./drawing-geometry.js";
+import { inkBounds, resolveDrawingFrame } from "./drawing-geometry.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { DrawingInk as Ink } from "./drawing-record.js";
-import { liveStroke } from "./drawing.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
+import { BoxAct, BoxMessage } from "./box-view.js";
+import { aimHeld, liftedAt, liveStroke } from "./drawing.js";
 
 const FRAME_MIN = 1;
 
@@ -58,18 +65,14 @@ type Mark = Readonly<{
   frame: Ink["frame"];
   at: DOMMatrixReadOnly | null;
   cut: boolean;
+  // Each stroke to press off, as an SVG element's points.
+  strokes: readonly string[];
 }>;
 
 // The strokes' extent in their frame, at least `FRAME_MIN` along each axis, centered on
 // them, so a dot still has a box.
 function extent(strokes: Ink["strokes"]) {
-  const points = strokes.flat();
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  const left = Math.min(...xs);
-  const right = Math.max(...xs);
-  const top = Math.min(...ys);
-  const bottom = Math.max(...ys);
+  const { left, right, top, bottom } = inkBounds(strokes.flat());
   const width = Math.max(right - left, FRAME_MIN);
   const height = Math.max(bottom - top, FRAME_MIN);
   return [
@@ -111,6 +114,7 @@ const mark = (
         frame: at ? undefined : drawing.frame,
         at,
         cut: className !== "lf-drawing-active",
+        strokes: className === "lf-drawing-pending" ? drawing.strokes.map(String) : [],
       }
     : null;
 
@@ -211,16 +215,27 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
   return [...posted, ...drafts, ...(active ? [active] : [])];
 });
 
+// Whether a press on a stroke takes it off rather than drawing.
+const takesStrokes = (get: AtomRead) =>
+  !isPageModeActive(get, "draw") && !get(aimHeld.atom);
+// Not under the pointer that has just drawn one, where it would seem to offer what the
+// user has that moment done to be undone. The press works all the same.
+const OffersPress = UiAtom.share(
+  Atom.make((get) => !get(liftedAt.atom)),
+  { name: "DrawingInk.offers" },
+);
 const FacesShare = UiAtom.share(
-  Atom.make((get) =>
-    get(inkAtom).map(({ key, className, thread, box, d }) => ({
+  Atom.make((get) => {
+    const takes = takesStrokes(get);
+    return get(inkAtom).map(({ key, className, thread, box, d, strokes }) => ({
       key,
       className,
       thread,
       viewBox: box.join(" "),
       d,
-    })),
-  ).pipe(Atom.withEquality(Equal.equals)),
+      strokes: takes ? strokes : [],
+    }));
+  }).pipe(Atom.withEquality(Equal.equals)),
   { name: "DrawingInk.faces" },
 );
 
@@ -284,15 +299,16 @@ const inkPaint = Atom.make((get): SetPaint => {
 export const DrawingInk = Html.component({
   name: "leaf/DrawingInk",
   model: Schema.Null,
-  message: Schema.Never,
-  reads: { faces: FacesShare, homes: Homes },
+  message: BoxMessage,
+  reads: { faces: FacesShare, homes: Homes, offers: OffersPress },
 }).make({
   init: () => null,
-  update: {},
+  update: ($, message) => $.run(BoxAct.make({ message })),
   view: (h) => {
     const faces = new Map(h.reads.faces.map((face) => [face.key, face]));
     return h.div
       .attrs({ class: "lf-ui lf-drawings", "aria-hidden": "true" })
+      .attr("title", h.reads.offers ? "Remove this stroke" : undefined)
       .onMount(ink.Place({ paint: inkPaint }))
       .children(
         drawStands(
@@ -317,6 +333,13 @@ export const DrawingInk = Html.component({
                       fill: "none",
                       "vector-effect": "non-scaling-stroke",
                     }),
+                    face.strokes.map((points, at) =>
+                      h.polyline
+                        .key(String(at))
+                        .attrs({ points, "vector-effect": "non-scaling-stroke" })
+                        .on("mousedown", () => undefined, keepsFocus)
+                        .on("click", BoxMessage.UndidStroke({ at })),
+                    ),
                   )
               : null;
           },

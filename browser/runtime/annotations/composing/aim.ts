@@ -25,7 +25,6 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { coarsePointer, eventSource, pointerAt } from "../../base/pointer.js";
 import {
   type AtomRead,
-  createStateAtom,
   eventInvalidation,
   invalidate,
   invalidation,
@@ -55,7 +54,7 @@ import { isDesignModeActive, designTarget, takesDesignPress } from "../design-mo
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
-import { pressDraws } from "./drawing.js";
+import { aimHeld, liftedAt, pressDraws } from "./drawing.js";
 import { longPressTarget } from "./long-press.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
@@ -67,7 +66,9 @@ export const pressesMarkPage = (get: AtomRead) =>
   pointerModeStands(get) || isDesignModeActive(get) || choosingTarget(get);
 
 const AIM_MODIFIER = "Alt";
-const modifierHeld = createStateAtom(false);
+// How far the pointer goes, in CSS pixels, to be elsewhere than where it lifted a stroke
+// (`liftedAt`): clear of the stroke's end and of a hand at rest.
+const ELSEWHERE = 24;
 /** The pointer moved: heard after the page's own listeners, since a chart says what stands
  *  under the pointer from its own, or told by the claim for a move it takes from the page. */
 export const pointerMoved = invalidation();
@@ -76,7 +77,7 @@ const pointerLeft = eventInvalidation(document, "pointerout");
 const aims = (get: AtomRead) =>
   !pointerModeStands(get) && (!isDesignModeActive(get) || choosingTarget(get));
 const showsAim = (get: AtomRead) =>
-  aims(get) && (get(modifierHeld.atom) || pointsAtTarget(get));
+  aims(get) && (get(aimHeld.atom) || pointsAtTarget(get));
 
 type AimTarget = NonNullable<ReturnType<typeof aimTargetAt>>;
 type Pointed = Readonly<{
@@ -176,7 +177,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         }
         if (capturing(get)) return NOTHING;
         // A finger doesn't hover: its last tap is not where it stands.
-        if (coarsePointer.matches && !get(modifierHeld.atom)) return NOTHING;
+        if (coarsePointer.matches && !get(aimHeld.atom)) return NOTHING;
         const hit = document.elementFromPoint(x, y);
         const inner = elementFromPointAcross(x, y);
         const target = shows
@@ -211,8 +212,14 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           Atom.batch(() => {
             // A page loaded under a held key hears no keydown.
             if (!config.offlineInteractive)
-              modifierHeld.set(event.getModifierState(AIM_MODIFIER));
+              aimHeld.set(event.getModifierState(AIM_MODIFIER));
             invalidate(pointerMoved);
+            const at = registry.get(liftedAt.atom);
+            if (
+              at &&
+              Math.hypot(event.clientX - at[0], event.clientY - at[1]) > ELSEWHERE
+            )
+              liftedAt.set(null);
           });
         },
         { signal },
@@ -251,9 +258,8 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
 
 const holdModifier = registered(() =>
   watchModifier(
-    (event) =>
-      event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
-    modifierHeld.set,
+    (event) => (event.key === AIM_MODIFIER ? event.type === "keydown" : aimHeld.peek()),
+    aimHeld.set,
   ),
 );
 /** The aim's rows among the keys. They bind no key: the pointer's press answers them. */

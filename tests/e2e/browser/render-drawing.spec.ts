@@ -2104,7 +2104,7 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
     expect(await trail.getAttribute("selected")).toBeNull();
   });
 
-  await test.step("strokes on one item join, and one begun on another starts its own", async () => {
+  await test.step("strokes join the open box wherever they start, and one drawn with it put away starts its own", async () => {
     const heading = page.locator("#map-ask-h");
     const strokes = async (on: Locator, from: Point) => {
       const [x, y] = pressed(await boxOf(on), from);
@@ -2117,9 +2117,10 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
       await expect(field).toBeFocused();
     };
     await strokes(heading, [0.1, 0.5]);
-    await strokes(heading, [0.3, 0.5]);
+    await strokes(page.locator("#map-trail"), [0.3, 0.5]);
     await expect(page.locator(".lf-live")).toHaveText(/Stroke added to the drawing/);
     await expect(page.locator(PANEL)).not.toContainText("Draft kept");
+    await page.keyboard.press("Escape");
     await strokes(page.locator("#map-street"), [0.3, 0.5]);
     await sendDrawing(page, "the drawing on the other item");
     const sent = await lastEvent(served);
@@ -2134,6 +2135,231 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
         }),
       }),
     ]);
+  });
+});
+
+test(
+  "a comment follows the rings that began it, and its box comes to the newest",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await openServed(
+      page,
+      serve,
+      leafPage(
+        "job card",
+        '<h1 id="title">Jobs</h1><div id="card"><i id="due">Due 5 January</i>' +
+          '<i id="timer">15 minutes</i></div><p id="note">Shown on a phone</p>',
+        {
+          head:
+            "<style>#card { position: relative; height: 200px }" +
+            "#card i { position: absolute; left: 100px; width: 120px; height: 24px }" +
+            "#due { top: 60px } #timer { top: 90px } #note { margin-top: 1500px }</style>",
+        },
+      ),
+    );
+    const field = page.locator(FIELD);
+    const ink = page.locator(`${PENDING} path`);
+    const ONE = /^M[^M]*$/;
+    const TWO = /^M[^M]*M[^M]*$/;
+    // WebKit logs an error for a preview the next change to the drawing replaces as it loads.
+    const previewed = () =>
+      expect(page.locator(".lf-compose-drawing canvas")).toHaveAttribute(
+        "data-lf-drawing-context",
+        "ready",
+      );
+    const ring = async (on: Locator, below = 0) => {
+      const [x, y] = await center(on);
+      const points = Array.from({ length: 17 }, (_, at): Point => {
+        const turn = (at / 16) * 2 * Math.PI;
+        return [x + 64 * Math.sin(turn), y + below - 22 * Math.cos(turn)];
+      });
+      await page.keyboard.down("Alt");
+      await trace(page, points, 2);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+      await previewed();
+      return points[8]!;
+    };
+    const pressOff = async (ring: Point) => {
+      await page.mouse.click(...ring);
+      await expect(ink).toHaveAttribute("d", ONE);
+      await previewed();
+    };
+
+    await test.step("a press takes off the ring that missed, and the comment goes to the one that hit", async () => {
+      const missed = await ring(page.locator("#timer"), -30);
+      await page.keyboard.type("Too close");
+      // This ring starts on the due date, above the time it goes round, and ends within a
+      // few pixels of the one that missed.
+      await ring(page.locator("#timer"));
+      await expect(ink).toHaveAttribute("d", TWO);
+      await pressOff(missed);
+      await expect(field).toBeFocused();
+      await page.keyboard.type(" to the date");
+      for (const _ of [1, 2]) await page.keyboard.press("ControlOrMeta+z");
+      await expect(ink).toHaveAttribute("d", TWO);
+      await previewed();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveJSProperty("value", "Too close");
+      await pressOff(missed);
+      await expect(field).toBeFocused();
+      await page.keyboard.type(" to the date");
+      await sendDrawing(page, "the ring that hit");
+      const sent = await lastEvent(served);
+      expect(sent["anchor"]).toEqual({ element: "timer" });
+      expect(sent["text"]).toBe("Too close to the date");
+      expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+      expect(await storedDrafts(page)).toEqual({});
+    });
+
+    await test.step("the comment a missed ring began goes with the ring drawn after it", async () => {
+      await page.keyboard.press("Escape");
+      const missed = await ring(page.locator("#due"));
+      await page.keyboard.type("Too short");
+      await page.mouse.click(...missed);
+      await expect(page.locator(PENDING)).toHaveCount(0);
+      await ring(page.locator("#timer"));
+      await sendDrawing(page, "the ring drawn again");
+      const sent = await lastEvent(served);
+      expect(sent["anchor"]).toEqual({ element: "timer" });
+      expect(sent["text"]).toBe("Too short");
+    });
+
+    const about = page.locator(".lf-comment-about");
+
+    await test.step("a comment opened on a heading stays on it, and says so", async () => {
+      await page.keyboard.press("Escape");
+      const [x, y] = await center(page.locator("#title"));
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+      await page.keyboard.type("Shorter");
+      await expect(about).toHaveCount(0);
+      const missed = await ring(page.locator("#due"));
+      await expect(about).toHaveText("On heading · Jobs");
+      await ring(page.locator("#timer"));
+      await pressOff(missed);
+      await expect(about).toHaveText("On heading · Jobs");
+      await sendDrawing(page, "the heading's drawing");
+      expect((await lastEvent(served))["anchor"]).toEqual({ element: "title" });
+    });
+
+    await test.step("a ring left on an item with a draft of its own names what the comment is about", async () => {
+      await page.keyboard.press("Escape");
+      await ring(page.locator("#timer"));
+      await page.keyboard.type("Kept for later");
+      await page.keyboard.press("Escape");
+      const missed = await ring(page.locator("#due"));
+      await page.keyboard.type("Too close");
+      await ring(page.locator("#timer"));
+      await pressOff(missed);
+      await expect(about).toHaveText("On i · Due 5 January");
+      await sendDrawing(page, "the named item's drawing");
+      expect((await lastEvent(served))["anchor"]).toEqual({ element: "due" });
+      expect(
+        Object.values(await storedDrafts(page)).map((draft) => draft?.text),
+      ).toEqual(["Kept for later"]);
+    });
+
+    await test.step("the box comes to a ring drawn far from it, and the page stays", async () => {
+      await page.keyboard.press("Escape");
+      await ring(page.locator("#due"));
+      await page.keyboard.type("Same date");
+      await page.locator("#note").scrollIntoViewIfNeeded();
+      await expect(field).not.toBeInViewport();
+      const scrolled = () => page.evaluate(() => scrollY);
+      const from = await scrolled();
+      const [x, y] = await ring(page.locator("#note"));
+      await expect(ink).toHaveAttribute("d", TWO);
+      await expect(field).toBeInViewport();
+      await expect(about).toHaveText("On i · Due 5 January");
+      await page.keyboard.type(" as here");
+      await expect(field).toHaveJSProperty("value", "Same date as here");
+      expect(await scrolled()).toBe(from);
+      // Pointing at a ring offers the press once the pointer has left the one it drew.
+      await page.mouse.move(x + 100, y + 60);
+      await page.mouse.move(x, y);
+      await expect(page.getByText("Remove this stroke")).toBeVisible();
+      // Taking that ring off leaves the box where the user is, as putting it back does.
+      await pressOff([x, y]);
+      await expect(field).toBeInViewport();
+      await expect(about).toHaveText("On i · Due 5 January");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(ink).toHaveAttribute("d", TWO);
+      await previewed();
+      expect(await scrolled()).toBe(from);
+      // The card stands where the comment was filed, so sending goes there.
+      await field.press("Enter");
+      await expect(page.locator("#due")).toBeInViewport();
+      expect((await lastEvent(served))["anchor"]).toEqual({ element: "due" });
+    });
+
+    await test.step("a comment with rings far apart reopens where the user presses", async () => {
+      await page.keyboard.press("Escape");
+      await ring(page.locator("#due"));
+      await page.keyboard.type("Same again");
+      await page.locator("#note").scrollIntoViewIfNeeded();
+      await ring(page.locator("#note"));
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveCount(0);
+      await page.evaluate(() => scrollTo(0, 0));
+      await rendered(page);
+      const [x, y] = await center(page.locator("#due"));
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport();
+      await expect(about).toHaveCount(0);
+      await page.keyboard.type("!");
+      await expect(field).toHaveJSProperty("value", "Same again!");
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      await previewed();
+    });
+  },
+);
+
+test("a second ring in a diff leaves the comment box and the lines in place", async ({
+  page,
+  serve,
+}) => {
+  const lines = Array.from({ length: 8 }, (_, n) => `+line ${n + 1}`).join("\n");
+  const served = await openServed(
+    page,
+    serve,
+    leafPage(
+      "Review",
+      `<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -0,0 +1,8 @@\n${lines}\n</pre></lf-diff>`,
+    ),
+  );
+  const field = page.locator("lf-diff").locator(FIELD);
+  const line = (n: number) =>
+    page.locator(`lf-diff [data-lf-item-label="app.py · new line ${n}"]`);
+  const ring = async (n: number) => {
+    const { x, y, height } = await boxOf(line(n));
+    await page.keyboard.down("Alt");
+    await trace(
+      page,
+      Array.from({ length: 17 }, (_, at): Point => {
+        const turn = (at / 16) * 2 * Math.PI;
+        return [x + 60 + 40 * Math.sin(turn), y + height / 2 - 9 * Math.cos(turn)];
+      }),
+      2,
+    );
+    await page.keyboard.up("Alt");
+    await expect(field).toBeFocused();
+  };
+  await ring(3);
+  await page.keyboard.type("Too close");
+  const before = await boxOf(line(6));
+  await ring(6);
+  await expect(page.locator(`${PENDING} path`)).toHaveAttribute("d", /M[^M]*M/);
+  await rendered(page);
+  expect(await boxOf(line(6))).toEqual(before);
+  await sendDrawing(page, "both rings");
+  expect((await lastEvent(served))["anchor"]).toMatchObject({
+    shown: { label: "app.py · new line 3" },
   });
 });
 

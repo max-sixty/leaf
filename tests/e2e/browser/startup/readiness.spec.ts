@@ -1146,7 +1146,7 @@ test("words typed before the root fails come back after its reload", async ({
   await expectDraft(page, TYPED_KEPT);
 });
 
-test("reloads preserve select choices, form resets, slider silence, named-body defaults, and outrank initial scripts", async ({
+test("reloads preserve select choices, form resets, slider silence, named-body defaults, and what scripts start fields with", async ({
   page,
   serve,
 }) => {
@@ -1174,7 +1174,7 @@ test("reloads preserve select choices, form resets, slider silence, named-body d
     await expect(page.locator("#days")).toHaveValues(["Mon", "Wed"]);
   });
 
-  await test.step("carried value outranks page script initial value", async () => {
+  await test.step("words a page script writes over as it starts join the page draft", async () => {
     const { served } = await openLive(
       page,
       serve,
@@ -1185,7 +1185,8 @@ test("reloads preserve select choices, form resets, slider silence, named-body d
     await page.locator("#who").fill("Ada");
     await blurActive(page);
     await restartUnderAnotherRuntime(page, served);
-    await expect(page.locator("#who")).toHaveValue("Ada");
+    await expect(page.locator("#who")).toHaveValue("initial");
+    await expectDraft(page, "Name: Ada");
   });
 
   await test.step("reload keeps form reset and ignores moved slider in page draft", async () => {
@@ -1249,7 +1250,7 @@ document.body.addEventListener("input", ({ target }) => {
   document.getElementById("cost").textContent = \`€\${hours.value * 20}\`;
   write();
 });
-write();</script>`,
+if (!letter.value) write();</script>`,
         );
         const [letter, hours, cost] = [
           page.locator("#letter"),
@@ -1272,6 +1273,65 @@ write();</script>`,
         }
       });
     }
+  }
+});
+
+test("an edit in a form for the picked item never lands on the item a reload starts on", async ({
+  page,
+  serve,
+}) => {
+  const { served, source } = await openLive(
+    page,
+    serve,
+    `<h1>Repair day</h1><button id="pick-callum">Callum</button><h2 id="who"></h2>
+<p><label>Start <input id="start" autocomplete="off"></label></p>
+<p><label>Notes <textarea id="notes"></textarea></label></p>
+<p><label>State <select id="state"><option>To do</option><option>Done</option></select></label></p>
+<ul><li id="hal"></li><li id="callum"></li></ul><script>
+const jobs = { hal: { start: "8:30", notes: "", state: "To do" }, callum: { start: "14:00", notes: "", state: "To do" } };
+const field = (key) => document.getElementById(key);
+let picked;
+const list = (who) => { field(who).textContent = Object.values(jobs[who]).join(", "); };
+const pick = (who) => {
+  picked = who;
+  field("who").textContent = who;
+  for (const key in jobs[who]) field(key).value = jobs[who][key];
+};
+field("pick-callum").addEventListener("click", () => pick("callum"));
+document.body.addEventListener("input", ({ target }) => {
+  if (!(target.id in jobs[picked])) return;
+  jobs[picked][target.id] = target.value;
+  list(picked);
+});
+pick("hal");
+list("hal");
+list("callum");</script>`,
+  );
+  const kept: string[] = [];
+  for (const arrives of ["by a reload", "by a revision"] as const) {
+    await test.step(arrives, async () => {
+      await page.locator("#pick-callum").click();
+      await page.locator("#start").fill("15:00");
+      await page.locator("#notes").fill("Bring a ladder");
+      await page.locator("#state").focus();
+      await page.keyboard.press("D");
+      await expect(page.locator("#callum")).toHaveText("15:00, Bring a ladder, Done");
+      await blurActive(page);
+      if (arrives === "by a reload") await reloadReady(page);
+      else
+        await reloadIntoRevision(
+          page,
+          served,
+          source.replace("Repair day", "Hall repair day"),
+        );
+      await expect(page.locator("#hal")).toHaveText("8:30, , To do");
+      await expect(page.locator("#who")).toHaveText("hal");
+      await expect(page.locator("#start")).toHaveValue("8:30");
+      await expect(page.locator("#notes")).toHaveValue("");
+      await expect(page.locator("#state")).toHaveValue("To do");
+      kept.push("Start: 15:00", "Notes: Bring a ladder");
+      await expectDraft(page, kept.join("\n\n"));
+    });
   }
 });
 

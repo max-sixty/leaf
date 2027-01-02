@@ -29,8 +29,12 @@ reloads the page, which clears script variables but keeps reading position, draf
 focus, and the state of each `<details>`, form control, hidden inputs included, and
 `<video>` or `<audio>` with `controls`, that keeps its `id` in your markup. That state
 is back before your script runs, and each form control the reader set then sends
-`input`, so draw from them. A playground keeps a hidden input only as a named field of a
-form inside it, as its instructions say.
+`input`, so draw from them. A control your script writes as it starts, a `select` it fills
+with options included, shows what the script wrote, and words the reader had typed there
+join their unsent page comment. So write a first draft only into an empty field. Where one
+form edits whichever item is picked, keep the pick and the edits as well, as in hidden
+inputs with an `id`, and start from them. A playground keeps a hidden input only as a named
+field of a form inside it, as its instructions say.
 
 ## A page script
 

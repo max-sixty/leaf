@@ -28,11 +28,18 @@
  * in skipped content (a tab not chosen, a closed disclosure) carries no offset at all:
  * reading one would make the browser style and lay out all of that content first
  * (`skipped`, shared/shadow-tree.js), a pass per hidden panel on every revision.
- * Restoring this state creates no event and leaves draft values unsent, but for the
- * second time a reload does it, once the page's scripts have run. Each control the user
- * had changed then sends the `input` and `change` it would for them, before the next is
- * put back, so what a script writes as it hears one is under those still to come, and
+ * Restoring this state creates no event and leaves draft values unsent. A reload does it
+ * before the page's scripts run, and once they have, it tells them of each control the
+ * user had changed, with the `input` and `change` it would send for them, before the next
+ * is put back. So what a script writes as it hears one is under those still to come, and
  * words a script writes over after their turn are put back once more.
+ *
+ * A control that no longer holds its state by then is the page's (`stillHolds`): its
+ * script wrote there as it started. One form that edits whichever item is picked is the
+ * usual case. Its script starts again on the first item and fills the form with it, so an
+ * edit put back there would show, and be saved, as an edit of that item. Nothing tells
+ * that script from one that writes a first draft over words the user had rewritten, since
+ * two items often hold the same values, so there too the words join the page's own draft.
  *
  * Which state a control carries, and how it goes back, is `controlState`'s and
  * `putControlState`'s: contenteditable markup and file-input values carry none.
@@ -638,12 +645,18 @@ const tellPage = (node: Element, inputs: UserInputsService) => {
   tellSet(node);
 };
 
+// Whether the page still holds a record's state where the reload put it back (the header).
+// A recording's state names its recording, so it goes back to that one wherever a script
+// has moved it since.
+const stillHolds = (node: Element, state: ControlState) =>
+  "recording" in state || JSON.stringify(controlState(node)) === JSON.stringify(state);
+
 // Restore authored values and disclosures in the replacement turn. Scroll joins the
 // returned post-layout correction, which runs while the install still owns navigation,
 // on the element standing for each record by then: a widget or a page script may have
 // drawn it anew in between.
 // A kept node keeps its state, apart from a select's choice (the header), and a
-// changed tag is a different control.
+// changed tag is a different control. `tell` is a reload's second time (the header).
 export function restoreCarry(
   records: readonly (CarryRecord | TypedWords)[] | null | undefined,
   inputs: UserInputsService,
@@ -656,8 +669,13 @@ export function restoreCarry(
   };
   const positions: CarryRecord[] = [];
   const told: [Element, ControlState][] = [];
-  for (const record of records ?? []) {
-    if ("words" in record) continue;
+  // Read whole before the first is told, since a script answers by writing others.
+  const owed = (records ?? []).filter((record): record is CarryRecord => {
+    if ("words" in record) return false;
+    const arrived = tell && record.state && standing(record);
+    return !arrived || stillHolds(arrived, record.state!);
+  });
+  for (const record of owed) {
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);

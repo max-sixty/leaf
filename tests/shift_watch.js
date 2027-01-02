@@ -3319,7 +3319,7 @@ export function watchShifts({
           }
       const row = source
         .closest(":has(.lf-thread-reply)")
-        ?.querySelector(":scope > .lf-thread-reply, :scope > :has(.lf-thread-reply)");
+        ?.querySelector(".lf-thread-reply");
       // How much of the row the thread's turns stand over.
       const over = (at) => {
         const turns = restingBox(source, at),
@@ -3455,8 +3455,10 @@ export function watchShifts({
         {
           source,
           port,
-          bottom: prior.bottom,
-          by: grown,
+          // What follows the turns starts where they stood over it, and moves by what
+          // they uncover of it too.
+          bottom: prior.bottom - over(first),
+          by: grown + uncovered,
           rise,
           placed: placement(port),
           placedOwner,

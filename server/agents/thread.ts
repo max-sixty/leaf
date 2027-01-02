@@ -71,7 +71,6 @@ import {
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
-  threadMessage,
   widgetAsks,
 } from "./page-ops";
 import { Presence } from "./presence";
@@ -762,7 +761,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ]);
               }
 
-              const parent = threadMessage(txn.events, threadId, named);
+              // A name other than one of the thread's messages hangs from its opening one.
+              const parent =
+                threadNames(txn.events).get(named) === threadId ? named : threadId;
               const eventFields: Record<string, unknown> = {
                 ...identity,
                 parent,

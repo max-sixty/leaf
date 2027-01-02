@@ -42,7 +42,6 @@ import {
   InForce,
   coordinateKey,
   idSubject,
-  threadNames,
   unsent,
 } from "../records/threads";
 import { type PageLinks, tunnelCommand } from "../serving/service-record";
@@ -1152,16 +1151,6 @@ export const pageSubject = (
   return undefined;
 };
 
-/**
- * The message id an event written into `thread` hangs from:
- * `name` itself when `name` is a message in `thread`, else the thread's opening comment id.
- */
-export const threadMessage = (
-  events: ReadonlyArray<EventRecord>,
-  thread: string,
-  name: string,
-): string => (threadNames(events).get(name) === thread ? name : thread);
-
 // ============================================================================
 // Standing actions & user changes
 // ============================================================================
@@ -1330,25 +1319,6 @@ export const quietActsAsWritten = (
     dirty.clear();
   }
   return [...out.values()];
-};
-
-/** Map of message id -> latest edited text across `events`. */
-export const editedTexts = (
-  events: ReadonlyArray<EventRecord>,
-): ReadonlyMap<string, string> => {
-  const out = new Map<string, string>();
-  for (const ev of events) {
-    if (
-      ev.kind === "edit" &&
-      Predicate.isString(ev["message"]) &&
-      Predicate.isString(ev["text"])
-    ) {
-      out.set(ev["message"], ev["text"]);
-    } else if (Predicate.isString(ev["text"])) {
-      out.set(ev.id, ev["text"]);
-    }
-  }
-  return out;
 };
 
 const formatUnansweredStrings = (

@@ -14,7 +14,7 @@ import {
 import {
   askKey,
   documentRuntime,
-  keyReadingNow,
+  keysNow,
   KeyScopeRows,
   mountRoot,
   readAtom,
@@ -25,7 +25,7 @@ type KeyScope = Component.Props<typeof KeyScopeRows>["scope"];
 type AroundScope = Extract<KeyScope, { stands: "around" }>;
 type KeyRow = AroundScope["rows"][number];
 
-const reading = () => keyReadingNow(readAtom).reading;
+const reading = () => keysNow(readAtom).reading;
 
 /** Whether ⌘Z would run Undo where the user is, as `offered` says. */
 export function undoOffered(offered: boolean): boolean {

@@ -33,8 +33,6 @@ const EMPTY_PICTURE = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg
  *  picture whose size is known shows an empty one, which takes its room (base.css);
  *  Chromium gives a picture without an address none. */
 const still = (element: Element) => {
-  // Firefox warns in the console of a sound or video whose sources name no file.
-  if (element.localName === "source") return element.remove();
   for (const name of element.getAttributeNames())
     if (name.startsWith("on") || LOADS.includes(name)) element.removeAttribute(name);
   if (element.localName === "details") element.removeAttribute("name");
@@ -47,7 +45,8 @@ const still = (element: Element) => {
 /** `template`'s content as the root will lay it out, marked and inert. */
 const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   const copy = template.content.cloneNode(true) as DocumentFragment;
-  for (const script of copy.querySelectorAll("script")) script.remove();
+  for (const unused of copy.querySelectorAll("script, :is(audio, video) > source"))
+    unused.remove();
   const drawn = new Map<MarkableElement, Element>();
   const read = (element: Element, view: boolean): MarkableElement => {
     // Read by name, since a form's `attributes` is its field of that name.

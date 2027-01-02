@@ -172,7 +172,6 @@ import {
   supplyCard,
 } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
-import { questionNodeHere } from "../../features/question-view.js";
 import {
   createStateAtom,
   followKeys,
@@ -227,12 +226,10 @@ import { contributionItemKey } from "../../base/contribution-model.js";
 import { sameFields } from "../../base/snapshot.js";
 import type { Change } from "../../features/version-comparison.js";
 import type { RowAnswers } from "./margin-placement.js";
-import type { ContributionKind } from "../../base/contribution-model.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 
 type ShowPreview = ReturnType<typeof createMarginCard>["show"];
 type Options = { key: string | null; owner: string | null };
-type Selection = { target: Element | null; kind: ContributionKind };
 
 type Faces = ReturnType<typeof rowFaces>;
 
@@ -358,21 +355,6 @@ export class MarginOverlay extends Context.Service<
       const options = () => readAtom(openOptions);
       const openKey = () => options().key;
       const openOwner = () => options().owner;
-
-      // Where the page's current location selects a margin entry: a question's at the question
-      // the user is in (features/question-view.js, `questionNodeHere`), and a comment's where
-      // the thread they are in stands, as drawn, which lags focus across a press
-      // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the
-      // reading, not to focus or a particular feature's control: the rail draws it on the
-      // control that shows the selected reading, the visible marker or an unfolded option
-      // (margin-rail.js). An open disclosure uses aria-expanded instead.
-      const selections = Atom.make((get): readonly Selection[] => [
-        { kind: "question", target: questionNodeHere(get) },
-        {
-          kind: "comment",
-          target: placedThread(get, currentLocationThreadId(get))?.place ?? null,
-        },
-      ]).pipe(Atom.withEquality(Equal.equals));
 
       // Where a gesture asks a row to put the user once the row's draw commits (margin-rail.js,
       // `landing`), with the intent of the gesture that asked, which the landing consumes.
@@ -617,7 +599,6 @@ export class MarginOverlay extends Context.Service<
           const open = get(openOptions);
           const placed = card.placedFor(get);
           const shown = card.selection(get);
-          const target = get(annotationInventory.atom).targets.get(key) ?? null;
           const reading: RowReading = {
             entry,
             expandedKey: open.key === key ? open.key : null,
@@ -625,9 +606,6 @@ export class MarginOverlay extends Context.Service<
             forced: placed?.entryKey === key,
             folded: get(foldedAt(key)),
             agent: get(agentAtom),
-            selected: get(selections)
-              .filter((selection) => target !== null && selection.target === target)
-              .map((selection) => selection.kind),
             opener: null,
             place: get(markerPlace(key)),
             receipts: new Map(
@@ -1005,8 +983,16 @@ export class MarginOverlay extends Context.Service<
           changeItem && !disclosedChange(changeItem)
             ? annotationInventory.changeFor(changeItem)
             : null;
+        // A card held where its thread's words were cut stands by words the thread isn't
+        // about (features/annotation-inventory.js, `collect`).
+        const cut =
+          entry &&
+          threadReading(entry)?.items.every(
+            ({ thread }) => !placedThread(get, thread.id)?.place,
+          );
         const marked = !(
           changeItem ||
+          cut ||
           drawingOnly ||
           currentLocationShown ||
           pointedShown
@@ -1379,6 +1365,13 @@ export class MarginOverlay extends Context.Service<
         togglePinned(entry, choice, button);
       }
 
+      // The element the card open on the thread `key` names stands by, while the page keeps
+      // it, or null.
+      const cardElement = (get: AtomRead, key: string) => {
+        const by = card.placeFor(get) === key ? get(card.placedBy) : null;
+        return by?.threadKey === key && by.target?.isConnected ? by.target : null;
+      };
+
       // `unfold: false` is a card that accompanies where the user is rather than one
       // they asked for: it hangs from the cluster's visible marker instead of unfolding the
       // cluster to reach the thread's own entry. Where the cluster shows but holds neither
@@ -1411,11 +1404,7 @@ export class MarginOverlay extends Context.Service<
         // Whether its passage shows is geometry, read again as the margin's layout passes,
         // as a layout shows or hides the passage at a width.
         get(marginLaidOut);
-        const by = held ? get(card.placedBy) : null;
-        const target =
-          by?.threadKey === key && by.target?.isConnected
-            ? by.target
-            : targetFor(found.entry);
+        const target = cardElement(get, key) ?? targetFor(found.entry);
         const passageDrawn = target !== null && visibleTargetParts(target).length > 0;
         if (held) return passageDrawn;
         const outlet = entryMarkOutlet(found.entry);
@@ -2000,6 +1989,7 @@ export class MarginOverlay extends Context.Service<
         focusTarget: card.focusTarget,
         accompanied: accompaniedThreadHere,
         stands: standsCard,
+        standsBy: cardElement,
         standsFor: entryThread,
         openMark: (get: AtomRead) => {
           const shown = card.selection(get);

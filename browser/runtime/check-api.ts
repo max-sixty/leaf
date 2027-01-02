@@ -117,7 +117,7 @@ export {
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-export { keyReadingNow } from "./dom/keyboard/shown-keys.js";
+export { keysNow } from "./dom/keyboard/shown-keys.js";
 // A key binding as the keys Leaf shows spell it on this platform.
 export { spell } from "./dom/keyboard/bindings.js";
 // The commands filed under a scope's name, wherever the user is.

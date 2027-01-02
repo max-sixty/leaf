@@ -40,7 +40,7 @@ import { coarsePointer } from "../../base/pointer.js";
 import { KEY_SCOPE, scopesAround } from "./key-location.js";
 import { KeyAddress, KeyBinding, KeyTyped, spokenFor } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
-import { Keyboard, keyReadingNow } from "./shown-keys.js";
+import { Keyboard, keysNow } from "./shown-keys.js";
 import { leavesScroll } from "./text-entry.js";
 
 // Whether the browser, left a key that nothing took, would scroll the page behind the
@@ -304,7 +304,7 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
           const command = control.getAttribute(KEY_COMMAND);
           const names = scopesAround(control);
           const offered = () =>
-            keyReadingNow((atom) => registry.get(atom))
+            keysNow((atom) => registry.get(atom))
               .input.scopes.filter(
                 ({ stands, scope }) => stands === "around" && names.has(scope),
               )

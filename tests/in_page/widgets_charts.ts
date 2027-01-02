@@ -1,11 +1,11 @@
 /* What tests/e2e/browser/widgets/charts.spec.ts reads inside the page. */
-import { keyReadingNow, readAtom } from "/runtime/check-api.js";
+import { keysNow, readAtom } from "/runtime/check-api.js";
 import { shownWindow } from "/runtime/leaf.js";
 
 /** Whether the title `?` lists for `c` names a thread, as `onThread` says. */
 export function commentTitleNamesThread(onThread: boolean): boolean {
   return (
-    keyReadingNow(readAtom).reading.commands.some(
+    keysNow(readAtom).reading.commands.some(
       (command) =>
         command.at.command === "comment.create" &&
         (command.title === "comment on the thread") === onThread,

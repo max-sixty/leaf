@@ -1,10 +1,10 @@
-/* The commands a key runs from where the user stands (check-api.js, `keyReadingNow`):
+/* The commands a key runs from where the user stands (check-api.js, `keysNow`):
    what `leaf-dev words` presses, and the Undo a widget grader waits for. */
-import { keyReadingNow, readAtom } from "/runtime/check-api.js";
+import { keysNow, readAtom } from "/runtime/check-api.js";
 
 /** Each command a key runs now, with that key. */
 export function routesAtRest(): [string, string][] {
-  return keyReadingNow(readAtom).reading.bindings.map(({ binding, to }) => [
+  return keysNow(readAtom).reading.bindings.map(({ binding, to }) => [
     to.command,
     binding,
   ]);
@@ -13,7 +13,7 @@ export function routesAtRest(): [string, string][] {
 /** Each command a key runs from where focus stands that travels, as a walk does, and
  *  that `pageRoutes` doesn't hold: the walks of the widget focus is in. */
 export function walksHere(pageRoutes: readonly string[]): [string, string][] {
-  const read = keyReadingNow(readAtom);
+  const read = keysNow(readAtom);
   type Address = (typeof read.reading.bindings)[number]["to"];
   const rowOf = (to: Address) =>
     read.input.scopes
@@ -27,7 +27,7 @@ export function walksHere(pageRoutes: readonly string[]): [string, string][] {
 
 /** Whether ⌘Z runs `history.undo` now. */
 export function undoOffered(): boolean {
-  return keyReadingNow(readAtom).reading.bindings.some(
+  return keysNow(readAtom).reading.bindings.some(
     ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
   );
 }

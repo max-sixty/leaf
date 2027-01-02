@@ -133,7 +133,7 @@ await runCommand(async () => {
           : "Once you've seen to that, start Fleet from a project's folder:") +
         "\n\n" +
         `\`\`\`\n${command("start.ts", "--page", page)}\n\`\`\`\n\n` +
-        "Once “No agent” goes, reply here and I'll start this session.");
+        "Then reply here and I'll start this session.");
   const { before } = await putAnswer(fleet, asked, (before) => ({
     thread:
       before ?? openThread(page, { title: requestTitle(asked), text, question: true }),

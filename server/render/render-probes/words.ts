@@ -2,7 +2,7 @@ import { stuckBox, clippingAxes, closedOver, isText } from "/runtime/check-api.j
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/text-format.js";
-import { at, atItem, place, type Place, unique } from "./locate.js";
+import { at, atItem, AUTHORED_PANE, place, type Place, unique } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 
 /** The page's words drawn in the browser's default font family. A page with such words
@@ -148,10 +148,23 @@ export function coveredWords({
       words: a.text,
       under: atItem(b.el),
       covered: b.text,
+      ...(inOnePane(a.el, b.el) && { pane: true }),
     });
   }
   return unique(found);
 }
+
+// Whether two elements stand in different body blocks of one pane the page wrote, which
+// draws every body block in one grid cell.
+const inOnePane = (a: Element, b: Element): boolean => {
+  const pane = a.closest(AUTHORED_PANE);
+  const blockOf = (el: Element) =>
+    [...(pane?.children ?? [])].find(
+      (child) => child.contains(el) && !child.matches("header, footer"),
+    );
+  const [over, under] = [blockOf(a), blockOf(b)];
+  return Boolean(over && under && over !== under);
+};
 
 // Two boxes share more than the two pixels a line's leading or a rounding can account
 // for, across and down (`coveredWords`'s header).

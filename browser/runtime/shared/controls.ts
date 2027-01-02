@@ -227,7 +227,7 @@ export function radioGroup<Msg, T, R = never>(
             ),
           )
           .attr("aria-label", label)
-          .attr("data-lf-one-mark", ""),
+          .attr("data-lf-one-mark", '[aria-checked="true"]'),
       );
       return (root ? root(group) : group).children(
         entries.map(({ item, index, value: itemValue }) => {

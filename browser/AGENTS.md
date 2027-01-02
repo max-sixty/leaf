@@ -187,12 +187,10 @@ tooltip alone.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.
-- **A set's one mark travels to the choice the user presses.** Where one mark shows which
-  of a set is chosen, as in a chooser, a strip of tabs or Fleet's sidebar
-  (`data-lf-one-mark`), a press slides it there under the words it passes
-  (`runtime/dom/chosen-mark.ts`). The press's own result draws at once, so the user
-  doesn't wait on the slide, which may outlast 300 ms. A choice that changes without a
-  press in the set, as by a stepping key, shows its mark in place.
+- **The mark on a set's chosen one travels to the choice the user presses**, where the set
+  opts in (`data-lf-one-mark`), as choosers, strips of tabs and Fleet's list do. The
+  press's own result draws at once, so the user doesn't wait on the mark. A choice that
+  changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only a mark of work in progress runs on: the sheen, the

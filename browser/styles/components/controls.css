@@ -2713,11 +2713,11 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 9%, transparent)
   );
 }
-/* A set whose chosen one wears its one mark (`data-lf-one-mark`, dom/chosen-mark.js).
-   While the mark travels to the choice the user pressed, that choice's own ground is
-   bare and this box wears it, under the words of every choice it passes. So the set is
-   the stacking context, and the choice is none until the mark arrives. A choice that a
-   key leaves while its mark is still on the way draws none. */
+/* A set whose chosen one wears a mark that travels (`data-lf-one-mark`,
+   dom/chosen-mark.js). While the mark is on its way to the choice the user pressed, that
+   choice's own ground is bare and this box wears it, under the words of every choice it
+   passes. So the set is the stacking context, and the choice is none until the mark
+   arrives. */
 [data-lf-one-mark] {
   isolation: isolate;
   /* Forced colors draw every border, a bare one's too, and mark the chosen row with an
@@ -2730,24 +2730,14 @@ img[data-lf-media-zoom] {
   position: relative;
   background-color: transparent !important;
   border-color: transparent !important;
-}
-:is(
-    [aria-current]:not([aria-current="false"]),
-    [aria-selected="true"],
-    [aria-checked="true"],
-    :is(
-        [aria-current]:not([aria-current="false"]),
-        [aria-selected="true"],
-        [aria-checked="true"]
-      )
-      *
-  )[data-lf-mark-travels]::before {
-  content: "";
-  position: absolute;
-  box-sizing: border-box;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
+  &::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
 }
 .lf-row[aria-current][data-lf-mark-travels] {
   isolation: auto;

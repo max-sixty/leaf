@@ -2456,7 +2456,6 @@ export const Fleet = Html.component({
       h.aside
         .class("lf-fleet-rail")
         .attr("aria-label", "Fleet pages")
-        .attr("data-lf-one-mark", "")
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : FleetMessage.Pointed({ at: "rail" }),
         )
@@ -2541,6 +2540,7 @@ export const Fleet = Html.component({
               listing
                 .scope(h.div)
                 .class("lf-fleet-list")
+                .attr("data-lf-one-mark", '[aria-current="page"]')
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,

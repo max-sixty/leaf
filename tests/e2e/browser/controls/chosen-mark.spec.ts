@@ -95,6 +95,12 @@ test(
       await oneFrame(page);
       expect(await marksDrawn(strip)).toBe(1);
       expect(await markOf(tab("Costs and dates"))).toEqual(costs);
+      await page.keyboard.press("ArrowRight");
+      await expect(tab("Risks")).toHaveAttribute("aria-selected", "true");
+      await oneFrame(page);
+      expect((await markOf(tab("Risks"))).sliding).toBe(false);
+      await page.keyboard.press("ArrowLeft");
+      await expect(tab("Costs and dates")).toHaveAttribute("aria-selected", "true");
       await tab("Plan").click();
       await expect.poll(async () => (await markOf(tab("Plan"))).sliding).toBe(true);
       expect((await markOf(tab("Plan"), 0)).left).toBeCloseTo(costs.left, 0);

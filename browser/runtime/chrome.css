@@ -851,12 +851,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     row-gap: 4px;
     max-width: calc(2 * var(--lf-key-badge-size) + 14px);
   }
-  .lf-command-reference .lf-binding-sequence > kbd {
-    max-width: 100%;
-    height: auto;
-    min-height: var(--lf-key-badge-size);
-    white-space: normal;
-  }
   .lf-command-reference-scope {
     flex: none;
     color: var(--lf-muted);

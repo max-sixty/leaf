@@ -143,14 +143,12 @@ leaf-composition-field,
 .lf-compose-placeholder > kbd {
   flex: none;
   align-self: center;
-}
-/* The key after the word that enters the box, and after a quiet press such as Close,
-   stands where a framed press's key does inside its border and padding (controls.css,
-   `data-lf-control`), so one gives way to the other in place. The press pads rather
-   than stands off, since one press turns from framed to quiet and keeps its edge. */
-.lf-compose-placeholder > kbd {
   margin-inline-end: 4px;
 }
+/* A quiet press's key, and the placeholder's above, stand as far from the box's end as a
+   framed press's key does inside its border and padding (controls.css,
+   `data-lf-control`), so the keys swap in place. Padding keeps the press's own edge
+   still as it turns from framed to quiet. */
 .lf-compose-press[data-lf-hint] {
   padding-inline-end: 4px;
 }

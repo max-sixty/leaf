@@ -1641,9 +1641,9 @@
     white-space: nowrap;
   }
   /* Every row keeps the same final column for its submenu arrow, so its shortcut ends at
-     the same edge even when that column is empty. The column stands centered on the name's
-     first line, whose font it takes for that, its value with its keys and symbols, so the
-     smaller value's baseline stands a little above the name's, a gap Leaf leaves
+     the same edge even when that column is empty. The row's end takes the name's font,
+     so its `1lh` is the name's first line, and centers its value, keys and symbols there.
+     The smaller value's baseline then stands a little above the name's, a gap Leaf leaves
      (browser/AGENTS.md, "Words share a baseline by layout alone"). */
   .lf-fp-end {
     font: inherit;

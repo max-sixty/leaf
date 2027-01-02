@@ -156,7 +156,7 @@ lf-table > table > tbody > tr,
   grid-area: 1 / 1;
   justify-self: center;
 }
-.lf-table-mark:has(> .lf-key-badge[data-lf-key-face])::before {
+.lf-table-mark:has(> .lf-key-badge:not([hidden]))::before {
   opacity: 0;
 }
 /* The word a mark says for itself where no header stands over it. */

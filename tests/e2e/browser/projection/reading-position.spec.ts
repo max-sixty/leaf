@@ -1253,6 +1253,30 @@ for (const { name, was } of [
     },
   );
 
+test(
+  "a version that closes a section over selected words waits for the selection to end",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(review(`${roundFold(1, " open")}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await page.locator("#r1-3").evaluate((at) => getSelection()!.selectAllChildren(at));
+    const words = () => page.evaluate(() => String(getSelection()));
+    const selected = await words();
+    await served.publish(
+      2,
+      review(`<p id="news">Round 1 is over.</p>${roundFold(1)}${roundsEnd}`),
+      "close round 1",
+    );
+    await told(page);
+    await rendered(page);
+    expect(await words()).toBe(selected);
+    await expect(page.locator("#news")).toHaveCount(0);
+    await page.evaluate(() => getSelection()!.removeAllRanges());
+    await waitForRevision(page, 2);
+    await expect(page.locator("#round-1")).not.toHaveAttribute("open");
+  },
+);
+
 const between = Array.from(
   { length: 8 },
   (_, i) => `<p>Added ${i}: what the second round found in the part above.</p>`,

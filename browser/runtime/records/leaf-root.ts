@@ -103,6 +103,15 @@ export function planRevision(
     }
     return false;
   };
+  // Whether the revision closes a disclosure over `node`, which hides it where it stands.
+  const closes = (node: Node) => {
+    for (let at: Node | null = node; at; at = composedParentNode(at)) {
+      const src = drawnFrom(at);
+      const next = src?.tag === "details" && drawnByKey.get(src.key);
+      if (next && "open" in src.attrs && !("open" in next.attrs)) return true;
+    }
+    return false;
+  };
   // An element Source drew is intact where its Source is unchanged. What else stands
   // inside one, drawn by a widget's module, a page script or the element's own markup,
   // is intact where the revision keeps the element with its markup and its declared
@@ -112,7 +121,7 @@ export function planRevision(
     if (!node?.isConnected) return false;
     const drawn = drawnOver(node);
     if (!drawn) return true;
-    if (settles(node)) return false;
+    if (settles(node) || closes(node)) return false;
     const { at, src } = drawn;
     const next = drawnByKey.get(src.key);
     if (next === src) return true;

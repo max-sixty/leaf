@@ -63,7 +63,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
-import { inChrome } from "../base/ui-marks.js";
 import {
   invalidate,
   invalidation,
@@ -77,7 +76,7 @@ import {
   onLocationChange,
   pressLed,
 } from "../dom/focus.js";
-import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { widgetInUse } from "../dom/keyboard/key-location.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
@@ -192,13 +191,11 @@ const writing = Atom.make((get): Writing => {
     const enters = was?.session === null && !pressLed(get);
     return { session, from: stays || enters ? was.from : [] };
   }
-  const widget = inChrome(at) ? null : closestAcross(at, `[${KEY_SCOPE}]`);
-  return { session, from: at && widget ? [at, widget] : [] };
+  return { session, from: widgetInUse(get) };
 });
-/** The widget whose keys the user went straight from, by a key, into the box they are in:
- *  the control those keys started from, then the widget, which stands where a redraw
- *  replaced the control. None where they came from anywhere else, such as the thread's own
- *  card, or by a press, which needs no keys to go on. */
+/** The widget whose keys the user went straight from, by a key, into the box they are in
+ *  (key-location.js, `widgetInUse`). None where they came from anywhere else,
+ *  such as the thread's own card, or by a press, which needs no keys to go on. */
 export const wroteFrom = (get: AtomRead) => get(writing).from;
 
 /** The sessions the user is writing in, by key. The engagement of each is written as it

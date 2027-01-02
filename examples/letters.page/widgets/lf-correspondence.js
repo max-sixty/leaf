@@ -1102,6 +1102,7 @@ function list(h, at, post) {
     .class("list")
     .attr("aria-label", "This morning’s letters")
     .children(
+      seat(h, "list-seat"),
       h.h1
         .key("day")
         .class("day")
@@ -1117,7 +1118,6 @@ function list(h, at, post) {
               ? `${waiting} letters with a past`
               : `${counted(waiting, "letter")} to go`,
         ),
-      seat(h, "list-seat"),
       h.div
         .key("letters")
         .class("letters")

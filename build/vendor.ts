@@ -746,6 +746,11 @@ const bundles = {
   // Works around rrweb 2.4.2: it reads `contentDocument` of every frame, and WebKit logs a
   // console error for each read of a sandboxed frame without `allow-same-origin`, such as
   // a live sample's. That read returns null anyway, so the edit takes the null unread.
+  //
+  // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
+  // question lays out all that `content-visibility` has left alone, so a long diff froze as
+  // it opened. The edit asks only what the browser has rendered, so a picture leaves out
+  // where a box it skips was scrolled to.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -765,6 +770,10 @@ const bundles = {
             'attributes.type !== "button" && (value || attributes.value)) attributes.value',
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
+            "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
+          ],
           [
             '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
             "!!frameDocument(iframe)",

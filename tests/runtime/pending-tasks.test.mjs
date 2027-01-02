@@ -305,7 +305,7 @@ test("a custom element's failed drawing shows in the element until its next, and
       const shown = () =>
         [...element.children].map((child) =>
           child.classList.contains("lf-error")
-            ? `${child.querySelector(".lf-error-head")?.textContent}: ${child.querySelector(".lf-error-reason")?.textContent}`
+            ? child.querySelector(".lf-error-reason")?.textContent
             : child.textContent,
         );
       const failure = "<x-slow> failed: no canvas";
@@ -359,12 +359,8 @@ test("a revision around an authored custom element leaves its one failure standi
       assert.equal(host.querySelector("#words")?.textContent, "after");
       assert.equal(host.querySelector("#authored > b")?.textContent, "Its own");
       assert.equal(
-        host.querySelector("#authored > .lf-error .lf-error-head")?.textContent,
-        "<x-slow> failed",
-      );
-      assert.equal(
         host.querySelector("#authored > .lf-error .lf-error-reason")?.textContent,
-        "no canvas",
+        "<x-slow> failed: no canvas",
       );
       assert.deepEqual(told, ["x-slow: no canvas"]);
     } finally {

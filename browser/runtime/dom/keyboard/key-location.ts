@@ -48,11 +48,13 @@
    tab list's own navigation and activation keys take precedence. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
-import { focused, pressedAt } from "../focus.js";
+import { focused, keysStartAt, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { isHint, nativeLayers } from "../layer-stack.js";
 import { selectedPanel } from "../../shared/controls.js";
+import { inChrome } from "../../base/ui-marks.js";
 import {
+  closestAcross,
   nativeLayerHolding,
   nativeLayerKind,
   renderedParent,
@@ -64,6 +66,14 @@ import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.j
 /** The attribute an element lists the scopes it stands for in, nearer first, separated by
  *  spaces, so each scope's name is one word. */
 export const KEY_SCOPE = "data-lf-key-scope";
+/** The widget whose keys the user is using, to hand them back to: the control those keys
+ *  start from, then the widget, which stands where a redraw replaces the control. Empty in
+ *  Leaf's own chrome. */
+export const widgetInUse = (get: AtomRead): readonly Element[] => {
+  const at = get(keysStartAt);
+  const widget = inChrome(at) ? null : closestAcross(at, `[${KEY_SCOPE}]`);
+  return at && widget ? [at, widget] : [];
+};
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";
 

@@ -7,6 +7,7 @@ import { LiveLayer } from "../live-layer";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
+import { bindingRefusal } from "../records/draft-files";
 import { bindFile, unbindFile } from "../source/file-bindings";
 
 const FileBindResultSchema = Schema.Struct({
@@ -46,6 +47,8 @@ const fileBindCommand = resultCommand(
   ({ binding, page, path }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
+      const refused = yield* bindingRefusal(pageDir, binding, path);
+      if (refused !== null) return yield* new RefusedError({ reason: refused.text });
       return yield* bindFile(pageDir, binding, path).pipe(
         Effect.catchTag("FileBindingError", (err) =>
           Effect.fail(new RefusedError({ reason: err.message })),
@@ -56,7 +59,8 @@ const fileBindCommand = resultCommand(
   Command.withShortDescription("Show a text file live; `data set` stores a copy."),
   Command.withDescription(
     'Show the text file at PATH, with every later change to it, in the elements on the page that name the source ID, as in `source="ID"`.\n\n' +
-      "An element that takes JSON, or whose text must stay as it is now, needs a copy from `leaf data set` instead. An editor widget on the page can write the file.",
+      "An element that takes JSON, or whose text must stay as it is now, needs a copy from `leaf data set` instead. An editor widget on the page can write the file.\n\n" +
+      "Where ID is that of a draft on the page, such as an `lf-draft`, the draft is the file: each save, undo and revision of its words writes them to PATH, which starts with the same words.",
   ),
 );
 

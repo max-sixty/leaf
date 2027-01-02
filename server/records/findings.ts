@@ -251,6 +251,10 @@ const ADMISSION_TEMPLATES = {
     person: "Changed elsewhere",
     say: (_at, v) => `${String(v["widget"])} has a newer action this one hadn't read`,
   },
+  "draft-file": {
+    keeps: GUARANTEES.asSeen,
+    say: (_at, v) => String(v["reason"]),
+  },
   "left-out-widget": {
     keeps: GUARANTEES.asSeen,
     person: "No longer on the page",
@@ -915,6 +919,10 @@ const CHECK_TEMPLATES = {
       },
     ) =>
       `Leaf's reading of the data #${v.element} draws doesn't find ${formatQuoted(v.quote)}, which open thread ${v.thread} quotes; if a change rewrote or cut those words, place the thread with a reply in it: ${PLACEMENTS}`,
+  ),
+  "draft-apart": defineTemplate(
+    (_at, v: { readonly element: string; readonly path: string }) =>
+      `#${v.element} and its file, ${v.path}, hold different words, so a save on the page couldn't write the file without losing some; give both the same words`,
   ),
   "covered-rewrite": defineTemplate(
     (

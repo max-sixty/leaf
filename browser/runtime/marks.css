@@ -3,8 +3,10 @@
 
 /* Delivery feedback follows reading content into every declared shadow stage.
    A busy action control keeps its cursor: the document's chrome sheet alone owns its
-   feedback, which waits so that a quick answer shows nothing. */
-[aria-busy="true"]:not(button, [role="button"]),
+   feedback, which waits so that a quick answer shows nothing. A widget that has drawn
+   keeps its cursor as it draws again: every element inherits it, so Firefox and Safari
+   would restyle all the widget holds, twice for each line a live log gains. */
+[aria-busy="true"]:not(button, [role="button"], [data-lf-rendered]),
 [aria-busy="true"] :is(button, [role="button"]) {
   cursor: progress;
 }

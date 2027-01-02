@@ -679,13 +679,15 @@ describe("agents/warnings", () => {
         Effect.gen(function* () {
           const { page, run, write } = yield* makePage("<p>Soon.</p>");
           const start = run("server", "start", "--lifetime", "persistent", page);
-          const { source_error } = yield* Effect.acquireRelease(start, () =>
+          const live = yield* Effect.acquireRelease(start, () =>
             run("server", "stop", page).pipe(Effect.orDie),
           );
-          assert.isNull(source_error);
+          assert.isNull(live.source_error);
+          assert.property(live, "next");
           yield* write(document('<p id="a">One</p><p id="a">Two</p>'));
           const refused = yield* start;
           assert.include(refused.source_error, '"a"');
+          assert.notProperty(refused, "next");
           // No session hears what a handoff tells one.
           assert.notProperty(refused, "questions");
           assert.notProperty(refused, "findings");

@@ -858,10 +858,7 @@ describe("what the user changed beside an open question", () => {
           const write = (value: string) => onPlan(p, "note", "edit", { value });
           const tune = (values: object) => onPlan(p, "look", "tune", { values });
 
-          // Importer goes down and back while Export goes up past it.
-          yield* move("importer", "z");
           yield* move("export", "01");
-          yield* move("importer", "02");
           const [started] = yield* status("running");
           assert.include(
             started,
@@ -870,14 +867,7 @@ describe("what the user changed beside an open question", () => {
           assert.include(started, `leaf page state ${p.pageDir} plan`);
           assert.include(started, "`invalidated` asks it again");
 
-          // Each is back where the agent last heard of it, or as the page has it.
-          yield* p.undo(yield* move("export", "z"));
-          yield* move("export", "z");
-          yield* move("export", "01");
-          yield* write("Ships on Monday.");
-          yield* write("Ships on Friday.");
-          yield* tune({ size: 4 });
-          yield* tune({});
+          // Told once, a change isn't told again.
           assert.deepStrictEqual(yield* status("running"), []);
 
           yield* write("Ships on Monday.");

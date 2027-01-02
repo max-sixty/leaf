@@ -6,7 +6,6 @@
 import {
   DateTime,
   Effect,
-  Equal,
   FileSystem,
   Path,
   type PlatformError,
@@ -41,18 +40,7 @@ import { actionSummary } from "../records/facts";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
-import {
-  AuthoredOrders,
-  type ProjectedEntry,
-  StateProjection,
-  attributeMarks,
-  foldedPositions,
-  foldedValue,
-  loggedWords,
-  markupValue,
-  pageReading,
-  stateProjection,
-} from "../records/projection";
+import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
@@ -1256,22 +1244,10 @@ export const changesSince = (
   return out;
 };
 
-/** What a standing act leaves set. Without a `record` the page's markup can't say what it
- *  replaced, so an act that sets nothing counts as none. */
-const setBy = ({ event, spec }: ProjectedEntry): unknown =>
-  spec.record !== undefined
-    ? foldedValue(event, spec)
-    : Object.entries(event.detail).filter(
-        ([name, value]) =>
-          name !== spec.unit &&
-          value !== null &&
-          !(Predicate.isObjectOrArray(value) && Object.keys(value).length === 0),
-      );
-
 /**
  * What the user has changed without sending it since the agent last heard from the page,
- * in a delivery or from `changedMeanwhile`. A change that came to nothing, such as a card
- * moved and moved back, is none.
+ * in a delivery or from `changedMeanwhile`. One that came to nothing, such as a card moved
+ * and moved back, is still among them, as it is in a delivery: the page's state shows it.
  */
 const changesUnheard = (
   work: WorkState,
@@ -1284,69 +1260,15 @@ const changesUnheard = (
       told = Math.max(told, event.seq);
     }
   }
-  if (
-    page === null ||
-    !events.some(
-      ({ kind, seq }) => seq > told && (kind === "action" || kind === "undo"),
-    )
-  ) {
-    return [];
-  }
-  const { registry } = page;
-  const before = events.filter((event) => event.seq <= told);
-  const sources = [
-    { ...page, byId: page.document.byId },
-    { ...thread, revision: null },
-  ].map(({ byId, spoken, projection, revision }) => ({
-    byId,
-    spoken,
-    projection,
-    was: stateProjection(before, byId, spoken, registry, revision),
-    orders: new AuthoredOrders(byId, registry),
-  }));
-
   return changesSince(events, work, told).flatMap((change) => {
     const named = change.kind === "undo" ? change.undoes : change.id;
-    const source = sources.find(({ projection }) => projection.classified.has(named));
-    const acted = source?.projection.classified.get(named);
-    if (source === undefined || acted === undefined) return [];
-    if (change.seq <= told || !unsent(acted.event)) return [];
-
-    const { byId, spoken, projection, was, orders } = source;
-    const { spec, event } = acted;
-    const key = coordinateKey(acted.coordinate);
-    const now = projection.actions.get(key);
-    const { record } = spec;
-    let same: boolean;
-    if (record?.kind === "position") {
-      // A card's place shifts as others move, so its own move is read alone.
-      const actions = new Map(was.actions);
-      if (now === undefined) actions.delete(key);
-      else actions.set(key, now);
-      const [then, all, alone] = [
-        was,
-        projection,
-        new StateProjection({ ...projection, actions }),
-      ].map((reading) =>
-        foldedPositions(event.widget, event.verb, record, orders, reading),
-      );
-      same = Equal.equals(then, all) || Equal.equals(then, alone);
-    } else {
-      const unset =
-        record === undefined
-          ? []
-          : markupValue(
-              event.meaning.unit,
-              spec,
-              byId,
-              attributeMarks(byId, spoken, registry),
-            );
-      const [then, is] = [was.actions.get(key), now].map((entry) =>
-        entry === undefined ? unset : setBy(entry),
-      );
-      same = Equal.equals(then, is);
-    }
-    return same ? [] : [[change, event] as const];
+    const { event } =
+      page?.projection.classified.get(named) ??
+      thread.projection.classified.get(named) ??
+      {};
+    return change.seq > told && event !== undefined && unsent(event)
+      ? [[change, event] as const]
+      : [];
   });
 };
 

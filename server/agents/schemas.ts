@@ -199,7 +199,7 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord({
  */
 /** The call that waits for the user in the agent's own window: one a dialog asks about, or
  *  one the harness refused in `refused_turn`. */
-export const HeldCallSchema = Schema.Struct({
+const HeldCallSchema = Schema.Struct({
   call: ServedCall,
   refused_turn: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });

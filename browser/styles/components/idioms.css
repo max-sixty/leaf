@@ -77,18 +77,19 @@
     color: var(--lf-accent);
     font: var(--lf-font-small);
   }
-  /* On a button, or a radio drawn as one (controls.css, `--lf-radio-group`), the chip
-   * would take more room than the name, so a pointer stands under the name and takes none.
-   * The word shows in a tooltip as the user points at the button
-   * (readings/title-tips.ts), and a listener hears it in the button's name. The maintainer
-   * chose the pointer over a star, a thumb, a dotted line, bold type and the word beside
-   * the setting's name. Paper has no tooltip, so the chip stands there. */
+  /* Round a name on a button, or on a radio drawn as one (controls.css,
+   * `--lf-radio-group`), the chip would take more room than the name, so a notch stands
+   * under the name and takes none. The word shows in a tooltip as the user points at the
+   * button (readings/title-tips.ts), and a listener hears it in the button's name. The
+   * maintainer chose the notch over a star, a thumb, a dotted line, bold type and the word
+   * beside the setting's name. The chip stays on paper, which has no tooltip, and on a
+   * button that wears the class itself, which leaves the notch no name to stand under. */
   @media screen {
     button {
-      --lf-recommended: pointer;
+      --lf-recommended: notch;
     }
-    @container style(--lf-recommended: pointer) {
-      .lf-recommended {
+    @container style(--lf-recommended: notch) {
+      .lf-recommended:not(button, label) {
         position: relative;
 
         &::after {

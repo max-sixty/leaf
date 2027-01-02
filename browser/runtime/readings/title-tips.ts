@@ -9,8 +9,8 @@
    shows. A finger opens none. A title can stand on a whole row or picture, so the pointer's
    tooltip stands by the part of the element near the pointer (`near`).
 
-   An answer the agent recommends says so here too, where its button wears a pointer in
-   place of the word (`recommends`).
+   An answer the agent recommends says so here too, where a notch under its name stands
+   for the word (`recommends`).
 
    The browser reads the attribute as the pointer moves, and no event or style stops its
    tooltip, so while the pointer is on the element its title is held empty. Emptied rather
@@ -45,12 +45,12 @@ import { accessibleName } from "./addressable-names.js";
 const ANSWERS = "[data-tooltip-trigger], [data-preview-card-trigger], :has(> title)";
 
 // Whether `node` is the button or the radio's label of an answer the agent recommends,
-// marked with a pointer in place of the word (styles/components/idioms.css,
+// its name marked with a notch in place of the word (styles/components/idioms.css,
 // `.lf-recommended`).
 const recommends = (node: HTMLElement) => {
   const mark = node.matches("button, label") && node.querySelector(".lf-recommended");
   return (
-    !!mark && getComputedStyle(mark).getPropertyValue("--lf-recommended") === "pointer"
+    !!mark && getComputedStyle(mark).getPropertyValue("--lf-recommended") === "notch"
   );
 };
 // What `node` says: its title's words, then that the agent recommends it.

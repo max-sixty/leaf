@@ -401,7 +401,8 @@ test(
         '<p id="away">Away.</p>' +
           '<p><button id="twin">Merge</button> <button id="before">Before</button> ' +
           `<button id="button">${answer("Merge")}</button> ` +
-          `<button id="titled" title="Once it passes">${answer("Wait")}</button></p>` +
+          `<button id="titled" title="Once it passes">${answer("Wait")}</button> ` +
+          '<button id="itself" class="lf-recommended">Merge</button></p>' +
           '<fieldset class="lf-radio-group"><legend>Ring</legend>' +
           `<label id="option"><input type="radio" name="ring" checked> ${answer("Still")}</label>` +
           '<label id="option-twin"><input type="radio" name="ring"> Still</label></fieldset>' +
@@ -430,8 +431,10 @@ test(
     await rests("button", "Recommended");
     await rests("option", "Recommended");
     await rests("titled", "Once it passesRecommended");
-    // Its chip already says the word.
+    // Their chips already say the word.
     await rests("plain", null);
+    await rests("itself", null);
+    expect(await width("itself")).toBeGreaterThan((await width("twin")) + 40);
 
     await at("away").hover();
     await tabOnto(at("button"));

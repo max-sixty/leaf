@@ -2717,9 +2717,10 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     position: relative;
     display: block;
     overflow: hidden;
-    inline-size: 120px;
-    block-size: 54px;
+    inline-size: 80px;
+    block-size: 33px;
     border: 1px solid var(--lf-border);
+    text-align: center;
   }
   .tile-choice input {
     position: absolute;
@@ -2742,7 +2743,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     <fieldset>
       <legend>Tile radio</legend>
       <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
-      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>B</b></label>
+      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>At once</b></label>
     </fieldset>
     <button type="submit">Pick</button>
   </form>
@@ -2816,14 +2817,20 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   expect(uncheckedFlag.afterContent).toBe("none");
 
   // Hidden position:absolute radio tile falls back inside its trailing top corner with
-  // ::before and ::after locked together, staying clear of the top-left label.
+  // ::before and ::after locked together, clear of words that nearly fill the tile.
   await page.locator("#tile-a").click();
   await rendered(page);
   const tile = await badgeGeometry("#tile-b");
-  expect(tile.beforeSize).toBeGreaterThanOrEqual(16);
+  const wordsEnd = await page
+    .locator("#tile-b")
+    .evaluate(
+      (label) =>
+        label.querySelector("b")!.getBoundingClientRect().right -
+        label.getBoundingClientRect().left,
+    );
   expectNear(tile.afterLeft, tile.beforeLeft, 1);
   expectNear(tile.afterTop, tile.beforeTop, 1);
-  expect(tile.beforeLeft).toBeGreaterThan(tile.labelWidth / 2);
+  expect(tile.beforeLeft).toBeGreaterThanOrEqual(wordsEnd);
   expect(tile.beforeLeft + tile.beforeSize).toBeLessThanOrEqual(tile.labelWidth);
   expect(tile.beforeTop).toBeGreaterThanOrEqual(0);
 });

@@ -17,10 +17,10 @@
    `t`, `q`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
    follow-up. The user chose this over keeping the caret in the box for a quick
    follow-up: a walk key pressed just after Send is far more common than words typed
-   on, and in the box it types a letter instead. One who went straight to the box from a
-   widget with keys is back in that widget instead (editor-sessions.js, `wroteFrom`), so
-   its keys go on, and the same walks, `r` and `c` still answer there unless the widget
-   binds them. A package's reader that `keeps` them, as a chat's does, leaves them in the
+   on, and in the box it types a letter instead. One who went by a key straight to the box
+   from a widget with keys is back in that widget instead (editor-sessions.js,
+   `wroteFrom`), so its keys go on, and the same walks, `r` and `c` still answer there
+   unless the widget binds them. A package's reader that `keeps` them, as a chat's does, leaves them in the
    box (destination.js, `keepsWriter`). Returning to any other place on the page is a
    separate navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";

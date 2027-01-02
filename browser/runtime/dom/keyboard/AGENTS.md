@@ -114,8 +114,8 @@ press there is no last step, so back leaves the page.
   panel opens, and focus decides which answers first.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
-  its thread too, except that one who went straight to the box from a widget with keys
-  goes back to that widget, with the thread's card still up beside it
+  its thread too, except that one who went by a key straight to the box from a widget with
+  keys goes back to that widget, with the thread's card still up beside it
   (`records/thread/landing.ts`).
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in

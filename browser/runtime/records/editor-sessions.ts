@@ -75,6 +75,7 @@ import {
   focused,
   keysStartAt,
   onLocationChange,
+  pressLed,
 } from "../dom/focus.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
@@ -186,17 +187,18 @@ const writing = Atom.make((get): Writing => {
   const at = get(keysStartAt);
   const session = sessionAt(at);
   const was = Option.getOrNull(get.self<Writing>());
-  if (session !== null)
-    return {
-      session,
-      from: was && [null, session].includes(was.session) ? was.from : [],
-    };
+  if (session !== null) {
+    const stays = was?.session === session;
+    const enters = was?.session === null && !pressLed(get);
+    return { session, from: stays || enters ? was.from : [] };
+  }
   const widget = inChrome(at) ? null : closestAcross(at, `[${KEY_SCOPE}]`);
   return { session, from: at && widget ? [at, widget] : [] };
 });
-/** The widget whose keys the user went straight from into the box they are in: the control
- *  those keys started from, then the widget, which stands where a redraw replaced the
- *  control. None where they came from anywhere else, such as the thread's own card. */
+/** The widget whose keys the user went straight from, by a key, into the box they are in:
+ *  the control those keys started from, then the widget, which stands where a redraw
+ *  replaced the control. None where they came from anywhere else, such as the thread's own
+ *  card, or by a press, which needs no keys to go on. */
 export const wroteFrom = (get: AtomRead) => get(writing).from;
 
 /** The sessions the user is writing in, by key. The engagement of each is written as it

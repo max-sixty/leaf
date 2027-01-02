@@ -778,7 +778,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (options?.parentTask !== undefined) {
                 eventFields["parent_task"] = options.parentTask;
               }
-              if (attempt !== undefined && (respondsTarget !== undefined || isNewest)) {
+              if (
+                attempt !== undefined &&
+                (options?.attempt !== undefined ||
+                  respondsTarget !== undefined ||
+                  isNewest)
+              ) {
                 eventFields["attempt"] = attempt;
               }
 
